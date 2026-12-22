@@ -206,8 +206,9 @@ records it as finished. `task` returns at once, so the holder is named while the
 works.
 
 An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
-(300 by default). For a longer run, it detaches the command and polls a log. The brief carries
-this rule.
+(300 by default). For a longer run, it detaches the command and waits for a small file that
+records the exit status beside the log. A run that ends without that file was killed. The
+brief carries this rule.
 
 omp moves a bash command that is not a PTY into the background after 60 seconds. The first
 result of the call only says that the command still runs. It has no exit status. The end of

@@ -16,37 +16,62 @@ not knowing the harness is when a reader most needs the warning.
 
 from __future__ import annotations
 
+SUITE_FORM = (
+    'rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") '
+    "> log 2>&1"
+)
+"""How to run a suite so that its end is known (gh#1942). `cmd` is the suite, `log` its log.
+The call's status is the suite's own, and `log.exit` records it outside the log, which the
+suite's leftover processes can still write to. The last run's record goes first, so no
+`log.exit` once the run is gone means that it was killed."""
+
+DETACH = " & echo $! > log.pid"
+"""Appended to `SUITE_FORM` where the harness has no background argument."""
+
+STOP = 'pkill -TERM -P "$(cat log.pid)"'
+"""Ends the detached suite. `log.pid` names the wrapper; killing that instead leaves the
+suite running and nobody to record how it ended."""
+
+_NO_RESULT = (
+    "Never wrap it in `timeout`: bound your wait, not the run. An exit other than 0, a run "
+    "that is gone without a log.exit, or a log with no final summary is a run that failed "
+    "or was killed, never a pass."
+)
+
+_DETACHED = (
+    f"detach it yourself: {SUITE_FORM}{DETACH} (cmd is the suite). Poll with a bounded loop "
+    "until log.exit exists, then print the end of the log with its exit=N line (fr's deliver "
+    f"tests= gate reads it as the suite's end). To stop it early, {STOP}, and leave nothing "
+    f"running when you hand back. {_NO_RESULT}"
+)
+
 LONG_COMMAND_RULES: dict[str, str] = {
     "claude-code": (
         "A command that may run past ~2 minutes (the full test suite, a build): "
         "a foreground Bash call over ~120 s is moved to the background anyway, so "
         "start it with run_in_background deliberately and wait on it with a "
-        "bounded loop."
+        f"bounded loop. Run a suite as {SUITE_FORM} (cmd is the suite), so the call ends "
+        f"with the suite's own status. {_NO_RESULT}"
     ),
     "opencode": (
         "A command that may run past ~2 minutes (the full test suite, a build): "
         "the bash tool KILLS a call at its timeout (default 2 minutes), so pass "
         "an explicit timeout of up to 600000 (10 minutes) on that call. For "
-        'anything longer, detach it yourself — (cmd; echo "exit=$?") > log '
-        "2>&1 & echo $! > log.pid — poll the log with a bounded loop until its "
-        "last line is exit=N and print that line (fr's deliver tests= gate reads "
-        'it as the suite\'s end), and kill "$(cat log.pid)" before you hand back.'
+        f"anything longer, {_DETACHED}"
     ),
     "omp": (
         "A command that may run past ~2 minutes (the full test suite, a build): "
         "omp's bash tool takes a timeout in seconds (default 300) and kills the "
         "command when it expires, so pass an explicit timeout covering the run. "
-        'For anything longer, detach it yourself — (cmd; echo "exit=$?") > log '
-        "2>&1 & echo $! > log.pid — poll the log with a bounded loop until its "
-        "last line is exit=N and print that line (fr's deliver tests= gate reads "
-        'it as the suite\'s end), and kill "$(cat log.pid)" before you hand back.'
+        f"For anything longer, {_DETACHED}"
     ),
     "hermes": (
         "A command that may run past ~2 minutes (the full test suite, a build): "
         "start it with terminal(command, background=true, "
         'notify_on_complete=true), wait with process(action="wait"), and '
         'process(action="kill") anything of yours still running before you '
-        "hand back."
+        f"hand back. Run a suite as {SUITE_FORM} (cmd is the suite), so the process ends "
+        f"with the suite's own status. {_NO_RESULT}"
     ),
 }
 
@@ -55,7 +80,9 @@ NEUTRAL_LONG_COMMAND_RULE = (
     "find out how your harness bounds a single tool call, then either raise "
     "that bound explicitly on the call or run the command in the background "
     "and wait on it with a bounded loop. Never let a tool timeout kill a "
-    "suite, and stop anything of yours still running before you hand back."
+    "suite, and stop anything of yours still running before you hand back. "
+    f"Run a suite as {SUITE_FORM} (cmd is the suite), so the call ends with the "
+    f"suite's own status. {_NO_RESULT}"
 )
 
 

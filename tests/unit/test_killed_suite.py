@@ -51,7 +51,8 @@ def _bash(script: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.parametrize(
-    ("cmd", "status"), [("true", 0), ("exit_1() { return 1; }; exit_1", 1), ("sh -c 'kill $$'", 143)]
+    ("cmd", "status"),
+    [("true", 0), ("exit_1() { return 1; }; exit_1", 1), ("sh -c 'kill $$'", 143)],
 )
 def test_the_form_ends_with_the_suites_own_status_and_records_it(
     tmp_path: Path, cmd: str, status: int
@@ -151,6 +152,7 @@ def test_this_repos_own_sessions_carry_it(request: pytest.FixtureRequest) -> Non
 # --- the evidence gate ------------------------------------------------------------
 
 DOTS = "." * 72
+KILLED = "fr-suite: killed by SIGTERM after 78 of 100 tests — not a result"
 SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
 
 
@@ -162,7 +164,7 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         f"{DOTS} [ 78%]\nexit=124\nPluggyTeardownRaisedWarning\n",
         f"bringing up nodes...\n{DOTS} [ 39%]\n{DOTS} [ 78%]\n",
         "============ test session starts ============\ncollected 9 items\n",
-        f"{DOTS} [ 78%]\nfr-suite: killed by SIGTERM after 78 of 100 tests — not a result\nexit=0\n",
+        f"{DOTS} [ 78%]\n{KILLED}\nexit=0\n",
         f"{DOTS} [ 50%]\n[gw1] node down: Not properly terminated\n"
         f"replacing crashed worker gw1\n{DOTS} [100%]\n{SUMMARY}exit=0\n",
     ],

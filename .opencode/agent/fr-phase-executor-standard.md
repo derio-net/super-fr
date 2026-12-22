@@ -187,20 +187,33 @@ to opt out — so run a long suite with `run_in_background` *deliberately* and w
 on it with a bounded loop. On **OpenCode**, the bash tool takes a `timeout` in
 milliseconds (default 2 minutes, maximum 10 minutes) and **kills** the command
 when it expires, and it has no background argument at all: pass an explicit
-`timeout` of up to `600000` for a long suite, and for anything longer detach it
-yourself so the exit code survives — `(cmd; echo "exit=$?") > log 2>&1 & echo $! > log.pid`
-— poll the log with a bounded loop until its last line is `exit=N` and print that
-line (fr's `deliver` `tests=` gate reads it as the suite's end), and before you hand back stop anything still
-running with `kill "$(cat log.pid)"` (each bash call is a fresh shell, so `$!` does
-not survive to the next one). On
+`timeout` of up to `600000` for a long suite, and for anything longer detach the
+suite form below yourself by adding ` & echo $! > log.pid` to it. Poll with a bounded
+loop until `log.exit` exists, then print the end of the log with its `exit=N` line
+(fr's `deliver` `tests=` gate reads it as the suite's end), and before you hand back
+stop a suite still running with `pkill -TERM -P "$(cat log.pid)"` (each bash call is a
+fresh shell, so `$!` does not survive to the next one; `log.pid` names the wrapper, and
+killing that instead leaves the suite running with nobody to record its end). On
 **Hermes**, start it with `terminal(command, background=true,
 notify_on_complete=true)`, wait with `process(action="wait")` (or `"poll"` /
 `"log"`), and `process(action="kill")` anything of yours still running before
 you hand back. On **omp**, the bash tool takes a timeout in seconds (default 300)
 and **kills** the command when it expires, with no background argument: pass an
 explicit `timeout` that covers the run, and for anything longer detach it as on
-OpenCode, poll the log with a bounded loop and `kill "$(cat log.pid)"` before you
-hand back.
+OpenCode, poll for `log.exit` with a bounded loop and stop it with that same `pkill`
+before you hand back.
+
+**Run a suite in this form**, on every harness (`cmd` is the suite, `log` its log):
+
+```sh
+rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1
+```
+
+The call then ends with the suite's own status, and `log.exit` records it outside the
+log, which processes left over from the suite may still write to. Never wrap a suite in
+`timeout`: bound your wait, not the run. An exit other than 0 (124, 137 and 143 are a
+killed run), a run that is gone without a `log.exit`, or a log with no final summary is
+no result: say so, find out what ended it, and never report it as a pass.
 
 On every harness, the wait is **bounded**, and before you hand back nothing you
 started is still running or polling. An unbounded `until … ; do sleep N; done`
