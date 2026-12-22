@@ -7,7 +7,7 @@ cursor: debug
 steps:
   debug:
     state: running
-    at: '2026-12-22T12:53:14+00:00'
+    at: '2026-12-22T12:55:36+00:00'
     units:
       step/debug:
         attempts:
@@ -51,6 +51,49 @@ steps:
             revision: 4e2e1989d154cc4721d70cf1f9cb08d972053f23557944f580f9f51203e156e1
             transitions: []
           harness: claude-code
+          returned: '2026-12-22T12:55:36+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-22T12:55:36+00:00'
+          ticket:
+            id: 5602ba6c5a06071d38ff58fb57a04e581d6db4c22ba931ce3a0195080e7ec40d
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-scaffold-config-target
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
+            code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
+            changes: []
+            predecessor: 8007d81a9f78c18659a73df227674794f1f78b6ae890f245ce3a70ea0380c0da
+            revision: ce68b1fac66b063f30e6fa7a13533641336a9b7333060d9d59fafd3d042d3f7c
+            transitions: []
+          harness: omp
+          session: e642587a-e509-494a-a8df-673506a93f39
   review:
     state: pending
   deliver:
