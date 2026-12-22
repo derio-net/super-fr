@@ -3,7 +3,7 @@ run: 2026-12-batch-scaffold-config-target
 workflow: fr-debugging@2
 branch: fix/batch-scaffold-config-target
 started: '2026-12-22T12:52:46+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -103,8 +103,8 @@ steps:
         evidence:
           followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
   review:
-    state: running
-    at: '2026-12-22T13:07:39+00:00'
+    state: done
+    at: '2026-12-22T13:43:28+00:00'
     units:
       step/review:
         attempts:
@@ -359,8 +359,18 @@ steps:
             predecessor: 661d80cb083a224b5ee7c4441a49bddfe820d16f849ed78772dd3a322c26103b
             revision: eb077ff3174942c774ba7a4d0a4a60bac0c5b1f732afbcbf81d7adb46bd9893d
             transitions: []
+            receipt: 95b27021c94354e4cdf7945d3d295e095ecbde4b86776349860d33cb8dc45768
+            results:
+              debug: 69877b82ec3a2bafeb22c821492037d5b94f2060cc1234a307b625527f641154
           harness: omp
           session: e642587a-e509-494a-a8df-673506a93f39
+          returned: '2026-12-22T13:43:28+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: ScaffoldHead
+          findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
+          unobserved: reviewer,reviewer-return
   deliver:
     state: pending
 execution:
