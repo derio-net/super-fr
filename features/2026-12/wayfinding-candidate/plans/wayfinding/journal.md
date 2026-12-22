@@ -394,3 +394,8 @@ The operator chose to fix it in this PR.
 ### integrated-l-errors-r8-resolved-2 · finding [fixed] · resolves integrated-l-errors-r8: fr epic status shows an unreadable run cursor as no run
 
 aa9b72ce5f: fr epic status names each run file it cannot read and why, on stderr. tests/unit/test_epic_cmd.py covers bad YAML, bad bytes, an empty file and one without steps.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r4-resolved-2 created=2026-12-22T14:06:24+00:00 state=fixed resolves=integrated-l-tests-r4 -->
+### integrated-l-tests-r4-resolved-2 · finding [fixed] · resolves integrated-l-tests-r4: The OpenCode install test reads install.sh and the real install test checks only fr-goal
+
+9aa286cb44: test_every_shipped_skill_reaches_every_harness runs the installer and compares every skill byte for byte in the marketplace, OpenCode and Hermes trees.
