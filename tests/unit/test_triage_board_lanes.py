@@ -133,6 +133,9 @@ def test_a_moved_planless_fix_asks_for_its_review_never_an_approval(labels: list
     card = build_board(f, jd, {}).card("a")
     assert card.readiness is not None
     assert card.readiness.facts.next_action == PLANLESS_MOVED
+    unserved = f.model_copy(update={"config": {}})  # a queue held for another reason (d-r13)
+    kinds = [n.kind for n in needs_you(unserved, jd) if n.ref == "a"]
+    assert "approve-pr" not in kinds and "needs-developer" in kinds, kinds
 
 
 def test_a_manual_unit_next_is_needs_developer() -> None:

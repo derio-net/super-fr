@@ -422,8 +422,7 @@ def needs_you(
         pr = entry.pr
         if pr.state != "OPEN" or (pr.repo, pr.number) in foreign:
             continue  # a foreign PR is never one to approve (gh#936)
-        readiness = snapshot_readiness(snap, entry.batch)
-        delivered = readiness.delivered
+        delivered = snapshot_readiness(snap, entry.batch).delivered
         if remedy := cursor_remedy(delivered, pr.repo):  # l-errors-r3: the operator's, approved
             out.append(Need("cursor-unread", entry.batch.id, f"PR #{pr.number}: {remedy}", pr.url))
             continue  # or not: no clone, or a read that failed with a known cause
@@ -436,7 +435,7 @@ def needs_you(
             continue  # queue-followups R2: labelled; its conflict Need speaks for it
         if conflict_at(entry.batch, live.head if live is not None else pr.head_oid) is not None:
             continue  # R18: conflicting at its head: handed back, or the merge-conflict need
-        if readiness.reason in PLANLESS_HELD:
+        if pr.cursor is not None and pr.cursor.pre_ops_unread in PLANLESS_HELD:
             continue  # gh#2174: no review read this head; its lane says how to renew it
         if not delivered.ok:  # readiness R3, R4: never ask for an approval deliver would void
             if delivered.state == "no-cursor":  # R12: the operator's, by hand or through a run
