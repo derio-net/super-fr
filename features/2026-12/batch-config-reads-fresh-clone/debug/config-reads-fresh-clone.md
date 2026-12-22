@@ -195,3 +195,18 @@ tests/integration/test_install_channels.py::test_the_wave_drivers_post_merge_ins
 ### reopened-for-docs-wording · discovery · Reopened after the review for two sentences of docs/docs-currency.md
 
 CI's site-build refused two 27-word sentences (limit 25). d56b14bb8e splits them, with no change of meaning and no code change. The follow-up declaration is unchanged.
+
+<!-- fr:journal kind=review scope=debug id=review-renewed created=2026-12-22T22:13:06+00:00 -->
+### review-renewed · review · Renewed independent review at d56b14bb8e found one gap in the release note
+
+FreshCloneReview10 read the whole diff, checked the two shortened sentences and the resolutions of d-r1 to d-r14 against the code, and raised d-r15, on the change fragment only. No code defect. d-r15's fix was not re-reviewed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-22T22:13:06+00:00 state=open review_scope=in -->
+### d-r15 · finding [open] (reviewer: in scope) · change.yaml omits that fr gate backfill without --stale-days now also stops with exit 2
+
+It reads .fr/debt.yaml through debt.engine.compute, so the new refusal reaches it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-22T22:13:06+00:00 state=fixed resolves=d-r15 -->
+### d-r15-resolved · finding [fixed] · resolves d-r15: change.yaml omits that fr gate backfill without --stale-days now also stops with exit 2
+
+The change fragment names fr gate backfill.
