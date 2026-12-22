@@ -87,3 +87,15 @@ amendments:
     why: Installed CLI discovery, skill mirrors and readiness exercised. The cross-harness
       authoring, redirect and child handoff walk remains outstanding; no fresh operator
       exchange.
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 5
+    status: walk-owed
+    notes: Installed CLI discovery, mirrors and readiness exercised in CI. On omp only,
+      one operator question on the candidate was journaled and verified (plan journal
+      wayfinding-candidate-walk). Charting on the other harnesses, the brainstorm redirect
+      and a child handoff are not walked.
+    why: Installed CLI discovery, mirrors and readiness exercised in CI. On omp only,
+      one operator question on the candidate was journaled and verified (plan journal
+      wayfinding-candidate-walk). Charting on the other harnesses, the brainstorm redirect
+      and a child handoff are not walked.
