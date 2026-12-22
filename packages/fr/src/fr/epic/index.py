@@ -206,12 +206,22 @@ def _diff(expected: str, actual: str) -> str:
 
 
 def check_index(
-    text: str, slug: str, checkout: str, authoritative: str | None = None
+    text: str,
+    slug: str,
+    checkout: str,
+    authoritative: str | None = None,
+    *,
+    closed: bool = False,
 ) -> str | None:
     """Online check: absence is not a match. Only publication may initialize."""
     current = find_index(text, slug)
     if current is None:
         return f"missing index for {slug}"
+    if closed and _drift(current.body, slug, checkout, authoritative):
+        return (
+            "the index differs from the chart of this closed epic, and fr publishes no closed "
+            "epic again; compare them yourself:\n" + _diff(checkout, _lf(current.body))
+        )
     return _drift(current.body, slug, checkout, authoritative)
 
 

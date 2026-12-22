@@ -212,11 +212,13 @@ class Source:
         if body in (self.render(), self.authoritative):
             return None
         whole(self.root, "finding the last published version of an epic index")
-        # `-m`: a merge that wrote its own version of the chart shows it against each parent.
+        # Plumbing, so no `log.*` setting hides a version. `-m`: a merge that wrote its own
+        # version shows it against each parent.
+        commits = _git_bytes(self.root, ["rev-list", "--full-history", self.tip, "--", self.rel])
         log = _git_bytes(
             self.root,
-            ["log", "-m", "--format=%H", "--raw", "--no-abbrev", "--no-renames"]
-            + ["--no-follow", "--no-show-signature", self.tip, "--", self.rel],
+            ["diff-tree", "--stdin", "--root", "-m", "-r", "--raw", "--no-renames", "--", self.rel],
+            commits,
         )
         commit = ""
         versions: dict[str, str] = {}
@@ -511,6 +513,7 @@ def online_check(
         evidence.body,
         evidence.native,
         revision=source.superseded(evidence.body),
+        closed=source.archived,
     )
 
 

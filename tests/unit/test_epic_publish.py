@@ -118,7 +118,10 @@ def test_archived_chart_checks_original_link_but_still_rejects_drift(
     assert "closed epic" in invoke(*PUBLISH, code=2)
     parent = forge.issues[REPO, 1]
     parent.body = parent.body.replace("The brief.", "Changed.")
-    assert "reconcile" in invoke("check", "demo", code=1)
+    message = invoke("check", "demo", code=1)
+    # No history was searched, and a closed epic cannot be rendered or published again.
+    assert "closed" in message and "+Changed." in message
+    assert "no saved version" not in message and "fr epic render" not in message
 
 
 @pytest.mark.parametrize(
@@ -824,6 +827,32 @@ def test_history_that_cannot_be_read_whole_refuses_with_the_reason(
     assert why in invoke(*PUBLISH, code=2)
     assert why in invoke("check", "demo", code=1)
     assert "The brief." in forge.issues[REPO, 1].body and forge.attempted_mutations == count
+
+
+@pytest.mark.parametrize("merges", ["combined", "off"])
+def test_a_version_written_by_a_merge_is_found_under_any_git_config(
+    merges: str, repo: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    path = repo / REL
+    first = path.read_text()
+    git(repo, "switch", "-qc", "feat/side")
+    path.write_text(first.replace("The brief.", "Side brief."))
+    git(repo, "commit", "-qam", "side")
+    git(repo, "switch", "-q", "feat/x")
+    path.write_text(first.replace("The brief.", "Main brief."))
+    git(repo, "commit", "-qam", "main")
+    git(repo, "merge", "-q", "-s", "ours", "--no-commit", "feat/side")
+    path.write_text(first.replace("The brief.", "Merged brief."))
+    git(repo, "commit", "-qam", "merge")
+    invoke(*PUBLISH)
+    assert "Merged brief." in forge.issues[REPO, 1].body
+    path.write_text(first.replace("The brief.", "Last brief."))
+    git(repo, "commit", "-qam", "edit")
+    git(repo, "config", "log.diffMerges", merges)
+    git(repo, "config", "log.showRoot", "false")
+    invoke(*PUBLISH)
+    assert "Last brief." in forge.issues[REPO, 1].body
 
 
 def test_another_epics_chart_is_never_a_match(repo: Path, forge: FakeGhClient) -> None:

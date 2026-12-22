@@ -120,6 +120,7 @@ def check_published(
     parent: NativeSnapshot,
     *,
     revision: str | None = None,
+    closed: bool = False,
 ) -> tuple[list[Problem], list[str]]:
     """Compare only the owned span and charted edges. Extra children are informative.
     *revision*: the commit of the earlier saved chart the index was proved to hold."""
@@ -128,7 +129,7 @@ def check_published(
     if revision:
         behind = f"the index holds the saved chart of {revision[:12]}; preview a refresh with "
         problems.append(Problem("index-behind", f"{behind}`fr epic publish {slug}`"))
-    elif why := check_index(body, slug, checkout, authoritative):
+    elif why := check_index(body, slug, checkout, authoritative, closed=closed):
         problems.append(Problem("index", why))
     if parent.children is None:
         return problems, ["native links unchecked: this forge has no sub-issues"]
