@@ -264,6 +264,45 @@ class ConfigSpace:
         below = _below(name)
         return f"{self.prefix}/{below}" if below else self.prefix
 
+    def text(self, name: str) -> str | None:
+        """*name* as this checkout has it: the working tree's file, or, under `quiet` and
+        `stealth` with no configuration checkout (a fresh clone, CI), the fetched branch's
+        (gh#1974, gh#2010). None: the configuration has no such file. Raises `SettingsError`
+        when that cannot be told or the file cannot be read."""
+        from fr.settings import SettingsError
+
+        try:
+            if self.ref is not None and not (self.checkout / ".git").exists():
+                return self.at_default(name)
+            return self.file(name).read_text(encoding="utf-8")
+        except FileNotFoundError, NotADirectoryError:
+            if self.ref is None:
+                self._require_whole_clone(name)
+            return None
+        except (OSError, UnicodeDecodeError) as exc:
+            raise SettingsError(f"{rel(_below(name))} is unusable: {exc}") from exc
+
+    def _require_whole_clone(self, name: str) -> None:
+        """Refuse to read "no such file" from a shallow clone under `repo`: it may hold one
+        branch only, and a quiet repo without `origin/fr-config` looks like a `repo` one."""
+        from fr.git import GitUnavailableError, git_answer
+        from fr.settings import SettingsError
+
+        try:
+            done = git_answer(self.product, "rev-parse", "--is-shallow-repository")
+        except GitUnavailableError as exc:
+            raise SettingsError(str(exc)) from exc
+        if done.stdout.strip() != "true":
+            return
+        if _commit(self.product, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
+            return
+        raise SettingsError(
+            f"no {rel(_below(name))} in this shallow clone, which may lack the branch that "
+            "holds it; fetch the full history (`git fetch --unshallow`, or `fetch-depth: 0` in "
+            f"CI) and, in a quiet repo, that branch (`git fetch origin "
+            f"{CONFIG_BRANCH}:refs/remotes/origin/{CONFIG_BRANCH}`)"
+        )
+
     def at_default(self, name: str) -> str | None:
         """*name* as the default ref has it (None: absent from it). Raises `SettingsError`
         on a git failure, which never reads as absent, and under `quiet` and `stealth` when

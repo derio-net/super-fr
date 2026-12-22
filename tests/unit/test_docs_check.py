@@ -136,13 +136,13 @@ def test_an_unreadable_placement_is_an_environment_error(
         raise SettingsError("origin/fr-config:.fr/settings.yaml: placement: [loud] is unknown")
 
     monkeypatch.setattr("fr.docs.load.config_space", unreadable)
-    with pytest.raises(DocsEnvError, match="cannot tell where"):
+    with pytest.raises(DocsEnvError, match="cannot read .fr/docs.yaml"):
         load_config(plain)
     done = CliRunner().invoke(app, ["docs", "check"])
-    assert done.exit_code == 2 and "cannot tell where" in done.output, done.output
+    assert done.exit_code == 2 and "cannot read .fr/docs.yaml" in done.output, done.output
     verdict = docs_witness("docs", plain, announce=False)
     assert verdict.witness is None
-    assert any("cannot tell where" in say.text for say in verdict.refusal)
+    assert any("cannot read .fr/docs.yaml" in say.text for say in verdict.refusal)
 
 
 def test_evaluate_reads_the_tracked_roots_once_however_many_pages(
