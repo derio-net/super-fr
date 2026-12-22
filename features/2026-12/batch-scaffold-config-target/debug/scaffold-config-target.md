@@ -201,3 +201,8 @@ Not caused by this fix: 3332f956e7 fails the same way, and quiet refuses the fil
 ### d-r16-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2166] · resolves d-r16: An empty profiles: key crashes scaffold under repo with AttributeError after devcontainer.json is written
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2166.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-22T14:21:01+00:00 -->
+### review-2 · review · Renewed review of the final head: nothing raised
+
+ScaffoldRenewed reviewed 8b532d29df (CI green). The code is unchanged since 02f389f125; the docs sentence, the change note and the empty follow-up declaration are right. No findings.
