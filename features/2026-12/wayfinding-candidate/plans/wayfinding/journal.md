@@ -349,3 +349,8 @@ tests/unit/test_epic_guide_preflight.py runs the guide script; accepted text rou
 ### integrated-l-tests-r3 · finding [open] (reviewer: in scope) · The preserved-ids comparison compared awk output with itself
 
 IntegratedTests: it could not catch a product fault.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r3-resolved created=2026-12-22T13:24:40+00:00 state=fixed resolves=integrated-l-tests-r3 -->
+### integrated-l-tests-r3-resolved · finding [fixed] · resolves integrated-l-tests-r3: The preserved-ids comparison compared awk output with itself
+
+Removed; the clean clone read through the installed parsers is the evidence.
