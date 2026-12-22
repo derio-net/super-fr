@@ -41923,6 +41923,25 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: pre-split-branch-carry
+  title: Carry an old WIP branch into quiet without losing its matrix
+  ids:
+  - super-fr#2178
+  rationale: 'Only #2178. Give a WIP branch holding the single-file matrix, tracked reports or a changed
+    old profiles file a supported route into quiet. Lose no row, walk or note, and roll back whole on
+    any refusal. Two real branches wait on this; use synthetic copies of their shapes only. Reproduce
+    on v11.1.0 first; if it is already fixed, stop and report the evidence instead of writing code. Fix
+    small in-scope review findings in this PR and file an issue only for a real separate defect. Synthetic
+    fixtures only: no live consumer, configuration, release or triage writes. Focused tests, the bounded
+    tier and CI. New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never
+    approve or merge.'
+  order: 3
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
