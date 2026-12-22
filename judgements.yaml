@@ -14,6 +14,60 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2184":
+    tier: 4
+    theme: code-health
+    cx: S
+    severity: low
+    kind: defect
+    verified: true
+    detail: "Two command modules cannot be imported on their own; the fr command itself is unaffected."
+    note: "Batch it with other small CLI fixes in wave 37."
+  "super-fr#2185":
+    tier: 3
+    theme: stations
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "S4-A. Repo stations, host bindings and a check that names what cannot work before a session starts."
+    note: "Start now. New files; build the reader on #2010."
+  "super-fr#2186":
+    tier: 3
+    theme: stations
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "S4-B. Lists every live run's next ticket from any placement, read only."
+    note: "Start after #2174, which edits the same ticket inputs."
+  "super-fr#2187":
+    tier: 3
+    theme: stations
+    cx: M
+    severity: med
+    kind: feature
+    verified: true
+    detail: "S4-C. One count of sessions per host, so two drivers cannot overfill it."
+    note: "Start now. New files only."
+  "super-fr#2188":
+    tier: 3
+    theme: stations
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "S4-D. Runs one marked run on one host with a fresh session per ticket."
+    note: "After #2185, #2186 and #2187."
+  "super-fr#2189":
+    tier: 3
+    theme: stations
+    cx: L
+    severity: low
+    kind: feature
+    verified: true
+    detail: "S4-E. Staffs batches by station beside the wave driver, with cloud spill-over."
+    note: "After #2188 and wave 37."
   "super-fr#2182":
     tier: 3
     theme: docs-currency
@@ -42113,7 +42167,32 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: station-bindings
+  title: 'S4-A: stations, host bindings and fr hosts check'
+  ids:
+  - super-fr#2185
+  rationale: 'Only #2185. Operator decisions are recorded on #1656; do not ask them again. Read #1656,
+    its design journal and the issue first. The container VM has 2 CPUs and 2 GiB: pytest -n 2 at most,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Keep docs stamps minimal.
+    Leave the PR draft; never approve or merge.'
+  order: 7
+  wave: 36
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
+- rank: 2
+  title: "S4: stations and the Router"
+  ids: ["super-fr#2185", "super-fr#2186", "super-fr#2187", "super-fr#2188", "super-fr#2189"]
+  why: "Ends copy and paste between sessions. The operator settled the five design decisions on 2026-12-22."
+  start: "#2185 and #2187 now, #2186 after #2174, then #2188. #2189 waits for wave 37."
+- rank: 5
+  title: "Command modules that import on their own"
+  ids: ["super-fr#2184"]
+  why: "Left over from #1174. Only tests and tools that import one module are affected."
+  start: "Batch it with other small CLI fixes."
 - rank: 1
   title: "Releases and merges that finish without a person"
   ids: ["super-fr#2175", "super-fr#2181", "super-fr#2174", "super-fr#2182"]
