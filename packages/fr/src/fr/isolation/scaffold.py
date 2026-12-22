@@ -645,25 +645,22 @@ def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
     from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR
     from fr.settings import SettingsError
 
+    at = space.tree_path(PROFILES)
+    unusable = IsolationError(
+        f"{space.ref}:{at} is not UTF-8 YAML holding a `profiles:` mapping: fix it by a pull "
+        "request, then re-run. Nothing was written"
+    )
     try:
         writer_for(repo_root).fetch()
         text = space.at_default(PROFILES)
+        data = {} if text is None else yaml.safe_load(text) or {}
     except SettingsError as err:
         raise IsolationError(f"{err}. Nothing was written") from err
-    at = space.tree_path(PROFILES)
+    except (ValueError, yaml.YAMLError) as err:  # not UTF-8, an impossible date, bad YAML
+        raise unusable from err
+    if not isinstance(data, dict) or not isinstance(data.get("profiles", {}), dict):
+        raise unusable
     if text is not None:
-        try:
-            data = yaml.safe_load(text)
-            sound = data is None or (
-                isinstance(data, dict) and isinstance(data.get("profiles", {}), dict)
-            )
-        except yaml.YAMLError:
-            sound = False
-        if not sound:
-            raise IsolationError(
-                f"{space.ref}:{at} is not a YAML mapping with a `profiles:` mapping: fix it by "
-                "a pull request, then re-run. Nothing was written"
-            )
         return text
     branch = str(space.ref).removeprefix("origin/")
     for rel, remedy in (

@@ -56,7 +56,7 @@ def _merge_on_fr_config(repo: Path, text: str) -> None:
     git(repo.parent, "clone", "-q", "--branch", "fr-config", url, str(clone))
     git(clone, "config", "user.name", "t")
     git(clone, "config", "user.email", "t@example.com")
-    (clone / ".fr" / "profiles.yaml").write_text(text)
+    (clone / ".fr" / "profiles.yaml").write_bytes(text.encode("utf-8", "surrogateescape"))
     git(clone, "add", "-A")
     git(clone, "commit", "-qm", "profiles")
     git(clone, "push", "-q", "origin", "fr-config")
@@ -186,8 +186,10 @@ def test_quiet_never_drops_the_products_own_declarations(
         "profiles: {dev: [\n",
         "- dev\n",
         "schema_version: 3\nprofiles:\n",
+        DECLARED + "x: 2026-13-45\n",
+        DECLARED.replace("work", "caf\udce9"),
     ],
-    ids=["newer", "bad-stamp", "malformed", "list", "null-profiles"],
+    ids=["newer", "bad-stamp", "malformed", "list", "null-profiles", "bad-date", "latin-1"],
 )
 def test_quiet_errors_name_the_branch_file(quiet: Path, text: str) -> None:
     _declare_on_fr_config(quiet, text)
