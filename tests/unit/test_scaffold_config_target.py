@@ -73,6 +73,8 @@ def test_quiet_scaffold_refuses_before_it_writes(
     assert "scaffolded" not in said
     assert "fr-config" in said and ".fr/profiles.yaml" in said and "pull request" in said
     assert "Nothing was written" in said
+    ops = ', "ops": true' if "--ops" in extra else ""
+    assert f'"admin": {{"purpose": "deploys", "secrets": ["TOKEN"]{ops}}}' in said
     assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
     assert git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "ls-remote", "origin") == refs

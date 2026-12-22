@@ -561,6 +561,7 @@ def scaffold_profile(
             "external → external), so a devcontainer profile by that name would be "
             "misrouted. Pick another name."
         )
+    _refuse_configuration_branch(repo_root, profile, purpose, secrets, ops)
     feature_backend: HostBackend = backend or "github"
     # Before ANY write (gh#574): an unknown tool must leave no file behind.
     ops = _resolve_ops(repo_root, profile, ops)
@@ -696,8 +697,6 @@ def _commit_profile(
             file=sys.stderr,
         )
         return
-    if quiet_leaves_uncommitted(repo_root, paths):
-        return
     _git(repo_root, "add", "--", *paths)
     # `git diff --cached --quiet` → rc 0 means nothing staged (unchanged).
     if _git(repo_root, "diff", "--cached", "--quiet", "--", *paths).returncode == 0:
@@ -720,8 +719,8 @@ def _commit_profile(
 
 def quiet_leaves_uncommitted(repo_root: Path, paths: list[str]) -> bool:
     """Under quiet, fr makes no commit on a product branch (R23), and repo configuration
-    (a devcontainer profile, `.claude/agents`) is written there for the OPERATOR to
-    commit. Says so on stderr and returns True; False (commit as usual) otherwise."""
+    (`.claude/agents`) is written there for the OPERATOR to commit. Says so on stderr and
+    returns True; False (commit as usual) otherwise."""
     from fr.artifacts.paths import outside_repo
 
     placement = outside_repo(repo_root)
@@ -756,28 +755,47 @@ def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(repo_root), *args], capture_output=True, text=True)
 
 
+def _refuse_configuration_branch(
+    repo_root: Path, profile: str, purpose: str, secrets: list[str], ops: bool | None
+) -> None:
+    """Refuse, before any write, where the profile declarations live on a configuration
+    branch (quiet and stealth, spec 2026-11-19-event-driven-a-la-carte §E): a change there
+    is a reviewed pull request, which scaffold does not open. Whether the branch already
+    holds the file makes no difference: no reader takes a declaration from the product
+    (gh#2147)."""
+    from fr.artifacts.registry import artifact_kind
+    from fr.config.space import PROFILES, config_space
+
+    space = config_space(repo_root)
+    if space.ref is None:
+        return
+    branch = space.ref.removeprefix("origin/")
+    entry: dict[str, object] = {"purpose": purpose, "secrets": secrets}
+    if ops:
+        entry["ops"] = True
+    declared = json.dumps({profile: entry}, ensure_ascii=False)[1:-1]  # JSON is YAML
+    raise IsolationError(
+        f"placement {space.placement}: the profile declarations live in "
+        f"{space.tree_path(PROFILES)} on the configuration branch {branch}, and fr init "
+        "scaffold does not propose a change there. Nothing was written. By a pull request "
+        f"into {branch}, add this entry under `profiles:` in that file: {declared} (if the "
+        f"branch has no such file, create it with `schema_version: "
+        f"{artifact_kind('profiles').current_version}`, `default: {profile}` and "
+        f"`profiles:`). Write .devcontainer/{profile}/devcontainer.json yourself"
+    )
+
+
 def profiles_target(repo_root: Path) -> tuple[Path, int]:
-    """Where scaffold writes the profile declarations, and at which version: the
-    configuration space's `.fr/profiles.yaml` at the current version (spec
-    2026-11-19-event-driven-a-la-carte R9), or the old `.devcontainer/fr-profiles.yaml`,
-    kept at version 2, while only that one exists (R13: `fr migrate artifacts --yes` moves
-    it). Under quiet and stealth the declaration lives on the configuration branch, where
-    a change is a pull request (§E): scaffold does not propose one yet, so it refuses once
-    the branch holds the file, and until then writes the old product path, which the
-    migration carries there."""
+    """Where scaffold writes the profile declarations, and at which version, under the
+    `repo` placement (`_refuse_configuration_branch` refuses the others): `.fr/profiles.yaml`
+    at the current version (spec 2026-11-19-event-driven-a-la-carte R9), or the old
+    `.devcontainer/fr-profiles.yaml`, kept at version 2, while only that one exists (R13:
+    `fr migrate artifacts --yes` moves it)."""
     from fr.artifacts.registry import artifact_kind
     from fr.config.space import LEGACY_PROFILES
     from fr.isolation.types import profiles_path
 
     path = profiles_path(repo_root)
-    if not path.resolve().is_relative_to(Path(repo_root).resolve()):
-        if not path.exists():
-            return Path(repo_root) / LEGACY_PROFILES, 2
-        raise IsolationError(
-            f"the profile declarations live on the configuration branch ({path}); fr "
-            "init scaffold does not propose a change there yet: add the profile to "
-            ".fr/profiles.yaml on the configuration branch by a pull request"
-        )
     legacy = path == Path(repo_root) / LEGACY_PROFILES
     return path, 2 if legacy else artifact_kind("profiles").current_version
 

@@ -72,15 +72,11 @@ fr init scaffold --repo . --profile admin --purpose "deploys and forge writes" \
     --secret GH_TOKEN --secret KUBECONFIG_B64
 ```
 
-Under quiet, the first call writes `.devcontainer/dev/devcontainer.json` in the product
-for you to commit; fr makes no commit on a product branch. The profile's declaration
-belongs in `.fr/profiles.yaml` on `fr-config`, where a change is a pull request, and
-scaffold does not propose one. Once `fr-config` holds that file, scaffold refuses before
-it writes anything and tells you to add the profile there by a pull request. Until it
-does, scaffold writes the declaration to the old product file,
-`.devcontainer/fr-profiles.yaml`, which fr does not read while `fr-config` exists: carry
-the entry into `.fr/profiles.yaml` on `fr-config` by a pull request. Under stealth,
-scaffold refuses before it writes anything (see below).
+Under quiet, scaffold refuses before it writes anything. The profile's declaration belongs
+in `.fr/profiles.yaml` on `fr-config`, where a change is a pull request, and scaffold does
+not open one. The refusal names the branch and the file, and prints the entry to add there.
+Write `.devcontainer/dev/devcontainer.json` in the product yourself, and commit it there.
+Under stealth, scaffold also refuses before it writes anything (see below).
 
 Under the `repo` placement, the first call writes `.devcontainer/dev/devcontainer.json`,
 adds the profile to `.fr/profiles.yaml`, marks it the default, and commits both. Before
@@ -134,10 +130,10 @@ CLI that matches the backend. For a non-GitHub forge, pass `--backend` (and `--h
 self-hosted instance) on every call.
 
 **4. Hand back.** The skill tells you which placeholder files to fill, and what to
-commit: `fr isolation up` builds from the committed tree. On the quiet placement fr makes
-no commit on a product branch, so scaffold writes the files and tells you to commit them.
-Under `repo` scaffold has already committed the profile, except when `.devcontainer` is
-git-ignored: then it warns and commits nothing.
+commit: `fr isolation up` builds from the committed tree. Under `repo` scaffold has already
+committed the profile, except when `.devcontainer` is git-ignored: then it warns and commits
+nothing. On the quiet placement scaffold wrote nothing: commit the `devcontainer.json` you
+wrote, and merge the `fr-config` pull request that declares the profile.
 
 Add `--no-commit` to write the files only, for example when you must open a pull request
 to get them onto a protected branch. In a stealth workspace (a run whose records live in a

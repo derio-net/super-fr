@@ -88,7 +88,7 @@ Each call writes:
   installed in postCreate + `--env-file` pointing at the host secrets path.
 - `.fr/profiles.yaml` — committed by scaffold; default profile, purpose, expected
   secret keys, and the repo-level nested `forge:` / `ci:` / `tracking:` services (each `type`, optional
-  `host`; schema_version 3 — the CLI-entry gate moves an older `.devcontainer/fr-profiles.yaml`, which scaffold extends at version 2 while only it exists). Under quiet/stealth the declarations live on the configuration branch (`fr-config`, `<branch>-config`; a change is a pull request): under quiet, scaffold writes the old path while that branch holds none, and once it does it refuses and says to add the profile to `.fr/profiles.yaml` there by a pull request (scaffold opens none); under stealth it refuses before writing anything.
+  `host`; schema_version 3 — the CLI-entry gate moves an older `.devcontainer/fr-profiles.yaml`, which scaffold extends at version 2 while only it exists). Under quiet/stealth the declarations live on the configuration branch (`fr-config`, `<branch>-config`; a change is a pull request): scaffold opens none, so under both it refuses before writing anything; under quiet, add the entry its message prints to `.fr/profiles.yaml` on `fr-config` by a pull request and write `.devcontainer/<profile>/devcontainer.json` in the product by hand.
 - `~/.config/fr/secrets/<repo>/<profile>.env` — host-only; commented
   placeholders per secret key. Existing operator values are never
   overwritten; re-runs only append missing placeholders.
@@ -103,7 +103,7 @@ as `--tool java@<major>`: scaffold's own detection reads only version files and 
   before the first `fr isolation up` — an empty env-file is normal for a default profile (the
   standard pipeline needs only the host's own CLI auth to be green: `gh auth status` for
   GitHub, `glab auth status` for GitLab, `tea login` for Gitea).
-- `fr init scaffold` already **committed** the `.devcontainer/` files (scoped
+- Under `repo`, `fr init scaffold` already **committed** the `.devcontainer/` files (scoped
   commit on the current branch — `main` during bootstrap), so the profile is in
   the committed tree that `fr isolation up` checks out. No separate commit step
   — and the agent couldn't do one anyway (base-repo `git commit` is gate-denied).

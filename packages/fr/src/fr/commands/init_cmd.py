@@ -91,12 +91,10 @@ def scaffold(
     ),
 ) -> None:
     """Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets
-    placeholders. Under repo the entry goes to `.fr/profiles.yaml`, and both are committed.
-    Under quiet nothing is committed. The entry goes to the product's
-    `.devcontainer/fr-profiles.yaml`, which fr ignores while fr-config exists. Carry it to
-    `.fr/profiles.yaml` on fr-config by a pull request; once fr-config holds that file, it
-    refuses. Under stealth it refuses. Under repo the commit is what lets `fr isolation up`
-    see the profile; pass --no-commit to write only."""
+    placeholders. Under repo the entry goes to `.fr/profiles.yaml`, and both are committed:
+    the commit is what lets `fr isolation up` see the profile; pass --no-commit to write
+    only. Under quiet and stealth it refuses before it writes anything. Under quiet, add the
+    profile to `.fr/profiles.yaml` on fr-config by a pull request."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True

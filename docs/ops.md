@@ -319,6 +319,9 @@ fr init scaffold --profile <name> --purpose "<line>" --ops           # a new ops
 fr init scaffold --profile <name> --purpose "<line>" --ops --force   # an existing profile gains the key; then fr isolation rebuild
 ```
 
+Under quiet and stealth, `fr init scaffold` refuses before it writes anything. Under quiet
+its message prints the entry to add to `.fr/profiles.yaml` on `fr-config` by a pull request.
+
 `apply`, `attest`, `prove` and `seal` do not run outside one, and they print the route:
 `fr isolation up --profile <ops> --branch chore/ops-<slug> --base <ref>`, then
 `fr isolation exec --branch chore/ops-<slug> -- fr ops …`.

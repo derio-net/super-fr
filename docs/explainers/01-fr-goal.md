@@ -1689,10 +1689,10 @@ Renaming a branch cannot move its files on `fr` yet: it refuses before it writes
 anything, so nothing lands in your checkout. `fr debt archive-pr` has nothing to
 archive by pull request, so it says so, writes nothing and exits 0. `fr archive`
 works only as `fr archive --branch` (see merged status below). A repository-configuration
-command such as `fr init agents` or a profile scaffold may write files that do
-belong on the product branch. fr then makes no commit for them and says so:
-you commit them yourself. If an fr record ever does reach your checkout, the
-commit fails with an error, not a warning.
+command such as `fr init agents` may write files that do belong on the product
+branch. fr then makes no commit for them and says so: you commit them yourself.
+If an fr record ever does reach your checkout, the commit fails with an error,
+not a warning.
 
 `fr push` pushes your feature branch and `fr` together in one
 `git push --atomic`, or `fr` alone when only bookkeeping moved. Another

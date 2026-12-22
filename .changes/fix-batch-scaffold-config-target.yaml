@@ -1,0 +1,2 @@
+bump: patch
+summary: "fr init scaffold refuses under quiet and stealth before it writes anything, and prints the profile entry to add on the configuration branch; under quiet it no longer reports success for a declaration fr ignores"
