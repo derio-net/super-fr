@@ -3,11 +3,11 @@ run: 2026-12-batch-epic-index-refresh
 workflow: fr-debugging@2
 branch: fix/batch-epic-index-refresh
 started: '2026-12-22T19:55:37+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T21:10:48+00:00'
+    state: done
+    at: '2026-12-22T21:11:19+00:00'
     emitted:
       debug: debug/epic-index-refresh.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 725ef1bcdd9a846deb531461291b049510a138ff64e8c812c217770ccf899b61
             revision: 5e354f4b9a5a46391af564809cc0b91d5b6f18cf627534619addedfb40a14500
             transitions: []
+            receipt: a0d409913fcc0aaa905d19e814cc709095f3d3a256bb6c07cfe5b66d3024fbd6
+            results: {}
           harness: omp
           session: 360351d2-9e97-492a-bd8f-ea3ec146f04c
+          returned: '2026-12-22T21:11:19+00:00'
+          outcome: done
+        evidence:
+          followup: 220ad7880239d19fa9836942e22faa655efb0ba386900e0b8076436af980b0ed
   review:
     state: pending
   deliver:

@@ -47,3 +47,8 @@ A closed epic's index gets its own message, with the diff and without the histor
 ### first-round-2-resolved · finding [fixed] · resolves first-round-2: The history read inherits log.diffMerges and log.showRoot
 
 The history is read with rev-list and diff-tree, which no log.* setting changes. Pinned by test_a_version_written_by_a_merge_is_found_under_any_git_config, which failed for combined and off first.
+
+<!-- fr:journal kind=decision scope=debug id=post-merge-test created=2026-12-22T21:11:17+00:00 -->
+### post-merge-test · decision · Delete the test that pinned post_merge
+
+After the review, CI failed on every PR in tests/integration/test_install_channels.py, because the operator removed post_merge from fr-config (#2183). The orchestrator asked each PR of the wave to delete exactly that test. The other commit after the review only splits long sentences in docs/epics.md for the writing-standards check. Neither changes the fix or the follow-up declaration.
