@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/batch-epic-index-refresh
 base: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+heads:
+- ef2e95512a73b7d97f0bafc38c4ef875d78422a0
