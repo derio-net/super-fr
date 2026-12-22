@@ -115,10 +115,10 @@ def settle(
     if own and where is not None and where in held:
         if any(text != held[where] for text in texts.values()):
             raise MoveError(
-                f"{_REFUSED} {forms.plain(', '.join(own))} is not what this branch's feature has at "
-                f"{forms.plain(where)} on the placement branch, where rows and walks may have come "
-                "since. Take it out of this branch, commit, and run this command again: the rows of "
-                f"{MATRIX} are added to the one there; nothing was written"
+                f"{_REFUSED} {forms.plain(', '.join(own))} is not what this branch's feature "
+                f"has at {forms.plain(where)} on the placement branch, where rows and walks may "
+                "have come since. Take it out of this branch, commit, and run this command "
+                f"again: the rows of {MATRIX} are added to the one there; nothing was written"
             )
         for rel in own:
             del rest[rel]
