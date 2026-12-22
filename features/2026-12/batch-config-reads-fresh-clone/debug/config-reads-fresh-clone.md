@@ -210,3 +210,8 @@ It reads .fr/debt.yaml through debt.engine.compute, so the new refusal reaches i
 ### d-r15-resolved · finding [fixed] · resolves d-r15: change.yaml omits that fr gate backfill without --stale-days now also stops with exit 2
 
 The change fragment names fr gate backfill.
+
+<!-- fr:journal kind=discovery scope=debug id=reopened-for-merge created=2026-12-22T23:05:13+00:00 -->
+### reopened-for-merge · discovery · Reopened to merge origin/main 7e1b27b28a
+
+3f4cbbf5eb merges main. The four conflicts were review stamps only and keep the notes of both sides; the docs/reference/cli.md line is the one agreed with PR #2193, byte for byte. Main adds no caller of the changed readers. 443 focused tests pass on the merged tree. The follow-up declaration is unchanged.
