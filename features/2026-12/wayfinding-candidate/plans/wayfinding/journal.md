@@ -334,3 +334,8 @@ IntegratedTests: the redirect and the --ready stop could be deleted with tests g
 ### integrated-l-tests-r1-resolved · finding [fixed] · resolves integrated-l-tests-r1: No test held the epic intake gate in the three shared skills
 
 tests/unit/test_skill_validation.py pins both and the stop in each intake paragraph.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r2 created=2026-12-22T13:23:09+00:00 state=open review_scope=in -->
+### integrated-l-tests-r2 · finding [open] (reviewer: in scope) · The verbatim-input guard was never run
+
+IntegratedTests: the scenario records only a clean two-line brief.
