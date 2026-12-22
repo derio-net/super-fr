@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "batches": {
+    "killed-suite-evidence": {
+      "column": "proposed",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "queue",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "closeout-stale-migrate": {
       "column": "proposed",
       "column_since": "2026-12-08T13:03:40.081309Z",
@@ -17,6 +27,66 @@
           "first_seen": true
         }
       ],
+      "truncated": false
+    },
+    "reviewed-note-conflicts": {
+      "column": "waiting",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "dependency",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "config-reads-fresh-clone": {
+      "column": "running",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "epic-index-refresh": {
+      "column": "running",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "planless-proof-renewal": {
+      "column": "running",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "pre-split-branch-carry": {
+      "column": "running",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "release-train-finishes": {
+      "column": "running",
+      "column_since": "2026-12-22T19:53:25.850062Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T19:53:25.850062Z",
+      "wait_first_seen": true,
+      "intervals": [],
       "truncated": false
     },
     "consumer-ci-pin": {
