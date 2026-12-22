@@ -313,6 +313,8 @@ NO_ANSWER = {
     "fr-crashes": "echo 'Traceback: garbage' >&2\nexit 1\n",
     "fr-exits-2-unclassified": "echo 'Usage: fr settings paths [OPTIONS]' >&2\nexit 2\n",
     "fr-answers-nothing": "exit 0\n",
+    # fr's own git lookup failed in a repo the script can see (review d-r8)
+    "fr-sees-no-repo": "echo FR_PLACEMENT=none\n",
 }
 
 

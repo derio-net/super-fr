@@ -73,8 +73,10 @@ done
 # The placement, read like the paths above. Empty (no `fr` to ask, or an `fr` that failed
 # without a refusal) is the `repo` layout only when no configuration branch was fetched:
 # a remote-tracking `fr-config` or `fr` means quiet or stealth may hold, and then the old
-# product file must not be read (verification v-r2).
+# product file must not be read (verification v-r2). `none` is fr seeing no git repo: there is
+# none, or fr's own git lookup failed where this script's works, so it names nothing either.
 FR_PLACEMENT_SEEN="$(printf '%s\n' "$FR_PATHS" | sed -n 's/^FR_PLACEMENT=//p' | head -n 1)"
+[ "$FR_PLACEMENT_SEEN" != none ] || FR_PLACEMENT_SEEN=""
 if [ -z "$FR_PLACEMENT_SEEN" ]; then
   for _fr_ref in refs/remotes/origin/fr-config refs/remotes/origin/fr; do
     if git -C "$REPO_ROOT" rev-parse --verify -q "$_fr_ref" >/dev/null 2>&1; then
@@ -132,13 +134,13 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
     esac
   fi
 fi
-# The product checkout's literal directories hold plans only under `repo`, or outside a git repo
-# (`none`), where fr names no directory and the script reads below the cwd. Under any other
+# The product checkout's literal directories hold plans only under `repo`, named or (empty) with
+# no configuration branch fetched, which is also how a directory outside git reads. Under any other
 # placement a directory fr did not name is not read: quiet and stealth have no plans before the
 # branch has a feature, and no archive directories (gh#2056, t8-5); under an unknown one the
 # product's files may be stale (gh#2071). An empty value here means "do not read".
 case "$FR_PLACEMENT_SEEN" in
-  ""|repo|none)
+  ""|repo)
     : "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
     : "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
     : "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
