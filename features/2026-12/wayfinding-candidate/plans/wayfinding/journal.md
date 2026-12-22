@@ -274,3 +274,8 @@ IntegratedErrors: the advisory is printed once and the stored entry is identical
 ### integrated-l-errors-r5-resolved · finding [fixed] · resolves integrated-l-errors-r5: A resumed session cannot tell an unverified entry from a verified one
 
 Append a discovery with the entry id and the notice; on resume treat an operator entry no row names as unverified.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r6 created=2026-12-22T13:19:50+00:00 state=open review_scope=in -->
+### integrated-l-errors-r6 · finding [open] (reviewer: in scope) · The import steps did not check who decided the source entry
+
+IntegratedErrors: fr accepts any existing entry as an import source.
