@@ -3,7 +3,7 @@ run: 2026-12-batch-config-reads-fresh-clone
 workflow: fr-debugging@2
 branch: fix/batch-config-reads-fresh-clone
 started: '2026-12-22T19:54:38+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
   review:
-    state: running
-    at: '2026-12-22T23:05:32+00:00'
+    state: done
+    at: '2026-12-22T23:07:41+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 03dcc540bfcc4841e5bf67e5f8f3e0b264ec8a56eb1d2fac9db2f7f4f1e393f7
             revision: 5af3bb3e6e3bf37bde6c322d0e8e4f08630d33cba21005e46f61f13273c301b8
             transitions: []
+            receipt: e624458e6e7510dc96d4b765c951bf89fccc1676de5776a9a81fdab300228462
+            results:
+              debug: 35d42bb09bcb8956f1f4dc5035d10bdd4ab09ec50601a309ec97746f72734925
           harness: omp
           session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+          returned: '2026-12-22T23:07:40+00:00'
+          outcome: done
+        evidence:
+          review: review-merged
+          reviewer: FreshCloneReview11
+          findings: fix-text-read,located-fresh-clone,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
   deliver:
     state: pending
 reshape_history:

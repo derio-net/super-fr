@@ -215,3 +215,18 @@ The change fragment names fr gate backfill.
 ### reopened-for-merge · discovery · Reopened to merge origin/main 7e1b27b28a
 
 3f4cbbf5eb merges main. The four conflicts were review stamps only and keep the notes of both sides; the docs/reference/cli.md line is the one agreed with PR #2193, byte for byte. Main adds no caller of the changed readers. 443 focused tests pass on the merged tree. The follow-up declaration is unchanged.
+
+<!-- fr:journal kind=review scope=debug id=review-merged created=2026-12-22T23:07:37+00:00 -->
+### review-merged · review · Independent review of the merged diff at 3f4cbbf5eb found one overclaim in the release note
+
+FreshCloneReview11 re-ran the merge, compared both parents, read what main brought and traced the callers of the refusing reads. It raised d-r16, on the change fragment only. No code defect. d-r16's fix was not re-reviewed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16 created=2026-12-22T23:07:37+00:00 state=open review_scope=in -->
+### d-r16 · finding [open] (reviewer: in scope) · change.yaml says all the listed commands used the defaults before, which is false for some
+
+Under stealth with no configuration clone fr docs, deliver and fr lenses status and check already stopped, as did fr docs check in a shallow clone.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16-resolved created=2026-12-22T23:07:37+00:00 state=fixed resolves=d-r16 -->
+### d-r16-resolved · finding [fixed] · resolves d-r16: change.yaml says all the listed commands used the defaults before, which is false for some
+
+The fragment says some of them used the defaults before.
