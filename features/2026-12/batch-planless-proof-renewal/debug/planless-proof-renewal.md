@@ -170,3 +170,11 @@ The hold is read from the PR's cursor, not from the verdict's reason. Test in te
 ### review-note-14-resolved · finding [fixed] · resolves review-note-14: A merge between review and delivery was not checked against the review
 
 The cursor judges each head from the one before it, starting at the reviewed head. Test in test_triage_planless_debug.
+
+<!-- fr:journal kind=finding scope=debug id=review-note-6-reopen-1 created=2026-12-22T21:28:13+00:00 state=open resolves=review-note-6 -->
+### review-note-6-reopen-1 · finding [open] · Reopened: the wrong rerun command is fixed in this change
+
+<!-- fr:journal kind=finding scope=debug id=review-note-6-resolved-2 created=2026-12-22T21:28:13+00:00 state=fixed resolves=review-note-6 -->
+### review-note-6-resolved-2 · finding [fixed] · resolves review-note-6: redo_stage_1 names a command that a planless run refuses
+
+Every rerun that the gate prints for a planless run now carries `--gate ops-pre` (`GateTarget.rerun`). Test in test_ops_gate_planless.

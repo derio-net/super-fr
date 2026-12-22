@@ -3,11 +3,11 @@ run: 2026-12-batch-planless-proof-renewal
 workflow: fr-debugging@2
 branch: fix/batch-planless-proof-renewal
 started: '2026-12-22T19:52:10+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T21:27:53+00:00'
+    state: done
+    at: '2026-12-22T21:28:15+00:00'
     emitted:
       debug: debug/planless-proof-renewal.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: c3348c711fe3648c99e590410bd47d72fa59dc0e7426e56af09a8333e4e5236b
             revision: 66fab9228ead69f280a9eb5a283ba6aa6ec6ed43ada90431740f95152c08458a
             transitions: []
+            receipt: fec49eb49be8f4f608617352bbfdba34689fa8460503cc07cda3cc09d1e6b98b
+            results: {}
           harness: omp
           session: 97495241-9795-4a11-9953-51471301079f
+          returned: '2026-12-22T21:28:15+00:00'
+          outcome: done
+        evidence:
+          followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
   review:
     state: pending
   deliver:
