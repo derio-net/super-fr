@@ -41886,6 +41886,24 @@ batches:
     at: '2026-12-22T17:35:03.694161Z'
     keys:
     - super-fr#2147
+- id: planless-proof-renewal
+  title: A conflict merge no longer strands a delivered debug fix
+  ids:
+  - super-fr#2174
+  rationale: 'Only #2174; it lands first because every other debug batch can hit it. Give a delivered
+    planless fix a supported way to renew its proof at a moved head, and make the ops-pre gate usable
+    or name a remedy that works. A changed fix or declaration must still hold. Reproduce on v11.1.0 first;
+    if it is already fixed, stop and report the evidence instead of writing code. Fix small in-scope review
+    findings in this PR and file an issue only for a real separate defect. Synthetic fixtures only: no
+    live consumer, configuration, release or triage writes. Focused tests, the bounded tier and CI. New
+    sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never approve or merge.'
+  order: 1
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
