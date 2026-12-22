@@ -5,18 +5,10 @@ defaults:
   launch:
     runner: herdr
     harness: claude
-# Run by `fr triage batch drive` once per merged batch, before its close-out, from
-# the base clone fast-forwarded to origin/main (wave-driver spec R14), so later
-# batches run on the merged plugin, hooks and fr. An argument list, never a shell
-# string. `--version main` is what makes it install the merged checkout: with no
-# --version, install.sh installs the newest stable release instead. install.sh refuses
-# a base clone that is off main or has stray files; that holds the close-out and warns
-# each pass until the clone is clean.
-post_merge: ["./scripts/install.sh", "--version", "main"]
-# After a pass in which post_merge succeeded, the driver restarts the idle sessions of the
-# runner once (driver-sessions spec R6), so they load the plugins, hooks and fr it installed.
-# The driver's own pane is never restarted. `none` turns it off.
-post_merge_restart: idle
+# No `post_merge:` and no `post_merge_restart:`: a landing installs nothing on the operator's
+# host. The former command, `./scripts/install.sh --version main`, put release candidates under
+# sessions pinned to a stable fr (#2154). The operator installs stable releases by hand, and a
+# running driver keeps the fr it was started with.
 # The driver's merge method. A configured method wins over the forge's default, which is only
 # the viewer's (#1702). It must be `merge` here: under `queue.land: push` only a merge commit
 # makes GitHub mark a pushed PR merged (a squash or rebase push closes it unmerged, #1705), and
