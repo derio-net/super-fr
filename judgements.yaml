@@ -41977,6 +41977,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: epic-index-refresh
+  title: Refresh a published epic index after a saved chart edit
+  ids:
+  - super-fr#2169
+  rationale: 'Only #2169, for the epic track. Tell the last published version from an outside edit, so
+    a saved chart can be refreshed. Unverified drift must still refuse. No live publication. Reproduce
+    on v11.1.0 first; if it is already fixed, stop and report the evidence instead of writing code. Fix
+    small in-scope review findings in this PR and file an issue only for a real separate defect. Synthetic
+    fixtures only: no live consumer, configuration, release or triage writes. Focused tests, the bounded
+    tier and CI. New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never
+    approve or merge.'
+  order: 6
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
