@@ -14,6 +14,150 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2175":
+    tier: 2
+    theme: release
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`triage/queue_release_exec.py` `waits_for_tag` stops on any tag at the base, so an RC-tagged tip never reaches the release program. Seen on v11.1.0: `fr gate pass` promised the final and no pass made it."
+    note: "Stop early only for a final tag. Keep the RC case with a waiting gate and the landed-but-untagged case. Workaround: `fr triage queue release --version`."
+  "super-fr#2181":
+    tier: 3
+    theme: release
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`triage/batch_drive.py` counts batches, operator entries, owed actions and CI re-runs as work, not an open release-only train. The v11.1.0 driver exited 0 with its release still in CI."
+    note: "Fix with #2175: together they decide whether a stable release needs a person."
+  "super-fr#2174":
+    tier: 3
+    theme: ops-gate
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "`triage/cursor.py` `_planless_debug` needs the delivered head to equal the PR head, so a conflict merge voids it. The named `fr ops gate --gate ops-pre` then fails in stage 1. Both wave 35 PRs were merged by hand."
+    note: "Every debug batch that meets a conflict hits this. Renew proof without accepting an unreviewed change. Related to #1866."
+  "super-fr#2177":
+    tier: 4
+    theme: ci
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "One failure in shard 5 on the v11.1.0 release commit; 3 of 3 local runs passed. The test discards the installer output, so the cause is unknown."
+    note: "Show the output first, then find the cause. No retry."
+  "super-fr#2178":
+    tier: 3
+    theme: placement
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Consumer report on v11.0.0: `migrate-branch` refuses a WIP branch with the single-file matrix, tracked reports or a changed old profiles file. The refusal is in `placement/join.py`; the full path was not reproduced here."
+    note: "Two consumer pull requests are blocked. Keep every row, walk and note when splitting the matrix."
+  "super-fr#2179":
+    tier: 3
+    theme: placement
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`triage/move_blockers.py` `cache_dirs` returns every cached scope, not those covering the product, so one deleted state repo blocks every move on the host."
+    note: "Keep failing closed on a 404 for a scope that does cover the product. Workaround: move the stale scope out of the cache."
+  "super-fr#2180":
+    tier: 3
+    theme: placement
+    cx: M
+    severity: med
+    kind: feature
+    verified: false
+    detail: "Consumer observation: a WIP branch that edits an already-merged spec has no carry path once the feature is frozen."
+    note: "Decide amendment or new feature first; then `migrate-branch` can name it."
+  "super-fr#2163":
+    tier: 2
+    theme: placement
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`scripts/validate-plans.sh` calls placement unknown only from the origin refs and never reads the workspace marker, so a stealth workspace without fr validates product plans."
+    note: "Leftover of #2071. Keep both script copies equal."
+  "super-fr#2164":
+    tier: 3
+    theme: placement
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`scripts/validate-plans.sh` fills `FR_PLAN_CONFIG_FILE` only when it is empty, so an exported value from another repo picks the format rules."
+    note: "Fix with #2163."
+  "super-fr#2166":
+    tier: 3
+    theme: isolation-scaffold
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "`isolation/scaffold.py` reads `data[\"profiles\"].get(...)`; an empty `profiles:` key is None, so it raises after devcontainer.json was written."
+    note: "Validate before the first write and leave nothing half-made."
+  "super-fr#2168":
+    tier: 4
+    theme: docs-placement
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: "`docs/explainers/01-fr-goal.md` asks for a devcontainer interview where a host worktree or an external workspace needs none."
+    note: "Group with the short help and prose corrections."
+  "super-fr#2169":
+    tier: 3
+    theme: epics
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "Under quiet, a chart edited after publication looks like external drift, so the index cannot be refreshed. It fails closed."
+    note: "Settle before the live #1652 publication in #2084. Never weaken the drift guard."
+  "super-fr#2170":
+    tier: 2
+    theme: epics
+    cx: M
+    severity: high
+    kind: defect
+    verified: false
+    detail: "A request that names only an issue number can start an epic child as an ordinary feature, skipping a blocking question and the epic link."
+    note: "Settle before unattended child handoff. Refuse ambiguous membership; keep the plain-issue path."
+  "super-fr#2171":
+    tier: 3
+    theme: epics
+    cx: S-M
+    severity: med
+    kind: defect
+    verified: false
+    detail: "`epic/ready.py` returns unknown for an issue-backed prerequisite offline, so a stealth child can stay held for good."
+    note: "Explain and test a supported setup. Never treat an unreadable issue as closed."
+  "super-fr#2172":
+    tier: 3
+    theme: epics
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "`epic/status.py` `_run_specs` catches YAML, I/O and Unicode errors, not the plain ValueError PyYAML raises for an impossible date."
+    note: "Report the damaged run and keep the valid ones."
+  "super-fr#2173":
+    tier: 4
+    theme: installation
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "The every-skill installer test compares the marketplace, OpenCode and Hermes trees, not the Claude Code runtime cache."
+    note: "Disposable install and upgrade only."
   "super-fr#2147":
     tier: 2
     theme: isolation-scaffold
@@ -316,8 +460,8 @@ issues:
     severity: med
     kind: feature
     verified: false
-    detail: "Plan 4 of #1658. Dependencies #2082 and #2083 landed. The Wayfinding candidate is being integrated with v11.0.0; the stable release does not yet ship it."
-    note: "Continue the existing candidate only. Prove the operator interaction on fictional input, review and deliver. The real #1652 publication and relationship check require a released build after merge."
+    detail: "The skill shipped in v11.1.0 (#2165) and its tester gate passed on omp. Still owed: other harnesses and child handoff, and the real #1652 conversion and publication."
+    note: "Settle #2169 before the live publication and #2170 before unattended child handoff."
   "super-fr#2083":
     tier: 2
     theme: triage
@@ -675,8 +819,8 @@ issues:
     severity: high
     kind: feature
     verified: true
-    detail: "Waves 31–33 met the three-wave condition. S5 is active on its own branch; the quiet dispatch and discovery phase passed review. No second batch."
-    note: "R41 notice stays off until a separate change. Operator owns merge and the forward-only rollout; verify consumer stamps separately for #1191."
+    detail: "Delivered in #2111 and shipped in v11.0.0; its ops-post gate passed. Consumer Operations reports all 31 active consumers on quiet. Close candidate, and the last open child of #1934."
+    note: "Decide the R41 notice switch as a separate change. Old consumer work left behind is #2178 to #2180."
   "super-fr#1952":
     tier: 3
     theme: wave-queue
@@ -5815,8 +5959,8 @@ issues:
     severity: med
     kind: parked
     verified: false
-    detail: 'Operator steps for acceptance row `ci-ok-required-on-main` (#1559 phase 4): bypass stage, one app release, require stage.'
-    note: 'Operator''s own manual steps, not a batch. Step 3 accepts strict up-to-date branches, which would add merge churn: weigh against #1576 first.'
+    detail: "Main requires ci-ok through its own active ruleset and releases ride the train, so the app and bypass steps no longer apply. Close candidate once its acceptance row records that."
+    note: "Record the live ruleset as evidence; do not run the old staged script."
   super-fr#1581:
     tier: 3
     theme: triage-pages
@@ -6076,7 +6220,7 @@ issues:
     severity: low
     kind: feature
     verified: false
-    detail: "Plans 1–3 shipped in #1820, #2101 and #2140. #2084 is the remaining native child. Skill delivery and the released-build live publication are separate."
+    detail: "All four plans are merged (#1820, #2101, #2140, #2165) and in v11.1.0. Only the live proof under #2084 remains."
     note: "Keep this parent open until its children and the final live publication into #1652 are reconciled."
   super-fr#1657:
     tier: 4
@@ -41744,15 +41888,30 @@ batches:
     - super-fr#2147
 features:
 - rank: 1
+  title: "Releases and merges that finish without a person"
+  ids: ["super-fr#2175", "super-fr#2181", "super-fr#2174"]
+  why: "v11.1.0 needed a hand merge, a restarted driver and a rebuilt train. Each defect repeats on the next release or conflict."
+  start: "One batch for #2175 and #2181 in the release train; #2174 separately in the ops gate."
+- rank: 1
+  title: "Carry old consumer work into quiet"
+  ids: ["super-fr#2178", "super-fr#2179", "super-fr#2180"]
+  why: "Two consumer pull requests are blocked and have no supported route."
+  start: "Reproduce #2178 on a synthetic pre-split branch. #2179 is small and separate; decide #2180 first."
+- rank: 2
   title: "Wayfinding and the first published epic"
   epic: "super-fr#1658"
-  why: "Plan 3 landed. Only Wayfinding and the released-build proof remain."
-  start: "Continue the existing #2084 candidate; no second dispatch. Verify the fictional walk before the real publication."
+  why: "All four plans shipped. Only the live proof remains."
+  start: "Fix #2169, then convert and publish #1652 under #2084 with the operator."
 - rank: 2
+  title: "Wayfinding review follow-ups"
+  ids: ["super-fr#2169", "super-fr#2170", "super-fr#2171", "super-fr#2172", "super-fr#2173"]
+  why: "Publication refresh and issue-only intake hold back live publishing and unattended child work."
+  start: "#2169 and #2170 first, as separate changes."
+- rank: 3
   title: "Placement checks, profiles and close-out instructions"
-  ids: ["super-fr#2071", "super-fr#2147", "super-fr#2148"]
-  why: "Avoid validating stale plans, writing an ignored profile or following a close-out path that omits its receipt."
-  start: "Run #2071 and #2147 separately. Follow with #2148 against v11's close-out engine."
+  ids: ["super-fr#2148", "super-fr#2163", "super-fr#2164", "super-fr#2166"]
+  why: "Finish the edges left by #2071 and #2147, and stop printing a close-out path that omits its receipt."
+  start: "#2148 on its own; #2163 with #2164; #2166 separately."
 - rank: 4
   title: "Separate consumer and development installations"
   ids: ["super-fr#2154"]
@@ -41760,7 +41919,7 @@ features:
   start: "Decide installation lifetime and upgrade policy before changing an installer."
 - rank: 6
   title: "Finish the placement and triage guidance audit"
-  ids: ["super-fr#2143", "super-fr#2149", "super-fr#2150", "super-fr#2151", "super-fr#2152"]
+  ids: ["super-fr#2143", "super-fr#2149", "super-fr#2150", "super-fr#2151", "super-fr#2152", "super-fr#2168"]
   why: "Operator help and maintainer notes outside the published guide audit still describe old paths and actions."
   start: "Reconcile #2143 against #2145 separately from the four short help and prose corrections."
 - rank: 1
@@ -41828,8 +41987,8 @@ features:
 - rank: 5
   title: "Quiet adoption and configuration fidelity"
   ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2004", "super-fr#1191"]
-  why: "The #2111 post-merge operation closed. Remaining work includes nested path checks, configuration reads and consumer evidence."
-  start: "Reconcile #1953 with the closed gate. Verify #2027 against the current layout and #2010 on fresh clones. Do not infer fleet completion."
+  why: "The rollout is reported complete. Remaining work includes nested path checks, configuration reads and consumer evidence."
+  start: "Close #1953 against its passed gate. Verify #2027 against the current layout and #2010 on fresh clones."
 - rank: 62
   title: Placement follow-ups
   ids:
@@ -42096,7 +42255,7 @@ features:
   why: "Separate invalid model configuration (#1192) from temporary provider limits (#2110). Keep isolation, shell resolution, brief exposure and installer cleanup independent."
 - rank: 35
   title: "Independent test completion and freshness evidence"
-  ids: ["super-fr#1942", "super-fr#1980", "super-fr#1903", "super-fr#1904", "super-fr#2038"]
+  ids: ["super-fr#1942", "super-fr#1980", "super-fr#1903", "super-fr#1904", "super-fr#2038", "super-fr#2177"]
   why: "Keep a real exit code, distinguish code changes from cache noise and make scenarios reliable across hosts."
 - rank: 36
   title: "Ledger close-out instead of archive PRs"
