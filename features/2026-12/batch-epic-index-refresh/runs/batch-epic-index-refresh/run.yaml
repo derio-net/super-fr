@@ -6,7 +6,52 @@ started: '2026-12-22T19:55:37+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-22T19:56:27+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-22T19:56:27+00:00'
+          ticket:
+            id: 325e47c05819295824bd5c736d0b78d2aed40b15992800b75b55021970b8e009
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-index-refresh
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+            code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
+            changes: []
+            predecessor: 3278ad43bcf2f15654865c27804ae5bb51be50f2db0f88fbb3feba1876be5641
+            revision: 46ad2e59ee59a3a1c1a9414d0e68b72900b7ec003a6a95ded4bdbac3f272d74b
+            transitions: []
+          harness: omp
+          session: 360351d2-9e97-492a-bd8f-ea3ec146f04c
   review:
     state: pending
   deliver:
