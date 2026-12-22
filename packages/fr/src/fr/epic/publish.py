@@ -202,8 +202,9 @@ class Source:
         needs no such proof or has none.
 
         Only the versions before this one count, so an index from a newer or an unrelated
-        branch is never one. A chart fr moved has another link in its published index, and
-        so refuses too. A history git cannot read whole raises: it proves nothing.
+        branch is never one. The render holds today's link, so an index published before
+        the chart, the repository or its default branch was renamed refuses too. A history
+        git cannot read whole raises: it proves nothing.
         """
         block = find_index(issue_body, self.slug)
         if block is None or self.archived:

@@ -195,7 +195,7 @@ def _diff(expected: str, actual: str) -> str:
         before.split("\n"), after.split("\n"), fromfile="expected", tofile="current", lineterm=""
     )
     shown: list[str] = []
-    remaining = 1900
+    remaining = 1800
     for line in lines:
         if len(shown) == 40 or len(line) > remaining:
             shown.extend([line[:remaining] if len(shown) < 40 else "", "[diff truncated]"])
@@ -231,8 +231,9 @@ def _drift(body: str, slug: str, checkout: str, authoritative: str | None) -> st
         return None
     return (
         "reconcile the changed epic index before publishing. It matches no saved version of "
-        "this chart: edited outside fr, never committed here, or published by another fr "
-        "version. Move wanted edits into the chart, then replace the block with "
+        "this chart: edited outside fr, never committed here, published by another fr "
+        "version, or its link changed (chart moved, repository or default branch renamed). "
+        "Move wanted edits into the chart, then replace the block with "
         f"`fr epic render {slug}`:\n" + _diff(checkout, actual)
     )
 

@@ -855,6 +855,19 @@ def test_a_version_written_by_a_merge_is_found_under_any_git_config(
     assert "Last brief." in forge.issues[REPO, 1].body
 
 
+def test_renamed_default_branch_refuses_and_names_the_changed_link(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(*PUBLISH)
+    body = forge.issues[REPO, 1].body
+    _project_default(monkeypatch, forge, "trunk")
+    git(repo, "update-ref", "refs/remotes/origin/trunk", "refs/remotes/origin/main")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+    message = invoke(*PUBLISH, code=2)
+    assert "default branch renamed" in message and "+[Demo epic]" in message
+    assert forge.issues[REPO, 1].body == body
+
+
 def test_another_epics_chart_is_never_a_match(repo: Path, forge: FakeGhClient) -> None:
     """A copy of this chart saved under another slug is not this epic's history."""
     invoke(*PUBLISH)

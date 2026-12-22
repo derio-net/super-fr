@@ -212,13 +212,14 @@ version you publish. That is the fetched `fr` branch under quiet and your branch
 `repo`. A block put back to an earlier saved version by hand counts too. Under `repo`, commit
 every version before you publish it, or a later refresh cannot recognize it.
 
-**Drift.** Any other block is refused, and `--yes` does not override that. There are four
-possible causes:
+**Drift.** Any other block is refused, and `--yes` does not override that. The
+likely causes are:
 
 - Someone edited the block.
 - Its version was never committed here. For example, you published it from another branch,
   or a squash merge dropped it.
-- The chart's file moved.
+- The link in the block changed: the chart's file moved, or someone renamed the repository
+  or its default branch.
 - Another fr version rendered it differently.
 
 To recover:
