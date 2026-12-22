@@ -399,3 +399,8 @@ aa9b72ce5f: fr epic status names each run file it cannot read and why, on stderr
 ### integrated-l-tests-r4-resolved-2 · finding [fixed] · resolves integrated-l-tests-r4: The OpenCode install test reads install.sh and the real install test checks only fr-goal
 
 9aa286cb44: test_every_shipped_skill_reaches_every_harness runs the installer and compares every skill byte for byte in the marketplace, OpenCode and Hermes trees.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved-2 created=2026-12-22T14:09:05+00:00 state=open resolves=l-docs-accuracy-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2168 -->
+### l-docs-accuracy-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2168] · resolves l-docs-accuracy-r1: The existing goal setup paragraph overstates the devcontainer requirement
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2168.
