@@ -1411,8 +1411,12 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
     assert ("ImportError" in str(raised.value)) is tail_said, raised.value
 
 
-def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue() -> None:
-    """Review d-r11: its build time is its `release_train` event's, so it can be overdue."""
+@pytest.mark.parametrize("required", [["test"], []])
+def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue(
+    required: list[str],
+) -> None:
+    """Review d-r11, d-r12: its build time is its `release_train` event's, so it can be
+    overdue, and it is one in a repo that names no required check too."""
     from fr.triage.model import QueueReleaseTrainEvent, QueueSlotRelease
     from fr.triage.queue_exec import read_slots
 
@@ -1426,8 +1430,8 @@ def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue() -> No
                                    release=release)  # fmt: skip
     record = QueueRecord(repo=REPO, scope="s", base="b0", events=[train])
     for minutes, said in ((59, 0), (61, 1)):
-        out, needs, _ = read_slots(Forge(), REPO, record, ["test"],  # type: ignore[arg-type]
+        out, needs, _ = read_slots(Forge(), REPO, record, required,  # type: ignore[arg-type]
                                    now=NOW + timedelta(minutes=minutes),
                                    wait_minutes=60)  # fmt: skip
         assert out["rt"].verdict == "pending" and len(needs) == said
-    assert "did not report on combination rt" in needs[0]
+    assert "report" in needs[0] and " rt within 60 min" in needs[0]

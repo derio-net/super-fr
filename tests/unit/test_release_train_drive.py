@@ -356,11 +356,14 @@ def test_an_open_train_that_cannot_land_ends_the_drive_as_the_operators(
     assert _events(tmp_path) == ["release_train"], out
 
 
-def test_another_scopes_open_train_is_not_this_drives_work(
-    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
-) -> None:
-    _closed_out(tmp_path, world, queues=(TRAIN + OPEN).replace(OWN, "s-00000000"))
-    release.builds = [None]
-    rig = _rig(monkeypatch, world, tmp_path, passes=3)
-    code, out = rig.drive(tmp_path)
-    assert (code, rig.naps) == (0, []), out
+@pytest.mark.parametrize(("scope", "quiet"), [(OWN, False), ("s-00000000", True)])
+def test_only_this_scopes_open_train_keeps_a_pass_from_being_quiet(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, scope: str,
+    quiet: bool,
+) -> None:  # fmt: skip
+    """Review d-r10, d-r13: a shared state repo holds another host's queue records too."""
+    _closed_out(tmp_path, world, queues=(TRAIN + OPEN).replace(OWN, scope))
+    rig = Rig(monkeypatch, world, Meter())
+    _settled(tmp_path, rig)
+    rig.drive(tmp_path)
+    assert (rig.collects == []) is quiet

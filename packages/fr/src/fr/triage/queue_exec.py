@@ -1447,6 +1447,12 @@ def read_slots(
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
         cancelled = [n for n in late if n in reported]
+        waited = now - built_at.get(tested, now)
+        if not (combo.chain or required or checks) and waited > timedelta(minutes=wait_minutes):
+            # review d-r12: with no required check named, nothing above is ever late
+            needs.append(f"{repo}: no check reported on the release {tested[:12]} within "
+                         f"{wait_minutes} min: run a workflow on pushes to fr-queue/**, one "
+                         "that changes only version files included")  # fmt: skip
         if missing:
             needs.append(
                 f"{repo}: required check{'s' if len(missing) > 1 else ''} {', '.join(missing)} "
