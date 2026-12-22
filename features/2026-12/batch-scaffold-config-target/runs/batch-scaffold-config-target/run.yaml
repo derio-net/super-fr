@@ -6,9 +6,54 @@ started: '2026-12-22T12:52:46+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-22T14:18:28+00:00'
     emitted:
       debug: debug/scaffold-config-target.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-22T14:18:28+00:00'
+          ticket:
+            id: 40f3d350d0cf2a55d7027f309b07a82fb368a6af5d36b064bdb6010466d979ed
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-scaffold-config-target
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 8b532d29df4569801e6914308716e720277dc952
+            code_tree: 35d6d9d345024337ecffe608f69a2867c9628c0470370147e0797db6d0444678
+            changes: []
+            predecessor: 4e80a7b9d049b89c4ca1e285eb4102af59e545683d73984b0d015446fcb0ce91
+            revision: 34ff508285a6654a8c1c96a62c12b85144a090b5bd547179540b42c545413947
+            transitions: []
+          harness: omp
+          session: e642587a-e509-494a-a8df-673506a93f39
   review:
     state: pending
   deliver:
