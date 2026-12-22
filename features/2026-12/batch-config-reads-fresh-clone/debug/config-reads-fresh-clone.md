@@ -175,3 +175,8 @@ The change fragment names the stealth case.
 ### located-fresh-clone-resolved · finding [out-of-scope] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
 
 Not caused by this change: located() answered a path in the missing worktree on v11.1.0 too. Its workflow and verification reads go through the trust and degradation rules, so it needs its own fix and issue.
+
+<!-- fr:journal kind=finding scope=debug id=located-fresh-clone-resolved-2 created=2026-12-22T21:52:41+00:00 state=open resolves=located-fresh-clone out_of_scope=true answered_by=operator -->
+### located-fresh-clone-resolved-2 · finding [out-of-scope] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
+
+Operator's answer: leave it out of PR #2196 and file it as its own issue.
