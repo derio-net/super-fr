@@ -359,3 +359,8 @@ Removed; the clean clone read through the installed parsers is the evidence.
 ### integrated-l-tests-r4 · finding [open] (reviewer: out of scope) · The OpenCode install test reads install.sh and the real install test checks only fr-goal
 
 IntegratedTests: a skipped skill would pass both.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r4-resolved created=2026-12-22T13:25:18+00:00 state=open resolves=integrated-l-tests-r4 out_of_scope=true -->
+### integrated-l-tests-r4-resolved · finding [out-of-scope] · resolves integrated-l-tests-r4: The OpenCode install test reads install.sh and the real install test checks only fr-goal
+
+The test predates this change; the copy loop takes every skill, and all four changed skills were checked byte for byte in a disposable install.
