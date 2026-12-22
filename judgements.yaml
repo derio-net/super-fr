@@ -42182,6 +42182,21 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: host-capacity
+  title: 'S4-C: one capacity ledger per host'
+  ids:
+  - super-fr#2187
+  rationale: 'Only #2187. Operator decisions are recorded on #1656; do not ask them again. Read #1656,
+    its design journal and the issue first. The container VM has 2 CPUs and 2 GiB: pytest -n 2 at most,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Keep docs stamps minimal.
+    Leave the PR draft; never approve or merge.'
+  order: 8
+  wave: 36
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
