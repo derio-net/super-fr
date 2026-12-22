@@ -296,3 +296,15 @@ def test_fr_debt_prints_the_whole_remedy(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setenv("FR_REPO_ROOT", str(fresh))
     done = CliRunner().invoke(app, ["debt", "--offline"])
     assert done.exit_code == 2 and done.output.rstrip().endswith("in CI"), done.output
+
+
+def test_lenses_reset_does_not_deny_a_lens_it_cannot_see(
+    quiet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r12."""
+    _put(quiet, "lenses.yaml", b"lenses:\n  security: {title: Ours, brief: Ours.}\n")
+    fresh = _clone(tmp_path, "--single-branch", "-b", "main")
+    monkeypatch.setenv("FR_REPO_ROOT", str(fresh))
+    done = CliRunner().invoke(app, ["lenses", "reset", "security"])
+    assert done.exit_code == 2 and "replace-all" in done.output, done.output
+    assert "does not define" not in done.output
