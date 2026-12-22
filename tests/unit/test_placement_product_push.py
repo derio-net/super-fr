@@ -173,3 +173,23 @@ def test_the_rewrite_advice_quotes_every_path() -> None:
     inner = tokens[tokens.index("--index-filter") + 1]
     assert shlex.split(inner)[-2:] == paths
     assert tokens[-1] == "abc123..HEAD"
+
+
+def test_a_pre_split_matrix_reaches_the_tracking_repo_as_rows(tmp_path: Path) -> None:
+    """gh#2178: under stealth the copy splits the matrix too, and still leaves the product be."""
+    matrix = "docs/acceptance/matrix.yaml"
+    ws, _, track = _ws(tmp_path)
+    (ws / matrix).parent.mkdir(parents=True)
+    (ws / matrix).write_text(
+        "schema_version: 5\norg: o\nrepo: r\nrows:\n  - id: a\n    capability: c\n"
+        "    acceptance: does a\n    status: ci\n    notes: kept\n"
+    )
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    head = git(ws, "rev-parse", "HEAD")
+    done = _fr(ws, "placement", "migrate-branch")
+    assert "Rewrite them before anything is pushed" in done.output
+    [rel] = [f for f in tracked_files(track) if f.endswith("/acceptance.yaml")]
+    text = git(track, "show", f"main:{rel}")
+    assert "id: a" in text and "notes: kept" in text
+    assert git(ws, "rev-parse", "HEAD") == head

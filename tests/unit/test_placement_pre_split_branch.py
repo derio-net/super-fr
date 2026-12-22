@@ -1,0 +1,335 @@
+"""`fr placement migrate-branch` of a branch from before the acceptance split (gh#2178): it holds
+the single-file matrix, tracked reports or the old profiles file, in a repo that went quiet."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fr.acceptance.fragment import parse_fragment
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+from fr.config import change
+from fr.isolation.hostworktree import HostWorktreeTarget
+from fr.isolation.marker import marker_at
+from fr.placement import drift, quiet
+from fr.settings import SettingsError
+
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_placement_drift import _home, _switch_to  # noqa: F401
+from tests.unit.test_placement_quiet import QUIET
+
+MATRIX = "docs/acceptance/matrix.yaml"
+REPORT = "docs/acceptance/report_local.html"
+SPEC = f"{OLD_ARTIFACT_ROOT}/specs/2026-02-01-live-design.md"
+PROFILES = ".devcontainer/fr-profiles.yaml"
+PROFILES_TEXT = (
+    "schema_version: 2\nprofiles:\n  dev:\n    purpose: old\n    secrets: []\ndefault: dev\n"
+    "forge:\n  type: github\n"
+)
+WALK = {
+    "strategy": "live", "harness": "claude", "model": "m", "outcome": "pass",
+    "at": "2026-02-02", "evidence": "walked: \u00e9 #1",
+}  # fmt: skip
+
+
+def _row(rid: str, spec: str = "2026-02-01-live", **over: Any) -> dict[str, Any]:
+    return {
+        "id": rid,
+        "capability": f"capability {rid}",
+        "acceptance": f"acceptance {rid}",
+        "origin": [f"widgets:{OLD_ARTIFACT_ROOT}/specs/{spec}-design.md"],
+        "levels": {"unit": ["widgets:tests/test_x.py#test_a"]},
+        "status": "ci",
+        "notes": f"note {rid}",
+        **over,
+    }
+
+
+def _matrix(*rows: dict[str, Any], version: int = 5) -> str:
+    return yaml.safe_dump(
+        {"schema_version": version, "org": "derio-net", "repo": "widgets", "rows": list(rows)},
+        sort_keys=False,
+    )
+
+
+def _put(root: Path, files: dict[str, str], message: str) -> None:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", message)
+
+
+def _merged_on_fr(root: Path, rows: str, *, late: bool = False) -> None:
+    """The rows the repo had when it moved, as a merged feature of `fr`: written there before
+    the merge, or, *late*, after it, so that nobody can say what merged."""
+    fr = quiet.ensure_worktree(root)
+    head = git(root, "rev-parse", "origin/main").strip()
+    merged = int(git(root, "show", "-s", "--format=%ct", head))
+    claim = {
+        "fr_schema": 1,
+        "branch": "feat/old",
+        "base": git(root, "rev-parse", "origin/main~1").strip(),
+        "heads": [head],
+    }
+    top = "features/2026-01/old"
+    for rel, text in (
+        (f"{top}/feature.yaml", yaml.safe_dump(claim)),
+        (f"{top}/acceptance.yaml", rows),
+    ):
+        (fr / rel).parent.mkdir(parents=True, exist_ok=True)
+        (fr / rel).write_text(text)
+    git(fr, "add", "-A")
+    when = f"@{merged + (60 if late else -60)} +0000"
+    done = subprocess.run(
+        ["git", "commit", "-qm", "chore(fr): old feature"], cwd=fr, check=False,
+        env={**os.environ, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when},
+    )  # fmt: skip
+    assert done.returncode == 0
+    git(fr, "push", "-q", "origin", "fr")
+    git(root, "fetch", "-q", "origin", quiet.FETCH_REFSPEC)
+
+
+def _branch(
+    tmp_path: Path, wip: dict[str, str], *, base: dict[str, str] | None = None,
+    merged: str | None = None, late: bool = False, config: dict[str, str] | None = None,
+) -> tuple[Path, Path]:  # fmt: skip
+    """(the bare origin, the workspace of feat/live, cut before the repo went quiet)."""
+    root = make_repo(tmp_path)
+    if base:
+        _put(root, base, "base")
+        git(root, "push", "-q", "origin", "main")
+        git(root, "fetch", "-q", "origin")
+    ws = HostWorktreeTarget(root).up(profile=None, branch="feat/live").worktree
+    _put(ws, wip, "wip")
+    _switch_to(root, QUIET)
+    quiet.ensure_config_branch(root)
+    for rel, text in (config or {}).items():
+        quiet.write_branch_file(
+            root, quiet.CONFIG_BRANCH, quiet.paths.SWITCH_REF, rel, text, "chore(fr): config"
+        )
+    if merged is not None:
+        _merged_on_fr(root, merged, late=late)
+    return tmp_path / "origin.git", ws
+
+
+def _on_fr(origin: Path) -> list[str]:
+    return git(origin, "ls-tree", "-r", "--name-only", "fr").split()
+
+
+def _fragment(origin: Path) -> Any:
+    """The one fragment of feat/live, whatever month its feature is of."""
+    [rel] = [p for p in _on_fr(origin) if p.endswith("/live/acceptance.yaml")]
+    return parse_fragment(git(origin, "show", f"fr:{rel}"), source=rel)
+
+
+def _state(origin: Path, ws: Path) -> tuple[Any, ...]:
+    return (
+        git(origin, "show-ref"), git(ws, "rev-parse", "HEAD"), git(ws, "status", "--porcelain"),
+        git(quiet.ensure_worktree(ws), "rev-parse", "HEAD"), marker_at(ws),
+    )  # fmt: skip
+
+
+MERGED = """schema_version: {v}
+feature: 2026-01-01-old
+repo: derio-net/widgets
+rows:
+  - id: r0
+    capability: capability r0
+    acceptance: acceptance r0
+    origin: ["spec:2026-01-01-old"]
+    levels: {{unit: ["widgets:tests/test_x.py#test_a"]}}
+    status: {status}
+    notes: note r0
+"""
+
+
+def _merged(status: str = "ci") -> str:
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    version = ARTIFACT_KINDS["acceptance-fragment"].current_version
+    return MERGED.format(v=version, status=status)
+
+
+OLD_ROW = _row("r0", "2026-01-01-old")
+
+
+def test_every_row_walk_and_note_of_the_matrix_is_in_the_branchs_fragment(tmp_path: Path) -> None:
+    rows = [
+        _row("a", status="walked", notes="line one\nline: two # not a comment", walks=[WALK, WALK]),
+        _row("b", "2026-02-03-other", verify="live", scenario="s", issues=["derio-net/widgets#1"]),
+        _row("c", origin=["widgets:tests/test_x.py"]),
+    ]
+    origin, ws = _branch(tmp_path, {MATRIX: _matrix(*rows), REPORT: "<p/>", SPEC: "# live\n"})
+    said: list[str] = []
+    drift.migrate_branch(ws, emit=said.append)
+    got = {r.id: r for r in _fragment(origin).rows}
+    assert list(got) == ["a", "b", "c"]
+    for row in rows:
+        for field in ("capability", "acceptance", "status", "notes"):
+            assert getattr(got[row["id"]], field) == row[field]
+    assert [w.model_dump() for w in got["a"].walks] == [WALK, WALK]
+    assert got["a"].origin == ("spec:2026-02-01-live",)
+    assert (got["b"].verify, got["b"].scenario) == ("live", "s")
+    assert got["b"].issues == ("derio-net/widgets#1",)
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
+    assert not [p for p in _on_fr(origin) if "report" in p or "matrix" in p]
+    assert any(REPORT in line for line in said)
+    assert (marker_at(ws) or {})["placement"] == "quiet"
+
+
+def test_a_matrix_of_an_earlier_version_is_brought_forward(tmp_path: Path) -> None:
+    text = _matrix(_row("a", verify="post-merge"), version=3)
+    origin, ws = _branch(tmp_path, {MATRIX: text})
+    drift.migrate_branch(ws)
+    assert _fragment(origin).rows[0].verify == "live"
+
+
+def test_tracked_reports_alone_leave_the_branch(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {REPORT: "<p/>", "code.py": "x = 1\n"})
+    drift.migrate_branch(ws)
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD").split() == ["code.py"]
+    assert git(origin, "rev-parse", "feat/live") == git(ws, "rev-parse", "HEAD")
+    assert _on_fr(origin) == ["settings.yaml"]
+
+
+def test_a_changed_row_amends_the_merged_one_and_an_unchanged_one_is_not_carried(
+    tmp_path: Path,
+) -> None:
+    from fr.acceptance.fold import clear_fold_cache, effective
+
+    edited = {
+        **OLD_ROW, "status": "walked", "notes": "edited", "walks": [WALK, WALK],
+        "acceptance": "reworded",
+        "levels": {"unit": [], "int": ["widgets:tests/test_y.py"]},
+    }  # fmt: skip
+    base = {MATRIX: _matrix(OLD_ROW)}
+    origin, ws = _branch(
+        tmp_path, {MATRIX: _matrix(edited, _row("new"))}, base=base, merged=_merged()
+    )
+    drift.migrate_branch(ws)
+    made = _fragment(origin)
+    assert [r.id for r in made.rows] == ["new"]
+    assert {a.row for a in made.amendments} == {"r0"}
+    clear_fold_cache()
+    folded = effective(ws)
+    row = next(r for r in folded.matrix.rows if r.id == "r0")
+    assert (row.status, row.notes, row.acceptance) == ("walked", "edited", "reworded")
+    assert [w.model_dump() for w in row.walks] == [WALK, WALK]
+    assert (row.levels["unit"], row.levels["int"]) == ((), ("widgets:tests/test_y.py",))
+    assert not folded.stale_pending
+
+
+@pytest.mark.parametrize("why", ["both changed", "origin changed", "unreadable"])
+def test_a_refused_matrix_changes_nothing_anywhere(tmp_path: Path, why: str) -> None:
+    edited = {**OLD_ROW, "notes": "edited"}
+    if why == "origin changed":  # no amendment changes a merged row's origin
+        edited = {**OLD_ROW, "origin": ["widgets:tests/test_x.py"]}
+    text = "rows: [\n" if why == "unreadable" else _matrix(edited, _row("new"))
+    origin, ws = _branch(
+        tmp_path, {MATRIX: text, REPORT: "<p/>"}, base={MATRIX: _matrix(OLD_ROW)},
+        merged=_merged("walk-owed" if why == "both changed" else "ci"),
+    )  # fmt: skip
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="rolled back") as e:
+        drift.migrate_branch(ws)
+    said = "cannot be split" if why == "unreadable" else "disagree on 1 row(s)"
+    assert said in str(e.value) and ("r0" in str(e.value)) is (why != "unreadable")
+    assert _state(origin, ws) == before
+
+
+def test_a_row_whose_merge_cannot_be_read_is_never_taken_for_a_new_one(tmp_path: Path) -> None:
+    edited = {**OLD_ROW, "notes": "edited"}
+    origin, ws = _branch(
+        tmp_path, {MATRIX: _matrix(edited)}, base={MATRIX: _matrix(OLD_ROW)}, merged=_merged(),
+        late=True,
+    )  # fmt: skip
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="cannot tell whether r0 .*2026-01-old"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+
+
+def test_a_branch_with_a_fragment_too_gets_the_matrixs_rows_in_it(tmp_path: Path) -> None:
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    version = ARTIFACT_KINDS["acceptance-fragment"].current_version
+    own = _merged().replace("2026-01-01-old", "2026-02-01-live").replace("r0", "mine")
+    assert f"schema_version: {version}" in own
+    frag = "docs/acceptance/features/2026-02-01-live.yaml"
+    origin, ws = _branch(tmp_path, {frag: own, MATRIX: _matrix(_row("mine"), _row("new"))})
+    drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["mine", "new"]
+
+
+def test_a_matrix_that_comes_later_adds_to_the_feature_the_branch_has(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))})
+    drift.migrate_branch(ws)
+    _put(ws, {MATRIX: _matrix(_row("a"), _row("later"))}, "an older branch merged in")
+    drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["a", "later"]
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
+
+
+# --- the old profiles file ----------------------------------------------------------------------
+
+
+NEW_PROFILES = ".fr/profiles.yaml"
+
+
+def _v3(text: str) -> str:
+    return text.replace("schema_version: 2", "schema_version: 3")
+
+
+@pytest.fixture
+def proposed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    heads: list[str] = []
+
+    def opened(remote: str, head: str, base: str, title: str, body: str) -> str:
+        assert base == "fr-config"
+        heads.append(head)
+        return "https://example.com/pr/1"
+
+    monkeypatch.setattr(change, "open_pr", opened)
+    monkeypatch.setattr(change, "prs_for_head", lambda remote, head: [])
+    return heads
+
+
+def test_a_changed_profiles_file_is_proposed_then_leaves_the_branch(
+    tmp_path: Path, proposed: list[str]
+) -> None:
+    mine = PROFILES_TEXT.replace("old", "new")
+    origin, ws = _branch(
+        tmp_path, {PROFILES: mine, MATRIX: _matrix(_row("a"))}, base={PROFILES: PROFILES_TEXT},
+        config={NEW_PROFILES: _v3(PROFILES_TEXT)},
+    )  # fmt: skip
+    said: list[str] = []
+    drift.migrate_branch(ws, emit=said.append)
+    assert [r.id for r in _fragment(origin).rows] == ["a"]
+    assert git(origin, "show", f"{proposed[0]}:{NEW_PROFILES}") == _v3(mine)
+    assert git(origin, "show", f"fr-config:{NEW_PROFILES}") == _v3(PROFILES_TEXT)
+    assert (ws / PROFILES).read_text() == mine
+    assert any("https://example.com/pr/1" in line for line in said)
+    git(origin, "update-ref", "refs/heads/fr-config", f"refs/heads/{proposed[0]}")  # it merges
+    drift.migrate_branch(ws)
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
+    assert git(origin, "rev-parse", "feat/live") == git(ws, "rev-parse", "HEAD")
+
+
+def test_a_profiles_file_changed_on_both_sides_refuses_before_anything(
+    tmp_path: Path, proposed: list[str]
+) -> None:
+    origin, ws = _branch(
+        tmp_path, {PROFILES: PROFILES_TEXT.replace("old", "new"), MATRIX: _matrix(_row("a"))},
+        base={PROFILES: PROFILES_TEXT},
+        config={NEW_PROFILES: _v3(PROFILES_TEXT).replace("old", "theirs")},
+    )  # fmt: skip
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="will not choose"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+    assert proposed == []
