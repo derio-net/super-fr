@@ -6,7 +6,52 @@ started: '2026-12-22T12:52:16+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-22T12:52:58+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-22T12:52:58+00:00'
+          ticket:
+            id: 024204029048ff49859a5bc8f13b896d9c92154bd46ccdc9e2f653438d8458d3
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-unknown-placement-plans
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
+            code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
+            changes: []
+            predecessor: 25cb1717ea88a06ffc7e9d9acaa9da5125c640d8fff162e9b7ee626afc647602
+            revision: a367dc97fcc03f7564439656db0e2990e2db6d679d26b5596c2efa1d0e621c90
+            transitions: []
+          harness: omp
+          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
   review:
     state: pending
   deliver:
