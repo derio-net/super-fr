@@ -115,6 +115,63 @@ def test_reopen_preserves_fix_and_history_without_granting_review(tmp_path, monk
     assert new.steps["deliver"].state == "pending"
 
 
+def test_a_delivered_fix_reopens_with_its_history_and_no_proof(tmp_path, monkeypatch):
+    """gh#2174: a head that moved after deliver needs a new review, of the same run."""
+    _, data = _upgrade(tmp_path, monkeypatch)
+    target = parse_manifest(yaml.safe_dump(data))
+    state = _legacy().model_copy(update={"workflow": "fr-debugging@2"})
+    state.steps["deliver"] = StepRecord(state="done", emitted={"pr": "https://x/pull/1"})
+    new = reshape(state, target, source=target, reopen_debug=True)
+    assert new.cursor == "debug" and new.declaration_only and new.run == state.run
+    assert new.steps["debug"] == StepRecord(state="pending", emitted={"debug": "history.md"})
+    assert new.steps["review"] == new.steps["deliver"] == StepRecord(state="pending")
+    assert new.reshape_history[-1].steps == state.steps
+
+
+def test_a_merged_fix_is_never_reopened(tmp_path, monkeypatch):
+    from fr.run.reshape import reshape_current
+    from fr.settings import SettingsError
+
+    _upgrade(tmp_path, monkeypatch)
+    monkeypatch.setattr("fr.run.reshape.require_owned", lambda *a: None)
+    state = _legacy().model_copy(update={"workflow": "fr-debugging@2"})
+    state.steps["deliver"] = StepRecord(state="done", emitted={"pr": "https://x/pull/1"})
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: "quiet")
+    merged: object = object()
+    monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: merged)
+    with pytest.raises(ReshapeError, match="merged"):
+        reshape_current(tmp_path, state, reopen_debug=True)
+
+    def unread(root):
+        raise SettingsError("the forge could not be read")
+
+    monkeypatch.setattr("fr.placement.ledger.own_merged", unread)
+    with pytest.raises(ReshapeError, match="cannot tell"):
+        reshape_current(tmp_path, state, reopen_debug=True)
+    monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: None)
+    assert reshape_current(tmp_path, state, reopen_debug=True).cursor == "debug"
+
+    from types import SimpleNamespace
+
+    from fr.ghclient import UnsupportedForgeOperation
+
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: None)  # `repo`: d-r3
+
+    def unsupported(branch):  # GitLab and Gitea list no PRs by head (d-r9)
+        raise UnsupportedForgeOperation("list_prs_by_head", "glab")
+
+    glab = SimpleNamespace(merged_prs=unsupported)
+    forge = SimpleNamespace(merged_prs=lambda branch: ["one"] if branch == "fix/x" else [])
+    for answer, why in (
+        ((forge, ""), "has merged"),
+        ((None, "unreadable"), "cannot tell"),
+        ((glab, ""), "cannot tell"),
+    ):
+        monkeypatch.setattr("fr.placement.merged.forge_for", lambda root, a=answer: a)
+        with pytest.raises(ReshapeError, match=why):
+            reshape_current(tmp_path, state, reopen_debug=True)
+
+
 def test_declaration_retry_keeps_original_journal(tmp_path, monkeypatch):
     from fr.run.steps import complete_step
 

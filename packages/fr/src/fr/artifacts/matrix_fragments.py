@@ -40,9 +40,10 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import file_rel, layout_for, layout_over
+from fr.artifacts.layout import file_rel, layout_over
 from fr.artifacts.matrix_strategies import UnconvertibleMatrixError
 from fr.artifacts.matrix_verify import UnreadableMatrixError
 from fr.artifacts.paths import (
@@ -53,9 +54,19 @@ from fr.artifacts.paths import (
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
 from fr.artifacts.text import read_utf8
 
+if TYPE_CHECKING:
+    from fr.acceptance.model import Row
+
 MIGRATION_NAME = "acceptance-fragments"
 
-__all__ = ["MATRIX_FRAGMENTS_MIGRATION", "MIGRATION_NAME", "split_matrix", "split_texts"]
+__all__ = [
+    "MATRIX_FRAGMENTS_MIGRATION",
+    "MIGRATION_NAME",
+    "converted_rows",
+    "split_matrix",
+    "split_texts",
+    "v5_text",
+]
 
 _DELETED_REPORTS: tuple[str, ...] = (
     f"{KIND_DIRS['acceptance']}/report_local.html",
@@ -99,20 +110,36 @@ def _identity(org: str | None, repo: str | None, root: Path) -> str:
     return f"{o}/{r}"
 
 
-def split_texts(text: str, root: Path) -> dict[str, str]:
-    """The fragment texts (repo-relative path → text) the split of a v5 matrix
-    *text* writes, validated; raises leaving nothing written."""
-    from fr.acceptance.edit import insert_row, render_fragment
-    from fr.acceptance.fold import fold_texts
-    from fr.acceptance.fragment import (
-        LEGACY_FEATURE,
-        fragment_slug_for_spec,
-        parse_fragment,
-    )
+def v5_text(text: str, root: Path) -> str:
+    """The matrix *text* of any earlier version, of the checkout *root*, as version 5 wrote it:
+    the registered hops before the split, over a scratch copy."""
+    import tempfile
+
+    from fr.artifacts.matrix_status_split import MATRIX_STATUS_SPLIT_MIGRATION, split_skipped
+
+    kind = MIGRATIONS.kind("matrix")
+    with tempfile.TemporaryDirectory(prefix="fr-matrix-") as tmp:
+        path = layout_over(Path(tmp), "repo").path("acceptance", "matrix.yaml")
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8", newline="")
+        for step in MIGRATIONS.chain("matrix", kind.read_version(path)):
+            if step.retires:
+                break
+            if step is MATRIX_STATUS_SPLIT_MIGRATION:
+                split_skipped(path, root)  # the one hop that reads the repository
+            else:
+                step.fn(path)
+            kind.write_version(path, step.to_version)
+        return read_utf8(path, translate_newlines=True)
+
+
+def converted_rows(text: str, root: Path) -> tuple[str, list[Row]]:
+    """(the matrix's `<org>/<repo>`, its rows as a fragment holds them) of the v5 matrix
+    *text*, whose refs name files of the checkout *root*."""
     from fr.acceptance.legacy import MatrixV5Error, parse_matrix_v5
-    from fr.acceptance.logical import parse_logical, to_logical
-    from fr.acceptance.model import AcceptanceError, Row
-    from fr.artifacts.matrix_anchors import conversions
+    from fr.acceptance.logical import to_logical
+    from fr.acceptance.model import Row
+    from fr.artifacts.matrix_anchors import conversions_of
 
     try:
         old = parse_matrix_v5(text)
@@ -123,24 +150,43 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
         ) from e
     repo = _identity(old.org, old.repo, root)
     own = repo.partition("/")[2]
-    anchors = conversions(layout_for(root).path("acceptance", "matrix.yaml"))
+    anchors = conversions_of(text, root)
 
     def convert(ref: str) -> str:
         return to_logical(_live_root(anchors.get(ref, ref)), own_repo=own)
 
-    by_feature: dict[str, list[Row]] = {}
-    expected: dict[str, dict[str, object]] = {}
+    rows: list[Row] = []
     for v5 in old.rows:
         data = v5.model_dump()
         data["origin"] = [convert(o) for o in v5.origin]
         data["levels"] = {lv: [convert(r) for r in refs] for lv, refs in v5.levels.items()}
         try:
-            row = Row.model_validate(data)
+            rows.append(Row.model_validate(data))
         except ValueError as e:
             raise UnconvertibleMatrixError(
                 f"row {v5.id} does not read as a fragment row once its refs are logical "
                 f"({e}). Left on version 5, byte-identical."
             ) from e
+    return repo, rows
+
+
+def split_texts(text: str, root: Path) -> dict[str, str]:
+    """The fragment texts (repo-relative path → text) the split of a v5 matrix
+    *text* writes, validated; raises leaving nothing written."""
+    from fr.acceptance.edit import insert_row, render_fragment
+    from fr.acceptance.fold import fold_texts
+    from fr.acceptance.fragment import (
+        LEGACY_FEATURE,
+        fragment_slug_for_spec,
+        parse_fragment,
+    )
+    from fr.acceptance.logical import parse_logical
+    from fr.acceptance.model import AcceptanceError
+
+    repo, converted = converted_rows(text, root)
+    by_feature: dict[str, list[Row]] = {}
+    expected: dict[str, dict[str, object]] = {}
+    for row in converted:
         specs = {parse_logical(o).slug for o in row.origin if o.startswith("spec:")}
         feature = (
             fragment_slug_for_spec(f"{next(iter(specs))}.md")

@@ -1185,9 +1185,11 @@ workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
 
 def run_plan_slugs(layout: CleanLayout, feature: str, branch: str) -> tuple[set[str], list[str]]:
     """Every name of the plans that the runs of *branch* in *feature* emitted (R13): a plan's id,
-    its own name in the feature, and the one it had in the old layout. With them, each cursor
-    that could not be read and why (lens l-errors-r3: named in the refusal, never read as "no
-    plan")."""
+    its own name in the feature, and the one it had in the old layout; for a planless debug run
+    its own id, which names its DevOps workspace (`fr.ops.gate.GateTarget.slug`). With them,
+    each cursor that could not be read and why (lens l-errors-r3: named in the refusal, never
+    read as "no plan")."""
+    from fr.run.followup import is_planless
     from fr.run.model import RunStateError, parse_run_state
 
     slugs: set[str] = set()
@@ -1201,6 +1203,8 @@ def run_plan_slugs(layout: CleanLayout, feature: str, branch: str) -> tuple[set[
             continue
         if state.branch != branch:
             continue
+        if is_planless(state):
+            slugs.add(state.run)
         for record in state.steps.values():
             plan = (record.emitted or {}).get("plan")
             if not isinstance(plan, str) or not plan.strip("/"):

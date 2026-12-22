@@ -24,7 +24,8 @@ _LOST_WORKER = re.compile(
     rb"(?m)^(?:replacing crashed worker \w+|" + _DOTS + rb"*\[gw\d+\] node down: .*)$"
 )
 _INTERRUPTED = re.compile(
-    rb"(?m)^(?:!{3,} .+ !{3,}[ \t\r]*$|!+ (?:KeyboardInterrupt\b|(?:[\w.]+\.)?(?:Interrupted|Exit):).*)"
+    rb"(?m)^(?:!{3,} .+ !{3,}[ \t\r]*$"
+    rb"|!+ (?:KeyboardInterrupt\b|(?:[\w.]+\.)?(?:Interrupted|Exit):).*)"
 )
 """pytest's banner for a session it ended early, before a normal summary: KeyboardInterrupt (a
 SIGINT), `Interrupted`, `stopping after 1 failures`, an `Exit`. A long message leaves one `!`."""

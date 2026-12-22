@@ -855,7 +855,7 @@ def _fix(gate: Gate) -> str:
     if (sha := _known_pin(gate)) is None:
         return (
             f"no stage has written on the artifact branch yet, so stage 1 records it itself "
-            f"(`fr ops gate --run {run} --yes`); if a stage wrote on another clone, fetch "
+            f"(`fr ops gate {gate.target.rerun}`); if a stage wrote on another clone, fetch "
             "the artifact branch and re-run"
         )
     return (
@@ -1119,8 +1119,8 @@ def record_pin(gate: Gate, sha: str) -> None:
         raise _refusal(
             f"no stage has recorded a gate-stage entry for run {t.run.run} on the artifact branch "
             "yet, so "
-            f"there is no pin to record by hand: stage 1 records it itself (`fr ops gate --run "
-            f"{t.run.run} --yes`)"
+            f"there is no pin to record by hand: stage 1 records it itself (`fr ops gate "
+            f"{t.rerun}`)"
         )
     if sha != wanted:
         raise _refusal(

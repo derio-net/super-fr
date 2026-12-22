@@ -84,6 +84,7 @@ from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_p
 from fr.triage.merge_stops import MergeStop
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
+    PLANLESS_HELD,
     Batch,
     Facts,
     Judgement,
@@ -434,6 +435,8 @@ def needs_you(
             continue  # queue-followups R2: labelled; its conflict Need speaks for it
         if conflict_at(entry.batch, live.head if live is not None else pr.head_oid) is not None:
             continue  # R18: conflicting at its head: handed back, or the merge-conflict need
+        if pr.cursor is not None and pr.cursor.pre_ops_unread in PLANLESS_HELD:
+            continue  # gh#2174: no review read this head; its lane says how to renew it
         if not delivered.ok:  # readiness R3, R4: never ask for an approval deliver would void
             if delivered.state == "no-cursor":  # R12: the operator's, by hand or through a run
                 why = f"PR #{pr.number}: {delivered.reason}: {NO_CURSOR_ACTION}"

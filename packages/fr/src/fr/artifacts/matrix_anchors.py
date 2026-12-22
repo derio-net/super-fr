@@ -35,7 +35,7 @@ from fr.artifacts.text import read_utf8
 REPAIR_NAME = "matrix-name-anchors"
 _LINE_ANCHOR_HINT = re.compile(r"\.py#L\d")
 
-__all__ = ["MATRIX_NAME_ANCHORS_REPAIR", "REPAIR_NAME", "conversions"]
+__all__ = ["MATRIX_NAME_ANCHORS_REPAIR", "REPAIR_NAME", "conversions", "conversions_of"]
 
 
 def _root(path: Path) -> Path:
@@ -48,6 +48,15 @@ def conversions(path: Path) -> dict[str, str]:
     mapped to its name-anchored replacement. Empty when there is nothing to do
     — including a matrix that does not parse, which is not this repair's to
     report (`fr validate artifacts` does)."""
+    try:
+        text = read_utf8(path, translate_newlines=True)
+    except OSError:
+        return {}
+    return conversions_of(text, _root(path))
+
+
+def conversions_of(text: str, root: Path) -> dict[str, str]:
+    """`conversions` of the matrix *text*, whose refs name files of the checkout *root*."""
     from fr.acceptance.anchors import collected_node_at, is_python, line_of
     from fr.acceptance.check import resolve_identity
 
@@ -57,11 +66,6 @@ def conversions(path: Path) -> dict[str, str]:
     from fr.acceptance.legacy import LEVELS_V5, MatrixV5Error, parse_matrix_v5_body
     from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 
-    root = _root(path)
-    try:
-        text = read_utf8(path, translate_newlines=True)
-    except OSError:
-        return {}
     if not _LINE_ANCHOR_HINT.search(text):
         return {}  # the gate asks before every command: skip the parse and git
     try:
