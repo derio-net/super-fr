@@ -1,0 +1,241 @@
+# ruff: noqa: F811 - pytest fixtures imported from the sibling test modules
+"""A release-only train keeps the looping drive alive until it lands or ends (#2181).
+
+The paced loop runs for real with the real queue executor; the release program, the slot's
+CI and the landing push are scripted. Every batch is closed out, so the release is the only
+work there is, and the forge answers "unchanged" to every probe.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.triage import pacing_state, queue_exec, queue_release_exec, wave_driver_queue
+from fr.triage.model import (
+    QueueLandEvent,
+    QueueReleaseTrainEvent,
+    QueueSlotRelease,
+    load_judgements,
+)
+from fr.triage.queue_exec import LandResult
+from fr.triage.wave_queue import SlotCheck
+
+from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
+    NOW,
+    REPO,
+    DriveCheckout,
+    World,
+    _batch,
+    _dispatch_event,
+    _sandbox,
+    _state,
+    checkout_fixture,
+    runner_fixture,
+    world_fixture,
+)
+from tests.unit.test_triage_quota_loop import Meter
+from tests.unit.test_triage_quota_passes import LOW, Rig, _settled
+
+SID = "derio-net--super-fr"
+PENDING, GREEN, RED = SlotCheck("pending"), SlotCheck("green"), SlotCheck("red", ("test",))
+ARCHIVED = (
+    "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
+    "run: r1, archive: chore/archive-p1, archived: 7}\n"
+)
+
+
+class Release:
+    """The scripted release: what each build answers (`owed`, None, or an error to raise),
+    each CI read of the slot, and each landing's outcome; the last of each repeats."""
+
+    def __init__(self) -> None:
+        self.builds: list[Any] = ["owed"]
+        self.checks: list[SlotCheck] = [PENDING]
+        self.landings: list[str] = ["landed"]
+        self.made = 0
+        self.tagged = ""
+
+    @staticmethod
+    def _next(script: list[Any]) -> Any:
+        return script.pop(0) if len(script) > 1 else script[0]
+
+    def build(self, checkout: Any, base: str, **kw: Any) -> QueueSlotRelease | None:
+        answer = self._next(self.builds)
+        if isinstance(answer, Exception):
+            raise answer
+        if answer is None:
+            return None
+        self.made += 1
+        release = QueueSlotRelease(sha=f"{self.made:040x}", kind="final", version="9.6.0")
+        kw["record"](QueueReleaseTrainEvent(kind="release_train", at=kw["now"](), base=base,
+                                            slot=1, release=release))  # fmt: skip
+        return release
+
+    def read(self, client: Any, checkout: Any, repo: str, record: Any, *a: Any, **kw: Any) -> Any:
+        from fr.triage.wave_queue import replay
+
+        train = replay(record).release_train
+        return ({train.tip: self._next(self.checks)} if train else {}), (), []
+
+    def land(self, checkout: Any, **kw: Any) -> LandResult:
+        outcome = self._next(self.landings)
+        if outcome != "landed":
+            return LandResult(outcome, detail="the check is not reported yet")
+        kw["record"](QueueLandEvent(kind="queue_land", at=kw["now"](), main=kw["release"],
+                                    entries=[]))  # fmt: skip
+        self.tagged = "release 9.6.0 waits for its tag"
+        return LandResult("landed", main=kw["release"])
+
+
+@pytest.fixture
+def release(monkeypatch: pytest.MonkeyPatch, checkout: DriveCheckout) -> Release:
+    script = Release()
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", queue_exec.QueueExecutor)
+    monkeypatch.setattr(queue_exec.QueueExecutor, "resume", lambda self, *a: [])
+    monkeypatch.setattr(queue_exec.QueueExecutor, "_release_changed", lambda self, a, r: "")
+    monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
+    monkeypatch.setattr(wave_driver_queue, "read_proven_slots", script.read)
+    monkeypatch.setattr(queue_release_exec, "waits_for_tag", lambda c, b: script.tagged)
+    monkeypatch.setattr(queue_release_exec, "build_release_train", script.build)
+    monkeypatch.setattr(queue_release_exec, "land_release", script.land)
+    return script
+
+
+def _closed_out(tmp_path: Path, world: World, *, queues: str = "") -> None:
+    world.config = {"queue": {"ci": "push", "land": "push", "release": "train",
+                              "release_program": ["python3", "scripts/rel.py"]}}  # fmt: skip
+    world.issues[1] = "closed"
+    world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + ARCHIVED))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text().replace("schema: 3\n", "schema: 17\n", 1) + queues)
+
+
+def _rig(monkeypatch: Any, world: World, tmp_path: Path, *, passes: int, meter: Any = None) -> Rig:
+    """A drive whose first pass reads everything; it is interrupted after *passes*."""
+    rig = Rig(monkeypatch, world, meter or Meter())
+    _settled(tmp_path, rig)
+    (tmp_path / pacing_state.PACING_FILE).unlink()
+    rig.stop_after = passes
+    return rig
+
+
+def _events(tmp_path: Path) -> list[str]:
+    return [e.kind for q in load_judgements(tmp_path / "judgements.yaml").queues for e in q.events]
+
+
+def test_the_drive_builds_waits_for_and_lands_an_owed_release_then_ends(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    """#2181 as seen: the pass that built the slot said `pending 0` and the drive ended with
+    CI still running. The repo itself never changes, so each pass must read it anyway."""
+    _closed_out(tmp_path, world)
+    release.checks = [PENDING, PENDING, GREEN]
+    rig = _rig(monkeypatch, world, tmp_path, passes=8)
+    code, out = rig.drive(tmp_path)
+    assert code == 0, out
+    assert _events(tmp_path) == ["release_train", "queue_land", "train_end"], out
+    # built, two passes in CI, landed; the pass after the landing finds nothing owed
+    assert len(rig.naps) == 4, out
+    assert release.made == 1
+
+
+def test_a_drive_that_owes_no_release_ends_at_once(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    _closed_out(tmp_path, world)
+    release.builds = [None]
+    rig = _rig(monkeypatch, world, tmp_path, passes=3)
+    code, out = rig.drive(tmp_path)
+    assert (code, rig.naps) == (0, []), out
+    assert "no release is owed" in out
+
+
+def test_an_owed_release_that_was_not_built_is_tried_again(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    from fr.triage.gitseam import GitError
+
+    _closed_out(tmp_path, world)
+    release.builds = [GitError("the remote hung up"), GitError("the remote hung up"), "owed"]
+    release.checks = [GREEN]
+    rig = _rig(monkeypatch, world, tmp_path, passes=8)
+    code, out = rig.drive(tmp_path)
+    assert code == 0, out
+    assert out.count("not built: the remote hung up") == 2
+    assert _events(tmp_path) == ["release_train", "queue_land", "train_end"], out
+
+
+def test_a_landing_that_waits_keeps_the_drive_until_it_lands(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    _closed_out(tmp_path, world)
+    release.checks, release.landings = [GREEN], ["wait", "transient", "landed"]
+    rig = _rig(monkeypatch, world, tmp_path, passes=8)
+    code, out = rig.drive(tmp_path)
+    assert code == 0, out
+    assert _events(tmp_path)[-2:] == ["queue_land", "train_end"], out
+
+
+def test_a_release_red_twice_is_blocked_and_the_drive_ends_as_the_operators(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    _closed_out(tmp_path, world)
+    release.checks = [RED]
+    rig = _rig(monkeypatch, world, tmp_path, passes=9)
+    code, out = rig.drive(tmp_path)
+    assert code == 3, out  # stalled: only the operator can move it
+    assert release.made == 2 and "is blocked" in out
+    assert _events(tmp_path)[-1] == "release_blocked"
+
+
+TRAIN = f"queues:\n  - repo: {REPO}\n    scope: {SID}\n    base: {'m' * 40}\n    events:\n"
+OPEN = (
+    f"      - {{kind: release_train, at: '2026-10-02T11:00:00Z', base: {'m' * 40}, slot: 1, "
+    f"release: {{sha: {'a' * 40}, kind: final, version: 9.6.0}}}}\n"
+)
+ASKED = "      - {kind: release_retry, at: '2026-10-02T11:00:00Z', version: 9.6.0, by: op}\n"
+
+
+@pytest.mark.parametrize("low", [False, True])
+@pytest.mark.parametrize("event", [OPEN, ASKED])
+def test_a_restarted_drive_reads_a_repo_whose_release_is_open_or_asked(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, event: str,
+    low: bool,
+) -> None:  # fmt: skip
+    """The last drive ended with a quiet summary on record and the forge says nothing moved:
+    the queue's own record is what makes the pass read the repo, below the floor too."""
+    _closed_out(tmp_path, world, queues=TRAIN + event)
+    rig = Rig(monkeypatch, world, Meter(LOW) if low else Meter())
+    _settled(tmp_path, rig)
+    state = pacing_state.load(tmp_path)[0]
+    done = {"in_flight": 0, "merged": 1, "pending": 0, "closing": 0}
+    pacing_state.save(tmp_path, replace(state, summary=done))
+    code, out = rig.drive(tmp_path)
+    assert rig.naps, out
+    assert "pending 1" in out and "quiet:" not in out
+
+
+def test_a_repo_a_pass_could_not_read_still_owes_its_release(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    from fr.triage.gitseam import GitError
+    from fr.triage.model import Skipped
+
+    _closed_out(tmp_path, world)
+    release.builds = [GitError("the remote hung up")]
+    rig = _rig(monkeypatch, world, tmp_path, passes=2)
+
+    def unread(facts: Any) -> Any:
+        if len(rig.collects) == 2:
+            facts = facts.model_copy(update={"skipped": [Skipped(repo=REPO, reason="502")]})
+        return facts
+
+    rig.reshape = unread
+    code, out = rig.drive(tmp_path)
+    assert len(rig.naps) == 2, out
+    assert rig.clock[0] - NOW >= timedelta(seconds=240)
