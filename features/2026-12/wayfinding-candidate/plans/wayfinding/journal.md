@@ -354,3 +354,8 @@ IntegratedTests: it could not catch a product fault.
 ### integrated-l-tests-r3-resolved · finding [fixed] · resolves integrated-l-tests-r3: The preserved-ids comparison compared awk output with itself
 
 Removed; the clean clone read through the installed parsers is the evidence.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r4 created=2026-12-22T13:25:00+00:00 state=open review_scope=out -->
+### integrated-l-tests-r4 · finding [open] (reviewer: out of scope) · The OpenCode install test reads install.sh and the real install test checks only fr-goal
+
+IntegratedTests: a skipped skill would pass both.
