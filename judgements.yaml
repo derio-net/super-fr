@@ -31393,6 +31393,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T22:17:49.893139Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -41012,6 +41019,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T22:17:55.282391Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -42337,6 +42351,11 @@ batches:
     runner: herdr-core
     handle: t1jk
     branch: fix/batch-planless-proof-renewal
+  - kind: approval
+    at: '2026-12-22T22:15:24.388831Z'
+    pr: 2191
+    head: 7000621adb8717cc327b2a41ffa197f3ef038bba
+    patch_id: 172e29c7ffe4549cbb1e57bdbff51704ed0c4cbb
 - id: release-train-finishes
   title: The driver makes and lands an owed stable release by itself
   ids:
@@ -42387,6 +42406,11 @@ batches:
     runner: herdr-core
     handle: t1jn
     branch: fix/batch-pre-split-branch-carry
+  - kind: approval
+    at: '2026-12-22T22:15:24.388831Z'
+    pr: 2192
+    head: 217d56d295ee1e5c117e96871be1d1cb35520198
+    patch_id: f90d46f5c4b5339a45fcfc8ace784839ba5881c0
 - id: config-reads-fresh-clone
   title: Read review and debt configuration on a fresh clone
   ids:
@@ -46503,6 +46527,14 @@ queues:
       sha: bf649d59907f674840f6d59f30f3c58de14a8e87
       kind: final
       version: 11.1.1
+  - kind: queue_land
+    at: '2026-12-22T22:17:32.448218Z'
+    main: bf649d59907f674840f6d59f30f3c58de14a8e87
+    entries:
+    - batch: epic-index-refresh
+  - kind: train_end
+    at: '2026-12-22T22:17:37.587870Z'
+    detail: 'the train ends: landed epic-index-refresh'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
