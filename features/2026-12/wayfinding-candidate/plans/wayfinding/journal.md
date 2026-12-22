@@ -259,3 +259,8 @@ The generic setup paragraph predates the epic intake. Its blanket host claim is 
 ### integrated-l-errors-r4 · finding [open] (reviewer: in scope) · An unverified answer blocks the chart, and naming it in a D row would clear the block
 
 IntegratedErrors: an unreadable answer is still stored with decided_by=operator; epic/check.py reports a decision-orphan until superseded, and a D row silences it. IntegratedDocs raised the same as l-docs-accuracy-r3.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r4-resolved created=2026-12-22T13:19:10+00:00 state=fixed resolves=integrated-l-errors-r4 -->
+### integrated-l-errors-r4-resolved · finding [fixed] · resolves integrated-l-errors-r4: An unverified answer blocks the chart, and naming it in a D row would clear the block
+
+The skill and guide name the block, forbid the row and say how to clear it; Hermes records a discovery instead. The scenario checks the orphan refusal and the blocked child.
