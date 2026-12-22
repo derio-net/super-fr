@@ -415,13 +415,13 @@ question open.
 
 fr can check an operator answer only where it can read the session's questions. On
 Hermes it never can, so record the exchange there as a `discovery` and keep the
-question open. Elsewhere, an answer fr could not read is still written as a decision,
-with an `advisory` or `recorded unverified` notice printed once. No row should name
-that entry, so `fr epic check` reports a `decision-orphan`: every check, `--ready` and
-quiet or stealth save fails until a verified answer supersedes it. Pointing a decision
-row at the entry would silence the check and record an unverified answer as the
-operator's. Append a `discovery` that names the entry and the notice, so a later
-session knows, then ask again.
+question open. Elsewhere, fr still writes an answer it could not read as a decision,
+and prints an `advisory` or `recorded unverified` notice once. No row should name that
+entry, so `fr epic check` reports a `decision-orphan`. Every check, `--ready` and quiet
+or stealth save then fails until a verified answer supersedes it. A decision row that
+names the entry would silence the check, but the answer would still be unverified.
+Append a `discovery` that names the entry and the notice, so a later session knows.
+Then ask again.
 
 An import proves only that its source entry exists. Say in the import who decided it,
 or that the source does not say.
@@ -432,9 +432,9 @@ placement branch; authorize these writes separately. Publishing requires its own
 preview and approval and is unavailable under stealth.
 Show `fr epic render <slug>` as well as `fr epic publish <slug>`: the latter lists
 actions, not the text to review. After edits, refresh only if the existing index
-still matches the checkout or the authoritative version described above. For a new
-unmerged chart there may be no default-branch version, and under quiet a save can
-already have replaced the last published version on `fr`. On drift, stop and compare
+still matches the checkout or the authoritative version described above. A new
+unmerged chart can have no default-branch version. Under quiet, a save can already
+have replaced the last published version on `fr`. On drift, stop and compare
 the live block, last published chart and new render with the operator. Fetch the
 default branch under `repo`. Reconcile intended edits in the chart or have the
 operator restore a verified matching block without changing surrounding text.
