@@ -1,2 +1,0 @@
-bump: patch
-summary: "validate-plans.sh reads the product's docs/fr plans, live and archived, only under the repo placement; when fr cannot name the placement and a configuration branch was fetched, it says so and validates none of them"
