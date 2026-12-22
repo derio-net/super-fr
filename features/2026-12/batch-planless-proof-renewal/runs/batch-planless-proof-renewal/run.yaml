@@ -104,7 +104,60 @@ steps:
         evidence:
           followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
   review:
-    state: pending
+    state: running
+    at: '2026-12-22T20:12:21+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-22T20:12:21+00:00'
+          ticket:
+            id: fd0eb31ef40304b4f8a357752031f9fc005c212cdee907de1abf7323ccb1ee94
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-planless-proof-renewal
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-planless-proof-renewal--planless-proof-renewal
+              followup: followup:2026-12-batch-planless-proof-renewal
+            effect: agent
+            inputs:
+              debug: e54b122aedb056efb2b0bafbb7c42b6d4d38d181ff3d07c8e52aa1a1a5efff52
+              followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
+            product_head: 3cfd7d7ffa29118087df2a25a023cacb4a35d408
+            code_tree: 4c7b3d8e191906ad84accc76ee2a96e957391a946e31063e938cd74020d677b0
+            changes: []
+            predecessor: 01d95628a481d922424464d68f9d73e0311e91fe989d729192fcce51ffa8e7f1
+            revision: 27d048d67850f3968c5cf3f168c957a55585f1fd2af92f85ca4dc00a172ac339
+            transitions: []
+          harness: omp
+          session: 97495241-9795-4a11-9953-51471301079f
   deliver:
     state: pending
 execution:
