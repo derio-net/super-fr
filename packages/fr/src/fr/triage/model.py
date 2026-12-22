@@ -343,14 +343,14 @@ class _Strict(BaseModel):
 CursorKind = Literal["gate", "deliver-done", "manual", "none"]
 NO_PLAN_EMITTED = "a run emitted no plan"
 PLANLESS_MOVED = (
-    "the PR's head moved after the planless fix was delivered, and its review does not cover the "
-    "change: run `fr run reshape <id> --reopen-debug --yes` in the fix's workspace, then review "
-    "and deliver it again"
+    "the PR's head holds a change that the planless fix's review did not read: run "
+    "`fr run reshape <id> --reopen-debug --yes` in the fix's workspace, then review and deliver "
+    "it again"
 )
-"""Why a delivered planless fix is held at a head its delivery does not prove (gh#2174)."""
+"""Why a delivered planless fix is held at a head its review does not cover (gh#2174)."""
 PLANLESS_UNREAD = (
-    "the PR's head moved after the planless fix was delivered, and git could not tell whether its "
-    "review covers the change; it is read again on the next pass"
+    "git could not tell whether the planless fix's review covers the PR's head; it is read again "
+    "on the next pass"
 )
 PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD})
 """The doubts `fr ops gate` cannot settle: whoever prints a hold says these instead."""

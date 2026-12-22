@@ -366,6 +366,26 @@ def test_a_resolved_conflict_holds_until_the_reopened_fix_is_reviewed(
     assert _queue(facts).readiness["a"].admits, facts.batch_prs[0].cursor
 
 
+def test_a_merge_between_review_and_delivery_that_keeps_the_branchs_side_holds(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """Review d-r14: the code tree is the reviewed one, but the PR now reverts main's change."""
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
+    _merge_main(product, {"a.txt": "a security fix\n"}, resolve="a\n")
+    _type(product, doc, doc["execution"])  # delivered at the merge ...
+    assert _queue(_collect(product, cutover=None)).readiness["a"].admits
+    ticket = doc["steps"]["review"]["units"]["step/review"]["attempts"][0]["ticket"]
+    reviewed = Checkout(product.root).rev_parse(f"origin/{BRANCH}^1")
+    ticket["product_head"] = reviewed  # ... and reviewed before it
+    from fr.run.code_tree import code_tree
+
+    assert code_tree(product.root, reviewed) == ticket["code_tree"]
+    product.write("a", {"runs/a/run.yaml": yaml.safe_dump(doc)})
+    held = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert held.kind == "gate-held" and "--reopen-debug" in held.reason, held.reason
+
+
 def test_a_commit_after_delivery_holds_naming_the_reopening(clean_quiet, tmp_path, monkeypatch):
     product = clean_quiet
     _typed(product, tmp_path, monkeypatch)

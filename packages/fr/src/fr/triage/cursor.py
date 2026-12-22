@@ -156,9 +156,12 @@ def read_cursor(
                 emitted = emitted_in(doc, "plan")
                 plans.append((position.run, emitted))
                 if len(runs) == 1 and not emitted and position.kind == "deliver-done":
-                    delivered = _delivered_head(doc)
-                    if delivered:
-                        covers = _covers(checkout, delivered, pr.head_oid)
+                    # Each head must follow the one before it: an equal code tree does not
+                    # say so once a merge lies between them (gh#2174, review d-r14).
+                    if heads := _proven_heads(doc):
+                        steps = zip(heads, [*heads[1:], pr.head_oid], strict=True)
+                        judged = [_covers(checkout, a, b) for a, b in steps]
+                        covers = False if False in judged else None if None in judged else True
                     if covers:
                         proof = _planless_debug(view, commit, pr, name, doc)
                     if proof and doc.get("workflow") == "fr-debugging@1":
@@ -196,8 +199,9 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         return None
 
 
-def _delivered_head(doc: Mapping[str, Any]) -> str | None:
-    """The product head a schema-2 debug run was delivered at; None for any other run."""
+def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
+    """The product heads a schema-2 debug run was reviewed and delivered at, in that order;
+    none for any other run."""
     from fr.run.followup import is_debug
     from fr.run.model import RunState
     from fr.run.units import attempts
@@ -205,25 +209,26 @@ def _delivered_head(doc: Mapping[str, Any]) -> str | None:
     try:
         state = RunState.model_validate(doc)
     except ValueError:
-        return None
-    if not is_debug(state) or DELIVER not in state.steps:
-        return None
-    last = attempts(state.steps[DELIVER], f"step/{DELIVER}")
-    return last[-1].ticket.product_head if last and last[-1].ticket else None
+        return []
+    if not is_debug(state):
+        return []
+    last = [attempts(state.steps[s], f"step/{s}")[-1:] for s in ("review", DELIVER)
+            if s in state.steps]  # fmt: skip
+    return [a.ticket.product_head for found in last for a in found if a.ticket]
 
 
-def _covers(checkout: Checkout, delivered: str, head: str) -> bool | None:
-    """Whether *head* carries the very diff delivered at *delivered*: the same commit, or one
+def _covers(checkout: Checkout, proven: str, head: str) -> bool | None:
+    """Whether *head* carries the very diff proven at *proven*: the same commit, or one
     that follows it only by merges of the default branch that git makes alone
     (`Checkout.clean_succession`), judged against the default branch as origin has it now. A
     hand-resolved merge or any other commit does not. None when git cannot tell (gh#2174)."""
-    if delivered == head:
+    if proven == head:
         return True
     try:
-        if checkout.clean_succession(delivered, head, base=checkout.default_ref):
+        if checkout.clean_succession(proven, head, base=checkout.default_ref):
             return True
         checkout.refresh_remote_branch(checkout.default_branch())
-        return checkout.clean_succession(delivered, head, base=checkout.default_ref)
+        return checkout.clean_succession(proven, head, base=checkout.default_ref)
     except TriageError:
         return None
 
@@ -234,7 +239,7 @@ def _planless_debug(
     """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
     A name alone is not a workflow: a repo may replace the whole shape under that name.
     Even a complete match is only evidence for `batch_pr`, not a gate decision. The caller
-    has judged that a schema-2 run's delivered head covers *pr*'s (`_covers`)."""
+    has judged that a schema-2 run's reviewed and delivered heads cover *pr*'s (`_covers`)."""
     from fr.run.followup import DEBUG, is_debug
 
     if doc.get("workflow") not in ("fr-debugging@1", DEBUG) or doc.get("cursor") != DELIVER:
