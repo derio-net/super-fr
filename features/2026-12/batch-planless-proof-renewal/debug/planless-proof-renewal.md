@@ -10,3 +10,8 @@ Reproduced on v11.1.0 (d0dcff48f) with synthetic fixtures. A delivered fr-debugg
 ### hyp-one-cause · hypothesis · One cause: delivery proof is pinned to one head and nothing can renew it
 
 The hold itself is right for a hand-resolved merge: no review covers the resolution. What is wrong is that the proof has no way forward. Tested by the nine failing tests.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ruled-out-reapproval created=2026-12-22T19:58:04+00:00 -->
+### ruled-out-reapproval · ruled-out · Ruled out: letting approved-fr at the new head stand in for the proof
+
+The approval says the operator wants the merge. It does not say an independent review read the resolution, so using it would accept an unreviewed change as proven.
