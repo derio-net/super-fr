@@ -208,14 +208,20 @@ the last-fetched default branch (under quiet, fr fetches the `fr` branch).
 now holds an older version of the chart. If the block is, byte for byte, what fr renders
 from an earlier committed version, nobody edited it. `check` then reports `index-behind`
 with that commit, and `publish` previews the refresh. fr looks only at the history of the
-version you publish: the fetched `fr` branch under quiet, your branch under `repo`. A
-block put back to an earlier saved version by hand counts too. Under `repo`, commit
+version you publish. That is the fetched `fr` branch under quiet and your branch under
+`repo`. A block put back to an earlier saved version by hand counts too. Under `repo`, commit
 every version before you publish it, or a later refresh cannot recognize it.
 
-**Drift.** Any other block is refused, and `--yes` does not override that. Someone edited
-it, its version was never committed here (for example, it was published from another
-branch or lost in a squash merge), the chart's file moved, or another fr version rendered
-it differently. To recover:
+**Drift.** Any other block is refused, and `--yes` does not override that. There are four
+possible causes:
+
+- Someone edited the block.
+- Its version was never committed here. For example, you published it from another branch,
+  or a squash merge dropped it.
+- The chart's file moved.
+- Another fr version rendered it differently.
+
+To recover:
 
 1. Read the diff. Under `repo`, fetch the default branch, and try again from the branch
    that published if there is one.
