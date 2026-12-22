@@ -210,6 +210,8 @@ steps:
             predecessor: e485ce8068130eaa939b0b8662068943fa7783a12a9cb2f61ad986c2ddf180ae
             revision: 35236b030d1ff30c804b9a41458cd8b000a5a2bf67f1b82c421ba7e4e8d017e6
             transitions: []
+          returned: '2026-12-22T21:02:41+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 execution:
