@@ -228,8 +228,10 @@ is the one way to defeat this gate, and no tool can stop it.
 
   Fetch the checkout's full history (`fetch-depth: 0`). A shallow clone cannot compute the merge
   base, and the check then says so; it does not pass. In a quiet repo the checkout must also hold
-  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A clone of one branch
-  does not have it, and the check then stops with exit 2, because it cannot tell. There, run
+  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A `git clone` of one
+  branch does not have it, and the check then stops with exit 2, because it cannot tell. A job
+  that runs `git init` and fetches one branch with its full history does not have it either,
+  and there the check finds no config and passes. In both, run
   `git fetch origin fr-config:refs/remotes/origin/fr-config` first. Add the job to any aggregate check that your
   repo needs.
 

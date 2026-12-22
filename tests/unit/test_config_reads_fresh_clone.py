@@ -203,6 +203,32 @@ def test_the_remedy_settles_a_repo_placement_clone(tmp_path: Path, reader: Reade
 
 
 @readers
+def test_a_refspec_that_excludes_the_branch_cannot_tell(
+    quiet: Path, tmp_path: Path, reader: Reader
+) -> None:
+    """Review d-r8."""
+    name, text, _, _, read, error = reader
+    _put(quiet, name, text.encode())
+    fresh = _clone(tmp_path)
+    git(fresh, "config", "--add", "remote.origin.fetch", "^refs/heads/fr-config")
+    for ref in ("fr", "fr-config"):  # the fixture also leaves the switch of before 9.2 on `fr`
+        git(fresh, "update-ref", "-d", f"refs/remotes/origin/{ref}")
+    with pytest.raises(error, match="set-branches"):
+        read(fresh)
+
+
+@readers
+def test_with_no_origin_an_absent_file_is_absent(tmp_path: Path, reader: Reader) -> None:
+    """Review d-r7: quiet needs an `origin`, so nothing is hidden, whatever else is odd."""
+    _, _, _, default, read, _ = reader
+    make_repo(tmp_path)
+    fresh = _clone(tmp_path, "--depth", "1", "-o", "upstream")
+    assert read(fresh) == default
+    git(fresh, "config", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*")
+    assert read(fresh) == default
+
+
+@readers
 def test_a_git_failure_is_not_an_absent_file(tmp_path: Path, reader: Reader) -> None:
     """Review d-r2: git exits 128 on a repository it cannot read; with none there is no
     branch to miss."""

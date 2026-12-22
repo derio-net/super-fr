@@ -288,7 +288,9 @@ class ConfigSpace:
         """Refuse to read "no such file" under `repo` from a clone that may lack the
         configuration branch, for a quiet repo without `origin/fr-config` looks like a `repo`
         one: a shallow clone, and one whose fetches leave that branch out (`git clone
-        --single-branch`, which `git fetch --unshallow` does not widen)."""
+        --single-branch`, which `git fetch --unshallow` does not widen). With no `origin` there
+        is no such branch. A one-branch `git fetch origin <branch>` under a refspec that names
+        every branch cannot be told from a `repo` clone, and reads as absent."""
         from fnmatch import fnmatchcase
 
         from fr.git import GitUnavailableError, git_answer
@@ -309,15 +311,16 @@ class ConfigSpace:
                     f"git cannot say whether this clone may lack {what}: {done.stderr.strip()}"
                 )
         lines = [line.partition(" ") for line in remote.stdout.splitlines()]
-        sources = [
-            value.removeprefix("+").partition(":")[0]
+        if not any(key == "remote.origin.url" for key, _, _ in lines):
+            return
+        matching = [
+            value.startswith("^")
             for key, _, value in lines
             if key == "remote.origin.fetch"
+            and fnmatchcase(f"refs/heads/{CONFIG_BRANCH}", value.lstrip("+^").partition(":")[0])
         ]
-        narrow = bool(lines) and not any(
-            fnmatchcase(f"refs/heads/{CONFIG_BRANCH}", source) for source in sources
-        )
-        if shallow.stdout.strip() != "true" and not narrow:
+        fetched = bool(matching) and not any(matching)  # a `^` refspec leaves its match out
+        if shallow.stdout.strip() != "true" and fetched:
             return
         if _commit(root, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
             return
