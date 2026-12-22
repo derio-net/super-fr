@@ -110,3 +110,8 @@ Not caused by this change; it concerns the plan format, not which plans are read
 ### d-r9-resolved · finding [refuted] · resolves d-r9: When git cannot read the checkout, the ref probe's error counts as no configuration branch, so product plans are validated
 
 True of the script, but not a defect to fix here. #2071 is about a configuration branch the script can see was fetched; with git unable to read the checkout it cannot tell. The proposed fix would call every such checkout unknown, so a repo-placement repo in a container with an ownership mismatch and no fr would stop validating its plans and exit 0. The batch requires normal repo behaviour to be kept. The base script behaves the same way.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-pass-5-resolved-2 created=2026-12-22T13:27:36+00:00 state=open resolves=earlier-pass-5 out_of_scope=true answered_by=operator -->
+### earlier-pass-5-resolved-2 · finding [out-of-scope] · resolves earlier-pass-5: A stealth workspace with no usable fr still validates the product's plans
+
+The operator chose on 2026-12-22 to leave this out of the PR for #2071 and file it as a follow-up issue.
