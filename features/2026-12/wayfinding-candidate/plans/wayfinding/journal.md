@@ -304,3 +304,8 @@ IntegratedErrors: epic/status.py _run_specs skips a cursor that does not parse.
 ### integrated-l-errors-r8-resolved · finding [out-of-scope] · resolves integrated-l-errors-r8: fr epic status shows an unreadable run cursor as no run
 
 The code predates this change; the skill already tells the reader not to trust an empty Run cell.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-docs-accuracy-r2 created=2026-12-22T13:21:01+00:00 state=open review_scope=in -->
+### integrated-l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · An untrusted index does not mean epic not collected
+
+IntegratedDocs: triage/epics.py decides that from the native parent and child read alone.
