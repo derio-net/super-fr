@@ -31365,6 +31365,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T21:56:41.674955Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -40956,6 +40963,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T21:56:47.033676Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -42396,6 +42410,11 @@ batches:
     runner: herdr-core
     handle: t1jq
     branch: fix/batch-epic-index-refresh
+  - kind: approval
+    at: '2026-12-22T21:54:09.127551Z'
+    pr: 2190
+    head: 7311a61783868a510cf513e10f5cb73c093734e4
+    patch_id: 6189643fad9733457110abdc6224a8eda432cfe8
 - id: reviewed-note-conflicts
   title: Two PRs that restamp one page no longer conflict
   ids:
@@ -46423,6 +46442,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-22T18:13:26.801751Z'
     main: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+  - kind: train_open
+    at: '2026-12-22T21:55:28.419036Z'
+    base: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+    members:
+    - batch: epic-index-refresh
+  - kind: queue_built
+    at: '2026-12-22T21:56:12.017787Z'
+    slot: 1
+    sha: 410bb9713e035a2a34e02fce99b12b07eb7a9441
+    entry:
+      batch: epic-index-refresh
+    head: 7311a61783868a510cf513e10f5cb73c093734e4
+    patch_id: 6189643fad9733457110abdc6224a8eda432cfe8
+    base: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+    parent: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+    release:
+      sha: bf649d59907f674840f6d59f30f3c58de14a8e87
+      kind: final
+      version: 11.1.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
