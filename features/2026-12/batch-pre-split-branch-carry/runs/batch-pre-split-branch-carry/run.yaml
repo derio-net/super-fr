@@ -3,11 +3,13 @@ run: 2026-12-batch-pre-split-branch-carry
 workflow: fr-debugging@2
 branch: fix/batch-pre-split-branch-carry
 started: '2026-12-22T19:53:54+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T19:54:50+00:00'
+    state: done
+    at: '2026-12-22T20:17:22+00:00'
+    emitted:
+      debug: debug/pre-split-branch-carry.md
     units:
       step/debug:
         attempts:
@@ -50,7 +52,13 @@ steps:
             predecessor: d6cf46bfa45308d7f9d530c188be4463b140d8d7c1d04500292a21946ab6ce6e
             revision: 93a1d5d19082047694716361a93df2dbdcf5d38f89ea270b1d5c16043cfc929d
             transitions: []
+            receipt: d4f681a61c7ae455fae9396ed0856aedd9d1c6f1b703e3cac823b541cc84ba49
+            results: {}
           harness: claude-code
+          returned: '2026-12-22T20:17:22+00:00'
+          outcome: done
+        evidence:
+          followup: b95219f90d75d3c86e8c87df29f775c46e8822eb3ee89868e8b1c6b7443c63ac
   review:
     state: pending
   deliver:

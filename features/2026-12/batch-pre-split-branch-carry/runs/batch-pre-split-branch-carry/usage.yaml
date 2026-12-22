@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-pre-split-branch-carry
+captures:
+- host: h-2b0e6c95
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-22T20:17:22+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 7e0d9aab-fcbb-4c60-a8e2-b5e3f2817475
+    unavailable: no transcript found for this session on this host
