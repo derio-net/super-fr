@@ -291,6 +291,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "alacarte-settings",
         "epics",
         "epics-quiet",
+        "wayfinding",
         "placement-merged-status",
         "quiet-closeout",
         "quiet-readers",
@@ -537,6 +538,10 @@ def test_epics(installed: Path, tmp_path: Path) -> None:
 
 def test_epics_quiet(installed: Path, tmp_path: Path) -> None:
     _scenario("epics-quiet", installed, tmp_path)
+
+
+def test_wayfinding(installed: Path, tmp_path: Path) -> None:
+    _scenario("wayfinding", installed, tmp_path)
 
 
 def test_fr_branch_clean_layout(installed: Path, tmp_path: Path) -> None:

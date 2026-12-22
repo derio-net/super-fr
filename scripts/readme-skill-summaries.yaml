@@ -18,3 +18,4 @@ fr-progress: Report what is in progress, what drifted and what is ready to archi
 fr-review: Run the next outstanding spec, plan, phase or fix review, then stop without starting the next step.
 fr-show-me: Draw a change as a tree, a structure-diff or a diagram, for a spec, a PR or a question.
 fr-triage: Rank a repo's or an org's open issues, group them into batches and drive the batches to merged PRs.
+fr-wayfinding: Chart an epic's decisions, independent features and open questions before writing feature specs.
