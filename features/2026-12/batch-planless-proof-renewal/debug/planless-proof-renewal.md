@@ -15,3 +15,8 @@ The hold itself is right for a hand-resolved merge: no review covers the resolut
 ### ruled-out-reapproval · ruled-out · Ruled out: letting approved-fr at the new head stand in for the proof
 
 The approval says the operator wants the merge. It does not say an independent review read the resolution, so using it would accept an unreviewed change as proven.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-2174 created=2026-12-22T19:58:18+00:00 -->
+### root-cause-2174 · root-cause · The planless proof is bound to the exact delivered head, and no command can bind it to a later one
+
+triage/cursor.py _planless_debug needs ticket.product_head == pr.head_oid, because delivery is recorded once. Any later commit voids it, a clean merge of main included. Both ways to renew it assume something a delivered planless run does not have: run/reshape.py _transition refuses once deliver is done, and placement/quiet.py run_plan_slugs knows only plan slugs, while ops/gate.py names a planless run's workspace after its run id. The gate stage's own tests used a fake for 'fr isolation up', so the mismatch was not seen.
