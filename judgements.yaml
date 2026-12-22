@@ -41904,6 +41904,25 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: release-train-finishes
+  title: The driver makes and lands an owed stable release by itself
+  ids:
+  - super-fr#2175
+  - super-fr#2181
+  rationale: 'Only #2175 and #2181. An RC-tagged tip with no waiting gate yields the final, and an open
+    release-only train keeps the drive alive until it lands or ends. Keep the waiting-gate case, the landed-but-untagged
+    case and a blocked release. Reproduce on v11.1.0 first; if it is already fixed, stop and report the
+    evidence instead of writing code. Fix small in-scope review findings in this PR and file an issue
+    only for a real separate defect. Synthetic fixtures only: no live consumer, configuration, release
+    or triage writes. Focused tests, the bounded tier and CI. New sessions on Opus only. Ask t150 about
+    shared surfaces. Leave the PR draft; never approve or merge.'
+  order: 2
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
