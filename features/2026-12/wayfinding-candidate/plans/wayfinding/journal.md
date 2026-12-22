@@ -314,3 +314,8 @@ IntegratedDocs: triage/epics.py decides that from the native parent and child re
 ### integrated-l-docs-accuracy-r2-resolved · finding [fixed] · resolves integrated-l-docs-accuracy-r2: An untrusted index does not mean epic not collected
 
 An unavailable parent or child list reads not collected; a missing or untrusted index means unknown order.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-docs-accuracy-r3 created=2026-12-22T13:21:24+00:00 state=open review_scope=in -->
+### integrated-l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The recovery text omitted that an unverified entry fails every check
+
+IntegratedDocs: independent of l-errors-r4, same defect.
