@@ -41979,7 +41979,7 @@ batches:
     only: no live consumer, configuration, release or triage writes. Focused tests, the bounded tier and
     CI. New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never approve or
     merge.'
-  order: 5
+  order: 6
   wave: 36
   skill: debug
   launch:
