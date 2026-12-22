@@ -30955,6 +30955,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T17:17:43.435087Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -40343,6 +40350,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T17:17:48.825430Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -41579,6 +41593,17 @@ batches:
     pr: 2162
     head: d2d2fef37d7b26ef32e3bf93089baa7153c3c0a9
     patch_id: ba809a0d0cb7cb8c53ff1bb061f21253532bfe8e
+  - kind: post_merge
+    at: '2026-12-22T17:18:30.327333Z'
+  - kind: closeout
+    at: '2026-12-22T17:18:55.840531Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-unknown-placement-plans
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-22T17:19:01.241476Z'
+    keys:
+    - super-fr#2071
 - id: scaffold-config-target
   title: Prevent scaffold success for ignored profile declarations
   ids:
@@ -41618,6 +41643,10 @@ batches:
     pr: 2167
     head: 2b1eb0f1023b34bdce1c6e0b09a3d369ea571f02
     patch_id: 2d9b1ab2bfecbf57950f9f687bd9b16cdebcf0d5
+  - kind: claims_released
+    at: '2026-12-22T17:19:01.241476Z'
+    keys:
+    - super-fr#2147
 features:
 - rank: 1
   title: "Wayfinding and the first published epic"
@@ -45519,6 +45548,14 @@ queues:
   - kind: queue_merged
     at: '2026-12-22T15:21:09.342337Z'
     main: 4fb9a0eceac7542d35c82722df14f2412fa6a432
+  - kind: release_train
+    at: '2026-12-22T17:17:16.342021Z'
+    base: b42c63a25864671c0bd80f395e6b39cb572a3a43
+    slot: 1
+    release:
+      sha: 36844b1b645b1b19464f79ec2f8a1c74107a628c
+      kind: final
+      version: 11.1.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
