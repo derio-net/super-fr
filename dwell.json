@@ -155,11 +155,11 @@
       "truncated": false
     },
     "release-train-finishes": {
-      "column": "pr-open",
-      "column_since": "2026-12-22T23:14:21.713660Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-22T23:28:35.770366Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-22T23:14:21.713660Z",
+      "wait": "you",
+      "wait_since": "2026-12-22T23:28:35.770366Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -195,6 +195,13 @@
           "wait": "you",
           "start": "2026-12-22T21:36:15.331159Z",
           "end": "2026-12-22T23:14:21.713660Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-22T23:14:21.713660Z",
+          "end": "2026-12-22T23:28:35.770366Z",
           "first_seen": false
         }
       ],
