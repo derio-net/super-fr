@@ -86,3 +86,12 @@ op: org-rollout
 result: open
 reason: applied; awaiting a recorded proof
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-2 created=2026-12-22T11:30:22+00:00 -->
+### op-org-rollout-2 · op · op org-rollout: proof
+
+op: org-rollout
+result: proof
+reason: summary selected=1 completed=1 unchanged=1 pending=0 changed=0 app-yes=0 app-no=1 rule-unverified=0
+phase: post-merge
+attested_by: operator
