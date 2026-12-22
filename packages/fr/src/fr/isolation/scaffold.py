@@ -1060,9 +1060,11 @@ def _edit_profiles_text(
     starts = [i for i in range(len(lines)) if top(i) == "profiles"]
     if len(starts) != 1:
         return None  # absent or duplicated
-    value = lines[starts[0]].split(":", 1)[1].strip()
-    if value and not value.startswith("#"):
-        return None  # not a plain block: `profiles: {` (on one line or many), a tag, an anchor
+    try:
+        if yaml.safe_load(lines[starts[0]].split(":", 1)[1] or "") is not None:
+            return None  # `profiles: {...}` on one line
+    except yaml.YAMLError:
+        return None  # `profiles: {` going on below, a tag
     head = starts[0]
     end = head + 1  # the block: indented, blank or indented-comment lines
     while end < len(lines) and (not lines[end].strip() or lines[end][:1] in (" ", "\t")):

@@ -159,6 +159,12 @@ def test_quiet_merges_into_a_multi_line_flow_mapping(quiet: Path) -> None:
     assert set(yaml.safe_load(text)["profiles"]) == {"dev", "admin"}
 
 
+def test_quiet_keeps_the_comments_of_an_anchored_block(quiet: Path) -> None:
+    _declare_on_fr_config(quiet, DECLARED.replace("profiles:", "profiles: &all  # anchored"))
+    text, _ = _printed(_scaffold(quiet).output)
+    assert "# the operator's comment" in text and "&all  # anchored" in text
+
+
 def test_quiet_refuses_when_origin_cannot_be_read(quiet: Path) -> None:
     git(quiet, "remote", "set-url", "origin", str(quiet.parent / "gone.git"))
     result = _scaffold(quiet)
