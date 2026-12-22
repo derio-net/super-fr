@@ -41959,6 +41959,24 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: killed-suite-evidence
+  title: A killed test run never reads as a pass
+  ids:
+  - super-fr#1942
+  rationale: 'Only #1942. Keep the real exit code of a detached suite and leave an independent record
+    when it was killed or timed out, on every harness mirror of the executor instructions. Reproduce on
+    v11.1.0 first; if it is already fixed, stop and report the evidence instead of writing code. Fix small
+    in-scope review findings in this PR and file an issue only for a real separate defect. Synthetic fixtures
+    only: no live consumer, configuration, release or triage writes. Focused tests, the bounded tier and
+    CI. New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never approve or
+    merge.'
+  order: 5
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
