@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,7 +29,6 @@ from fr.triage.batch_drive import (
     Summary,
     action_line,
     closeout_event,
-    settle,
     summary_line,
     unfinished_waves,
 )
@@ -281,12 +280,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
-        # #2181: the repos whose release-only train is unfinished: what the plan counted, what
-        # the executor then built, and what the last pass left in a repo collect could not read
-        releasing = {q.repo for q in plan.queues if q.releasing}
-        counted = len(releasing)
-        if self.pacer is not None:
-            releasing |= set(self.pacer.state.releasing) & {s.repo for s in facts.skipped}
+        releasing: set[str] = set()  # #2181: the repos the executor left a release train in
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -345,20 +339,14 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary = settle(plan.summary, held=self._held)
-            if len(releasing) > counted:
-                summary = replace(summary, pending=summary.pending + len(releasing) - counted)
+            summary, releasing = self._settled(plan, facts, releasing)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
-        if self.pacer is not None and paced is not None:
-            self.pacer.record_summary(
-                asdict(summary), digest=paced.digest, held=paced.dispatch_held is not None,
-                releasing=releasing,
-            )  # fmt: skip
+        self._record_pass(paced, summary, releasing)
         if self.yes:
             if paced is None or paced.kind != "essential":
                 self._write_board()  # an essential-only pass keeps the last board (R14)

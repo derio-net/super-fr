@@ -8,7 +8,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from dataclasses import asdict, replace
 from functools import partial
 from typing import Any
 
@@ -23,6 +23,7 @@ from fr.triage.batch import (
     batch_pr,
     claim_authors,
 )
+from fr.triage.batch_drive import Pass, Summary, settle
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.drive_errors import (
@@ -44,6 +45,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.operator_entries import carry_hand_back
+from fr.triage.probe import PassPlan
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_comment import sync as queue_comments_sync
 from fr.triage.queue_exec import (
@@ -109,6 +111,29 @@ class QueueMixin(DriverState):
             release=self._release_run(block, ctx.client, repo),
         )  # fmt: skip
         return QueueExecutor(ports)
+
+    def _settled(self, plan: Pass, facts: Facts, built: set[str]) -> tuple[Summary, set[str]]:
+        """The pass's summary once its actions ran, and the repos whose release-only train is
+        unfinished (#2181), each one pending: those *plan* counted already, those the executor
+        left one in after it was planned (*built*), and those the last pass left in a repo
+        collect could not read now."""
+        counted = {q.repo for q in plan.queues if q.releasing}
+        releasing = counted | built
+        if self.pacer is not None:
+            releasing |= set(self.pacer.state.releasing) & {s.repo for s in facts.skipped}
+        summary = settle(plan.summary, held=self._held)
+        more = len(releasing) - len(counted)
+        return (replace(summary, pending=summary.pending + more) if more else summary), releasing
+
+    def _record_pass(self, paced: PassPlan | None, summary: Summary, releasing: set[str]) -> None:
+        """What the next paced pass decides on: this one's *summary* and *releasing* repos."""
+        if self.pacer is not None and paced is not None:
+            self.pacer.record_summary(
+                asdict(summary),
+                digest=paced.digest,
+                held=paced.dispatch_held is not None,
+                releasing=releasing,
+            )
 
     def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:
         """gates-and-queue R35a, R56: under `queue.release: train`, how each slot of a train

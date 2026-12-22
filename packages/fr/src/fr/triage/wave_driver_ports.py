@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import EventWriter, PatchIdOf
     from fr.triage.batch import BatchStage
-    from fr.triage.batch_drive import IdleSession, Pass, Snapshot
+    from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
     from fr.triage.ci_rerun import RerunMemo
@@ -365,6 +365,12 @@ class DriverState(Protocol):
     ) -> tuple[str, bool]: ...
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
+
+    def _settled(self, plan: Pass, facts: Facts, built: set[str]) -> tuple[Summary, set[str]]: ...
+
+    def _record_pass(
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str]
+    ) -> None: ...
 
     def _queue_comments(self, facts: Facts, qplan: QueuePlan) -> list[str]: ...
 

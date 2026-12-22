@@ -266,11 +266,13 @@ def plan_pass(
     full: bool | None = None,
     closing: set[str] | frozenset[str] = frozenset(),
     deadline: set[str] | frozenset[str] = frozenset(),
+    releasing: set[str] | frozenset[str] = frozenset(),
 ) -> PassPlan:
     """The pass's kind and the repos it reads (R7, R9-R11). The *closing* repos
     (`closing_repos`) are read on every pass, whatever its kind: a would-be quiet pass
     with any becomes a partial one that reads only them (merge-truth R8). The *deadline*
-    repos (`deadline_repos`) are read the same way (R7 of spec 2026-11-27-queue-followups)."""
+    repos (`deadline_repos`) are read the same way (R7 of spec 2026-11-27-queue-followups),
+    and so are the *releasing* ones, whose release-only train is unfinished (#2181)."""
     every = frozenset(repos)
     if state.summary is None:
         # The last pass never planned (it failed after its collect, p2-r1): its ETags may be
@@ -278,7 +280,7 @@ def plan_pass(
         changed = set(every)
     due = full_due(state, now) if full is None else full
     kind = pass_kind(state, now, changed, digest, below_floor=below_floor)
-    reading = frozenset(closing) | frozenset(deadline)
+    reading = frozenset(closing) | frozenset(deadline) | frozenset(releasing)
     reading &= every
     if kind == "quiet" and reading:
         kind = "partial"
