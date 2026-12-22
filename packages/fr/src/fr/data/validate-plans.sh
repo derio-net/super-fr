@@ -9,8 +9,8 @@ PROFILE=""
 
 # Artifact directories come from the path resolver (`fr settings paths --shell --no-create`,
 # spec 2026-11-04 R1), so they follow the repo's placement; the literals below are the
-# `repo` layout's own and the fallback. `--no-create` keeps the read side-effect free: under
-# quiet it never creates the `fr` branch or worktree (review pr1431-r7).
+# `repo` layout's own and that placement's fallback. `--no-create` keeps the read side-effect
+# free: under quiet it never creates the `fr` branch or worktree (review pr1431-r7).
 #
 # `fr` is resolved as the hooks resolve it (fr-isolation-decision.sh `fr_fr_resolve`): an
 # absolute FR_HARNESS_FR naming an executable file, else the first ABSOLUTE PATH entry
@@ -19,7 +19,8 @@ PROFILE=""
 # Only an explicit placement refusal is fatal: exit 2 with stderr starting
 # `fr settings paths: refused: ` (fr.commands.settings_cmd.PATHS_REFUSAL_PREFIX); falling
 # back then would validate the wrong directory. Every other failure (no `fr`, a broken or
-# too-old one, a binary-identity refusal, a usage error) validates the literals as before.
+# too-old one, a binary-identity refusal, a usage error) validates the literals, unless a
+# fetched configuration branch says the placement may not be `repo` (gh#2071).
 # The answer is read by name and never eval'd. `fr`'s toplevel prefers $FR_REPO_ROOT, so it
 # is unset for the call and `fr` runs from $REPO_ROOT, the toplevel this script uses.
 FR_BIN=""
@@ -129,15 +130,17 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
     esac
   fi
 fi
-# Under quiet and stealth an empty plans answer means the branch has no feature yet, so it has
-# no plans: never fall back to the product checkout's literal directory (gh#2056, t8-5).
-_fr_no_plans=""
+# The product checkout's literal directories hold plans only under `repo`. Under any other
+# placement a directory fr did not name is not read: quiet and stealth have no plans before the
+# branch has a feature, and no archive directories (gh#2056, t8-5); under an unknown one the
+# product's files may be stale (gh#2071). An empty value here means "do not read".
 case "$FR_PLACEMENT_SEEN" in
-  quiet|stealth) [ -n "${FR_PLANS_DIR:-}" ] || _fr_no_plans=1 ;;
+  ""|repo)
+    : "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
+    : "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
+    : "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
+    ;;
 esac
-: "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
-: "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
-: "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
 
 FILES=()
 while [[ $# -gt 0 ]]; do
@@ -250,13 +253,15 @@ if [ ${#FILES[@]} -gt 0 ]; then
     [ -f "$f" ] && validate_file "$f"
   done
 else
-  PLANS_DIR="$FR_PLANS_DIR"
-  # Canonical archive (2026-06-05 spec) + legacy fallback for unmigrated repos.
-  IMPLEMENTED_DIR="$FR_ARCHIVED_PLANS_DIR"
-  LEGACY_ARCHIVE_DIR="$FR_LEGACY_ARCHIVED_PLANS_DIR"
-  _fr_dirs=("$IMPLEMENTED_DIR" "$LEGACY_ARCHIVE_DIR")
-  [ -n "$_fr_no_plans" ] || _fr_dirs=("$PLANS_DIR" "${_fr_dirs[@]}")
-  for _fr_dir in "${_fr_dirs[@]}"; do
+  # Nothing validated must not read as a pass: say so when fr could not name the placement.
+  case "$FR_PLACEMENT_SEEN" in
+    unknown*)
+      echo "fr: the plans below $REPO_ROOT/$_fr_art are ignored under placement $FR_PLACEMENT_SEEN: run fr settings paths to see why, then validate again" >&2
+      ;;
+  esac
+  # Live plans, the canonical archive (2026-06-05 spec), the legacy one of unmigrated repos.
+  for _fr_dir in "${FR_PLANS_DIR:-}" "${FR_ARCHIVED_PLANS_DIR:-}" "${FR_LEGACY_ARCHIVED_PLANS_DIR:-}"; do
+    [ -n "$_fr_dir" ] || continue
     for f in "$_fr_dir"/*.md; do
       [ -e "$f" ] && validate_file "$f"
     done
