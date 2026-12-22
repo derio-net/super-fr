@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/batch-config-reads-fresh-clone
 base: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+heads:
+- ab3211baf739630416c0aa35570ab60e3fc63562
