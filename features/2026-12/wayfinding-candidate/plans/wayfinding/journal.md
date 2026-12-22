@@ -289,3 +289,8 @@ Check decided_by, state who decided it or that the source does not say, flag oth
 ### integrated-l-errors-r7 · finding [open] (reviewer: in scope) · The journal preflight refusal did not say what is wrong
 
 IntegratedErrors: one message covered six rules, a plain final newline included.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r7-resolved created=2026-12-22T13:20:28+00:00 state=fixed resolves=integrated-l-errors-r7 -->
+### integrated-l-errors-r7-resolved · finding [fixed] · resolves integrated-l-errors-r7: The journal preflight refusal did not say what is wrong
+
+It names the line and the rule, never the text; tested in tests/unit/test_epic_guide_preflight.py.
