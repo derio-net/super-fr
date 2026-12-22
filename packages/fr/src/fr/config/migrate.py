@@ -744,6 +744,22 @@ def _as_default_has_it(product: Path, rel_path: str, committed: str) -> str:
 _STAMP_LINES = re.compile(r"^schema_version\s*:[^\r\n]*(\r?\n)?", re.MULTILINE)
 
 
+def _profiles_v2(source: Path, committed: str) -> tuple[str, str]:
+    """(the byte order mark *committed* starts with, its text in the version-2 shape)."""
+    from fr.artifacts.profiles_services import services_text
+
+    bom = "\ufeff" if committed.startswith("\ufeff") else ""
+    plain = committed.removeprefix(bom)
+    v2 = services_text(source, plain)
+    return bom, plain if v2 is None else v2
+
+
+def profiles_at_new_place(product: Path, committed: str) -> str:
+    """What `.fr/profiles.yaml` says for the old file's text *committed*, of any version."""
+    bom, v2 = _profiles_v2(Path(product) / LEGACY_PROFILES, committed)
+    return bom + with_stamp(v2, 3)
+
+
 def profiles_body(product: Path, source: Path) -> str:
     """The version-3 bytes a cross-space profiles move pushes for *source* (review p4-r4):
     the COMMITTED file (an untracked one is refused, `_untracked`), taken 1 -> 2 in memory
@@ -751,7 +767,6 @@ def profiles_body(product: Path, source: Path) -> str:
     configuration branch receives the final bytes in one move. The working tree may differ
     from the commit only by fr's own in-flight 1 -> 2 rewrite of it (the same text, stamped
     2 by the runner); any other difference is an operator's edit and refuses."""
-    from fr.artifacts.profiles_services import services_text
     from fr.settings import SettingsError
 
     rel_path = refuse_link(product, source)
@@ -770,10 +785,7 @@ def profiles_body(product: Path, source: Path) -> str:
         committed = _as_default_has_it(product, rel_path, shown.stdout.decode("utf-8"))
     else:
         raise _untracked(rel_path)
-    bom = "\ufeff" if committed.startswith("\ufeff") else ""
-    plain = committed.removeprefix(bom)
-    v2 = services_text(Path(source), plain)
-    v2 = plain if v2 is None else v2
+    bom, v2 = _profiles_v2(Path(source), committed)
     if disk != committed and _STAMP_LINES.sub("", disk.removeprefix(bom)) != _STAMP_LINES.sub(
         "", v2
     ):

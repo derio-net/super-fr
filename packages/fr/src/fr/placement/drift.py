@@ -590,13 +590,86 @@ def _retry_pair(root: Path, branch: str, product: str, metadata: str) -> Iterato
         raise SettingsError(message) from exc
 
 
+@dataclass(frozen=True)
+class _Profiles:
+    """What the branch did to the old profiles file, whose place under quiet is `fr-config`."""
+
+    drop: tuple[str, ...] = ()
+    """The file, when the configuration branch says what the branch says already."""
+    propose: str | None = None
+    """What the configuration branch is to say, by a pull request there."""
+
+
+def _profiles(root: Path) -> _Profiles:
+    """The branch's change of `.devcontainer/fr-profiles.yaml` (gh#2178), judged before anything
+    is written. The default branch has no such file once the configuration moved, so the change
+    can land only on the configuration branch, and only by review."""
+    from fr.artifacts.registry import ArtifactError
+    from fr.config import migrate as config
+    from fr.config.space import CONFIG_BRANCH
+
+    old = config.LEGACY_PROFILES
+    base = _base(root)
+    if base is None or not _bytes(
+        root, "diff", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD", "--", old
+    ):
+        return _Profiles()
+    if dirty := _status(root, [old]):
+        raise SettingsError(f"{COMMAND}: uncommitted changes in the files to migrate: {dirty}")
+    texts = {}
+    try:
+        for at in (base, "HEAD"):
+            found = _files(root, at, keep={old}.__contains__)
+            if old in found:
+                texts[at] = config.profiles_at_new_place(root, found[old][1].decode())
+    except (ArtifactError, UnicodeDecodeError) as e:
+        raise SettingsError(f"{COMMAND}: refused: {old}: {e}; nothing was written") from e
+    writer = config.QuietWriter(root)
+    writer.fetch()
+    there = writer.tip(config.rel("profiles.yaml"))
+    if there == texts["HEAD"]:
+        return _Profiles(drop=(old,))
+    if there is None or there == texts.get(base):
+        return _Profiles(propose=texts["HEAD"])
+    raise SettingsError(
+        f"{COMMAND}: refused: this branch changed {old}, and {config.rel('profiles.yaml')} on "
+        f"`{CONFIG_BRANCH}` changed too. fr will not choose between them: put this branch's change "
+        f"into that file with a pull request to `{CONFIG_BRANCH}`, take it out of this branch "
+        f"(`git checkout {base[:12]} -- {old}`, or `git rm` for a file it added), commit, and run "
+        f"`{COMMAND}` again; nothing was written"
+    )
+
+
+def _propose_profiles(root: Path, text: str, emit: Callable[[str], None]) -> None:
+    """Ask for the change on the configuration branch. The file stays on the branch until that
+    is merged, as in every move to the configuration space (S1 R10)."""
+    from fr.config import migrate as config
+    from fr.config.change import describe
+
+    new = config.rel("profiles.yaml")
+    branch = _run(root, "branch", "--show-current").strip()
+    message = f"chore(fr): change {new} as {branch} did"
+    try:
+        opened = config.QuietWriter(root).propose(new, text, message)
+    except SettingsError as e:
+        raise SettingsError(
+            f"{COMMAND}: the branch's artifacts are migrated; its change of "
+            f"{config.LEGACY_PROFILES} is not: {e}. Run `{COMMAND}` again"
+        ) from e
+    emit(
+        f"{config.LEGACY_PROFILES}: {describe(opened)} with this branch's change of it, as {new}. "
+        f"Once that is merged, run `{COMMAND}` again: it takes the old file off this branch"
+    )
+
+
 def _into_outside(
-    root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
-) -> None:
+    root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate,
+    drop: tuple[str, ...] = (),
+) -> None:  # fmt: skip
     """The branch's own fr artifacts into its quiet feature root, and off the branch: one
     commit on each side, then both pushed (stealth is `_into_stealth`'s). Idempotent
     mid-step: a re-run with nothing left to move still pushes what an earlier run
-    committed."""
+    committed. *drop*: files that only leave the branch."""
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import fr_pending
 
@@ -621,7 +694,7 @@ def _into_outside(
         return
     base, names = branch_files(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
-    if base is not None and (names or fragments):
+    if base is not None and (names or fragments or drop):
         from fr.change import model as change_model
 
         refuse_foreign(names, f"branch {branch}")
@@ -632,13 +705,14 @@ def _into_outside(
         at_head = _files(root, source, keep=set(names).__contains__)
         # R54: the fragment is the feature's `change-fragment` artifact now
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
-        names = [*names, *(rel for rel, _ in fragments)]
+        names = [*names, *(rel for rel, _ in fragments), *drop]
         _approve_push(gate, branch)
         with _migration(root, branch, base, names) as attempt:
             if attempt.product != source:
                 raise SettingsError("the product branch moved while preparing the carry")
             message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-            _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
+            if at_head or change is not None:
+                _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
             subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
             _remove(root, branch, base, names, subject, attempt)
             pushed = push_product_branch(root, remote, branch, carry=attempt)
@@ -898,11 +972,14 @@ def migrate_branch(root: Path, *, emit: Callable[[str], None] = print) -> None:
         if recorded != current:
             record_placement(root, current)
         try:
-            _into_outside(root, branch, current, emit, gate)
+            profiles = _profiles(root)
+            _into_outside(root, branch, current, emit, gate, profiles.drop)
         except _FAILURES:
             if recorded != current:
                 record_placement(root, recorded)
             raise
+        if profiles.propose is not None:
+            _propose_profiles(root, profiles.propose, emit)
     elif recorded == paths.QUIET:
         _into_repo(root, branch, emit, gate_for(root, prompt=_prompt()))
     else:
