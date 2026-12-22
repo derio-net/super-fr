@@ -555,6 +555,7 @@ def scaffold_profile(
     where a change is a reviewed pull request that scaffold does not open
     (gh#2147). Under quiet the refusal carries both files, ready to commit.
     """
+    from fr.artifacts.registry import ArtifactError
     from fr.config.space import PROFILES, config_space
     from fr.placement.stealth import refuse_repo_config
     from fr.settings import SettingsError
@@ -598,7 +599,7 @@ def scaffold_profile(
             at = _profiles_version()
             try:  # `force`: nothing is overwritten, so an existing config is no refusal
                 config, services, ops = compose(draft, at, True)
-            except IsolationError as err:
+            except (IsolationError, ArtifactError) as err:
                 source = f"{space.ref}:{space.tree_path(PROFILES)}"
                 raise IsolationError(str(err).replace(str(draft), source)) from err
             _update_profiles_yaml(draft, at, profile, purpose, secrets, default, services, ops=ops)
@@ -638,10 +639,10 @@ def scaffold_profile(
 def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
     """The declarations at the configuration branch's tip, fetched now: the operator is told
     to make the file read what scaffold prints, so a stale tip would drop a merged profile.
-    Refused while the branch has none and the product still holds the old file, whose
-    profiles only the migration carries over."""
+    Refused while the branch's file is no declarations mapping, and while the branch has
+    none and the product still holds a file whose profiles the printed one would drop."""
     from fr.config.migrate import writer_for
-    from fr.config.space import LEGACY_PROFILES, PROFILES
+    from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR
     from fr.settings import SettingsError
 
     try:
@@ -649,14 +650,34 @@ def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
         text = space.at_default(PROFILES)
     except SettingsError as err:
         raise IsolationError(f"{err}. Nothing was written") from err
-    old = repo_root / LEGACY_PROFILES
-    if text is None and (old.exists() or old.is_symlink()):
-        raise IsolationError(
-            f"{old} holds profile declarations fr ignores under {space.placement}, and "
-            f"{space.ref} has no {space.tree_path(PROFILES)}. Move them first with `fr migrate "
-            "artifacts --yes`, merge its pull request, then re-run. Nothing was written"
-        )
-    return text
+    at = space.tree_path(PROFILES)
+    if text is not None:
+        try:
+            data = yaml.safe_load(text)
+            sound = data is None or (
+                isinstance(data, dict) and isinstance(data.get("profiles", {}), dict)
+            )
+        except yaml.YAMLError:
+            sound = False
+        if not sound:
+            raise IsolationError(
+                f"{space.ref}:{at} is not a YAML mapping with a `profiles:` mapping: fix it by "
+                "a pull request, then re-run. Nothing was written"
+            )
+        return text
+    branch = str(space.ref).removeprefix("origin/")
+    for rel, remedy in (
+        (LEGACY_PROFILES, "Move them first with `fr migrate artifacts --yes`"),
+        (f"{SPACE_DIR}/{PROFILES}", f"Propose that file as {at} on {branch} first"),
+    ):
+        held = repo_root / rel
+        if held.exists() or held.is_symlink():
+            raise IsolationError(
+                f"{held} holds profile declarations fr ignores under {space.placement}, and "
+                f"{space.ref} has no {at}. {remedy}, merge the pull request, then re-run. "
+                "Nothing was written"
+            )
+    return None
 
 
 def _config_text(config: dict[str, Any]) -> str:

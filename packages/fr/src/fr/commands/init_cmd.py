@@ -95,7 +95,7 @@ def scaffold(
     the commit is what lets `fr isolation up` see the profile; pass --no-commit to write
     only. Under quiet and stealth it writes nothing and exits 2; under quiet it prints both
     files, the declarations to merge into fr-config by a pull request and the
-    devcontainer.json to commit to the product."""
+    devcontainer.json to commit to the product, or what must be fixed first."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True

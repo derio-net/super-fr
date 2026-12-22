@@ -78,6 +78,8 @@ open one. Instead it prints the two files: the full `.fr/profiles.yaml` to propo
 `fr-config`, with your profile merged into what the branch holds, and the
 `devcontainer.json` to commit to the product. Merge the first profile's pull request before
 you scaffold the next one, because each call builds on what `fr-config` holds on the forge.
+It prints no files when it cannot reach the origin, or while the product still holds
+declarations that `fr-config` lacks: then it says how to move those first.
 Under stealth, scaffold refuses and prints neither (see below).
 
 Under the `repo` placement, the first call writes `.devcontainer/dev/devcontainer.json`,

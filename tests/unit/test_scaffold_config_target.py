@@ -159,21 +159,42 @@ def test_quiet_refuses_when_origin_cannot_be_read(quiet: Path) -> None:
     assert "unreachable" in result.output and "1. Open" not in result.output
 
 
-def test_quiet_sends_old_product_declarations_through_the_migration(quiet: Path) -> None:
-    old = quiet / ".devcontainer" / "fr-profiles.yaml"
+@pytest.mark.parametrize(
+    ("held", "remedy"),
+    [
+        (".devcontainer/fr-profiles.yaml", "fr migrate artifacts --yes"),
+        (".fr/profiles.yaml", "Propose that file as .fr/profiles.yaml on fr-config"),
+    ],
+)
+def test_quiet_never_drops_the_products_own_declarations(
+    quiet: Path, held: str, remedy: str
+) -> None:
+    old = quiet / held
     old.parent.mkdir()
     old.write_text("schema_version: 2\ndefault: dev\nprofiles:\n  dev: {purpose: w}\n")
     before = old.read_text()
     result = _scaffold(quiet)
-    assert result.exit_code == 2 and "fr migrate artifacts --yes" in result.output
+    assert result.exit_code == 2 and remedy in result.output
     assert "1. Open" not in result.output and old.read_text() == before
 
 
-def test_quiet_errors_name_the_branch_file_not_the_draft(quiet: Path) -> None:
-    _declare_on_fr_config(quiet, DECLARED.replace("schema_version: 3", "schema_version: 9"))
+@pytest.mark.parametrize(
+    "text",
+    [
+        DECLARED.replace("schema_version: 3", "schema_version: 9"),
+        DECLARED.replace("schema_version: 3", "schema_version: abc"),
+        "profiles: {dev: [\n",
+        "- dev\n",
+        "schema_version: 3\nprofiles:\n",
+    ],
+    ids=["newer", "bad-stamp", "malformed", "list", "null-profiles"],
+)
+def test_quiet_errors_name_the_branch_file(quiet: Path, text: str) -> None:
+    _declare_on_fr_config(quiet, text)
     result = _scaffold(quiet)
-    assert result.exit_code == 2
-    assert "origin/fr-config:.fr/profiles.yaml is on version 9" in result.output
+    assert result.exit_code == 2, result.output
+    assert "origin/fr-config:.fr/profiles.yaml" in result.output
+    assert "1. Open" not in result.output
 
 
 def test_quiet_prints_over_an_existing_devcontainer_without_force(quiet: Path) -> None:
