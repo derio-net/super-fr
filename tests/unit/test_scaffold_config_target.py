@@ -152,6 +152,13 @@ def test_quiet_builds_on_the_branch_as_origin_has_it(quiet: Path) -> None:
     assert set(yaml.safe_load(text)["profiles"]) == {"dev", "admin"}
 
 
+def test_quiet_merges_into_a_multi_line_flow_mapping(quiet: Path) -> None:
+    flow = "schema_version: 3\ndefault: dev\nprofiles: {\n  dev: {purpose: w, secrets: []}\n}\n"
+    _declare_on_fr_config(quiet, flow)
+    text, _ = _printed(_scaffold(quiet).output)
+    assert set(yaml.safe_load(text)["profiles"]) == {"dev", "admin"}
+
+
 def test_quiet_refuses_when_origin_cannot_be_read(quiet: Path) -> None:
     git(quiet, "remote", "set-url", "origin", str(quiet.parent / "gone.git"))
     result = _scaffold(quiet)
