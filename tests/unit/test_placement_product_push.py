@@ -193,3 +193,14 @@ def test_a_pre_split_matrix_reaches_the_tracking_repo_as_rows(tmp_path: Path) ->
     text = git(track, "show", f"main:{rel}")
     assert "id: a" in text and "notes: kept" in text
     assert git(ws, "rev-parse", "HEAD") == head
+
+
+def test_a_report_left_behind_is_said_under_stealth_too(tmp_path: Path) -> None:
+    ws, _, _ = _ws(tmp_path)
+    report = ws / "docs/acceptance/report_local.html"
+    report.parent.mkdir(parents=True)
+    report.write_text("<p/>")
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    done = _fr(ws, "placement", "migrate-branch")
+    assert "report_local.html: a report is derived from the rows" in done.output

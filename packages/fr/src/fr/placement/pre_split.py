@@ -112,6 +112,17 @@ def settle(
             )
     own = sorted(rel for rel in rest if (id_of_rel(rel) or ("",))[0] == KIND and mine(rel))
     texts = {rel: _text(rest[rel][1], rel) for rel in own}
+    if own and where is not None and where in held:
+        if any(text != held[where] for text in texts.values()):
+            raise MoveError(
+                f"{_REFUSED} {forms.plain(', '.join(own))} is not what this branch's feature has at "
+                f"{forms.plain(where)} on the placement branch, where rows and walks may have come "
+                "since. Take it out of this branch, commit, and run this command again: the rows of "
+                f"{MATRIX} are added to the one there; nothing was written"
+            )
+        for rel in own:
+            del rest[rel]
+        own, texts = [], {}
     at = own[0] if own else where or repo_rel(KIND, feature)
     if not own and where is not None and where in held:
         texts[at] = held[where]
@@ -325,11 +336,12 @@ def _written(
     )
     from fr.acceptance.fragment import parse_fragment
 
+    had = parse_fragment(text, source=at) if text is not None else None
     if text is None:
         text = render_fragment(feature, repo, new)
     else:
         text = _EMPTY_LIST.sub("", text)  # `rows: []`: a list to add to starts on a line of its own
-        if new and not parse_fragment(text, source=at).rows:
+        if new and had is not None and not had.rows:
             text = _NO_ROWS.sub("", text)
             top, amendments, rest = text.partition("\namendments:")
             blocks = "".join(render_row_block(row) for row in new)
@@ -341,8 +353,11 @@ def _written(
         text = append_amendment(text, step)
     made = parse_fragment(text, source=at)
     rows = {row.id: row for row in made.rows}
-    if any(rows.get(row.id) != row for row in new) or (
-        changed and made.amendments[-len(changed) :] != tuple(changed)
+    wanted = [*(had.rows if had else ()), *new]
+    if (
+        len(rows) != len(wanted)
+        or any(rows.get(row.id) != row for row in wanted)
+        or made.amendments != (*(had.amendments if had else ()), *changed)
     ):
         raise MoveError(
             f"{_REFUSED} a row of {MATRIX} does not read back as it was. This is a defect of fr: "

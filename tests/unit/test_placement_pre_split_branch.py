@@ -306,6 +306,46 @@ def test_a_changed_row_that_comes_again_is_known(tmp_path: Path) -> None:
     assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
 
 
+def test_the_branchs_fragment_never_goes_over_a_newer_one_on_fr(tmp_path: Path) -> None:
+    own = _merged().replace("2026-01-01-old", "2026-02-01-live").replace("r0", "mine")
+    files = {
+        "docs/acceptance/features/2026-02-01-live.yaml": own,
+        MATRIX: _matrix(_row("mine"), _row("new")),
+    }
+    origin, ws = _branch(tmp_path, files)
+    drift.migrate_branch(ws)
+    _put(ws, files, "an older branch merged in")
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="Take it out of this branch"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+    git(ws, "rm", "-q", "docs/acceptance/features/2026-02-01-live.yaml")
+    git(ws, "commit", "-qm", "take it out")
+    drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["mine", "new"]
+
+
+def test_an_amendment_the_fragment_had_is_never_lost(tmp_path: Path) -> None:
+    flow = "{row: r0, op: reword, base: 0, acceptance: x, why: y}"
+    own = _merged().replace("2026-01-01-old", "2026-02-01-live").split("rows:")[0]
+    edited = {**_row("r1", "2026-01-01-old"), "notes": "edited"}
+    start = _row("r1", "2026-01-01-old")
+    both = _merged() + _merged().split("rows:\n")[1].replace("r0", "r1")
+    origin, ws = _branch(
+        tmp_path,
+        {
+            "docs/acceptance/features/2026-02-01-live.yaml": f"{own}amendments: [{flow}]\n",
+            MATRIX: _matrix(edited),
+        },
+        base={MATRIX: _matrix(start)},
+        merged=both,
+    )
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="does not read back|cannot be added"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+
+
 def test_a_strategy_of_the_repository_is_known_to_an_earlier_matrix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -473,7 +513,13 @@ def test_a_pending_push_is_finished_before_the_profiles_are_judged(
         ws, quiet.CONFIG_BRANCH, quiet.paths.SWITCH_REF, NEW_PROFILES,
         _v3(PROFILES_TEXT).replace("old", "theirs"), "chore(fr): config",
     )  # fmt: skip
-    with pytest.raises(SettingsError, match="will not choose"):
-        drift.migrate_branch(ws)
+    said: list[str] = []
+    drift.migrate_branch(ws, emit=said.append)
     assert [r.id for r in _fragment(origin).rows] == ["a"]
     assert git(origin, "rev-parse", "feat/live") == git(ws, "rev-parse", "HEAD")
+    assert (marker_at(ws) or {})["placement"] == "quiet"
+    assert any("again" in line and "profiles" in line for line in said)
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="will not choose"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before

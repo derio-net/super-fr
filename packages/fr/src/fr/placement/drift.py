@@ -600,6 +600,13 @@ class _Profiles:
     """What the configuration branch is to say, by a pull request there."""
 
 
+def _changed_profiles(root: Path, base: str) -> bool:
+    from fr.config.migrate import LEGACY_PROFILES
+
+    return bool(_bytes(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", base,
+                       "HEAD", "--", LEGACY_PROFILES))  # fmt: skip
+
+
 def _profiles(root: Path) -> _Profiles:
     """The branch's change of `.devcontainer/fr-profiles.yaml` (gh#2178), judged before anything
     is written. The default branch has no such file once the configuration moved, so the change
@@ -610,9 +617,7 @@ def _profiles(root: Path) -> _Profiles:
 
     old = config.LEGACY_PROFILES
     base = _base(root)
-    if base is None or not _bytes(
-        root, "diff", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD", "--", old
-    ):
+    if base is None or not _changed_profiles(root, base):
         return _Profiles()
     if dirty := _status(root, [old]):
         raise SettingsError(f"{COMMAND}: uncommitted changes in the files to migrate: {dirty}")
@@ -690,7 +695,10 @@ def _into_outside(
         with _retry_pair(root, branch, previous, metadata) as attempt:
             pushed = push_product_branch(root, remote, branch, carry=attempt)
         emit(f"pushed the migration of {branch} an earlier run committed: {' and '.join(pushed)}")
-        return _profiles(root).propose  # judged once nothing is pending: a remedy moves the tip
+        # Judged by another run, with nothing pending: a refusal's remedy moves the tip.
+        if (since := _base(root)) is not None and _changed_profiles(root, since):
+            emit(f"run `{COMMAND}` again for this branch's change of its profiles file")
+        return None
     profiles = _profiles(root)
     said: list[str] = []
     base, names = branch_files(root)
@@ -757,12 +765,13 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     # From git, never the working tree: a symlinked artifact refuses (p7 hardening).
     at_head = _files(root, "HEAD", keep=set(names).__contains__)
     said: list[str] = []
-    if at_head and _carry(
+    copied = bool(at_head) and _carry(
         root, paths.STEALTH, branch, at_head, None,
         f"chore(fr): copy {branch}'s artifacts into the tracking repo", said.append,
-    ):  # fmt: skip
-        for line in said:
-            emit(line)
+    )  # fmt: skip
+    for line in said:
+        emit(line)
+    if copied:
         emit(f"copied {len(at_head)} artifact(s) of {branch} into the tracking repo")
     remote = _remote(root)
     try:
