@@ -125,7 +125,59 @@ steps:
           reviewer: ProofReview8
           findings: fix-2174,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14,d-r15
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-22T21:35:47+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-22T21:35:47+00:00'
+          ticket:
+            id: ad0025326b9e969c9b53c30ef01298df55f3997580dfad1e27dd04aa5938f4a5
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-planless-proof-renewal
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-planless-proof-renewal--planless-proof-renewal
+              followup: followup:2026-12-batch-planless-proof-renewal
+            effect: agent
+            inputs:
+              debug: 364569a7cce8e7c4de27fd5dac66b6cba9c24e3a7ffd35770dde2f839addba29
+              followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
+            product_head: 7000621adb8717cc327b2a41ffa197f3ef038bba
+            code_tree: a664c992ee6c94b83254f30960e24aefb2168ab128928bb98eead943840a8ae6
+            changes: []
+            predecessor: a90364a6ca2e5d323ba2ff9f298efd3f60821af286b6794e9cb8efcc1e9b249b
+            revision: 41b14f5eb28f88088eb0bf8d9011582a2ddd358715d5cd6bb26fe719a8ce5d5a
+            transitions: []
+          harness: omp
+          session: 97495241-9795-4a11-9953-51471301079f
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
