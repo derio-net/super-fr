@@ -93,14 +93,14 @@ def scaffold(
     """Write `.devcontainer/<profile>/`, its profile declaration entry and host secrets
     placeholders. Under repo the entry goes to `.fr/profiles.yaml`, and both are committed:
     the commit is what lets `fr isolation up` see the profile; pass --no-commit to write
-    only. Under quiet and stealth it refuses before it writes anything. Under quiet, add the
-    profile to `.fr/profiles.yaml` on fr-config by a pull request."""
+    only. Under quiet and stealth it writes nothing and exits 2; under quiet it prints both
+    files, the declarations to merge into fr-config by a pull request and the
+    devcontainer.json to commit to the product."""
     if backend is not None and backend not in ("github", "gitlab", "gitea"):
         typer.echo(
             f"error: --backend must be one of github, gitlab, gitea; got {backend!r}", err=True
         )
         raise typer.Exit(2)
-    _refuse_under_stealth(repo, "fr init scaffold", "a devcontainer profile (and a forge label)")
     try:
         path = scaffold_profile(
             repo.resolve(),

@@ -2,21 +2,22 @@
 
 Under quiet and stealth the profile declarations are read from the configuration branch
 only, and scaffold proposes no change there: it refuses, before it writes a file, whether
-or not that branch already holds `.fr/profiles.yaml`. Under `repo` it writes the file fr
-reads back. Local bare repos only.
+or not that branch already holds `.fr/profiles.yaml`. Under quiet it prints the files it
+would have written. Under `repo` it writes the file fr reads back. Local bare repos only.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
 import yaml
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
-from fr.isolation.scaffold import scaffold_profile
-from fr.isolation.types import IsolationError, profiles_config
+from fr.isolation.types import profiles_config
 from fr.placement import stealth
 from typer.testing import CliRunner
 
@@ -26,17 +27,30 @@ from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
 __all__ = ["stealth_home"]
 
-DECLARED = "schema_version: 3\ndefault: dev\nprofiles:\n  dev: {purpose: work, secrets: []}\n"
+DECLARED = """\
+schema_version: 3
+# the operator's comment
+default: dev
+profiles:
+  dev:
+    purpose: work
+    secrets: []
+  admin:
+    purpose: old
+    secrets: []
+    ops: true
+    gates: [ops-post]
+"""
 
 
-def _declare_on_fr_config(repo: Path) -> None:
+def _declare_on_fr_config(repo: Path, text: str) -> None:
     """`.fr/profiles.yaml` lands on origin's `fr-config`, as a merged pull request leaves it."""
-    clone = repo.parent / "config-clone"
+    clone = Path(tempfile.mkdtemp(dir=repo.parent)) / "config"
     url = git(repo, "config", "--get", "remote.origin.url").strip()
     git(repo.parent, "clone", "-q", "--branch", "fr-config", url, str(clone))
     git(clone, "config", "user.name", "t")
     git(clone, "config", "user.email", "t@example.com")
-    (clone / ".fr" / "profiles.yaml").write_text(DECLARED)
+    (clone / ".fr" / "profiles.yaml").write_text(text)
     git(clone, "add", "-A")
     git(clone, "commit", "-qm", "profiles")
     git(clone, "push", "-q", "origin", "fr-config")
@@ -49,8 +63,18 @@ def _scaffold(repo: Path, *extra: str):
     return CliRunner().invoke(app, argv, env={**os.environ, "FR_REPO_ROOT": str(repo)})
 
 
-def _secrets() -> Path:
-    return Path(os.environ["HOME"]) / ".config" / "fr" / "secrets"
+def _host_state() -> list[Path]:
+    """The host files a `repo` scaffold makes: the secrets placeholders, the trust store."""
+    home = Path(os.environ["HOME"])
+    made = (home / ".config" / "fr" / "secrets", home / ".local" / "state" / "fr" / "ops-trust")
+    return [path for path in made if path.exists()]
+
+
+def _printed(output: str) -> tuple[str, dict]:
+    """The declarations and the devcontainer.json a quiet refusal prints."""
+    declared = output.split(".fr/profiles.yaml read:\n", 1)[1].split("\n2. Commit", 1)[0]
+    config = output.split("devcontainer.json to the product with:\n", 1)[1].lstrip()
+    return declared.strip() + "\n", json.JSONDecoder().raw_decode(config)[0]
 
 
 @pytest.mark.parametrize("declared", [False, True], ids=["file-missing", "file-present"])
@@ -61,7 +85,7 @@ def test_quiet_scaffold_refuses_before_it_writes(
     repo = make_repo(tmp_path)
     push_quiet_switch(repo, QUIET)
     if declared:
-        _declare_on_fr_config(repo)
+        _declare_on_fr_config(repo, DECLARED)
     monkeypatch.chdir(repo)
     head = git(repo, "rev-parse", "HEAD")
     refs = git(repo, "ls-remote", "origin")
@@ -71,20 +95,48 @@ def test_quiet_scaffold_refuses_before_it_writes(
     said = " ".join(result.output.split())
     assert result.exit_code == 2, result.output
     assert "scaffolded" not in said
-    assert "fr-config" in said and ".fr/profiles.yaml" in said and "pull request" in said
-    assert "Nothing was written" in said
-    ops = ', "ops": true' if "--ops" in extra else ""
-    assert f'"admin": {{"purpose": "deploys", "secrets": ["TOKEN"]{ops}}}' in said
+    assert "pull request into fr-config" in said and "Nothing was written" in said
+    text, config = _printed(result.output)
+    entry = yaml.safe_load(text)["profiles"]["admin"]
+    assert entry["purpose"] == "deploys" and entry["secrets"] == ["TOKEN"]
+    ops = declared or "--ops" in extra  # an existing ops profile stays one
+    assert entry.get("ops", False) is ops
+    assert config["customizations"]["fr"]["profile"] == "admin"
+    assert ("FR_PROFILE" in config.get("containerEnv", {})) is ops
+    if declared:  # merged into the branch's own file, not beside it
+        assert entry["gates"] == ["ops-post"] and "# the operator's comment" in text
     assert git(repo, "status", "--porcelain", "--untracked-files=all") == ""
     assert git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "ls-remote", "origin") == refs
-    assert not _secrets().exists()
+    assert _host_state() == []
 
 
-def test_stealth_scaffold_profile_refuses_before_it_writes(
-    tmp_path: Path, stealth_home: Path
+def test_the_quiet_files_carry_every_option_and_are_what_fr_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The CLI refuses a stealth target first (R24); the writer itself holds the line too."""
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, QUIET)
+    _declare_on_fr_config(repo, DECLARED)
+    monkeypatch.chdir(repo)
+
+    result = _scaffold(repo, "--backend", "gitlab", "--host", "git.example.com", "--default",
+                       "--no-ops")  # fmt: skip
+
+    text, config = _printed(result.output)
+    data = yaml.safe_load(text)
+    assert data["schema_version"] == 3 and data["default"] == "admin"
+    assert data["forge"] == {"type": "gitlab", "host": "git.example.com"}
+    assert data["ci"] == {"type": "none"} and data["tracking"] == {"type": "none"}
+    assert "ops" not in data["profiles"]["admin"]
+    assert "glab" in config["postCreateCommand"]
+    _declare_on_fr_config(repo, text)
+    assert profiles_config(repo)["default"] == "admin"
+
+
+def test_stealth_scaffold_refuses_before_it_writes(
+    tmp_path: Path, stealth_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No fr file reaches a stealth target (R24), so nothing is offered to commit there."""
     target, track = stealth_pair(tmp_path)
     work = (
         HostWorktreeTarget(target)
@@ -93,13 +145,17 @@ def test_stealth_scaffold_profile_refuses_before_it_writes(
     )
     refs = git(track, "show-ref")
 
-    with pytest.raises(IsolationError, match="main-config") as caught:
-        scaffold_profile(work, "admin", "deploys", [], ["TOKEN"], ci="none", tracking="none")
+    monkeypatch.chdir(work)
 
-    assert "/.fr/profiles.yaml" in str(caught.value)
+    result = _scaffold(work, "--ops")
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 2, result.output
+    assert "not available under placement stealth" in said and "Nothing was written" in said
+    assert "devcontainer.json" not in said
     assert not (work / ".devcontainer").exists()
     assert not (work / ".claude").exists()
-    assert not _secrets().exists()
+    assert _host_state() == []
     assert git(track, "show-ref") == refs
 
 
@@ -116,3 +172,27 @@ def test_repo_scaffold_writes_the_declaration_fr_reads(
     assert committed["profiles"]["admin"] == {"purpose": "deploys", "secrets": ["TOKEN"]}
     assert profiles_config(repo)["profiles"]["admin"]["purpose"] == "deploys"
     assert not (repo / ".devcontainer" / "fr-profiles.yaml").exists()
+
+
+@pytest.mark.parametrize("link", [".fr", ".fr/profiles.yaml"])
+@pytest.mark.parametrize("exists", [False, True], ids=["target-missing", "target-present"])
+def test_repo_scaffold_never_writes_through_a_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: str, exists: bool
+) -> None:
+    """The refusal that guarded quiet also kept a linked `repo` path inside the checkout."""
+    repo = make_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    held = outside / "profiles.yaml"
+    if exists:
+        held.write_text(DECLARED)
+    (repo / link).parent.mkdir(exist_ok=True)
+    (repo / link).symlink_to(outside if link == ".fr" else held)
+
+    result = _scaffold(repo)
+
+    assert result.exit_code == 2 and "symlink" in result.output, result.output
+    assert held.exists() is exists and (not exists or held.read_text() == DECLARED)
+    assert not (repo / ".devcontainer").exists()
+    assert _host_state() == []

@@ -415,7 +415,8 @@ def _profile(root: Path, named: str | None) -> str:
     if not names:
         _refuse(
             "no profile here is declared `ops: true`. On a new branch cut from the "
-            'default branch, run `fr init scaffold --ops --profile <name> --purpose "<one line>"`. '
+            'default branch, run `fr init scaffold --ops --profile <name> --purpose "<one line>"` '
+            "(under quiet it prints the files to commit instead of writing them). "
             "Land that profile by its own pull request, then re-run"
         )
     if len(names) > 1:

@@ -192,9 +192,10 @@ class LocalWorktreeDevcontainerTarget:
             if base_status.stdout.strip():
                 raise IsolationError(
                     f"profile {name!r} is written in the base repo but not committed, so the "
-                    f"worktree can't see it — run `fr init scaffold --profile {name} --force` "
-                    "(which commits; add `--tracking none` if the repo has no recognised "
-                    f"remote) or commit .devcontainer/ yourself, then retry {_UP_REMEDY}."
+                    "worktree can't see it — commit .devcontainer/ yourself or, under the repo "
+                    f"placement, run `fr init scaffold --profile {name} --force` (which "
+                    "commits; add `--tracking none` if the repo has no recognised remote), "
+                    f"then retry {_UP_REMEDY}."
                 )
         # Record BEFORE the side effect that can fail (gh#578): a failing
         # postCreate used to leave a worktree and a container that neither

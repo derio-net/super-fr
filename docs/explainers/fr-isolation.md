@@ -273,7 +273,8 @@ The `.devcontainer/<profile>/` directories stay in the product, and so does
 and says so once per command. A feature branch therefore cannot change how fr treats it. A
 change to the configuration is a pull request to the configuration branch. The fr commands open that pull
 request when they change the settings or move a file there. `fr init scaffold` opens none:
-under quiet and stealth it refuses before it writes anything.
+under quiet it writes nothing and prints the files to propose and commit, and under stealth it
+refuses.
 
 **Moving an older repo.** `fr migrate artifacts --yes`, or the migration that runs before an
 fr command in a workspace, moves each old file. Under `repo` it is a rename in one
@@ -370,8 +371,8 @@ design docs say so.
   the committed tree. A devcontainer profile that existed only on disk, never
   committed, silently vanished from the worktree, surfacing as a cryptic "config not
   found". Under `repo`, scaffolding now commits the profile by default; a write-only
-  escape stays for the rare case. Under quiet and stealth scaffold refuses and writes
-  nothing; under quiet you write and commit the `devcontainer.json` yourself.
+  escape stays for the rare case. Under quiet scaffold writes nothing: it
+  prints the `devcontainer.json`, and you commit it. Under stealth it refuses.
 - **Trust reality, not exit codes: teardown re-queries the world.** An early version
   believed docker's return codes and always deleted its state, so a transient hiccup left
   22+ orphaned containers across the operator's machine, invisible to `status`. Teardown

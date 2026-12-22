@@ -88,7 +88,7 @@ Each call writes:
   installed in postCreate + `--env-file` pointing at the host secrets path.
 - `.fr/profiles.yaml` — committed by scaffold; default profile, purpose, expected
   secret keys, and the repo-level nested `forge:` / `ci:` / `tracking:` services (each `type`, optional
-  `host`; schema_version 3 — the CLI-entry gate moves an older `.devcontainer/fr-profiles.yaml`, which scaffold extends at version 2 while only it exists). Under quiet/stealth the declarations live on the configuration branch (`fr-config`, `<branch>-config`; a change is a pull request): scaffold opens none, so under both it refuses before writing anything; under quiet, add the entry its message prints to `.fr/profiles.yaml` on `fr-config` by a pull request and write `.devcontainer/<profile>/devcontainer.json` in the product by hand.
+  `host`; schema_version 3 — the CLI-entry gate moves an older `.devcontainer/fr-profiles.yaml`, which scaffold extends at version 2 while only it exists). Under quiet/stealth the declarations live on the configuration branch (`fr-config`, `<branch>-config`; a change is a pull request): scaffold opens none and writes nothing (exit 2). Under quiet it prints both files: propose the printed `.fr/profiles.yaml` on `fr-config` by a pull request (one profile at a time: the next call builds on the merged file) and commit the printed `devcontainer.json` to the product; under stealth it only refuses.
 - `~/.config/fr/secrets/<repo>/<profile>.env` — host-only; commented
   placeholders per secret key. Existing operator values are never
   overwritten; re-runs only append missing placeholders.
@@ -99,7 +99,7 @@ as `--tool java@<major>`: scaffold's own detection reads only version files and 
 
 ## 4. Hand back
 
-- Tell the operator which placeholders to fill (`~/.config/fr/secrets/<repo>/<profile>.env`)
+- Tell the operator which placeholders to fill (`~/.config/fr/secrets/<repo>/<profile>.env`; under quiet none is written, so name the keys)
   before the first `fr isolation up` — an empty env-file is normal for a default profile (the
   standard pipeline needs only the host's own CLI auth to be green: `gh auth status` for
   GitHub, `glab auth status` for GitLab, `tea login` for Gitea).
