@@ -684,6 +684,11 @@ class GateTarget:
         return Path(self.plan_rel).name if self.plan_rel is not None else self.run.run
 
     @property
+    def rerun(self) -> str:
+        """The options that run stage 1 again: a planless run is served its ops-pre unit only."""
+        return f"--run {self.run.run} --yes" + (" --gate ops-pre" if self.planless else "")
+
+    @property
     def evidence(self) -> tuple[JournalScope, str]:
         """The journal the run's op evidence and the stage's audit go to: `(scope, name)`."""
         if self.plan_rel is not None:
@@ -962,7 +967,7 @@ class Gate:
         t = self.target
         return (
             f"re-run stage 1 against the PR's head: `fr isolation down --repo {t.primary} "
-            f"--branch {t.ops_branch}`, then `fr ops gate --run {t.run.run} --yes` (it "
+            f"--branch {t.ops_branch}`, then `fr ops gate {t.rerun}` (it "
             "re-cuts the ops workspace and re-checks trust)"
         )
 
@@ -1231,7 +1236,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
                 f"  {lo.op.id}: {_closes(gate, tree, lo, rows.get(lo.op.id), not_run)}"
                 for lo, _ in left
             )
-            + f"\nthen run `{gate.COMMAND} --run {t.run.run} --yes` again"
+            + f"\nthen run `{gate.COMMAND} {t.rerun}` again"
         )
 
 

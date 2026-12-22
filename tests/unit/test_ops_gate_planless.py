@@ -125,6 +125,9 @@ def test_the_pre_unit_runs_a_planless_runs_pinned_ops_and_binds_its_pass(stage) 
     # naming the `--run` command that records it
     assert result.failed == 1 and "enable" in result.why, result.why
     assert "ops prove enable --run r" in result.why, result.why
+    # a planless run refuses `fr ops gate` without its unit, so each rerun it prints has it
+    assert "`fr ops gate --run r --yes --gate ops-pre` again" in result.why, result.why
+    assert "`fr ops gate --run r --yes --gate ops-pre`" in _gate(root, cli, forge)[0].redo_stage_1()
     sources = [a[a.index("--") + 2 :] for a, _ in host.calls if a[:2] == ["isolation", "exec"]]
     assert sources and all("--run" in s for s in sources), sources
     assert not any(c[0] == "labels" for c in forge.calls)
@@ -165,6 +168,7 @@ def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(
 
 
 def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkeypatch) -> None:
+    from fr.artifacts.layout import repo_rel
     from fr.commands.ops_gate_cmd import HostCheckout
     from fr.ops.gate import StageFailed
     from fr.run.code_tree import code_tree
@@ -193,9 +197,9 @@ def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkey
     assert host.review_covers(reviewed, tree, merged)
     assert not host.review_covers(reviewed, tree, commit("a", "unreviewed"))
     git(root, "reset", "-q", "--hard", reviewed)
-    records = root / "docs/fr/runs/r.yaml"  # under `repo` fr's records follow the review
-    records.parent.mkdir(parents=True)
-    assert host.review_covers(reviewed, tree, commit("docs/fr/runs/r.yaml", "record"))
+    record = repo_rel("run", "r")  # under `repo` fr's records follow the review
+    (root / record).parent.mkdir(parents=True)
+    assert host.review_covers(reviewed, tree, commit(record, "record"))
     git(root, "merge", "-q", "--no-edit", "main")  # and a clean merge may follow those (d-r12)
     assert host.review_covers(reviewed, tree, git(root, "rev-parse", "HEAD").strip())
     # d-r7: main changed `a`, and the merge kept the branch's side: the same code, another diff
