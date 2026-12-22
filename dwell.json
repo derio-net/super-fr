@@ -87,12 +87,37 @@
       ],
       "truncated": false
     },
-    "planless-proof-renewal": {
-      "column": "pr-open",
-      "column_since": "2026-12-22T21:07:14.625602Z",
+    "epic-index-refresh": {
+      "column": "needs-reviewer",
+      "column_since": "2026-12-22T21:41:35.147764Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-22T20:14:44.302841Z",
+      "wait": "you",
+      "wait_since": "2026-12-22T21:41:35.147764Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-22T19:53:25.850062Z",
+          "end": "2026-12-22T20:33:09.099087Z",
+          "first_seen": true
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-22T20:33:09.099087Z",
+          "end": "2026-12-22T21:41:35.147764Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "planless-proof-renewal": {
+      "column": "needs-reviewer",
+      "column_since": "2026-12-22T21:51:25.505254Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-22T21:51:25.505254Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -115,30 +140,12 @@
           "start": "2026-12-22T20:14:44.302841Z",
           "end": "2026-12-22T21:07:14.625602Z",
           "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "epic-index-refresh": {
-      "column": "needs-reviewer",
-      "column_since": "2026-12-22T21:41:35.147764Z",
-      "column_first_seen": false,
-      "wait": "you",
-      "wait_since": "2026-12-22T21:41:35.147764Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-22T19:53:25.850062Z",
-          "end": "2026-12-22T20:33:09.099087Z",
-          "first_seen": true
         },
         {
           "column": "pr-open",
           "wait": "agent",
-          "start": "2026-12-22T20:33:09.099087Z",
-          "end": "2026-12-22T21:41:35.147764Z",
+          "start": "2026-12-22T21:07:14.625602Z",
+          "end": "2026-12-22T21:51:25.505254Z",
           "first_seen": false
         }
       ],
