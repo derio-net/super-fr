@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: "fr epic publish refreshes an index that still holds an earlier saved version of its chart, and fr epic check reports it as index-behind; outside edits are still refused."
