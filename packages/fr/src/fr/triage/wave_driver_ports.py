@@ -366,7 +366,9 @@ class DriverState(Protocol):
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
 
-    def _settled(self, plan: Pass, facts: Facts, built: set[str]) -> tuple[Summary, set[str]]: ...
+    def _settled(
+        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+    ) -> tuple[Summary, set[str]]: ...
 
     def _record_pass(
         self, paced: PassPlan | None, summary: Summary, releasing: set[str]

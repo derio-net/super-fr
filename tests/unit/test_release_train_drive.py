@@ -9,7 +9,6 @@ work there is, and the forge answers "unchanged" to every probe.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -222,22 +221,59 @@ def test_a_restarted_drive_reads_a_repo_whose_release_is_open_or_asked(
     assert "pending 1" in out and "quiet:" not in out
 
 
-def test_a_repo_a_pass_could_not_read_still_owes_its_release(
-    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
-) -> None:
+@pytest.mark.parametrize("built", [False, True])
+@pytest.mark.parametrize("how", ["collect", "fetch", "held"])
+def test_a_repo_whose_queue_could_not_run_still_owes_its_release(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, how: str,
+    built: bool, checkout: DriveCheckout,
+) -> None:  # fmt: skip
+    """Review d-r1: the second pass cannot read the repo (collect skipped it, or its clone's
+    fetch failed) or holds its queue; the release, built or not, lands on a later one."""
     from fr.triage.gitseam import GitError
     from fr.triage.model import Skipped
+    from fr.triage.wave_driver import WaveDriver
 
     _closed_out(tmp_path, world)
-    release.builds = [GitError("the remote hung up")]
-    rig = _rig(monkeypatch, world, tmp_path, passes=2)
+    if not built:
+        release.builds = [GitError("the remote hung up"), "owed"]
+    release.checks = [GREEN]
+    rig = _rig(monkeypatch, world, tmp_path, passes=8)
 
-    def unread(facts: Any) -> Any:
-        if len(rig.collects) == 2:
-            facts = facts.model_copy(update={"skipped": [Skipped(repo=REPO, reason="502")]})
-        return facts
+    def second() -> bool:
+        return len(rig.collects) == 2
 
-    rig.reshape = unread
+    if how == "collect":
+        rig.reshape = lambda facts: facts.model_copy(
+            update={"skipped": [Skipped(repo=REPO, reason="502")] if second() else []}
+        )
+    elif how == "fetch":
+        fetch = checkout.fetch
+
+        def failing() -> None:
+            if second():
+                raise GitError("the remote hung up")
+            fetch()
+
+        monkeypatch.setattr(checkout, "fetch", failing)
+    else:
+        real = WaveDriver._landing_hold
+        monkeypatch.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: (
+            "HTTP 502" if second() else real(self, facts, repo)))  # fmt: skip
     code, out = rig.drive(tmp_path)
-    assert len(rig.naps) == 2, out
-    assert rig.clock[0] - NOW >= timedelta(seconds=240)
+    assert code == 0, out
+    assert "its release waits for a pass that can run its queue" in " ".join(out.split()) or built
+    assert _events(tmp_path) == ["release_train", "queue_land", "train_end"], out
+
+
+def test_a_release_the_program_refuses_ends_the_drive_as_the_operators(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    """Review d-r2: the program answers the same on the same `main`, so nothing polls for it."""
+    from fr.triage.queue_exec import ReleaseProgramStopError
+
+    _closed_out(tmp_path, world)
+    release.builds = [ReleaseProgramStopError("the release program refused: a bad fragment")]
+    rig = _rig(monkeypatch, world, tmp_path, passes=3)
+    code, out = rig.drive(tmp_path)
+    assert (code, rig.naps) == (3, []), out
+    assert "a bad fragment" in out and f"the release of {REPO}" in " ".join(out.split())

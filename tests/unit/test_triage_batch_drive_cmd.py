@@ -609,7 +609,7 @@ class RecordingQueue:
         self.conflicts: dict[str, Any] = {}
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
-        self.releasing = False
+        self.release_left = ""
 
     def main_now(self) -> str:
         return "m0" * 20

@@ -45,7 +45,8 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.operator_entries import carry_hand_back
-from fr.triage.probe import PassPlan
+from fr.triage.placement_gate import UNREAD
+from fr.triage.probe import PassPlan, releasing_repos
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_comment import sync as queue_comments_sync
 from fr.triage.queue_exec import (
@@ -112,18 +113,33 @@ class QueueMixin(DriverState):
         )  # fmt: skip
         return QueueExecutor(ports)
 
-    def _settled(self, plan: Pass, facts: Facts, built: set[str]) -> tuple[Summary, set[str]]:
+    def _settled(
+        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+    ) -> tuple[Summary, set[str]]:
         """The pass's summary once its actions ran, and the repos whose release-only train is
         unfinished (#2181), each one pending: those *plan* counted already, those the executor
-        left one in after it was planned (*built*), and those the last pass left in a repo
-        collect could not read now."""
+        *left* pending after it was planned, and those owed one before this pass in a repo whose
+        queue could not run in it. A release the executor left blocked is the operator's."""
         counted = {q.repo for q in plan.queues if q.releasing}
-        releasing = counted | built
+        releasing = counted | {r for r, how in left.items() if how == "pending"}
+        idle = {s.repo: s.reason for s in facts.skipped}
+        idle.update({q.repo: a.detail for q in plan.queues for a in q.actions
+                     if a.kind == "queue-held"})  # fmt: skip
+        idle.update({r: p for r, p in self._placement_memo.items() if p.startswith(UNREAD)})
+        owed = releasing_repos(judgements)
         if self.pacer is not None:
-            releasing |= set(self.pacer.state.releasing) & {s.repo for s in facts.skipped}
+            owed |= set(self.pacer.state.releasing)
+        for repo in sorted((owed & idle.keys()) - releasing):
+            releasing.add(repo)
+            self._report_once(f"release-owed\0{repo}\0{idle[repo]}",
+                              f"{repo}: its release waits for a pass that can run its queue: "
+                              f"{idle[repo]}")  # fmt: skip
         summary = settle(plan.summary, held=self._held)
-        more = len(releasing) - len(counted)
-        return (replace(summary, pending=summary.pending + more) if more else summary), releasing
+        return replace(
+            summary,
+            pending=summary.pending + len(releasing) - len(counted),
+            blocked=summary.blocked + sum(how == "blocked" for how in left.values()),
+        ), releasing
 
     def _record_pass(self, paced: PassPlan | None, summary: Summary, releasing: set[str]) -> None:
         """What the next paced pass decides on: this one's *summary* and *releasing* repos."""

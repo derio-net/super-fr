@@ -509,6 +509,13 @@ def _fresh_commit(
 
 _FACT_ERRORS: tuple[type[BaseException], ...] = (TriageError, *FORGE_ERRORS)
 
+
+class ReleaseProgramStopError(MergeStopError):
+    """The release program refused, failed, or left something fr does not land: asked again on
+    the same `main` it says the same, so the release is the operator's (#2181, d-r2), unlike a
+    failed git or forge read."""
+
+
 RELEASE_TIMEOUT_SECONDS = 600.0
 """How long the release program may run for one slot (R56): past it the slot is not built."""
 
@@ -570,12 +577,15 @@ def _release_commit(
                 if code == 0:
                     raise
                 raise ReleaseProgramError(f"{exc} (exit {code}): {tail}") from None
-        except (GitError, OSError, ReleaseProgramError) as exc:
+        except ReleaseProgramError as exc:
+            raise ReleaseProgramStopError(f"not built: {exc}") from None
+        except (GitError, OSError) as exc:
             raise MergeStopError(f"not built: {exc}") from None
         changed = sorted(p for p in {*before, *after} if before.get(p) != after.get(p))
         if answer.kind == "none" or answer.version is None or answer.message is None:
             if changed:
-                raise MergeStopError("not built: the release program moved the tree for no release")
+                raise ReleaseProgramStopError(
+                    "not built: the release program moved the tree for no release")  # fmt: skip
             if version:  # R52: an asked number is made, or nothing is built
                 raise MergeStopError(f"not built: the release program made no release {version} "
                                      f"({answer.why or 'none is due'})")  # fmt: skip
@@ -585,7 +595,7 @@ def _release_commit(
                                  f"the asked {version}")  # fmt: skip
         linked = [p for p in changed if p in links]
         if linked:  # review p9-r2: never written through, in the sandbox or here
-            raise MergeStopError(
+            raise ReleaseProgramStopError(
                 f"not built: the release program changed {', '.join(linked)}, a symlink in the "
                 "slot's tree"
             )
@@ -593,7 +603,7 @@ def _release_commit(
                if _unsafe_path(p) or (after.get(p) or "").startswith(IRREGULAR)]  # fmt: skip
         if bad or not changed:
             why = f"left {', '.join(bad)} as no regular file" if bad else "changed no file"
-            raise MergeStopError(f"not built: the release program {why}")
+            raise ReleaseProgramStopError(f"not built: the release program {why}")
         try:
             wt.take_generated(tree, changed)
             wt.stage_paths(changed)
@@ -604,7 +614,7 @@ def _release_commit(
     try:
         message = marked(answer.message, Release(previous=sha, only=not upto), root=wt.path)
     except ValueError as exc:
-        raise MergeStopError(f"not built: invalid release identity: {exc}") from None
+        raise ReleaseProgramStopError(f"not built: invalid release identity: {exc}") from None
     head = _fresh_commit(
         wt, released, (sha,), message, avoid, github_actions_bot=answer.github_actions_bot
     )
@@ -1769,9 +1779,10 @@ class QueueExecutor:
         # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
         # make a pass count as having acted
         self.quiet: set[str] = set()
-        # #2181: this `execute` built a release-only train, or could not build one that may be
-        # owed: work the plan, made before the release program was asked, could not count
-        self.releasing = False
+        # #2181: what this `execute` left of a release-only train the plan could not count, made
+        # before the release program was asked: `pending`, a train built or one that may be owed
+        # and was not; `blocked`, one the program refuses, the operator's
+        self.release_left: Literal["", "pending", "blocked"] = ""
         # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
@@ -2021,7 +2032,7 @@ class QueueExecutor:
         self._leases = slot_leases(records)
         self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
-        self.releasing = False
+        self.release_left = ""
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2037,7 +2048,8 @@ class QueueExecutor:
                 held = f"queue-held {action.repo}: {exc}"
                 self.quiet.add(held)
                 lines.append(held)
-                self.releasing = any(a.kind == "queue-release-train" for a in plan.actions)
+                if any(a.kind == "queue-release-train" for a in plan.actions):
+                    self.release_left = "pending"
                 break
             if action.kind == "queue-train":  # gates-and-queue R35b: the train is the queue's
                 members = [ref_of(k, record) for k in action.entries]
@@ -2066,8 +2078,8 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
                 if said.startswith("no release"):
                     self.quiet.add(lines[-1])
-                else:
-                    self.releasing = True
+                elif not self.release_left:
+                    self.release_left = "pending"
             elif action.kind in ("queue-build", "queue-rebuild"):
                 if failed_tip is not None and action.base == failed_tip:
                     lines.append(f"{line}: not built, the landing it builds on did not land")
@@ -2317,6 +2329,8 @@ class QueueExecutor:
         except MergeStopError as exc:
             if action.version:  # p10-r1: a refused ask is durable, so PR trains go on
                 return self._ask_refused(action, str(exc))
+            if isinstance(exc, ReleaseProgramStopError):
+                self.release_left = "blocked"
             return f"not built: {exc}"
         except GitError as exc:  # transient: the ask stands, the next pass tries again
             return f"not built: {exc}"

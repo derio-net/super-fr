@@ -84,14 +84,14 @@ def test_a_candidate_on_main_with_no_gate_waiting_gets_its_final(tmp_path: Path)
     ex, events, line = _ask(w)
     assert [(e.kind, e.release.kind, e.release.version) for e in events] == [
         ("release_train", "final", "4.24.0")], line  # fmt: skip
-    assert ex.releasing
+    assert ex.release_left == "pending"
 
 
 def test_a_candidate_on_main_with_a_gate_waiting_stays_as_it_is(tmp_path: Path) -> None:
     w, _ = _candidate(tmp_path)
     ex, events, line = _ask(w, WAITING)
     assert events == [] and "no release is owed" in line
-    assert not ex.releasing
+    assert not ex.release_left
 
 
 def test_a_landed_final_is_not_made_again_before_nor_after_its_tag(tmp_path: Path) -> None:
@@ -100,10 +100,10 @@ def test_a_landed_final_is_not_made_again_before_nor_after_its_tag(tmp_path: Pat
     tip = w.move_main({p: (files / p).read_text() for p in paths}, message="release: v4.24.0")
     w.fetch()
     ex, events, line = _ask(w)
-    assert events == [] and "waits for its tag" in line and not ex.releasing
+    assert events == [] and "waits for its tag" in line and not ex.release_left
     _tag(w, "v4.24.0", tip)
     ex, events, line = _ask(w)
-    assert events == [] and "nothing to release" in line and not ex.releasing
+    assert events == [] and "nothing to release" in line and not ex.release_left
 
 
 def test_a_commit_holding_a_candidate_and_its_final_has_nothing_to_release(tmp_path: Path) -> None:
@@ -111,3 +111,14 @@ def test_a_commit_holding_a_candidate_and_its_final_has_nothing_to_release(tmp_p
     _tag(w, "v4.24.0", w.main())
     _, events, line = _ask(w)
     assert events == [] and "nothing to release" in line
+
+
+def test_a_release_the_program_refuses_is_the_operators_not_work_to_poll_for(
+    tmp_path: Path,
+) -> None:
+    w, _ = _candidate(tmp_path)
+    w.move_main({".changes/bad.yaml": "bump: enormous\nsummary: x\n"}, message="feat: x (#9)")
+    w.fetch()
+    ex, events, line = _ask(w)
+    assert events == [] and "the release program refused" in line
+    assert ex.release_left == "blocked"

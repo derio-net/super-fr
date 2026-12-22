@@ -219,9 +219,10 @@ is true now, not from what it remembers. In order, a pass:
     drops an asked number. A release that landed but has no tag yet is not owed again, so
     the driver does not run the program for it. A base branch that stands at a tagged release
     candidate can still owe its final, so there the program is asked. `drive` keeps running
-    until such a train lands or its release is blocked, even when every batch is closed out.
-    The release workflow then only checks the
-    tip of the base branch and tags it, on every push to it and once a day; it tags only the
+    until such a train lands, even when every batch is closed out. It stops with exit 3 when
+    the release is blocked or the program refuses it, since then it needs you. The release
+    workflow only checks the tip of the base branch and tags it, on every push to it and once
+    a day; it tags only the
     number the program makes from the inputs the release commit records. See the merge
     protection page. A missing `release:` behaves as `none`, which runs the queue without
     releases. A repo still set to `workflow` is held without starting its batches or

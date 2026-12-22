@@ -280,7 +280,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
-        releasing: set[str] = set()  # #2181: the repos the executor left a release train in
+        left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -305,8 +305,8 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
-                            if executor.releasing:
-                                releasing.add(qplan.repo)
+                            if executor.release_left:
+                                left[qplan.repo] = executor.release_left
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "
@@ -339,7 +339,7 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary, releasing = self._settled(plan, facts, releasing)
+            summary, releasing = self._settled(plan, facts, judgements, left)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
@@ -354,6 +354,7 @@ class ExecuteMixin(DriverState):
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
+        stuck += [f"the release of {r}" for r, how in left.items() if how == "blocked"]
         return acted, summary, stuck
 
     def _pass_plan(self) -> PassPlan | None:
