@@ -125,8 +125,10 @@ steps:
           reviewer: ScaffoldRenewed
           findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
   deliver:
-    state: running
-    at: '2026-12-22T14:21:18+00:00'
+    state: done
+    at: '2026-12-22T14:26:01+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2167
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: b6e055b93dc7a41b88ec6328ce639cb023529df1b3a5ee44b9add1d13d38424a
             revision: 8892ccd7ccc5aff1547414fa7d7ff2a05c2863ab547eb6e38906b0ae1eea9170
             transitions: []
+            receipt: 6bf7bd5c387d2d1a49d23dbf052faa7a949e823cbd8ce334cfa5795bf52113ad
+            results: {}
           harness: omp
           session: e642587a-e509-494a-a8df-673506a93f39
+          returned: '2026-12-22T14:24:48+00:00'
+          outcome: done
+        evidence:
+          tests: ci:8b532d29df4569801e6914308716e720277dc952+3332f956e7220f7ab9fc030d22825bef1363e5d8;proof=38d9c9d1c32bc07a0ac690a58ebe07c2fe34e069.8536f1bbe37e0f9fa94574307e71ea5d7f7901a52d345ff50e8710799f667dae;tree=35d6d9d345024337ecffe608f69a2867c9628c0470370147e0797db6d0444678
+          docs: 3332f956e7220f7ab9fc030d22825bef1363e5d8:61f20661487901253365a8d69fc5e147bc879c945884fa9d234cbc3ebfcf3d45
+          tester-pre: none:5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
