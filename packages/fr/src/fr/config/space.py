@@ -16,9 +16,9 @@ beside the tracking clone. Both paths are computed here and nowhere else. fr's m
 not move (`fr.artifacts.paths.space_for` still answers it).
 
 Four reads: `text(rel)` for one file as this checkout has it (the fetched branch when the
-configuration checkout is missing), `ConfigSpace.dir` for working-tree readers, `at_default(rel)` for readers at the
-default branch, and `at_pair(rel, base, head)` for readers that compare a branch with its
-base. Under `quiet` and `stealth` a feature branch cannot change configuration, so
+configuration checkout is missing), `ConfigSpace.dir` for working-tree
+readers, `at_default(rel)` for readers at the default branch, and `at_pair(rel, base, head)`
+for readers that compare a branch with its base. Under `quiet` and `stealth` a feature branch cannot change configuration, so
 `at_pair` reads the configuration branch's tip for both sides (R3).
 
 Under `quiet` and `stealth` the product checkout's own `.fr/` is ignored, except
