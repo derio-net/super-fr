@@ -244,6 +244,13 @@ def test_the_install_refuses_a_source_without_the_package(
 def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
+        "solo-manifests",
+        "solo-tickets",
+        "solo-debug",
+        "solo-lifecycle",
+        "solo-boundaries",
+        "solo-ci",
+        "solo-live-handoff",
         "omp-parity",
         "herdr-omp",
         "herdr-core-dispatch",
@@ -258,6 +265,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "triage-closed-recovery",
         "run-leftovers",
         "s1-followups",
+        "quiet-config-trust",
         "acceptance-reports-derived-published",
         "consumer-ci-pin",
         "herdr-closed-recovery-live",
@@ -346,6 +354,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "review-lenses-reviewer-return-checked",
         "review-lenses-shown-on-pr",
         "docs-check-default-base-readonly",
+        "docs-check-placement-advice",
+        "lenses-reset-shipped",
         "acceptance-effective-matrix-fold",
         "acceptance-matrix-migration",
         "acceptance-fragments-amendments",
@@ -371,6 +381,43 @@ def test_every_scenario_script_has_a_test_here() -> None:
     assert on_disk == here
 
 
+def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-tickets", installed, tmp_path)
+
+
+def test_solo_debug(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-debug", installed, tmp_path)
+
+
+@pytest.mark.shipped_defaults  # it drives the shipped schema-2 fr-debugging shape
+def test_solo_lifecycle(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-lifecycle", installed, tmp_path)
+
+
+def test_solo_boundaries(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-boundaries", installed, tmp_path)
+
+
+def test_solo_ci(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-ci", installed, tmp_path)
+
+
+def test_solo_live_handoff_requires_operator() -> None:
+    result = subprocess.run(
+        ["bash", str(SCENARIOS / "solo-live-handoff.sh")],
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 3 and "walk still owed" in result.stderr
+
+
+def test_solo_manifests(installed: Path, tmp_path: Path) -> None:
+    _scenario("solo-manifests", installed, tmp_path)
+
+
 def test_config_homes(installed: Path, tmp_path: Path) -> None:
     """S1 configuration homes under repo, quiet and stealth, shipped defaults and the
     triage cache home (spec 2026-11-19-event-driven-a-la-carte, every row's candidate walk)."""
@@ -391,6 +438,11 @@ def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     computed from the fragments on `fr` (the clean layout's, spec
     2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
+
+
+def test_quiet_config_trust(installed: Path, tmp_path: Path) -> None:
+    """A github.com owner's explicit quiet commit, with synthetic responses and a local remote."""
+    _scenario("quiet-config-trust", installed, tmp_path)
 
 
 def test_s1_followups(installed: Path, tmp_path: Path) -> None:
@@ -814,6 +866,16 @@ def test_run_leftovers(installed: Path, tmp_path: Path) -> None:
 
 def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> None:
     _scenario("docs-check-default-base-readonly", installed, tmp_path)
+
+
+def test_docs_check_placement_advice(installed: Path, tmp_path: Path) -> None:
+    """Row docs-check-placement-advice (spec 2026-12-docs-placement-accuracy R5, R8, R9)."""
+    _scenario("docs-check-placement-advice", installed, tmp_path)
+
+
+def test_lenses_reset_shipped(installed: Path, tmp_path: Path) -> None:
+    """Row docs-accuracy-lens-shipped (spec 2026-12-docs-placement-accuracy R10, R11)."""
+    _scenario("lenses-reset-shipped", installed, tmp_path)
 
 
 def test_acceptance_effective_matrix_fold(installed: Path, tmp_path: Path) -> None:

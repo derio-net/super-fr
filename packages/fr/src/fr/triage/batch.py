@@ -480,7 +480,9 @@ def check_dependencies(batches: Sequence[Batch]) -> None:
         visit(node, [])
 
 
-def dependency_why(stage: str | None, labels: Iterable[object] | None = ()) -> str:
+def dependency_why(
+    stage: str | None, labels: Iterable[object] | None = (), lifecycle: str | None = ""
+) -> str:
     """Why a `merged` batch whose PR carries *labels* does not yet satisfy an `after` on it
     (gates-and-queue R29e): an `ops-post` instance still held, or labels that cannot be read
     (None), which is never met. "" when nothing holds it; *stage* other than `merged` is not
@@ -492,6 +494,11 @@ def dependency_why(stage: str | None, labels: Iterable[object] | None = ()) -> s
         return ""
     if labels is None:
         return "its PR's labels cannot be read, so whether its ops-post gate passed is unknown"
+    # spec 2026-12-batch-workflow-solo §D: typed obligations a removed label cannot erase
+    if lifecycle is None:
+        return "its PR's typed obligations cannot be read, so whether its ops passed is unknown"
+    if lifecycle:
+        return lifecycle
     names = [str(n) for n in labels]
     held = sorted(i for i in held_gates(names) if gate_of(i) == POST_MERGE_OPS_GATE)
     held += sorted(k for k, g in malformed_holds(names).items() if g == POST_MERGE_OPS_GATE)
@@ -501,15 +508,19 @@ def dependency_why(stage: str | None, labels: Iterable[object] | None = ()) -> s
     return f"its post-merge ops are owed: {shown} not passed"
 
 
-def meets_dependency(stage: str | None, *, labels: Iterable[object] | None = ()) -> bool:
+def meets_dependency(
+    stage: str | None, *, labels: Iterable[object] | None = (), lifecycle: str | None = ""
+) -> bool:
     """Whether a batch at *stage*, whose PR carries *labels*, satisfies an `after` on it:
     `obsolete` (it has no work left, so nothing is left to wait for;
     2026-11-22-triage-hardening R8), or `merged` with every `ops-post` instance passed
     (gates-and-queue R29e): labels that cannot be read (None) are not met. The default, no
-    label, is a PR with no gate."""
+    label, is a PR with no gate. *lifecycle* is why the PR's typed obligations still owe an
+    `ops-post` pass (`fr.verification.lifecycle.ops_dependency_why`; None: unread, not met),
+    whatever its labels say, at every environment, final or not."""
     if stage == "obsolete":
         return True
-    return stage == "merged" and not dependency_why(stage, labels)
+    return stage == "merged" and not dependency_why(stage, labels, lifecycle)
 
 
 def dependency_state(dep_id: str, batches: Sequence[Batch], facts: Facts) -> DependencyState:

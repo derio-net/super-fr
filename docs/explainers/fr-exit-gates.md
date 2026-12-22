@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
+reviewed: 2026-12-21 the gate remap file is in the configuration space; under quiet `fr gate pass --yes` also records the pass in the feature's `after-merge/gate-passes.yaml` on `fr`, so "passing needs no commit" is the `repo` case; the driver serves only quiet and stealth repos and reads the merged rows; the covered guides changed only where they say which placement a path or step means (docs-placement-accuracy); 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?
@@ -78,7 +78,7 @@ You do not choose a gate at the end. fr decides it from the spec, and the first 
 1. a `gate: <gate>` line in the spec's `## Verification` section sets the run's gate, and
    `gate: <row-id>=<gate>` sets one acceptance row's;
 2. the repo's remap for the verification kind, `exit: {gates: {<kind>: <gate>}}` in
-   `.fr/triage.yaml`;
+   `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet);
 3. the `gate:` in the verification strategy's own manifest (the shipped `live` strategy
    says `tester`; see [verification strategies](../verification-strategies.md));
 4. `none`.
@@ -118,23 +118,52 @@ instance, such as `gate:tester@prod`. A gate is **held** while the pull request 
 holds the release as the plain gate does. The passed label is the record of a pass, and nothing
 removes it. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
-releases it: change the label to a correct one. The board names such a label. Nothing about a gate lives in a file in the repo, so passing one needs no commit.
+releases it: change the label to a correct one. The board names such a label. Under the
+`repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
+commit. Under quiet, `fr gate pass --yes` also appends the pass to the feature's
+`after-merge/gate-passes.yaml` on the `fr` branch and pushes it; the label stays the ledger.
+
+A run on a `schema: 2` workflow also publishes what it owes. At delivery fr comments an
+obligations marker on the pull request: the run, a digest of the reviewed obligations,
+whether `ops-pre` is owed, and each post-merge instance. Removing a label does not remove
+what the marker says is owed. Each pass of that run names the run and the digest. A
+post-merge pass also names the landing, which is the merged head. A pass for another run,
+another landing or an older declaration does not count, and neither does a pass without
+these names. When two runs on one pull request both owe `tester@prod`, the label changes
+to passed only after both runs have passed it. Until then `fr gate pass` records the first
+pass and names the run that still owes it. A delivered declaration that changes at the
+same head voids the `ops-pre` pass. The queue, `fr release status` and the release checker
+(`scripts/release_check.py`, which reads them through `scripts/release_forge.py`) read the
+same markers, and count a marker only from an account with write access.
+
+fr publishes the obligations marker whether or not labels are on. When it cannot publish it
+while the run owes something (no forge to ask, the PR not found, comments turned off, or an
+account the readers do not trust), or cannot read what the run owes, delivery holds. Under
+the stealth placement fr posts no marker, so a typed pass of that run cannot be bound and
+its post-merge gates hold. A later delivery edits fr's own marker for the run in place, so
+the run keeps one digest on the pull request. A marker the readers cannot parse, a later
+marker that names the same run and digest with other obligations, or a run whose markers
+name a second digest that its source cannot confirm, reads as unknown: the
+queue, the release checker and `fr gate pass` then hold. `fr gate pass` also holds when it
+cannot read the pull request's comments. A post-merge tester pass of a planless fix needs
+the private receipt this host recorded when a human confirmed each step: a journal entry
+alone passes nothing.
 
 ## Who passes a gate?
 
 A person passes a gate, or a record shows that the work the gate guards is done.
 
-- **Tester.** When the gate has acceptance rows and every one of them is walked on the
-  default branch and nothing recorded still holds the gate, the triage driver passes the gate
+- **Tester.** When the gate has acceptance rows and every one of them is walked in the
+  merged rows and nothing recorded still holds the gate, the triage driver passes the gate
   itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
   outcome of each Test Plan step it owns, and each of its rows must be walked. An ops-post
   instance that the operations do not take over also needs the evidence of each operation.
   When the rows are walked and something is still open, the driver passes nothing and says
   `gate-held`, once. The line names each open item and the command that records it:
   `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for an ops gate. A row is walked when its status
-  is `walked` and its latest walk passed: a later failing walk opens it again. Under the quiet
-  placement the driver also reads the walks and the Test Plan outcomes recorded after the
-  merge, once they are pushed. The driver only adds to the run's own rows: only a
+  is `walked` and its latest walk passed: a later failing walk opens it again. The driver
+  serves only quiet and stealth repos, and it also reads the walks and the Test Plan
+  outcomes recorded after the merge, once they are pushed. The driver only adds to the run's own rows: only a
   retired row is left out. When it cannot judge what a ledger says of a row, that row
   counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo

@@ -69,6 +69,7 @@ from fr.run.model import (
     RunState,
     RunStateError,
     StepRecord,
+    StopAfter,
     UnitRecord,
     current_run_schema_version,
     load_run_state,
@@ -77,7 +78,7 @@ from fr.run.model import (
     validate_run_id,
 )
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
-from fr.workflow.resolve import resolve_workflow
+from fr.workflow.resolve import recorded_workflow, resolve_workflow
 
 __all__ = [
     "AdoptError",
@@ -458,6 +459,8 @@ def build_run_state(
         )
         for index, step in enumerate(manifest.steps)
     }
+    from fr.run.tickets import execution
+
     state = RunState(
         # Born stamped with the version this fr writes — an adopted cursor is
         # a new artifact, not an old one, so it must not arrive stale.
@@ -467,6 +470,7 @@ def build_run_state(
         branch=branch,
         started=started,
         cursor=adoption.cursor,
+        execution=execution(manifest),
         steps=steps,
     )
     if grouped and adoption.phases:
@@ -859,7 +863,7 @@ def _check_live_plan_location(repo_root: Path, target: Path) -> None:
         )
 
 
-def _observe(
+def observe_target(
     repo_root: Path, target: Path, *, owned: bool = True
 ) -> tuple[Plan | None, str | None, str | None]:
     """`(plan, spec_rel, plan_rel)` for an adoption target.
@@ -975,7 +979,7 @@ def _clean(repo_root: Path) -> bool:
     return not layout_for(repo_root, read_only=True).archives
 
 
-def _adopted_run_id(
+def adopted_run_id(
     repo_root: Path,
     run_id: str | None,
     plan_rel: str | None,
@@ -1052,6 +1056,9 @@ def adopt_run(
     take_over: bool = False,
     dry_run: bool = False,
     superseded: Superseded | None = None,
+    preview: bool = False,
+    expect: str | None = None,
+    stop_after: StopAfter | None = None,
     warn: Callable[[str], None] | None = None,
 ) -> RunState:
     """Reconstruct and save a run cursor for `target`. Returns the saved state.
@@ -1082,7 +1089,18 @@ def adopt_run(
     observe, appended in order, for the caller to print. They are not part of
     the run file — a run file records where the cursor is, not why.
     """
-    claimed = claim_target(repo_root, target, take_over=take_over)
+    from fr.run import solo
+    from fr.workflow.available import refuse_disabled
+    from fr.workflow.check import check_workflow
+    from fr.workflow.model import DOCUMENT_REVIEWS
+
+    document = stop_after is not None and stop_after.step in DOCUMENT_REVIEWS
+    if (preview or expect is not None) and not (
+        document or stop_after and stop_after.step == "plan"
+    ):
+        raise AdoptError("--preview and --expect require --stop-after plan or a document review")
+    if stop_after and stop_after.step == "review":
+        raise AdoptError("debug review requires an existing debug run")
 
     resolved_branch = branch or current_branch(repo_root)
     if not resolved_branch:
@@ -1097,6 +1115,37 @@ def adopt_run(
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
 
+    if stop_after and (document or stop_after.step == "plan"):
+        # Lazy: document_review builds on this module's adoption pieces, so a top-level
+        # import here would be circular.
+        from fr.run.document_review import infer_review
+
+        if supersede or take_over or pr_url or (preview and expect is not None):
+            raise AdoptError(
+                "standalone plan or review cannot combine --supersede, --take-over, "
+                "a PR or both --preview and --expect"
+            )
+        refuse_disabled(name, repo_root)
+        if errors := check_workflow(manifest, repo_root):
+            raise AdoptError(f"invalid workflow: {errors[0]}")
+        try:
+            state, revision = infer_review(
+                repo_root, target, manifest, stop_after, resolved_branch, run_id
+            )
+        except (OSError, UnicodeError) as e:
+            raise AdoptError(f"cannot read review inputs: {e}") from e
+        if preview:
+            if notes is not None:
+                notes.append(
+                    f"preview: {state.run} next: {state.cursor}; adopt with --expect {revision}"
+                )
+        elif expect != revision:
+            raise AdoptError("review inputs not previewed or changed; repeat with --preview")
+        else:
+            save_run_state(repo_root, state)
+        return state
+
+    claimed = claim_target(repo_root, target, take_over=take_over)
     move = claimed.move if claimed is not None else None
     if claimed is not None:
         if move is not None and branch is not None and branch != current_branch(repo_root):
@@ -1106,7 +1155,7 @@ def adopt_run(
             )
         target = claimed.target
         _refuse_unreadable_cursor(repo_root, claimed.feature)
-    plan, spec_rel, plan_rel = _observe(repo_root, target, owned=move is None)
+    plan, spec_rel, plan_rel = observe_target(repo_root, target, owned=move is None)
 
     old_id: str | None = None
     old_state: RunState | None = None
@@ -1134,12 +1183,24 @@ def adopt_run(
     # A disabled shape binds no NEW run (alacarte R2); superseding a run onto its own
     # shape is that run continuing, so it is allowed.
     if old_state is None or name != old_state.workflow.partition("@")[0]:
-        from fr.workflow.available import refuse_disabled
-
         try:
             refuse_disabled(name, repo_root)
         except WorkflowError as e:
             raise AdoptError(str(e)) from e
+
+    if old_state is not None:
+        if name == old_state.workflow.partition("@")[0]:
+            try:
+                manifest = recorded_workflow(
+                    old_state.workflow, repo_root, shipped_root=shipped_root
+                )
+            except WorkflowError as e:
+                raise AdoptError(str(e)) from e
+        elif not old_state.workflow.endswith(f"@{manifest.schema_version}"):
+            raise AdoptError("cross-schema supersession refused; use `fr run reshape` first")
+    if manifest.schema_version == 2:
+        if errors := check_workflow(manifest, repo_root):
+            raise AdoptError(f"invalid workflow: {errors[0]}")
 
     if pr_url is not None and plan is not None:
         _check_pr_repo(pr_url, plan.meta.target_repo)
@@ -1158,7 +1219,7 @@ def adopt_run(
         rid = (
             old_id
             if old_id is not None and _clean(repo_root) and run_id is None
-            else _adopted_run_id(
+            else adopted_run_id(
                 repo_root,
                 run_id,
                 plan_rel,
@@ -1200,14 +1261,24 @@ def adopt_run(
         prior=old_state,
         carried=lambda n: _open_carried(repo_root, plan_rel, n) if plan_rel else [],
     )
+    if old_state and (old_state.stop_after or old_state.paused or old_state.reshape_history):
+        raise AdoptError(
+            "supersession would lose a stop or reshape history; resume the existing run"
+        )
+    # Select on the state that would actually be saved. Real attempts and
+    # completed members take precedence over progress inferred from files.
+    if old_id is not None and old_state is not None:
+        from fr.run.tickets import check_supersession
+
+        check_supersession(repo_root, old_state, manifest)
+        state = carry_forward(old_state, state, now=started)
+    if stop_after:
+        state = solo.select(repo_root, manifest, state, stop_after, entering=True)
     if old_id is None or old_state is None:
         _take(move)
         save_run_state(repo_root, state)
         return state
 
-    # The carried units are applied AFTER inference (§D): a review the old
-    # cursor resolved keeps its real evidence over an inferred historical one.
-    state = carry_forward(old_state, state, now=started)
     effects = superseded if superseded is not None else Superseded(old=old_id)
     effects.old = old_id
     effects.holds = open_holds(old_state)

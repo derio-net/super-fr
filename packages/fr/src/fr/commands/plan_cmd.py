@@ -13,6 +13,7 @@ from fr import parse, refs
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import plan_id
 from fr.commands.common import plan_folder, require_migrated_layout
+from fr.commands.run_lock import serialized_plan
 from fr.journal.model import journal_path
 from fr.parser import Plan, PlanSchemaError
 from fr.plan_errors import PlanEditError
@@ -104,7 +105,12 @@ def _staged_among(repo_root: Path, candidates: list[Path]) -> list[Path] | None:
 
 
 def _commit_plan_writes(
-    repo_root: Path | None, candidates: list[Path], slug: str, verb: str
+    repo_root: Path | None,
+    candidates: list[Path],
+    slug: str,
+    verb: str,
+    *,
+    cursor: Path | None = None,
 ) -> None:
     """gh#610 §3.C: `plan_ops` stages, the CLI commits — once, never failing the write."""
     if repo_root is None or not candidates:
@@ -118,11 +124,16 @@ def _commit_plan_writes(
             markup=False,
         )
         return
+    if cursor:
+        staged.append(cursor)
     commit_records(repo_root, staged, f"chore(fr): plan {slug} — {verb}")
 
 
 @plan_app.command("create")
+@serialized_plan
 def create_cmd(
+    ticket: str | None = typer.Option(None, "--ticket"),
+    revision: str | None = typer.Option(None, "--revision"),
     slug: str = typer.Option(..., "--slug", help="Plan slug (becomes folder name)."),
     target_repo: str = typer.Option(..., "--target-repo", help="owner/repo for phases."),
     spec: Path | None = typer.Option(
@@ -233,6 +244,9 @@ def create_cmd(
     if fr_version is None:
         fr_version = DEFAULT_FR_VERSION
 
+    from fr.run.plan_table import before_create
+
+    table = before_create(repo_root, spec, ticket, revision)
     try:
         plan = create(
             repo_root=repo_root,
@@ -256,7 +270,8 @@ def create_cmd(
     ]
     if spec is not None:
         candidates.append(_same_repo_spec_path(plan) or (repo_root / spec).resolve())
-    _commit_plan_writes(repo_root, candidates, plan.meta.plan, "create")
+    cursor = table.record(repo_root, plan.meta.plan, target_repo) if table else None
+    _commit_plan_writes(repo_root, candidates, plan.meta.plan, "create", cursor=cursor)
 
 
 @plan_app.command("edit")

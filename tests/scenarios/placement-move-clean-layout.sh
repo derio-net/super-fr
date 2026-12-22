@@ -69,10 +69,10 @@ rows:
     notes: n
 YAML
 }
-run_of() {    # <run id> <branch> <slug>
+run_of() {    # <run id> <branch> <slug>: the cursor at the run kind's current version (14)
   mkdir -p "$ART/runs" "$ART/usage"
   cat > "$ART/runs/$1.yaml" <<YAML
-schema_version: 13
+schema_version: 14
 run: $1
 workflow: fr-goal@1
 branch: $2

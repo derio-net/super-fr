@@ -434,10 +434,15 @@ def board_gated(facts: Facts) -> GatedInputs:
         client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
         return ops_pre_pass.vouched_passes(client, at, number, labels)
 
+    def typed(at: str, number: int) -> Sequence[str]:  # spec 2026-12-batch-workflow-solo §D
+        client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
+        return ops_pre_pass.typed_waits(client, at, number)
+
     try:
-        return GatedInputs(since={repo: release_facts.final_since(checkout)}, vouch=vouch)
+        since = {repo: release_facts.final_since(checkout)}
+        return GatedInputs(since=since, vouch=vouch, typed=typed)
     except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
-        return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch)
+        return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch, typed=typed)
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:

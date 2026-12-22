@@ -114,15 +114,40 @@ def search_dirs(repo_root: Path, shipped_dir: Path | None = None) -> list[Path]:
 def discover_names(repo_root: Path, shipped_dir: Path | None = None) -> list[str]:
     """Every shape name `resolve_workflow` could resolve, sorted: the one list
     `fr workflow check --all`, `fr settings check` and the disabled refusal read."""
-    names: set[str] = set()
-    for d in search_dirs(repo_root, shipped_dir):
-        if d.is_dir():
-            names |= {p.stem for p in d.glob("*.yaml")}
-    return sorted(names)
+    from fr.config.degraded import manifest_listing
+
+    repo, *shipped = search_dirs(repo_root, shipped_dir)
+    return [name for name, _ in manifest_listing(repo_root, repo, shipped)]
+
+
+class UnknownWorkflowError(WorkflowError):
+    """No definition was found, as distinct from an incompatible definition."""
+
+
+FROZEN_V1 = frozenset({"fr-goal", "fr-goal-light", "fr-debugging"})
+"""The shipped shapes whose `@1` cursors resolve to the frozen version-1 definition
+packaged in `fr.workflow.v1`, never the current schema-2 default."""
+
+
+def recorded_workflow(
+    workflow: str, repo_root: Path, *, shipped_root: Path | None = None
+) -> WorkflowManifest:
+    """Resolve a cursor identity, never executing a definition copied into the cursor."""
+    name, separator, version = workflow.partition("@")
+    if separator and version not in {"1", "2"}:
+        raise WorkflowError(f"unsupported recorded workflow schema: {workflow!r}; upgrade fr")
+    shape = resolve_workflow(name, repo_root, shipped_root=shipped_root, recorded=version)
+    if shape.workflow != name or (separator and version != str(shape.schema_version)):
+        raise WorkflowError(
+            f"run was started against {workflow!r}, but {name!r} now declares schema "
+            f"{shape.schema_version} ({shape.workflow}); restore the trusted definition "
+            "or explicitly rebind with `fr run reshape`."
+        )
+    return shape
 
 
 def resolve_workflow(
-    name: str, repo_root: Path, *, shipped_root: Path | None = None
+    name: str, repo_root: Path, *, shipped_root: Path | None = None, recorded: str = ""
 ) -> WorkflowManifest:
     """Resolve shape `name`: a repo-authored manifest wins wholesale over the
     shipped one of the same name; falls back to shipped when absent.
@@ -132,24 +157,28 @@ def resolve_workflow(
     was expected to be shipped, which installation is missing it.
     """
     repo_dir = repo_workflows_dir(repo_root)
-    candidates = _shipped.lookup_candidates(name, repo_dir, shipped_workflow_dirs(shipped_root))
+    shipped = shipped_workflow_dirs(shipped_root)
+    frozen = recorded == "1" and name in FROZEN_V1
+    candidates = _shipped.lookup_candidates(name, repo_dir, [] if frozen else shipped)
 
     for path in candidates:
-        if path.is_file():
-            if path.parent == repo_dir:
-                from fr.config.degraded import usable_bytes
+        if path.parent == repo_dir:
+            from fr.config.degraded import usable_bytes
 
-                # The whole manifest is executable configuration (its `kind: cli` argv,
-                # R7): under quiet and stealth, the protected branch's reviewed tip, or
-                # ignored for the shipped shape while that branch is not protected.
-                data = usable_bytes(repo_root, path, f"run workflow shape {name!r}")
-                if data is None:
-                    continue
+            data = usable_bytes(repo_root, path, f"run workflow shape {name!r}")
+            if data is not None:
                 return parse_manifest(data.decode("utf-8"))
+        elif path.is_file():
             return parse_manifest(path.read_text())
 
+    if frozen:
+        # Only the shipped fallback changes; repo trust and discovery are common.
+        from importlib.resources import files
+
+        return parse_manifest(files("fr.workflow").joinpath("v1", f"{name}.yaml").read_text())
+
     searched = " and ".join(str(p) for p in candidates)
-    raise WorkflowError(f"unknown workflow shape {name!r} — searched {searched}")
+    raise UnknownWorkflowError(f"unknown workflow shape {name!r} — searched {searched}")
 
 
 def workflow_for_plan(

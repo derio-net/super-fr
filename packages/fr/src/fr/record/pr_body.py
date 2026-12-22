@@ -1576,13 +1576,13 @@ def _settle_section(repo_root: Path, state: RunState) -> str:
 
 
 def _ci_line(repo_root: Path, witness: str) -> str:
-    """A `ci:<ci sha>+<base>;tree=<tree>` witness as the PR body says it (spec
+    """A `ci:<ci sha>+<base>` witness without its proof metadata (spec
     2026-10-07-cloud-triage §I step 6, p2-r8): what CI proved, never a local
     full-suite run. The gate names are the ones `.fr/ci.yaml` declares at HEAD
     and on the default branch; with none, the base branch's required checks."""
     from fr.run.ci_evidence import CiEvidenceRefused, declared_gates
 
-    shas, _, _tree = witness.removeprefix("ci:").partition(";tree=")
+    shas = witness.removeprefix("ci:").partition(";")[0]
     ci_sha, _, base = shas.partition("+")
     try:
         gates = declared_gates(repo_root, None)
@@ -1839,10 +1839,10 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
     `fr-debugging`), its run predates the step, or, when the shape cannot be resolved or
     parsed (`WorkflowError`, an unreadable file), that error, never a guess (l-errors-r4)."""
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import recorded_workflow
 
     try:
-        manifest = resolve_workflow(state.workflow.partition("@")[0], repo_root)
+        manifest = recorded_workflow(state.workflow, repo_root)
     except (WorkflowError, OSError) as e:
         return f"fr could not read the workflow shape: {e}"
     if any(step.id == "lens-review" for step in manifest.steps):
@@ -2198,6 +2198,42 @@ def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
     return body
 
 
+def _obligation_sections(root: Path, state: RunState) -> tuple[str, str, str]:
+    from fr.run.followup import is_debug, obligations
+    from fr.settings import SettingsError
+
+    if not is_debug(state):
+        return (
+            _pre_merge_owed(root, state),
+            _post_merge_owed(root, state),
+            _manual_operations(root, state),
+        )
+    try:
+        data = obligations(root, state, reviewed=True).declaration
+    except (OSError, ValueError, SettingsError) as exc:
+        raise PrBodyRefused(f"Cannot render debug followup: {exc}") from exc
+    assert data
+    if data.none:
+        return "None.", "None.", f"No follow-up: {data.none}"
+
+    def human(phase: str) -> str:
+        return (
+            "\n".join(
+                f"- `{s.id}` [{s.env or 'unscoped'}] {s.action} — expect {s.expect}"
+                for s in data.tester
+                if s.phase == phase
+            )
+            or "None."
+        )
+
+    manual = "\n".join(
+        f"- `{op.id}` [{op.phase}, {op.env or 'unscoped'}] {op.summary} — "
+        f"`{_op_command(op)} --run {state.run}`"
+        for op in data.ops
+    )
+    return human("pre-merge"), human("post-merge"), manual or "None."
+
+
 def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | None = None) -> str:
     """The PR body fr owns: every `REQUIRED_SECTIONS` heading, in order, plus
     `## Historical reviews` when the run has any. The agent may add a summary
@@ -2228,13 +2264,14 @@ def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | Non
         from fr.run.historical import HISTORICAL_HEADING
 
         parts += [HISTORICAL_HEADING, historical]
+    pre, post, manual = _obligation_sections(repo_root, state)
     parts += [
         "## Pre-merge verification owed",
-        _pre_merge_owed(repo_root, state),
+        pre,
         "## Post-merge verification owed",
-        _post_merge_owed(repo_root, state),
+        post,
         "## Manual operations",
-        _manual_operations(repo_root, state),
+        manual,
     ]
     if "## PR settle" in required:
         parts += ["## PR settle", _settle_section(repo_root, state)]

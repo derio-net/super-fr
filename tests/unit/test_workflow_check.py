@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.workflow.check import check_workflow
 from fr.workflow.model import parse_manifest
 from typer.testing import CliRunner
@@ -32,6 +33,84 @@ runner_cli = CliRunner()
 
 def _manifest(text: str):
     return parse_manifest(text)
+
+
+_ITERATE = "step 'a': CLI steps and operator gates cannot iterate"
+_EXECUTOR = "step 'a': put the agent, skills and tier on an executing agent step"
+_RESULTS = "step 'a': CLI steps record command results only"
+_AGENT = "step 'a': an executing agent needs a non-engine station and no command"
+
+
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        ("kind: cli, station: engine, run: echo, for_each: phase", _ITERATE),
+        ("kind: cli, station: engine, run: echo, skill: x", _EXECUTOR),
+        ("kind: cli, station: engine, run: echo, tier: hard", _EXECUTOR),
+        ("kind: cli, station: engine, run: echo, evidence: [review]", _RESULTS),
+        ("kind: cli, station: engine, run: echo, emits: [report]", _RESULTS),
+        (
+            "kind: cli, station: editor, run: echo",
+            "step 'a': CLI and group stations must be engine",
+        ),
+        ("kind: agent, station: engine, agent: reader", _AGENT),
+        ("kind: agent, station: editor, skill: x, run: echo", _AGENT),
+        ("kind: agent, station: editor, agent: ' '", "name a nonblank agent or at least one skill"),
+        ("kind: agent, station: bad_role, agent: x", "String should match pattern"),
+        ("kind: agent, agent: x", "step 'a': a nonblank id and station are required"),
+        ("kind: agent, station: ed, skill: x, emits: [pr]", "emitting a PR requires continuation"),
+        ("kind: agent, station: ed, skill: x, gate: operator, for_each: phase", _ITERATE),
+        (
+            "kind: agent, station: engine, for_each: phase, "
+            "steps: [{id: b, kind: agent, agent: x}]",
+            "step 'b': a nonblank id and station are required",
+        ),
+        (
+            "kind: agent, station: engine, for_each: phase, "
+            "steps: [{id: b, kind: cli, station: engine, run: echo}]",
+            "step 'b': CLI steps and operator gates cannot iterate",
+        ),
+        (
+            "kind: agent, station: engine, for_each: phase, "
+            "steps: [{id: b, kind: agent, station: ed, agent: x, gate: operator}]",
+            "step 'b': CLI steps and operator gates cannot iterate",
+        ),
+    ],
+)
+def test_solo_invalid_execution_refused_at_check_and_before_isolation(
+    tmp_path: Path, step: str, reason: str
+) -> None:
+    """lens-batch-refusal-table-test: each case is refused for its own rule, named in the
+    output of both `fr workflow check` and `fr run start`, never for some other reason."""
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / "solo.yaml").write_text(
+        f"workflow: solo\nschema: 2\nunit: run\nsteps: [{{id: a, {step}}}]\n"
+    )
+    for args, code in [
+        (["workflow", "check", "solo"], 1),
+        (["run", "start", "solo", "--branch", "b"], 2),
+    ]:
+        result = _invoke(None, repo, shipped, args)
+        assert result.exit_code == code, result.output
+        assert "workflow" in result.output and "isolation" not in result.output
+        assert reason in " ".join(result.output.split()), result.output
+
+
+def test_solo_start_and_ordered_agent_brief(tmp_path: Path) -> None:
+    from tests.unit.test_run_cli import _brief_of, _invoke, _repo, _write_shape
+    from tests.unit.test_workflow_model import SOLO
+
+    repo = _repo(tmp_path)
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "editorial", SOLO)
+    result = _invoke(repo, shipped, ["run", "start", "editorial", "--branch", "b", "--run-id", "r"])
+    assert result.exit_code == 0, result.output
+    brief = _brief_of(_invoke(repo, shipped, ["run", "advance", "r"]).output)
+    assert brief["workflow"] == "editorial@2" and brief["staffing"] == "solo"
+    assert brief["station"] == "editor" and not brief["station_defaulted"]
+    assert brief["agent"] == "reader" and brief["skill"] == ["read", "revise"]
 
 
 def test_clean_manifest_has_no_errors() -> None:
@@ -179,7 +258,7 @@ def test_cli_exits_one_on_an_unsupported_schema_version(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     shipped.mkdir()
-    (shipped / "future.yaml").write_text("workflow: future\nschema: 2\nunit: run\nsteps: []\n")
+    (shipped / "future.yaml").write_text("workflow: future\nschema: 3\nunit: run\nsteps: []\n")
     result = _invoke(None, repo, shipped, ["workflow", "check", "future"])
     assert result.exit_code == 1
     assert "schema" in result.output.lower()

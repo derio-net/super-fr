@@ -544,7 +544,7 @@ STEP = ["run", "resolve", "r1", "--step"]
 
 def _implement_phase_1(root: Path, *, leftover: bool = True) -> None:
     """Resolve `implement-phase phase/1`, leaving the run-authored `note-1` out of scope."""
-    from tests.unit.record_support import fr, implement_record, write_record
+    from tests.unit.record_support import fr, implement_record, issued_ticket, write_record
 
     journal: list[dict[str, object]] = [
         {"kind": "decision", "id": "d-p1", "title": "kept it flat", "body": "why"}
@@ -554,13 +554,16 @@ def _implement_phase_1(root: Path, *, leftover: bool = True) -> None:
         journal.append({"kind": "finding", "id": "note-1", "title": "edge case left",
                         "body": "handle the empty list"})  # fmt: skip
         resolves.append({"id": "note-1", "state": "out-of-scope", "body": "later"})
-    record = write_record(root, implement_record(journal=journal, resolves=resolves or None))
+    ticket = issued_ticket(root, "implement", "phase/1/implement-phase")
+    record = write_record(
+        root, implement_record(journal=journal, resolves=resolves or None, ticket=ticket)
+    )
     out = fr(root, [*STEP, "implement-phase", "--item", "phase/1", "--record", str(record)])
     assert out.exit_code == 0, out.output
 
 
 def _review_record(root: Path) -> Path:
-    from tests.unit.record_support import RUN, _record_version, write_record
+    from tests.unit.record_support import RUN, _record_version, issued_ticket, write_record
 
     return write_record(
         root,
@@ -569,6 +572,7 @@ def _review_record(root: Path) -> Path:
             "item": "phase/1", "outcome": "done",
             "journal": [{"kind": "review", "id": "r-p1", "title": "review", "body": "none"}],
             "evidence": {"review": "r-p1", "reviewer": "reviewer-1"},
+            "ticket": issued_ticket(root, "implement", "phase/1/review-phase"),
         },
     )  # fmt: skip
 
@@ -582,9 +586,14 @@ def _resolve_review(root: Path):  # noqa: ANN202
 
 
 def _at_review(tmp_path: Path, *, estimate: int | None = 1000, leftover: bool = True) -> Path:
+    from tests.unit.record_support import reissue
+
     root = _run_root(tmp_path)
     _estimate(root, estimate)
     _commit(root, "estimate")
+    # The plan changed under the open implement attempt: a new attempt is issued over it
+    # (spec 2026-12-batch-workflow-solo §C: an issued input is immutable).
+    reissue(root)
     _implement_phase_1(root, leftover=leftover)
     return root
 
@@ -629,7 +638,7 @@ def test_with_the_marker_present_the_group_completes_and_journal_check_refuses(
 ) -> None:
     from fr.journal.model import JournalEntry, append_journal_entry, journal_now, journal_path
 
-    from tests.unit.record_support import PLAN_REL, SLUG
+    from tests.unit.record_support import PLAN_REL, SLUG, reissue
 
     root = _at_review(tmp_path)
     append_journal_entry(
@@ -638,6 +647,7 @@ def test_with_the_marker_present_the_group_completes_and_journal_check_refuses(
                      phase=1, title="already generated", body="Phase 1 carries:\n"),
     )  # fmt: skip
     _commit(root, "marker")
+    reissue(root)  # the marker changed the review's journal input (spec §C)
 
     _record, out = _resolve_review(root)
 
@@ -686,7 +696,7 @@ def test_after_the_operators_choice_the_same_resolve_acts_on_it(
 ) -> None:
     from fr.git_policy import ask as ask_mod
 
-    from tests.unit.record_support import PLAN_REL, fr
+    from tests.unit.record_support import PLAN_REL, fr, reissue
 
     root = _at_review(tmp_path, estimate=None)
     if choice == "Hand off":  # no tracker: nothing to file, each stands by the operator
@@ -694,6 +704,8 @@ def test_after_the_operators_choice_the_same_resolve_acts_on_it(
         (root / ".fr/profiles.yaml").write_text(
             "schema_version: 2\nprofiles:\n  dev:\n    purpose: x\ntracking: {type: none}\n"
         )
+        _commit(root, "tracking none")
+        reissue(root)  # the profile changed the code tree under the open review (spec §C)
     record, out = _resolve_review(root)
     assert out.exit_code == 2, out.output
     rid = _request_id(out.output)
@@ -725,7 +737,12 @@ def test_advance_over_a_finished_group_generates_the_phase(tmp_path: Path) -> No
     from tests.unit.record_support import PLAN_REL, SLUG, fr
 
     root = _at_review(tmp_path, leftover=False)
-    _record, out = _resolve_review(root)
+    record = _review_record(root)
+    _commit(root, "review record")
+    # Spec 2026-12-batch-workflow-solo §C: no unit is issued past the group, so the
+    # hand-reopened cursor below holds no attempt a seal would bind.
+    argv = [*STEP, "review-phase", "--item", "phase/1", "--record", str(record), "--no-advance"]
+    out = fr(root, argv)
     assert out.exit_code == 0, out.output
     state = _state(root)
     order = list(state.steps)
@@ -751,6 +768,14 @@ def test_a_whole_group_resolve_generates_instead_of_completing(tmp_path: Path) -
     from tests.unit.record_support import PLAN_REL, fr
 
     root = _at_review(tmp_path)
+    # Spec 2026-12-batch-workflow-solo §C: the whole-group resolve never closes or strands
+    # the issued review-phase attempt; it is abandoned first, then the group resolves.
+    refused = fr(root, [*STEP, "implement", "--state", "done"])
+    assert refused.exit_code == 2 and "phase/1/review-phase" in refused.output, refused.output
+    assert not (root / PLAN_REL / "02.yaml").exists()
+    claim = ["run", "claim", "r1", "--step", "review-phase", "--item", "phase/1", "--abandoned"]
+    abandoned = fr(root, claim)
+    assert abandoned.exit_code == 0, abandoned.output
 
     out = fr(root, [*STEP, "implement", "--state", "done"])
 
@@ -936,12 +961,20 @@ def test_a_marker_without_the_phase_digest_waives_nothing(tmp_path: Path) -> Non
 def _at_leftovers_review(tmp_path: Path) -> tuple[Path, Path]:
     """Phase 2 generated (carrying plan `note-1` and spec `s1`) and implemented; its
     review record written, unresolved."""
-    from tests.unit.record_support import RUN, _record_version, fr, implement_record, write_record
+    from tests.unit.record_support import (
+        RUN,
+        _record_version,
+        fr,
+        implement_record,
+        reissue,
+        write_record,
+    )
 
     root = _run_root(tmp_path)
     _estimate(root, 1000)
     _finding(root, "spec", SPEC_SLUG, "s1", title="spec gap", review_scope="in")
     _commit(root, "estimate and a spec leftover")
+    reissue(root)  # the plan changed under the open attempt (2026-12-batch-workflow-solo §C)
     _implement_phase_1(root)
     _record, out = _resolve_review(root)
     assert out.exit_code == 0, out.output

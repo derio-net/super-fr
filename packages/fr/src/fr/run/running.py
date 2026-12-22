@@ -85,14 +85,14 @@ def running_review_targets(repo_root: Path) -> list[EvidenceTarget | None] | Non
             record = state.steps.get(step.id)
             if record is None:
                 continue
-            if not step.steps:
+            if not step.iterates:
                 if record.state == "running":
                     targets.append(review_target(step, None))
                 continue
-            members = {m.id: m for m in step.steps}
+            from fr.run.steps import phase_member
+
             for key, unit in unit_states(record).items():
-                item, _, member_id = key.rpartition("/")
-                member = members.get(member_id)
-                if unit == "running" and member is not None:
+                if unit == "running":
+                    item, member = phase_member(step, key)
                     targets.append(review_target(member, item_phase(item)))
     return targets

@@ -15,12 +15,23 @@ covers:
   - packages/fr/src/fr/commands/gate_cmd.py
   - packages/fr/src/fr/run/dod.py
   - packages/fr/src/fr/commands/dod_cmd.py
-reviewed: 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
+reviewed: 2026-12-21 the stage table, the evidence branch, the queue and the `.fr/triage.yaml` location, the ask paragraph, "What if the default branch moves", the archive lines and the PR-head rule say they describe `repo` where quiet and stealth differ; the quiet section says the ops branch is pushed only at stage 8 for a code PR (docs-placement-accuracy); 2026-12-20 a schema-2 run's ops-pre marker names the run and its reviewed obligations digest, which must be the ones its delivery published; fr gate pass binds a post-merge pass to run, landing and digest (spec 2026-12-batch-workflow-solo §D); 2026-12-19 the last-gate release message names the queue, not the retired release workflow; operations and evidence steps are unchanged
 ---
 
 <!-- site:illustration pendants -->
 
 ## Why can a delivered PR still have work left?
+
+A fix without a plan can still declare manual operations. Read its
+reviewed `followup` in the full record. For such a run, `fr ops gate`
+serves only the pre-merge unit: preview `fr ops gate --run <id> --gate
+ops-pre` without a terminal; the preview creates no workspace, runs no
+probes and grants no trust. Any other unit is refused. After the merge,
+its post-merge ops run with `fr ops apply --run <id> --phase post-merge`
+in an ops workspace, and the instance passes with `fr gate pass --run
+<id>`. Those ops wait until the PR merged at a head its ops-pre pass
+covers and no PR that landed earlier still owes post-merge ops in the
+same instance, by its label or its published obligations. Changes still need an operator at a terminal.
 
 The DevOps stage is one of two post-merge gates. [Exit gates](fr-exit-gates.md) explains how a run gets a gate and how gates hold the release.
 
@@ -75,6 +86,11 @@ Land it by its own pull request, so it does not ride the feature pull request
 
 ## What are the eight stages?
 
+The table describes the stages under the `repo` placement. Under quiet and stealth, stage
+3 resets the ops branch instead of rebasing it, the evidence goes to the artifact branch,
+and stage 8 closes the feature out there with no housekeeping PR (see "What changes under
+quiet and stealth?" below).
+
 | Stage | What happens |
 |---|---|
 | 1 | Refuses an ops gap. Brings up the ops workspace `chore/ops-<slug>` on the ops profile. Asks you to trust the op set if it changed. Then runs pre-merge status and applies each open op after its own confirmation |
@@ -88,21 +104,30 @@ Land it by its own pull request, so it does not ride the feature pull request
 
 fr records each stage's completion in a state directory outside every checkout. By
 default that is `~/.local/state/fr/ops-gate/`. fr commits pre-merge evidence only to the
-ops branch, never to the PR head, so the reviewed head and its checks stay valid. Stage 2
-is done only when the forge reads the PR as merged. fr never records it. A repo with no
-`queue:` in `.fr/triage.yaml` has no merge queue: stage 2 says so, and you merge the PR by
-hand. A PR you merged by hand counts as stage 2 done. Under the quiet and stealth placements
-that file is on the configuration branch. The gate releases to a `queue:` there only while
-the forge enforces a pull-request rule on that branch, and refuses otherwise.
+ops branch under `repo` (to the artifact branch under quiet and stealth), never to the PR
+head, so the reviewed head and its checks stay valid. Stage 2
+is done only when the forge reads the PR as merged. fr never records it. The merge queue
+is declared by `queue:` in `.fr/triage.yaml`, in the repo's configuration space: on the
+configuration branch under quiet and stealth, where the gate releases to it only while
+the forge enforces a pull-request rule on that branch, and refuses otherwise. A repo with
+no `queue:` has no merge queue: stage 2 says so, and you merge the PR by hand. The wave
+driver serves only quiet and stealth repos, so under `repo` you merge by hand too. A PR
+you merged by hand counts as stage 2 done.
 
 When the repo sets `git.push: ask` or `git.pr: ask`, the gate asks you once, before its
 first write whose setting is `ask`. Under `git.push: ask` that is its first push of the ops
-branch. Under `git.pr: ask` alone it is the housekeeping PR, so the ops-branch pushes come
-first and are not asked about. The question names the push and the housekeeping PR. A yes
+branch. Under `git.pr: ask` alone it is, under `repo`, the housekeeping PR, so the
+ops-branch pushes come first and are not asked about; under quiet and stealth there is no
+housekeeping PR, and the only PR is stage 8's code PR, opened only when an op changed
+product files. The question names the push and the PR. A yes
 covers every later write of the same run of the command; a no stops the stage before that
 write, and running the command again asks again.
 
 ## What if the default branch moves after the merge?
+
+This section describes the `repo` placement. Under quiet and stealth the stages compare the
+run's ops and Test Plan with the artifact branch instead (see "Two checks follow the ops to
+their new home" below).
 
 Stage 3 moves the ops workspace onto the default branch once. A fix can land on the default
 branch after that, for example a corrected op. Without a check, a rerun of a failed stage would
@@ -255,10 +280,11 @@ harness a row still owes. A `fr gate pass` that you run by hand judges the check
 Steps the Tester gate owns keep `gate:tester` on the PR, and this stage does not walk
 them. Rows that are not walked, and a spec that declares `gate: tester`, keep it too. When
 the Tester gate owns nothing, stage 7 passes `gate:tester` for the run, so the release does not wait on
-a gate that nobody owes. Stage 8 says `archived` only when the plan moved. `fr archive`
-exits 0 when it holds a plan, for example over an unticked manual phase. Then stage 8 says
-`archive held` with each reason, and still opens the housekeeping PR. The PR's description
-then says the archive is held, and does not claim it.
+a gate that nobody owes. Under `repo`, stage 8 says `archived` only when the plan moved.
+`fr archive` exits 0 when it holds a plan, for example over an unticked manual phase. Then
+stage 8 says `archive held` with each reason, and still opens the housekeeping PR. The PR's
+description then says the archive is held, and does not claim it. Under quiet and stealth a
+held close-out keeps stage 8 open instead (below).
 
 fr reads the steps from the run's spec and the operations from its plan. It looks in the
 run's own feature first, then in every other one. If it cannot find one of them, or two other
@@ -268,7 +294,7 @@ as a spec with no steps, nor a missing plan as a plan with no operations.
 ## When is the stage complete?
 
 Eight stages on record do not make the work done. A tester row can still wait for a walk,
-and a held archive can still wait for a manual phase. So the last line of `fr ops gate`
+and a held archive (under `repo`) can still wait for a manual phase. So the last line of `fr ops gate`
 reads the run's **Definition of Done**. fr derives it, and nobody writes it: it holds the
 items of each post-merge gate, the plan's `[manual]` phases, and the open `owed` entries of
 the run's journals. The stage says `the DevOps stage is complete` only when every item is
@@ -287,7 +313,9 @@ read the run, for example a plan the run recorded that is no longer there.
 
 Inside the stage, the pull request's own records prove nothing here either. A walk, an
 outcome, a resolved `owed` entry or a ticked manual phase that the PR head carries does not
-discharge an item. Tick the phase or resolve the entry on the ops branch instead.
+discharge an item. Under `repo`, tick the phase or resolve the entry on the ops branch
+instead. Under quiet and stealth only what was recorded on the artifact branch after the
+artifact pin counts (below).
 
 ## What changes under quiet and stealth?
 
@@ -325,8 +353,8 @@ and the feature's acceptance fragments. So nothing someone else left lying aroun
 gate evidence. From stage 3 on, the stage also pushes the artifact branch. Earlier evidence
 can still reach the remote sooner: under quiet, any other feature's push of the shared `fr`
 branch carries the commits of stages 1 and 2, and under stealth every commit pushes at once.
-Either way those commits hold only fr evidence, never PR code. The ops branch is
-never pushed, and stage 3 simply resets it to the default branch. The feature has already
+Either way those commits hold only fr evidence, never PR code. Until stage 8 the ops
+branch is never pushed, and stage 3 simply resets it to the default branch. The feature has already
 merged, so its own files on the artifact branch stay as they were at the merge: each outcome
 and walk the stage records goes to the feature's `after-merge/` folder, which
 every reader reads after them. Stage 8 closes the feature out as `fr closeout feature` does
@@ -365,7 +393,7 @@ what you trusted is what runs. Change either, and the stage asks for trust again
   calls a merge: the queue lands the PR.
 - It never skips a failed stage.
 - It refuses a PR based on a branch other than the forge's default, or one that touches
-  the archived journals.
+  the archived journals (`repo`'s archive).
 
 ## What can it not do?
 

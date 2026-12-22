@@ -16,7 +16,8 @@ _FIXES = (
 
 
 def findings_text(findings: Sequence[Finding]) -> str:
-    """One block per finding; a stale page names the paths and both fixes."""
+    """One block per finding; a stale page names the paths and both fixes, and a placement
+    finding's message carries its two."""
     blocks: list[str] = []
     for f in findings:
         if f.kind == "stale":

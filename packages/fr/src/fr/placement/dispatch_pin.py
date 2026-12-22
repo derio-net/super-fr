@@ -358,7 +358,8 @@ def require_enforced(repo: Path, gh: GhClient) -> str:
         )
     slug, branch = target
     try:
-        answer = protection.branch_protection(gh, slug, branch)
+        answer = protection.protection_of(quiet_config_space(repo), gh)
+        assert answer is not None  # the pin lives only in a quiet configuration space
     except protection.ProtectionError as e:
         raise PinHoldError(f"fr-config protection is unknown: {e}") from e
     if not isinstance(answer, protection.Enforced):

@@ -180,8 +180,10 @@ which is no artifact kind, and commits nothing.
 `fr docs` (2026-11-11 docs-currency, R8) writes nothing: it reads `.fr/docs.yaml` (not a registered
 artifact kind, like `.fr/debt.yaml`), page files and read-only git, and must run in CI on a tree
 the gate would refuse.
-`fr lenses` (2026-11-12 review-lenses, R3) writes nothing: it reads `.fr/lenses.yaml` (not a
-registered artifact kind) and the shipped lens manifests, and must run on a stale repo."""
+`fr lenses` (2026-11-12 review-lenses, R3) writes no artifact: it reads `.fr/lenses.yaml` (not a
+registered artifact kind) and the shipped lens manifests, and must run on a stale repo. Its
+`reset` (2026-12-docs-placement-accuracy R11) writes configuration only: `.fr/lenses.yaml` in
+the checkout, or a pull request to the configuration branch."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by
@@ -263,6 +265,42 @@ def asks_for_dry_run(
 ) -> bool:
     """Previews fail closed on stale trees, never exempting the command group."""
     tokens = sys.argv[1:] if argv is None else argv
+    if invoked_subcommand in ("ops", "tester"):
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != invoked_subcommand:
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        if verb == "gate" or (verb == "stub" and invoked_subcommand == "ops"):
+            return not any(
+                t.partition("=")[0] in {"--yes", "--artifact-pin", "--before", "--reset-step"}
+                for t in args
+            )
+        return False
+    if invoked_subcommand == "run":
+        args = iter(tokens)
+        if next((t for t in args if t != "--"), None) != "run":
+            return False
+        verb = next((t for t in args if t != "--"), None)
+        flags = set()
+        for token in args:
+            if token == "--":
+                break
+            if token in {
+                "--expect",
+                "--stop-after",
+                "--stop-phase",
+                "--stop-member",
+                "--branch",
+                "--run-id",
+                "--workflow",
+                "--pr",
+            }:
+                next(args, None)  # a flag spelling can itself be the option value
+            else:
+                flags.add(token)
+        return (verb == "adopt" and "--preview" in flags) or (
+            verb == "reshape" and "--yes" not in flags
+        )
     if invoked_subcommand == "epic":
         # Root, group and verb each consume their own option terminator. Only
         # --yes in the verb's options can authorize a real publication.

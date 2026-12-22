@@ -934,6 +934,10 @@ class UnsupportedBatchOps:
     def open_pr_in_repo(self, repo: str, branch: str) -> dict[str, Any] | None:
         raise self._unsupported("open_pr_in_repo")
 
+    def open_pr_identity(self, repo: str, branch: str) -> dict[str, Any] | None:
+        """The native single-PR read on forges without GitHub's batch PR operations."""
+        raise self._unsupported("open_pr_identity")
+
     def authenticated_login(self) -> str:
         raise self._unsupported("authenticated_login")
 
@@ -1018,6 +1022,47 @@ def declares_unsupported(client: object, op: str) -> bool:
     so a guarded client answers as its adapter."""
     method = getattr(client, op, None)
     return getattr(method, "__func__", None) is getattr(UnsupportedBatchOps, op, object())
+
+
+def open_pr_identity(client: GhClient, repo: str, branch: str) -> dict[str, Any] | None:
+    """One same-repo open PR, with its URL, number, head, base and live draft contents.
+
+    Never pick the first of several candidates. GitHub CI also needs to know whether
+    this head has ever belonged to a different PR, even one that has since closed.
+    """
+    from fr.hostclient import PrIdentityError
+
+    if isinstance(client, UnsupportedBatchOps):
+        return client.open_pr_identity(repo, branch)
+    history = client.list_prs_by_head(repo, branch)
+    if len(history) >= 100:
+        raise PrIdentityError(f"{repo}: incomplete PR history for {branch}")
+    peers = []
+    for row in history:
+        if (
+            row.get("headRefName") != branch
+            or type(row.get("isCrossRepository")) is not bool
+            or row.get("state") not in ("OPEN", "MERGED", "CLOSED")
+        ):
+            raise PrIdentityError(f"{repo}: unreadable PR history for {branch}")
+        if not row["isCrossRepository"]:
+            peers.append(row)
+    opened = [p for p in peers if p["state"] == "OPEN"]
+    if not opened:
+        return None
+    if len(opened) != 1:
+        raise PrIdentityError(f"{repo}: multiple open PRs for {branch}")
+    number, url = opened[0].get("number"), opened[0].get("url")
+    if type(number) is not int or number < 1 or not url:
+        raise PrIdentityError(f"{repo}: unreadable PR identity for {branch}")
+    view = client.pr_view(repo, number)
+    if (
+        view.get("state") != "OPEN"
+        or view.get("head_ref") != branch
+        or str(view.get("head_repo")).casefold() != repo.casefold()
+    ):
+        raise PrIdentityError(f"{repo}: PR #{number} no longer has the open head {branch}")
+    return {**view, "number": number, "url": url, "sole_head": len(peers) == 1}
 
 
 def native_children(client: GhClient, repo: str, number: int) -> tuple[ChildState, ...] | None:

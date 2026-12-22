@@ -97,14 +97,11 @@ def _at_the_review(
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     code = ["run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"]
     assert _invoke(repo, shipped, [*code, "--agent", "impl-1"]).exit_code == 0
-    assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     now = datetime.now(UTC)
-    _retime(
-        repo,
-        started=now + started_at,
-        code=(now - 3 * _HOUR, now - 5 * _HOUR / 2),
-        review=now + review_opened,
-    )
+    # Spec 2026-12-batch-workflow-solo §C: an issued attempt seals the whole cursor and its
+    # inputs, so the carried history and the historical review exist before the review is
+    # issued, and the review is issued at the briefing time this cursor records.
+    _retime(repo, started=now + started_at, code=(now - 3 * _HOUR, now - 5 * _HOUR / 2))
     build_plan_journal(
         repo,
         PLAN_SLUG,
@@ -119,33 +116,40 @@ def _at_the_review(
             *(extra or []),
         ],
     )
+    assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
+    _brief_review_at(repo, now + review_opened)
     return repo, shipped
 
 
-def _retime(
-    repo: Path, *, started: datetime, code: tuple[datetime, datetime], review: datetime
-) -> None:
-    """Move the cursor's clock: `started`, the implement attempt's
-    dispatched/returned, and the open review attempt's dispatched."""
+def _retime(repo: Path, *, started: datetime, code: tuple[datetime, datetime]) -> None:
+    """Move the cursor's clock: `started` and the returned implement attempt's
+    dispatched/returned, while no attempt is open."""
     state = load_run_state(repo, "r1")
     record = state.steps["implement"]
     new_units = {}
     for key, unit in (record.units or {}).items():
+        attempts = unit.attempts
         if key == "phase/1/code":
             attempts = tuple(
                 a.model_copy(update={"dispatched": _stamp(code[0]), "returned": _stamp(code[1])})
                 for a in unit.attempts
             )
-        elif key == "phase/1/peer-review":
-            attempts = tuple(
-                a.model_copy(update={"dispatched": _stamp(review)}) for a in unit.attempts
-            )
-        else:
-            attempts = unit.attempts
         new_units[key] = unit.model_copy(update={"attempts": attempts})
     steps = dict(state.steps)
     steps["implement"] = record.model_copy(update={"units": new_units})
     save_run_state(repo, state.model_copy(update={"started": _stamp(started), "steps": steps}))
+
+
+def _brief_review_at(repo: Path, review: datetime) -> None:
+    """The open review attempt as issued at *review*: its `dispatched`, under the seal."""
+    from fr.run import tickets
+
+    state = load_run_state(repo, "r1")
+    attempt = units.open_attempt(state.steps["implement"], "phase/1/peer-review")
+    assert attempt is not None and attempt.ticket is not None
+    briefed = attempt.model_copy(update={"dispatched": _stamp(review)})
+    moved = tickets.replace(state, "phase/1/peer-review", briefed)
+    save_run_state(repo, tickets.sealed(moved, "phase/1/peer-review", briefed, briefed.ticket))
 
 
 def _link_visual_row(repo: Path) -> None:
@@ -380,6 +384,7 @@ def test_an_adopted_historical_review_is_not_debt(tmp_path: Path, repo_root: Pat
         repo, adopt.PLAN_SLUG, [{"kind": "review", "id": "rev-h", "phase": 1, "title": "r"}]
     )
     state = adopt.adopt_run(repo, plan_dir, branch=adopt.BRANCH, shipped_root=shipped)
+    adopt._commit_all(repo)  # as `fr run adopt` commits it: a schema-2 cursor is read committed
 
     status = adopt._invoke(repo, shipped, ["run", "status", state.run])
     check = adopt._invoke(repo, shipped, ["run", "check", state.run])

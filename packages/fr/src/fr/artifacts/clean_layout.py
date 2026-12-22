@@ -103,6 +103,7 @@ _PER_PLAN: Final = {"plan": "", "journal-plans": "journal.md"}
 _PER_RUN: Final = {
     "run": "run.yaml",
     "usage": "usage.yaml",
+    **{kind: f"{kind}.yaml" for kind in ("followup", "tester-results")},
     "records": "records",
     "shape": "shape.md",
     "pr-body": "pr-body.md",
@@ -112,8 +113,9 @@ _PER_RUN: Final = {
 RUN_KINDS: Final = frozenset(_PER_RUN)
 _JOURNALS: Final = frozenset({"journal-specs", "journal-plans"})
 """The journals that go on after a merge, in a second file (R9)."""
-_GOES_ON: Final = _JOURNALS | {"usage"}
-"""What has a later part after a merge: a journal's entries, and a usage file priced again."""
+_GOES_ON: Final = _JOURNALS | {"usage", "journal-debug"}
+"""What has a later part after a merge: a journal's entries, and a usage file priced again. A
+debug journal's later part holds only the `op` records of its run's planless operations."""
 _FOLDERS: Final = {
     "plan": "plans",
     "journal-plans": "plans",
@@ -346,6 +348,9 @@ def _after_role(fid: str, month: str, rest: list[str]) -> tuple[str, str, str] |
         if file.startswith("plan-journal-") and file.endswith(".md"):
             plan = file[len("plan-journal-") : -len(".md")]
             return "journal-plans", f"{fid}{RUN_SEPARATOR}{plan}", ""
+        if file.startswith("debug-journal-") and file.endswith(".md"):
+            debug = file[len("debug-journal-") : -len(".md")]
+            return "journal-debug", f"{fid}{RUN_SEPARATOR}{debug}", ""
     if len(rest) == 2 and rest[0] == "usage" and rest[1].endswith(".yaml"):  # noqa: PLR2004
         return "usage", f"{month}-{rest[1][: -len('.yaml')]}", ""
     return None
@@ -364,6 +369,8 @@ def _below_after(kind: str, folder: str) -> str:
         return f"{AFTER}/spec-journal.md"
     if kind == "journal-plans":
         return f"{AFTER}/plan-journal-{folder}.md"
+    if kind == "journal-debug":
+        return f"{AFTER}/debug-journal-{folder}.md"
     if kind == "usage":
         return f"{AFTER}/usage/{folder}.yaml"
     _refuse(f"nothing of kind {kind!r} is recorded after a feature's merge")
@@ -459,6 +466,8 @@ def below(
         folder = ""
         if kind == "journal-plans":
             folder = _plan_folder(name, fid, formerly)
+        elif kind == "journal-debug":
+            folder = _debug_folder(name, fid, formerly) if name else "*"
         elif kind == "usage":
             folder = _run_folder(name, fid, month, formerly)
         elif name:
@@ -1236,10 +1245,13 @@ class CleanLayout:
 
     def journal_parts(self, kind: str, name: str) -> list[Path]:
         """The files that hold the journal *name*, in the order they are read: the one before
-        the feature's merge, then the one after it (R9). An epic's and a debug journal have
-        one."""
-        if kind in ("journal-epics", "journal-debug"):
+        the feature's merge, then the one after it (R9). An epic's journal has one; a debug
+        journal's later part holds only its run's `op` records."""
+        if kind == "journal-epics":
             return [self.path(kind, name)]
+        if kind == "journal-debug":
+            fid, _ = self._where(kind, clean_names.normalise_id(name), None)
+            return [self.path(kind, name, feature=fid), self.after_merge(fid, kind, name)]
         if kind not in _JOURNALS:
             _refuse(f"{kind!r} is no journal")
         fid, _ = self._where(kind, clean_names.normalise_id(name), None)

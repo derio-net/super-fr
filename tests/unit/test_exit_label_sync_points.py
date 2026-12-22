@@ -11,7 +11,7 @@ from fr.run.model import load_run_state
 from fr.verification import labels as labels_mod
 from fr.verification.labels import LabelSyncError, SyncOutcome
 
-from tests.unit.record_support import RUN, write_record
+from tests.unit.record_support import RUN, commit_all, issued_ticket, reissue, write_record
 from tests.unit.requirements_support import DESIGN_SHAPE_SECTION
 from tests.unit.test_deliver_pr_body import PR, _at_deliver, _body, _deliver
 from tests.unit.test_record_apply import _at_spec_review, _resolve, _spec_review_record
@@ -66,7 +66,10 @@ def test_p2_r1_a_run_with_no_pr_says_nothing_even_for_an_undecodable_spec(
 ) -> None:
     root = _at_spec_review(tmp_path)
     (root / "docs" / "spec.md").write_bytes(b"# spec\n\xff\xfe\n")
-    out = _resolve(root, write_record(root, _spec_review_record()), step="spec-review", item=None)
+    commit_all(root, "an undecodable spec")
+    reissue(root)  # a changed spec is reviewed by a new attempt (2026-12-batch-workflow-solo §C)
+    record = _spec_review_record(ticket=issued_ticket(root, "spec-review"))
+    out = _resolve(root, write_record(root, record), step="spec-review", item=None)
     assert out.exit_code == 0, out.output
     assert "labels not synced" not in out.output
 
@@ -203,7 +206,9 @@ def test_resolving_spec_review_warns_of_an_ops_gap_without_a_plan(
         "## Test Plan\n\n- run `pulumi up` on the stack\n" + DESIGN_SHAPE_SECTION
     )
     subprocess.run(["git", "-C", str(root), "commit", "-qam", "gated spec"], check=True)
-    out = _resolve(root, write_record(root, _spec_review_record()), step="spec-review", item=None)
+    reissue(root)  # a changed spec is reviewed by a new attempt (2026-12-batch-workflow-solo §C)
+    record = _spec_review_record(ticket=issued_ticket(root, "spec-review"))
+    out = _resolve(root, write_record(root, record), step="spec-review", item=None)
     assert out.exit_code == 0, out.output
     assert "ops gap" in out.output and "will need ops" in out.output
     assert "pulumi up" in out.output

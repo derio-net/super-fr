@@ -210,10 +210,12 @@ def lookup_candidates(
     return [repo_dir / f"{name}{suffix}"] + [d / f"{name}{suffix}" for d in shipped]
 
 
-def listing(repo_dir: Path, shipped: list[Path]) -> list[tuple[str, Path]]:
+def listing(
+    repo_dir: Path, shipped: list[Path], *, repo_names: set[str] | None = None
+) -> list[tuple[str, Path]]:
     """`(name, directory)` for every manifest, each name once, nearest source wins."""
-    seen: dict[str, Path] = {}
-    for d in [repo_dir, *shipped]:
+    seen = {name: repo_dir for name in repo_names} if repo_names is not None else {}
+    for d in [repo_dir, *shipped] if repo_names is None else shipped:
         if d.is_dir():
             for p in sorted(d.glob("*.yaml")):
                 seen.setdefault(p.stem, d)

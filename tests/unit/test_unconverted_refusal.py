@@ -106,10 +106,15 @@ def _run(root: Path, *argv: str) -> Any:
     return CliRunner().invoke(app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(root)})
 
 
+WRITING_FORM = {"run reshape": ("--yes",)}
+"""Flags a command needs before it writes: bare `run reshape` is a pure preview (spec
+2026-12-batch-workflow-solo §B), which reads the old layout like any reader."""
+
+
 def test_every_writing_command_refuses_and_changes_nothing(old: Product) -> None:
     before = _state(old)
     for command in sorted(WRITES):
-        result = _run(old.root, *command.split())
+        result = _run(old.root, *command.split(), *WRITING_FORM.get(command, ()))
         said = " ".join(result.output.split())
         assert result.exit_code == 2, (command, result.output, result.exception)
         assert CONVERT in said and "old layout" in said and "features/feat__a" in said, command

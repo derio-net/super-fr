@@ -129,7 +129,9 @@ def load_ops_config(repo_root: Path) -> OpsConfig:
             return OpsConfig()
         text = path.read_text()
     else:
-        if last is None and not path.is_file():
+        from fr.config.trust import configured
+
+        if last is None and not path.is_file() and not configured(space):
             return OpsConfig()  # neither the last fetched tip nor the checkout has one
         found = _tip_text(space)
         if found is None:

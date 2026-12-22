@@ -16,7 +16,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
+reviewed: 2026-12-21 the inventory's fixed unreadable codes, GitHub's plan notice on branch rules and classic protection, unrelated histories, proven emptiness, and the release slots a completed train leaves (gh#2158, gh#2159); issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -68,6 +68,65 @@ check-and-tag workflow are in force. Then retire its unused credentials and
 installation separately. Do not remove the `release` environment or change the
 configuration app as part of that cleanup.
 
+## Trust one quiet configuration commit
+
+Prefer an enforced review rule. A private **github.com** repository may already
+allow direct pushes to its default branch. In that case the owner can accept the
+risk of **one exact `fr-config` commit**. The two branches move independently.
+A writer could change an installer, direct a service to a different host, expose
+profile secrets, or change which tests or merges count. An owner grant is not a
+review, a GitHub permission or a promise to trust later commits.
+
+Use a canonical HTTPS or Git SSH `origin` in a quiet checkout. Authenticate `gh`
+as the personal owner or an active owner of the organization, not a collaborator,
+repository administrator or bot. Git must be able to fetch. The credential needs
+read access to the private repository, metadata, contents, branches and effective
+rules. For an organization, it must also read your membership (for example
+`read:org` with a classic token). Check organization SSO authorization.
+The repository must be active. Both its actual default and `fr-config` must be
+unprotected, including classic protection and rulesets. Only the specific GitHub
+Free private-repository rules limitation counts in place of empty rules, never
+a generic 403, 404, missing permission or a partial rule. Do not remove protection
+to qualify. Set up full enforcement instead.
+
+```sh
+fr settings trust
+git fetch origin refs/heads/fr-config:refs/remotes/origin/fr-config
+tip=$(git --no-replace-objects rev-parse refs/remotes/origin/fr-config)
+git --no-replace-objects ls-tree -r "$tip"
+git --no-replace-objects show "$tip:.fr/settings.yaml"
+```
+
+Compare the full SHA with `observed`. Inspect **every file** in that tree, not
+just the last diff. Use `git --no-replace-objects show "$tip:<path>"` for each.
+Only if you accept those exact contents:
+
+```sh
+fr settings trust --grant --expect "$tip"
+fr settings trust
+fr settings trust --revoke
+```
+
+Inspection shows enforcement, owner grant or neither, and the stored and observed
+commits. The last command removes the grant locally, even offline. The private
+record under `~/.config/fr/config-trust/` belongs to this user on this machine;
+do not commit it, share it or link it into a checkout. It cannot protect against
+an already compromised user account. Neither `fr` artifacts nor a profile, PR or
+environment setting can authorize a commit.
+
+fr checks identity, policy and the tip again on use. A changed tip, transfer,
+different account or new default invalidates the grant. If a read fails, check
+`gh auth status --hostname github.com`, permissions, origin and connectivity;
+inspect again and review the new tree before renewing. `--no-fetch` for placement
+does not make stale configuration executable. Configuration changes still use
+pull requests. This grant covers executable profiles, workflows, strategies,
+candidate install, ops configuration, guarded CI settings and guarded triage
+values. It does **not** replace ops trust, authorize dispatch pins, select
+`triage.state_repo`, or allow fr to write a CI request label. Those last three
+still require enforcement under quiet. The [shared `fr` history](fr-writer-trust.md)
+has different guarantees. The rollout script's `--trust-fr-config` below is a
+separate confirmation for setting up rules, not this grant.
+
 ## The configuration app
 
 The optional configuration app opens the pull requests that change a repo's
@@ -110,8 +169,10 @@ nowhere that a person with write access cannot push. The app holds three permiss
 more: contents write, pull requests write and metadata read. With pull requests write, its
 token can also approve a pull request.
 
-A repo without the app keeps the old way. There, fr opens the pull request with your credential,
-and the configuration's executable parts stay degraded until a second person approves.
+Without the app, fr opens the pull request with your credential. Under enforced review
+another person must approve it. On an eligible unprotected quiet repository, the
+[local grant](#trust-one-quiet-configuration-commit) can authorize a commit already
+on `fr-config`; it neither approves nor merges the pull request.
 The app serves a repo when the default branch holds the workflow and the repository variable
 `FR_CONFIG_APP_ID` is set.
 
@@ -245,6 +306,55 @@ app's credentials were tested.
 The inventory exits nonzero if any listing or repository is unreadable, or any
 repository is blocked. Resolve these before using the inventory as proof.
 
+An unreadable row names a fixed code, in redacted output too:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `rate-limited` | GitHub's rate limit (HTTP 429, or a rate-limit 403) | wait for the quota, then run again |
+| `sso` | the organization's SAML single sign-on refused the login | authorize the login for that organization |
+| `forbidden` | any other HTTP 403 | grant the login read access to what the table above lists |
+| `not-found` | an HTTP 404 the codes below do not explain | check the repository and the login's access |
+| `tree-missing` | the default branch exists but its tree answers HTTP 404 | check content access; this is not proof that the repository is empty |
+| `default-missing` | no branch is the default branch | fix the default branch |
+| `unreadable` | any other failed or malformed answer | consult the private log of an `--yes` run |
+
+A repository is left out as empty only when it lists no branch and GitHub answers
+that its Git repository is empty. A size of zero or a missing tree is never enough.
+
+Two answers are facts, not failures, and the script matches both exactly. A
+private repository on GitHub.com may answer a branch-rules read with an HTTP 403.
+That answer asks you to upgrade the plan or make the repository public. The row
+then shows `rules-plan` for the effective rules of `fr-config` or the default
+branch. It shows `protection-plan` for classic protection of the default branch.
+The branch itself must then also say it is unprotected. No rule applies there, so
+the row also shows `missing-rule`. That is never protection. An owner's personal
+grant from `fr settings trust` does not change it. `--yes` refuses such a
+repository with `rules-plan` before any step. The rule it would end with cannot be
+written there. The same notice on another host or a public repository stays
+unreadable, as does any other 403. A branch may share no commit with the default
+branch: GitHub's comparison then answers HTTP 404 with no common ancestor. The
+script holds such a branch as `unrelated-history`, since its pending work is
+unknown. A 404 on classic protection means there is none, if the branch confirms
+that classic protection is off. Any other 404 stays unreadable.
+
+A retained queue slot (`fr-queue/<scope>/slot-<k>`) that the default branch
+holds is idle. A release train builds each slot on the combination of the slot
+before it. It does not build on that slot's release commit. So the earlier slots
+of a landed train keep their release commits. The script stops holding such a
+slot only when all of these hold:
+
+- Every copy of the scope's `fr-triage/<scope>` state that it finds is readable.
+- Every copy states the same facts, the next four items.
+- No train is open.
+- The slot's last use built that release commit.
+- The train that built it landed the slot's entry and then ended.
+- Nothing lost or used the slot since.
+- The default branch holds the recorded combination and lacks only the slot's tip.
+- That tip is the queue's release commit on that combination, at the recorded version.
+- The tip changes only paths that the train's landed release also changed.
+
+Every other slot is held as `queue`. The inventory never deletes a slot.
+
 `--yes` asks **which repositories** to select; there is no implicit “all”. Off
 a terminal, name the organizations and use `--only owner/repo,owner/other`.
 For each selection, the script reads the remote again. Even a quiet installation
@@ -310,7 +420,11 @@ arguments, branch tips, logs and raw terminal output out of tracked evidence.
 ## What the wave driver does with it
 
 The wave driver has its own merge queue, and it does not use a forge merge queue. A repo
-whose base branch rules include a forge merge queue is held, and the driver says so.
+whose base branch rules include a forge merge queue is held, and the driver says so. The
+driver serves only a repo whose placement is quiet or stealth: it refuses a repo under the
+`repo` placement and names `fr placement move --to quiet`. Its settings, `queue:` among them,
+are in `.fr/triage.yaml` in the repo's configuration space, the `fr-config` branch under
+quiet.
 
 With `queue.land: push` (the default), the driver lands each tested combination with one
 atomic `git push` straight to the default branch. The driver pushes with the driver host's
@@ -375,7 +489,7 @@ See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
 
 ## CI on demand
 
-A draft pull request gets many pushes before it is ready. Most of these pushes only
+A draft pull request gets many pushes before it is ready. Under the `repo` placement, most of these pushes only
 record fr's own progress. A full CI run on each push costs time and gives no new
 information. So CI can wait until fr asks for it.
 
@@ -468,8 +582,9 @@ these are true:
 - An earlier `full` or `light` run of this pull request, whose `ci-ok` passed and
   recorded the same code tree, is trusted.
 - That run tested the same pull request head sha as this run.
-- That run recorded the same full merge tree as this run. The full tree includes the
-  records, so a base that moved gives no `reused` lane.
+- That run recorded the same full merge tree as this run. The full tree includes all of the
+  base, fr's records too under the `repo` placement, so a base that moved gives no `reused`
+  lane.
 - The newest completed run on that head sha and merge tree is that green run. A newer
   red run is never hidden by an older green run. An unfinished run does not count.
 - A cancelled or skipped run does not count when it is the first try of that run. A
@@ -495,7 +610,8 @@ operator approved it. Spec: `2026-11-17-triage-intake`.
 
 An issue is eligible when at least one of these is true:
 
-- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`.
+- Its author is the user that ran `collect`, or a login in `pr_authors` of `.fr/triage.yaml`
+  (in the repo's configuration space: the `fr-config` branch under quiet).
 - Its author association is `OWNER`, `MEMBER` or `COLLABORATOR`.
 - It has the `ready-fr` label and an admit marker that a trusted account wrote. The
   marker's digest equals the digest of the issue's current title and body. `fr triage admit

@@ -37,7 +37,7 @@ trees="$HOME/.cache/fr/worktrees/$repo"
 run_fr out isolation up --branch feat/widget
 require_exit 0 "$out"
 cd "$trees/feat__widget" || fail "no workspace"
-walk_fake_forge
+walk_github_forge "$origin"
 WALK_STATE="$origin fr "
 walk_run fr-goal-light feat/widget widget 1
 F="$trees/fr/features/${RUN:0:7}/widget"
@@ -110,6 +110,7 @@ require_exit 0 "$out"
 cd "$base" || fail "cd $base"
 git fetch -q origin && git merge -q --no-ff -m "Merge feat/widget" origin/feat/widget \
   && git push -q origin HEAD || fail "merge feat/widget"   # a grant holds for the code it saw
+walk_forge_merged feat/widget "$(git rev-parse HEAD)"
 run_fr out closeout outcome --run "$RUN" --step 1 --ran --evidence "the unit test passes"
 require_exit 0 "$out"
 run_fr out isolation up --branch feat/other   # which reaps the merged workspace

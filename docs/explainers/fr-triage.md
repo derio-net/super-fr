@@ -19,7 +19,7 @@ covers:
   - packages/fr/src/fr/commands/triage_origins_cmd.py
   - packages/fr/src/fr/commands/triage_kanban_cmd.py
   - packages/fr/src/fr/commands/triage_drive_loop.py
-reviewed: 2026-12-20 ranked epic groups and read-only order warnings
+reviewed: 2026-12-21 still true, the move blockers gained only the inventory's offline claim about a completed train's release slots (gh#2158); 2026-12-21 the `.fr/triage.yaml` and `.fr/settings.yaml` keys the page sends you to (`queue:`, `lane_owners`, `triage.state_repo`) are in the repo's configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 ranked epic groups and read-only order warnings; 2026-12-20 the driver settles an ops-pre release against the run's reviewed obligations and reads a dependency's and a close-out's typed obligations from the PR's trusted markers (spec 2026-12-batch-workflow-solo §D); ranked epic groups and read-only order warnings; 2026-12-19 checkout status probes leave sibling indexes untouched; check reports retired and unstated release modes (quiet cleanup R35)
 ---
 
 For the checks on a queue slot, including how quiet CI identifies each contributing
@@ -134,11 +134,30 @@ nor inventory performs reconciliation.
 
 ## Which files hold the state, and who writes them?
 
+The first collection under the new debug rules fixes one cutover for the
+whole scope. `debug-cutover.yaml` on the state branch records which
+placement tips were readable then. A legacy planless debug fix needs the
+same delivered run, branch, PR and head there and now, and an independent
+debug dispatch. A missing clone or later addition gets no retrospective
+credit. Until the writer publishes that snapshot, the queue holds the fix.
+An explicit operations hold still applies.
+
 Everything lives in the scope's state directory, `~/.cache/fr/triage/<scope>/` (`--dir`
 picks another). A scope is `owner--repo` for `--repo`, or the owner for `--org`;
 `--repo A/B,C/D` is a group. The directory is its own git repository. It holds the objects
 of the scope's state branch and the remote it pushes to, so fr syncs the state with no
 product clone. A repo's `.fr/` holds configuration only, never triage state.
+
+Under quiet, `collect` can read guarded `.fr/triage.yaml` values such as `pr_authors`,
+`queue` and `post_merge` at the exact commit of a current
+[owner grant](../merge-protection.md#trust-one-quiet-configuration-commit).
+These values are available to the collecting process for that pass only. The driver
+can use them after reloading its facts, but `facts.json` omits them: a separate
+command cannot inherit trusted authors or commands from a previous grant. Where
+the grant supplied trusted authors, saved facts also omit claims, closed-issue
+settlements and admissions, and withhold text that needed that trust. The refusal
+for retired `queue.release: workflow` is kept even in saved facts.
+The setting `triage.state_repo` still needs real protection.
 
 | File | Written by | Holds |
 |---|---|---|
@@ -191,7 +210,8 @@ pass ends as a failed pass and an import stops.
 The state branch lives in a repo that fr picks once per scope. A scope first collected from a
 stealth workspace uses its tracking repo. Otherwise a scope of one repo uses that repo, and fr
 asks for any other scope. A one-repo scope can name its own: `triage.state_repo:
-<owner>/<repo>` in that repo's `.fr/settings.yaml`, which then declares `schema: 2`. fr uses
+<owner>/<repo>` in that repo's `.fr/settings.yaml` (in its configuration space: on
+`fr-config` under quiet), which then declares `schema: 2`. fr uses
 it only when the scope records no state repo yet. When the two differ, `fr triage check`
 lists the mismatch. The privacy guard still refuses to push a private issue to a public repo. When the state
 repo is public and a repo of the scope is not, the guard also reads every file the push or
@@ -245,7 +265,9 @@ It always exits 0 and prints sets, not verdicts:
   request is ready. `check` compares the lists of every batch that is dispatched or has an open
   pull request. A file one plan names exactly and the other names by a pattern counts as
   shared. Two patterns never count, because they would flag almost every pair. Files the repo
-  generates, files every batch bumps, and batches ordered with `after` are left out. It is
+  generates, files every batch bumps, and batches ordered with `after` are left out.
+  Standalone reports can still show generated and version files if the exclusions
+  came only from an owner grant: those settings are not saved in facts. It is
   advice only: it reads the branches your local clone already has, never fetches, and changes
   nothing. `check` reads only the clone you run it in, so it compares only the batches of that
   clone's repo. The Batches page does the same when you run `fr triage batches` yourself, and
@@ -267,9 +289,15 @@ children not listed in the epic index. A missing parent or an incomplete child l
 is all closed, and an open trusted epic without a ranked feature. Old merged PRs stay in the
 history but do not settle an open parent whose children are outstanding or unread.
 
-An index from an identified, trusted author supplies order, not membership. The board warns
-when an open batch member has a direct indexed need that is open, including an unbatched
-need. An explicit `after` naming a batch that holds the prerequisite covers the warning;
+An index from an identified, trusted author supplies order, not membership.
+If only a local owner grant qualifies the author, the index lasts for that pass.
+Neither saved facts nor a partial refresh carries it forward. Native children and
+their states remain, even for parents outside the issue list. An index from the
+viewer or a verified owner, member or collaborator keeps its independent authority.
+
+The board warns when an open batch member has a direct indexed need that is open,
+including an unbatched need. An explicit `after` naming a batch that holds the
+prerequisite covers the warning;
 an earlier wave alone does not. This advice does not schedule work, change readiness or
 replace the independent rules for closing a parent.
 
@@ -295,6 +323,10 @@ it `delivers`, `partial`, `drift` or `unanchored` with one line. It is shallow b
 Quote every title and note in the YAML: an unquoted `: ` breaks the file.
 
 ## What are batches and the driver?
+
+A driver checking an older batch reads its recorded workflow version. Installing a
+newer default does not change what an earlier run delivered. A run paused after a
+review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
@@ -334,7 +366,7 @@ may run at the same time; a batch names the wave it belongs to, or the batch it 
 `after`. The driver merges ready pull requests through one merge queue per repo: it tests each
 ready pull request on top of the ones ahead of it, in the order they became ready, and lands
 the tested result. A pull request that changes a file one ahead of it also changes waits behind
-the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`; without one the driver
+the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
 label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A block of changes moved
@@ -371,7 +403,7 @@ Each card names the one party it waits for, as a pill: `you` (with the lane's ro
 `background` (an idle session with background shells, monitors or subagents running, read from
 the herdr runner), `ci`, `queue` (the driver or merge queue acts next) or `dependency`. Only a
 Done card waits for no one. The wait never moves a card: the column comes first. A repo may
-name who owns each Needs-you lane in `.fr/triage.yaml`:
+name who owns each Needs-you lane in `.fr/triage.yaml`, in its configuration space:
 
 ```yaml
 lane_owners: {developer: [alice], reviewer: [bob, carol], tester: [], devops: []}

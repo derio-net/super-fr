@@ -54,11 +54,7 @@ def test_the_hop_is_registered_and_moves_eight_to_nine() -> None:
     chain = MIGRATIONS.chain("run", 8)
     # The chain carries on through 9 -> 10 (`run_fr_version`), stamp-only too.
     assert [(m.from_version, m.to_version) for m in chain] == [
-        (8, 9),
-        (9, 10),
-        (10, 11),
-        (11, 12),
-        (12, 13),
+        (v, v + 1) for v in range(8, ARTIFACT_KINDS["run"].current_version)
     ]
 
 
@@ -69,8 +65,9 @@ def test_a_v8_cursor_is_stamped_nine_and_its_body_is_untouched(tmp_path: Path) -
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.failed == (), report.failed
-    assert read_version("run", cursor) == 13
-    assert cursor.read_text() == V8.replace("schema_version: 8", "schema_version: 13")
+    version = ARTIFACT_KINDS["run"].current_version
+    assert read_version("run", cursor) == version
+    assert cursor.read_text() == V8.replace("schema_version: 8", f"schema_version: {version}")
     attempt = (
         parse_run_state(cursor.read_text())
         .steps["implement"]

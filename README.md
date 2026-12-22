@@ -71,6 +71,7 @@ its own. Each name links to the page that covers it.
 | [`fr-origins`](https://derio-net.github.io/super-fr/fr-triage.html) | super-fr | Classify where a repo's recent bugs came from and which process change would have prevented them. |
 | [`fr-plan`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Turn a spec into a phase-by-phase plan that tooling can track and an agent can execute. |
 | [`fr-progress`](https://derio-net.github.io/super-fr/fr-progress.html) | super-fr | Report what is in progress, what drifted and what is ready to archive. |
+| [`fr-review`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Run the next outstanding spec, plan, phase or fix review, then stop without starting the next step. |
 | [`fr-show-me`](https://derio-net.github.io/super-fr/fr-show-me.html) | super-fr | Draw a change as a tree, a structure-diff or a diagram, for a spec, a PR or a question. |
 | [`fr-triage`](https://derio-net.github.io/super-fr/fr-triage.html) | super-fr | Rank a repo's or an org's open issues, group them into batches and drive the batches to merged PRs. |
 | [`fr-wayfinding`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Chart an epic's decisions, independent features and open questions before writing feature specs. |
@@ -87,7 +88,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 |---|---|
 | `fr apply` | Render + observe + diff + apply for a plan. |
 | `fr status` | Read-only plan report (allowlist-safe; never mutates). |
-| `fr archive` | Move finished plans (and specs) to implemented/. |
+| `fr archive` | Move finished plans (and specs) to implemented/ under repo; under quiet and stealth, --branch records a merged branch and moves nothing. |
 | `fr undispatch` | Close a plan's tracking Issues and null the fields. |
 | `fr pickup` | Output phase scope (markdown) for an agent. |
 | `fr repair` | Normalize stale plan/spec refs + strip dead plan-config keys (dry-run; --yes to write). |
@@ -113,15 +114,15 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr triage` | Backlog triage: collect forge facts, check judgements, render a board. |
 | `fr usage` | What harness sessions and runs cost, split by activity and step (read-only). |
 | `fr debt` | What this repo owes: acceptance, plans and owed actions (read-only). |
-| `fr settings` | Per-repo feature settings: init, show, paths, check. |
+| `fr settings` | Per-repo feature settings: init, show, paths, check, trust. |
 | `fr placement` | Move fr's artifacts between placements, and convert the placement branch. |
 | `fr docs` | Docs currency: pages must keep up with the code they cover (read-only). |
-| `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only). |
+| `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration). |
 | `fr change` | Change fragments: the bump and release note of a feature. |
 | `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest, prove. |
-| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |
+| `fr tester` | The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones. |
 | `fr release` | Release gating: what still waits on a post-merge gate since the last final. |
 | `fr closeout` | Close-out: one outcome per spec Test Plan step, and a feature's close-out. |
 | `fr pr` | Pull requests fr opens (always drafts). |

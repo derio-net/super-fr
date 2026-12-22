@@ -246,25 +246,30 @@ def test_the_pr_body_renders_a_ci_witness_as_ci_not_a_local_run(tmp_path: Path) 
     assert "Full suite run at delivery" not in body
 
 
-def test_the_pr_body_renders_a_reused_ci_witness_as_ci(tmp_path: Path) -> None:
+@pytest.mark.parametrize("proof", ["", ";proof=" + "a" * 64])
+def test_the_pr_body_renders_a_reused_ci_witness_as_ci(tmp_path: Path, proof: str) -> None:
     from fr.record.pr_body import render_pr_body
 
     repo, _ = _at_deliver_after(tmp_path)
     _declare_gates(repo)
-    witness = f"reused:phase/1/code:ci:{CI_SHA}+unknown;tree={code_tree(repo)}"
+    witness = f"reused:phase/1/code:ci:{CI_SHA}+unknown{proof};tree={code_tree(repo)}"
 
     body = render_pr_body(repo, _with_deliver_tests(repo, witness))
 
     assert f"CI (`ci-ok`) green on `{CI_SHA}` merged with `unknown`" in body
+    assert ";proof=" not in body
     assert "reused from `phase/1/code`" in body
     assert "Full suite" not in body
 
 
 def test_the_missing_tests_hint_offers_ci_where_a_ci_is_configured(tmp_path: Path) -> None:
-    repo, shipped = _at_deliver_after(tmp_path)
+    # CI belongs to the reviewed product before the delivery ticket is issued.
+    repo, shipped, _ = _at_code(tmp_path)
     (repo / ".github" / "workflows").mkdir(parents=True)
     (repo / ".github" / "workflows" / "ci.yml").write_text("on: pull_request\n")
     _commit_all(repo, "ci")
+    assert _invoke(repo, shipped, [*_CODE, "--agent", "impl-1"]).exit_code == 0
+    _to_deliver(repo, shipped)
 
     result = _deliver(repo, shipped, None, "s-c")
 

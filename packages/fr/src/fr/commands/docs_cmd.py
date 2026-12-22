@@ -41,11 +41,14 @@ def check_cmd(
         typer.Option("--base", help="Ref to diff from (default: the remote's default branch)."),
     ] = None,
 ) -> None:
-    """Fail when a covered path changed and its page did not (exit 1)."""
+    """Fail when a covered path changed and its page did not, or on placement advice (exit 1).
+
+    Under quiet and stealth it also fails a page that gives the `repo` layout without saying
+    which placement it means (the `placement` finding)."""
     root = resolve_repo_root()
     try:
-        config = load_config(root)
-        if config is None:
+        loaded = load_config(root)
+        if loaded is None:
             if base is not None:
                 resolve_base(root, base)  # a base that is not there is no clean answer
             require_whole_clone(root)
@@ -53,7 +56,9 @@ def check_cmd(
             return
         default = resolve_base(root, base)
         structure_only = base is None and on_default_branch(root, default)
-        outcome = evaluate(root, config, None if structure_only else default)
+        outcome = evaluate(
+            root, loaded.config, None if structure_only else default, loaded.placement
+        )
     except DocsEnvError as e:
         raise _die(str(e)) from e
     if outcome.findings:
@@ -71,11 +76,11 @@ def status_cmd(
     """List every page with its covered globs and its `reviewed` stamp."""
     root = resolve_repo_root()
     try:
-        config = load_config(root)
-        if config is None:
+        loaded = load_config(root)
+        if loaded is None:
             typer.echo('{"pages": [], "errors": []}' if as_json else "fr docs: no .fr/docs.yaml")
             return
-        pages, errors = load_pages(root, config, tracked_files(root))
+        pages, errors = load_pages(root, loaded.config, tracked_files(root))
     except DocsEnvError as e:
         raise _die(str(e)) from e
     typer.echo(render.status_json(pages, errors) if as_json else render.status_text(pages, errors))

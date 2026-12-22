@@ -111,7 +111,11 @@ def fold_positions(found: Sequence[CursorPosition]) -> CursorPosition | None:
 
 
 def read_cursor(
-    checkout: Checkout, pr: PullRequest, view: ArtifactView | None = None
+    checkout: Checkout,
+    pr: PullRequest,
+    view: ArtifactView | None = None,
+    *,
+    cutover: str | Callable[[], str | None] | None = None,
 ) -> CursorAnswer:
     """The folded cursor position of *pr*'s run, read through the artifact view of
     *checkout* (spec 2026-12-03-metadata-off-product-branch R4), and whether it was read:
@@ -150,6 +154,10 @@ def read_cursor(
                 plans.append((position.run, emitted))
                 if len(runs) == 1 and not emitted and position.kind == "deliver-done":
                     proof = _planless_debug(view, commit, pr, name, doc)
+                    if proof and doc.get("workflow") == "fr-debugging@1":
+                        pin = cutover() if callable(cutover) else cutover
+                        if not pin or (pin != commit and _at_cutover(view, pin, pr) != proof):
+                            proof = None
     except (TriageError, SettingsError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     folded = fold_positions(found)
@@ -161,13 +169,33 @@ def read_cursor(
     return CursorAnswer(folded, "read")
 
 
+def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug | None:
+    try:
+        runs = view.files("run", branch=pr.head_ref, commit=pin)
+        if len(runs) != 1:
+            return None
+        name, text = next(iter(runs.items()))
+        doc = yaml.load(text, Loader=StrictLoader)
+        if (
+            not isinstance(doc, Mapping)
+            or doc.get("branch") != pr.head_ref
+            or doc.get("workflow") != "fr-debugging@1"
+        ):
+            return None
+        return _planless_debug(view, pin, pr, name, doc)
+    except OSError, ValueError, SettingsError, TriageError, yaml.YAMLError:
+        return None
+
+
 def _planless_debug(
     view: ArtifactView, commit: str, pr: PullRequest, name: str, doc: Mapping[str, Any]
 ) -> PlanlessDebug | None:
     """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
     A name alone is not a workflow: a repo may replace the whole shape under that name.
     Even a complete match is only evidence for `batch_pr`, not a gate decision."""
-    if doc.get("workflow") != "fr-debugging@1" or doc.get("cursor") != DELIVER:
+    from fr.run.followup import DEBUG, is_debug
+
+    if doc.get("workflow") not in ("fr-debugging@1", DEBUG) or doc.get("cursor") != DELIVER:
         return None
 
     from pydantic import ValidationError
@@ -177,7 +205,7 @@ def _planless_debug(
     from fr.placement.view import PlacementView
     from fr.run.model import RunState, current_run_schema_version
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import recorded_workflow
 
     if not isinstance(view, PlacementView):
         return None
@@ -239,7 +267,8 @@ def _planless_debug(
     if not journal.strip():
         return None
     try:
-        if any(e.scope != "debug" for e in parse_journal(journal)):
+        journal_entries = parse_journal(journal)
+        if any(e.scope != "debug" for e in journal_entries):
             return None
     except JournalParseError:
         return None
@@ -251,20 +280,62 @@ def _planless_debug(
     ):
         return None
     try:
-        shape = resolve_workflow("fr-debugging", view.product)
+        shape = recorded_workflow(state.workflow, view.product)
     except WorkflowError, OSError, UnicodeError:
         return None
+    # The shipped schema-2 debug step also records the typed declaration (`followup`).
+    debug_emits = ("debug", "journal:debug", *(("followup",) if is_debug(state) else ()))
     if (
         f"{shape.workflow}@{shape.schema_version}" != state.workflow
         or shape.unit != "run"
         or tuple((s.id, s.emits) for s in shape.steps)
         != (
-            ("debug", ("debug", "journal:debug")),
+            ("debug", debug_emits),
             ("review", ("journal:debug",)),
             (DELIVER, ("pr",)),
         )
         or any(s.kind != "agent" or s.steps or s.for_each or s.gate for s in shape.steps)
     ):
+        return None
+    if is_debug(state):
+        from fr.git import GitUnavailableError
+        from fr.run.code_tree import code_tree
+        from fr.run.followup import delivered
+        from fr.run.ticket_inputs import digest
+        from fr.run.tickets import execution
+        from fr.run.units import attempts, evidence_of
+
+        review = evidence_of(steps["review"], "step/review").get("review")
+        if not any(e.id == review and e.kind == "review" for e in journal_entries):
+            return None
+        last = attempts(steps[DELIVER], "step/deliver")
+        ticket = last[-1].ticket if last else None
+        if (
+            not ticket
+            or ticket.product_head != pr.head_oid
+            or ticket.feature != fid
+            or ticket.space != view.placement
+            or state.execution != execution(shape)
+            or ticket.contract != digest(state.execution)
+            or len(view.files("followup", branch=branch, commit=commit)) != 1
+        ):
+            return None
+
+        try:
+            declaration = view.show("followup", name, branch=branch, commit=commit)
+            source = delivered(
+                state,
+                declaration,
+                tree=code_tree(view.product, pr.head_oid),
+                results=lambda: view.show("tester-results", name, branch=branch, commit=commit),
+            )
+            assert source.declaration
+            source.declaration.policy(view.product)
+            if "ops-pre" in source.gates:
+                return None
+        except ValueError, OSError, SettingsError, GitUnavailableError:
+            return None
+    elif view.files("followup", branch=branch, commit=commit):
         return None
     return PlanlessDebug(run=state.run, branch=branch, head=pr.head_oid, pr=pr.url)
 
@@ -355,13 +426,18 @@ def _has_pre_op(
     return PRE_MERGE_GATE in gates, None
 
 
-def answer_at(pr: PullRequest, open_clone: Callable[[], Checkout] | None) -> CursorAnswer:
+def answer_at(
+    pr: PullRequest,
+    open_clone: Callable[[], Checkout] | None,
+    *,
+    cutover: Callable[[], str | None] | None = None,
+) -> CursorAnswer:
     """The driver's read of *pr*'s head cursor (batch-merge-readiness R1): `no-clone` when
     *open_clone* is None, else `read_cursor` through it, a clone that cannot be opened or
     read being `unread` with its cause (l-errors-r2)."""
     if open_clone is None:
         return CursorAnswer(None, "no-clone", f"no clone of {pr.repo}")
     try:
-        return read_cursor(open_clone(), pr)
+        return read_cursor(open_clone(), pr, cutover=cutover)
     except TriageError as exc:
         return CursorAnswer(None, "unread", f"the clone of {pr.repo} could not be read: {exc}")

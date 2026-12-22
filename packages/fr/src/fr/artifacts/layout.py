@@ -323,6 +323,8 @@ _ONE_FILE: Final = (
 """The kinds whose artifact is one file, and its suffix. Any other is the entry of that name."""
 _BESIDE_A_RUN: Final = {
     "records": paths.RECORDS_SUFFIX,
+    "followup": ".followup.yml",
+    "tester-results": ".tester-results.yml",
     "shape": ".shape.md",
     "pr-body": ".pr-body.md",
     "heads": ".stealth.json",
@@ -873,9 +875,13 @@ def _emitted(text: str) -> tuple[str | None, list[str]]:
     import yaml
 
     from fr.artifacts.emitted import named
+    from fr.run.model import current_run_schema_version
 
     try:
         data = yaml.safe_load(text)
+        stamp = data.get("schema_version", 1)
+        if type(stamp) is not int or not 1 <= stamp <= current_run_schema_version():
+            raise ValueError(f"unsupported run schema_version: {stamp!r}")
         steps = data["steps"]
         emitted = [record.get("emitted") for record in steps.values()]
         specs = [e.get("spec") for e in emitted if e is not None]
@@ -888,7 +894,7 @@ def _emitted(text: str) -> tuple[str | None, list[str]]:
         raise RowUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
     shape = data.get("workflow")
     return (
-        shape.partition("@")[0] if isinstance(shape, str) else None,
+        shape if isinstance(shape, str) else None,
         [named("spec", s, run) for s in specs if isinstance(s, str)],
     )
 

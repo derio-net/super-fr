@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from fr.ops.apply import TtyPrompt
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
     from fr.ops.record_commit import Recording
+    from fr.ops.source import OpsSource
 
 ops_app = typer.Typer(
     help="Manual operations of a plan: check, apply, attest, prove.",
@@ -88,6 +89,9 @@ PLAN_OPTION = typer.Option(
     "--plan", callback=plan_folder, help="Plan dir (default: the plan of this branch's run)."
 )
 RUNBOOK_OPTION = typer.Option("--runbook", help="Also select every op in the repo runbook.")
+RUN_OPTION = typer.Option(
+    "--run", help="A run's ops instead of a plan's: a planless fix's pinned declaration."
+)
 
 
 def _interactive() -> bool:
@@ -113,8 +117,28 @@ def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     return root, plan_dir
 
 
+def _source(verb: str, plan: Path | None, run: str | None) -> OpsSource:
+    """The op source a verb works on: `--run`'s pinned declaration (or plan), else the plan
+    `_plan_dir` finds. Refuses (exit 2) both at once, and a source whose pin does not hold."""
+    from fr.git import repo_root as git_repo_root
+    from fr.ops.source import SourceError, plan_source, run_source
+
+    if run is None:
+        return plan_source(*_plan_dir(verb, plan))
+    if plan is not None:
+        _refuse("--run and --plan name two sources: pass one", verb)
+    try:
+        root = git_repo_root(Path.cwd())
+    except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
+        _refuse("not inside a git repository", verb)
+    try:
+        return run_source(root, run)
+    except SourceError as e:
+        _refuse(str(e), verb)
+
+
 def _current_fingerprint(
-    verb: str, ops: Sequence[LoadedOp], config: OpsConfig, root: Path, plan_dir: Path
+    verb: str, ops: Sequence[LoadedOp], config: OpsConfig, root: Path, source: OpsSource
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The op set's fingerprint with HEAD's committed tree (minus fr's evidence files),
     and that tree. Refuses (exit 2) while any other path is uncommitted: a probe runs
@@ -132,25 +156,27 @@ def _current_fingerprint(
     except GitUnavailableError as e:
         _refuse(f"cannot read the committed tree: {e}", verb)
     try:
-        tree = dict(sorted({**tree, **trust.artifact_tree(root, plan_dir)}.items()))
+        tree = dict(sorted({**tree, **source.trust_tree()}.items()))
     except (GitUnavailableError, OpsLoadError, SettingsError, OSError, ValueError) as e:
-        _refuse(f"cannot read the plan's ops as the stage reads them: {e}", verb)
+        _refuse(f"cannot read the ops as the stage reads them: {e}", verb)
     if dirty:
         _refuse(
             "paths have uncommitted changes; probes run only against committed "
             "code: " + ", ".join(dirty),
             verb,
         )
-    return trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree)), tree
+    fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
+    return dict(sorted({**fp, **source.fingerprint_extra()}.items())), tree
 
 
 @dataclass
 class Selection:
     """What a verb works on: the loaded ops, the ones it selected in `needs` order,
-    and the repo's `.fr/ops.yaml`. ONE selection for `status` and `apply`."""
+    and the repo's `.fr/ops.yaml`. ONE selection for `status` and `apply`, whether the
+    ops come from a plan or a run's declaration (`source`)."""
 
     root: Path
-    plan_dir: Path
+    source: OpsSource
     opset: OpSet
     ordered: list[LoadedOp]
     config: OpsConfig
@@ -173,7 +199,7 @@ def _closure(ids: Sequence[str], ops: Sequence[LoadedOp]) -> list[LoadedOp]:
 
 
 def _require_known(
-    verb: str, ids: Sequence[str], opset: OpSet, plan_dir: Path, root: Path, runbook: bool
+    verb: str, ids: Sequence[str], opset: OpSet, plan_dir: Path | None, root: Path, runbook: bool
 ) -> None:
     """Refuse (exit 2) naming every requested id no loaded op carries; say `--runbook`
     for one that exists only in the runbook."""
@@ -184,7 +210,9 @@ def _require_known(
     if not missing:
         return
     in_book = (
-        {lo.op.id for lo in load_ops(plan_dir, root, runbook=True).ops} if not runbook else set()
+        {lo.op.id for lo in load_ops(plan_dir, root, runbook=True).ops}
+        if not runbook and plan_dir is not None
+        else set()
     )
     parts = [
         f"{i!r} (exists only in the runbook: pass --runbook)" if i in in_book else repr(i)
@@ -201,21 +229,24 @@ def _select(
     phase: str | None,
     *,
     with_needs: bool = False,
+    run: str | None = None,
 ) -> Selection:
     """Load and order the selected ops; refuses (exit 2) on a bad carrier, a cycle, an
     unknown `needs`. `with_needs` (apply) pulls an op's whole `needs` closure in."""
     from fr.ops.engine import OrderError, order
-    from fr.ops.load import OpsLoadError, load_ops, load_ops_config
+    from fr.ops.load import OpsLoadError, load_ops_config
+    from fr.ops.source import SourceError
 
     if phase is not None and phase not in PHASES:
         _refuse(f"--phase must be one of {', '.join(PHASES)} (got {phase!r})", verb)
-    root, plan_dir = _plan_dir(verb, plan)
+    source = _source(verb, plan, run)
+    root = source.root
     ids = (op_id,) if op_id else ()
     try:
-        opset = load_ops(plan_dir, root, runbook=runbook, ids=() if with_needs else ids)
+        opset = source.load(runbook=runbook, ids=() if with_needs else ids)
         config = load_ops_config(root)
         if with_needs and ids:
-            _require_known(verb, ids, opset, plan_dir, root, runbook)
+            _require_known(verb, ids, opset, source.plan_dir, root, runbook)
             selected = _closure(ids, opset.ops)
         else:
             selected = [lo for lo in opset.ops if phase is None or lo.op.phase == phase]
@@ -225,19 +256,19 @@ def _select(
         if ids and not with_needs:
             known |= {n for lo in selected for n in lo.op.needs}
         ordered = order(selected, known=known)
-    except (OpsLoadError, OrderError) as e:
+    except (OpsLoadError, OrderError, SourceError) as e:
         _refuse(str(e), verb)
     for warning in opset.warnings:
         typer.echo(f"fr ops {verb}: warning: {warning}", err=True)
-    fp, tree = _current_fingerprint(verb, opset.ops, config, root, plan_dir)
-    return Selection(root, plan_dir, opset, ordered, config, fp, tree)
+    fp, tree = _current_fingerprint(verb, opset.ops, config, root, source)
+    return Selection(root, source, opset, ordered, config, fp, tree)
 
 
 def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     """Refuse (exit 2) unless the operator trusted exactly this op set (R19)."""
     from fr.ops.trust import load_trust
 
-    trusted = load_trust(sel.root, plan_id(sel.plan_dir))
+    trusted = load_trust(sel.root, sel.source.key)
     changes = diff(sel.fingerprint, trusted)
     if not changes.untrusted:
         return
@@ -247,22 +278,67 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
         paths = tree_changes(trusted.tree, sel.tree)
         lines.append("paths changed: " + (", ".join(paths) if paths else "(unknown)"))
     # Under quiet and stealth the plan lies in the feature root, outside the checkout.
-    shown = (
-        sel.plan_dir.relative_to(sel.root)
-        if sel.plan_dir.is_relative_to(sel.root)
-        else sel.plan_dir
-    )
     _refuse(
         f"the op set is not trusted ({since}); no probe ran.\n  "
         + "\n  ".join(lines)
-        + f"\nReview the probes, then run `fr ops trust --plan {shown}"
+        + f"\nReview the probes, then run `fr ops trust {sel.source.selector}"
         + (" --runbook" if runbook else "")
         + "`.",
         verb,
     )
 
 
-def _require_ops_profile(verb: str, plan: Path | None) -> None:
+def _post_merge_forge(root: Path) -> tuple[Any, str]:
+    """The forge client and `OWNER/REPO` of the checkout at *root*'s origin; a seam for tests.
+    Raises `OSError` when no origin names the repo."""
+    from fr import _hosts
+    from fr.hostclient import client_for_url
+
+    repo = _hosts.origin_slug(root)
+    if repo is None:
+        raise OSError("no `origin` remote here names the PR's repo")
+    host = _hosts.origin_hostname(root) or "github.com"
+    return client_for_url(f"https://{host}/{repo}"), repo
+
+
+def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]) -> None:
+    """Review p5-r2: a planless run's post-merge op runs (or closes) only once its PR merged at
+    the head its obligations bind and no earlier landing holds its `ops-post` instance
+    (`fr.ops.post_ready`). Refuses (exit 2) naming why; a read that fails refuses too."""
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.git import remote_default_ref
+    from fr.hostclient import FORGE_ERRORS
+    from fr.ops.order import OrderReadError
+    from fr.ops.post_ready import post_instances, refusal
+    from fr.triage.gitseam import Checkout, GitError, git
+    from fr.verification.lifecycle import ObligationsUnknownError
+
+    if sel.source.plan_dir is not None or sel.source.run is None or not post_instances(ops):
+        return
+
+    def subjects() -> list[str]:
+        default = remote_default_ref(sel.root)
+        if not isinstance(default, str):
+            raise GitError("the default branch of this checkout cannot be read")
+        return git(["log", "--first-parent", "--format=%s", default], sel.root).splitlines()
+
+    def follows(verified: str, merged: str) -> bool:
+        return Checkout.at(sel.root).landed_succession(verified, merged)
+
+    unread: tuple[type[Exception], ...] = (
+        *FORGE_ERRORS, UnsupportedForgeOperation, GitError, OrderReadError, OSError,
+        ObligationsUnknownError,
+    )  # fmt: skip
+    try:
+        why = refusal(sel.source, ops, connect=lambda: _post_merge_forge(sel.root),
+                      subjects=subjects, follows=follows)  # fmt: skip
+    except unread as exc:
+        why = f"whether its post-merge ops may run cannot be read ({exc}); nothing ran"
+    if why is not None:
+        _refuse(why, verb)
+
+
+def _require_ops_profile(verb: str, plan: Path | None, run: str | None = None) -> None:
     """`apply`, `attest`, `prove` and `seal` refuse (exit 2) outside an ops profile (R6), printing
     the ops-workspace route."""
     from fr.git import repo_root as git_repo_root
@@ -274,8 +350,8 @@ def _require_ops_profile(verb: str, plan: Path | None) -> None:
         _refuse("not inside a git repository", verb)
     if in_ops_profile(root):
         return
-    folder = plan if plan is not None else plan_of_current_branch(root)
-    slug = plan_id(folder) if folder is not None else "<slug>"
+    folder = plan if plan is not None or run is not None else plan_of_current_branch(root)
+    slug = run if run is not None else plan_id(folder) if folder is not None else "<slug>"
     _refuse(refusal_route(root, slug=slug), verb)
 
 
@@ -297,22 +373,36 @@ def _runners(sel: Selection):  # type: ignore[no-untyped-def]
             sel.root, passthrough=sel.config.env_passthrough, timeout=sel.config.timeout_seconds
         ),
         LiveIdentities(sel.config, sel.root),
-        JournalEvidence(sel.root, plan_id(sel.plan_dir)),
+        JournalEvidence(sel.root, sel.source.key, sel.source.journals()),
     )
 
 
 def _recorder(sel: Selection, rec: Recording):  # type: ignore[no-untyped-def]
-    """`record_op` for the selected plan, each entry committed as it is written (gh#1990)."""
+    """`record_op` for the selected source, each entry committed as it is written (gh#1990):
+    a planless run's go to its debug journal, or its `after-merge/` part once it merged."""
     from fr.ops.evidence import record_op
+
+    src = sel.source
+    where: dict[str, Any] = {}
+    if src.journal_name is not None:
+        where = {"journal": src.journal(), "read": src.journals() or ()}
 
     def record(**kw: object) -> object:
         phase = kw.get("phase")
         return rec.write(
-            lambda: record_op(sel.root, plan_id(sel.plan_dir), **kw),  # type: ignore[arg-type]
+            lambda: record_op(sel.root, src.journal_name or src.key, **kw, **where),  # type: ignore[arg-type]
             phase=str(phase) if phase else None,
         )
 
     return record
+
+
+def _recording(sel: Selection):  # type: ignore[no-untyped-def]
+    """The `recording` of the selected source's evidence file."""
+    from fr.ops.record_commit import recording
+
+    src = sel.source
+    return recording(sel.root, src.key, src.journal() if src.journal_name else None)
 
 
 def _prompt() -> TtyPrompt:
@@ -362,6 +452,7 @@ def status(
             help="Only run each selected op's `ready:` probe: exit 0 once every one passes.",
         ),
     ] = False,
+    run: Annotated[str | None, RUN_OPTION] = None,
 ) -> None:
     """Report each selected op's state, running its probes. Writes nothing.
 
@@ -371,7 +462,7 @@ def status(
     from fr.ops.engine import status as op_status
     from fr.ops.profile import in_ops_profile
 
-    sel = _select("status", op_id, plan, runbook, phase)
+    sel = _select("status", op_id, plan, runbook, phase, run=run)
     if not in_ops_profile(sel.root):
         typer.echo(PROFILE_WARNING, err=True)
     _require_trust("status", sel, runbook)
@@ -400,6 +491,7 @@ def apply(
     yes_mutating: Annotated[
         bool, typer.Option("--yes-mutating", help="Also confirm mutating ops.")
     ] = False,
+    run: Annotated[str | None, RUN_OPTION] = None,
 ) -> None:
     """Apply one op, or a whole phase, in `needs` order; stop at the first failure.
 
@@ -407,19 +499,19 @@ def apply(
     and only on a trusted op set (`fr ops trust`)."""
     from fr.ops.apply import ApplyRefused, ShellApplier, apply_ops
     from fr.ops.engine import OrderError
-    from fr.ops.record_commit import recording
 
     if (op_id is None) == (phase is None):
         _refuse("name one op or pass --phase pre-merge|post-merge", "apply")
-    _require_ops_profile("apply", plan)
-    sel = _select("apply", op_id, plan, runbook, phase, with_needs=True)
+    _require_ops_profile("apply", plan, run)
+    sel = _select("apply", op_id, plan, runbook, phase, with_needs=True, run=run)
     if plan is None and any(lo.runbook for lo in sel.ordered):
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", "apply")
     _require_trust("apply", sel, runbook)
+    _require_post_merge_ready("apply", sel, sel.ordered)
 
     runner, identities, journal = _runners(sel)
     try:
-        with recording(sel.root, plan_id(sel.plan_dir)) as rec:
+        with _recording(sel) as rec:
             result = apply_ops(
                 sel.ordered,
                 runner=runner,
@@ -468,11 +560,12 @@ def attest(
     note: Annotated[str, typer.Option("--note", help="What you did or saw.")],
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     runbook: Annotated[bool, RUNBOOK_OPTION] = False,
+    run: Annotated[str | None, RUN_OPTION] = None,
 ) -> None:
     """Close an UNVERIFIABLE op as DONE (attested), at a terminal, in an ops profile.
 
     Status and the PR body always show it apart from a checked op."""
-    _close_by_word("attest", op_id, note, plan, runbook)
+    _close_by_word("attest", op_id, note, plan, runbook, run)
 
 
 @ops_app.command("prove")
@@ -481,31 +574,34 @@ def prove(
     note: Annotated[str, typer.Option("--note", help="What proved it.")],
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     runbook: Annotated[bool, RUNBOOK_OPTION] = False,
+    run: Annotated[str | None, RUN_OPTION] = None,
 ) -> None:
     """Record the proof of a `check: proof` op as DONE (proof), at a terminal, in an ops profile.
 
     No probe can close such an op; this records what you ran and saw. Status and the
     PR body show it apart from an attested op."""
-    _close_by_word("prove", op_id, note, plan, runbook)
+    _close_by_word("prove", op_id, note, plan, runbook, run)
 
 
-def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook: bool) -> None:
+def _close_by_word(
+    verb: str, op_id: str, note: str, plan: Path | None, runbook: bool, run: str | None = None
+) -> None:
     """`attest` and `prove`: one op, closed on the operator's word, recorded once."""
     from fr.ops.attest import AttestRefused, attest_op, prove_op
-    from fr.ops.record_commit import recording
 
-    _require_ops_profile(verb, plan)
-    sel = _select(verb, op_id, plan, runbook, None, with_needs=True)
+    _require_ops_profile(verb, plan, run)
+    sel = _select(verb, op_id, plan, runbook, None, with_needs=True, run=run)
     lo = next((x for x in sel.opset.ops if x.op.id == op_id), None)
     if lo is None:
         _refuse(f"no op {op_id!r}", verb)
     if lo.runbook and plan is None:
         _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", verb)
     _require_trust(verb, sel, runbook)
+    _require_post_merge_ready(verb, sel, [lo])
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:
-        with recording(sel.root, plan_id(sel.plan_dir)) as rec:
+        with _recording(sel) as rec:
             row = close(
                 lo,
                 note=note,
@@ -524,24 +620,28 @@ def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook:
 def trust(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
     runbook: Annotated[bool, RUNBOOK_OPTION] = False,
+    run: Annotated[str | None, RUN_OPTION] = None,
 ) -> None:
     """Show every probe and command of the selected ops, then record your trust.
 
     The record needs a confirmation at a terminal. It says that you trust this exact
-    set, and lives in your own store outside the repo (a plan-journal line records it
-    for audit). Probes are repo-authored code; nothing runs them until then."""
-    from fr.ops.load import OpsLoadError, load_ops, load_ops_config
+    set, and lives in your own store outside the repo (a journal line records it
+    for audit). Probes are repo-authored code; nothing runs them until then. A run's
+    grant holds its pinned declaration: a changed declaration is never trusted by it."""
+    from fr.ops.load import OpsLoadError, load_ops_config
     from fr.ops.record_commit import recording
-    from fr.ops.trust import describe, grant_trust, load_trust, set_hash
+    from fr.ops.source import SourceError
+    from fr.ops.trust import describe, grant_source_trust, grant_trust, load_trust, set_hash
 
-    root, plan_dir = _plan_dir("trust", plan)
+    source = _source("trust", plan, run)
+    root = source.root
     try:
-        opset = load_ops(plan_dir, root, runbook=runbook)
+        opset = source.load(runbook=runbook)
         config = load_ops_config(root)
-    except OpsLoadError as e:
+    except (OpsLoadError, SourceError) as e:
         _refuse(str(e), "trust")
-    fp, tree = _current_fingerprint("trust", opset.ops, config, root, plan_dir)
-    trusted = load_trust(root, plan_id(plan_dir))
+    fp, tree = _current_fingerprint("trust", opset.ops, config, root, source)
+    trusted = load_trust(root, source.key)
     if trusted is not None and trusted.sha256 == set_hash(fp):
         typer.echo(f"already trusted (granted {trusted.granted}); nothing written")
         return
@@ -554,8 +654,15 @@ def trust(
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):
         typer.echo("not trusted; nothing written")
         raise typer.Exit(code=1)
-    with recording(root, plan_id(plan_dir)) as rec:
-        entry = rec.write(lambda: grant_trust(root, plan_id(plan_dir), fp, tree=tree))
+    journal = source.journal() if source.journal_name else None
+    with recording(root, source.key, journal) as rec:
+        entry = rec.write(
+            lambda: (
+                grant_trust(root, source.key, fp, tree=tree)
+                if journal is None
+                else grant_source_trust(root, source.key, journal, fp, tree=tree)
+            )
+        )
     typer.echo(f"trusted: {entry.id} (sha256 {set_hash(fp)}); the grant is yours, not the repo's")
 
 
@@ -679,13 +786,17 @@ def _write_bytes_atomic(path: Path, data: bytes) -> None:
 @ops_app.command("stub")
 def stub(
     plan: Annotated[Path | None, PLAN_OPTION] = None,
+    run: Annotated[str | None, typer.Option("--run", help="Preview a debug fix checklist.")] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write ops.yaml and the spec edits.")] = False,
 ) -> None:
-    """Propose an op stub per ops-post command step of the plan's spec (R11).
+    """Propose an op stub per ops-post command step of a plan's spec, or with --run
+    preview a planless fix's checklist.
 
-    Prints the stubs and the `(op: step-<n>)` pointers and writes nothing; `--yes`
-    writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
-    stub's `check:` is `TODO`: replace it with a real probe."""
+    With --plan: prints the stubs and the `(op: step-<n>)` pointers and writes nothing;
+    `--yes` writes `ops.yaml` (at the ops kind's current schema_version) and the spec. Each
+    stub's `check:` is `TODO`: replace it with a real probe (R11). With --run: a read-only
+    checklist of the debug run's cause and fixed findings, for its `followup` declaration;
+    it takes neither --plan nor --yes."""
     import yaml
 
     from fr.ops.load import OPS_FILE, OpsLoadError, load_ops, ops_none
@@ -694,6 +805,17 @@ def stub(
     from fr.spec import TestPlanHeadingError
     from fr.verification.exit import exit_for_spec
 
+    if run is not None:
+        from fr.git import GitUnavailableError, repo_root
+        from fr.ops.debug_stub import checklist
+
+        if yes or plan is not None:
+            _refuse("--run is preview only; it takes neither --yes nor --plan", "stub")
+        try:
+            typer.echo("\n".join(checklist(repo_root(Path.cwd()), run)))
+        except (ValueError, GitUnavailableError) as exc:
+            _refuse(str(exc), "stub")
+        return
     root, plan_dir = _plan_dir("stub", plan)
     try:
         parsed = parse(plan_dir)

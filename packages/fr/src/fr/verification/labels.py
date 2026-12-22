@@ -40,6 +40,7 @@ from fr.labels import (
 
 if TYPE_CHECKING:
     from fr.run.model import RunState
+    from fr.verification.lifecycle import Lifecycle
 
 __all__ = [
     "CloseReport",
@@ -135,20 +136,37 @@ def sync_exit_labels(
     that needs the labels treats as a failure. `ForgeUndeterminable` / `PrNotFound` say
     there is no forge or no open PR to label; any other forge failure, or an unreadable
     remap, raises `LabelSyncError`.
+
+    A schema-2 run's obligations marker (`publish_obligations`) is published whether or not
+    labels are on or the forge can label a PR: it is what the readers hold on. Where it
+    cannot be published (no forge to ask, or one that cannot find the PR) while the run owes
+    something, or what it owes cannot be read, this raises a plain `LabelSyncError`, never
+    `ForgeUndeterminable`, so delivery holds. Under the stealth placement the target takes no
+    comment (R7), so nothing is published there and nothing holds delivery for it; the
+    post-merge gates hold where stealth forbids their pass (§D).
     """
     from fr.acceptance.model import AcceptanceError
+    from fr.placement.forge_guard import in_stealth
+    from fr.run.model import workflow_schema
     from fr.settings import ledger_block
     from fr.verification.exit import run_exit
     from fr.verification.spec_section import SectionError
 
     off = ledger_block(repo_root, "labels")
-    if off is not None:
+    typed = workflow_schema(state) == 2 and not in_stealth(repo_root)
+    if off is not None and not typed:
         return SyncOutcome(synced=False, off=off)
     try:
         gh = client if client is not None else client_for(repo_root)
         repo, number = _target(repo_root, state, pr, gh)
     except UnsupportedForgeOperation as e:
-        return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}")
+        if typed:
+            _hold_unpublished(repo_root, state, str(e))
+        return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}", off=off)
+    except ForgeUndeterminable as e:  # no PR found stays `PrNotFound`, which deliver refuses
+        if typed:
+            _hold_unpublished(repo_root, state, str(e))
+        raise
     except _FORGE_FAILURES as e:
         raise LabelSyncError(str(e)) from e
     try:
@@ -159,6 +177,9 @@ def sync_exit_labels(
             unknown=True,
             warning=f"PR labels not synced: the exit cannot be read: {e}",
         )
+    if off is not None:
+        publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
+        return SyncOutcome(synced=False, off=off)
     if exit_.remap_problem:
         raise LabelSyncError(
             f"the gate remap is unreadable, so the exit is not known: {exit_.remap_problem}"
@@ -174,10 +195,113 @@ def sync_exit_labels(
         if add or remove:
             gh.edit_pr_labels(repo, number, add=add, remove=remove)
     except UnsupportedForgeOperation as e:
+        if typed:
+            publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
         return SyncOutcome(synced=False, warning=f"PR labels not synced: {e}")
     except _FORGE_FAILURES as e:
         raise LabelSyncError(str(e)) from e
+    if typed:
+        publish_obligations(repo_root, state, exit_.gates, gh, repo, number)
     return SyncOutcome(synced=True, added=tuple(sorted(add)), removed=tuple(sorted(remove)))
+
+
+def _hold_unpublished(repo_root: Path, state: RunState, why: str) -> None:
+    """Raise `LabelSyncError` when schema-2 *state* owes typed obligations that cannot be
+    published (*why*: no forge to ask, or one that cannot find the PR), or cannot tell what
+    it owes: nothing could ever pass them. Returns for a run that owes nothing."""
+    from fr.settings import SettingsError
+    from fr.verification.exit import run_exit
+    from fr.verification.lifecycle import run_owed
+
+    try:
+        owed = run_owed(repo_root, state, run_exit(repo_root, state).gates)
+    except (ValueError, OSError, SettingsError) as e:
+        raise LabelSyncError(
+            f"run {state.run}'s typed obligations cannot be read ({e}), and {why}"
+        ) from e
+    if owed is not None and (owed.pre or owed.post):
+        owes = ", ".join(("ops-pre",) * owed.pre + owed.post)
+        raise LabelSyncError(
+            f"run {state.run} owes {owes}, and its obligations cannot be published: {why}; "
+            "nothing could pass them"
+        )
+
+
+def publish_obligations(
+    repo_root: Path, state: RunState, gates: Iterable[str], gh: GhClient, repo: str, number: int
+) -> None:
+    """Post a schema-2 run's obligations marker on its PR (spec 2026-12-batch-workflow-solo
+    §D) unless this run's latest trusted marker, the one every lifecycle reader joins passes
+    against, already says the same: a removed label cannot erase it. A run that owes nothing
+    posts nothing, unless an earlier delivery published obligations, which `pre=no
+    post=none` then replaces. Raises `LabelSyncError` when the source cannot be read, or the
+    repo turned the forge's comments off while something is owed or an earlier marker must
+    be replaced: the published obligations would be wrong, so delivery holds."""
+    from fr.settings import SettingsError, ledger_block
+    from fr.triage.approval import marker_writer, read_lifecycle_markers
+    from fr.triage.label_trust import Trusted, TrustReader, self_trusted
+    from fr.verification.lifecycle import (
+        ObligationsUnknownError,
+        owed_marker,
+        parse_owed,
+        run_owed,
+    )
+
+    try:
+        owed = run_owed(repo_root, state, gates)
+    except (ValueError, OSError, SettingsError) as e:
+        raise LabelSyncError(f"the run's typed obligations cannot be read: {e}") from e
+    if owed is None:
+        return
+    owes = owed.pre or bool(owed.post)
+    off = ledger_block(repo_root, "comments")
+    if off is not None and owes:
+        raise LabelSyncError(
+            f"run {state.run} owes {', '.join(('ops-pre',) * owed.pre + owed.post)}, and {off}: "
+            "its obligations cannot be published, so nothing can pass them"
+        )
+    body = f"{owed_marker(owed)}\nTyped obligations of run `{state.run}`: nothing passes them "
+    body += "but a pass bound to this run and digest."
+    try:
+        comments = gh.list_issue_comments(repo, number)
+        reader = TrustReader(gh, repo)
+        # this run's own source decides its markers; another run's say what they say
+        life = read_lifecycle_markers(
+            comments, marker_writer(reader), lambda name: owed if name == state.run else None
+        )
+        latest = life.owed.get(state.run)  # what every reader takes for this run
+        if latest == owed or (not owes and (latest is None or not (latest.pre or latest.post))):
+            return
+        if off is not None:
+            raise LabelSyncError(
+                f"run {state.run} now owes nothing, and {off}: its earlier obligations cannot "
+                "be replaced, so they would hold the PR"
+            )
+        # a marker from an account the readers do not trust is read by none of them: they
+        # would fall back to labels, so the marker would publish nothing
+        verdict = self_trusted(reader)
+        if not isinstance(verdict, Trusted):
+            raise LabelSyncError(
+                f"the obligations of run {state.run} were not published: the account fr posts "
+                f"as is not one the readers trust ({verdict.line()})"
+            )
+        # A later delivery replaces this run's own latest marker in place, so the PR keeps one
+        # digest for the run: a second would hold every reader that cannot read its source.
+        ours = [
+            c
+            for c in comments
+            if (o := parse_owed(str(c.get("body") or ""))) is not None and o.run == state.run
+        ]
+        if ours and ours[-1].get("id") and ours[-1].get("author") == gh.viewer_login():
+            gh.edit_issue_comment(repo, int(str(ours[-1]["id"])), body)
+        else:
+            gh.comment_pr(repo, number, body)
+    except ObligationsUnknownError as e:
+        raise LabelSyncError(f"the obligations published on PR #{number}: {e}") from e
+    except UnsupportedForgeOperation as e:
+        raise LabelSyncError(f"the obligations of run {state.run} were not published: {e}") from e
+    except _FORGE_FAILURES as e:
+        raise LabelSyncError(str(e)) from e
 
 
 GATE_PASS_MARKER = "<!-- fr:gate-pass "
@@ -192,26 +316,55 @@ ran, or they are still owed, tracked by an issue."""
 _ISSUE_REF = r"[\w.-]+/[\w.-]+#\d+"
 _GATE_PASS_RE = re.compile(
     r"<!-- fr:gate-pass (?P<gate>\S+)(?: walks=(?P<walks>\S+))?"
-    r"(?: tracker=(?P<tracker>\S+))? -->"
+    r"(?: tracker=(?P<tracker>\S+))?"
+    r"(?: run=(?P<run>[A-Za-z0-9][A-Za-z0-9._-]*) landing=(?P<landing>[0-9a-f]{7,64})"
+    r" obligations=(?P<obligations>[0-9a-f]{64}))? -->"
 )
+
+
+@dataclass(frozen=True)
+class Qualifier:
+    """What binds a pass to one schema-2 run (spec 2026-12-batch-workflow-solo §D): the run,
+    the landing it was walked for (the PR's merged head) and the reviewed obligations."""
+
+    run: str
+    landing: str
+    obligations: str
 
 
 @dataclass(frozen=True)
 class GatePass:
     """A gate-pass comment's marker, read back (R7): the instance, whether its walks ran or
-    are owed, and the tracker issue (`owner/repo#n`) of owed walks."""
+    are owed, and the tracker issue (`owner/repo#n`) of owed walks; for a schema-2 run the
+    run, landing and obligations digest it is bound to."""
 
     gate: str
     walks: str = "ran"
     tracker: str | None = None
+    run: str | None = None
+    landing: str | None = None
+    obligations: str | None = None
+
+    @property
+    def qualified(self) -> bool:
+        return self.run is not None
 
 
 def gate_pass_comment(
-    gate: str, why: str, *, walks: str = "ran", tracker: str | None = None
+    gate: str,
+    why: str,
+    *,
+    walks: str = "ran",
+    tracker: str | None = None,
+    qualifier: Qualifier | None = None,
 ) -> str:
     """The PR comment that records what passed *gate* (R14): its first line the marker,
-    naming whether the walks ran or are owed and, when owed, the tracker (R7)."""
+    naming whether the walks ran or are owed and, when owed, the tracker (R7), and the run,
+    landing and obligations a schema-2 pass is bound to."""
     fields = f" walks={walks}" + (f" tracker={tracker}" if tracker else "")
+    if qualifier is not None:
+        q = qualifier
+        fields += f" run={q.run} landing={q.landing} obligations={q.obligations}"
     return f"{GATE_PASS_MARKER}{gate}{fields} -->\nThe **{gate}** gate passed: {why}"
 
 
@@ -247,7 +400,9 @@ def parse_gate_pass(body: str) -> GatePass | None:
         return None
     if (walks == "owed") != (tracker is not None):
         return None
-    return GatePass(gate, walks, tracker)
+    if m["run"] is not None and walks != "ran":
+        return None  # a typed obligation is never discharged with its walks owed
+    return GatePass(gate, walks, tracker, m["run"], m["landing"], m["obligations"])
 
 
 class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
@@ -321,10 +476,17 @@ def pass_gate(
     run: str | None = None,
     walks: str = "ran",
     tracker: str | None = None,
-) -> None:
+    qualifier: Qualifier | None = None,
+    life: Lifecycle | None = None,
+) -> tuple[str, ...]:
     """R14, both routes: swap PR *pr*'s `gate:<gate>` for `gate:<gate>-passed` and comment
     what passed it, and whether its walks ran or are owed (*walks*, *tracker*: R7). The
     merged PR's labels are the gate ledger, so a pass needs no commit.
+    *life* is what the PR's trusted comments publish (`fr.verification.lifecycle`). When a
+    schema-2 run published typed obligations owing *gate*, only a *qualifier*'d pass of one
+    of those runs passes, and the label moves only once every run owing it passed (the
+    complete join): the runs still owing it are returned, and the label stays held. An
+    unqualified pass of such an instance raises `GateOrderRefused`: nothing is written.
     Forge failures propagate: the caller decides what one means.
     *gate* is an instance; before any write `order_refusal` over the PR's *labels* (read
     from the forge when not given) and the run's *envs* raises `GateOrderRefused` (spec
@@ -335,6 +497,9 @@ def pass_gate(
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
     gate = read_old_gate(gate)  # R29b: the old name is written only by `pass_spelling`
+    owers: tuple[str, ...] = ()
+    if life is not None and life.typed:
+        owers = _typed_owers(life, gate, qualifier)
     if labels is None:
         read = client.pr_view(repo, pr).get("labels")
         if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
@@ -350,9 +515,48 @@ def pass_gate(
     # before any write (p1-r5): an old long-env hold passes in its own spelling, and a new
     # label that would not fit is never written (ValueError)
     held, passed_name = pass_spelling(gate, labels)
-    posted = not comment or _already_posted(client, repo, pr, GatePass(gate, walks, tracker))
+    q = qualifier
+    want = GatePass(gate, walks, tracker, *((q.run, q.landing, q.obligations) if q else ()))
+    posted = not comment or _already_posted(client, repo, pr, want)
     if not posted:
-        client.comment_pr(repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker))
+        client.comment_pr(
+            repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker, qualifier=q)
+        )
+    left = tuple(r for r in owers if q is None or r != q.run)
+    if left:  # the complete join: another run still owes this instance
+        return left
     passed = LabelDef(passed_name, GATE_PASSED_LABEL_COLOR, f"The {gate} gate passed")
     client.ensure_labels(repo, [passed])
-    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=frozenset({held}))
+    # a typed pass may find the hold already removed or moved by hand (review p5-r3)
+    remove = frozenset({held}) if held in labels or not (life and life.typed) else frozenset()
+    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=remove)
+    return ()
+
+
+def _typed_owers(life: Lifecycle, gate: str, qualifier: Qualifier | None) -> tuple[str, ...]:
+    """The runs that owe *gate* by their published obligations and have not passed it;
+    refuses (`GateOrderRefused`) an unqualified pass of a typed instance, a qualifier for a
+    run that does not owe it, or one bound to a superseded declaration."""
+    from fr.verification.lifecycle import instance_owers
+
+    if qualifier is None:
+        if any(gate in o.post for o in life.owed.values()):
+            raise GateOrderRefused(
+                f"{gate} is owed by typed obligations of run(s) "
+                f"{', '.join(sorted(r for r, o in life.owed.items() if gate in o.post))}: pass "
+                "it for each run with `fr gate pass --run <id>` (its walker does); nothing was "
+                "passed"
+            )
+        return ()
+    owed = life.owed.get(qualifier.run)
+    if owed is None or gate not in owed.post:
+        raise GateOrderRefused(
+            f"run {qualifier.run} published no obligation {gate} on this PR: an unbound pass "
+            "discharges nothing; nothing was passed"
+        )
+    if owed.digest != qualifier.obligations:
+        raise GateOrderRefused(
+            f"run {qualifier.run}'s obligations changed since this pass was walked: walk "
+            f"{gate} again for the reviewed declaration; nothing was passed"
+        )
+    return instance_owers(life, gate, qualifier.landing)

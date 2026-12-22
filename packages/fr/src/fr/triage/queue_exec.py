@@ -1391,11 +1391,7 @@ def required_names(client: ChecksForge, checkout: Checkout, repo: str, default: 
             space.at_default("ci")  # a missing configuration space refuses first
             what = f"gate the merge queue on {rel('ci')}'s gate_checks"
             # protected, and its freshly fetched tip (review p3-r2)
-            text = read_checked(space, client, "ci", what, guarded=lambda t: True)
-            if text is None:  # absent at the tip: still only a protected branch says so
-                from fr.config.protection import require_protected
-
-                require_protected(space, client, what)
+            text = read_checked(space, client, "ci", what, guard_absence=True)
     except SettingsError as exc:
         raise TriageError(f"{repo}: its {rel('ci')} cannot be read: {exc}") from exc
     declared = gate_checks_of(text)
@@ -1766,7 +1762,10 @@ class QueueExecutor:
     each pass decides as one that keeps it."""
 
     def __init__(self, ports: QueuePorts) -> None:
+        from fr.triage.config_trust import queue_guard
+
         self.ports = ports
+        self._owner_config = queue_guard(ports.repo)
         # review p2-r3: the lines of this `execute` that moved nothing (a trial's): they never
         # make a pass count as having acted
         self.quiet: set[str] = set()
@@ -1776,6 +1775,17 @@ class QueueExecutor:
         self._waits: dict[str, datetime] = {}
 
     # ---------------------------------------------------------- resumption (R24)
+
+    def _authorize(self) -> None:
+        if self._owner_config is not None:
+            from fr.triage.config_trust import recheck_queue
+
+            recheck_queue(self._owner_config, self.ports.checkout.path)
+
+    def _before_landing(self) -> None:
+        self._authorize()
+        if self.ports.lease is not None:
+            self.ports.lease()
 
     def main_now(self) -> str:
         return self.ports.checkout.remote_sha(f"refs/heads/{self.ports.default}") or ""
@@ -1791,6 +1801,10 @@ class QueueExecutor:
         overwritten."""
         if record is None or not record.events:
             return []
+        try:
+            self._authorize()
+        except TriageError as exc:
+            return [f"queue-held {self.ports.repo}: {exc}"]
         lines = self._resume_landing(record)
         if lines:
             return lines
@@ -2013,6 +2027,13 @@ class QueueExecutor:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
                 continue
+            try:
+                self._authorize()
+            except TriageError as exc:
+                held = f"queue-held {action.repo}: {exc}"
+                self.quiet.add(held)
+                lines.append(held)
+                break
             if action.kind == "queue-train":  # gates-and-queue R35b: the train is the queue's
                 members = [ref_of(k, record) for k in action.entries]
                 event = QueueTrainOpenEvent(kind="train_open", at=self.ports.now(),
@@ -2168,11 +2189,12 @@ class QueueExecutor:
 
     def _land(self, action: QueueAction, record: QueueRecord) -> tuple[LandResult, str]:
         p = self.ports
+        lease = self._before_landing if self._owner_config is not None else p.lease
         if action.reason == "release":  # R52: a release-only train
             from fr.triage.queue_release_exec import land_release
 
             result = land_release(p.checkout, default=p.default, base=replay(record).base,
-                                  release=action.sha, lease=p.lease,
+                                  release=action.sha, lease=lease,
                                   record=p.record, now=p.now)  # fmt: skip
             return result, self._landed_said(action, result, [])
         landings = landings_from(record, action.sha, p.pr_of)
@@ -2189,7 +2211,7 @@ class QueueExecutor:
                 method=p.method,
                 record=p.record,
                 now=p.now,
-                lease=p.lease,
+                lease=lease,
             )
         else:
             rep = replay(record)
@@ -2202,7 +2224,7 @@ class QueueExecutor:
                 method=p.method,
                 record=p.record,
                 now=p.now,
-                lease=p.lease,
+                lease=lease,
                 release=combo.release if combo is not None else None,
             )
         return result, self._landed_said(action, result, landings)

@@ -21,7 +21,15 @@ import shlex
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from fr.gates import PostMergeGate, read_old_gate
 
@@ -62,6 +70,8 @@ def _argv(value: Any) -> tuple[str, ...] | None:
 class StrategyManifest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # A quiet walk must execute the manifest it logs, even if an override appears later.
+    _quiet_identity: tuple[str, str] | None = PrivateAttr(default=None)
     verification: str
     # Wire key `schema:`; see `fr.workflow.model.WorkflowManifest` for why the
     # Python name differs.

@@ -293,10 +293,12 @@ def test_a_flat_plan_journal_step_without_lenses_is_not_a_feature_review(
 
 @pytest.mark.parametrize("state", ["done", "failed"])
 def test_a_lens_set_fr_cannot_compute_refuses_the_resolve(tmp_path: Path, state: str) -> None:
-    from tests.unit.lens_review_support import commit_paths
-
     repo, shipped, env = _ready(tmp_path)
-    commit_paths(repo, {".fr/lenses.yaml": UNREADABLE_CONFIG}, "a config fr cannot read")
+    # The branch's config is read from the working tree. Committed, it would change the
+    # code tree the open review was issued for, which refuses first (spec
+    # 2026-12-batch-workflow-solo §C); uncommitted, only the lens set cannot be computed.
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "lenses.yaml").write_text(UNREADABLE_CONFIG)
 
     argv = [*RESOLVE, "--state", state, "--evidence", "review=lens-rev", "--evidence", MAP]
     result = _invoke_as_harness(repo, shipped, argv, env)

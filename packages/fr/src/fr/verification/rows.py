@@ -74,6 +74,7 @@ def load_remap(repo_root: Path) -> tuple[dict[str, str], str | None]:
     from pydantic import ValidationError
 
     from fr.config.space import config_space, rel
+    from fr.config.trust import configured
     from fr.settings import SettingsError
     from fr.triage.model import parse_triage_config
 
@@ -89,7 +90,7 @@ def load_remap(repo_root: Path) -> tuple[dict[str, str], str | None]:
             if not path.is_file():
                 return {}, None
             text: str | None = path.read_text()
-        elif last is None and not path.is_file():
+        elif last is None and not path.is_file() and not configured(space):
             return {}, None
         else:  # R7, review p3-r2: the fetched tip of a protected branch, never the checkout
             text = _tip_text(space)
@@ -207,18 +208,22 @@ def spec_verification(
 def raw_shape_default(repo_root: Path, state: RunState) -> str | None:
     """The run's workflow shape's declared default strategy, BEFORE the
     `effective_shape_default` filter (`None` when it declares none)."""
+    from fr.verification.spec_section import SectionError
     from fr.workflow.model import WorkflowError
-    from fr.workflow.resolve import resolve_workflow
+    from fr.workflow.resolve import UnknownWorkflowError, recorded_workflow
 
     try:
-        return resolve_workflow(state.workflow.partition("@")[0], repo_root).verification
-    except WorkflowError, OSError:
+        return recorded_workflow(state.workflow, repo_root).verification
+    except UnknownWorkflowError:
+        # Legacy custom shapes can be absent on a checkout reading their history.
         return None
+    except (WorkflowError, OSError, UnicodeError) as exc:
+        raise SectionError(f"cannot determine verification for {state.workflow}: {exc}") from exc
 
 
 def shape_default(repo_root: Path, state: RunState) -> str | None:
     """The run's workflow shape's default strategy, or `None` when the shape
-    does not resolve or declares none, or when the repo cannot run it
+    is absent or declares none, or when the repo cannot run it
     (`effective_shape_default`)."""
     from fr.verification.effective import effective_shape_default
 

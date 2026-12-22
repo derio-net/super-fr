@@ -177,6 +177,22 @@ def test_a_run_a_spec_and_a_plan_are_found_by_either_id_from_any_checkout(
         assert _fr(checkout, "pickup", plan, "--phase", "1"), plan
 
 
+def test_a_schema_2_run_read_from_a_detached_checkout_waits_on_no_publication(
+    quiet: CleanProduct, tmp_path: Path
+) -> None:
+    """A detached checkout reads a temporary copy of the pushed `fr` branch: no write of its own
+    can be interrupted there and none waits to publish from it, so a schema-2 run reads as it
+    is. The placement walk on the shipped schema 2 found `fr run status` printing only
+    "uncommitted cursor bytes" there (review p5-r7)."""
+    from fr.run.publication import waiting
+
+    at = tmp_path / "detached"
+    git(quiet.root, "checkout", "-q", "main")
+    git(quiet.root, "worktree", "add", "-q", "--detach", str(at), "main")
+    state = find_run(at, quiet.feature_id("a")).model_copy(update={"workflow": "fr-goal@2"})
+    assert waiting(at, state) is None
+
+
 def test_every_cursor_names_a_converted_run_by_its_own_id(converted: CleanProduct) -> None:
     """The reader of every run (`fr gate pass --run`'s fallback, the gate backfill) names a
     converted run by the id it carries and had, not by the name the layout files it under; a

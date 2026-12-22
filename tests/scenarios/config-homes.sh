@@ -295,16 +295,17 @@ for rules in free-plan approved; do
   else
     refuse_grep 'ignoring workflows/fr-goal' "$out" "an enforced fr-config's shape is used"
     # The verdict came from the forge (lens review l-tests-r4): this start asked the rules route.
-    expect_grep '^api (-i )?repos/example-org/demo/rules/branches/fr-config$' \
+    expect_grep '^api (-i |--hostname github.com )?repos/example-org/demo/rules/branches/fr-config$' \
       "$(cat "$FAKE_GH_LOG")" "enforced: fr read the rules of fr-config from the forge"
   fi
   load_paths
   run_fr out run advance "$FR_FEATURE"
   require_exit 0 "$out"
   expect_grep '"step": "brainstorm"' "$out" "the run advances to brainstorm"
+  ticket="$(brief_ticket "$out")" || fail "the brainstorm brief names no ticket"
   printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: candidate\n' > "$FR_SPEC_FILE"
   run_fr out run resolve "$FR_FEATURE" --step brainstorm --state done --answered-by agent \
-    --emitted spec="$FR_SPEC_FILE"
+    --ticket "$ticket" --emitted spec="$FR_SPEC_FILE"
   require_exit 0 "$out"
 done
 cursor="$FR_FEATURE_DIR/runs/q-approved/run.yaml" approved="$FR_FEATURE"

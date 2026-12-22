@@ -8,7 +8,7 @@ covers:
   - packages/fr-opencode-plugin/package.json
   - packages/fr-harness-core/package.json
   - plugins/*/.claude-plugin/plugin.json
-reviewed: 2026-12-16 herdr-core-runner, fr-herdr also registers the herdr-core runner; 2026-12-15 the OpenCode plugin's shared gate code moves to a new package, fr-harness-core (omp-harness phase 2); 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 Python 3.14 is the floor, and uv downloads it when the host has none (ci-single-python). 2026-11-19 still true; the plugin lock overrides glob and minimatch, no component changes (batch hook-hardening). 2026-11-14 VK support removed; the fr-vk package and its MCP requirement are gone
+reviewed: 2026-12-21 `.fr/profiles.yaml` is named in its configuration space, and `fr init scaffold` writes the services under `repo` only (docs-placement-accuracy); 2026-12-16 herdr-core-runner, fr-herdr also registers the herdr-core runner; 2026-12-15 the OpenCode plugin's shared gate code moves to a new package, fr-harness-core (omp-harness phase 2); 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 Python 3.14 is the floor, and uv downloads it when the host has none (ci-single-python). 2026-11-19 still true; the plugin lock overrides glob and minimatch, no component changes (batch hook-hardening). 2026-11-14 VK support removed; the fr-vk package and its MCP requirement are gone
 ---
 
 # Components and requirements
@@ -36,8 +36,8 @@ entry-point group. So to add a runner, you do not edit `fr-dispatch`.
   brainstorming, test-first and review skills.
 - Your repo's forge CLI, logged in: [`gh`](https://cli.github.com/) (the default),
   [`glab`](https://gitlab.com/gitlab-org/cli) or [`tea`](https://gitea.com/gitea/tea).
-  The `forge:` service in `.fr/profiles.yaml` selects the CLI. When that is
-  absent, the git remote selects it.
+  The `forge:` service in `.fr/profiles.yaml`, in the repo's configuration space (on
+  `fr-config` under quiet), selects the CLI. When that is absent, the git remote selects it.
 - Docker, for the default devcontainer isolation. A host without Docker can isolate with
   a worktree alone (`FR_ISOLATION_TARGET=worktree`).
 - [uv](https://docs.astral.sh/uv/), for the `fr` CLI. `fr` needs Python 3.14 or newer. When the
@@ -50,8 +50,10 @@ entry-point group. So to add a runner, you do not edit `fr-dispatch`.
 
 `.fr/profiles.yaml` can declare three services: `forge:`, `ci:` and
 `tracking:`, each with a `type` and optionally a `host`. `fr services` (add `--json` for
-machines) prints what fr resolved and from where. `fr init scaffold --ci ... --tracking ...`
-writes them.
+machines) prints what fr resolved and from where. The file is in the repo's configuration
+space. Under quiet that is the `fr-config` branch, where you add them by a pull request (see
+[fr-init](../explainers/fr-init.md)). Under `repo` it is the product checkout, where
+`fr init scaffold --ci ... --tracking ...` writes them.
 
 `auto` detects them, and a detection with no clear result exits 2 and names the
 flag to pass. `ci: none` means that the local suite is the gate. `tracking: none` means that

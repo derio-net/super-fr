@@ -24,6 +24,9 @@ from tests.unit.record_support import (
     fr,
     git,
     implement_record,
+    issued_ticket,
+    keep_suite_log_out,
+    reissue,
     resolve_empty_lens_review,
     suite_ran_last,
     write_record,
@@ -82,6 +85,7 @@ def _at_deliver(tmp_path: Path, *, phase_log: bool = False) -> Path:
     assert load_run_state(root, RUN).steps["deliver"].state == "running"
     account_seeded_row(root)
     commit_all(root, "at deliver")
+    keep_suite_log_out(root)
     if not phase_log:
         (root / "suite.log").write_text("n passed\n")
     return root
@@ -117,9 +121,16 @@ def _deliver_record(root: Path, tests: str = "suite.log"):
     data = {
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": PR}, "evidence": {"tests": tests},
+        "ticket": issued_ticket(root, "deliver"),
     }  # fmt: skip
     rec = write_record(root, data)
     return fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
+
+
+def _ticket_flag(root: Path) -> list[str]:
+    """`--ticket` of the open `deliver` attempt (spec 2026-12-batch-workflow-solo §C)."""
+    ticket = issued_ticket(root, "deliver")
+    return ["--ticket", ticket] if ticket else []
 
 
 def _deliver_flags(root: Path, tests: str = "suite.log"):
@@ -128,6 +139,7 @@ def _deliver_flags(root: Path, tests: str = "suite.log"):
         [
             *("run", "resolve", RUN, "--step", "deliver", "--state", "done"),
             *("--emitted", f"pr={PR}", "--evidence", f"tests={tests}"),
+            *_ticket_flag(root),
         ],
     )
 
@@ -464,7 +476,10 @@ def test_a_fragment_with_no_local_row_never_folds(
 
 
 def _deliver_record_no_pr(root: Path):
-    data = {"run": RUN, "step": "deliver", "outcome": "done", "evidence": {"tests": "suite.log"}}
+    data = {
+        "run": RUN, "step": "deliver", "outcome": "done", "evidence": {"tests": "suite.log"},
+        "ticket": issued_ticket(root, "deliver"),
+    }  # fmt: skip
     rec = write_record(root, data)
     return fr(root, ["run", "resolve", RUN, "--step", "deliver", "--record", str(rec)])
 
@@ -475,6 +490,7 @@ def _deliver_flags_no_pr(root: Path):
         [
             *("run", "resolve", RUN, "--step", "deliver", "--state", "done"),
             *("--evidence", "tests=suite.log"),
+            *_ticket_flag(root),
         ],
     )
 
@@ -535,6 +551,7 @@ def test_a_level_ref_not_committed_at_head_refuses_naming_the_row(
     root = _at_deliver(tmp_path)
     (root / ".gitignore").write_text("tests/test_new.py\n")
     commit_all(root, "ignore")
+    reissue(root)  # a code change under the open deliver
     (root / "tests" / "test_new.py").write_text("def test_z():\n    assert True\n")
     out = fr(
         root,
@@ -733,12 +750,13 @@ def test_a_fresh_log_older_than_a_committed_code_change_is_refused(
 
     root = _at_deliver(tmp_path)
     _add_local(root)
-    log = root / "suite.log"
-    log.write_text("n passed\n")
     (root / TEST).write_text("def test_y():\n    assert 1 + 1 == 2\n")
+    commit_all(root, "test: after the suite ran")
+    reissue(root)  # a code change under the open deliver
+    log = root / "suite.log"
+    log.write_text("n passed\n")  # after the unit opened, so only its age to the code counts
     later = log.stat().st_mtime + 5
     os.utime(root / TEST, (later, later))
-    commit_all(root, "test: after the suite ran")
 
     out = _deliver_record(root)
 
@@ -759,6 +777,7 @@ def test_a_fresh_log_written_after_the_last_code_change_is_accepted(
     _add_local(root)
     (root / TEST).write_text("def test_y():\n    assert 1 + 1 == 2\n")
     commit_all(root, "test: before the suite ran")
+    reissue(root)  # a code change under the open deliver
     log = root / "suite.log"
     log.write_text("n passed\n")
     later = (root / TEST).stat().st_mtime + 5

@@ -86,6 +86,13 @@ class ClientReleaseForge:
         labels = [str(n) for n in self.client.pr_view(self.repo, number).get("labels") or []]
         return vouched_passes(self.client, self.repo, number, labels)
 
+    def lifecycle_waits(self, number: int) -> tuple[str, ...]:
+        """What the PR's typed obligations still owe (§D): the post-merge instances, and
+        `ops-pre` while a run owing it has no release at the merged head (review p5-r6)."""
+        from fr.triage.ops_pre_pass import typed_waits
+
+        return typed_waits(self.client, self.repo, number, follows=self.follows)
+
 
 class FactsReleaseForge:
     """`fr.release_status.ReleaseForge` over the facts `release_forge.py` read from the forge:
@@ -110,6 +117,18 @@ class FactsReleaseForge:
     def vouched_passes(self, number: int) -> list[str]:
         """What `release_forge.py` read (t8-a2): the record's `passesVouched`; none when absent."""
         return _vouched(self.prs, number)
+
+    def lifecycle_waits(self, number: int) -> list[str]:
+        """What `release_forge.py` read (§D): the record's `lifecycleWaits`. A record whose
+        read failed carries `lifecycleUnread`, which is unknown, never none."""
+        for p in self.prs:
+            if int(p["number"]) != number:
+                continue
+            if p.get("lifecycleUnread"):
+                raise ValueError(str(p["lifecycleUnread"]))
+            raw = p.get("lifecycleWaits")
+            return [str(x) for x in raw] if isinstance(raw, list) else []
+        return []
 
 
 def _vouched(prs: list[dict[str, Any]], number: int) -> list[str]:

@@ -53,8 +53,16 @@ def _seed(root: Path, text: str) -> Path:
 
 
 def test_the_run_kind_moved_to_thirteen_and_the_model_writes_it() -> None:
-    assert ARTIFACT_KINDS["run"].current_version == 13
-    assert current_run_schema_version() == 13
+    """The first stamp capable of carrying an omp attempt remains round-trippable."""
+    import yaml
+    from fr.run.legacy_v13 import RunStateV13
+    from fr.run.model import dump_run_state
+
+    state = parse_run_state(V13_OMP)
+    saved = RunStateV13.model_validate(yaml.safe_load(dump_run_state(state)))
+    assert saved.schema_version == 13
+    assert saved.model_dump(exclude_none=True) == state.model_dump(exclude_none=True)
+    assert current_run_schema_version() == ARTIFACT_KINDS["run"].current_version >= 13
 
 
 def test_a_cursor_whose_attempt_records_omp_reads_under_the_live_model() -> None:
@@ -71,18 +79,32 @@ def test_a_harness_outside_the_closed_set_is_still_refused() -> None:
 
 def test_the_hop_is_registered_stamp_only_from_twelve_to_thirteen() -> None:
     chain = MIGRATIONS.chain("run", 12)
-    assert [(m.from_version, m.to_version) for m in chain] == [(12, 13)]
+    assert (chain[0].from_version, chain[0].to_version) == (12, 13)
     assert "stamp only" in chain[0].description
 
 
-def test_a_v12_cursor_is_stamped_thirteen_and_its_body_is_untouched(tmp_path: Path) -> None:
+def test_a_v12_cursor_is_stamped_thirteen_and_its_body_is_untouched() -> None:
+    """Exercise the historical hop independently of the hops after it."""
+    from fr.artifacts.runner import MigrationRegistry, migrate_text
+
+    registry = MigrationRegistry(
+        kinds={"run": dataclasses.replace(ARTIFACT_KINDS["run"], current_version=13)}
+    )
+    registry.register(MIGRATIONS.chain("run", 12)[0])
+    migrated = migrate_text("run", V12, registry=registry)
+    assert migrated == V12.replace("schema_version: 12", "schema_version: 13")
+
+
+def test_a_v12_cursor_is_stamped_current_and_its_body_is_untouched(tmp_path: Path) -> None:
     cursor = _seed(tmp_path, V12)
 
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.failed == (), report.failed
-    assert read_version("run", cursor) == 13
-    assert cursor.read_text() == V12.replace("schema_version: 12", "schema_version: 13")
+    assert read_version("run", cursor) == current_run_schema_version()
+    assert cursor.read_text() == V12.replace(
+        "schema_version: 12", f"schema_version: {current_run_schema_version()}"
+    )
 
 
 def test_a_cursor_that_does_not_read_as_v12_is_refused_byte_identical(tmp_path: Path) -> None:
@@ -103,8 +125,10 @@ def test_a_body_already_wholly_v13_lets_the_runner_finish_the_stamp(tmp_path: Pa
     report = run_migrations(tmp_path, dry_run=False)
 
     assert report.failed == (), report.failed
-    assert read_version("run", cursor) == 13
-    assert cursor.read_text() == V13_OMP
+    assert read_version("run", cursor) == current_run_schema_version()
+    assert cursor.read_text() == V13_OMP.replace(
+        "schema_version: 13", f"schema_version: {current_run_schema_version()}"
+    )
 
 
 def test_an_fr_that_knows_only_twelve_reports_a_newer_fr_for_an_omp_cursor(

@@ -27,6 +27,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StrictInt,
     ValidationError,
     field_validator,
@@ -481,6 +482,8 @@ class EpicSubFeature(_Strict):
 
 
 class EpicIndex(_Strict):
+    # A grant can admit this author's index for one pass, never for saved facts.
+    _owner_only: bool = PrivateAttr(default=False)
     slug: str
     sub_features: list[EpicSubFeature]
 
@@ -803,6 +806,8 @@ class TriageConfig(_Strict):
     a 3-day stale-dispatch threshold.
     """
 
+    # In-memory provenance only. A value from facts.json is never an owner authorization.
+    _owner_repo: str | None = PrivateAttr(default=None)
     defaults: ConfigDefaults = ConfigDefaults()
     version: VersionBlock | None = None
     stale_dispatch_days: int = Field(default=3, ge=0)
@@ -1068,7 +1073,13 @@ class Facts(_Strict):
 
     def config_for(self, repo: str) -> TriageConfig:
         """*repo*'s collected config, or the defaults when it declares none."""
-        return self.config.get(repo, TriageConfig())
+        from fr.triage.config_trust import select
+
+        config = self.config.get(repo)
+        if config is None:
+            return TriageConfig()
+        select(repo, config)
+        return config
 
     def release_refusal(self, repo: str) -> str | None:
         """Why the repo's collected release mode refuses work, if any."""
@@ -1090,7 +1101,9 @@ class Facts(_Strict):
 
     def to_json(self) -> dict[str, Any]:
         """The `facts.json` document, with `schema` spelled as on disk."""
-        return self.model_dump(mode="json", by_alias=True)
+        from fr.triage.config_trust import for_disk
+
+        return for_disk(self)
 
 
 # ----------------------------------------------------------- judgements.yaml
@@ -2387,7 +2400,9 @@ def load_facts(path: Path) -> Facts:
 
         unread = [i.model_copy(update={"admit_read": False}) for i in facts.issues]
         facts = _withhold_untrusted(facts.model_copy(update={"issues": unread}))
-    return facts
+    from fr.triage.config_trust import restore_collected
+
+    return restore_collected(facts)
 
 
 def load_scope_facts(path: Path, scope: Scope) -> Facts:

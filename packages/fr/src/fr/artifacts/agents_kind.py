@@ -141,6 +141,10 @@ MIGRATIONS.register(rerender_migration(10, 11))
 """10 -> 11: `fr-phase-executor` says what omp does in its dispatch-isolation, no-dispatch and
 long-command clauses (spec 2026-12-15-omp-harness R20)."""
 
+MIGRATIONS.register(rerender_migration(11, 12))
+"""11 -> 12: both agents name the shipped `docs-accuracy` lens among the lenses a reader may
+add or suggest (spec 2026-12-docs-placement-accuracy R13)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,

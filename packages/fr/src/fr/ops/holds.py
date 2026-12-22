@@ -11,7 +11,7 @@ fresh look at the live system.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Set
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -185,6 +185,7 @@ def gate_items(
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
     exit_: Exit | None = None,
     layout: Layout | None = None,
+    landing: str | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
     (spec 2026-11-29-tester-gate-walker R6): each plan op (ops-post only) whose `env` is the
@@ -198,8 +199,12 @@ def gate_items(
     every row is judged head-free (`row_walked`: its status never counts). *exit_*: the
     run's exit when the caller already holds it, instead of a second `run_exit` (spec
     2026-12-01-gate-blockers-shared R1). *layout*: where the run's artifacts are (default: the
-    checkout's own). Raises
+    checkout's own). A planless debug run's tester instance owns its declared post-merge
+    tester steps (`fr.tester.post`, review p5-r1); *landing*, the PR's merged head when the
+    caller read it, is the one their outcomes must name (`fr.tester.post.UNLANDED`: the caller
+    knows no merged head, so none discharges). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
+    from fr.run.followup import is_planless
     from fr.verification.exit import run_exit
 
     gate = read_old_gate(gate)  # R29b: a caller may still hold the old name
@@ -208,6 +213,13 @@ def gate_items(
     if instance.gate == OPS:
         env = instance.env
         out = _op_items(repo_root, state, lambda op: op.env == env, exclude_op_entries, layout)
+    elif instance.gate == "tester" and is_planless(state):
+        from fr.tester.post import PostWalkError, post_items
+
+        try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
+            out = post_items(repo_root, state, gate, landing=landing)
+        except PostWalkError as exc:
+            raise AcceptanceError(str(exc)) from exc
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state, layout=layout)
     spec_problem = _spec_journal_problem(repo_root, state, layout)
     for step, kind in _gated_steps(
@@ -259,25 +271,43 @@ def _op_items(
     exclude_op_entries: Callable[[str], Set[str]] | None,
     layout: Layout | None,
 ) -> list[GateItem]:
-    """One item per plan op *keep* selects (a runbook op never: R2), closed by its latest
-    plan-journal entry unless `exclude_op_entries` names it."""
+    """One item per op *keep* selects (a runbook op never: R2), closed by its latest
+    evidence entry unless `exclude_op_entries` names it. The ops are the plan's, or a
+    planless debug run's pinned declaration (spec 2026-12-batch-workflow-solo §D) with its
+    evidence in its debug journal: the one `fr.ops.source` every `fr ops` verb reads."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
-    from fr.ops.load import load_ops
+    from fr.ops.load import LoadedOp, load_ops
+    from fr.ops.source import SourceError, run_source
+    from fr.run.followup import is_debug
     from fr.verification.exit import run_plan, run_plan_dir
 
     plan_dir = run_plan_dir(repo_root, state, layout=layout)
-    if plan_dir is None:
-        if run_plan(state) is not None:
+    ops: Sequence[LoadedOp]
+    if plan_dir is not None:
+        journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
+        journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
+        ops = load_ops(plan_dir, repo_root).ops
+    elif run_plan(state) is not None:
+        raise AcceptanceError(
+            f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
+            "which ops its gate holds cannot be told"
+        )
+    elif is_debug(state):
+        try:  # unknown is never an empty set (R13): an unreadable pin holds the gate
+            source = run_source(repo_root, state.run, state=state)
+            ops = source.load().ops
+        except (SourceError, ValueError, OSError) as exc:
             raise AcceptanceError(
-                f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so "
-                "which ops its gate holds cannot be told"
-            )
+                f"run {state.run}'s pinned operations cannot be read, so which ops its gate "
+                f"holds cannot be told: {exc}"
+            ) from exc
+        journals = list(source.journals() or ())
+        journal = JournalEvidence(repo_root, source.key, journals)
+    else:
         return []
     out: list[GateItem] = []
-    journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
-    journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
     plan_problem = _journal_problem(repo_root, journals)
-    for lo in load_ops(plan_dir, repo_root).ops:
+    for lo in ops:
         if lo.runbook or not keep(lo.op):  # R2: never in the R14 set; R6: its env
             continue
         what = f"op {lo.op.id} [{lo.op.phase}]"

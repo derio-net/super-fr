@@ -22,10 +22,8 @@ Three invariants this file exists to hold:
 2. **Reviews from before the gate are debt, never failures.** The migration
    cannot invent evidence and does not try; `fr run check` reports them and its
    EXIT CODE IS UNCHANGED (asserted literally, both ways).
-3. **Manifest drift does not trip on a new FIELD.** Drift compares step and
-   member IDS. A cursor in flight when the shipped shape grows `evidence:` must
-   keep advancing — this branch already lost a cursor to drift once, when a
-   whole new STEP was added, and a field must not repeat it.
+3. **A new field requires a new dispatch, not a new run.** An issued review
+   keeps its original obligations. Its successor must meet the new ones.
 """
 
 from __future__ import annotations
@@ -341,13 +339,9 @@ steps:
 def test_adding_evidence_to_a_member_does_not_strand_an_in_flight_cursor(
     tmp_path: Path,
 ) -> None:
-    """The hazard this phase had to prove it avoids.
+    """The changed review field holds the issued unit; its replacement owes proof."""
+    from tests.unit.test_run_cli import _brief_of
 
-    Drift compares step and member IDS, not fields. A run started against the
-    shape WITHOUT `evidence:` keeps advancing after the shipped shape grows it
-    — and the very next review it resolves DOES need evidence, which is spec
-    §4.I's "reviews still to come in that same run do need evidence".
-    """
     repo, shipped = _at_the_review(tmp_path, evidence=False)
 
     # The plugin updates underneath the run: same ids, one new field.
@@ -355,11 +349,14 @@ def test_adding_evidence_to_a_member_does_not_strand_an_in_flight_cursor(
 
     bare = _resolve_review(repo, shipped)
     assert bare.exit_code == 2, bare.output
-    squashed = _squash(bare.output)
-    assert "different version" not in squashed  # NOT a drift refusal
-    assert "--evidence review=<journal-entry-id>" in squashed
+    assert "changed contract" in bare.output and "evidence" in bare.output
+    replacement = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
+    assert replacement.exit_code == 0, replacement.output
+    token = _brief_of(replacement.output)["unit"]["ticket"]
+    bare = _resolve_review(repo, shipped, "--ticket", token)
+    assert bare.exit_code == 2 and "--evidence review=<journal-entry-id>" in _squash(bare.output)
 
-    evidenced = _resolve_review(repo, shipped, "--evidence", "review=rev-p1")
+    evidenced = _resolve_review(repo, shipped, "--ticket", token, "--evidence", "review=rev-p1")
     assert evidenced.exit_code == 0, evidenced.output
     record, key = _review_unit(repo)
     assert units.evidence_of(record, key) == {"review": "rev-p1"}
@@ -618,6 +615,7 @@ def _at_deliver(
     with_origin: bool = True,
     shape: str = _DELIVER_SHAPE,
     on_main: dict[str, str] | None = None,
+    target: str | None = None,
 ) -> tuple[Path, Path]:
     """`step/deliver` opened on a run whose workspace has a bare `origin`
     carrying `main`, and one commit of work on the branch.
@@ -647,6 +645,10 @@ def _at_deliver(
     # The report reads the plan at HEAD (review p3-f4), as delivery commits it.
     _git(repo, "add", f"{ARTIFACT_ROOT}/plans")
     _git(repo, "commit", "-qm", "plan")
+    if target:
+        _git(repo, "push", "-q", "origin", f"HEAD:{target}")
+        selected = _invoke(repo, shipped, ["run", "target", "r1", "--base", target])
+        assert selected.exit_code == 0, selected.output
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0  # deliver
     # Written after the unit opened, so the unobservable `tests` path accepts it.
     (repo / "suite.log").write_text("1 passed\n")
@@ -685,10 +687,7 @@ def test_deliver_derives_and_stores_the_proportionality_witness(tmp_path: Path) 
 
 
 def test_deliver_uses_recorded_target_when_remote_default_is_unrelated(tmp_path: Path) -> None:
-    repo, shipped = _at_deliver(tmp_path)
-    _git(repo, "push", "-q", "origin", "HEAD:management")
-    target = _invoke(repo, shipped, ["run", "target", "r1", "--base", "management"])
-    assert target.exit_code == 0, target.output
+    repo, shipped = _at_deliver(tmp_path, target="management")
     # A real unrelated commit, not a shallow-history or missing-ref fixture.
     orphan = _git(
         repo, "commit-tree", _git(repo, "rev-parse", "HEAD^{tree}"), "-m", "independent default"
@@ -823,9 +822,31 @@ def test_deliver_resolves_once_the_stale_page_is_touched(tmp_path: Path) -> None
     page = repo / "docs" / "guide.md"
     page.write_text(page.read_text().replace("2026-11-11 first", "2026-11-12 still true"))
     _git(repo, "commit", "-qam", "stamp")
-    (repo / "suite.log").write_text("1 passed\n")
+    stale = _deliver(repo, shipped, "tests=suite.log")
+    assert stale.exit_code == 2 and "issued product code changed" in stale.output
+    from tests.unit.test_run_cli import _brief_of
 
-    result = _deliver(repo, shipped, "tests=suite.log")
+    fresh = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
+    assert fresh.exit_code == 0, fresh.output
+    token = _brief_of(fresh.output)["unit"]["ticket"]
+    (repo / "suite.log").write_text("1 passed\n")
+    result = _invoke(
+        repo,
+        shipped,
+        [
+            "run",
+            "resolve",
+            "r1",
+            "--step",
+            "deliver",
+            "--state",
+            "done",
+            "--ticket",
+            token,
+            "--evidence",
+            "tests=suite.log",
+        ],
+    )
 
     assert result.exit_code == 0, result.output
     stored = units.evidence_of(load_run_state(repo, "r1").steps["deliver"], "step/deliver")

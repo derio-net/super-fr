@@ -164,6 +164,7 @@ def _reviewed_phase(root: Path, item: str, ticks: list[str], *, lens: bool) -> N
         commit_all,
         fr,
         implement_record,
+        issued_ticket,
         write_record,
     )
 
@@ -174,6 +175,7 @@ def _reviewed_phase(root: Path, item: str, ticks: list[str], *, lens: bool) -> N
                             resolves=None)  # fmt: skip
     if item == "phase/1":
         impl["refactor"] = {"P1.T1": "none: one function, nothing to extract"}
+    impl["ticket"] = issued_ticket(root, "implement", f"{item}/implement-phase")
     rec = write_record(root, impl)
     out = fr(root, ["run", "resolve", RUN, "--step", "implement-phase", "--item", item,
                     "--record", str(rec)])  # fmt: skip
@@ -184,7 +186,8 @@ def _reviewed_phase(root: Path, item: str, ticks: list[str], *, lens: bool) -> N
         {"schema_version": _record_version(), "run": RUN, "step": "review-phase", "item": item,
          "outcome": "done",
          "journal": [{"kind": "review", "id": f"r-p{n}", "title": "review", "body": "none"}],
-         "evidence": {"review": f"r-p{n}", "reviewer": f"reviewer-{n}"}},
+         "evidence": {"review": f"r-p{n}", "reviewer": f"reviewer-{n}"},
+         "ticket": issued_ticket(root, "implement", f"{item}/review-phase")},
     )  # fmt: skip
     commit_all(root, f"phase {n} review record")
     out = fr(root, ["run", "resolve", RUN, "--step", "review-phase", "--item", item,
@@ -195,13 +198,14 @@ def _reviewed_phase(root: Path, item: str, ticks: list[str], *, lens: bool) -> N
 def _at_lens_review(tmp_path: Path) -> Path:
     """The started run past phase 1 (which added the `tests` lens) and journal-check,
     with `lens-review` briefed."""
-    from tests.unit.record_support import started_run
+    from tests.unit.record_support import reissue, started_run
 
     root = started_run(tmp_path)
     from tests.unit.test_run_leftovers_phase import _commit, _estimate
 
     _estimate(root, 1000)
     _commit(root, "estimate")
+    reissue(root)  # the plan changed under the open attempt (2026-12-batch-workflow-solo §C)
     _reviewed_phase(root, "phase/1", ["P1.T1.S1", "P1.T1.S2", "P1.T2.S1"], lens=True)
     state = _state(root)
     assert state.cursor == "lens-review" and state.steps["lens-review"].state == "running"
@@ -232,7 +236,9 @@ def _lens_record(root: Path, n: int, *, leftover: bool = True, reviewer: str = "
          ],
          "resolves": [{"id": fid, "state": "out-of-scope" if leftover else "fixed",
                        "body": "later" if leftover else "covered"}],
-         "evidence": {"review": f"lr-{n}", "reviewer": reviewer}},
+         "evidence": {"review": f"lr-{n}", "reviewer": reviewer},
+         # a second lens review is a new attempt, answered by its ticket (§C)
+         "ticket": _lens_ticket(root)},
     )  # fmt: skip
     commit_all(root, f"lens review {n} record")
     return path
@@ -321,16 +327,36 @@ def test_after_the_lens_leftovers_phase_the_checks_run_again_and_deliver_refuses
 # ── a shape with no phase step to return to (review p3-r1) ───────────────────
 
 
-def _within_budget(repo: Path) -> None:
-    """Phase 1 declares an estimate, so fr would generate the phase rather than ask."""
+def _within_budget(repo: Path, shipped: Path) -> str:
+    """Phase 1 declares an estimate, so fr would generate the phase rather than ask. The
+    plan changed under the open `lens-review`, which is issued again over it (spec
+    2026-12-batch-workflow-solo §C); returns when the new attempt opened."""
     import yaml
+    from fr.run import units
 
     from tests.unit.lens_review_support import PLAN_REL
+    from tests.unit.record_support import commit_all
+    from tests.unit.test_run_cli import _invoke
 
     phase = repo / PLAN_REL / "01.yaml"
     doc = yaml.safe_load(phase.read_text())
     doc["phase"]["estimate_lines"] = 1000
     phase.write_text(yaml.safe_dump(doc, sort_keys=False))
+    commit_all(repo, "estimate")
+    out = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
+    assert out.exit_code == 0, out.output
+    commit_all(repo, "reissued")
+    attempt = units.last_attempt(_state(repo), "step/lens-review")
+    assert attempt is not None and attempt.ticket is not None
+    return attempt.dispatched
+
+
+def _lens_ticket(repo: Path) -> str:
+    from tests.unit.record_support import issued_ticket
+
+    ticket = issued_ticket(repo, "lens-review")
+    assert ticket
+    return ticket
 
 
 def _no_group_at_lens_review(tmp_path: Path):  # noqa: ANN202
@@ -344,7 +370,7 @@ def _no_group_at_lens_review(tmp_path: Path):  # noqa: ANN202
     from tests.unit.test_run_review_return_resolve import _review_window
 
     repo, shipped, opened = at_lens_review(tmp_path, lenses=("security", "tests"))
-    _within_budget(repo)
+    opened = _within_budget(repo, shipped)
     out = {"kind": "finding", "id": "l-security-r1-resolved", "title": "resolves it",
            "state": "open", "resolves": "l-security-r1", "out_of_scope": True}  # fmt: skip
     plan_journal(repo, REVIEW, finding("l-security-r1", "in")[0], out)
@@ -384,6 +410,7 @@ def test_a_lens_leftover_with_no_phase_step_generates_nothing_plain_flag(
     before = head(repo)
 
     argv = [*RESOLVE, "--state", "done", "--evidence", "review=lens-rev", "--evidence", MAP]
+    argv += ["--ticket", _lens_ticket(repo)]
     out = _invoke_as_harness(repo, shipped, argv, env)
 
     assert out.exit_code == 0, out.output
@@ -403,7 +430,7 @@ def test_a_lens_leftover_with_no_phase_step_generates_nothing_record(tmp_path: P
     from tests.unit.test_run_review_return_resolve import _review_window
 
     repo, shipped, opened = at_lens_review(tmp_path, lenses=("security", "tests"))
-    _within_budget(repo)
+    opened = _within_budget(repo, shipped)
     record = write_record(
         repo,
         {"schema_version": _record_version(), "run": "r1", "step": "lens-review",
@@ -415,7 +442,8 @@ def test_a_lens_leftover_with_no_phase_step_generates_nothing_record(tmp_path: P
               "body": "quote it", "review_scope": "in", "global": True},
          ],
          "resolves": [{"id": "l-security-r1", "state": "out-of-scope", "body": "later"}],
-         "evidence": {"review": "lens-rev", "reviewer": "security=ses_gen1,tests=ses_gen2"}},
+         "evidence": {"review": "lens-rev", "reviewer": "security=ses_gen1,tests=ses_gen2"},
+         "ticket": _lens_ticket(repo)},
     )  # fmt: skip
     commit_all(repo, "lens review record")
     env = opencode_env(_review_window(tmp_path, opened, GOOD))

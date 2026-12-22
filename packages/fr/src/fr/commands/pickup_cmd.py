@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -22,7 +23,7 @@ from fr.run.closeout import (
     devops_brief,
     devops_gated,
 )
-from fr.run.model import RunStateError, load_run_state, run_path
+from fr.run.model import RunStateError, load_run_state, run_path, workflow_schema
 from fr.run.verdict import Say
 
 if TYPE_CHECKING:
@@ -32,9 +33,24 @@ console = Console()
 err_console = Console(stderr=True)
 
 
+def print_unit(root: Path, run: str) -> bool:
+    from fr.run.tickets import WAKE_PUBLICATION, project
+
+    try:
+        unit = project(root, run)
+    except RunStateError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(2) from error
+    typer.echo(json.dumps({"unit": unit}, sort_keys=True))
+    return bool(unit["wake"] == WAKE_PUBLICATION)
+
+
 def pickup_command(
     plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
     phase: int | None = typer.Option(None, "--phase", help="Phase number to pick up."),
+    as_json: bool = typer.Option(
+        False, "--json", help="With --run, show its unit without advancing."
+    ),
     run: str | None = typer.Option(
         None,
         "--run",
@@ -64,6 +80,11 @@ def pickup_command(
     brief with no run cursor at all, for a branch that resolves locally or as
     `<remote>/<branch>` — no fetch, so it never contacts the network.
     """
+    if as_json:
+        if not run or plan_dir is not None or phase is not None or branch is not None:
+            raise typer.BadParameter("--json requires --run alone")
+        print_unit(resolve_repo_root(), run)
+        return
     require_migrated_layout()
 
     if run is not None:
@@ -110,6 +131,21 @@ def pickup_command(
                             raise typer.Exit(2)
                         typer.echo(f"Closed after merge: {note.notice()}")
                         return
+        if workflow_schema(run_state) == 2:
+            if print_unit(repo_root, run):
+                return
+            if not run_state.handoff and run_state.steps[run_state.cursor].state != "done":
+                return
+        if run_state.handoff:
+            from fr.run.solo import handoff_text
+
+            typer.echo(handoff_text(run_state))
+            if (
+                run_state.paused
+                or run_state.steps[run_state.cursor].state != "done"
+                or "deliver" not in run_state.steps
+            ):
+                return
         try:
             if devops_gated(repo_root, run_state):  # spec 2026-10-22-fr-ops R16
                 brief = devops_brief(repo_root, run_state)
@@ -298,7 +334,9 @@ def _record_section(plan: object, phase: int) -> list[str]:
         return []
     lines = ["## Step record", ""]
     if found.in_progress:
-        lines += [found.in_progress, "", "Continue it; do not start a new one.", ""]
+        lines += [found.in_progress, ""]
+        if found.in_progress.startswith("record in progress:"):
+            lines += ["Continue it; do not start a new one.", ""]
         return lines
     lines += [
         f"Fill `{found.path}` as you work:",
@@ -362,7 +400,9 @@ def _run_unit_record(plan: object, phase: int) -> RecordBrief | None:
             continue
         manifest = resolve_manifest_for_read(repo_root, state, warn=_say)
         for group in manifest.steps:
-            for member in group.steps:
+            if manifest.schema_version == 2 and (state.cursor != group.id or not group.iterates):
+                continue
+            for member in group.steps or (group,):
                 if "plan:ticks" in (member.emits or group.emits):
                     return record_brief(repo_root, state, member, group, f"phase/{phase}")
     return None

@@ -29,8 +29,9 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.legacy import RunStateV4, parse_run_state_v4
 from fr.usage.file import load_usage, usage_path
 from fr.version_floor import CEILING_VERSION
+from fr.workflow.resolve import repo_workflows_dir
 
-from tests.unit.test_run_cli import _SHIPPED_FR_GOAL, _invoke, _repo, _squash
+from tests.unit.test_run_cli import _V1_FR_GOAL, _invoke, _repo, _squash
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -99,9 +100,14 @@ def _in_flight(tmp_path: Path, name: str) -> tuple[Path, Path, str]:
     # any step added since (gh#517 added `journal-check` after two of these
     # captures began). `advance` refuses a cursor whose step list drifted from
     # its manifest, which is correct and is not what is under test here.
-    manifest = yaml.safe_load(_SHIPPED_FR_GOAL.read_text())
+    manifest = yaml.safe_load(_V1_FR_GOAL.read_text())  # the captured cursors are `fr-goal@1`
     manifest["steps"] = [s for s in manifest["steps"] if s["id"] in legacy.steps]
-    (shipped / "fr-goal.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+    # A recorded `@1` cursor resolves to the frozen definition, never a shipped
+    # directory (spec 2026-12-batch-workflow-solo §B); only the repo's own
+    # override of the name can still stand for the shape the run started on.
+    override = repo_workflows_dir(repo) / "fr-goal.yaml"
+    override.parent.mkdir(parents=True, exist_ok=True)
+    override.write_text(yaml.safe_dump(manifest, sort_keys=False))
     dest = repo / ARTIFACT_ROOT / "runs" / Path(name).name
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes((FIXTURES / name).read_bytes())

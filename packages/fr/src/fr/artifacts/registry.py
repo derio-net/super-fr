@@ -52,6 +52,7 @@ from fr.artifacts.structure import (
     validate_consumer_pipeline,
     validate_epic,
     validate_feature,
+    validate_followup,
     validate_fragment,
     validate_gate_pass,
     validate_isolation_allow,
@@ -68,6 +69,7 @@ from fr.artifacts.structure import (
     validate_run,
     validate_settings_location,
     validate_spec,
+    validate_tester_results,
     validate_trackers_config,
     validate_usage,
     validate_verification_config,
@@ -665,7 +667,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 13: `Attempt.harness` may name `omp` (spec 2026-12-15-omp-harness R22), migration
             # `fr.artifacts.run_omp_harness`. The set the field validates against grew, which an
             # older fr reads as a validation error; the stamp makes it say "newer fr; upgrade".
-            current_version=13,
+            # 14: solo stops, handoffs and reshape history (`fr.artifacts.run_solo`).
+            current_version=14,
             locator=repo_glob("run", "*.yaml"),
             clean=("run",),
             stamp="`schema_version` in the run yaml",
@@ -787,6 +790,28 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             viewed_as_itself=True,
         ),
         ArtifactKind(
+            name="followup",
+            current_version=1,
+            locator=repo_glob("run", "*.followup.yml"),
+            clean=("followup",),
+            stamp="`schema_version` in the followup yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_followup,
+            viewed_as_itself=True,
+        ),
+        ArtifactKind(
+            name="tester-results",
+            current_version=1,
+            locator=repo_glob("run", "*.tester-results.yml"),
+            clean=("tester-results",),
+            stamp="`schema_version` in the tester results yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_tester_results,
+            viewed_as_itself=True,
+        ),
+        ArtifactKind(
             name="record",
             # One step's bookkeeping, as data (spec
             # `2026-09-25-lean-cost-aware-process-design` §5.C.1). Transient:
@@ -827,8 +852,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # R4), migration `fr.artifacts.record_lens`, stamp only; 12 -> 13 for
             # the `answer-reopened-scope` round-2 trigger (spec
             # `2026-11-29-batch-ci-evidence-truth-design` R14, Design E), migration
-            # `fr.artifacts.record_reopened`, stamp only.
-            current_version=13,
+            # `fr.artifacts.record_reopened`, stamp only. 13 -> 14: issued tickets
+            # and input edits; no attempt inferred on migration.
+            current_version=14,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
             clean=("records:*.yaml",),
             stamp="`schema_version` in the record yaml",
@@ -959,7 +985,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             #     (2026-12-03-metadata-off-product-branch R19).
             # 11: fr-phase-executor says what omp does in each harness clause
             #     (2026-12-15-omp-harness R20).
-            current_version=11,
+            # 12: both agents name the shipped `docs-accuracy` lens
+            #     (2026-12-docs-placement-accuracy R13).
+            current_version=12,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

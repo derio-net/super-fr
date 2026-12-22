@@ -65,6 +65,7 @@ expect_grep "started run $run_id " "$out" "the first run of a feature has the fe
 # and is recorded by its place in the feature.
 run_fr out run advance "$run_id"
 require_exit 0 "$out"
+ticket="$(brief_ticket "$out")" || fail "the brainstorm brief names no ticket"
 refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
 expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/$F/runs/q/records/brainstorm.yaml\"" \
   "$out" "the brief names the record below the feature path"
@@ -74,7 +75,7 @@ case "$FR_SPEC_FILE" in
 esac
 printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPEC_FILE"
 run_fr out run resolve "$run_id" --step brainstorm --state done --answered-by agent \
-  --emitted "spec=$FR_SPEC_FILE"
+  --ticket "$ticket" --emitted "spec=$FR_SPEC_FILE"
 require_exit 0 "$out"
 grep -q 'spec: spec.md$' "$cursor" \
   || fail "the cursor does not record the spec by its place in the feature: $(cat "$cursor")"
@@ -128,8 +129,10 @@ expect_grep "^$F/acceptance.yaml$" \
 
 # Whole runs under quiet (debug journal 2026-11-13-placement-plan-paths): a fr-goal-light
 # run and a two-phase fr-goal run through every step, each closed out from the base clone.
-# The second amends the first's merged row.
-walk_fake_forge
+# The second amends the first's merged row. Both on the shipped schema 2, delivered through
+# the github-shaped origin and the stateful fake forge (review p5-r7): code and state in one
+# atomic push, a ticketed draft, deliver's PR check, its gate label and obligations marker.
+walk_github_forge "$origin"
 WALK_STATE="$origin fr "
 for b in feat/ql feat/qf; do
   cd "$base" || fail "cd $base"
@@ -151,6 +154,7 @@ for b in feat/ql feat/qf; do
   fi
 done
 cd "$wt" || fail "cd $wt"
+walk_local_origin
 
 # The switch deleted on origin's side only (review p3-r11): the local tracking refs still
 # say quiet, so only `run start`'s own fetch can notice, and it refuses, naming both. The

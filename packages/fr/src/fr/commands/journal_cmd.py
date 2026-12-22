@@ -294,7 +294,9 @@ def add(
         "<scope>:<slug>#<entry id>.",
     ),
 ) -> None:
-    """Append one entry to ``docs/fr/journals/<slug>.md``."""
+    """Append one entry to a journal. Under repo it is
+    ``docs/fr/journals/<scope dir>/<slug>.md``. Under quiet and stealth it is a file in the
+    feature's (or epic's) directory on the placement branch."""
     _validate_scope(scope)
     if kind == "lens":
         # spec 2026-11-12-review-lenses §3.B: an addition fr ids itself, read
@@ -535,6 +537,7 @@ def _apply(
     discharges_owed: bool = False,
     review_grammars: tuple[re.Pattern[str], ...] | None = None,
     checks: Any = None,
+    closing: bool = False,
 ) -> Any:
     """Hand a one-entry record to the engine; a refusal is exit 2, as before.
     Returns the engine's `ApplyOutcome`."""
@@ -553,6 +556,7 @@ def _apply(
                 discharges_owed=discharges_owed,
                 review_grammars=review_grammars,
                 checks=checks,
+                closing=closing,
             ),
         )
     except engine.RecordRefusedError as e:
@@ -712,6 +716,7 @@ def resolve(
         message=message,
         discharges_owed=epic_root or (target is not None and target.kind == "owed"),
         checks=checks if epic_root else None,
+        closing=True,
     )
     if epic_root:
         entries = list(tip_entries)
@@ -870,6 +875,7 @@ def file_cmd(
             path=path,
             message=f"chore(fr): journal {scope}/{slug} — file "
             + ", ".join(f.entry.id for group in filed.values() for f in group),
+            closing=True,
         )
     for group in filed.values():
         for f in group:

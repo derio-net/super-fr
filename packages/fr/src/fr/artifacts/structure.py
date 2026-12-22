@@ -305,8 +305,8 @@ _GROUPED_UNIT_KEY_RE = re.compile(r"^phase/\d+/.+$")
 _PHASE_UNIT_KEY_RE = re.compile(r"^phase/\d+$")
 _STEP_UNIT_KEY_RE = re.compile(r"^step/.+$")
 """The three unit-key forms of spec §4.B: `phase/<n>/<member-id>` for a grouped
-`for_each` member, `phase/<n>` for a phase fr never dispatches as such, and
-`step/<step-id>` for a flat `kind: agent` step.
+`for_each` member, `phase/<n>` for an ungrouped phase or manual marker, and
+`step/<step-id>` for a flat non-iterating step.
 
 The `step/` namespace is load-bearing rather than decorative: a repo-authored
 step id may itself contain a `/` — `fr.workflow.check.check_workflow` checks
@@ -334,10 +334,11 @@ def _run_unit_problems(state: RunState) -> list[str]:
     (`tests/fixtures/run_cursors/v1/2026-09-09-feat-issue-464.yaml`,
     `phase/1: pending`), and `fr run adopt` still writes that. Enforcing
     `manual` would have made every such cursor fail validation the moment it
-    migrated. What the marker and the flat unit share — and what IS enforced —
-    is that fr never dispatches a phase as a phase, so neither ever has
-    attempts.
+    migrated. A workflow with schema 2 dispatches the flat phase itself;
+    a manual marker still never holds an attempt.
     """
+    from fr.run.model import workflow_schema
+
     problems: list[str] = []
     for step_id, record in state.steps.items():
         for key, unit in (record.units or {}).items():
@@ -364,12 +365,12 @@ def _run_unit_problems(state: RunState) -> list[str]:
             elif _PHASE_UNIT_KEY_RE.match(key):
                 if unit.state is None:
                     problems.append(f"{where} carries no `state`")
-                if attempts:
+                if attempts and (
+                    workflow_schema(state) != 2 or unit.state == "manual" or record.members
+                ):
                     problems.append(
-                        f"{where} records {len(attempts)} attempts; fr dispatches a phase's "
-                        "MEMBERS (`phase/<n>/<member-id>`), never the phase, so a "
-                        "`phase/<n>` unit — a `manual` marker, or a flat fan-out's adopted "
-                        "phase — never has any"
+                        f"{where} records {len(attempts)} attempts; only a schema-2 flat phase "
+                        "may carry attempts, never a manual marker or a grouped phase"
                     )
             else:
                 problems.append(
@@ -649,6 +650,20 @@ def _split_problems(usage: Any) -> list[str]:
                         problems.append(f"{where}: units.{unit} has unknown role `{role}`")
                     figure(f"{where}: units.{unit}.{role}", f)
     return problems
+
+
+def validate_followup(path: Path) -> list[str]:
+    from fr.run.followup import Followup
+
+    data, problems = _load_mapping(path)
+    return problems if data is None else _model_problems(Followup, data)
+
+
+def validate_tester_results(path: Path) -> list[str]:
+    from fr.tester.pre import Results
+
+    data, problems = _load_mapping(path)
+    return problems if data is None else _model_problems(Results, data)
 
 
 def validate_record(path: Path) -> list[str]:

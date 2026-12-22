@@ -1,0 +1,70 @@
+workflow: fr-goal-light
+schema: 1
+description: TDD delivery of a one-phase goal — one spec+plan review, one code review, one PR.
+unit: run
+requires: [git, tests, scm]
+verification: candidate
+steps:
+  - id: brainstorm
+    kind: agent
+    skill: super-fr:fr-brainstorming
+    gate: operator
+    emits: [spec, journal:spec, acceptance]
+  - id: plan
+    kind: agent
+    skill: super-fr:fr-plan
+    needs: [spec]
+    emits: [plan, journal:plan]
+    evidence: [single-phase]
+  - id: spec-plan-review
+    kind: agent
+    agent: super-fr:fr-spec-reviewer
+    tier: hard
+    needs: [spec, plan]
+    emits: [journal:spec, acceptance]
+    evidence: [review, reviewer, findings]
+  - id: plan-review
+    kind: cli
+    run: fr plan self-review {{ artifacts.plan }}
+  - id: implement
+    kind: agent
+    agent: super-fr:fr-phase-executor
+    needs: [spec, plan]
+    for_each: phase
+    tier: from_phase
+    emits: [journal:plan]
+    steps:
+      - id: implement-phase
+        kind: agent
+        agent: super-fr:fr-phase-executor
+        needs: [spec, plan]
+        tier: from_phase
+        emits: [journal:plan, plan:ticks]
+        evidence: [visual]
+      - id: review-phase
+        kind: agent
+        skill:
+          - superpowers:requesting-code-review
+          - superpowers:receiving-code-review
+        needs: [spec, plan, journal:plan]
+        emits: [journal:plan]
+        evidence: [review, reviewer, findings, visual]
+  - id: journal-check
+    kind: cli
+    needs: [plan, journal:plan]
+    run: fr journal check --scope plan --plan-dir {{ artifacts.plan }} --require-reviews
+  - id: lens-review
+    kind: agent
+    skill:
+      - superpowers:requesting-code-review
+      - superpowers:receiving-code-review
+    tier: standard
+    needs: [spec, plan]
+    emits: [journal:plan]
+    evidence: [lenses, review, reviewer, findings]
+  - id: deliver
+    kind: agent
+    skill: superpowers:verification-before-completion
+    needs: [spec, plan]
+    emits: [pr, acceptance]
+    evidence: [tests, proportionality, docs, visual, walk, settle]

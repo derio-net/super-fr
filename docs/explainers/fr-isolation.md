@@ -15,7 +15,7 @@ covers:
   - plugins/super-fr/hooks/fr-isolation-guard.sh
   - packages/fr/src/fr/isolation/**
   - packages/fr/src/fr/config/**
-reviewed: 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 the push also asks each hand commit for a valid feature that claims no merged branch, and pushes unforced (t8 round 3); 2026-12-16 adds the empty per-feature answers of `fr settings paths`, the check of each commit a push of `fr` carries, and `fr push --set-aside` (gh#2056, gh#2057); 2026-12-16 still true; the teardown listing names a run cursor whose run field names another run by its own file, never as that run (#2046), a detail the page does not describe; 2026-12-16 a branch rename under quiet or stealth is refused, a same-name one goes through, and batch adopt refuses a real one first (gates-and-queue p4-r5, p4-r6); 2026-12-15 the gate also runs on omp, from its extension (omp-harness phase 6); 2026-12-13 fr-branch-layout phase 2, still true; isolation modules ask the layout for run and plan folders, same paths; 2026-12-13 gc keeps a branch that only moved along main, and logs each removal first (gc-fast-forwarded-branch); 2026-12-12 the host takes the branch off a quiet worktree that a container registered at its own home (quiet-gate-container); 2026-12-11 still true; a product .fr/ file that fr-config already holds byte for byte is no longer reported stale under quiet (move-head-skips-root-rename), a detail the page does not describe; 2026-12-08 adds what the commands of a CI job read on a detached checkout with no worktree, and `fr spec show` (metadata-off-product-branch R20, R24); 2026-12-08 metadata-off-product-branch phase 2 review, still true, ConfigSpace.snapshot is an internal read of the configuration branch for the driver's exit; 2026-12-02 still true; the gc sweep's workspace status reads (merged-and-clean check, reap hazard, preserve listing) pass --no-optional-locks so they take no workspace index lock, no reader-visible change (test-flakes R1); 2026-12-01 still true; `up --acts-for` lets a gate stage workspace use its feature's artifacts under quiet or stealth (gate-blockers-shared R13), which the DevOps and tester pages describe; 2026-11-30 still true; the merge check no longer reads a merge of the base as the branch's own work (#1711), a detail the page does not describe; 2026-11-28 the transition to the new configuration homes ends in fr 9.2, when old paths and per-kind variables are refused, the old settings copy is retired, and `fr settings sync` exits 2 (S1 follow-ups R1-R8); 2026-11-28 still true; under stealth a configuration-change PR follows the tracking file's own git.pr, which the page does not name (alacarte R8); 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo
+reviewed: 2026-12-21 `fr settings init --stealth` only writes a stealth target's settings, and stealth is chosen per run (review p4-r1); 2026-12-21 the hook reads the quiet switch from `origin/fr-config:.fr/settings.yaml` (the old `origin/fr:settings.yaml` only before fr 9.2) and asks `fr settings paths` when either ref may exist; the configuration table leads with quiet and states the `fr settings init` defaults; the profile commit and the forced `down`'s preserved records are the `repo` case (docs-placement-accuracy); 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 the push also asks each hand commit for a valid feature that claims no merged branch, and pushes unforced (t8 round 3); 2026-12-16 adds the empty per-feature answers of `fr settings paths`, the check of each commit a push of `fr` carries, and `fr push --set-aside` (gh#2056, gh#2057); 2026-12-16 still true; the teardown listing names a run cursor whose run field names another run by its own file, never as that run (#2046), a detail the page does not describe; 2026-12-16 a branch rename under quiet or stealth is refused, a same-name one goes through, and batch adopt refuses a real one first (gates-and-queue p4-r5, p4-r6); 2026-12-15 the gate also runs on omp, from its extension (omp-harness phase 6); 2026-12-13 fr-branch-layout phase 2, still true; isolation modules ask the layout for run and plan folders, same paths; 2026-12-13 gc keeps a branch that only moved along main, and logs each removal first (gc-fast-forwarded-branch); 2026-12-12 the host takes the branch off a quiet worktree that a container registered at its own home (quiet-gate-container); 2026-12-11 still true; a product .fr/ file that fr-config already holds byte for byte is no longer reported stale under quiet (move-head-skips-root-rename), a detail the page does not describe; 2026-12-08 adds what the commands of a CI job read on a detached checkout with no worktree, and `fr spec show` (metadata-off-product-branch R20, R24); 2026-12-08 metadata-off-product-branch phase 2 review, still true, ConfigSpace.snapshot is an internal read of the configuration branch for the driver's exit; 2026-12-02 still true; the gc sweep's workspace status reads (merged-and-clean check, reap hazard, preserve listing) pass --no-optional-locks so they take no workspace index lock, no reader-visible change (test-flakes R1); 2026-12-01 still true; `up --acts-for` lets a gate stage workspace use its feature's artifacts under quiet or stealth (gate-blockers-shared R13), which the DevOps and tester pages describe; 2026-11-30 still true; the merge check no longer reads a merge of the base as the branch's own work (#1711), a detail the page does not describe; 2026-11-28 the transition to the new configuration homes ends in fr 9.2, when old paths and per-kind variables are refused, the old settings copy is retired, and `fr settings sync` exits 2 (S1 follow-ups R1-R8); 2026-11-28 still true; under stealth a configuration-change PR follows the tracking file's own git.pr, which the page does not name (alacarte R8); 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo
 ---
 
 <!-- site:illustration up-cage -->
@@ -156,12 +156,14 @@ hook points; while a pipeline is live, a sibling guard judges the shell.)
 
 Before step 1 the hook asks whether the repo is fr-enabled at all. That answer is not only
 "has a devcontainer profile, a plans directory or an archived-plans directory". The archive
-directory (`docs/fr/implemented/plans/`, or the older `archived-plans/`) counts because Git keeps no empty folder: once
+directory (`docs/fr/implemented/plans/`, or the older `archived-plans/`, under the `repo`
+placement) counts because Git keeps no empty folder: once
 the last live plan is archived, a fresh clone may have no plans directory left (`fr archive`
 now leaves a `.gitkeep` there too). A repo on the **quiet** placement keeps
 neither in its checkout, so the hook also reads the switch directly. It looks for the last
-fetched `origin/fr` carrying `placement: quiet` (and a repo with an origin remote), or a
-workspace whose marker records `placement: quiet` or `stealth`.
+fetched `origin/fr-config` whose `.fr/settings.yaml` carries `placement: quiet` (before
+fr 9.2 also the old copy, `settings.yaml` on `origin/fr`), in a repo with an origin
+remote, or for a workspace whose marker records `placement: quiet` or `stealth`.
 
 The switch has exactly one spelling, the line `placement: quiet`, which
 `fr settings init` writes on a fresh origin and fr itself insists on. The hook skips a commented-out
@@ -170,7 +172,7 @@ trailing comment, indented, in flow style, written twice) counts as quiet. So an
 spelling closes the gate rather than opening it. These direct reads need no `fr`.
 
 A plain repo stops after these direct reads and starts no `fr` at all, which keeps every edit fast. Only when
-an `origin/fr` ref exists does the hook ask `fr settings paths --no-create`. A timeout bounds
+an `origin/fr` or `origin/fr-config` ref may exist does the hook ask `fr settings paths --no-create`. A timeout bounds
 that call, and it is read-only: it never creates the `fr` branch or worktree. The hook runs
 it only from an `fr` in an absolute PATH entry, never one a relative entry could find inside
 the repo. A missing, failing, slow or garbled `fr` can therefore only fail to add a "yes",
@@ -247,13 +249,17 @@ the placement:
 
 | Placement | Where `.fr/` is |
 |---|---|
-| `repo` | the product checkout itself |
 | `quiet` | the orphan branch `fr-config`, checked out at `~/.cache/fr/worktrees/<repo>/fr-config` |
 | `stealth` | `<target-dir>/.fr/` on the tracking repo's branch `<branch>-config` |
+| `repo` | the product checkout itself |
 
-Without a placement switch fr still uses `repo`. Running `fr settings init` sets up quiet on a
-fresh origin; `--repo` or having no origin gives product settings. The command does not move
-existing fr inputs: that requires `fr placement move --to quiet`.
+Without a placement switch fr uses `repo`. Running `fr settings init` with no flag sets up
+quiet on a fresh origin (no fr records, settings or configuration on its default branch,
+and no `fr` or `fr-config` branch yet); with no origin it writes product settings (`repo`).
+`--repo` and `--quiet` choose explicitly. `--stealth <tracking-repo>@<branch>` only writes
+a stealth target's settings on the tracking repo's `<branch>-config`; stealth itself is
+chosen per run (`fr isolation up --stealth`), never by a repository setting. The command
+does not move existing fr inputs: that requires `fr placement move --to quiet`.
 
 A container has its own home directory, so a worktree that fr makes there is at a path your
 host does not have. Git allows one worktree for each branch. When the host finds `fr` or
@@ -307,7 +313,7 @@ names the sync, and `fr settings sync` exits 2 and says that it is retired.
 **Configuration that runs commands.** Some files run commands or decide what merges: the
 candidate install, the command keys of `.fr/triage.yaml`, `.fr/ops.yaml`, and three keys of
 `.fr/ci.yaml`. Under quiet and stealth anyone who can push to the configuration branch
-could change them. So fr uses them only when the forge enforces a rule on that branch. The
+could change them. By default fr requires the forge to enforce a rule on that branch. The
 rule is a ruleset that requires a pull request with at least one approving review and
 blocks force-pushes and deletion. A push after the approval must not keep it. So set the
 rule to dismiss stale approvals on push, or to require approval of the most recent push.
@@ -315,12 +321,19 @@ fr reads the rules of the branch, but it cannot see who may bypass them. Keep th
 list of that ruleset empty. fr also trusts what the branch held before you added the rule,
 so check that content once when you add it.
 
-When the forge does not enforce such a rule, fr does not trust these files. It refuses to
+Under quiet only, an eligible private github.com repository's owner can use
+[`fr settings trust`](../merge-protection.md#trust-one-quiet-configuration-commit)
+to inspect and authorize one exact `fr-config` commit. That is not enforcement.
+It also covers profile secrets, ops flags and services, workflow overrides and
+verification strategies. The grant belongs to the user on that host. It cannot
+replace protection for `settings sync` without `--expect`, even before retirement.
+
+Without enforcement or a valid grant, fr does not trust these files. It refuses to
 run the candidate install or the `.fr/ops.yaml` runbook, and it says how to fix that. It
 ignores the guarded keys of `.fr/ci.yaml` and `.fr/triage.yaml` as though they were absent,
 and it says so once. Then `deliver` asks for a local full-suite log, and the triage driver
 runs no command from `.fr/triage.yaml`. GitHub does not enforce rulesets on a private repo
-on the free plan, so there fr always acts like this. A rules read that fails refuses. Workflow shapes, verification
+on the free plan, so there this is the default. A rules read that fails refuses. Workflow shapes, verification
 strategies and profile declarations do not lock you out. fr uses the shipped shape or
 strategy instead, and reads the profiles without their secrets and service blocks. When fr
 does run a guarded program, it runs it from the fetched tip of the configuration branch,
@@ -357,8 +370,9 @@ design docs say so.
 - **Committed, not written: the profile has to be on the branch.** A worktree is cut from
   the committed tree. A devcontainer profile that existed only on disk, never
   committed, silently vanished from the worktree, surfacing as a cryptic "config not
-  found". Scaffolding now commits the profile by default; a write-only escape stays for the
-  rare case.
+  found". Under `repo`, scaffolding now commits the profile by default; a write-only
+  escape stays for the rare case. Under quiet fr makes no product commit, so scaffold
+  tells you to commit it yourself; under stealth scaffold refuses.
 - **Trust reality, not exit codes: teardown re-queries the world.** An early version
   believed docker's return codes and always deleted its state, so a transient hiccup left
   22+ orphaned containers across the operator's machine, invisible to `status`. Teardown
@@ -394,7 +408,9 @@ fr isolation down --branch feat/rate-limit               # after the PR merges
 
 The container is disposable; the worktree is the work. So the verbs that touch only the
 container (`restart`, `stop`, `rebuild`) never touch your uncommitted files or the run's
-cursor, and a changed profile is a rebuild, not a teardown. Even a forced `down` keeps fr's
+cursor, and a changed profile is a rebuild, not a teardown. Under quiet and stealth fr's
+own records are not in the worktree at all: they are in the `fr` worktree or the tracking
+clone, which `down` leaves alone. Under `repo`, even a forced `down` keeps fr's
 own records under `docs/fr/` (unless you pass `--no-preserve`). It preserves them
 inside the repository's git directory, and the `up --branch` that re-creates the worktree
 puts them back.

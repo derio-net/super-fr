@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
+reviewed: 2026-12-21 `.fr/triage.yaml`, `.fr/settings.yaml` and the example strategy file are named as files of the configuration space (docs-placement-accuracy); 2026-12-20 still true; the gate-pass marker gains run, landing and obligations for a schema-2 run (fr.verification.lifecycle), no strategy change; 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
 ---
 
 # Verification strategies
@@ -15,6 +15,12 @@ A run's spec names one in its `## Verification` section. `fr verification walk`
 runs the pre-merge ones. `deliver` does not finish a run whose walk is owed
 and not there. This page is for the person who writes a strategy, or makes a repo
 usable by one.
+
+A planless debug fix declares verification in its reviewed `followup`.
+Checks before merge are part of delivery, not post-merge labels. Each
+post-merge step adds `tester` or `tester@<environment>` to the exit.
+Operations remain separate: `ops-pre` is always unscoped. An unreadable
+declaration is not proof that no gates are owed.
 
 <!-- site:illustration up-gate -->
 
@@ -32,6 +38,10 @@ from; `fr verification check <name>` (or `--all`) validates manifests.
 
 ## Resolution order
 
+When the default comes from a workflow, fr uses the version the run started with.
+For example, `fr-goal@1` keeps its schema 1 default after a newer shape ships.
+A conflicting repo override must be reconciled, not treated as the older version.
+
 A strategy name resolves in this order, and the first hit wins. A repo file replaces a
 shipped one wholesale (fields are not merged):
 
@@ -45,9 +55,10 @@ shipped one wholesale (fields are not merged):
 The configuration space is the product checkout under `repo`. It is the `fr-config` branch
 under `quiet`, and the tracking repo's `<branch>-config` branch under `stealth`.
 
-A repo strategy can run commands. Under `quiet` and `stealth`, fr uses one only when the
-forge protects the configuration branch (see below). Otherwise fr uses the shipped strategy
-of the same name and says why. Before fr 9.2, a strategy that still
+A repo strategy can run commands. Under `quiet` and `stealth`, fr requires protection
+of the configuration branch by default (see below). If neither enforcement nor a quiet
+owner grant applies, fr uses the shipped strategy of the same name. If fr cannot verify
+the policy or fetch the authorized tip, it stops instead. Before fr 9.2, a strategy that still
 sits in `docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves <!-- fr-paths-fallback -->
 it. From fr 9.2 the command exits 2 and names the migration.
 
@@ -77,16 +88,17 @@ post-merge gate. The gate says who must act on a run that uses the strategy, onc
 has merged. A schema 1 manifest with a `gate:` is not accepted, and an absent `gate:`
 means `none`. The shipped `live` is schema 2 with `gate: tester`; the others stay schema 1.
 
-A repo can remap a kind's gate in `.fr/triage.yaml` (`exit: {gates: {<kind>:
-<gate>}}`). A spec's `## Verification` section can set the run's gate with
+A repo can remap a kind's gate in `.fr/triage.yaml`, in its configuration space
+(`exit: {gates: {<kind>: <gate>}}`). A spec's `## Verification` section can set the run's gate with
 `gate: <gate>`, and one row's gate with `gate: <row-id>=<gate>`. `fr verification exit
 --run <id> | --spec <path>` prints the kinds, gates and gated rows that result.
 
 The same section can declare the spec's environments, once, in order:
 `environments: staging, prod`. A `gate:` line may then name an instance of a post-merge
 gate, `<gate>@<env>`, such as `gate: tester@prod`. An environment the line does not declare,
-or one on a gate that is not post-merge, is an error that names the line. When the repo lists
-its environments (`environments:` in `.fr/settings.yaml`), the line must name listed ones, or
+or one on a gate that is not post-merge, is an error that names the line. The repo can list
+its environments (`environments:` in `.fr/settings.yaml`, in its configuration space). Then
+the line must name listed ones, or
 the `brainstorm` step refuses the spec. A Test Plan step
 names its instance with a tag, `[ops-post@staging]`, and a step may point at probes with
 `(probe: <id>, …)`, declared in the plan's `probes.yaml`. See
@@ -139,7 +151,7 @@ so the scenario is what reaches staging. The operator gives the client wired to 
 with `--client`:
 
 ```yaml
-# .fr/verifications/staging.yaml
+# .fr/verifications/staging.yaml, in the configuration space (on fr-config under quiet)
 verification: staging
 schema: 1
 description: Install the PR's worktree build, then run each row's scenario in a client wired to staging.
@@ -178,15 +190,17 @@ A repo without it cannot use `candidate`, `client-live` or `prerelease`, and
 `fr verification walk` says so by name.
 
 Under `quiet` and `stealth`, the contract is on the configuration branch. The walk
-runs it only when the forge protects that branch. The ruleset must require a pull
+normally requires the forge to protect that branch. The ruleset must require a pull
 request with at least one approving review. A push after the approval must not keep
 it. So set the rule to dismiss stale approvals on push, or to require approval of the most
 recent push. It must also block force-pushes and deletion. fr reads the rules of the branch, but it cannot see the bypass actors of a
 ruleset. Thus a ruleset with bypass actors passes this check, so keep its bypass list
 empty.
 
-GitHub does not enforce rulesets on a private repo on the free plan. There, and on a
-forge whose rules fr cannot read, the walk refuses and gives the fix. A failed read of
+GitHub does not enforce rulesets on a private repo on the free plan. Under quiet an
+eligible [owner grant](merge-protection.md#trust-one-quiet-configuration-commit)
+can authorize the strategy and install contract at one exact `fr-config` commit.
+Without either authority the walk refuses and gives the fix. A failed read of
 the rules also refuses. When the walk runs, it first fetches the configuration branch.
 Then it runs the contract from that fetched tip, copied to a private directory. Every argument
 of the install or scenario command that is a file in the configuration space runs from

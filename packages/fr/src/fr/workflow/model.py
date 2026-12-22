@@ -19,14 +19,46 @@ top-level or step key, a wrong-typed field). Callers never need to catch
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-SUPPORTED_SCHEMA = 1
-"""The only `schema:` value `parse_manifest` accepts today (spec §4.A: "an
-unknown version is rejected with a message naming the supported one")."""
+SUPPORTED_SCHEMAS = (1, 2)
+SPEC_REVIEWS = ("spec-review", "spec-plan-review")
+"""The shipped shapes' independent spec reviews: `spec-review` on fr-goal and
+`spec-plan-review` (spec and plan together) on fr-goal-light."""
+DOCUMENT_REVIEWS = frozenset({*SPEC_REVIEWS, "plan-review"})
+"""The reviews a document is entered at (`--stop-after`): the spec reviews and the
+mechanical plan check."""
+Station = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
+_LEGACY_ROLES = {
+    "brainstorm": "product-owner",
+    "plan": "architect",
+    "debug": "developer",
+    "implement-phase": "developer",
+    "implement": "developer",
+    "deliver": "developer",
+    "spec-review": "reviewer",
+    "spec-plan-review": "reviewer",
+    "review": "reviewer",
+    "review-phase": "reviewer",
+    "lens-review": "reviewer",
+}
+
+
+class Coordinator(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    station: Station
+    reason: str = Field(pattern=r"\S")
+
+    @field_validator("station")
+    @classmethod
+    def _human_role(cls, station: str) -> str:
+        if station == "engine":
+            raise ValueError("the engine cannot be a coordinator")
+        return station
 
 
 class WorkflowError(Exception):
@@ -38,6 +70,25 @@ class Step(BaseModel):
 
     id: str
     kind: Literal["cli", "agent"]
+    station: Station | None = None
+
+    @property
+    def role(self) -> str:
+        """A missing station is a legacy default, never dispatch evidence."""
+        if self.station is not None:
+            return self.station
+        if self.kind == "cli" or self.steps:
+            return "engine"
+        return _LEGACY_ROLES.get(self.id, "generalist")
+
+    def staffing_brief(self) -> dict[str, str | bool]:
+        return {"station": self.role, "station_defaulted": self.station is None, "staffing": "solo"}
+
+    @property
+    def iterates(self) -> bool:
+        """Only schema 2 dispatches a flat loop per phase; schema 1 merely tracks items."""
+        return bool(self.steps) or (self.station is not None and self.for_each == "phase")
+
     run: str | None = None
     # One skill, or several IN ORDER — the dispatched agent loads each. A plain
     # string stays a plain string (in the model and in the brief), so every
@@ -112,7 +163,10 @@ class WorkflowManifest(BaseModel):
     # Python side — `BaseModel.schema` is a deprecated pydantic v1 method
     # name and shadowing it emits a warning, the same reason `types.py`'s
     # `PlanMeta` uses `schema_version` for `NN.yaml`'s `schema_version:` key.
-    schema_version: Literal[1] = Field(alias="schema")
+    schema_version: Literal[1, 2] = Field(alias="schema")
+    staffing: Literal["solo"] = "solo"
+    coordinator: Coordinator | None = None
+    continuation: Literal["delivery"] | None = None
     description: str = ""
     unit: Literal["run", "phase", "spec"]
     requires: tuple[str, ...] = ()
@@ -122,13 +176,69 @@ class WorkflowManifest(BaseModel):
     verification: str | None = None
     steps: tuple[Step, ...] = ()
 
+    @model_validator(mode="after")
+    def _execution(self) -> Self:
+        if self.schema_version == 1 and self.model_fields_set & {
+            "staffing",
+            "coordinator",
+            "continuation",
+        }:
+            raise ValueError("staffing, coordinator and continuation require schema 2")
+        for group in self.steps:
+            for step in (group, *group.steps):
+                if self.schema_version == 1:
+                    if "station" in step.model_fields_set:
+                        raise ValueError("station requires schema 2")
+                    if "spec:edit" in step.emits:
+                        raise ValueError("spec:edit requires schema 2")
+                    continue
+                problem = _execution_problem(step, member=step is not group)
+                if problem:
+                    raise ValueError(f"step {step.id!r}: {problem}")
+                if "pr" in step.emits and self.continuation != "delivery":
+                    raise ValueError("emitting a PR requires continuation: delivery")
+        return self
+
+
+def _execution_problem(step: Step, *, member: bool) -> str | None:
+    """Check at the parse boundary, including every reload before execution."""
+    if not step.id.strip() or step.station is None:
+        return "a nonblank id and station are required"
+    if "spec:edit" in step.emits:
+        if "spec" not in step.needs or "spec" in step.emits:
+            return "spec:edit requires a spec input and cannot also emit a replacement spec"
+        if "journal:spec" not in step.emits or not {"review", "reviewer", "findings"}.issubset(
+            step.evidence
+        ):
+            return "spec:edit requires a spec journal and independent review evidence"
+    if member or step.for_each:
+        if step.kind == "cli" or step.gate:
+            return "CLI steps and operator gates cannot iterate"
+    if step.kind == "cli" or step.steps:
+        if step.station != "engine":
+            return "CLI and group stations must be engine"
+        if step.agent is not None or step.skill is not None or step.tier is not None:
+            return "put the agent, skills and tier on an executing agent step"
+        if step.kind == "cli":
+            if not (step.run or "").strip() or step.steps:
+                return "CLI steps require a nonblank command and no members"
+            if step.evidence or step.emits:
+                return "CLI steps record command results only; move evidence and emits to an agent"
+        elif step.run is not None or step.evidence:
+            return "groups cannot run commands or own evidence"
+    elif step.station == "engine" or step.run is not None:
+        return "an executing agent needs a non-engine station and no command"
+    elif not step.agent and not step.skills or step.agent is not None and not step.agent.strip():
+        return "name a nonblank agent or at least one skill"
+    return None
+
 
 def parse_manifest(text: str) -> WorkflowManifest:
     """Parse + validate YAML `text` into a `WorkflowManifest`.
 
     Raises `WorkflowError` — never a raw `yaml.YAMLError` or pydantic
     `ValidationError` — for: invalid YAML, a non-mapping top level, a
-    `schema:` other than `SUPPORTED_SCHEMA` (message names the supported
+    `schema:` outside `SUPPORTED_SCHEMAS` (message names the supported
     version explicitly, ahead of generic pydantic validation so the message
     reads as "wrong version" rather than "wrong literal value"), or any
     other schema violation (unknown top-level/step key, missing required
@@ -143,9 +253,9 @@ def parse_manifest(text: str) -> WorkflowManifest:
         raise WorkflowError("workflow manifest must be a YAML mapping at the top level")
 
     schema = raw.get("schema")
-    if schema != SUPPORTED_SCHEMA:
+    if type(schema) is not int or schema not in SUPPORTED_SCHEMAS:
         raise WorkflowError(
-            f"unsupported workflow schema: {schema!r} (fr supports schema: {SUPPORTED_SCHEMA})"
+            f"unsupported workflow schema: {schema!r} (fr supports schema: 1 and 2)"
         )
 
     try:

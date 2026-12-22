@@ -220,6 +220,31 @@ def _fresh_merged_views() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _workflow_defaults(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Which shipped workflows a test's new runs start on. By default the shipped ones, schema 2
+    since spec 2026-12-batch-workflow-solo's phase 5. A test of how a legacy `@1` run behaves
+    marks itself `legacy_workflows` and gets the frozen version-1 definitions a recorded `@1`
+    cursor keeps resolving to; a test that reads the shipped tree as it is (a contract test)
+    marks itself `shipped_defaults`, which drops any `FR_SHIPPED_DEFAULTS_DIR` the host set."""
+    if request.node.get_closest_marker("shipped_defaults") is not None:
+        monkeypatch.delenv("FR_SHIPPED_DEFAULTS_DIR", raising=False)
+        return
+    if request.node.get_closest_marker("legacy_workflows") is None:
+        return
+    # Imported only for a marked test: a session that copies this conftest alone (the
+    # `--fr-scope` sessions `test_fr_scope.py` runs) has no `tests/unit` helpers.
+    from tests.unit.shipped_env import legacy_defaults
+
+    monkeypatch.setenv(
+        "FR_SHIPPED_DEFAULTS_DIR", str(legacy_defaults(tmp_path_factory.getbasetemp()))
+    )
+
+
+@pytest.fixture(autouse=True)
 def _fresh_forge_policy_cache() -> None:
     """`fr.settings.remote.client_policy` keeps a repo's policy per client for minutes; a
     test's fake client must never meet an answer a previous test's client read."""
@@ -1145,6 +1170,16 @@ def _restore_scope_selector(config: pytest.Config) -> None:
 
 def pytest_configure(config: pytest.Config) -> None:
     _restore_scope_selector(config)
+    config.addinivalue_line(
+        "markers",
+        "shipped_defaults: reads the shipped defaults tree itself, whatever "
+        "FR_SHIPPED_DEFAULTS_DIR the host set (`_workflow_defaults`)",
+    )
+    config.addinivalue_line(
+        "markers",
+        "legacy_workflows: starts its runs on the frozen version-1 workflow definitions, as a "
+        "legacy `@1` run does (`_workflow_defaults`)",
+    )
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
     # session locks. The default root is shared by every session on the host, so each
     # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session

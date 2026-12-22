@@ -54,16 +54,20 @@ def failure_line(step_id: str, returncode: int, timed_out_after: float | None) -
     )
 
 
+def preflight(command: str, cwd: Path, step_id: str) -> float | None:
+    from fr.config.space import cli_step_refusal
+
+    if (why := cli_step_refusal(cwd, step_id, command)) is not None:
+        raise ValueError(why)
+    return timeout_from_env()
+
+
 def run_step(command: str, cwd: Path, step_id: str) -> tuple[int, str, str | None]:
     """Run one cli step under `FR_CLI_STEP_TIMEOUT`; returns (exit code, bounded
     stdout, the failure line or None). A malformed timeout raises `ValueError`
     before anything runs, and so does a command holding a `.fr` path under quiet or
     stealth (spec 2026-11-28-s1-followups R12: a shell cannot be pointed at the tip)."""
-    from fr.config.space import cli_step_refusal
-
-    if (why := cli_step_refusal(cwd, step_id, command)) is not None:
-        raise ValueError(why)
-    timeout = timeout_from_env()
+    timeout = preflight(command, cwd, step_id)
     returncode, stdout, timed_out = run_cli_command(command, cwd, timeout)
     failure = None
     if returncode != 0:

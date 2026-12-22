@@ -114,6 +114,10 @@ GATED: dict[str, str] = {
     "fr/src/fr/triage/claim_writes.py::take": "_gate: quiet_block (labels, comments)",
     # -- the PR gate ledger (forge.labels / forge.comments only) ---------------------------
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
+    "fr/src/fr/verification/labels.py::publish_obligations":
+        "only caller sync_exit_labels (ledger_block labels); ledger_block(comments) refuses "
+        "while something is owed or an earlier marker must be replaced "
+        "(spec 2026-12-batch-workflow-solo §D)",
     "fr/src/fr/verification/labels.py::pass_gate":
         "callers: gate_cmd._forge_policy (ledger_block labels refuses, comments decides "
         "`comment=`); ExecuteMixin._pass_gate (WaveDriver.ledger_off labels, comments)",
@@ -150,6 +154,9 @@ GATED: dict[str, str] = {
     # -- PR creation: git.pr (R11, R12) -----------------------------------------------------
     "fr/src/fr/commands/pr_cmd.py::create_cmd":
         "fr pr create: require_approval under git.pr: ask; always a draft",
+    "fr/src/fr/git_policy/draft.py::open_draft":
+        "only caller pr_cmd.create_cmd on a schema-2 run: require_approval with the run's own "
+        "decision under git.pr: ask; always a draft (spec 2026-12-batch-workflow-solo §C)",
     "fr/src/fr/config/change.py::_forge_open_pr":
         "a change to an existing configuration branch (spec 2026-11-19 §B): the reviewed "
         "path itself, a PR into fr-config / <branch>-config (stealth: on the tracking repo, "

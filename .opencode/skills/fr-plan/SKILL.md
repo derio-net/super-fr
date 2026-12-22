@@ -41,7 +41,7 @@ Plan only the linked spec and the decisions it cites. Never rewrite a frozen spe
 2. Confirm scope. Decompose if too large.
 3. Propose 2-3 approaches with tradeoffs. Recommend one.
 4. Present plan structure section by section, get approval.
-5. Scaffold the plan folder (under quiet or stealth, `--spec "$FR_SPEC_FILE"`):
+5. Scaffold the plan folder (under quiet or stealth, `--spec "$FR_SPEC_FILE"`; on a ticket, add `--ticket <ticket> --revision <revision>` from the planning brief):
    ```bash
    fr plan create --slug <YYYY-MM-DD-slug> --target-repo <owner/repo> \
        --spec docs/fr/specs/<spec-file>.md \
@@ -92,7 +92,7 @@ Plan only the linked spec and the decisions it cites. Never rewrite a frozen spe
 - **Cross-repo completeness:** If the spec lists multiple plans across repos, write ALL of them
   before offering the execution handoff. For each target repo: scaffold the plan in that repo's
   `docs/fr/plans/` directory. `fr plan create` updates the spec table automatically.
-- **Lenses:** When the work gives you a reason to want the whole feature examined under a concern (shipped: `security`, `tests`, `errors`, `simplicity`; `fr lenses list` shows the repo's set), add one in your step record: `journal: [{kind: lens, lens: <id>, title: "<why, one line>"}]`. A lens is never removed, and the lens review before `deliver` examines the whole diff under each one.
+- **Lenses:** When the work gives you a reason to want the whole feature examined under a concern (shipped: `security`, `tests`, `errors`, `simplicity`, `docs-accuracy`; `fr lenses list` shows the repo's set), add one in your step record: `journal: [{kind: lens, lens: <id>, title: "<why, one line>"}]`. A lens is never removed, and the lens review before `deliver` examines the whole diff under each one.
 
 ## Dependency declarations
 
@@ -117,4 +117,4 @@ rework plan — do not reopen the parent.
 
 ## Integration
 
-Upstream: brainstorming hands off via fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.
+Standalone: with no run, preview `fr run adopt <spec> --stop-after plan --preview`, then replace `--preview` with the printed `--expect <digest>`. Reuse the sole applicable run at plan: `fr run advance <id> --stop-after plan` (`--continue` only to leave a pause). Refuse ambiguity or missing prerequisites. For a checked plan, after the planning pause use `fr run advance <id> --continue --stop-after plan-review` only when that check is next. On light, first stop at `spec-plan-review` and obtain its independent review. Relay the handoff; do not start implementation. For a check alone use `fr-review`. Upstream: fr-plan-override. Downstream: `fr apply` for GitHub-side work; `executing-plans` for the agent loop.

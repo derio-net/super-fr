@@ -219,6 +219,13 @@ def test_a_run_that_cannot_be_read_may_have_emitted_the_spec(branch: Branch) -> 
     assert B in branch.said() and "run" in branch.said()
 
 
+def test_future_cursor_cannot_release_a_merged_row(branch: Branch) -> None:
+    newer = "schema_version: 9999\n" + run("feat/b")
+    spec_apart(branch, {}, **{at(B, "runs/built/run.yaml"): newer})
+    assert branch.status() == "walk-owed"
+    assert "unsupported run schema_version" in branch.said()
+
+
 def test_a_cursor_that_emitted_what_is_no_path_is_unknown(branch: Branch) -> None:
     odd = run("feat/b").replace(f"spec: {FR}/specs/{OLD_SPEC}-design.md", "spec: [x]")
     spec_apart(branch, {}, **{at(B, "runs/built/run.yaml"): odd})

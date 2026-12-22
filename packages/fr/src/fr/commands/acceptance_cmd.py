@@ -249,18 +249,24 @@ def report_cmd(
         None,
         "--out",
         help=f"Output file (repo-relative). Default: {KIND_DIRS['acceptance']}/report.html "
-        "(report.md with --format md), both gitignored.",
+        "(report.md with --format md): in the checkout, git-ignored, under repo; below the "
+        "feature's directory in the fr worktree (quiet) or the tracking clone (stealth).",
     ),
     fmt: str = typer.Option("html", "--format", help="html | md."),
     open_it: bool = typer.Option(
         False, "--open", help="Open the written report in the browser (this machine only)."
     ),
 ) -> None:
-    """Render the report from the folded matrix, to a file git ignores.
+    """Render the report from the folded matrix and print its path. Under repo the file is
+    git-ignored in the checkout. Under quiet it is in the fr worktree, and under stealth in
+    the tracking clone.
 
     Reports are derived, never committed (spec 2026-11-04 R20): this writes
-    `docs/acceptance/report.html` (or `report.md`) and prints the path. CI publishes
-    the same render as a job summary, an exposed artifact or on Pages."""
+    `docs/acceptance/report.html` (or `report.md`), in the checkout under repo and below
+    the feature's directory on the placement branch's worktree under quiet and stealth
+    (from a checkout with no feature, below its root), and prints the path. Under repo the
+    CI `fr acceptance init` scaffolds publishes the same render as a job summary, an
+    exposed artifact or on Pages."""
     from fr.acceptance.report import REPORT_OUTPUTS, render_report
 
     if link_mode not in ("github", "local"):
@@ -1328,7 +1334,8 @@ def init_cmd(
         ".gitlab-ci.yml is shared, print the job to paste instead.",
     ),
 ) -> None:
-    """Scaffold matrix + CI workflow + backfill rule + gitignore (idempotent).
+    """Scaffold the fragments directory, CI workflow, backfill rule and gitignore under
+    repo; under quiet and stealth there is nothing to scaffold (idempotent).
 
     The CI workflow is written only when the repo already has CI for its
     backend, or with `--with-ci` (gh#775)."""
@@ -1340,6 +1347,28 @@ def init_cmd(
     _refuse_if_off(root, "`fr acceptance init` scaffolds no matrix, report or CI")
     if _init_quiet(root, refresh_ci=refresh_ci):
         return
+    from fr.run.liveness import open_attempts
+    from fr.run.model import workflow_schema
+    from fr.run.running import runs_on_branch
+
+    runs, unreadable = runs_on_branch(root)
+    if unreadable:
+        err_console.print(f"cannot check open tickets: {unreadable[0][1]}", markup=False)
+        raise typer.Exit(2)
+    for state in runs:
+        if workflow_schema(state) != 2:
+            continue
+        for _, key, attempt in open_attempts(state):
+            ticket = attempt.ticket
+            if ticket and ticket.pins_product:
+                err_console.print(
+                    f"{state.run} {key}: acceptance init would change the issued product. "
+                    "Run init outside this ticket for optional CI and rules. "
+                    "A brainstorm record can create the first rows directly.",
+                    markup=False,
+                    soft_wrap=True,
+                )
+                raise typer.Exit(2)
     try:
         org, repo = resolve_identity(Matrix(), root)
     except AcceptanceError as e:

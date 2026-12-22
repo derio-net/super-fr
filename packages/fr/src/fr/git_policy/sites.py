@@ -56,6 +56,7 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "the one product-branch pusher (the placement's guards); each caller asks its own way",
         {
             ("fr.commands.push_cmd", "push_cmd"): "run-ask",
+            ("fr.run.publication", "_publish"): "run-ask",
             ("fr.placement.move", "_push_product"): "terminal-ask",
             ("fr.placement.drift", "_into_outside"): "terminal-ask",
             ("fr.placement.drift", "_into_repo"): "terminal-ask",
@@ -64,6 +65,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     # ---------------------------------------------------------------- run-ask
     ("fr.commands.pr_cmd", "create_cmd"): Posture(
         "run-ask", "`fr pr create` asks under git.pr: ask through the run's journal"
+    ),
+    ("fr.git_policy.draft", "open_draft"): Posture(
+        "run-ask",
+        "a schema-2 run's draft from `fr pr create`: under git.pr: ask the run-owned decision "
+        "bound to the exact payload approves its one create_pr (spec 2026-12-batch-workflow-solo "
+        "§C)",
     ),
     ("fr.config.change", "_forge_open_pr"): Posture(
         "run-ask",

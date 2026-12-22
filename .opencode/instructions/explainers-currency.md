@@ -14,6 +14,10 @@ or bumps its `reviewed` stamp with a note saying it is still true. The gate is
 page's front matter names the paths it `covers`, and the PR fails when a covered path
 changed and the page did not. The shipped rule `docs-currency` lists the triggers; a skill's pipeline, a CLI verb an
 explainer names, a shipped default and a minor or major bump are the usual ones.
+This repo is on the quiet placement, so the same gate also fails a page that gives fr's
+`repo` layout (a path below the artifact root, or a `git add` of a `.fr/` file) without
+saying which placement it means: the `placement` finding, described in
+`docs/docs-currency.md` under "Placement advice in a quiet or stealth repo".
 
 Internal refactors, test-only changes and anything invisible to a reader who does not
 work on this repo are not triggers. The test is whether a newcomer reading the page
@@ -102,12 +106,14 @@ The standards set the language; the purpose stays. An explainer explains *why* a
 mechanism exists, not only what it does, for a reader who has never seen this repo.
 
 A page also stays true to the code it covers. In an fr-goal run, every change that edits
-a page is reviewed under the `docs-accuracy` lens (`.fr/lenses.yaml` requires it for the
-three page globs of `.fr/docs.yaml`): each claim the change adds or edits, and each claim
-on a touched page whose covered code the change also touched, is checked against that
-code, and a false or stale one is reported with the page line and the code's file:line.
-Outside an fr-goal run there is no lens review: check the page against its `covers:` code
-by hand before you commit it.
+a page is reviewed under the `docs-accuracy` lens, which fr ships (`.fr/lenses.yaml` holds
+the path rule that requires it for the three page globs of `.fr/docs.yaml`). Its reviewer
+reads each touched page in full, not only the changed lines, and reports a claim the code
+does not bear out, statements in different sections of the page (opening, adoption steps,
+examples, diagrams, lifecycle, CI and fetch) that contradict each other or the code, and
+path advice that holds under one placement only and does not say so, each with the page
+line and the code's file:line. Outside an fr-goal run there is no lens review: check the
+page against its `covers:` code by hand before you commit it.
 
 ## Previewing a page locally
 
@@ -139,7 +145,7 @@ and look at the pages: a renderer change shows up in every page at once.
 
 ## Enforcement
 
-- `fr docs check` — the currency gate, in CI and at `deliver`.
+- `fr docs check` — the currency gate and its `placement` finding, in CI and at `deliver`.
 - `tests/unit/test_tripwire_explainers_fresh.py` — no rendered explainer is tracked, and
   every configured page parses with `fr.docs`.
 - `tests/unit/test_build_site.py` — routes, link rewriting, the landing parser and its refusals,
@@ -149,8 +155,10 @@ and look at the pages: a renderer change shows up in every page at once.
 - `scripts/check-writing-standards.sh` — the writing-standard check, run by CI's `site-build`
   job; `tests/unit/test_writing_standards_docs.py` pins its page-group mapping and the two
   front-matter exceptions.
-- `.fr/lenses.yaml` — the `docs-accuracy` lens and the path rule that requires it for every
-  page (`fr lenses check` validates it); `tests/unit/test_writing_standards_docs.py` pins both
-  and this rule's accuracy paragraph.
+- `.fr/lenses.yaml` — the path rule that requires the shipped `docs-accuracy` lens for every
+  page (`fr lenses check` validates it). It still holds this repo's own definition of the lens
+  until `fr lenses reset docs-accuracy` drops it, once a released fr ships the lens.
+  `tests/unit/test_writing_standards_docs.py` pins the rule, the effective lens before and
+  after that reset, and this rule's accuracy paragraph.
 - `tests/unit/test_tripwire_fr_goal_question_rounds.py` — the question-round wording on
   `01-fr-goal.md` and `index.md`.

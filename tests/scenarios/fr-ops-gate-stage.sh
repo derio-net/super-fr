@@ -299,10 +299,14 @@ JSON
 export WORK="$work" ORIGIN
 gate() { local __out; __out="$(unset CI; "$py" "$work/drive.py" "$@" 2>&1)"; RC=$?; OUT="$__out"; }
 
-# --- the refusal outside a terminal (CI is set by _common.sh) -------------------------
-run_fr out ops gate --run run-p
+# --- the refusal outside a terminal (CI is set by _common.sh): acting needs one ---------
+run_fr out ops gate --run run-p --yes
 require_exit 2 "$out"
 expect_grep 'terminal' "$out" "a non-interactive context is refused"
+# a preview needs no terminal, but reads the forge: this real process has none it can reach
+run_fr out ops gate --run run-p
+require_exit 2 "$out"
+expect_grep 'cannot read PR #5' "$out" "a forge the preview cannot read is a named refusal"
 
 # --- run-p: stages 1-3, then stage 4 stops (the post-merge apply fails) --------------
 gate run-p y y y

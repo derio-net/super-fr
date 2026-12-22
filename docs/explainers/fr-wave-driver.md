@@ -22,7 +22,7 @@ covers:
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-12-20 epic relationship warnings on the board do not change the driver
+reviewed: 2026-12-21 the wave-of-batches label is shortened to "post_merge, one commit" to fit its panel (review p4-r6); 2026-12-21 the driver serves only quiet and stealth repos, so the `.fr/` files it names are in the configuration space and a finished run is closed out, not archived; the close-out paragraphs that described the collected close-out (a migration before an archive, a close-out session's late pull request, waiting for the wave) are gone, and the wave-of-batches figure says the close-out is one fr commit; the cloud guide changed only where it names a configuration file (docs-placement-accuracy); 2026-12-20 epic relationship warnings on the board do not change the driver; 2026-12-20 an after on a landed batch waits for every ops-post its typed obligations owe and its close-out for every post-merge pass, read from the PR's trusted markers; the rows-walked pass refuses a typed instance (spec 2026-12-batch-workflow-solo §D); epic relationship warnings on the board do not change the driver; 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
 ---
 
 ## Why a loop and not a checklist?
@@ -34,12 +34,17 @@ request. A batch created or edited with `--skill debug` runs fr-debugging instea
 Twenty issues become five or six runs, and then the work that is left is bookkeeping. You
 start the runs in the right order and keep only a few going at once. You merge each pull
 request when it is ready, and run the repo's install step so your tools match what merged.
-You archive each finished run.
+You close out each finished run.
 
 That bookkeeping is mechanical and easy to get wrong when done by hand late in the evening.
 `fr triage batch drive` is the loop that does it. It does not judge anything and it never
 approves a pull request. Every decision that needs a person stays with you; the driver does
 the rest, in the same order, every time.
+
+The driver serves only a repo whose placement is quiet or stealth (see "Only a repo off the
+product branch" below). So every `.fr/` file this page names, `.fr/triage.yaml` and
+`.fr/settings.yaml`, is in the repo's configuration space: on the `fr-config` branch under
+quiet, and on the tracking repo's configuration branch under stealth.
 
 <!-- site:figure wave-of-batches -->
 
@@ -78,7 +83,9 @@ request yet, it reads the `files:` of each phase of the plan the batch's run wro
 branch, and with no plan it takes the paths its issues name. Each line says which of the
 three it used (`PR`, `plan` or `cited`). When a plan cannot be read, one more line names the batch
 and the reason, and its cited paths are compared instead. It leaves out generated files and the version files,
-because the queue settles those itself. The verbs still write the batch, and the later
+because the queue settles those itself. Standalone commands using saved facts can
+still flag those files if their exclusions came only from a local owner grant.
+The verbs still write the batch, and the later
 dispatch brief tells the session that whichever batch lands second gets the conflict hand-back.
 It also tells a session under quiet to fetch the default branch, `fr` and `fr-config` before reading the plan
 or configuration. The artifacts live on the `fr` branch, not the product branch.
@@ -447,27 +454,10 @@ is true now, not from what it remembers. In order, a pass:
     again until it can.
 
     A batch that the queue landed is ready for its close-out at once. A batch that merged
-    outside the queue waits for its release commit, or for ten minutes. The close-out starts
-    only when every landed batch of the wave is ready and the driver could read its state.
-    A batch that is gated, held, or already has a close-out of its own does not count, and a
-    batch with no wave stands alone. Until then the driver names the batches it waits for,
-    and why. A paced pass that would
+    outside the queue waits for its release commit, or for ten minutes. A paced pass that would
     otherwise read nothing still reads a repo whose ten minutes ran out since the last pass.
 
-    Before it archives, the close-out migrates the artifacts it is about to archive. A run
-    cursor written for an older version can be stale after a feature merges. The close-out
-    runs `fr migrate artifacts --yes --path <file>` for exactly those files, as its own
-    commit. Then it archives. The driver accepts that commit as part of the archive, as
-    long as it changes only files the archive moves. A migration that rewrites the whole
-    repository cannot run per file, and the close-out then stops there as it always did.
-
-    A close-out session can go on working after the driver gave up on it and ended it with
-    no pull request, and open one later. The driver notices that pull request on the
-    close-out's branch. If no other close-out of the same batches is open or merged, it
-    reopens the close-out and does not start a second one, and its line names the command
-    that records the pull request. If another one is open or merged, two pull requests now
-    close out the same batches: the driver shows both under Needs you now and changes
-    neither, and you close one. After a `post_merge` that rebuilds the tools, the driver also
+    After a `post_merge` that rebuilds the tools, the driver
     leaves alone any session it started in the same pass or in the last ten minutes, so a
     session that is still loading is not restarted
     ([herdr control sessions](../herdr-control-sessions.md)). Under herdr-core it restarts no
@@ -476,8 +466,8 @@ is true now, not from what it remembers. In order, a pass:
 
     A batch held by an unpassed `gate:tester` or `gate:ops-post` (or an environment instance of
     either, such as `gate:tester@prod`) waits, and so does one with a mistyped gate label such as
-`gate:ops-post@Prod`, which the driver reports until you fix the label. The wave's
-    close-out leaves it out. Its own close-out follows once its gate passes; see
+`gate:ops-post@Prod`, which the driver reports until you fix the label. Its close-out
+    follows once its gate passes; see
     [exit gates](fr-exit-gates.md). The close-out opens no pull request, so the driver merges
     no archive pull request. The driver no longer exports a finished
     wave's state into the repo and opens no pull request for it: the state of a scope is its
@@ -498,8 +488,8 @@ is true now, not from what it remembers. In order, a pass:
    it starts the next batch by wave, then merge order, then id. It skips any batch whose
    `after` batches have not all merged. A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
-5. **Tidies.** The driver closes a finished batch's sessions, and the close-out session
-   once every batch it closed out is finished. When it sees a wave go from
+5. **Tidies.** The driver closes a finished batch's sessions, and a close-out session that
+   an older driver started, once every batch it closed out is finished. When it sees a wave go from
    unfinished to finished while duplicate candidates exist, it prints one `dedupe` line
    naming the `fr triage check` command to judge them.
 
@@ -670,7 +660,13 @@ clean, and the driver tries again on the next pass. Only batches are tried, and 
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
 default method, because the default is only the default of the person who asks. Without
-either, the driver uses the one method the repo allows. Under the quiet and stealth placements the file is on the configuration branch. There the driver ignores the keys that run commands or decide merges (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`, `export`) unless the forge enforces a pull-request rule on that branch. It says so once per repo. Where a repo allows several and fr
+either, the driver uses the one method the repo allows. Under quiet and stealth the file
+is on the configuration branch. The driver ignores keys that run commands or decide merges
+(`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`)
+unless the forge enforces a pull-request rule there or, under quiet only, a
+[current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit)
+covers the exact commit collected this pass. Neither authority brings back the retired
+`export` key. Where a repo allows several and fr
 reaches the forge through REST only, the driver refuses every merge until you name one.
 
 When the queue lands by push, only a merge commit works. GitHub closes a pushed pull
