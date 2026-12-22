@@ -1,6 +1,6 @@
 {
   "name": "@derio-net/fr-harness-core",
-  "version": "11.1.0-rc.1",
+  "version": "11.1.0",
   "description": "Harness-neutral fr gates and helpers shared by the OpenCode plugin and the omp extension: pure decisions over plain values, no harness types.",
   "type": "module",
   "license": "MIT",
