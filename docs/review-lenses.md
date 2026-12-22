@@ -215,8 +215,9 @@ Under `quiet`, a fresh clone has no local worktree of `fr-config`, so fr reads t
 with an error and does not use the shipped lenses alone:
 
 - A clone that is shallow or fetches one branch only may lack `origin/fr-config`. Run
-  `git remote set-branches origin '*'`, then `git fetch --unshallow origin` (`git fetch origin`
-  when it is not shallow). In CI, use `fetch-depth: 0`.
+  `git config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`, then
+  `git fetch --unshallow origin` (`git fetch origin` when it is not shallow). In CI, use
+  `fetch-depth: 0`.
 - Under `stealth`, the file is in a local clone of the tracking repo. If that clone is missing,
   the error names the commands that make it.
 

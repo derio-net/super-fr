@@ -55,6 +55,11 @@ CONFIG_BRANCH: Final = "fr-config"
 CONFIG_SUFFIX: Final = "-config"
 """Under stealth, the configuration branch is the tracking `<branch>` plus this suffix, and
 the configuration clone is the tracking clone's name plus it."""
+EVERY_BRANCH: Final = (
+    "git config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+)
+"""Makes a clone fetch every branch. `git remote set-branches` cannot: it changes nothing where
+no refspec is set (a worktree of a `git clone --bare`)."""
 ALLOWLIST: Final = "isolation-allow"
 """The base-clone edit allowlist: read in the product checkout under every placement (R8)."""
 
@@ -327,7 +332,7 @@ class ConfigSpace:
         raise SettingsError(
             f"no {what} in this clone, which may lack the branch that holds it (it is shallow "
             "or fetches some branches only); fetch every branch with its history: "
-            "`git remote set-branches origin '*'`, then `git fetch --unshallow origin` "
+            f"`{EVERY_BRANCH}`, then `git fetch --unshallow origin` "
             "(`git fetch origin` when it is not shallow), or `fetch-depth: 0` in CI"
         )
 

@@ -4,13 +4,14 @@ be told whether the repo has them."""
 
 from __future__ import annotations
 
+import shlex
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from fr.cli import app
-from fr.config.space import config_space
+from fr.config.space import EVERY_BRANCH, config_space
 from fr.debt.engine import DEFAULT_STALE_DAYS, DebtConfigError, load_stale_days
 from fr.lenses.model import LensError
 from fr.lenses.resolve import load_config
@@ -71,6 +72,12 @@ def _clone(tmp_path: Path, *args: str) -> Path:
     fresh = tmp_path / "fresh"
     git(tmp_path, "clone", "-q", *args, (tmp_path / "origin.git").as_uri(), str(fresh))
     return fresh
+
+
+def _fetch_every_branch(clone: Path) -> None:
+    """The remedy the refusal prints, run as printed."""
+    git(clone, *shlex.split(EVERY_BRANCH)[1:])
+    git(clone, "fetch", "-q", "origin")
 
 
 @readers
@@ -182,10 +189,9 @@ def test_a_one_branch_clone_cannot_tell_until_it_fetches_every_branch(
     fresh = _clone(tmp_path, *args, "-b", "main")
     if "--depth" in args:
         git(fresh, "fetch", "-q", "--unshallow")
-    with pytest.raises(error, match="set-branches"):
+    with pytest.raises(error, match="replace-all"):
         read(fresh)
-    git(fresh, "remote", "set-branches", "origin", "*")
-    git(fresh, "fetch", "-q", "origin")
+    _fetch_every_branch(fresh)
     assert read(fresh) == expected
 
 
@@ -195,11 +201,26 @@ def test_the_remedy_settles_a_repo_placement_clone(tmp_path: Path, reader: Reade
     _, _, _, default, read, error = reader
     make_repo(tmp_path)
     fresh = _clone(tmp_path, "--single-branch", "-b", "main")
-    with pytest.raises(error, match="set-branches"):
+    with pytest.raises(error, match="replace-all"):
         read(fresh)
-    git(fresh, "remote", "set-branches", "origin", "*")
-    git(fresh, "fetch", "-q", "origin")
+    _fetch_every_branch(fresh)
     assert read(fresh) == default
+
+
+@readers
+def test_the_remedy_settles_a_worktree_of_a_bare_clone(
+    quiet: Path, tmp_path: Path, reader: Reader
+) -> None:
+    """Review d-r9: it has an origin and no fetch refspec to widen."""
+    name, text, expected, _, read, error = reader
+    _put(quiet, name, text.encode())
+    bare, fresh = tmp_path / "bare.git", tmp_path / "fresh"
+    git(tmp_path, "clone", "-q", "--bare", (tmp_path / "origin.git").as_uri(), str(bare))
+    git(bare, "worktree", "add", "-q", "--detach", str(fresh), "main")
+    with pytest.raises(error, match="replace-all"):
+        read(fresh)
+    _fetch_every_branch(fresh)
+    assert read(fresh) == expected
 
 
 @readers
@@ -213,7 +234,7 @@ def test_a_refspec_that_excludes_the_branch_cannot_tell(
     git(fresh, "config", "--add", "remote.origin.fetch", "^refs/heads/fr-config")
     for ref in ("fr", "fr-config"):  # the fixture also leaves the switch of before 9.2 on `fr`
         git(fresh, "update-ref", "-d", f"refs/remotes/origin/{ref}")
-    with pytest.raises(error, match="set-branches"):
+    with pytest.raises(error, match="replace-all"):
         read(fresh)
 
 
@@ -264,3 +285,12 @@ def test_the_commands_use_what_the_branch_says(
     listed = CliRunner().invoke(app, ["lenses", "list"])
     assert listed.exit_code == 0 and "local-lens" in listed.output, listed.output
     assert "simplicity" not in listed.output, listed.output
+
+
+def test_fr_debt_prints_the_whole_remedy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review d-r10: the error was cut at 300 characters, before its CI hint."""
+    make_repo(tmp_path)
+    fresh = _clone(tmp_path, "--depth", "1", "-b", "main")
+    monkeypatch.setenv("FR_REPO_ROOT", str(fresh))
+    done = CliRunner().invoke(app, ["debt", "--offline"])
+    assert done.exit_code == 2 and done.output.rstrip().endswith("in CI"), done.output
