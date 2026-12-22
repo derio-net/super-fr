@@ -8,7 +8,8 @@ flat step and one grouped member build, is driven with faked inputs and printed 
 capture in `tests/fixtures/run_verdict/brief/`. The capture was taken once from `run_cmd`'s own
 functions before the move; it is never regenerated from the code under test. Keys a later
 contract added were written in by hand: a dispatch record's `ticket` and a brief's `staffing`,
-`station` and `station_defaulted` (spec 2026-12-batch-workflow-solo R2, R5).
+`station` and `station_defaulted` (spec 2026-12-batch-workflow-solo R2, R5), and the suite's
+command form in `long_commands` (gh#1942).
 """
 
 from __future__ import annotations
