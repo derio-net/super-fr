@@ -36,6 +36,8 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.model import (
     NO_PLAN_EMITTED,
+    PLANLESS_MOVED,
+    PLANLESS_UNREAD,
     CursorAnswer,
     CursorPosition,
     PlanlessDebug,
@@ -129,6 +131,7 @@ def read_cursor(
     found: list[CursorPosition] = []
     plans: list[tuple[str, list[str]]] = []  # (run, every plan it emitted), per position
     proof = None
+    covers: bool | None = True
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
@@ -153,7 +156,14 @@ def read_cursor(
                 emitted = emitted_in(doc, "plan")
                 plans.append((position.run, emitted))
                 if len(runs) == 1 and not emitted and position.kind == "deliver-done":
-                    proof = _planless_debug(view, commit, pr, name, doc)
+                    # Each head must follow the one before it: an equal code tree does not
+                    # say so once a merge lies between them (gh#2174, review d-r14).
+                    if heads := _proven_heads(doc):
+                        steps = zip(heads, [*heads[1:], pr.head_oid], strict=True)
+                        judged = [_covers(checkout, a, b) for a, b in steps]
+                        covers = False if False in judged else None if None in judged else True
+                    if covers:
+                        proof = _planless_debug(view, commit, pr, name, doc)
                     if proof and doc.get("workflow") == "fr-debugging@1":
                         pin = cutover() if callable(cutover) else cutover
                         if not pin or (pin != commit and _at_cutover(view, pin, pr) != proof):
@@ -163,6 +173,8 @@ def read_cursor(
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
         pre_ops, unread = plan_pre_ops_read(view, pr.head_ref, commit, plans)
+        if not covers and unread == NO_PLAN_EMITTED:
+            unread = PLANLESS_UNREAD if covers is None else PLANLESS_MOVED
         folded = folded.model_copy(
             update={"pre_ops": pre_ops, "pre_ops_unread": unread, "planless_debug": proof}
         )
@@ -187,12 +199,47 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         return None
 
 
+def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
+    """The product heads a schema-2 debug run was reviewed and delivered at, in that order;
+    none for any other run."""
+    from fr.run.followup import is_debug
+    from fr.run.model import RunState
+    from fr.run.units import attempts
+
+    try:
+        state = RunState.model_validate(doc)
+    except ValueError:
+        return []
+    if not is_debug(state):
+        return []
+    last = [attempts(state.steps[s], f"step/{s}")[-1:] for s in ("review", DELIVER)
+            if s in state.steps]  # fmt: skip
+    return [a.ticket.product_head for found in last for a in found if a.ticket]
+
+
+def _covers(checkout: Checkout, proven: str, head: str) -> bool | None:
+    """Whether *head* carries the very diff proven at *proven*: the same commit, or one
+    that follows it only by merges of the default branch that git makes alone
+    (`Checkout.clean_succession`), judged against the default branch as origin has it now. A
+    hand-resolved merge or any other commit does not. None when git cannot tell (gh#2174)."""
+    if proven == head:
+        return True
+    try:
+        if checkout.clean_succession(proven, head, base=checkout.default_ref):
+            return True
+        checkout.refresh_remote_branch(checkout.default_branch())
+        return checkout.clean_succession(proven, head, base=checkout.default_ref)
+    except TriageError:
+        return None
+
+
 def _planless_debug(
     view: ArtifactView, commit: str, pr: PullRequest, name: str, doc: Mapping[str, Any]
 ) -> PlanlessDebug | None:
     """Corroborate the shipped, flat debug workflow on the placement, never a PR tree.
     A name alone is not a workflow: a repo may replace the whole shape under that name.
-    Even a complete match is only evidence for `batch_pr`, not a gate decision."""
+    Even a complete match is only evidence for `batch_pr`, not a gate decision. The caller
+    has judged that a schema-2 run's reviewed and delivered heads cover *pr*'s (`_covers`)."""
     from fr.run.followup import DEBUG, is_debug
 
     if doc.get("workflow") not in ("fr-debugging@1", DEBUG) or doc.get("cursor") != DELIVER:
@@ -249,7 +296,11 @@ def _planless_debug(
         return None
     entries = view.layout(commit).index.entries
     entry = entries[fid]
-    if entry.merged or not entry.file or pr.head_oid not in entry.file.heads:
+    if entry.merged or not entry.file:
+        return None
+    # A schema-2 delivery names its own head, so a head pushed without `fr push` (a plain
+    # push, the forge's "Update branch") needs no record in `heads` (gh#2174).
+    if not is_debug(state) and pr.head_oid not in entry.file.heads:
         return None
     # feature_of picks one part, not necessarily every active part of this branch.
     if any(
@@ -312,7 +363,6 @@ def _planless_debug(
         ticket = last[-1].ticket if last else None
         if (
             not ticket
-            or ticket.product_head != pr.head_oid
             or ticket.feature != fid
             or ticket.space != view.placement
             or state.execution != execution(shape)
@@ -326,7 +376,7 @@ def _planless_debug(
             source = delivered(
                 state,
                 declaration,
-                tree=code_tree(view.product, pr.head_oid),
+                tree=code_tree(view.product, ticket.product_head),
                 results=lambda: view.show("tester-results", name, branch=branch, commit=commit),
             )
             assert source.declaration

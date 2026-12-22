@@ -87,6 +87,7 @@ from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-g
 )
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
+    PLANLESS_HELD,
     Batch,
     CloseoutEvent,
     CloseoutHoldEvent,
@@ -855,7 +856,7 @@ def _member_reports(
     the queue's own snapshot (R4): failing is a red `warn` wherever it sits; unapproved is
     *awaiting* (an unapproved draft is no member); approved but not delivered (readiness R2)
     or gated (fr-ops R14) is *awaiting* and `held`. Only what the queue admits is ready."""
-    from fr.triage.readiness import batch_readiness, delivered, gated
+    from fr.triage.readiness import batch_readiness, delivered, gated, gated_why
 
     qs = queue_snapshot(snap, repo)
     actions: list[Action] = []
@@ -881,6 +882,8 @@ def _member_reports(
             awaiting.append(bid)
             why = awaiting_ops_pre(pr.number) if r.delivered.ok else (
                 f"approved, not delivered: {r.delivered.reason}")  # fmt: skip
+            if r.delivered.ok and (doubt := gated_why(bid, pr, qs)) in PLANLESS_HELD:
+                why = doubt  # gh#2174: a review lifts this hold, not `fr ops gate`
             actions.append(Action("held", bid, why, pr=pr.number))
     return actions, awaiting, ready
 
