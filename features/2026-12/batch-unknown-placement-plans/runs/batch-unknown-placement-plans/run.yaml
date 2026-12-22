@@ -218,9 +218,14 @@ steps:
             code_tree: 7caa69280d53da57987cac3ff0e914adc12189adaa56fb3d94ff73052bfefb28
             changes: []
             predecessor: 8b919dd2dfd8403f2adf0f64fed6d3e30eb759084550ebbb296f1a308a1306e8
-            revision: 856ad4d0c88f3088f7eee05a2615b659667443467bfd87a42617ac5df19da1cb
-            transitions: []
+            revision: 841c44a0fcd21d570d1d81df03ba8ed358118b49b4c450ed75d491eb034a808c
+            transitions:
+            - predecessor: 856ad4d0c88f3088f7eee05a2615b659667443467bfd87a42617ac5df19da1cb
+              event: claim
+              results: {}
+          agent: ValidatorReview3
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
   deliver:
     state: pending
