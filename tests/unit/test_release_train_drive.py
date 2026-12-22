@@ -276,7 +276,8 @@ def test_a_release_that_is_never_built_ends_the_drive_as_the_operators(
     release.builds = [MergeStopError("the release program refused: a bad fragment")]
     rig = _rig(monkeypatch, world, tmp_path, passes=20)
     code, out = rig.drive(tmp_path)
-    assert (code, len(rig.naps)) == (3, RELEASE_TRIES - 1), out
+    # each pass that ran prints its summary once; a failed one, retried, is no try
+    assert (code, out.count("in flight 0, ")) == (3, RELEASE_TRIES), out
     assert "a bad fragment" in out and f"the release of {REPO}" in " ".join(out.split())
 
 
@@ -291,7 +292,8 @@ def test_a_release_whose_queue_stays_held_ends_the_drive_as_the_operators(
     monkeypatch.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
     rig = _rig(monkeypatch, world, tmp_path, passes=20)
     code, out = rig.drive(tmp_path)
-    assert (code, len(rig.naps)) == (3, RELEASE_TRIES - 1), out
+    # each pass that ran prints its summary once; a failed one, retried, is no try
+    assert (code, out.count("in flight 0, ")) == (3, RELEASE_TRIES), out
 
 
 def test_a_release_built_after_failures_starts_its_count_again(

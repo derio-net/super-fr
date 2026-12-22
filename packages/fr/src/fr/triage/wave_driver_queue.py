@@ -135,9 +135,11 @@ class QueueMixin(DriverState):
             owed |= set(self.pacer.state.releasing)
         waiting = (owed & out_of_reach) | {r for r, how in left.items() if how == "unbuilt"}
         releasing = counted | left.keys() | waiting
-        before: Mapping[str, int] = self._release_tries
-        tries = {r: before.get(r, 0) + 1 for r in waiting}
-        self._release_tries = tries
+        tries = self._release_tries  # changed in place: a repo no longer waiting starts again
+        for repo in tries.keys() - waiting:
+            del tries[repo]
+        for repo in waiting:
+            tries[repo] = tries.get(repo, 0) + 1
         stuck = sorted(r for r, n in tries.items() if n >= RELEASE_TRIES)
         summary = settle(plan.summary, held=self._held)
         return (
