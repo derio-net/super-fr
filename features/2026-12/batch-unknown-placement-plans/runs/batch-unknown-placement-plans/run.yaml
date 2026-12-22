@@ -3,367 +3,379 @@ run: 2026-12-batch-unknown-placement-plans
 workflow: fr-debugging@2
 branch: fix/batch-unknown-placement-plans
 started: '2026-12-22T12:52:16+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-22T13:04:52+00:00'
+    state: pending
     emitted:
       debug: debug/batch-unknown-placement-plans.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-22T12:52:58+00:00'
-          ticket:
-            id: 024204029048ff49859a5bc8f13b896d9c92154bd46ccdc9e2f653438d8458d3
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
-            code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
-            changes: []
-            predecessor: 25cb1717ea88a06ffc7e9d9acaa9da5125c640d8fff162e9b7ee626afc647602
-            revision: a367dc97fcc03f7564439656db0e2990e2db6d679d26b5596c2efa1d0e621c90
-            transitions: []
-            receipt: 98bef5ded3d9bafe2c2df2ab79667b2f76aa17166d9cbd42c130e43185ed2874
-            results: {}
-          harness: omp
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:04:52+00:00'
-          outcome: done
-        evidence:
-          followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
   review:
-    state: done
-    at: '2026-12-22T13:22:27+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-22T13:05:05+00:00'
-          ticket:
-            id: aa812dd57451fe0fd135e82067c185b4fa421dbe75bea9f01e82ccbb200a6f81
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
-              followup: followup:2026-12-batch-unknown-placement-plans
-            effect: agent
-            inputs:
-              debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
-              followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
-            product_head: c23ba888fd70e788d1253b8a72cc73536a0d7439
-            code_tree: b37eb42a85f2185b418cdcf4c664e478d50898cacde8254161a8d8706b4d1569
-            changes: []
-            predecessor: 3852afc26aff8e1f7b7a5a6cf2274826003b5056d337bb4399e3731a1b06cbee
-            revision: a29fa3a895a14e31e574a76942a0b1987dc2887a09e0b2e5d8753156c26e4802
-            transitions: []
-          harness: omp
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:12:38+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:13:08+00:00'
-          ticket:
-            id: 4e84d9dde8e457f6263097d1940f6656b3f88f027970965f6bb49ba496fda7d6
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
-              followup: followup:2026-12-batch-unknown-placement-plans
-            effect: agent
-            inputs:
-              debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
-              followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
-            product_head: 3f16e9bdf564a016df2caf60a60e99002cc5d683
-            code_tree: f136b792356c9024c4635cfdbcc4013c3456299ba3dedb76a2f878503b96537a
-            changes: []
-            predecessor: 14fa208a2c1a0ccf574f1c6b2b32539b5a869e07ab97e61e07f81837d886e427
-            revision: f8e78d3e7610177202e1c77f28a55e1cb894600d7c1d26d4d7f37400fb6e59a8
-            transitions:
-            - predecessor: 1f495867dd938cf1b8676c978b61977aa0ba5e11152ea08444bb20541c941a43
-              event: claim
-              results: {}
-          agent: ValidatorReview2
-          harness: omp
-          model: anthropic/claude-opus-5-6
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:15:36+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:15:51+00:00'
-          ticket:
-            id: ff01428f967cd37c900e09bcab96ea7ffdb9ff3d7f326a24bf2f1feab64f051d
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
-              followup: followup:2026-12-batch-unknown-placement-plans
-            effect: agent
-            inputs:
-              debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
-              followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
-            product_head: d686287a48ab7be6dab8d070b603ccf0aa4a4cd2
-            code_tree: 7caa69280d53da57987cac3ff0e914adc12189adaa56fb3d94ff73052bfefb28
-            changes: []
-            predecessor: 8b919dd2dfd8403f2adf0f64fed6d3e30eb759084550ebbb296f1a308a1306e8
-            revision: 841c44a0fcd21d570d1d81df03ba8ed358118b49b4c450ed75d491eb034a808c
-            transitions:
-            - predecessor: 856ad4d0c88f3088f7eee05a2615b659667443467bfd87a42617ac5df19da1cb
-              event: claim
-              results: {}
-          agent: ValidatorReview3
-          harness: omp
-          model: anthropic/claude-opus-5-6
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:19:32+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:19:45+00:00'
-          ticket:
-            id: 25ef607feb53d8ed75018e7b96edfc8a92110d4e4a6de96edacdb81c917cf0ff
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
-              followup: followup:2026-12-batch-unknown-placement-plans
-            effect: agent
-            inputs:
-              debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
-              followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
-            product_head: 8b5027c04060126e34365a163348b84996b7a2af
-            code_tree: deec0e2bf3b668bfef0e356bc7b04e84f8749e851b256cd89beb728b014d8095
-            changes: []
-            predecessor: 9eef30d91f69c6f20b92b1256d655f17e618e861d16e3ae94b073b0dae4b2d85
-            revision: 9d45e1cc35abeb6bc6afdd49fa6d6e6dbd618833d2da37f4c2eba142a2065c67
-            transitions:
-            - predecessor: 6d0d0408ff2731cbc8063e79a8b9405cf45e1242bc315d514aba184422313ee0
-              event: claim
-              results: {}
-            receipt: 6c4930b434e9be968542a42d1b20a6f06949d72f11a8ffc47ffb8dc6babed4be
-            results:
-              debug: 5aa23553fd9355f511bb8e6fdfe38f1d75058498e29c5e25659040e6cb3c4917
-          agent: ValidatorReview4
-          harness: omp
-          model: anthropic/claude-opus-5-6
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:22:27+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: ValidatorReview4
-          findings: fix-1,earlier-pass-1,earlier-pass-2,earlier-pass-3,earlier-pass-4,earlier-pass-5,earlier-pass-6,earlier-pass-7,earlier-pass-8,d-r9
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-22T13:22:47+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-22T13:22:47+00:00'
-          ticket:
-            id: 6921fa3aba88be4fc183466b2b8331f89ba4ff1b6e9aa6251229ba6dea4576b5
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-unknown-placement-plans
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
-              followup: followup:2026-12-batch-unknown-placement-plans
-            effect: agent
-            inputs:
-              debug: 5aa23553fd9355f511bb8e6fdfe38f1d75058498e29c5e25659040e6cb3c4917
-              followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
-            product_head: 8b5027c04060126e34365a163348b84996b7a2af
-            code_tree: deec0e2bf3b668bfef0e356bc7b04e84f8749e851b256cd89beb728b014d8095
-            changes: []
-            predecessor: 9e2e8603a28d3e8a2d6c5d83ec9f0e528f1371416ba65973e49b44517b5e72b2
-            revision: ae2445df688b01097c305e376eb82a58c3685c14d0288e7dcc3124dfe2b0ff48
-            transitions:
-            - predecessor: 8128bcdffe20b794d90def27ef38fdbe60df87638cd0b809af1ede689851f6a1
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-22T13:04:52+00:00'
+      emitted:
+        debug: debug/batch-unknown-placement-plans.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-22T12:52:58+00:00'
+            ticket:
+              id: 024204029048ff49859a5bc8f13b896d9c92154bd46ccdc9e2f653438d8458d3
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
+              code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
+              changes: []
+              predecessor: 25cb1717ea88a06ffc7e9d9acaa9da5125c640d8fff162e9b7ee626afc647602
+              revision: a367dc97fcc03f7564439656db0e2990e2db6d679d26b5596c2efa1d0e621c90
+              transitions: []
+              receipt: 98bef5ded3d9bafe2c2df2ab79667b2f76aa17166d9cbd42c130e43185ed2874
+              results: {}
+            harness: omp
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:04:52+00:00'
+            outcome: done
+          evidence:
+            followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+    review:
+      state: done
+      at: '2026-12-22T13:22:27+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-22T13:05:05+00:00'
+            ticket:
+              id: aa812dd57451fe0fd135e82067c185b4fa421dbe75bea9f01e82ccbb200a6f81
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
+                followup: followup:2026-12-batch-unknown-placement-plans
+              effect: agent
+              inputs:
+                debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
+                followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+              product_head: c23ba888fd70e788d1253b8a72cc73536a0d7439
+              code_tree: b37eb42a85f2185b418cdcf4c664e478d50898cacde8254161a8d8706b4d1569
+              changes: []
+              predecessor: 3852afc26aff8e1f7b7a5a6cf2274826003b5056d337bb4399e3731a1b06cbee
+              revision: a29fa3a895a14e31e574a76942a0b1987dc2887a09e0b2e5d8753156c26e4802
+              transitions: []
+            harness: omp
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:12:38+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:13:08+00:00'
+            ticket:
+              id: 4e84d9dde8e457f6263097d1940f6656b3f88f027970965f6bb49ba496fda7d6
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
+                followup: followup:2026-12-batch-unknown-placement-plans
+              effect: agent
+              inputs:
+                debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
+                followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+              product_head: 3f16e9bdf564a016df2caf60a60e99002cc5d683
+              code_tree: f136b792356c9024c4635cfdbcc4013c3456299ba3dedb76a2f878503b96537a
+              changes: []
+              predecessor: 14fa208a2c1a0ccf574f1c6b2b32539b5a869e07ab97e61e07f81837d886e427
+              revision: f8e78d3e7610177202e1c77f28a55e1cb894600d7c1d26d4d7f37400fb6e59a8
+              transitions:
+              - predecessor: 1f495867dd938cf1b8676c978b61977aa0ba5e11152ea08444bb20541c941a43
+                event: claim
+                results: {}
+            agent: ValidatorReview2
+            harness: omp
+            model: anthropic/claude-opus-5-6
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:15:36+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:15:51+00:00'
+            ticket:
+              id: ff01428f967cd37c900e09bcab96ea7ffdb9ff3d7f326a24bf2f1feab64f051d
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
+                followup: followup:2026-12-batch-unknown-placement-plans
+              effect: agent
+              inputs:
+                debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
+                followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+              product_head: d686287a48ab7be6dab8d070b603ccf0aa4a4cd2
+              code_tree: 7caa69280d53da57987cac3ff0e914adc12189adaa56fb3d94ff73052bfefb28
+              changes: []
+              predecessor: 8b919dd2dfd8403f2adf0f64fed6d3e30eb759084550ebbb296f1a308a1306e8
+              revision: 841c44a0fcd21d570d1d81df03ba8ed358118b49b4c450ed75d491eb034a808c
+              transitions:
+              - predecessor: 856ad4d0c88f3088f7eee05a2615b659667443467bfd87a42617ac5df19da1cb
+                event: claim
+                results: {}
+            agent: ValidatorReview3
+            harness: omp
+            model: anthropic/claude-opus-5-6
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:19:32+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:19:45+00:00'
+            ticket:
+              id: 25ef607feb53d8ed75018e7b96edfc8a92110d4e4a6de96edacdb81c917cf0ff
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
+                followup: followup:2026-12-batch-unknown-placement-plans
+              effect: agent
+              inputs:
+                debug: b8bdc83f6ffee20fdd70f30eff9c1c53e67115f2b5892ab78c517ef79708b3af
+                followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+              product_head: 8b5027c04060126e34365a163348b84996b7a2af
+              code_tree: deec0e2bf3b668bfef0e356bc7b04e84f8749e851b256cd89beb728b014d8095
+              changes: []
+              predecessor: 9eef30d91f69c6f20b92b1256d655f17e618e861d16e3ae94b073b0dae4b2d85
+              revision: 9d45e1cc35abeb6bc6afdd49fa6d6e6dbd618833d2da37f4c2eba142a2065c67
+              transitions:
+              - predecessor: 6d0d0408ff2731cbc8063e79a8b9405cf45e1242bc315d514aba184422313ee0
+                event: claim
+                results: {}
+              receipt: 6c4930b434e9be968542a42d1b20a6f06949d72f11a8ffc47ffb8dc6babed4be
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2162
-            - predecessor: 449b443b24da390a3e71ea3ea7da95a582fee3c7ba250a41206cc5b5602cb9c4
-              event: journal
-              results:
-                debug: 86dc5e0da7d25196a55e10fed8753b70d8dd727b933b1f86e2b5b66fa880af92
-            - predecessor: b3e28ca6d3293d1f6e1f9797aec227a4d26b56b3d37e487bc2242a45a827ca16
-              event: journal
-              results:
-                debug: 786f8b2800774860f81e30eed02509461e7baba02d8fe842e32792b8220d93e7
-            - predecessor: cb804f385bcf6b801775402afbdf5eb3809bbce6486a0f0f5cbb57f6ece7d149
-              event: journal
-              results:
-                debug: 5c67f0939ad9aeec6e578f747d7321b7a64a30891c9c1603a992b694bdb36f71
-          harness: omp
-          session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
-          returned: '2026-12-22T13:53:38+00:00'
-          outcome: abandoned
+                debug: 5aa23553fd9355f511bb8e6fdfe38f1d75058498e29c5e25659040e6cb3c4917
+            agent: ValidatorReview4
+            harness: omp
+            model: anthropic/claude-opus-5-6
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:22:27+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: ValidatorReview4
+            findings: fix-1,earlier-pass-1,earlier-pass-2,earlier-pass-3,earlier-pass-4,earlier-pass-5,earlier-pass-6,earlier-pass-7,earlier-pass-8,d-r9
+    deliver:
+      state: running
+      at: '2026-12-22T13:22:47+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-22T13:22:47+00:00'
+            ticket:
+              id: 6921fa3aba88be4fc183466b2b8331f89ba4ff1b6e9aa6251229ba6dea4576b5
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-unknown-placement-plans
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-unknown-placement-plans--batch-unknown-placement-plans
+                followup: followup:2026-12-batch-unknown-placement-plans
+              effect: agent
+              inputs:
+                debug: 5aa23553fd9355f511bb8e6fdfe38f1d75058498e29c5e25659040e6cb3c4917
+                followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
+              product_head: 8b5027c04060126e34365a163348b84996b7a2af
+              code_tree: deec0e2bf3b668bfef0e356bc7b04e84f8749e851b256cd89beb728b014d8095
+              changes: []
+              predecessor: 9e2e8603a28d3e8a2d6c5d83ec9f0e528f1371416ba65973e49b44517b5e72b2
+              revision: ae2445df688b01097c305e376eb82a58c3685c14d0288e7dcc3124dfe2b0ff48
+              transitions:
+              - predecessor: 8128bcdffe20b794d90def27ef38fdbe60df87638cd0b809af1ede689851f6a1
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2162
+              - predecessor: 449b443b24da390a3e71ea3ea7da95a582fee3c7ba250a41206cc5b5602cb9c4
+                event: journal
+                results:
+                  debug: 86dc5e0da7d25196a55e10fed8753b70d8dd727b933b1f86e2b5b66fa880af92
+              - predecessor: b3e28ca6d3293d1f6e1f9797aec227a4d26b56b3d37e487bc2242a45a827ca16
+                event: journal
+                results:
+                  debug: 786f8b2800774860f81e30eed02509461e7baba02d8fe842e32792b8220d93e7
+              - predecessor: cb804f385bcf6b801775402afbdf5eb3809bbce6486a0f0f5cbb57f6ece7d149
+                event: journal
+                results:
+                  debug: 5c67f0939ad9aeec6e578f747d7321b7a64a30891c9c1603a992b694bdb36f71
+            harness: omp
+            session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+            returned: '2026-12-22T13:53:38+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -410,6 +422,7 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.0.0
 issue: 2071
 pr: https://github.com/derio-net/super-fr/pull/2162
