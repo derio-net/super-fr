@@ -3,11 +3,13 @@ run: 2026-12-batch-release-train-finishes
 workflow: fr-debugging@2
 branch: fix/batch-release-train-finishes
 started: '2026-12-22T19:53:11+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T19:55:55+00:00'
+    state: done
+    at: '2026-12-22T20:19:03+00:00'
+    emitted:
+      debug: debug/release-train-finishes.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: a5d6c9acf9bc20e31797829646c11ded54d23cb959d347bceb688af25b252201
             revision: 487aff474a71a2c4194bb124f5d439d5cc3a0979cbc678a8f88da2a0392bb4a1
             transitions: []
+            receipt: 1a89747bd4f8548109b32deec73d4cb209ef6e0ae6e976aed6277c58370bdf09
+            results: {}
           harness: omp
           session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+          returned: '2026-12-22T20:19:03+00:00'
+          outcome: done
+        evidence:
+          followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
   review:
     state: pending
   deliver:

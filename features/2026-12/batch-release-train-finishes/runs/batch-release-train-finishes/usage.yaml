@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-release-train-finishes
+captures:
+- host: h-947b9efa
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T20:19:03+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+    unavailable: reader failed

@@ -3,3 +3,4 @@ branch: fix/batch-release-train-finishes
 base: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
 heads:
 - f0f6ff3ba97f1676b8db4f287cd4d13d3162ccec
+- 6b5426c1e551fb5ab99b1c4db3f028d0a4223763

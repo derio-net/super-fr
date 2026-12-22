@@ -1,0 +1,4 @@
+schema_version: 1
+none: 'Operator answered nothing to do before merge or after landing: driver code
+  only, with no configuration or data change, proven by the real release program on
+  a private remote and the real drive loop.'
