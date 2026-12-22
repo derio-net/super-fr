@@ -3,552 +3,564 @@ run: 2026-12-batch-config-reads-fresh-clone
 workflow: fr-debugging@2
 branch: fix/batch-config-reads-fresh-clone
 started: '2026-12-22T19:54:38+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-22T20:14:04+00:00'
+    state: pending
     emitted:
       debug: debug/config-reads-fresh-clone.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-22T19:55:01+00:00'
-          ticket:
-            id: d426c03fc01fc4674052186b7626a92a7e174327d2f91729186210807835ee11
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
-            code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
-            changes: []
-            predecessor: 25eea4ad0e6f1d7c5c5507384f664cc947fd5bc04764d679ef8631c78f3f331b
-            revision: 310ff43ff435782b3e87c83f76e61a9c24d9a43cbcad0b7a81680c4002db49ff
-            transitions: []
-            receipt: 91170b8bc03e6ecd2b086574fc3aa1b563321e2ba18512b204d58f1b2e416d71
-            results: {}
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:14:04+00:00'
-          outcome: done
-        evidence:
-          followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
   review:
-    state: done
-    at: '2026-12-22T21:32:21+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-22T20:14:23+00:00'
-          ticket:
-            id: db837bf1ae682ded9eb580280c2202719868905282b84540e7e03b809dc17f89
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: 5139f622a5a2ad79f16d6ec82b4d1a13fd338a59
-            code_tree: a7e69f1e5747b28adac382634fd305b4ccaff185fac00e2eb05fff6becfaa1da
-            changes: []
-            predecessor: b383ace8a32f241f0065d9330934949840327903da595f599dc6985613f4b78a
-            revision: 20ac8e9963308e9eced5d28be1300bc54f9a74617a6e9c33db0cbe95d2d0ed08
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:22:36+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:22:50+00:00'
-          ticket:
-            id: f964ef984fdf1f9939a6d0d60edf7604841d2ce2509d2dbbfb7952a8e12bb355
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: bd96efce10c9c575ea7c9217e5f3a22034dc3124
-            code_tree: 29bea8f9caee74c8a6b4a44684f9bc9896a1a4e46540e254b80769b5c51f5ba1
-            changes: []
-            predecessor: 408dd9fba92309d3cc6572b5e2d500320caf51a48e752d1e6ab0323447b6cc15
-            revision: c895449d78b249c767e7c131de2d7e97259a283756bfd76c0f1280c6d5d6ff9d
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:30:02+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:30:14+00:00'
-          ticket:
-            id: fc382694911a644d5749a315ad2d6d382efc18b946b840a303cd75192b4a6cb4
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: 8e15456b0ef1e2ec40fef58f7179237548e8950b
-            code_tree: 0d0adaccc220cf073d997ce55dfea7df612c1db781deadbd93c8239ec43a4381
-            changes: []
-            predecessor: c0f28c42245894f929d96d390cd3b555ffcb22db148838046aa26851785db2ce
-            revision: 49d5eff13835f9e10b70243ae75c389cd46cbb349c55d3b088cdd631a39ed4a1
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:37:08+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:37:22+00:00'
-          ticket:
-            id: d4a7d151c4ae84812d254afdf3ff1878bce2ab0b3fbcc7b6e33688f9344122d8
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: 1fe4ed9798d945babd8a3d1345dfec77d093243a
-            code_tree: 3f753f04bf85c12ae17844213dcbfbc6e89e0c5d90186f1a624552aae6f171ce
-            changes: []
-            predecessor: 4435baedafd4903128b9978b54067971aa9dacfc98201cd6133a02f83e210952
-            revision: a13c9c3f0366abca3954aabf4ea158c0fb2ffcedc7f10a47ff73551af59f8dc6
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:40:11+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:40:23+00:00'
-          ticket:
-            id: b0a2383944174cffcb1c6e6aa1f05f89ae32d81fcb219f3bb71f51eb9c9e9536
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: fea4ed8278617b82c15fa4d49ac95e553e97b868
-            code_tree: c9834f482cccb06d2a36c172cf5d1e7c8ea221f03b9d5cfb55a78641ecefa346
-            changes: []
-            predecessor: a6cc0f01f28e920ddcda457d78006935a521aeea504bb56576911834d478df01
-            revision: bb4d2e3e0127874f46ede2cfc64b2f4ab757824adfc4fafa92130a0ed67ec12d
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:44:20+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:44:32+00:00'
-          ticket:
-            id: e1181123b43006a1313e74a055cb75f4a7f8ebe05c96052a66b828e4ec54064d
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: b3774f6d4e6fd53438f5b670f1ea7a792ab7b0ea
-            code_tree: 72a65c4422d7613796f69937c6335dc3cd843c7ecf54f531eb68187531f982a8
-            changes: []
-            predecessor: bc1d72cae7690400ce7567eee63f45cc4b626d3130b69d30bd23bf487d6a70e6
-            revision: 31b40c7a6ae6bb25d2c66cb13cd55c2036b792fbba3aed0ea2785a02b6e63ea2
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T20:52:46+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T20:53:07+00:00'
-          ticket:
-            id: 19bd86edaaa465b19bb14314b7174cb92bde8e9ece64ba6fbee394e1e7210cdd
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: 9adf491b01947dabe4ea29f522df6e5073b9f3f2
-            code_tree: 987d65a8714e5c49dce4648b54f609d9d90f31dcee5ae0644d1ba7000e763871
-            changes: []
-            predecessor: 78a2f8449f1c97d1e9db4148795bb02991d34ecdd35a40b03d93f88da4f5e49f
-            revision: 532ddf934f082defb758a8e79573ae45362a9542bda71a0b5cc50ad3e0030a88
-            transitions: []
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T21:22:33+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T21:22:49+00:00'
-          ticket:
-            id: 0b086d71a9d794f45dbcf0fbcc87e5b803f01794ed483ab0ea8e0d39b86cb68f
-            number: 8
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: ffa6285d9bbaa6ed3ba3f6918ad5946f9c12834e
-            code_tree: e13e02739c99a51a6f1a8c4d95740221599e6783f2fa7cb6a693667ad026318d
-            changes: []
-            predecessor: fee43f22a96ab9ccb92d18668449c73297860e36bb80442fa594460e5f7d4d41
-            revision: 57a62a28660e62ff98366f9a105392b1427c0006bd8bbab8b13f1d70584b9242
-            transitions: []
-            receipt: 26151ca6744c0988ea9d7eca6f57348a3b3daa41ebae3b6d092b704ec141f8fd
-            results:
-              debug: 59c69caf11719dd24e13d09c842b188575db952043b2f4deac0e9d0238d8cf76
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T21:32:21+00:00'
-          outcome: done
-        evidence:
-          review: review-fix
-          reviewer: FreshCloneReview9
-          findings: fix-text-read,located-fresh-clone,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-22T21:32:40+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-22T21:32:40+00:00'
-          ticket:
-            id: 2b03fa1ac7dd7409479ed3b37838d1e8eb5f8065319752f49649304c0fca5add
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-config-reads-fresh-clone
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
-              followup: followup:2026-12-batch-config-reads-fresh-clone
-            effect: agent
-            inputs:
-              debug: 59c69caf11719dd24e13d09c842b188575db952043b2f4deac0e9d0238d8cf76
-              followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
-            product_head: ffa6285d9bbaa6ed3ba3f6918ad5946f9c12834e
-            code_tree: e13e02739c99a51a6f1a8c4d95740221599e6783f2fa7cb6a693667ad026318d
-            changes: []
-            predecessor: 41686847d2da1aa635f5b2a5aea1272dbd5b8b386dcfaab2c0556883c7c81ea7
-            revision: c1e514066e8649186b43d2575acca001b2ba902a9ffb512da39a8bbc1ada7157
-            transitions:
-            - predecessor: 893414b824e291a747a083ef8a51977339a2b2b1ccb772094867aec144f23842
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-22T20:14:04+00:00'
+      emitted:
+        debug: debug/config-reads-fresh-clone.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-22T19:55:01+00:00'
+            ticket:
+              id: d426c03fc01fc4674052186b7626a92a7e174327d2f91729186210807835ee11
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+              code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
+              changes: []
+              predecessor: 25eea4ad0e6f1d7c5c5507384f664cc947fd5bc04764d679ef8631c78f3f331b
+              revision: 310ff43ff435782b3e87c83f76e61a9c24d9a43cbcad0b7a81680c4002db49ff
+              transitions: []
+              receipt: 91170b8bc03e6ecd2b086574fc3aa1b563321e2ba18512b204d58f1b2e416d71
+              results: {}
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:14:04+00:00'
+            outcome: done
+          evidence:
+            followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+    review:
+      state: done
+      at: '2026-12-22T21:32:21+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-22T20:14:23+00:00'
+            ticket:
+              id: db837bf1ae682ded9eb580280c2202719868905282b84540e7e03b809dc17f89
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: 5139f622a5a2ad79f16d6ec82b4d1a13fd338a59
+              code_tree: a7e69f1e5747b28adac382634fd305b4ccaff185fac00e2eb05fff6becfaa1da
+              changes: []
+              predecessor: b383ace8a32f241f0065d9330934949840327903da595f599dc6985613f4b78a
+              revision: 20ac8e9963308e9eced5d28be1300bc54f9a74617a6e9c33db0cbe95d2d0ed08
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:22:36+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:22:50+00:00'
+            ticket:
+              id: f964ef984fdf1f9939a6d0d60edf7604841d2ce2509d2dbbfb7952a8e12bb355
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: bd96efce10c9c575ea7c9217e5f3a22034dc3124
+              code_tree: 29bea8f9caee74c8a6b4a44684f9bc9896a1a4e46540e254b80769b5c51f5ba1
+              changes: []
+              predecessor: 408dd9fba92309d3cc6572b5e2d500320caf51a48e752d1e6ab0323447b6cc15
+              revision: c895449d78b249c767e7c131de2d7e97259a283756bfd76c0f1280c6d5d6ff9d
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:30:02+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:30:14+00:00'
+            ticket:
+              id: fc382694911a644d5749a315ad2d6d382efc18b946b840a303cd75192b4a6cb4
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: 8e15456b0ef1e2ec40fef58f7179237548e8950b
+              code_tree: 0d0adaccc220cf073d997ce55dfea7df612c1db781deadbd93c8239ec43a4381
+              changes: []
+              predecessor: c0f28c42245894f929d96d390cd3b555ffcb22db148838046aa26851785db2ce
+              revision: 49d5eff13835f9e10b70243ae75c389cd46cbb349c55d3b088cdd631a39ed4a1
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:37:08+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:37:22+00:00'
+            ticket:
+              id: d4a7d151c4ae84812d254afdf3ff1878bce2ab0b3fbcc7b6e33688f9344122d8
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: 1fe4ed9798d945babd8a3d1345dfec77d093243a
+              code_tree: 3f753f04bf85c12ae17844213dcbfbc6e89e0c5d90186f1a624552aae6f171ce
+              changes: []
+              predecessor: 4435baedafd4903128b9978b54067971aa9dacfc98201cd6133a02f83e210952
+              revision: a13c9c3f0366abca3954aabf4ea158c0fb2ffcedc7f10a47ff73551af59f8dc6
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:40:11+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:40:23+00:00'
+            ticket:
+              id: b0a2383944174cffcb1c6e6aa1f05f89ae32d81fcb219f3bb71f51eb9c9e9536
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: fea4ed8278617b82c15fa4d49ac95e553e97b868
+              code_tree: c9834f482cccb06d2a36c172cf5d1e7c8ea221f03b9d5cfb55a78641ecefa346
+              changes: []
+              predecessor: a6cc0f01f28e920ddcda457d78006935a521aeea504bb56576911834d478df01
+              revision: bb4d2e3e0127874f46ede2cfc64b2f4ab757824adfc4fafa92130a0ed67ec12d
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:44:20+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:44:32+00:00'
+            ticket:
+              id: e1181123b43006a1313e74a055cb75f4a7f8ebe05c96052a66b828e4ec54064d
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: b3774f6d4e6fd53438f5b670f1ea7a792ab7b0ea
+              code_tree: 72a65c4422d7613796f69937c6335dc3cd843c7ecf54f531eb68187531f982a8
+              changes: []
+              predecessor: bc1d72cae7690400ce7567eee63f45cc4b626d3130b69d30bd23bf487d6a70e6
+              revision: 31b40c7a6ae6bb25d2c66cb13cd55c2036b792fbba3aed0ea2785a02b6e63ea2
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T20:52:46+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T20:53:07+00:00'
+            ticket:
+              id: 19bd86edaaa465b19bb14314b7174cb92bde8e9ece64ba6fbee394e1e7210cdd
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: 9adf491b01947dabe4ea29f522df6e5073b9f3f2
+              code_tree: 987d65a8714e5c49dce4648b54f609d9d90f31dcee5ae0644d1ba7000e763871
+              changes: []
+              predecessor: 78a2f8449f1c97d1e9db4148795bb02991d34ecdd35a40b03d93f88da4f5e49f
+              revision: 532ddf934f082defb758a8e79573ae45362a9542bda71a0b5cc50ad3e0030a88
+              transitions: []
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T21:22:33+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T21:22:49+00:00'
+            ticket:
+              id: 0b086d71a9d794f45dbcf0fbcc87e5b803f01794ed483ab0ea8e0d39b86cb68f
+              number: 8
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: a60875c4fd1d5b4ce8d284e74abbb33975522437864645141132279796d4c5b4
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: ffa6285d9bbaa6ed3ba3f6918ad5946f9c12834e
+              code_tree: e13e02739c99a51a6f1a8c4d95740221599e6783f2fa7cb6a693667ad026318d
+              changes: []
+              predecessor: fee43f22a96ab9ccb92d18668449c73297860e36bb80442fa594460e5f7d4d41
+              revision: 57a62a28660e62ff98366f9a105392b1427c0006bd8bbab8b13f1d70584b9242
+              transitions: []
+              receipt: 26151ca6744c0988ea9d7eca6f57348a3b3daa41ebae3b6d092b704ec141f8fd
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2196
-            - predecessor: 80774a5f6f74150b6ad44a0e9894cee74ab3851359d7f1317c4f5e37e3ce71d9
-              event: journal
-              results:
-                debug: 108656f84eb58d47008b7a7c65e8bccaf6a5e28a409471445cbabafc0edd768b
-            - predecessor: 1d0bc859eb36d8e6b5520d3719527b7f3c94206330bc5c8462dbf4c918dbad7e
-              event: journal
-              results:
-                debug: 682097cf9fa794a88fa203131adf6154e626a81516b578b0b61be19fc81158c0
-          harness: omp
-          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
-          returned: '2026-12-22T22:09:30+00:00'
-          outcome: abandoned
+                debug: 59c69caf11719dd24e13d09c842b188575db952043b2f4deac0e9d0238d8cf76
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T21:32:21+00:00'
+            outcome: done
+          evidence:
+            review: review-fix
+            reviewer: FreshCloneReview9
+            findings: fix-text-read,located-fresh-clone,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    deliver:
+      state: running
+      at: '2026-12-22T21:32:40+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-22T21:32:40+00:00'
+            ticket:
+              id: 2b03fa1ac7dd7409479ed3b37838d1e8eb5f8065319752f49649304c0fca5add
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-config-reads-fresh-clone
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-config-reads-fresh-clone--config-reads-fresh-clone
+                followup: followup:2026-12-batch-config-reads-fresh-clone
+              effect: agent
+              inputs:
+                debug: 59c69caf11719dd24e13d09c842b188575db952043b2f4deac0e9d0238d8cf76
+                followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
+              product_head: ffa6285d9bbaa6ed3ba3f6918ad5946f9c12834e
+              code_tree: e13e02739c99a51a6f1a8c4d95740221599e6783f2fa7cb6a693667ad026318d
+              changes: []
+              predecessor: 41686847d2da1aa635f5b2a5aea1272dbd5b8b386dcfaab2c0556883c7c81ea7
+              revision: c1e514066e8649186b43d2575acca001b2ba902a9ffb512da39a8bbc1ada7157
+              transitions:
+              - predecessor: 893414b824e291a747a083ef8a51977339a2b2b1ccb772094867aec144f23842
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2196
+              - predecessor: 80774a5f6f74150b6ad44a0e9894cee74ab3851359d7f1317c4f5e37e3ce71d9
+                event: journal
+                results:
+                  debug: 108656f84eb58d47008b7a7c65e8bccaf6a5e28a409471445cbabafc0edd768b
+              - predecessor: 1d0bc859eb36d8e6b5520d3719527b7f3c94206330bc5c8462dbf4c918dbad7e
+                event: journal
+                results:
+                  debug: 682097cf9fa794a88fa203131adf6154e626a81516b578b0b61be19fc81158c0
+            harness: omp
+            session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+            returned: '2026-12-22T22:09:30+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -595,6 +607,7 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.1.0
 issue: 2010
 pr: https://github.com/derio-net/super-fr/pull/2196
