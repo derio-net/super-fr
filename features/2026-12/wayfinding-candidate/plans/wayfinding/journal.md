@@ -344,3 +344,8 @@ IntegratedTests: the scenario records only a clean two-line brief.
 ### integrated-l-tests-r2-resolved · finding [fixed] · resolves integrated-l-tests-r2: The verbatim-input guard was never run
 
 tests/unit/test_epic_guide_preflight.py runs the guide script; accepted text round-trips through the real journal parser, eight refusals name their line.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r3 created=2026-12-22T13:23:47+00:00 state=open review_scope=in -->
+### integrated-l-tests-r3 · finding [open] (reviewer: in scope) · The preserved-ids comparison compared awk output with itself
+
+IntegratedTests: it could not catch a product fault.
