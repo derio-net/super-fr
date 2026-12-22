@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'under queue.release: train the driver makes the owed final when main stands at a tagged release candidate and no gate waits, and fr triage batch drive keeps running until a release-only train lands or its release is blocked'
