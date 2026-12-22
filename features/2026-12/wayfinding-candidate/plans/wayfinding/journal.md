@@ -309,3 +309,8 @@ The code predates this change; the skill already tells the reader not to trust a
 ### integrated-l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · An untrusted index does not mean epic not collected
 
 IntegratedDocs: triage/epics.py decides that from the native parent and child read alone.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-docs-accuracy-r2-resolved created=2026-12-22T13:21:13+00:00 state=fixed resolves=integrated-l-docs-accuracy-r2 -->
+### integrated-l-docs-accuracy-r2-resolved · finding [fixed] · resolves integrated-l-docs-accuracy-r2: An untrusted index does not mean epic not collected
+
+An unavailable parent or child list reads not collected; a missing or untrusted index means unknown order.
