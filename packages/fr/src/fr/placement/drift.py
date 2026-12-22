@@ -667,23 +667,6 @@ def _propose_profiles(root: Path, text: str, emit: Callable[[str], None]) -> Non
     )
 
 
-def _carried(
-    root: Path, branch: str, base: str, names: list[str], source: str, files: Mapping[str, File],
-    change: bytes | None, attempt: CarryPush, said: list[str],
-) -> list[str]:  # fmt: skip
-    """One attempt to quiet: the carry, the removal, and the push of both."""
-    from fr.git_policy.product import push_product_branch
-
-    if attempt.product != source:
-        raise SettingsError("the product branch moved while preparing the carry")
-    if files or change is not None:
-        message = f"chore(fr): migrate {branch}'s artifacts to placement {paths.QUIET}"
-        _carry(root, paths.QUIET, branch, files, change, message, said.append, attempt=attempt)
-    subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {paths.QUIET}, R28)"
-    _remove(root, branch, base, names, subject, attempt)
-    return push_product_branch(root, _remote(root), branch, carry=attempt)
-
-
 def _into_outside(
     root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
 ) -> str | None:
@@ -737,7 +720,15 @@ def _into_outside(
         try:
             with _migration(root, branch, base, names) as attempt:
                 kept = attempt
-                pushed = _carried(root, branch, base, names, source, at_head, change, attempt, said)
+                if attempt.product != source:
+                    raise SettingsError("the product branch moved while preparing the carry")
+                if at_head or change is not None:
+                    message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
+                    _carry(root, current, branch, at_head, change, message, said.append,
+                           attempt=attempt)  # fmt: skip
+                subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
+                _remove(root, branch, base, names, subject, attempt)
+                pushed = push_product_branch(root, remote, branch, carry=attempt)
         except _FAILURES:
             if kept is not None and kept.publication not in ("not attempted", "refused"):
                 for line in said:  # both commits are kept, and the retry only pushes them
