@@ -52,11 +52,11 @@
       "truncated": false
     },
     "unknown-placement-plans": {
-      "column": "pr-open",
-      "column_since": "2026-12-22T13:26:13.091834Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-22T14:05:38.400104Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-22T13:13:47.071677Z",
+      "wait": "you",
+      "wait_since": "2026-12-22T14:05:38.400104Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -78,6 +78,13 @@
           "wait": "agent",
           "start": "2026-12-22T13:13:47.071677Z",
           "end": "2026-12-22T13:26:13.091834Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-22T13:26:13.091834Z",
+          "end": "2026-12-22T14:05:38.400104Z",
           "first_seen": false
         }
       ],
