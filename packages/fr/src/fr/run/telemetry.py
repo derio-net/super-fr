@@ -1141,7 +1141,7 @@ _DETACH = re.compile(r"(?<![&>|<])&(?![&>])")
 to `&&`, `|&`, `&>` and the `&` of `2>&1`."""
 _EXIT_LINE = re.compile(r"^exit=(\d+)[ \t]*$", re.MULTILINE)
 """The marker OpenCode's long-command rule makes a detached suite write last:
-`(cmd; echo "exit=$?") > log` (`fr.harness.long_commands`)."""
+its own exit status (`fr.harness.long_commands.DETACHED_FORM`)."""
 
 
 def _unquoted(command: str) -> str:
@@ -1711,7 +1711,7 @@ def ran_since(
     # foreground result or background notice — before the suite it started
     # does. As OpenCode's reader does (gh#719), close its window at the first
     # later command that named the log and showed its `exit=0`. That line is
-    # the suite's own `echo "exit=$?"`: a detached writer that prints none is
+    # the suite's own recorded exit: a detached writer that prints none is
     # still refused.
     calls.sort(key=lambda c: (c.began, c.ended))
     for tool_use_id, (began, ended) in closed.items():
@@ -1845,7 +1845,7 @@ def _seen_exit(launch: _BashCall, calls: list[_BashCall], log: Path) -> _dt.date
     OpenCode records no event when a detached command ends; Claude Code's
     reader closes the window at the harness's task notice. The stand-in here is
     what OpenCode DOES record: the output of the orchestrator's own later
-    command. The rule makes `exit=$?` the log's last write, so a command that
+    command. The rule makes `exit=N` the log's last write, so a command that
     showed it ran after the suite finished, and the window it closes is bounded
     by what the orchestrator saw — a later overwrite of the log still refuses.
     The first `exit=` seen is final, as the first notice is there: a later

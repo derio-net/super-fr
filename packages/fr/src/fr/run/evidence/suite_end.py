@@ -14,26 +14,38 @@ KILLED_PREFIX = "fr-suite: killed by "
 (`tests/killed_session.py`)."""
 
 _COLOUR = re.compile(rb"\x1b\[[0-9;]*m")
-_EXIT = re.compile(rb"(?m)^exit=(-?\d+)[ \t\r]*$")
+_DOTS = rb"[.FEsxXpP]"
+"""A result character of pytest's quiet progress. A killed run leaves its last line of them
+without a newline, so whatever is written next stands on that same line."""
+_EXIT = re.compile(rb"(?m)^" + _DOTS + rb"*exit=(-?\d+)[ \t\r]*$")
 _ENDS_IN_EXIT_0 = re.compile(rb"(?m)^exit=0[ \t\r\n]*\Z")
 _KILLED = re.compile(rb"(?m)^" + re.escape(KILLED_PREFIX.encode()) + rb".*$")
 _LOST_WORKER = re.compile(
-    rb"(?m)^(?:replacing crashed worker \w+|[.FEsxXpP]*\[gw\d+\] node down: .*)$"
+    rb"(?m)^(?:replacing crashed worker \w+|" + _DOTS + rb"*\[gw\d+\] node down: .*)$"
 )
-_INTERRUPTED = re.compile(rb"(?m)^!{3,} .+ !{3,}[ \t\r]*$")
-"""pytest's banner for a session it ended early: KeyboardInterrupt (a SIGINT), `Interrupted`,
-`stopping after 1 failures`, an `Exit`. A normal summary follows it."""
-_PYTEST = re.compile(
-    rb"(?m)^(?:=+ test session starts =+|bringing up nodes\.\.\.|[.FEsxXpP]+ +\[ *\d+%\]"
-    rb"|[.FEsxXpP]+[ \t\r\n]*\Z)"
+_INTERRUPTED = re.compile(
+    rb"(?m)^(?:!{3,} .+ !{3,}[ \t\r]*$|!+ (?:KeyboardInterrupt\b|(?:[\w.]+\.)?(?:Interrupted|Exit):).*)"
 )
-"""pytest at work. A line of `-q` progress has no percentage until it is full, so a line of
-dots alone counts only where the log stops at it."""
-_PYTEST_SUMMARY = re.compile(
-    rb"(?m)^(?:=+ )?(?:no tests ran|\d+ (?:passed|failed|errors?|skipped|deselected|xfailed|"
-    rb"xpassed|warnings?)\b.*) in \d[\d.]*s\b"
+"""pytest's banner for a session it ended early, before a normal summary: KeyboardInterrupt (a
+SIGINT), `Interrupted`, `stopping after 1 failures`, an `Exit`. A long message leaves one `!`."""
+_MARK = re.compile(
+    rb"(?m)^(?:"
+    rb"(?P<start>=+ test session starts =+)"
+    rb"|(?P<report>=+ (?:PASSES|FAILURES|ERRORS) =+)"
+    rb"|(?P<summary>(?:=+ )?(?:no tests ran|\d+ (?:passed|failed|errors?|skipped|deselected|"
+    rb"xfailed|xpassed|warnings?)\b.*) in \d[\d.]*s\b)"
+    rb"|(?:" + _DOTS + rb"+|\S+\.py\S* .*?|\[gw\d+\]) *\[ *(?P<percent>\d+)%\]"
+    rb"|(?P<progress>bringing up nodes\.\.\.|" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5,}\S+[ \t\r\n]*\Z)"
+    rb")"
 )
+"""What a pytest log shows of its runs, in order. A quiet line has no percentage until it is
+full, so a line of dots alone counts only where the log stops at it."""
 _FAILURES = re.compile(rb"\b\d+ (?:failed|errors?)\b")
+
+_CUT_OFF = (
+    "the run was cut off: pytest's progress has no final summary after it (a finished `-qq` "
+    "run prints none; run it with one `-q`, or end the log in the suite's own exit=0)"
+)
 
 
 def ends_in_exit_0(data: bytes) -> bool:
@@ -46,8 +58,11 @@ def unfinished(data: bytes) -> str | None:
 
     Any runner: a recorded `exit=` other than 0. pytest only, by lines nothing else prints:
     the killed line, an xdist worker that died, the banner of an interrupted session, a last
-    summary that counts failures, and progress after which neither a summary nor (`-qq`
-    prints none) a closing `exit=0` comes."""
+    summary that counts failures, and a run with no summary of its own.
+
+    Not seen, because the log does not show it: a `-q` run killed before another `-q` run in
+    the same log, and a few dots followed by an `exit=0` that is not the suite's own (a
+    pipeline's). The documented command forms record the suite's own status for that reason."""
     data = _COLOUR.sub(b"", data)
     for match in _EXIT.finditer(data):
         if match[1] != b"0":
@@ -59,16 +74,24 @@ def unfinished(data: bytes) -> str | None:
     ):
         if found := mark.search(data):
             return f"{why}: `{found[0].decode(errors='replace').strip()}`"
-    summary = None
-    for summary in _PYTEST_SUMMARY.finditer(data):
-        pass
-    if summary and _FAILURES.search(summary[0]):
-        return f"the suite failed: `{summary[0].decode(errors='replace').strip()}`"
-    # Only the last run in the log can be cut off: one after its summary has none of its own.
-    if _PYTEST.search(data, summary.end() if summary else 0) and not ends_in_exit_0(data):
-        return (
-            "the run was cut off: pytest's progress has no final summary after it (a finished "
-            "`-qq` run prints none; run it with one `-q`, or end the log in the suite's own "
-            "exit=0)"
-        )
+    return _run_without_an_end(data)
+
+
+def _run_without_an_end(data: bytes) -> str | None:
+    """Walk the runs a pytest log shows: each needs its summary before the next one starts."""
+    running = reporting = False
+    percent = summary = b""
+    for mark in _MARK.finditer(data):
+        if mark["summary"]:
+            running, reporting, percent, summary = False, False, b"", mark["summary"]
+        elif mark["report"]:
+            reporting = True  # captured output follows, which may quote a whole pytest log
+        elif not reporting:
+            if mark["start"] and running:
+                return _CUT_OFF
+            running, percent = True, mark["percent"] or b""
+    if _FAILURES.search(summary):
+        return f"the suite failed: `{summary.decode(errors='replace').strip()}`"
+    if running and not (percent == b"100" and ends_in_exit_0(data)):
+        return _CUT_OFF
     return None

@@ -177,6 +177,14 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         f"{HEADER}\ntest_a.py .... [100%]\n==== 4 passed in 0.10s ====\n{HEADER}\ntest_b.py ...",
         f"\x1b[1m{HEADER}\x1b[0m\ncollected 9 items\n",
         f"{DOTS} [100%]\n3 failed, 69 passed in 1.02s\n",
+        "......exit=137\n",
+        "......exit=124\n",
+        "......done\n",
+        f"{DOTS} [ 80%]\nexit=0\n",
+        f"{HEADER}\ntest_a.py ...\n"
+        f"{HEADER}\ntest_b.py . [100%]\n==== 1 passed in 0.1s ====\nexit=0\n",
+        "....\n! _pytest.outcomes.Exit: the staging database is not there !\n1 passed in 0.13s\n",
+        "[gw0] [ 50%] PASSED test_a.py::test_a\n",
     ],
     ids=[
         "failed",
@@ -192,6 +200,13 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         "cut-off-after-a-finished-run",
         "coloured",
         "failed-summary",
+        "status-on-the-dots-line",
+        "timeout-on-the-dots-line",
+        "text-on-the-dots-line",
+        "piped-and-cut-off",
+        "cut-off-before-a-finished-run",
+        "long-banner",
+        "verbose-xdist",
     ],
 )
 def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str) -> None:
@@ -211,6 +226,10 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "....\n------\nRan 4 tests in 0.001s\n\nOK\n",
         "bringing up nodes...\n\x1b[32m.\x1b[0m\x1b[32m.\x1b[0m [100%]\n"
         "\x1b[32m\x1b[1m2 passed\x1b[0m\x1b[32m in 0.51s\x1b[0m\n",
+        f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n{HEADER}\ntest_inner.py F [100%]\n"
+        f"==== 1 failed in 0.01s ====\n{HEADER}\n==== 1 passed in 0.02s ====\n"
+        "==== 1 passed in 0.13s ====\n",
+        "[ 50%] Building CXX object\n[100%] Built target tests\n",
         f"{HEADER}\n==== 1 passed in 0.1s ====\n{HEADER}\n==== 70 passed, 1 xfailed in 3.1s ====\n",
         "PASSED test_x - asserted 'replacing crashed worker gw1'\n72 passed in 1.02s\n",
     ],
@@ -221,6 +240,8 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "go",
         "unittest",
         "coloured",
+        "quoted-sessions",
+        "cmake",
         "two-runs",
         "quoted",
     ],

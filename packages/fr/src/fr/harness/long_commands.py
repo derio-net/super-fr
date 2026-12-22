@@ -16,13 +16,14 @@ not knowing the harness is when a reader most needs the warning.
 
 from __future__ import annotations
 
-_RECORD = 'rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1'
+_RECORD = 'rc=$?; echo "exit=$rc" > log.exit; echo; echo "exit=$rc"; exit "$rc") > log 2>&1'
 
 SUITE_FORM = f"rm -f log.exit; (cmd; {_RECORD}"
 """How to run a suite so that its end is known (gh#1942). `cmd` is the suite, `log` its log.
 The call's status is the suite's own, and `log.exit` records it outside the log, which the
 suite's leftover processes can still write to. The last run's record goes first, so no
-`log.exit` once the run is gone means that it was killed."""
+`log.exit` once the run is gone means that it was killed. The empty `echo` ends the line of
+dots a killed pytest leaves, so that `exit=` stands on a line of its own."""
 
 DETACHED_FORM = f"rm -f log.exit; (cmd & echo $! > log.pid; wait $!; {_RECORD} &"
 """`SUITE_FORM` where the harness has no background argument. `log.pid` names the suite, not
@@ -33,7 +34,8 @@ STOP = 'kill "$(cat log.pid)"'
 """Ends a suite run in `DETACHED_FORM`; the shell around it then records the exit."""
 
 _NO_RESULT = (
-    "Never wrap it in `timeout`: bound your wait, not the run. An exit other than 0, a run "
+    "Never wrap it in `timeout`: bound your wait, not the run. Never pipe it: the status is "
+    "then the last program's. An exit other than 0, a run "
     "that is gone without a log.exit, or a log with no final summary is a run that failed "
     "or was killed, never a pass."
 )

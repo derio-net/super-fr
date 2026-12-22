@@ -211,19 +211,20 @@ before you hand back.
 **Run a suite in this form**, on every harness (`cmd` is the suite, `log` its log):
 
 ```sh
-rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1
+rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo; echo "exit=$rc"; exit "$rc") > log 2>&1
 ```
 
 Detached, only where your harness has no background argument (`cmd` is then one plain
 command: `cd` before the form, not in it):
 
 ```sh
-rm -f log.exit; (cmd & echo $! > log.pid; wait $!; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1 &
+rm -f log.exit; (cmd & echo $! > log.pid; wait $!; rc=$?; echo "exit=$rc" > log.exit; echo; echo "exit=$rc"; exit "$rc") > log 2>&1 &
 ```
 
 The form ends with the suite's own status, and `log.exit` records it outside the
 log, which processes left over from the suite may still write to. Never wrap a suite in
-`timeout`: bound your wait, not the run. An exit other than 0 (124, 137 and 143 are a
+`timeout`: bound your wait, not the run. Never make `cmd` a pipeline: the status is then
+the last program's. An exit other than 0 (124, 137 and 143 are a
 killed run), a run that is gone without a `log.exit`, or a log with no final summary is
 no result: say so, find out what ended it, and never report it as a pass.
 
