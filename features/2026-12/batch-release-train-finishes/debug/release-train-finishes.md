@@ -10,3 +10,8 @@ Synthetic: `tests/integration/test_owed_release.py` (real release program, priva
 ### ruled-1 · ruled-out · Not the release program
 
 `release_program.decide` already answers `final` for a candidate tip with nothing waiting and `none` while a gate waits (`test_the_rule_decides_final_candidate_or_none`). It was never run.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ruled-2 created=2026-12-22T20:01:07+00:00 -->
+### ruled-2 · ruled-out · Not that an open release train is never counted
+
+`operator_work` counts `QueuePlan.releasing`, so a pass that starts with the train in CI is not done. The pass that builds the train plans before the program is asked, so its count is 0.
