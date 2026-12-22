@@ -6,7 +6,52 @@ started: '2026-12-22T19:54:38+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-22T19:55:01+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-22T19:55:01+00:00'
+          ticket:
+            id: d426c03fc01fc4674052186b7626a92a7e174327d2f91729186210807835ee11
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-config-reads-fresh-clone
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+            code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
+            changes: []
+            predecessor: 25eea4ad0e6f1d7c5c5507384f664cc947fd5bc04764d679ef8631c78f3f331b
+            revision: 310ff43ff435782b3e87c83f76e61a9c24d9a43cbcad0b7a81680c4002db49ff
+            transitions: []
+          harness: omp
+          session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
   review:
     state: pending
   deliver:
