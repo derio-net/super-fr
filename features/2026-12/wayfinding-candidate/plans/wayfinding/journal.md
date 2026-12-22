@@ -379,3 +379,8 @@ Pin c1729a401b through .fr/candidate-install in a throwaway prefix, omp with ant
 ### wayfinding-reworded-pins · discovery · Commit ids changed when unpushed subjects were reworded for the push policy
 
 Five never-pushed subjects lacked (#2084). Only messages changed; every tree, author, date and merge is the same (final tree equal before and after). Old to new: 42b0a31eec ddbf63211d, 7b5e08e318 ea06103723, 8ace72dd54 6f4fa385cd, 416008050b c52343f4eb, 000ee37439 b9d1dae456, 32f658a7a2 8e07072697, d0d9bf9204 cdf5859adb, 0b1acdbf2b 5243ee8fec, 8a9d096768 1fc5286ca3, d95583a42d d5b3b8f725, 12578ff280 e258af4341, 4d611db717 976d8b0da9, 93205517b5 c81c6fd664, 21229ca290 23fdbf25d4, 05b41d5b99 e61d1f7890, fc9c629118 ee39ab80ed, c1729a401b f80b55daf1. Earlier entries name the old ids.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r8-reopen-1 created=2026-12-22T14:03:55+00:00 state=open resolves=integrated-l-errors-r8 -->
+### integrated-l-errors-r8-reopen-1 · finding [open] · reopen integrated-l-errors-r8: a leftover is this change's
+
+The operator chose to fix it in this PR.
