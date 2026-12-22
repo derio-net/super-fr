@@ -42004,6 +42004,29 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: reviewed-note-conflicts
+  title: Two PRs that restamp one page no longer conflict
+  ids:
+  - super-fr#2182
+  rationale: 'Only #2182. First of wave 37 and alone: it changes how docs pages carry their review stamp,
+    so it touches most pages. Two PRs that only restamp a page must merge without a conflict in git and
+    on the forge, and the check must stay as strict. Propose the format to the operator in the question
+    round. Focused tests, the bounded tier and CI. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 1
+  wave: 37
+  after:
+  - planless-proof-renewal
+  - release-train-finishes
+  - pre-split-branch-carry
+  - config-reads-fresh-clone
+  - epic-index-refresh
+  - killed-suite-evidence
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
