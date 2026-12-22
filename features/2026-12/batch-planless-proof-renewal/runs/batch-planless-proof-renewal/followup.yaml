@@ -1,0 +1,3 @@
+schema_version: 1
+none: The change is fr code only, proven by tests, and reaches the wave driver with
+  the next release. Nobody has to change or check an environment.

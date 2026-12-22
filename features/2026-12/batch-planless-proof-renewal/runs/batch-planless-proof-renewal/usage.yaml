@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-planless-proof-renewal
+captures:
+- host: h-2299142d
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T20:11:55+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 97495241-9795-4a11-9953-51471301079f
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 19663
+        cache_write: 327179
+        cache_read: 5076023
+        output: 40856
+        usd: 4.5284086000000014
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 2.249901786202052
+        turns: 14
+      other:
+        usd: 1.6737525839301624
+        turns: 28
+      paperwork:
+        usd: 0.6047542298677875
+        turns: 9
+    steps:
+      (outside run):
+        usd: 0.5283502190213561
+        turns: 4
+        input: 863
+        cache_write: 64197
+        cache_read: 253027
+        output: 1428
+      debug:
+        usd: 4.000058380978646
+        turns: 32
+        input: 18800
+        cache_write: 262982
+        cache_read: 4822996
+        output: 39428
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.5283502190213561
+          turns: 4
+          input: 863
+          cache_write: 64197
+          cache_read: 253027
+          output: 1428
+        debug:
+          usd: 4.000058380978645
+          turns: 32
+          input: 18800
+          cache_write: 262982
+          cache_read: 4822996
+          output: 39428
+    units:
+      step/debug:
+        orchestrator:
+          usd: 3.0131725125035933
+          turns: 26
+          input: 17374
+          cache_write: 152132
+          cache_read: 4318627
+          output: 33734
