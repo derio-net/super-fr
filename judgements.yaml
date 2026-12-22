@@ -40711,6 +40711,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T20:24:30.031694Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -42199,6 +42206,23 @@ batches:
     Leave the PR draft; never approve or merge.'
   order: 8
   wave: 36
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: ready-tickets
+  title: 'S4-B: list ready tickets from any placement'
+  ids:
+  - super-fr#2186
+  rationale: 'Only #2186, after #2174 lands because it edits the same ticket inputs. Operator decisions
+    are recorded on #1656; do not ask them again. Read #1656, its design journal and the issue first.
+    The container VM has 2 CPUs and 2 GiB: pytest -n 2 at most, one run at a time; CI is the suite evidence.
+    New sessions on Opus only. Keep docs stamps minimal. Leave the PR draft; never approve or merge.'
+  order: 9
+  wave: 36
+  after:
+  - planless-proof-renewal
   bump: minor
   launch:
     runner: herdr-core
