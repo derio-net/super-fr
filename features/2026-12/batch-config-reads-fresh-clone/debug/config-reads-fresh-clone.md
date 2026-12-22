@@ -180,3 +180,8 @@ Not caused by this change: located() answered a path in the missing worktree on 
 ### located-fresh-clone-resolved-2 · finding [out-of-scope] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
 
 Operator's answer: leave it out of PR #2196 and file it as its own issue.
+
+<!-- fr:journal kind=finding scope=debug id=located-fresh-clone-resolved-3 created=2026-12-22T21:53:01+00:00 state=open resolves=located-fresh-clone tracked_by=https://github.com/derio-net/super-fr/issues/2197 -->
+### located-fresh-clone-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2197] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2197.
