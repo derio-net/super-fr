@@ -10,3 +10,8 @@ Fixture: a git repo with a header-less plan in each of docs/fr/plans, docs/fr/im
 ### cause-1 · root-cause · The repo literals are applied to any missing directory answer, whatever the placement
 
 validate-plans.sh fills FR_PLANS_DIR, FR_ARCHIVED_PLANS_DIR and FR_LEGACY_ARCHIVED_PLANS_DIR with docs/fr literals whenever fr named none, because the := defaults do not look at FR_PLACEMENT_SEEN. #2064 exempted one combination only: quiet or stealth, and the live plans directory. So an unknown placement still reads all three, and a known quiet or stealth, for which fr prints no archive directory, still reads both archives. One cause: the literals belong to the repo placement (named repo, or unnamed with no configuration branch fetched).
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-22T12:59:07+00:00 state=fixed -->
+### fix-1 · finding [fixed] · The docs/fr literals apply only under the repo placement
+
+scripts/validate-plans.sh (c23ba888fd) fills the three plans directories with docs/fr literals only when the placement is repo, or unnamed with no configuration branch fetched. Under any other placement a directory fr did not name is not read. An unknown placement prints one line naming the ref and exits 0, as the old plan-config file does. The bundled copy is byte-identical. Tests in tests/unit/test_validate_plans_paths_read.py (5182daa304) ran first and failed 24 of 53; they cover both copies, both refs, a missing fr, a crash, an unclassified exit 2, an empty answer, quiet and stealth with and without a feature, repo, a refusal, and a named file.
