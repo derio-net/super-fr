@@ -362,6 +362,8 @@ steps:
                 debug: 5c67f0939ad9aeec6e578f747d7321b7a64a30891c9c1603a992b694bdb36f71
           harness: omp
           session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+          returned: '2026-12-22T13:53:38+00:00'
+          outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
