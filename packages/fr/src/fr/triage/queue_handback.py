@@ -59,6 +59,18 @@ def reissue_due(events: Sequence[object], head: str, leads: bool | None) -> bool
             and leads is False)  # fmt: skip
 
 
+def renewal(batch: Batch) -> tuple[str, ...]:
+    """What a debug batch's session does after it changes a delivered fix (gh#2174): the queue
+    holds the PR until a review has read the new head. Nothing for any other batch."""
+    if batch.skill != "debug":
+        return ()
+    return (
+        "If the fix's run had delivered, its review does not cover this change: run `fr run "
+        "reshape <run-id> --reopen-debug --yes`, then review and deliver the run again. The "
+        "queue holds the PR until you do.",
+    )
+
+
 def conflict_brief(
     batch: Batch,
     *,
@@ -119,6 +131,7 @@ def conflict_brief(
             "5. Run the test suite, and fix what the merge broke.",
             f"6. Commit the merge and `git push origin {branch}`. The driver merges the PR "
             "once its checks are green.",
+            *renewal(batch),
             MANAGED_SENTENCE,
             NO_APPROVAL_LINE,
         ]
@@ -438,6 +451,7 @@ def carry_brief(
             "refused, the branch moved since the driver checked it: stop and wait for a "
             "re-issued brief. This is the one hand-back that allows a force-push: the commit "
             "it drops must not reach `main`.",
+            *renewal(batch),
             MANAGED_SENTENCE,
             NO_APPROVAL_LINE,
         ]

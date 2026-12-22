@@ -7,7 +7,8 @@
 # checkout and `fr epic save` lands the edit, `fr epic close` is refused while its
 # sub-feature is undelivered and records it in epics/demo/closed.yaml once the sub-feature's
 # feature holds a close-out, and `status` then says it is closed. The product's main
-# never holds an epic. Nothing reaches a forge.
+# never holds an epic. A published index refreshes after a saved edit (gh#2169), and an
+# outside edit is still refused. Nothing reaches a forge.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 scenario_require_fresh_repo

@@ -202,10 +202,39 @@ each commit lands on `fr` immediately.
 
 Write your own notes outside `<!-- fr-epic:payments-rework -->` and `<!-- /fr-epic -->`.
 fr retains them. `check` compares only the block against the checkout and the file on
-the last-fetched default branch (under quiet, fr fetches the `fr` branch). If neither
-matches, fetch the default branch under `repo` and review the diff before reconciling.
-Move intended changes into the file or restore a known block first.
-`--yes` does not override drift. Only publication can initialize a missing block;
+the last-fetched default branch (under quiet, fr fetches the `fr` branch).
+
+**Refresh after an edit.** Save or commit the edit, then run `publish` again. The issue
+now holds an older version of the chart. If the block is, byte for byte, what fr renders
+from an earlier committed version, nobody edited it. `check` then reports `index-behind`
+with that commit, and `publish` previews the refresh. fr looks only at the history of the
+version you publish. That is the fetched `fr` branch under quiet and your branch under
+`repo`. A block put back to an earlier saved version by hand counts too. Under `repo`, commit
+every version before you publish it, or a later refresh cannot recognize it.
+
+**Drift.** Any other block is refused, and `--yes` does not override that. The
+likely causes are:
+
+- Someone edited the block.
+- Its version was never committed here. For example, you published it from another branch,
+  or a squash merge dropped it.
+- The link in the block changed: the chart's file moved, or someone renamed the repository
+  or its default branch.
+- Another fr version rendered it differently.
+
+To recover:
+
+1. Read the diff. Under `repo`, fetch the default branch, and try again from the branch
+   that published if there is one.
+2. Move every edit you want to keep into the chart, and save or commit it.
+3. On the forge, replace the whole block, both markers included, with the output of
+   `fr epic render payments-rework`. Leave the text around it alone.
+4. Run `fr epic check payments-rework`, then preview `publish` again.
+
+In a shallow clone fr cannot see every version, so it refuses and says so. Run
+`git fetch --unshallow` first.
+
+Only publication can initialize a missing block;
 it appends one without replacing unmarked text.
 
 With a parent number, online `check` also reports each charted child missing from
@@ -432,14 +461,10 @@ stealth, offline checks skip issue reads, but saving a chart or journal writes t
 placement branch; authorize these writes separately. Publishing requires its own
 preview and approval and is unavailable under stealth.
 Show `fr epic render <slug>` as well as `fr epic publish <slug>`: the latter lists
-actions, not the text to review. After edits, refresh only if the existing index
-still matches the checkout or the authoritative version described above. A new
-unmerged chart can have no default-branch version. Under quiet, a save can already
-have replaced the last published version on `fr`. On drift, stop and compare
-the live block, last published chart and new render with the operator. Fetch the
-default branch under `repo`. Reconcile intended edits in the chart or have the
-operator restore a verified matching block without changing surrounding text.
-Repeat the check, render, preview and approval before publishing again.
+actions, not the text to review. After a saved or committed edit, repeat the check,
+render, preview and approval to refresh the index. On drift, stop: compare the live
+block and the new render with the operator, and follow the recovery steps under
+"Publish the chart as issues".
 
 After the chart lands, check the state of each child and hand off only an eligible one
 to `fr-brainstorming`. `fr epic check <slug> --ready S<n>` checks a child's

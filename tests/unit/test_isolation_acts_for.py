@@ -195,6 +195,24 @@ def test_up_refuses_a_slug_no_run_of_the_feature_plans(tmp_path: Path) -> None:
     assert _up(repo, "chore/ops-2026-12-01-x", "--acts-for", "feat/x").exit_code == 0
 
 
+def test_up_accepts_the_id_of_a_planless_debug_run_alone(tmp_path: Path) -> None:
+    """gh#2174: the DevOps stage names a planless run's workspace after the run. A goal run
+    that recorded no plan lends no name."""
+    repo, fr_wt = _quiet(tmp_path)
+    run = feature_id_of("x")
+    cursor = fr_wt / feature_path("x") / "runs/x/run.yaml"
+    planned = _run("feat/x", run, "x")
+    planless = planned.replace("fr-goal@1", "fr-debugging@2").replace("plan: plans/x", "debug: d")
+    assert planless.count("debug: d") == 1
+    cursor.write_text(planless.replace("fr-debugging@2", "fr-goal@1"))
+    assert _up(repo, f"chore/ops-{run}", "--acts-for", "feat/x").exit_code == 2
+    cursor.write_text(planless)
+    assert _up(repo, "chore/ops-other", "--acts-for", "feat/x").exit_code == 2
+    res = _up(repo, f"chore/ops-{run}", "--acts-for", "feat/x")
+    assert res.exit_code == 0, res.output
+    assert space_for(_wt_dir(f"chore__ops-{run}")).feature == run
+
+
 def test_a_run_of_another_branch_does_not_lend_its_slug(tmp_path: Path) -> None:
     repo, fr_wt = _quiet(tmp_path)
     _owner(fr_wt, "x", "feat/x", slug="mine")

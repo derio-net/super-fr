@@ -12,6 +12,7 @@ from fr import _hosts, tea
 from fr.artifacts import paths, trigger
 from fr.cli import app
 from fr.commands import epic_cmd
+from fr.epic import index, publication, publish
 from fr.epic.index import find_index
 from fr.epic.model import parse_epic
 from fr.epic.publication import creation_marker
@@ -24,7 +25,14 @@ from typer.testing import CliRunner
 
 from tests.unit.config_paths import fr_file, profiles_file
 from tests.unit.epic_helpers import EPIC, add_entries, decision, write_epic
-from tests.unit.epic_root_repos import EPIC_REL, commit_placement, placed, push_from, second_clone
+from tests.unit.epic_root_repos import (
+    EPIC_REL,
+    Placed,
+    commit_placement,
+    placed,
+    push_from,
+    second_clone,
+)
 from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.settings_repo import git, land_on_main, make_repo
 from tests.unit.stealth_repo import stealth_home
@@ -110,7 +118,10 @@ def test_archived_chart_checks_original_link_but_still_rejects_drift(
     assert "closed epic" in invoke(*PUBLISH, code=2)
     parent = forge.issues[REPO, 1]
     parent.body = parent.body.replace("The brief.", "Changed.")
-    assert "reconcile" in invoke("check", "demo", code=1)
+    message = invoke("check", "demo", code=1)
+    # No history was searched, and a closed epic cannot be rendered or published again.
+    assert "closed" in message and "+Changed." in message
+    assert "no saved version" not in message and "fr epic render" not in message
 
 
 @pytest.mark.parametrize(
@@ -217,8 +228,6 @@ def test_github_destination_is_checked_before_creating_the_first_issue(
 def test_commit_timeout_never_restores_a_committed_parent(
     repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, inspectable: bool
 ) -> None:
-    from fr.epic import publish
-
     original = publish._git
     advanced = False
 
@@ -706,6 +715,203 @@ def test_complete_quiet_chart_cannot_overwrite_a_newer_publication(
     invoke("check", "demo")
     assert "stale" in invoke(*PUBLISH, code=2)
     assert "Newer brief." in parent.body and forge.attempted_mutations == count
+
+
+@pytest.fixture
+def quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forge: FakeGhClient
+) -> tuple[Placed, Path]:
+    """A quiet chart published once, at its first saved version."""
+    fixture = placed(paths.QUIET, tmp_path)
+    path = paths.epic_write_root(fixture.root) / EPIC_REL
+    commit_placement(fixture, {path: SIMPLE})
+    enter(fixture.root, monkeypatch)
+    invoke(*PUBLISH)
+    return fixture, path
+
+
+def _save(quiet: tuple[Placed, Path], old: str, new: str) -> str:
+    fixture, path = quiet
+    return commit_placement(fixture, {path: path.read_text().replace(old, new)}, "edit")
+
+
+def test_saved_quiet_edits_refresh_the_published_index(
+    quiet: tuple[Placed, Path], forge: FakeGhClient
+) -> None:
+    parent = forge.issues[REPO, 1]
+    parent.body = "before\r\n" + parent.body.replace("\n", "\r\n") + "\r\nafter"
+    published, count = parent.body, forge.attempted_mutations
+    revision = git(quiet[0].remote, "rev-parse", "fr").strip()[:12]
+    _save(quiet, "The brief.", "Second brief.")
+    _save(quiet, "Second brief.", "Third brief.")
+    stale = invoke("check", "demo", code=1)
+    assert "index-behind" in stale and revision in stale and "reconcile" not in stale
+    preview = invoke("publish", "demo")
+    assert "update parent index" in preview and revision in preview and "--yes" in preview
+    assert parent.body == published and forge.attempted_mutations == count
+    invoke(*PUBLISH)
+    assert parent.body.startswith("before\r\n") and parent.body.endswith("\r\nafter")
+    assert "Third brief." in parent.body and "The brief." not in parent.body
+    assert forge.attempted_mutations == count + 1
+    invoke("check", "demo")
+    assert "nothing to change" in invoke(*PUBLISH)
+
+
+def test_outside_edit_still_refuses_after_a_saved_edit(
+    quiet: tuple[Placed, Path], forge: FakeGhClient
+) -> None:
+    parent = forge.issues[REPO, 1]
+    parent.body = parent.body.replace("The brief.", "The brief!")
+    edited, count = parent.body, forge.attempted_mutations
+    _save(quiet, "The brief.", "Second brief.")
+    for command, code in ((PUBLISH, 2), (("check", "demo"), 1)):
+        message = invoke(*command, code=code)
+        assert "reconcile" in message and "+The brief!" in message
+    assert parent.body == edited and forge.attempted_mutations == count
+
+
+def test_edit_between_preview_and_refresh_is_kept(
+    quiet: tuple[Placed, Path], forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _save(quiet, "The brief.", "Second brief.")
+    parent = forge.issues[REPO, 1]
+    count = forge.attempted_mutations
+    original = forge.view_issue_record
+
+    def race(repo: str, number: int) -> dict[str, Any]:
+        raw = original(repo, number)
+        parent.body = parent.body.replace("The brief.", "Edited meanwhile.")
+        return raw
+
+    monkeypatch.setattr(forge, "view_issue_record", race)
+    assert "since preview" in invoke(*PUBLISH, code=2)
+    assert "Edited meanwhile." in parent.body and forge.attempted_mutations == count
+
+
+def test_unmerged_repo_chart_refreshes_only_from_its_own_committed_history(
+    repo: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    parent, path = forge.issues[REPO, 1], repo / REL
+    first = git(repo, "rev-parse", "HEAD").strip()
+    path.write_text(path.read_text().replace("The brief.", "Second brief."))
+    count = forge.attempted_mutations
+    assert f"commit {REL} first" in invoke(*PUBLISH, code=2)
+    assert "The brief." in parent.body and forge.attempted_mutations == count
+    git(repo, "commit", "-qam", "edit the chart")
+    invoke(*PUBLISH)
+    assert "Second brief." in parent.body
+    invoke("check", "demo")
+    # Another branch holds the older chart: the published version is not in its past.
+    git(repo, "switch", "-qc", "feat/older", first)
+    assert "reconcile" in invoke(*PUBLISH, code=2)
+    assert "Second brief." in parent.body
+
+
+@pytest.mark.parametrize("why", ["shallow", "unreadable"])
+def test_history_that_cannot_be_read_whole_refuses_with_the_reason(
+    why: str, repo: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    blob = git(repo, "rev-parse", f"HEAD:{REL}").strip()
+    path = repo / REL
+    path.write_text(path.read_text().replace("The brief.", "Second brief."))
+    git(repo, "commit", "-qam", "edit the chart")
+    if why == "shallow":
+        # The published version is still in reach: a cut history is refused, never searched.
+        cut = git(repo, "rev-parse", "HEAD~2").strip()
+        (repo / ".git" / "shallow").write_text(cut + "\n")
+    else:
+        (repo / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    count = forge.attempted_mutations
+    assert why in invoke(*PUBLISH, code=2)
+    assert why in invoke("check", "demo", code=1)
+    assert "The brief." in forge.issues[REPO, 1].body and forge.attempted_mutations == count
+
+
+@pytest.mark.parametrize("merges", ["combined", "off"])
+def test_a_version_written_by_a_merge_is_found_under_any_git_config(
+    merges: str, repo: Path, forge: FakeGhClient
+) -> None:
+    invoke(*PUBLISH)
+    path = repo / REL
+    first = path.read_text()
+    git(repo, "switch", "-qc", "feat/side")
+    path.write_text(first.replace("The brief.", "Side brief."))
+    git(repo, "commit", "-qam", "side")
+    git(repo, "switch", "-q", "feat/x")
+    path.write_text(first.replace("The brief.", "Main brief."))
+    git(repo, "commit", "-qam", "main")
+    git(repo, "merge", "-q", "-s", "ours", "--no-commit", "feat/side")
+    path.write_text(first.replace("The brief.", "Merged brief."))
+    git(repo, "commit", "-qam", "merge")
+    invoke(*PUBLISH)
+    assert "Merged brief." in forge.issues[REPO, 1].body
+    path.write_text(first.replace("The brief.", "Last brief."))
+    git(repo, "commit", "-qam", "edit")
+    git(repo, "config", "log.diffMerges", merges)
+    git(repo, "config", "log.showRoot", "false")
+    invoke(*PUBLISH)
+    assert "Last brief." in forge.issues[REPO, 1].body
+
+
+def test_renamed_default_branch_refuses_and_names_the_changed_link(
+    repo: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(*PUBLISH)
+    body = forge.issues[REPO, 1].body
+    _project_default(monkeypatch, forge, "trunk")
+    git(repo, "update-ref", "refs/remotes/origin/trunk", "refs/remotes/origin/main")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+    message = invoke(*PUBLISH, code=2)
+    assert "default branch renamed" in message and "+[Demo epic]" in message
+    assert forge.issues[REPO, 1].body == body
+
+
+def test_another_epics_chart_is_never_a_match(repo: Path, forge: FakeGhClient) -> None:
+    """A copy of this chart saved under another slug is not this epic's history."""
+    invoke(*PUBLISH)
+    path = repo / REL
+    text = path.read_text().replace("The brief.", "Other brief.")
+    write_epic(repo, "other", text=text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "another epic")
+    parent = forge.issues[REPO, 1]
+    parent.body = parent.body.replace("The brief.", "Other brief.")
+    assert "reconcile" in invoke(*PUBLISH, code=2)
+    assert "Other brief." in parent.body
+
+
+def test_index_of_another_renderer_refuses_and_names_the_recovery(
+    quiet: tuple[Placed, Path], forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _save(quiet, "The brief.", "Second brief.")
+    older = index.render_index
+    for module in (publish, publication):
+        monkeypatch.setattr(
+            module, "render_index", lambda *a, **k: older(*a, **k).replace("**Decisions**", "**D**")
+        )
+    parent = forge.issues[REPO, 1]
+    message = invoke(*PUBLISH, code=2)
+    assert "another fr version" in message and "fr epic render demo" in message
+    assert "fr epic render demo" in invoke("check", "demo", code=1)
+    # The recovery: paste the render over the block, then check.
+    block = find_index(parent.body, "demo")
+    assert block
+    parent.body = parent.body.replace(block.body, invoke("render", "demo").strip())
+    invoke("check", "demo")
+
+
+def test_unknown_prior_version_refuses(repo: Path, forge: FakeGhClient) -> None:
+    invoke(*PUBLISH)
+    path = repo / REL
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    path.write_text(path.read_text().replace("The brief.", "Never committed."))
+    invoke(*PUBLISH)  # the index holds the fetched default branch's version
+    path.write_text(path.read_text().replace("Never committed.", "Second brief."))
+    git(repo, "commit", "-qam", "edit the chart")
+    assert "reconcile" in invoke(*PUBLISH, code=2)
+    assert "Never committed." in forge.issues[REPO, 1].body
 
 
 @pytest.mark.parametrize("unsafe", ["default", "renamed", "dirty", "stale"])

@@ -118,6 +118,33 @@ if sys.argv[1:] == ["quiet"]:
     assert forge.writes() == [("create", 1), ("edit", 1)]
     assert "/blob/fr/epics/publication/epic.md" in forge.issues[1]["body"]
     run("check", "publication")
+
+    def save(old, new):
+        copy = Path(run("edit", "publication").split()[-1])
+        text = copy.read_text()
+        assert old in text
+        copy.write_text(text.replace(old, new))
+        run("save", "publication")
+
+    # A saved edit leaves the issue at an earlier saved chart: a refresh, not drift.
+    issue = forge.issues[1]
+    issue["body"] = "Note above.\n\n" + issue["body"] + "\nNote below."
+    save("## Brief\n", "## Brief\nA second brief.\n")
+    assert "index-behind" in run("check", "publication", code=1)
+    before = forge.writes()
+    assert "holds the saved chart of" in run("publish", "publication")
+    assert before == forge.writes()
+    run("publish", "publication", "--yes")
+    assert forge.writes() == [*before, ("edit", 1)] and "A second brief." in issue["body"]
+    assert issue["body"].startswith("Note above.\n\n") and issue["body"].endswith("\nNote below.")
+    run("check", "publication")
+
+    # An outside edit is still refused after the next save, and nothing is written.
+    issue["body"] = issue["body"].replace("A second brief.", "Edited online.")
+    save("A second brief.", "A third brief.")
+    before = forge.writes()
+    assert "reconcile" in run("publish", "publication", "--yes", code=2)
+    assert before == forge.writes() and "Edited online." in issue["body"]
     sys.exit(0)
 
 publish = ("publish", "demo", "--yes")

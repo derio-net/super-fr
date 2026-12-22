@@ -195,7 +195,7 @@ def _diff(expected: str, actual: str) -> str:
         before.split("\n"), after.split("\n"), fromfile="expected", tofile="current", lineterm=""
     )
     shown: list[str] = []
-    remaining = 2000
+    remaining = 1800
     for line in lines:
         if len(shown) == 40 or len(line) > remaining:
             shown.extend([line[:remaining] if len(shown) < 40 else "", "[diff truncated]"])
@@ -206,20 +206,36 @@ def _diff(expected: str, actual: str) -> str:
 
 
 def check_index(
-    text: str, slug: str, checkout: str, authoritative: str | None = None
+    text: str,
+    slug: str,
+    checkout: str,
+    authoritative: str | None = None,
+    *,
+    closed: bool = False,
 ) -> str | None:
     """Online check: absence is not a match. Only publication may initialize."""
     current = find_index(text, slug)
     if current is None:
         return f"missing index for {slug}"
-    return _drift(current.body, checkout, authoritative)
+    if closed and _drift(current.body, slug, checkout, authoritative):
+        return (
+            "the index differs from the chart of this closed epic, and fr publishes no closed "
+            "epic again; compare them yourself:\n" + _diff(checkout, _lf(current.body))
+        )
+    return _drift(current.body, slug, checkout, authoritative)
 
 
-def _drift(body: str, checkout: str, authoritative: str | None) -> str | None:
+def _drift(body: str, slug: str, checkout: str, authoritative: str | None) -> str | None:
     actual = _lf(body)
     if actual == checkout or (authoritative is not None and actual == authoritative):
         return None
-    return "reconcile the changed epic index before publishing:\n" + _diff(checkout, actual)
+    return (
+        "reconcile the changed epic index before publishing. It matches no saved version of "
+        "this chart: edited outside fr, never committed here, published by another fr "
+        "version, or its link changed (chart moved, repository or default branch renamed). "
+        "Move wanted edits into the chart, then replace the block with "
+        f"`fr epic render {slug}`:\n" + _diff(checkout, actual)
+    )
 
 
 def patch_index(
@@ -234,7 +250,7 @@ def patch_index(
         return text + separator + checkout
     if _lf(current.body) == checkout:
         return text
-    drift = _drift(current.body, checkout, authoritative)
+    drift = _drift(current.body, slug, checkout, authoritative)
     if drift:
         raise IndexBlockError(drift)
     return text[: current.start] + checkout + text[current.start + len(current.body) :]

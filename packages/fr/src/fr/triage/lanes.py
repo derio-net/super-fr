@@ -28,7 +28,7 @@ from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_app
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
 from fr.triage.merge_stops import MergeStop, live_stop
-from fr.triage.model import Batch, Facts, PullRequest
+from fr.triage.model import PLANLESS_HELD, Batch, Facts, PullRequest
 
 Lane = Literal["needs-developer", "needs-reviewer", "needs-tester", "needs-devops"]
 
@@ -70,6 +70,9 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
         planned = (cursor is not None and pr.cursor_read == "read"
                    and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
         labelled = bool(pre_merge_held(unverified, old_pre=old))
+        if planned and not labelled and cursor is not None:
+            if cursor.pre_ops_unread in PLANLESS_HELD:  # gh#2174: a new review first
+                return LaneVerdict("needs-developer", str(cursor.pre_ops_unread))
         if labelled or planned:
             why = awaiting_ops_pre(pr.number) + malformed_note(pr)
             doubt = cursor.pre_ops_unread if cursor is not None else None

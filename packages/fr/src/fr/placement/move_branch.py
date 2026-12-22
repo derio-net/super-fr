@@ -35,9 +35,10 @@ import yaml
 from fr.artifacts import paths
 from fr.artifacts.clean_index import LEGACY_FILE, REPO_DIR, one_reading
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
+from fr.artifacts.clean_names import name_of_branch
 from fr.artifacts.feature_kind import RepoFormerly, render_repo_formerly
 from fr.artifacts.layout import id_of_rel, repo_rel
-from fr.placement import forms, move_paths, unconverted
+from fr.placement import forms, move_paths, pre_split, unconverted
 from fr.placement.convert import Chain, Step, Store, commit_steps
 from fr.placement.join import (
     JoinError,
@@ -50,7 +51,7 @@ from fr.placement.join import (
     read_old,
     shared_place,
 )
-from fr.placement.move_git import File, MoveError, _git, _tree
+from fr.placement.move_git import File, MoveError, _blobs, _files, _git, _ok, _tree
 from fr.placement.move_write import Place, _held, _pins, refuse_old_form
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
@@ -99,6 +100,11 @@ def into(
     if layout is not None and fid is not None and layout.index.entries[fid].merged:
         fid = None
     _, held = _held(place)
+    rows: _Puts = {}
+    if any(rel == pre_split.MATRIX or pre_split.is_report(rel) for rel in files) or (
+        fid is not None and any(pre_split.is_fragment(_root(rel)) for rel in files)
+    ):
+        files, rows = _settled(place, layout, fid, branch, base, files, product, held, store, emit)
     found = _sort(layout, fid, files, base, product, held, store)
     when = int(time.time())
 
@@ -120,7 +126,7 @@ def into(
     elif found.mine or found.aside or change is not None:
         puts = _new(place, branch, base, found.mine, change, store, layout)
         _refuse_taken(place, sorted(p for p in puts.keys() & held.keys() if p != _FORMERLY))
-    puts |= found.shared
+    puts |= found.shared | rows
     sha = made(puts)
     if fid is None and sha is not None and (found.mine or found.aside or change is not None):
         fid = _reading(place, sha, product).feature_of_branch(branch)
@@ -152,6 +158,106 @@ def into(
 def _reading(place: Place, commit: str, product: Path) -> CleanLayout:
     copy = unconverted._copy(place.repo, commit, place.base, commit)
     return clean_over(copy, place.placement, product=product)
+
+
+def _settled(
+    place: Place, layout: CleanLayout | None, fid: str | None, branch: str, base: str | None,
+    files: Mapping[str, File], product: Path, held: Mapping[str, str], store: Store,
+    emit: Callable[[str], None],
+) -> tuple[dict[str, File], _Puts]:  # fmt: skip
+    """*files* with no form from before the acceptance split (`fr.placement.pre_split`), and what
+    goes straight to the feature *fid* when the branch has one there already."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.placement import move_check
+
+    where: str | None = None
+    if layout is not None and fid is not None:
+        where = layout.name_of(layout.path(pre_split.KIND, fid, feature=fid))
+
+    def mine(rel: str) -> bool:
+        if layout is None:
+            return True
+        if where is None:
+            return _holder(layout, rel)[0] == ""
+        try:
+            return layout.name_of(layout.emitted(_live(rel), feature=fid)) == where
+        except SettingsError:
+            return False  # `_own` refuses it, by name
+
+    def newer(rel: str) -> bool:
+        """Whether the branch wrote its text on top of the very text that is there: every commit
+        that brought the one goes on from a commit that brought the other. An older text that a
+        merge brings back does not."""
+        there, now = held.get(where or ""), store.add("blob", files[rel][1])
+        if base is None or there is None:
+            return False
+        said = _git(product, "log", "--format=%x01%H", "--raw", "--no-abbrev", "--no-renames",
+                    "-m", f"{base}..HEAD", "--", f":(literal){rel}")  # fmt: skip
+        brought: dict[str, set[str]] = {}
+        for block in said.decode("utf-8", "replace").split("\x01")[1:]:
+            sha, *lines = block.split("\n")
+            for line in lines:
+                if line.startswith(":"):
+                    brought.setdefault(line.split()[3], set()).add(sha.strip())
+        return now in brought and all(
+            any(old != new and _ok(product, "merge-base", "--is-ancestor", old, new)
+                for old in brought.get(there, ()))
+            for new in brought[now]
+        )  # fmt: skip
+
+    own = sorted(rel for rel in files if pre_split.is_fragment(_root(rel)) and mine(rel))
+    at = {
+        path: blob
+        for path, blob in held.items()
+        if (path.startswith(f"{paths.FEATURES_DIR}/") and path.count("/") == 3  # noqa: PLR2004
+            and path.endswith("/acceptance.yaml")) or path == f"{_REPO}/{LEGACY_FILE}"
+    }  # fmt: skip
+    data = _blobs(place.repo, list(at.values()))
+    old = _files(product, base, keep={pre_split.MATRIX}.__contains__) if base else {}
+    asked = pre_split.MATRIX in files  # for a fragment alone, neither the fold nor a name is
+    try:
+        known = move_check._rows(product, layout) if layout is not None and asked else None
+    except AcceptanceError as e:
+        raise MoveError(
+            f"{_REFUSED} the merged acceptance rows cannot be read: {e}; nothing was written"
+        ) from e
+    done = pre_split.settle(
+        files,
+        product=product,
+        before=old[pre_split.MATRIX][1] if pre_split.MATRIX in old else None,
+        known=known,
+        own=own,
+        newer=newer,
+        feature=fid[8:]
+        if fid is not None
+        else _fragment_name(files, branch, mine)
+        if asked and not own
+        else "",
+        where=where,
+        held={path: data[blob].decode("utf-8", "replace") for path, blob in at.items()},
+    )
+    for line in done.told:
+        emit(line)
+    if done.fragment is None or where is None:
+        return done.files, {}
+    return done.files, {where: (_FILE, store.add("blob", done.fragment.encode()))}
+
+
+def _fragment_name(files: Mapping[str, File], branch: str, mine: Callable[[str], bool]) -> str:
+    """What the branch's new fragment is called: for the spec the branch brings, else for the
+    branch. Never for a spec that only a row names, which may be another feature's."""
+    specs = sorted(
+        found[1].removesuffix("-design")
+        for rel in files
+        if (found := id_of_rel(_live(rel))) is not None and found[0] == "spec"
+    )
+    for name in (*specs, name_of_branch(branch)):
+        if mine(repo_rel(pre_split.KIND, name)):
+            return name
+    raise MoveError(
+        f"{_REFUSED} every name fr could give this branch's acceptance rows is another "
+        "feature's. Do the work on a branch of another name; nothing was written"
+    )
 
 
 def _root(rel: str) -> str:
