@@ -1,0 +1,198 @@
+"""gh#1942: a test run that was killed never reads as a pass.
+
+Three places have to say so: the command form fr documents for a long suite (its status and
+a record outside the shared log), the pytest session itself, and the `tests` evidence gate.
+Every killed run here is a synthetic one of a few seconds.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fr.harness.long_commands import (
+    DETACH,
+    LONG_COMMAND_RULES,
+    NEUTRAL_LONG_COMMAND_RULE,
+    STOP,
+    SUITE_FORM,
+)
+from fr.run.evidence.suite import read_suite_log
+from fr.run.verdict import RunRefusal
+
+pytestmark = pytest.mark.own_artifacts
+
+REPO = Path(__file__).resolve().parents[2]
+AGENT = REPO / "plugins" / "super-fr" / "agents" / "fr-phase-executor.md"
+
+
+def _wait(ready, what: str, seconds: float = 60) -> None:  # type: ignore[no-untyped-def]
+    end = time.monotonic() + seconds
+    while not ready():
+        assert time.monotonic() < end, f"never saw {what}"
+        time.sleep(0.05)
+
+
+def _form(cmd: str) -> str:
+    return SUITE_FORM.replace("(cmd;", f"({cmd};")
+
+
+def _bash(script: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["bash", "-c", script], cwd=cwd, capture_output=True, text=True)
+
+
+# --- the documented command form ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cmd", "status"), [("true", 0), ("exit_1() { return 1; }; exit_1", 1), ("sh -c 'kill $$'", 143)]
+)
+def test_the_form_ends_with_the_suites_own_status_and_records_it(
+    tmp_path: Path, cmd: str, status: int
+) -> None:
+    (tmp_path / "log.exit").write_text("exit=0\n")
+
+    assert _bash(_form(cmd), tmp_path).returncode == status
+    assert (tmp_path / "log.exit").read_text() == f"exit={status}\n"
+    assert (tmp_path / "log").read_text().endswith(f"exit={status}\n")
+
+
+def test_stopping_a_detached_suite_ends_the_suite_and_records_it(tmp_path: Path) -> None:
+    """`kill "$(cat log.pid)"` ended the wrapper alone: the suite ran on, unrecorded."""
+    suite = "sh -c 'echo $$ > suite.pid; exec sleep 60'"
+    _bash(_form(suite) + DETACH, tmp_path)
+    pid = tmp_path / "suite.pid"
+    _wait(lambda: pid.is_file() and pid.read_text().strip(), "the suite start")
+
+    assert _bash(STOP, tmp_path).returncode == 0
+
+    record = tmp_path / "log.exit"
+    _wait(lambda: record.is_file() and record.read_text(), "the termination record")
+    assert record.read_text() == "exit=143\n"
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)
+
+
+def test_a_killed_wrapper_leaves_no_earlier_runs_record(tmp_path: Path) -> None:
+    (tmp_path / "log.exit").write_text("exit=0\n")
+    _bash(_form("sleep 60") + DETACH, tmp_path)
+    _wait(lambda: (tmp_path / "log.pid").is_file(), "the pid")
+    wrapper = int((tmp_path / "log.pid").read_text())
+    child = subprocess.run(["pgrep", "-P", str(wrapper)], capture_output=True, text=True).stdout
+
+    os.kill(wrapper, signal.SIGKILL)
+    for pid in child.split():
+        os.kill(int(pid), signal.SIGKILL)
+
+    assert not (tmp_path / "log.exit").exists()
+
+
+def test_every_rule_and_the_executor_carry_the_form() -> None:
+    agent = AGENT.read_text()
+    assert SUITE_FORM in agent
+    for name, rule in {**LONG_COMMAND_RULES, "neutral": NEUTRAL_LONG_COMMAND_RULE}.items():
+        assert SUITE_FORM in rule, name
+    for name in ("opencode", "omp"):
+        assert SUITE_FORM + DETACH in LONG_COMMAND_RULES[name]
+        assert STOP in LONG_COMMAND_RULES[name]
+    for text in (agent, *LONG_COMMAND_RULES.values(), NEUTRAL_LONG_COMMAND_RULE):
+        assert 'echo "exit=$?"' not in text
+        assert re.search(r"[Nn]ever\s+wrap\s+(it|a\s+suite)\s+in\s+`?timeout", text)
+
+
+# --- the pytest session -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("workers", [0, 2])
+def test_a_terminated_session_says_so_last(tmp_path: Path, workers: int) -> None:
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "test_slow.py").write_text(
+        "import time, pytest\n"
+        "@pytest.mark.parametrize('i', range(4))\n"
+        "def test_slow(i):\n    time.sleep(60 if i else 0)\n"
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env["PYTHONPATH"] = str(REPO)
+    log = tmp_path / "log"
+    with log.open("wb") as out:
+        session = subprocess.Popen(
+            [sys.executable, "-m", "pytest", "-q", "-p", "tests.killed_session"]
+            + ["-p", "no:cacheprovider", "-n", str(workers)],
+            cwd=tmp_path,
+            env=env,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            _wait(lambda: re.search(rb"(?m)^\.", log.read_bytes()), "the first test end")
+            session.terminate()
+            assert session.wait(timeout=30) == -signal.SIGTERM
+        finally:
+            session.kill()
+            session.wait()
+    time.sleep(0.5)  # a worker that outlived the controller would write now
+
+    last = log.read_text().rstrip().splitlines()[-1]
+    assert last == "fr-suite: killed by SIGTERM after 1 of 4 tests — not a result"
+    with pytest.raises(RunRefusal):
+        read_suite_log("deliver", str(log), tmp_path)
+
+
+def test_this_repos_own_sessions_carry_it(request: pytest.FixtureRequest) -> None:
+    assert request.config.pluginmanager.has_plugin("tests.killed_session")
+
+
+# --- the evidence gate ------------------------------------------------------------
+
+DOTS = "." * 72
+SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{DOTS} [100%]\n{SUMMARY}exit=1\n",
+        f"{DOTS} [ 78%]\nexit=137\n",
+        f"{DOTS} [ 78%]\nexit=124\nPluggyTeardownRaisedWarning\n",
+        f"bringing up nodes...\n{DOTS} [ 39%]\n{DOTS} [ 78%]\n",
+        "============ test session starts ============\ncollected 9 items\n",
+        f"{DOTS} [ 78%]\nfr-suite: killed by SIGTERM after 78 of 100 tests — not a result\nexit=0\n",
+        f"{DOTS} [ 50%]\n[gw1] node down: Not properly terminated\n"
+        f"replacing crashed worker gw1\n{DOTS} [100%]\n{SUMMARY}exit=0\n",
+    ],
+    ids=["failed", "sigkill", "timeout", "cut-off", "no-progress", "killed-line", "lost-worker"],
+)
+def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str) -> None:
+    (tmp_path / "suite.log").write_text(text)
+
+    with pytest.raises(RunRefusal):
+        read_suite_log("deliver", "suite.log", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"bringing up nodes...\n{DOTS} [100%]\n{SUMMARY}",
+        f"{DOTS} [100%]\n===== 72 passed in 1.02s =====\nexit=0\n",
+        f"{DOTS} [100%]\nexit=0\n",
+        "ok  \texample.org/pkg\t0.012s\n",
+        "PASSED test_x - asserted 'replacing crashed worker gw1'\n72 passed in 1.02s\n",
+    ],
+    ids=["summary", "summary-and-exit", "qq-and-exit", "another-runner", "quoted"],
+)
+def test_a_finished_log_is_read(tmp_path: Path, text: str) -> None:
+    (tmp_path / "suite.log").write_text(text)
+
+    assert read_suite_log("deliver", "suite.log", tmp_path)[1] == text.encode()
+
+
+def test_a_failed_return_may_name_an_unfinished_log(tmp_path: Path) -> None:
+    (tmp_path / "suite.log").write_text(f"{DOTS} [ 78%]\nexit=137\n")
+
+    assert read_suite_log("p1", "suite.log", tmp_path, finished=False)
