@@ -170,3 +170,8 @@ Replaced by `test_only_this_scopes_open_train_keeps_a_pass_from_being_quiet`.
 ### d-r14-resolved · finding [out-of-scope] · resolves d-r14: After `fr triage queue release --retry`, a drive restarted within 15 minutes of its last full pass exits 0 without retrying the release
 
 Held before this change (the carried repo is quota pacing's); a separate defect, to be filed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved-2 created=2026-12-22T21:13:27+00:00 state=open resolves=d-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2194 -->
+### d-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2194] · resolves d-r14: After `fr triage queue release --retry`, a drive restarted within 15 minutes of its last full pass exits 0 without retrying the release
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2194.
