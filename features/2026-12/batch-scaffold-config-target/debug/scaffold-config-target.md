@@ -196,3 +196,8 @@ The earlier check is restored; only its YAML error now means a dump. Test: test_
 ### d-r16-resolved · finding [out-of-scope] · resolves d-r16: An empty profiles: key crashes scaffold under repo with AttributeError after devcontainer.json is written
 
 Not caused by this fix: 3332f956e7 fails the same way, and quiet refuses the file by name.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16-resolved-2 created=2026-12-22T13:46:05+00:00 state=open resolves=d-r16 tracked_by=https://github.com/derio-net/super-fr/issues/2166 -->
+### d-r16-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2166] · resolves d-r16: An empty profiles: key crashes scaffold under repo with AttributeError after devcontainer.json is written
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2166.
