@@ -1,5 +1,5 @@
 schema: 18
-ranked_at: 2026-12-20
+ranked_at: 2026-12-22
 tiers:
 - n: 1
   title: Work can be lost
@@ -14,6 +14,97 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2147":
+    tier: 2
+    theme: isolation-scaffold
+    cx: S-M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "v11.0.0: `isolation/scaffold.py:772-775` falls back to the product legacy file when the configuration target is absent. `config/space.py:631-633` ignores it with a fetched configuration branch. Scaffold can report success for a profile nobody reads."
+    note: "Keep configuration review mandatory. Exercise the missing-file path in quiet and stealth, the existing target, and normal repo scaffolding. No changes to live profiles."
+  "super-fr#2148":
+    tier: 2
+    theme: closeout
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "v11.0.0: `run/closeout.py:398-411` still directs manual filing and archive on external placements; `closeout.py:1499-1683` owns feature closure. Following the printed steps is not equivalent to a close-out receipt."
+    note: "Fix the executable handoff, not just documentation. Exercise quiet and stealth with findings, held outcomes and no tracker; preserve the repo path."
+  "super-fr#2149":
+    tier: 4
+    theme: docs-placement
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "v11.0.0: `commands/status_cmd.py:135,334` still describes a checkout-relative plans directory. The internal wording is not evidence that the CLI is reading the wrong plans."
+    note: "Group with #2150, #2151 and #2152. Check the effective help, not only the docstring."
+  "super-fr#2150":
+    tier: 3
+    theme: docs-placement
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "v11.0.0: `commands/acceptance_cmd.py:250-253` qualifies the report destination but still prefixes a repo-relative default; `:1199-1201` describes a literal fragment path for add."
+    note: "Name the actual destination per placement. Check generated help and avoid duplicating changes already in #2145."
+  "super-fr#2151":
+    tier: 4
+    theme: docs-placement
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "v11.0.0: `README.md:48` still promises to archive the plan. Quiet records close-out on the placement branch."
+    note: "Fix the prose outside generated tables with the other placement follow-ups. Coordinate the README with #2084."
+  "super-fr#2152":
+    tier: 3
+    theme: docs-placement
+    cx: XS
+    severity: med
+    kind: defect
+    verified: true
+    detail: "The repo notes still describe epic verbs as repo-only. `commands/epic_cmd.py:7,217,230,278` supports the shared quiet and stealth roots on v11."
+    note: "Correct the maintainer instructions with #2149-#2151; do not change epic storage or duplicate #2084."
+  "super-fr#2154":
+    tier: 3
+    theme: installation
+    cx: L
+    severity: high
+    kind: feature
+    verified: true
+    detail: "The upstream driver runs `scripts/install.sh --version main`; `scripts/install.sh:9-20` distinguishes that channel from stable, not one consumer installation from another. A host upgrade invalidated other sessions' pinned identities."
+    note: "Decision only. Specify isolated channels, hooks, restart and rollback before implementation. Preview writes by repair are a separate issue. No fleet action."
+  "super-fr#2155":
+    tier: 4
+    theme: harness
+    cx: "-"
+    severity: low
+    kind: parked
+    verified: true
+    detail: "Delivered by #2157, merge 2091536f6ecf, shipped in v11.0.0. `run/omp_store.py:625-676` matches exactly one completed job, including its type, IDs, order and integer status. A real long non-PTY walk was witnessed."
+    note: "No new implementation. Recommend `gh issue close 2155 --repo derio-net/super-fr --reason completed`. A PTY without exit status is not a successful witness."
+  "super-fr#2143":
+    tier: 3
+    theme: triage
+    cx: M
+    severity: med
+    kind: defect
+    verified: false
+    detail: "17 guidance findings from #2140. #2145 already removed the retired close-out passages for r13 and r14. Reconcile each remaining ID against the current engine, especially approval, checks, adoption and reporting."
+    note: "Help, skill, mirrors and pages only. Do not change queue behavior. Different from #2148's runnable brief."
+    distinct_from: ["super-fr#2148"]
+  "super-fr#2161":
+    tier: 4
+    theme: ci
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "v11.0.0: `scripts/ci_lane.py:15-28` requires the same PR head for reuse. After the green mixed run on #2160 a prose-only commit incurred a second full run."
+    note: "Require trusted prior inputs, same base, complete intervening diff and no newer failure. Preserve fresh docs, affected tests, acceptance, queue and ci-ok checks. Separate from exact-head reuse."
   "super-fr#2136":
     tier: 3
     theme: model-bindings
@@ -225,8 +316,8 @@ issues:
     severity: med
     kind: feature
     verified: false
-    detail: "Plan 4 of #1658: deliver fr-wayfinding, skill handoffs and #1652 conversion with decision provenance. Use the clean placement layout."
-    note: "After #2083. Only a released build after plan 4 can prove epic-forge-live; #1820 alone cannot."
+    detail: "Plan 4 of #1658. Dependencies #2082 and #2083 landed. The Wayfinding candidate is being integrated with v11.0.0; the stable release does not yet ship it."
+    note: "Continue the existing candidate only. Prove the operator interaction on fictional input, review and deliver. The real #1652 publication and relationship check require a released build after merge."
   "super-fr#2083":
     tier: 2
     theme: triage
@@ -5985,7 +6076,7 @@ issues:
     severity: low
     kind: feature
     verified: false
-    detail: "Plans 1 and 2 shipped in #1820 and #2101. Remaining: #2083 for trusted triage relationships, then #2084 for wayfinding and the live walk."
+    detail: "Plans 1–3 shipped in #1820, #2101 and #2140. #2084 is the remaining native child. Skill delivery and the released-build live publication are separate."
     note: "Keep this parent open until its children and the final live publication into #1652 are reconciled."
   super-fr#1657:
     tier: 4
@@ -6004,7 +6095,7 @@ issues:
     kind: feature
     verified: false
     detail: 'S4 of epic #1652: stations, host bindings, `HostCapacity` admission ledger, Router port and `staffing: stations`. Depends on S3.'
-    note: "Requires #1655. Coordinate quiet discovery with #1953 R42, driver capacity and leases with #1952/#1937, and host bindings with #1192 and #2069. Router assigns work, never grants approval."
+    note: "S3 shipped in #2141. Check host bindings and admission against v11 before scheduling S4. Coordinate with #1937, #1192 and #2069. Router assigns work, never grants approval."
   super-fr#1655:
     tier: 4
     theme: run-contracts
@@ -6039,7 +6130,7 @@ issues:
     severity: low
     kind: parked
     verified: false
-    detail: "Tracking only. #1653 and #1654 landed. #1655 precedes #1656, then #1730. #1659 branches from #1655. #1651 is related, not a child."
+    detail: "Tracking only. S1–S3 landed. Next is #1656, then #1730. #1659 can branch from S3. #1651 is related, not a child."
     note: "Import the #1934 placement, gate and queue decisions when converting this umbrella under #1658. #1189 is a close-rule example, not a whole-epic dependency."
   super-fr#1651:
     tier: 4
@@ -40990,10 +41081,25 @@ batches:
     - super-fr#2137
 features:
 - rank: 1
-  title: "Keep quiet preflights read-only and placement writes recoverable"
-  ids: ["super-fr#2121", "super-fr#2118", "super-fr#2117", "super-fr#2114", "super-fr#2115"]
-  why: "Before another live move, keep reads from changing a checkout, prove which worktree Git used, and distinguish local changes from published commits."
-  start: "Start #2121 separately from the Git read pair #2118 and #2117. Then address #2114 and #2115 with distinct checks for interrupted carry and false publication."
+  title: "Wayfinding and the first published epic"
+  epic: "super-fr#1658"
+  why: "Plan 3 landed. Only Wayfinding and the released-build proof remain."
+  start: "Continue the existing #2084 candidate; no second dispatch. Verify the fictional walk before the real publication."
+- rank: 2
+  title: "Placement checks, profiles and close-out instructions"
+  ids: ["super-fr#2071", "super-fr#2147", "super-fr#2148"]
+  why: "Avoid validating stale plans, writing an ignored profile or following a close-out path that omits its receipt."
+  start: "Run #2071 and #2147 separately. Follow with #2148 against v11's close-out engine."
+- rank: 4
+  title: "Separate consumer and development installations"
+  ids: ["super-fr#2154"]
+  why: "A release train must not silently change other sessions' chosen version."
+  start: "Decide installation lifetime and upgrade policy before changing an installer."
+- rank: 6
+  title: "Finish the placement and triage guidance audit"
+  ids: ["super-fr#2143", "super-fr#2149", "super-fr#2150", "super-fr#2151", "super-fr#2152"]
+  why: "Operator help and maintainer notes outside the published guide audit still describe old paths and actions."
+  start: "Reconcile #2143 against #2145 separately from the four short help and prose corrections."
 - rank: 1
   title: "Protect reviewed release inputs and gate evidence"
   ids: ["super-fr#2006", "super-fr#1971", "super-fr#1954", "super-fr#1885", "super-fr#1995", "super-fr#2109"]
@@ -41058,9 +41164,9 @@ features:
   start: "Check #2022 and #1818 together; #2060 is a separate teardown fix."
 - rank: 5
   title: "Quiet adoption and configuration fidelity"
-  ids: ["super-fr#1953", "super-fr#2119", "super-fr#2120", "super-fr#2122", "super-fr#2116", "super-fr#2027", "super-fr#2010", "super-fr#2071", "super-fr#2004", "super-fr#1191"]
-  why: "After the write safeguards, unblock archived plans, old close-out markers and aliased paths where applicable. Repair report links independently. Track consumer stamps and digest repairs separately."
-  start: "Keep #1953 ops-post open. Check #2119, #2120 and #2122 per affected repo; #2116 can proceed in parallel. Reuse the inventory for #1191."
+  ids: ["super-fr#1953", "super-fr#2027", "super-fr#2010", "super-fr#2004", "super-fr#1191"]
+  why: "The #2111 post-merge operation closed. Remaining work includes nested path checks, configuration reads and consumer evidence."
+  start: "Reconcile #1953 with the closed gate. Verify #2027 against the current layout and #2010 on fresh clones. Do not infer fleet completion."
 - rank: 62
   title: Placement follow-ups
   ids:
@@ -41273,19 +41379,16 @@ features:
   - super-fr#1579
   why: 'The local suite dominates every run''s wall clock; follow-ups wait for PR #1559.'
   start: 'PR #1559 (session suite-cost-1555); follow-ups after it merges'
+- rank: 3
+  title: "Event-driven, à la carte super-fr"
+  epic: "super-fr#1652"
+  why: "S3 shipped in #2141. S4 routes the steps; S5 handles exceptions. Wayfinding records the decision trail."
+  start: "Review #1656 host admission before #1730. Keep operator approval independent of routing."
 - rank: 26
-  title: Event-driven, à la carte super-fr
-  ids:
-  - super-fr#1652
-  - super-fr#1653
-  - super-fr#1654
-  - super-fr#1655
-  - super-fr#1656
-  - super-fr#1657
-  - super-fr#1651
-  - super-fr#1730
-  why: "S1 and S2 delivered. #1655 defines solo steps, #1656 routes them and #1730 handles exceptions. Split tracking is a separate strand."
-  start: "Start #1655 from #1952's gate contracts. Coordinate #1656 with #1953 R42; keep approval independent of routing."
+  title: "Runner lifecycle"
+  ids: ["super-fr#1651"]
+  why: "The cncd retirement decision is related to the Router, not a native child."
+  start: "Inventory active users before deciding deprecation."
 - rank: 27
   title: Merge gate identity
   ids:
@@ -41300,17 +41403,9 @@ features:
   ids:
   - super-fr#1748
   - super-fr#1677
-  why: "Reconcile the #1874 walk with the move to quiet before making pushes mandatory per step."
-  start: "Check #1748 against current placement behavior for #1655."
-- rank: 29
-  title: Epics and an Architect skill
-  ids:
-  - super-fr#1658
-  - super-fr#2082
-  - super-fr#2083
-  - super-fr#2084
-  why: "Plans 1 and 2 landed in #1820 and #2101. With PR #1195 in history, triage calls reopened #1189 merged despite three open children. Use it as the parent-state regression case."
-  start: "Start #2083, then #2084 and the released-build publication walk."
+  - super-fr#2161
+  why: "Step publication is live. A prose-only follow-up on a mixed PR can repeat the full suite."
+  start: "Review #2161 eligibility and #1876 trust requirements before changing check reuse."
 - rank: 30
   title: Codex skill links
   ids:
