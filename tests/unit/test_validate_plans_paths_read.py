@@ -302,3 +302,128 @@ def test_an_old_root_holding_only_configuration_is_not_refused(repo: Path) -> No
     (repo / f"{ARTIFACT_ROOT}").mkdir(exist_ok=True)
     res = _run(repo, None)
     assert res.returncode != 2, (res.stdout, res.stderr)
+
+
+# --- gh#2071: the repo literals are the `repo` placement's alone ----------------------------
+
+BUNDLED = SCRIPT.parents[1] / "packages/fr/src/fr/data/validate-plans.sh"
+LITERAL_DIRS = ("plans", "implemented/plans", "archived-plans")
+NO_ANSWER = {
+    "fr-missing": None,
+    "fr-crashes": "echo 'Traceback: garbage' >&2\nexit 1\n",
+    "fr-exits-2-unclassified": "echo 'Usage: fr settings paths [OPTIONS]' >&2\nexit 2\n",
+    "fr-answers-nothing": "exit 0\n",
+}
+
+
+@pytest.fixture(params=[SCRIPT, BUNDLED], ids=["canonical", "bundled"])
+def script(request: pytest.FixtureRequest) -> Path:
+    return request.param
+
+
+def _stale_plans(root: Path, dirs: tuple[str, ...] = LITERAL_DIRS) -> list[str]:
+    """One header-less plan per product directory: validating a directory names its plan."""
+    names = []
+    for i, rel in enumerate(dirs, 1):
+        name = f"2026-01-0{i}-stale"
+        directory = root / ARTIFACT_ROOT / rel
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{name}.md").write_text("# x\n")
+        names.append(name)
+    return names
+
+
+def _fetched_ref(root: Path, name: str) -> None:
+    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(
+        ["git", *ident, "commit", "-q", "--allow-empty", "-m", "x"], cwd=root, check=True
+    )
+    subprocess.run(
+        ["git", "update-ref", f"refs/remotes/origin/{name}", "HEAD"], cwd=root, check=True
+    )
+
+
+def _run_script(
+    script: Path, repo: Path, bindir: Path | None, *args: str
+) -> subprocess.CompletedProcess[str]:
+    path = f"{bindir}:" if bindir else ""
+    env = {"PATH": path + "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "HOME": str(repo)}
+    return subprocess.run(
+        ["bash", str(script), *args], cwd=repo, env=env, capture_output=True, text=True, check=False
+    )
+
+
+def _bindir(tmp_path: Path, body: str | None) -> Path | None:
+    if body is None:
+        return None
+    _fake_fr(tmp_path / "bin", body)
+    return tmp_path / "bin"
+
+
+@pytest.mark.parametrize("ref", ["fr-config", "fr"])
+@pytest.mark.parametrize("body", NO_ANSWER.values(), ids=NO_ANSWER.keys())
+def test_an_unknown_placement_reads_no_product_plans_and_says_so(
+    repo: Path, tmp_path: Path, script: Path, body: str | None, ref: str
+) -> None:
+    stale = _stale_plans(repo)
+    _fetched_ref(repo, ref)
+    res = _run_script(script, repo, _bindir(tmp_path, body))
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert not [name for name in stale if name in res.stdout + res.stderr]
+    said = [ln for ln in res.stderr.splitlines() if "ignored under placement unknown" in ln]
+    assert len(said) == 1, res.stderr
+    assert f"origin/{ref} exists" in said[0]
+
+
+@pytest.mark.parametrize("placement", ["quiet", "stealth"])
+@pytest.mark.parametrize("feature", [False, True], ids=["no-feature", "feature"])
+def test_a_known_placement_off_the_product_reads_only_the_directories_fr_names(
+    repo: Path, tmp_path: Path, script: Path, placement: str, feature: bool
+) -> None:
+    """fr names no archive directory under quiet and stealth, so none is read there."""
+    stale = _stale_plans(repo)
+    plans = tmp_path / "space/plans"
+    plans.mkdir(parents=True)
+    (plans / "2026-02-01-live.md").write_text("# x\n")
+    answer = f"echo \"FR_PLANS_DIR='{plans if feature else ''}'\"\n"
+    bindir = _bindir(tmp_path, f"echo FR_PLACEMENT={placement}\n" + answer)
+    res = _run_script(script, repo, bindir)
+    assert res.returncode == (1 if feature else 0), (res.stdout, res.stderr)
+    assert ("2026-02-01-live" in res.stderr) is feature
+    assert not [name for name in stale if name in res.stdout + res.stderr]
+
+
+@pytest.mark.parametrize("body", [None, "echo FR_PLACEMENT=repo\n"], ids=["no-fr", "repo"])
+def test_the_repo_placement_still_reads_every_product_plans_directory(
+    repo: Path, tmp_path: Path, script: Path, body: str | None
+) -> None:
+    stale = _stale_plans(repo)
+    if body is not None:
+        # fr's own answer wins over a fetched branch: only an unnamed placement is unknown
+        _fetched_ref(repo, "fr")
+    res = _run_script(script, repo, _bindir(tmp_path, body))
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert [name for name in stale if name in res.stderr] == stale
+
+
+def test_a_refusal_still_fails_with_a_fetched_configuration_branch(
+    repo: Path, tmp_path: Path, script: Path
+) -> None:
+    _stale_plans(repo)
+    _fetched_ref(repo, "fr-config")
+    bindir = _bindir(tmp_path, "echo 'fr settings paths: refused: no' >&2\nexit 2\n")
+    res = _run_script(script, repo, bindir)
+    assert res.returncode == 2, (res.stdout, res.stderr)
+    assert res.stderr.strip() == "fr settings paths: refused: no"
+
+
+def test_a_plan_named_on_the_command_line_is_validated_under_an_unknown_placement(
+    repo: Path, script: Path
+) -> None:
+    _stale_plans(repo)
+    _fetched_ref(repo, "fr-config")
+    named = f"{ARTIFACT_ROOT}/plans/2026-01-01-stale.md"
+    res = _run_script(script, repo, None, named)
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert "2026-01-01-stale" in res.stderr
+    assert "ignored under placement" not in res.stderr
