@@ -264,3 +264,8 @@ IntegratedErrors: an unreadable answer is still stored with decided_by=operator;
 ### integrated-l-errors-r4-resolved · finding [fixed] · resolves integrated-l-errors-r4: An unverified answer blocks the chart, and naming it in a D row would clear the block
 
 The skill and guide name the block, forbid the row and say how to clear it; Hermes records a discovery instead. The scenario checks the orphan refusal and the blocked child.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r5 created=2026-12-22T13:19:22+00:00 state=open review_scope=in -->
+### integrated-l-errors-r5 · finding [open] (reviewer: in scope) · A resumed session cannot tell an unverified entry from a verified one
+
+IntegratedErrors: the advisory is printed once and the stored entry is identical to a verified one.
