@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: 220ad7880239d19fa9836942e22faa655efb0ba386900e0b8076436af980b0ed
   review:
-    state: pending
+    state: running
+    at: '2026-12-22T21:11:34+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-22T21:11:34+00:00'
+          ticket:
+            id: 4dd9e5a9078d8b4d0dc3a36dfe7bc28c303b02f98d22b9ef757d205cde41ce58
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-index-refresh
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-epic-index-refresh--epic-index-refresh
+              followup: followup:2026-12-batch-epic-index-refresh
+            effect: agent
+            inputs:
+              debug: a3333b73cb05a7b45315ef0fe4b32397fa33294e25ef22a726f2cb1cfb361426
+              followup: 220ad7880239d19fa9836942e22faa655efb0ba386900e0b8076436af980b0ed
+            product_head: 5c6e32c42b486e7836624fec00ab765c4e7f1169
+            code_tree: ce6085a7653cb82bc498bf3a45cff52464ab383703148c85e8f64bd674fdedbd
+            changes: []
+            predecessor: 7e63fc0dba702a886936e3d735c5f8ffdc9ede71ad1a78691ed7d681624d75bb
+            revision: 5a39ce231516d721988feeaeedfa64a06f34ed234b8033c5b7a85fa04e262256
+            transitions: []
+          harness: omp
+          session: 360351d2-9e97-492a-bd8f-ea3ec146f04c
   deliver:
     state: pending
 reshape_history:
