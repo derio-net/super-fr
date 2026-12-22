@@ -284,3 +284,8 @@ IntegratedErrors: fr accepts any existing entry as an import source.
 ### integrated-l-errors-r6-resolved · finding [fixed] · resolves integrated-l-errors-r6: The import steps did not check who decided the source entry
 
 Check decided_by, state who decided it or that the source does not say, flag other choices for chart review, never import from the epic itself.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r7 created=2026-12-22T13:20:16+00:00 state=open review_scope=in -->
+### integrated-l-errors-r7 · finding [open] (reviewer: in scope) · The journal preflight refusal did not say what is wrong
+
+IntegratedErrors: one message covered six rules, a plain final newline included.
