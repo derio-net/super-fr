@@ -420,6 +420,8 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     kind, reason = _decide(batch, pr, qs, d, approved, voided)
     mover = _mover(kind, d)
     action, link, command = _next(kind, d, mover, batch, pr, qs)
+    if reason in PLANLESS_HELD:
+        action = reason  # not the DevOps stage's to pass (gh#2174)
     facts = ReadinessFacts(
         delivered="yes" if d.ok else d.reason,
         ci=_ci_fact(pr),

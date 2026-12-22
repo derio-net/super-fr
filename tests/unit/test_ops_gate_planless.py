@@ -196,6 +196,8 @@ def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkey
     records = root / "docs/fr/runs/r.yaml"  # under `repo` fr's records follow the review
     records.parent.mkdir(parents=True)
     assert host.review_covers(reviewed, tree, commit("docs/fr/runs/r.yaml", "record"))
+    git(root, "merge", "-q", "--no-edit", "main")  # and a clean merge may follow those (d-r12)
+    assert host.review_covers(reviewed, tree, git(root, "rev-parse", "HEAD").strip())
     # d-r7: main changed `a`, and the merge kept the branch's side: the same code, another diff
     git(root, "checkout", "-q", "main")
     commit("a", "main's own")

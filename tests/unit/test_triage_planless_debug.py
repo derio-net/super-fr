@@ -350,7 +350,7 @@ def test_a_resolved_conflict_holds_until_the_reopened_fix_is_reviewed(
     assert "fr run reshape <id> --reopen-debug" in held.reason, held.reason
     assert "fr ops gate" not in held.reason, held.reason
     lane = lane_of(_batch_for("debug"), _collect(product, cutover=None))  # the board, d-r8
-    assert lane and lane.lane == "needs-reviewer" and "--reopen-debug" in lane.reason, lane
+    assert lane and lane.lane == "needs-developer" and "--reopen-debug" in lane.reason, lane
 
     before = RunState.model_validate(doc)
     shape = recorded_workflow("fr-debugging@2", product.root)

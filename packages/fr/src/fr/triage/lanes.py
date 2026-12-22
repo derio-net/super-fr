@@ -71,8 +71,8 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
                    and cursor.kind == "deliver-done" and cursor.pre_ops)  # fmt: skip
         labelled = bool(pre_merge_held(unverified, old_pre=old))
         if planned and not labelled and cursor is not None:
-            if cursor.pre_ops_unread in PLANLESS_HELD:  # gh#2174: a review, not DevOps
-                return LaneVerdict("needs-reviewer", str(cursor.pre_ops_unread))
+            if cursor.pre_ops_unread in PLANLESS_HELD:  # gh#2174: a new review first
+                return LaneVerdict("needs-developer", str(cursor.pre_ops_unread))
         if labelled or planned:
             why = awaiting_ops_pre(pr.number) + malformed_note(pr)
             doubt = cursor.pre_ops_unread if cursor is not None else None
