@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: fr placement migrate-branch carries a branch that still holds the single-file acceptance matrix, tracked reports or a changed old profiles file, and loses no row, walk or note.
