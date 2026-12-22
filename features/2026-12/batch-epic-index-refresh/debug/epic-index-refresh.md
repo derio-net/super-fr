@@ -52,3 +52,18 @@ The history is read with rev-list and diff-tree, which no log.* setting changes.
 ### post-merge-test · decision · Delete the test that pinned post_merge
 
 After the review, CI failed on every PR in tests/integration/test_install_channels.py, because the operator removed post_merge from fr-config (#2183). The orchestrator asked each PR of the wave to delete exactly that test. The other commit after the review only splits long sentences in docs/epics.md for the writing-standards check. Neither changes the fix or the follow-up declaration.
+
+<!-- fr:journal kind=finding scope=debug id=third-round-1 created=2026-12-22T21:19:59+00:00 state=open review_scope=in -->
+### third-round-1 · finding [open] (reviewer: in scope) · The message and the guide leave out a changed link as a cause of drift
+
+EpicRefreshReview3, third round, its d-r1: the block holds a link made of the host, the repository, the default branch and the chart path, so after a rename an untouched block matches no version. The guide listed exactly four causes and the message three. The refusal itself is safe.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-22T21:19:59+00:00 -->
+### review-2 · review · Review renewed on the final code; one finding, fixed
+
+After the first review the branch gained a docs commit and the deletion of the post_merge test, so the review ran again. EpicRefreshReview3 raised one finding (recorded as third-round-1), in scope and fixed. EpicRefreshReview4 reviewed the whole diff with that fix at 7311a61783, and the follow-up declaration, and raised none.
+
+<!-- fr:journal kind=finding scope=debug id=third-round-1-resolved created=2026-12-22T21:19:59+00:00 state=fixed resolves=third-round-1 -->
+### third-round-1-resolved · finding [fixed] · resolves third-round-1: The message and the guide leave out a changed link as a cause of drift
+
+The message and the guide name the changed link (chart moved, repository or default branch renamed). Pinned by test_renamed_default_branch_refuses_and_names_the_changed_link.
