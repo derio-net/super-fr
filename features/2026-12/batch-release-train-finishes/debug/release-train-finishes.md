@@ -15,3 +15,8 @@ Synthetic: `tests/integration/test_owed_release.py` (real release program, priva
 ### ruled-2 · ruled-out · Not that an open release train is never counted
 
 `operator_work` counts `QueuePlan.releasing`, so a pass that starts with the train in CI is not done. The pass that builds the train plans before the program is asked, so its count is 0.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-1 created=2026-12-22T20:01:22+00:00 -->
+### cause-1 · root-cause · The driver decides that no release work is left from facts read before the release program ran
+
+Two places, both named by the issues; the operator confirmed fixing both here. (1) `waits_for_tag` stops on any tag at the base, a candidate included, so the program is not asked (#2175). (2) The work count comes from the plan: a train built, or not built on an error, during the pass counts 0, and one landing or ending counted 0 before its outcome was known (#2181). With quota pacing the next pass would also carry the unchanged repo unread, plan no queue for it and end the drive.
