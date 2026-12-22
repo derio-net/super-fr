@@ -114,6 +114,53 @@ steps:
             transitions: []
           returned: '2026-12-22T20:40:44+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-22T20:40:56+00:00'
+          ticket:
+            id: 7efc66e6a5f3ab45deb407056e8536f2b3da2defaae1e0946ba0e199218b34c1
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-pre-split-branch-carry
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-pre-split-branch-carry--pre-split-branch-carry
+              followup: followup:2026-12-batch-pre-split-branch-carry
+            effect: agent
+            inputs:
+              debug: 61cd5a5d6107c6476e136e4bec7651d7d1375b868b843d6ce631bc30274b50c2
+              followup: b95219f90d75d3c86e8c87df29f775c46e8822eb3ee89868e8b1c6b7443c63ac
+            product_head: 6ec5eb809a021577789791112a4ac6adb4f16f3a
+            code_tree: 9748058340084cbdd7bba59d51e373dda8c00aa1409579e94fcc822e0a1821ab
+            changes: []
+            predecessor: a916434578cb686cce773b25d0a813abf135f6ae72038fa20089e0c8f322dfb1
+            revision: 2611ad0423d2076c24a959213214d11bdc3e574a0e50741fcedb6bce12b8a856
+            transitions: []
   deliver:
     state: pending
 execution:
