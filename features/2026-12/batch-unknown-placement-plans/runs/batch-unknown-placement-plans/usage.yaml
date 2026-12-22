@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-unknown-placement-plans
+captures:
+- host: h-f4cbd56c
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T13:04:52+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+    unavailable: reader failed

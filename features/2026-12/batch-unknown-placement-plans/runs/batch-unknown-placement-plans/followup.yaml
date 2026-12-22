@@ -1,0 +1,4 @@
+schema_version: 1
+none: The operator confirmed on 2026-12-22 that nothing needs changing or checking
+  by hand; the script fix reaches consumers with the next fr release and tests cover
+  both copies.

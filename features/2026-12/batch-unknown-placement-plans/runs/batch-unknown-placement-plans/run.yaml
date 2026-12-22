@@ -3,11 +3,13 @@ run: 2026-12-batch-unknown-placement-plans
 workflow: fr-debugging@2
 branch: fix/batch-unknown-placement-plans
 started: '2026-12-22T12:52:16+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T12:52:58+00:00'
+    state: done
+    at: '2026-12-22T13:04:52+00:00'
+    emitted:
+      debug: debug/batch-unknown-placement-plans.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: 25cb1717ea88a06ffc7e9d9acaa9da5125c640d8fff162e9b7ee626afc647602
             revision: a367dc97fcc03f7564439656db0e2990e2db6d679d26b5596c2efa1d0e621c90
             transitions: []
+            receipt: 98bef5ded3d9bafe2c2df2ab79667b2f76aa17166d9cbd42c130e43185ed2874
+            results: {}
           harness: omp
           session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+          returned: '2026-12-22T13:04:52+00:00'
+          outcome: done
+        evidence:
+          followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
   review:
     state: pending
   deliver:
