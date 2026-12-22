@@ -3,437 +3,449 @@ run: 2026-12-batch-scaffold-config-target
 workflow: fr-debugging@2
 branch: fix/batch-scaffold-config-target
 started: '2026-12-22T12:52:46+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-22T13:07:25+00:00'
+    state: pending
     emitted:
       debug: debug/scaffold-config-target.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-22T12:53:14+00:00'
-          ticket:
-            id: d457b0731cccef51c7d37ca7fe6830bbb68b157354401273bf06a4bdc40ff22a
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
-            code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
-            changes: []
-            predecessor: e6b8b2b079558282551d2956189df2601599392c57d965ccf84f67a3f48712e6
-            revision: 4e2e1989d154cc4721d70cf1f9cb08d972053f23557944f580f9f51203e156e1
-            transitions: []
-          harness: claude-code
-          returned: '2026-12-22T12:55:36+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T12:55:36+00:00'
-          ticket:
-            id: 5602ba6c5a06071d38ff58fb57a04e581d6db4c22ba931ce3a0195080e7ec40d
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
-            code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
-            changes: []
-            predecessor: 8007d81a9f78c18659a73df227674794f1f78b6ae890f245ce3a70ea0380c0da
-            revision: ce68b1fac66b063f30e6fa7a13533641336a9b7333060d9d59fafd3d042d3f7c
-            transitions: []
-            receipt: 27235b309bdac23820e88be603bcfb591f7c38e847cdab6b963d2e7b1b6d5adc
-            results: {}
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:07:25+00:00'
-          outcome: done
-        evidence:
-          followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
   review:
-    state: done
-    at: '2026-12-22T13:43:28+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-22T13:07:39+00:00'
-          ticket:
-            id: 08f2ee22f7657143ccbd5d90a5c0bab881b4f2bce649771e4d48fff01f29d2b2
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: 42c1915468b3f72b723947b3064209c545192ec4
-            code_tree: f213ea11825a1a0a5b059635e93109e24e2c9e475e2dfa83ff8faf00f6128562
-            changes: []
-            predecessor: 9f7696557215c3795feb7e4b0c3ca9ec102228a2a6883f61b73c5242cabf112c
-            revision: 27ed1a362007549872c9e5f30f112e9b45881e1cc6139edd384bc721f70547fe
-            transitions: []
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:22:14+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:27:31+00:00'
-          ticket:
-            id: f3535b2972af7dcf59557ba81079a47c7d02f3ab7e8dc2d0ae358f931596af7e
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: 5b12d76f5d6e0bcaa1c2ec7c91f79f04466f6b64
-            code_tree: 65c2805ee49f3e82797bef70b65ee267252bd6c116d0fe4dc84c57d1e185b2fc
-            changes: []
-            predecessor: 85201ed695443a11f5467c4c65130dde32ece90183dd7a082e13fbba4d49a560
-            revision: 9e98094c2c0dac8a81e0185f0b3c9e32849a58f5c0df6d42ff90941068c6b560
-            transitions: []
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:33:21+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:33:36+00:00'
-          ticket:
-            id: acb31065cf347943561732e73e510e34d3ca335000f8dcaf31af969723855fb4
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: 923db510b379afcd89efc3ee1cdd1c6358d0c84a
-            code_tree: 447a9e3feb9f8efd55000cd66674f94a1330d24fcc3f801cfb9491d27a9d44c4
-            changes: []
-            predecessor: 3738edc578fbca887086c9f56abca3694f2b78992fec2220d012eca6bcd7674e
-            revision: da9421f1513a2f05ca26071c28cc3c1ee2562da8c37210f435f8715b54a08383
-            transitions: []
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:37:18+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:37:33+00:00'
-          ticket:
-            id: 1375ab568e35db37cfda389e9a6f50cf28ca1c960ce63b0cc5d98f2c69edbc89
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: b7f8c0d15030f148c9e0e4cc42db1660521c81d7
-            code_tree: 957bdac3fdb22d6c0bdcd4893db7c9633498b68e8de707e7e1cef2555199c149
-            changes: []
-            predecessor: ae803a45d791104c99fe0390ce527f2ae69d39e2aeaee560ea63df6b02c1b346
-            revision: 7fcb411ab961d09f7030477ded9d9a1bdd9bc39c24942f53706867e30e944a44
-            transitions: []
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:40:09+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T13:40:26+00:00'
-          ticket:
-            id: 1b6c5466a8d2af56b9e3f04f2258b3d8293905081e474fc51decf38d2db9e89f
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: 02f389f125ba7a03044afcc0dd005a50ac238e7f
-            code_tree: c538958337bfe4846f88cff543f1a4b3cabb236878f30082a741cbe0276cc6c7
-            changes: []
-            predecessor: 661d80cb083a224b5ee7c4441a49bddfe820d16f849ed78772dd3a322c26103b
-            revision: eb077ff3174942c774ba7a4d0a4a60bac0c5b1f732afbcbf81d7adb46bd9893d
-            transitions: []
-            receipt: 95b27021c94354e4cdf7945d3d295e095ecbde4b86776349860d33cb8dc45768
-            results:
-              debug: 69877b82ec3a2bafeb22c821492037d5b94f2060cc1234a307b625527f641154
-          harness: omp
-          session: e642587a-e509-494a-a8df-673506a93f39
-          returned: '2026-12-22T13:43:28+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: ScaffoldHead
-          findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
-          unobserved: reviewer,reviewer-return
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-22T13:44:10+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-22T13:44:10+00:00'
-          ticket:
-            id: 5db95745115c080218f73fe1c9806840f1fef147bedd144821d75f923febec47
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-scaffold-config-target
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
-              followup: followup:2026-12-batch-scaffold-config-target
-            effect: agent
-            inputs:
-              debug: 69877b82ec3a2bafeb22c821492037d5b94f2060cc1234a307b625527f641154
-              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
-            product_head: 02f389f125ba7a03044afcc0dd005a50ac238e7f
-            code_tree: c538958337bfe4846f88cff543f1a4b3cabb236878f30082a741cbe0276cc6c7
-            changes: []
-            predecessor: 4568e0aa6474df52e5bd7c86785dcbbac632a57cdbc5f179fb9d1e4dac88f564
-            revision: 38c0fdfe3c65cb91bc05ba23b13d24cbe6bdb58e7ebb67a33496d8292357bf18
-            transitions:
-            - predecessor: 68f57af42d9292af5c6b923736d650079b6e1be705baa293cfb769f246baa1d7
-              event: journal
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-22T13:07:25+00:00'
+      emitted:
+        debug: debug/scaffold-config-target.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-22T12:53:14+00:00'
+            ticket:
+              id: d457b0731cccef51c7d37ca7fe6830bbb68b157354401273bf06a4bdc40ff22a
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
+              code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
+              changes: []
+              predecessor: e6b8b2b079558282551d2956189df2601599392c57d965ccf84f67a3f48712e6
+              revision: 4e2e1989d154cc4721d70cf1f9cb08d972053f23557944f580f9f51203e156e1
+              transitions: []
+            harness: claude-code
+            returned: '2026-12-22T12:55:36+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T12:55:36+00:00'
+            ticket:
+              id: 5602ba6c5a06071d38ff58fb57a04e581d6db4c22ba931ce3a0195080e7ec40d
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 3332f956e7220f7ab9fc030d22825bef1363e5d8
+              code_tree: ec8f31ebabd9868cc1575ef7602c9d0cadbed151d446eb9737aefae8a128eb44
+              changes: []
+              predecessor: 8007d81a9f78c18659a73df227674794f1f78b6ae890f245ce3a70ea0380c0da
+              revision: ce68b1fac66b063f30e6fa7a13533641336a9b7333060d9d59fafd3d042d3f7c
+              transitions: []
+              receipt: 27235b309bdac23820e88be603bcfb591f7c38e847cdab6b963d2e7b1b6d5adc
+              results: {}
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:07:25+00:00'
+            outcome: done
+          evidence:
+            followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+    review:
+      state: done
+      at: '2026-12-22T13:43:28+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-22T13:07:39+00:00'
+            ticket:
+              id: 08f2ee22f7657143ccbd5d90a5c0bab881b4f2bce649771e4d48fff01f29d2b2
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: 42c1915468b3f72b723947b3064209c545192ec4
+              code_tree: f213ea11825a1a0a5b059635e93109e24e2c9e475e2dfa83ff8faf00f6128562
+              changes: []
+              predecessor: 9f7696557215c3795feb7e4b0c3ca9ec102228a2a6883f61b73c5242cabf112c
+              revision: 27ed1a362007549872c9e5f30f112e9b45881e1cc6139edd384bc721f70547fe
+              transitions: []
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:22:14+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:27:31+00:00'
+            ticket:
+              id: f3535b2972af7dcf59557ba81079a47c7d02f3ab7e8dc2d0ae358f931596af7e
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: 5b12d76f5d6e0bcaa1c2ec7c91f79f04466f6b64
+              code_tree: 65c2805ee49f3e82797bef70b65ee267252bd6c116d0fe4dc84c57d1e185b2fc
+              changes: []
+              predecessor: 85201ed695443a11f5467c4c65130dde32ece90183dd7a082e13fbba4d49a560
+              revision: 9e98094c2c0dac8a81e0185f0b3c9e32849a58f5c0df6d42ff90941068c6b560
+              transitions: []
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:33:21+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:33:36+00:00'
+            ticket:
+              id: acb31065cf347943561732e73e510e34d3ca335000f8dcaf31af969723855fb4
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: 923db510b379afcd89efc3ee1cdd1c6358d0c84a
+              code_tree: 447a9e3feb9f8efd55000cd66674f94a1330d24fcc3f801cfb9491d27a9d44c4
+              changes: []
+              predecessor: 3738edc578fbca887086c9f56abca3694f2b78992fec2220d012eca6bcd7674e
+              revision: da9421f1513a2f05ca26071c28cc3c1ee2562da8c37210f435f8715b54a08383
+              transitions: []
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:37:18+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:37:33+00:00'
+            ticket:
+              id: 1375ab568e35db37cfda389e9a6f50cf28ca1c960ce63b0cc5d98f2c69edbc89
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: b7f8c0d15030f148c9e0e4cc42db1660521c81d7
+              code_tree: 957bdac3fdb22d6c0bdcd4893db7c9633498b68e8de707e7e1cef2555199c149
+              changes: []
+              predecessor: ae803a45d791104c99fe0390ce527f2ae69d39e2aeaee560ea63df6b02c1b346
+              revision: 7fcb411ab961d09f7030477ded9d9a1bdd9bc39c24942f53706867e30e944a44
+              transitions: []
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:40:09+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T13:40:26+00:00'
+            ticket:
+              id: 1b6c5466a8d2af56b9e3f04f2258b3d8293905081e474fc51decf38d2db9e89f
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 8fe9d29218c95daba418d3fa24ccb44436c51b22898015f546cb7d88f64d701f
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: 02f389f125ba7a03044afcc0dd005a50ac238e7f
+              code_tree: c538958337bfe4846f88cff543f1a4b3cabb236878f30082a741cbe0276cc6c7
+              changes: []
+              predecessor: 661d80cb083a224b5ee7c4441a49bddfe820d16f849ed78772dd3a322c26103b
+              revision: eb077ff3174942c774ba7a4d0a4a60bac0c5b1f732afbcbf81d7adb46bd9893d
+              transitions: []
+              receipt: 95b27021c94354e4cdf7945d3d295e095ecbde4b86776349860d33cb8dc45768
               results:
-                debug: e4f62418fd082430f665033a7384b97d1c49b85f5aa6a83297324c696cb3da54
-            - predecessor: 14ecb4fac4e971ac8e70b2113f9944e93bbfded875d608e14a38a00bcf929602
-              event: evidence
-              results:
-                pr: https://github.com/derio-net/super-fr/pull/2167
-          harness: omp
-          returned: '2026-12-22T14:17:37+00:00'
-          outcome: abandoned
+                debug: 69877b82ec3a2bafeb22c821492037d5b94f2060cc1234a307b625527f641154
+            harness: omp
+            session: e642587a-e509-494a-a8df-673506a93f39
+            returned: '2026-12-22T13:43:28+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: ScaffoldHead
+            findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
+            unobserved: reviewer,reviewer-return
+    deliver:
+      state: running
+      at: '2026-12-22T13:44:10+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-22T13:44:10+00:00'
+            ticket:
+              id: 5db95745115c080218f73fe1c9806840f1fef147bedd144821d75f923febec47
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-scaffold-config-target
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+                followup: followup:2026-12-batch-scaffold-config-target
+              effect: agent
+              inputs:
+                debug: 69877b82ec3a2bafeb22c821492037d5b94f2060cc1234a307b625527f641154
+                followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+              product_head: 02f389f125ba7a03044afcc0dd005a50ac238e7f
+              code_tree: c538958337bfe4846f88cff543f1a4b3cabb236878f30082a741cbe0276cc6c7
+              changes: []
+              predecessor: 4568e0aa6474df52e5bd7c86785dcbbac632a57cdbc5f179fb9d1e4dac88f564
+              revision: 38c0fdfe3c65cb91bc05ba23b13d24cbe6bdb58e7ebb67a33496d8292357bf18
+              transitions:
+              - predecessor: 68f57af42d9292af5c6b923736d650079b6e1be705baa293cfb769f246baa1d7
+                event: journal
+                results:
+                  debug: e4f62418fd082430f665033a7384b97d1c49b85f5aa6a83297324c696cb3da54
+              - predecessor: 14ecb4fac4e971ac8e70b2113f9944e93bbfded875d608e14a38a00bcf929602
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2167
+            harness: omp
+            returned: '2026-12-22T14:17:37+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -480,6 +492,7 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.0.0
 issue: 2147
 pr: https://github.com/derio-net/super-fr/pull/2167
