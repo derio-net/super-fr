@@ -294,3 +294,8 @@ IntegratedErrors: one message covered six rules, a plain final newline included.
 ### integrated-l-errors-r7-resolved · finding [fixed] · resolves integrated-l-errors-r7: The journal preflight refusal did not say what is wrong
 
 It names the line and the rule, never the text; tested in tests/unit/test_epic_guide_preflight.py.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r8 created=2026-12-22T13:20:39+00:00 state=open review_scope=out -->
+### integrated-l-errors-r8 · finding [open] (reviewer: out of scope) · fr epic status shows an unreadable run cursor as no run
+
+IntegratedErrors: epic/status.py _run_specs skips a cursor that does not parse.
