@@ -101,8 +101,8 @@ Only with separate issue read/write authority and compatible tracking, git and i
 2. Show `fr epic render "$slug"` and the action preview `fr epic publish "$slug"`. Confirm creations, numbers, links and index changes explicitly with the operator.
 3. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open.
    After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
-4. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. Refresh requires the existing block to match the checkout or fetched authority.
-   A quiet save or unmerged new chart can leave neither matching. Stop on drift; reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
+4. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. `index-behind` names the saved chart the block still holds: a refresh is safe.
+   Under `repo`, commit each version before publishing it. Any other mismatch is drift: stop and reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
 
 ## Hand off eligible children
 
