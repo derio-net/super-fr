@@ -25,3 +25,153 @@ ConfigSpace.text returns the worktree's file, or the fetched branch's when there
 ### located-fresh-clone · finding [open] (reviewer: out of scope) · located() readers still take a missing fr-config worktree for no file
 
 In a fresh quiet clone, fr.config.space.located answers a path in the missing worktree for models, trackers, plan-config, workflow and verification. A probe with .fr/models.yaml and .fr/plan-config.yaml on origin/fr-config got two paths that do not exist, so fr models reads no repo override there, silently. Workflow and verification reads also go through the trust and degradation rules (fr.config.degraded), so this needs its own fix.
+
+<!-- fr:journal kind=review scope=debug id=review-fix created=2026-12-22T21:32:17+00:00 -->
+### review-fix · review · Independent review of the fresh-clone read: fourteen in-scope findings, all fixed
+
+FreshCloneReview9 read the final code (ffa6285d9b), the journal, the change fragment and the declared follow-up. It confirmed the fixes of d-r1 to d-r14 and raised nothing new. The fourteen were raised by the reviewers of this step's earlier dispatches, which were abandoned because their fixes changed the code, or came just before the step opened.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A non-shallow one-branch clone, including one made by the suggested `git fetch --unshallow`, still silently reads a quiet repo's lens and debt configuration as absent
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · _require_whole_clone ignores a non-zero git exit, so a git failure or non-git root reads as absent and `fr docs check` now exits 0 where it exited 2
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · `fr gate backfill` does not catch DebtConfigError, so the new shallow-clone refusal ends in a traceback
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · docs/review-lenses.md says a fresh clone reads the fetched branch, which is false under stealth, and omits the stealth error and its remedy
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · change.yaml omits that `fr docs status` and deliver's docs witness now also refuse in a shallow clone that cannot tell
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · In a shallow or one-branch clone the new debt refusal is swallowed by discharged_evidence, so `fr gate pass` comments that discharged work is still owed and `fr gate backfill --stale-days` silently omits closes
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · _require_whole_clone refuses a repo with no `origin` (shallow, or with only a global origin fetch refspec), where absence is certain and the printed remedy fails
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · A negative refspec excluding fr-config, or an explicit one-branch fetch under a wide refspec, still reads as absent, and docs/docs-currency.md says a one-branch clone always stops
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r9 · finding [open] (reviewer: in scope) · In a worktree of a `git clone --bare` (origin url, no fetch refspec) the new refusal fires and its remedy `git remote set-branches origin '*'` exits 1 silently and changes nothing, so lens, debt and docs reads stay blocked
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · `fr debt` cuts the new refusals at 300 characters, dropping the `fetch-depth: 0` CI hint and, under stealth, the commands that create the missing configuration clone
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · _require_whole_clone ignores a fetch refspec's destination, so a worktree of a `git clone --mirror` (`+refs/*:refs/*`), which never gets origin/fr-config, still silently reads a quiet repo's lens, debt and docs configuration as absent
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r12 · finding [open] (reviewer: in scope) · `fr lenses reset` reads .fr/lenses.yaml with its own is_file() test, so in a one-branch or shallow clone of a quiet repo it says the repo does not define a lens that fr-config does define, instead of refusing with the fetch to run
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r13 · finding [open] (reviewer: in scope) · `fr placement convert` now fails for every stealth target with no configuration clone, because convert_check's debt comparison reads .fr/debt.yaml and reports the new refusal as a defect of fr; test_placement_convert_refuses.py and test_straggler.py fail
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-22T21:32:17+00:00 state=open review_scope=in -->
+### d-r14 · finding [open] (reviewer: in scope) · change.yaml omits that under stealth with no configuration clone `fr lenses` and `fr debt`, which used the defaults before, now stop with an error
+
+Raised in the independent review; see its resolution for the fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A non-shallow one-branch clone, including one made by the suggested `git fetch --unshallow`, still silently reads a quiet repo's lens and debt configuration as absent
+
+38ac279380: also refuses when origin's refspecs leave fr-config out. tests/unit/test_config_reads_fresh_clone.py, one-branch and unshallowed clones.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: _require_whole_clone ignores a non-zero git exit, so a git failure or non-git root reads as absent and `fr docs check` now exits 0 where it exited 2
+
+38ac279380: a non-zero git exit is an error; fr docs check still refuses outside a repository. test_a_git_failure_is_not_an_absent_file, test_a_directory_git_cannot_answer_for_is_an_error.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: `fr gate backfill` does not catch DebtConfigError, so the new shallow-clone refusal ends in a traceback
+
+38ac279380: caught, exit 2. test_backfill_refuses_an_unusable_debt_config_without_a_traceback.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: docs/review-lenses.md says a fresh clone reads the fetched branch, which is false under stealth, and omits the stealth error and its remedy
+
+38ac279380: the page describes quiet and stealth separately, each with its remedy.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: change.yaml omits that `fr docs status` and deliver's docs witness now also refuse in a shallow clone that cannot tell
+
+The change fragment names fr docs status and deliver.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: In a shallow or one-branch clone the new debt refusal is swallowed by discharged_evidence, so `fr gate pass` comments that discharged work is still owed and `fr gate backfill --stale-days` silently omits closes
+
+8e15456b0e: the evidence fold passes fixed days and never reads .fr/debt.yaml. test_a_clone_that_cannot_read_the_debt_config_still_shows_a_discharge.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: _require_whole_clone refuses a repo with no `origin` (shallow, or with only a global origin fetch refspec), where absence is certain and the printed remedy fails
+
+8e15456b0e: without remote.origin.url an absent file is absent. test_with_no_origin_an_absent_file_is_absent.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r8 -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: A negative refspec excluding fr-config, or an explicit one-branch fetch under a wide refspec, still reads as absent, and docs/docs-currency.md says a one-branch clone always stops
+
+8e15456b0e: an excluding refspec refuses, with a test. The explicit one-branch fetch cannot be told locally: the docstring and docs/docs-currency.md state that limit.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: In a worktree of a `git clone --bare` (origin url, no fetch refspec) the new refusal fires and its remedy `git remote set-branches origin '*'` exits 1 silently and changes nothing, so lens, debt and docs reads stay blocked
+
+1fe4ed9798: the remedy is git config --replace-all, run as printed by the tests, bare clone included.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: `fr debt` cuts the new refusals at 300 characters, dropping the `fetch-depth: 0` CI hint and, under stealth, the commands that create the missing configuration clone
+
+1fe4ed9798: fr debt prints up to 2000 characters of its own configuration error. test_fr_debt_prints_the_whole_remedy.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: _require_whole_clone ignores a fetch refspec's destination, so a worktree of a `git clone --mirror` (`+refs/*:refs/*`), which never gets origin/fr-config, still silently reads a quiet repo's lens, debt and docs configuration as absent
+
+fea4ed8278: a refspec counts only when it stores the branch at origin/fr-config. The --mirror case of the bare-clone test.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r12 -->
+### d-r12-resolved · finding [fixed] · resolves d-r12: `fr lenses reset` reads .fr/lenses.yaml with its own is_file() test, so in a one-branch or shallow clone of a quiet repo it says the repo does not define a lens that fr-config does define, instead of refusing with the fetch to run
+
+b3774f6d4e: reset reads through ConfigSpace.text. test_lenses_reset_does_not_deny_a_lens_it_cannot_see.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: `fr placement convert` now fails for every stealth target with no configuration clone, because convert_check's debt comparison reads .fr/debt.yaml and reports the new refusal as a defect of fr; test_placement_convert_refuses.py and test_straggler.py fail
+
+ffa6285d9b: the comparison passes fixed days on both sides. test_placement_convert_refuses.py and test_straggler.py pass.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-22T21:32:17+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: change.yaml omits that under stealth with no configuration clone `fr lenses` and `fr debt`, which used the defaults before, now stop with an error
+
+The change fragment names the stealth case.
+
+<!-- fr:journal kind=finding scope=debug id=located-fresh-clone-resolved created=2026-12-22T21:32:17+00:00 state=open resolves=located-fresh-clone out_of_scope=true -->
+### located-fresh-clone-resolved · finding [out-of-scope] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
+
+Not caused by this change: located() answered a path in the missing worktree on v11.1.0 too. Its workflow and verification reads go through the trust and degradation rules, so it needs its own fix and issue.
