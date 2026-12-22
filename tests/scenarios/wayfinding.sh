@@ -88,8 +88,8 @@ A signal is an event; a receipt acknowledges its route.
 |----|------|-------|-------|--------|
 | S1 | archive | #1653 | | Store signals. |
 | S2 | replay | #1654 | S1 | Replay signals. |
-| S3 | collection | #1655 | S2 | Collect signals. |
-| S4 | routing | #1656 | S2 | Route signals. |
+| S3 | collection | #1655 | S1, S2 | Collect signals. |
+| S4 | routing | #1656 | S3 | Route signals. |
 | S5 | receipts | #1730 | S4 | Deliver receipts. |
 | S6 | formats | | | Define signal formats. |
 | S7 | validation | | S6 | Validate the recorded formats. |
@@ -181,6 +181,7 @@ require_exit 1 "$out"
 expect_grep 'S2 needs cannot read #1653: S1 \(archive\)' "$out" 'unknown archive issue blocks replay'
 run_fr out epic check "$slug" --offline --ready S3
 require_exit 1 "$out"
+expect_grep 'S3 needs cannot read #1653: S1 \(archive\)' "$out" 'unknown archive issue blocks collection'
 expect_grep 'S3 needs cannot read #1654: S2 \(replay\)' "$out" 'unknown replay issue blocks collection'
 run_fr out epic check "$slug" --offline --ready S7
 require_exit 0 "$out"
@@ -207,7 +208,9 @@ from fr.journal.model import parse_journal
 chart, journal, source = sys.argv[1:]
 epic = parse_epic(Path(chart).read_text())
 entries = {e.id: e for e in parse_journal(Path(journal).read_text())}
-assert [s.issue for s in epic.sub_features[:5]] == ["#1653", "#1654", "#1655", "#1656", "#1730"]
+assert [(s.issue, list(s.needs)) for s in epic.sub_features[:5]] == [
+    ("#1653", []), ("#1654", ["S1"]), ("#1655", ["S1", "S2"]), ("#1656", ["S3"]), ("#1730", ["S4"])
+]
 expected = {f"D{n}": (f"carried-{n}", f"D{n}: Retain signal rule {n}.") for n in range(1, 16)}
 expected["D16"] = ("imported-zero-v2", "D0 maps to D16: collection never routes signals.")
 expected["D17"] = ("imported-split", "Source label Split becomes D17.")
