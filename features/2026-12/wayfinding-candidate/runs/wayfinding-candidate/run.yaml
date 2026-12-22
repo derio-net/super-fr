@@ -110,8 +110,10 @@ steps:
           findings: l-errors-r1,l-errors-r2,l-errors-r3,l-docs-accuracy-r1
           lenses: docs-accuracy=15:l-docs-accuracy-r1;errors=26:l-errors-r1,l-errors-r2,l-errors-r3;tests=26:none
   deliver:
-    state: running
-    at: '2026-12-22T14:07:05+00:00'
+    state: done
+    at: '2026-12-22T14:29:54+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2165
     units:
       step/deliver:
         attempts:
@@ -277,8 +279,19 @@ steps:
             predecessor: 9ec7289764b8e550c43c5b42122b210428fedb949a86adc98ea88be0b46736fa
             revision: e892a83fb1b2cb4ecda544873c547d76bf902bad975b5d91c05cfc4ca70bd4cf
             transitions: []
+            receipt: f20897cd33bac7bbb1303e8bc5dec82dede78ce2e7b644b165c98b1f497c7368
+            results: {}
           harness: omp
           session: 01a2940f-db21-71e5-81bc-e284264b31b5
+          returned: '2026-12-22T14:27:10+00:00'
+          outcome: done
+        evidence:
+          tests: ci:9aa286cb443f3f023772f893c6c150d3e8494cd8+3332f956e7220f7ab9fc030d22825bef1363e5d8;tree=a2852c947af75a1a554a31846f3e14f2e83bec8692505b75a74445d18d1f40f2
+          walk: 20261222T140832Z.log@00b2eb7f908b
+          proportionality: 3332f956e7220f7ab9fc030d22825bef1363e5d8:89280fbb3e55f9280890f88d65b1a15d33e16024471c5028f7487e1f19aa0615
+          docs: 3332f956e7220f7ab9fc030d22825bef1363e5d8:140dff3d7f72116b78bb14bb21c9b9a570b9b894d53b96d1aa7b9c1fd1d73d91
+          visual: none
+          settle: fix/fix:clean/green@9aa286cb443f3f023772f893c6c150d3e8494cd8
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b

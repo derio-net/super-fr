@@ -4,9 +4,12 @@ captures:
 - host: h-203d497e
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-20T15:03:32+00:00'
+  captured_at: '2026-12-22T14:29:56+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
   - session: 01a293f4-93fe-72bc-a83f-9569ae62c730
+    unavailable: reader failed
+  - session: 01a2940f-db21-71e5-81bc-e284264b31b5
     unavailable: reader failed
