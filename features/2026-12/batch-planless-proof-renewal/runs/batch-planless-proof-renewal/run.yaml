@@ -474,7 +474,59 @@ steps:
           reviewer: ProofReview7
           findings: fix-2174,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-22T21:01:30+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-22T21:01:30+00:00'
+          ticket:
+            id: 38bd378597072b2a3aec079be7a3b0a98e27a1cc71b90be9c74e6f992769b7cc
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-planless-proof-renewal
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-planless-proof-renewal--planless-proof-renewal
+              followup: followup:2026-12-batch-planless-proof-renewal
+            effect: agent
+            inputs:
+              debug: 91fdd60b1f742f74d7974f034c9b4cda3cae665cb048e823cf550b220d6ec62f
+              followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
+            product_head: 3b13f3ebd038283a8ffacce32818f4387132e66b
+            code_tree: e44776879e4573675761ac3db438a90efc84c5e37d09049591b5b1df428cfec1
+            changes: []
+            predecessor: c8430902f701d6b5d02904af22b09b3c03e94ef2995ed8e105887a49f0a8c41c
+            revision: b4fa8f047e74c9810a16b355ebdf7b887ed03e14be318659b3959dc69fcc51f7
+            transitions: []
+          harness: omp
+          session: 97495241-9795-4a11-9953-51471301079f
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
