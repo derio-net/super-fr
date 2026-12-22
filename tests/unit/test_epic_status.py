@@ -33,7 +33,9 @@ def test_the_four_facts_per_sub_feature(tmp_path: Path) -> None:
         "run: 2026-11-30-feat-first\nsteps:\n  brainstorm:\n    state: done\n    emitted:\n"
         f"      spec: {ARTIFACT_ROOT}/specs/{spec.name}\n",
     )
-    first, second = status(tmp_path, "demo", Closed())
+    found = status(tmp_path, "demo", Closed())
+    first, second = found.rows
+    assert found.unreadable == []
     assert (first.id, first.issue, first.spec, first.archived) == (
         "S1",
         "closed",
@@ -53,7 +55,8 @@ def test_the_four_facts_per_sub_feature(tmp_path: Path) -> None:
 def test_offline_prints_a_dash_for_the_issue_state(tmp_path: Path) -> None:
     git_repo(tmp_path)
     write_epic(tmp_path, text=WITH_ISSUES)
-    assert [r.issue for r in status(tmp_path, "demo", OfflineIssues())] == ["—", "no issue"]
+    rows = status(tmp_path, "demo", OfflineIssues()).rows
+    assert [r.issue for r in rows] == ["—", "no issue"]
 
 
 def test_an_unreadable_issue_says_so(tmp_path: Path) -> None:
@@ -64,7 +67,7 @@ def test_an_unreadable_issue_says_so(tmp_path: Path) -> None:
         def state(self, ref: str):  # type: ignore[no-untyped-def]
             return None
 
-    assert status(tmp_path, "demo", Blind())[0].issue == "unreadable"
+    assert status(tmp_path, "demo", Blind()).rows[0].issue == "unreadable"
 
 
 def test_an_archived_spec_is_reported_as_archived_and_the_run_still_matches(
@@ -78,7 +81,7 @@ def test_an_archived_spec_is_reported_as_archived_and_the_run_still_matches(
         f"{ARTIFACT_ROOT}/implemented/runs/old-run.yaml",
         f"steps:\n  brainstorm:\n    emitted:\n      spec: {ARTIFACT_ROOT}/specs/{spec.name}\n",
     )
-    row = status(tmp_path, "demo", OfflineIssues())[0]
+    row = status(tmp_path, "demo", OfflineIssues()).rows[0]
     assert row.archived and row.spec == spec.name and row.run == "old-run"
 
 

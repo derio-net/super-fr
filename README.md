@@ -74,6 +74,7 @@ its own. Each name links to the page that covers it.
 | [`fr-review`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Run the next outstanding spec, plan, phase or fix review, then stop without starting the next step. |
 | [`fr-show-me`](https://derio-net.github.io/super-fr/fr-show-me.html) | super-fr | Draw a change as a tree, a structure-diff or a diagram, for a spec, a PR or a question. |
 | [`fr-triage`](https://derio-net.github.io/super-fr/fr-triage.html) | super-fr | Rank a repo's or an org's open issues, group them into batches and drive the batches to merged PRs. |
+| [`fr-wayfinding`](https://derio-net.github.io/super-fr/fr-brainstorming-and-plan.html) | super-fr | Chart an epic's decisions, independent features and open questions before writing feature specs. |
 <!-- /generated:skills -->
 
 ## The `fr` command line

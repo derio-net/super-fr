@@ -54,6 +54,11 @@ SKILLS: list[tuple[str, str, str]] = [
         "  ·  fr plan {create,self-review,edit}",
     ),
     (
+        "fr-wayfinding",
+        "Chart an epic's decisions, dependencies, and ready children (skill).",
+        "fr epic {create,check,status,edit,save,publish}  ·  fr journal {add,render} --scope epic",
+    ),
+    (
         "fr-triage",
         "Rank a repo's or an org's open issues onto a re-runnable board (skill).",
         "fr triage {collect,check,render}  ·  judgements.yaml in the scope's state directory "

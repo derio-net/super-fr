@@ -169,6 +169,21 @@ class TestInstallRefusesWithoutRegistrationFiles:
         assert "super-fr@derio-net--super-fr" in installed["plugins"]
 
 
+def test_every_shipped_skill_reaches_every_harness(tmp_path: Path) -> None:
+    home = _fresh_home(tmp_path)
+    _run_install(home, extra_env={"OPENCODE_SKILLS_INSTALL": "1", "HERMES_SKILLS_INSTALL": "1"})
+    canonical = REPO_ROOT / "plugins" / "super-fr" / "skills"
+    shipped = {p.parent.name: p.read_bytes() for p in canonical.glob("*/SKILL.md")}
+    assert {"fr-goal", "fr-wayfinding"} <= set(shipped)
+    for tree in (
+        ".claude/plugins/marketplaces/derio-net--super-fr/plugins/super-fr/skills",
+        ".config/opencode/skills",
+        ".hermes/skills/fr",
+    ):
+        installed = {p.parent.name: p.read_bytes() for p in (home / tree).glob("*/SKILL.md")}
+        assert installed == shipped, tree
+
+
 class TestOpenCodeOnlyHomeStillInstalls:
     """p7-r2: the refusal is for homes where Claude Code is in play (`~/.claude`
     present, `claude` on PATH, or FR_REQUIRE_PLUGIN=1, which the cloud setup script
