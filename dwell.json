@@ -19,6 +19,26 @@
       ],
       "truncated": false
     },
+    "scaffold-config-target": {
+      "column": "running",
+      "column_since": "2026-12-22T12:51:28.296769Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T12:51:28.296769Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
+    "unknown-placement-plans": {
+      "column": "running",
+      "column_since": "2026-12-22T12:51:28.296769Z",
+      "column_first_seen": true,
+      "wait": "agent",
+      "wait_since": "2026-12-22T12:51:28.296769Z",
+      "wait_first_seen": true,
+      "intervals": [],
+      "truncated": false
+    },
     "consumer-ci-pin": {
       "column": "needs-tester",
       "column_since": "2026-12-06T07:39:35.640789Z",
