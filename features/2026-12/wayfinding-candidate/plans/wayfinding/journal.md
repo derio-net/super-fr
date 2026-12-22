@@ -319,3 +319,8 @@ An unavailable parent or child list reads not collected; a missing or untrusted 
 ### integrated-l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · The recovery text omitted that an unverified entry fails every check
 
 IntegratedDocs: independent of l-errors-r4, same defect.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-docs-accuracy-r3-resolved created=2026-12-22T13:21:40+00:00 state=fixed resolves=integrated-l-docs-accuracy-r3 -->
+### integrated-l-docs-accuracy-r3-resolved · finding [fixed] · resolves integrated-l-docs-accuracy-r3: The recovery text omitted that an unverified entry fails every check
+
+Fixed with l-errors-r4 in the skill and docs/epics.md.
