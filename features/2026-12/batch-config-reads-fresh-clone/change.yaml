@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: in a clone with no fr-config worktree, fr reads `.fr/lenses.yaml` and `.fr/debt.yaml` from the fetched configuration branch, and stops with an error, never the defaults, when it cannot tell whether the repo has them
