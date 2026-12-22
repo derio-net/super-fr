@@ -176,7 +176,59 @@ steps:
           reviewer: ReleaseTrainDelivered
           findings: fix-1,rv-1,rv-2,rv-3,rv-4,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,d-r14
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-22T21:12:08+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-22T21:12:08+00:00'
+          ticket:
+            id: 6a20b946267200c204e2ac0acc4baf009d66709aa4fc6ffb5b271ea3a3fe647a
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-release-train-finishes
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
+              followup: followup:2026-12-batch-release-train-finishes
+            effect: agent
+            inputs:
+              debug: 5ed6d94f3615cbc9b0b375646495eddda9caf7e74987cfe81e135dfa8287c66e
+              followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+            product_head: 47254f71fc3a3a710cfad657cf578348d7b6b953
+            code_tree: fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
+            changes: []
+            predecessor: b3db97376dc39c69acdd32b683c35f126d6b54b89dabbcdcdaa7c9c58a8c4b9a
+            revision: 0df8a90cdca0b57b9c6c67ff3f16a7638e74c8f80fa337f82f0acf99600047f5
+            transitions: []
+          harness: omp
+          session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
