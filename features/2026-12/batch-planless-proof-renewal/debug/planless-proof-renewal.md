@@ -193,3 +193,8 @@ For a planless run with declared ops, the `deliver` hand-off (`commands/run_cmd.
 ### d-r15-resolved · finding [out-of-scope] · resolves d-r15: The deliver hand-off and the pickup brief print fr ops gate without a unit for a planless run
 
 Predates this change, in files it does not touch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved-2 created=2026-12-22T21:36:09+00:00 state=open resolves=d-r15 tracked_by=https://github.com/derio-net/super-fr/issues/2195 -->
+### d-r15-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2195] · resolves d-r15: The deliver hand-off and the pickup brief print fr ops gate without a unit for a planless run
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2195.
