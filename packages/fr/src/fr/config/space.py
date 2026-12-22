@@ -15,7 +15,8 @@ The stealth configuration clone is `~/.cache/fr/worktrees/<repo>/stealth--<slug>
 beside the tracking clone. Both paths are computed here and nowhere else. fr's memory does
 not move (`fr.artifacts.paths.space_for` still answers it).
 
-Three reads: `ConfigSpace.dir` for working-tree readers, `at_default(rel)` for readers at the
+Four reads: `text(rel)` for one file as this checkout has it (the fetched branch when the
+configuration checkout is missing), `ConfigSpace.dir` for working-tree readers, `at_default(rel)` for readers at the
 default branch, and `at_pair(rel, base, head)` for readers that compare a branch with its
 base. Under `quiet` and `stealth` a feature branch cannot change configuration, so
 `at_pair` reads the configuration branch's tip for both sides (R3).
