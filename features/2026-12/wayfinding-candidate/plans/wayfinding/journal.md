@@ -339,3 +339,8 @@ tests/unit/test_skill_validation.py pins both and the stop in each intake paragr
 ### integrated-l-tests-r2 · finding [open] (reviewer: in scope) · The verbatim-input guard was never run
 
 IntegratedTests: the scenario records only a clean two-line brief.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r2-resolved created=2026-12-22T13:23:26+00:00 state=fixed resolves=integrated-l-tests-r2 -->
+### integrated-l-tests-r2-resolved · finding [fixed] · resolves integrated-l-tests-r2: The verbatim-input guard was never run
+
+tests/unit/test_epic_guide_preflight.py runs the guide script; accepted text round-trips through the real journal parser, eight refusals name their line.
