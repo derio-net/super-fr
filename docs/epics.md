@@ -392,18 +392,39 @@ python3 - "$brief_file" <<'PY'
 from pathlib import Path
 import sys
 
-body = Path(sys.argv[1]).read_bytes().decode("utf-8")
-lines = body.splitlines()
-if (not lines or not lines[0].strip() or not lines[-1].strip()
-        or "\n".join(lines) != body or "\0" in body
-        or any(line.startswith("<!-- fr:journal") for line in lines)):
-    sys.exit("Stop: this text cannot be recorded verbatim as one journal entry.")
+lines = Path(sys.argv[1]).read_bytes().decode("utf-8").split("\n")
+for number, line in enumerate(lines, 1):
+    if "\0" in line:
+        rule = "a NUL character"
+    elif line.startswith("<!-- fr:journal"):
+        rule = "text that reads as a journal header"
+    elif line and line.splitlines() != [line]:
+        rule = "a line break other than LF"
+    elif number in (1, len(lines)) and not line.strip():
+        rule = "a blank first or last line, or a final newline"
+    else:
+        continue
+    sys.exit(f"Stop: line {number} has {rule}, so one journal entry cannot hold this text verbatim.")
 PY
 ```
 
-On failure, stop before appending. Keep the original private and request a
-representable version. Do not silently drop surrounding newlines or quote an
-embedded header differently. Leave any affected question open.
+On failure, stop before appending. The message names the line and the rule, never the
+text. Keep the original private and request a representable version. Do not silently
+drop surrounding newlines or quote an embedded header differently. Leave any affected
+question open.
+
+fr can check an operator answer only where it can read the session's questions. On
+Hermes it never can, so record the exchange there as a `discovery` and keep the
+question open. Elsewhere, an answer fr could not read is still written as a decision,
+with an `advisory` or `recorded unverified` notice printed once. No row should name
+that entry, so `fr epic check` reports a `decision-orphan`: every check, `--ready` and
+quiet or stealth save fails until a verified answer supersedes it. Pointing a decision
+row at the entry would silence the check and record an unverified answer as the
+operator's. Append a `discovery` that names the entry and the notice, so a later
+session knows, then ask again.
+
+An import proves only that its source entry exists. Say in the import who decided it,
+or that the source does not say.
 
 You can stop at a reviewed offline chart without publishing issues. Under quiet and
 stealth, offline checks skip issue reads, but saving a chart or journal writes to the

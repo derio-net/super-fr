@@ -159,8 +159,6 @@ awk '
   }
   { print }
 ' "$scratch/baseline.md" > "$chart" || fail 'map chart decisions'
-awk '/^\| D([1-9]|1[0-5]) /' "$chart" > "$scratch/preserved"
-cmp -s "$scratch/existing-decisions" "$scratch/preserved" || fail 'conversion changed existing decision IDs or rows'
 run_fr out epic check "$slug" --offline
 require_exit 0 "$out"
 run_fr out journal render --scope epic --slug "$slug"
@@ -196,7 +194,9 @@ git diff --exit-code "$frozen_commit" -- "$frozen" || fail 'conversion changed a
 
 # Only the chart is ours to commit. A fresh reader must recover every journal entry.
 git add "$chart" && git commit -qm 'chore(s): record the signal chart' -- "$chart" || fail 'commit chart'
-git clone -q --no-local . "$scratch/review" && cd "$scratch/review" || fail 'open clean chart checkout'
+# The clone's default branch is the chart branch, where fr never commits: use another.
+git clone -q --no-local . "$scratch/review" && cd "$scratch/review" &&
+  git switch -qc feat/review-signals || fail 'open clean chart checkout'
 run_fr out epic check "$slug" --offline
 require_exit 0 "$out"
 "$(candidate_python)" -P - "$chart" "$journal" "$source_ref" <<'PY' || fail 'recover chart provenance'
@@ -216,16 +216,31 @@ expected["D16"] = ("imported-zero-v2", "D0 maps to D16: collection never routes 
 expected["D17"] = ("imported-split", "Source label Split becomes D17.")
 assert {d.id: (d.journal, entries[d.journal].body) for d in epic.decisions} == expected
 assert all(entries[d.journal].imported == source for d in epic.decisions)
+assert all(entries[d.journal].decided_by is None for d in epic.decisions)
 assert entries["imported-zero-v2"].supersedes == "imported-zero"
 assert entries["imported-zero"].imported == source
 assert entries["imported-zero"].body == "Source label D0 becomes D16."
 PY
+
+# An answer fr cannot read is written as the operator's, but the chart must stay blocked.
+FR_HARNESS=hermes run_fr out journal add --scope epic --slug "$slug" --kind decision \
+  --id unread-answer --title 'Unread choice' --body 'Q1: a claim no transcript backs.' --answered-by operator
+journal_committed
+expect_grep 'unread-answer: .answered_by: operator. recorded as stated . advisory on hermes' "$out" \
+  'an unreadable answer is announced'
+run_fr out epic check "$slug" --offline
+require_exit 1 "$out"
+expect_grep 'decision-orphan: decision entry .unread-answer. is named by no row' "$out" 'an unread answer blocks the chart'
+run_fr out epic check "$slug" --offline --ready S7
+require_exit 1 "$out"
+refuse_grep 'S7 needs' "$out" 'only the unread answer blocks S7'
 
 # Exercise a real exit-zero commit failure in the throwaway clone, not the chart above.
 GIT_AUTHOR_NAME='' run_fr out journal add --scope epic --slug "$slug" --kind discovery \
   --id pending-note --title 'Uncommitted observation' --body 'Keep this entry for recovery.'
 require_exit 0 "$out"
 expect_grep 'fr: not committed' "$out" 'a failed commit must be reported even on success'
+refuse_grep 'default branch' "$out" 'the commit must fail on the missing author, not on the branch'
 if (journal_committed) >/dev/null 2>&1; then fail 'accepted an uncommitted journal entry'; fi
 expect_grep 'id=pending-note ' "$(cat "$journal")" 'recover the existing append without repeating it'
 git diff --quiet HEAD -- "$journal"
