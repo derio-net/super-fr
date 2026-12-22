@@ -125,8 +125,10 @@ steps:
           reviewer: ReleaseTrainMerged
           findings: fix-1,rv-1,rv-2,rv-3,rv-4,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,d-r14
   deliver:
-    state: running
-    at: '2026-12-22T23:11:23+00:00'
+    state: done
+    at: '2026-12-22T23:25:42+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2193
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 7d0fc0940ac188436f7b9b2876a71e16bd4f6b1e755c9d9afe20e3c083730ef4
             revision: 05b6043bc2f2e02e7fd96d1103c82cffa64def36db9550d3201a8e7d43e6c069
             transitions: []
+            receipt: 8a2192b5f509b17520c1f4b5d4e092ef9b9254fa9eecbbcc9131ec7553d6b20e
+            results: {}
           harness: omp
           session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+          returned: '2026-12-22T23:24:40+00:00'
+          outcome: done
+        evidence:
+          tests: ci:de77058ac3de607d2bd3d7e277283fd1b74671c5+7e1b27b28a5e18e237d498855cef611d5ef98510;proof=0a32bfe424f3341e9bdbc946e7a337ef604b8946.146044412943c07a2dcbf652044f667cda43ac3e35792cf3e97ef12ff950ad66;tree=00fd9c0202a5860314a48b924e2baa6c6bf725de31f1ca1c98b98275d7f19ec2
+          docs: 7e1b27b28a5e18e237d498855cef611d5ef98510:254fb503709ede79d4cbf70a4e10fe78c594baa093f705c5bdbc94f00a560514
+          tester-pre: none:957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
