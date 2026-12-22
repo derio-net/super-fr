@@ -342,7 +342,7 @@ steps:
             code_tree: deec0e2bf3b668bfef0e356bc7b04e84f8749e851b256cd89beb728b014d8095
             changes: []
             predecessor: 9e2e8603a28d3e8a2d6c5d83ec9f0e528f1371416ba65973e49b44517b5e72b2
-            revision: b3e28ca6d3293d1f6e1f9797aec227a4d26b56b3d37e487bc2242a45a827ca16
+            revision: cb804f385bcf6b801775402afbdf5eb3809bbce6486a0f0f5cbb57f6ece7d149
             transitions:
             - predecessor: 8128bcdffe20b794d90def27ef38fdbe60df87638cd0b809af1ede689851f6a1
               event: evidence
@@ -352,6 +352,10 @@ steps:
               event: journal
               results:
                 debug: 86dc5e0da7d25196a55e10fed8753b70d8dd727b933b1f86e2b5b66fa880af92
+            - predecessor: b3e28ca6d3293d1f6e1f9797aec227a4d26b56b3d37e487bc2242a45a827ca16
+              event: journal
+              results:
+                debug: 786f8b2800774860f81e30eed02509461e7baba02d8fe842e32792b8220d93e7
           harness: omp
           session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
 execution:

@@ -115,3 +115,8 @@ True of the script, but not a defect to fix here. #2071 is about a configuration
 ### earlier-pass-5-resolved-2 · finding [out-of-scope] · resolves earlier-pass-5: A stealth workspace with no usable fr still validates the product's plans
 
 The operator chose on 2026-12-22 to leave this out of the PR for #2071 and file it as a follow-up issue.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-pass-7-resolved-2 created=2026-12-22T13:27:55+00:00 state=open resolves=earlier-pass-7 out_of_scope=true answered_by=operator -->
+### earlier-pass-7-resolved-2 · finding [out-of-scope] · resolves earlier-pass-7: An exported FR_PLAN_CONFIG_FILE still selects the plan format when fr gives no answer
+
+The operator chose on 2026-12-22 to leave this out of the PR for #2071 and file it as a follow-up issue.
