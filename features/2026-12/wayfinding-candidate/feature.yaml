@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/wayfinding-candidate
 base: 6b77a9753d72f0ce2ead453dde5e02f9ce0f50e8
+heads:
+- f80b55daf1c50f5d196309a5aa913272502427be
