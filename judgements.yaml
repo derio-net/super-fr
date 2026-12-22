@@ -41079,6 +41079,22 @@ batches:
     at: '2026-12-20T21:03:31.380034Z'
     keys:
     - super-fr#2137
+- id: unknown-placement-plans
+  title: Stop validating stale product plans when placement is unknown
+  ids:
+  - super-fr#2071
+  rationale: 'Only #2071. Fix the validator and bundled copy. Cover missing fr and unclassified failure
+    with either fetched ref, stale live/archive directories, known placements and normal repo behavior.
+    Preserve explicit refusals. Use disposable fixtures, isolated tests, bounded tier and CI. Use only
+    Opus for new sessions. Coordinate any shared surfaces and selective checkpoint needs with t150; no
+    live consumer or triage changes, no self-approval. Leave the PR draft for operator review.'
+  order: 1
+  wave: 35
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Wayfinding and the first published epic"
