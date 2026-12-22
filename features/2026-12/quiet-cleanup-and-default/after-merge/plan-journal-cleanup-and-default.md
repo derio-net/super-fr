@@ -61,3 +61,11 @@ op: org-rollout-listing
 result: failed
 reason: exit 1
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-listing-6 created=2026-12-22T10:56:34+00:00 -->
+### op-org-rollout-listing-6 · op · op org-rollout-listing: open
+
+op: org-rollout-listing
+result: open
+reason: applied; awaiting a recorded proof
+phase: post-merge
