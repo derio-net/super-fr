@@ -3,11 +3,11 @@ run: 2026-12-batch-config-reads-fresh-clone
 workflow: fr-debugging@2
 branch: fix/batch-config-reads-fresh-clone
 started: '2026-12-22T19:54:38+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T22:10:09+00:00'
+    state: done
+    at: '2026-12-22T22:10:38+00:00'
     emitted:
       debug: debug/config-reads-fresh-clone.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 028f48c0b4555d0725fba11a9fdb4de6aea0fd9b5dc49db777ab8f192752e7dd
             revision: be12acce682475ee9e4df128d1ff9f7c9db68bfbb631b6c0d28aab50574eca7c
             transitions: []
+            receipt: 601c06b1d306d713b126a957b2c876aa7e1630576bb4ae3ba37f05a054055923
+            results: {}
           harness: omp
           session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+          returned: '2026-12-22T22:10:38+00:00'
+          outcome: done
+        evidence:
+          followup: 152d1a99292b108fbcd5bf881929a2eeac9c69142d8d9a354da13cc86c55b613
   review:
     state: pending
   deliver:

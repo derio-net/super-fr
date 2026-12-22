@@ -185,3 +185,13 @@ Operator's answer: leave it out of PR #2196 and file it as its own issue.
 ### located-fresh-clone-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2197] · resolves located-fresh-clone: located() readers still take a missing fr-config worktree for no file
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2197.
+
+<!-- fr:journal kind=decision scope=debug id=drop-post-merge-test created=2026-12-22T22:10:36+00:00 -->
+### drop-post-merge-test · decision · This PR deletes one unrelated test, as every PR of the wave does
+
+tests/integration/test_install_channels.py::test_the_wave_drivers_post_merge_installs_main_explicitly pinned the operator's post_merge setting, which is gone from fr-config (#2183), so CI failed on every PR. The orchestrator asked for exactly that deletion.
+
+<!-- fr:journal kind=discovery scope=debug id=reopened-for-docs-wording created=2026-12-22T22:10:36+00:00 -->
+### reopened-for-docs-wording · discovery · Reopened after the review for two sentences of docs/docs-currency.md
+
+CI's site-build refused two 27-word sentences (limit 25). d56b14bb8e splits them, with no change of meaning and no code change. The follow-up declaration is unchanged.
