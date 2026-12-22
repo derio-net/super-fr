@@ -188,6 +188,21 @@ def test_the_main_brief_reads_as_today() -> None:
     assert "re-issued" not in today
 
 
+def test_only_a_debug_batch_is_told_to_renew_its_review() -> None:
+    """gh#2174: the resolution voids a planless fix's delivery."""
+    from fr.triage.batch_dispatch import red_brief
+    from fr.triage.queue_handback import conflict_brief
+
+    for skill, told in (("debug", True), ("goal", False)):
+        batch = _batch().model_copy(update={"skill": skill})
+        conflict = conflict_brief(
+            batch, pr=1, head="h", paths=["a"], branch="b", base="origin/main", mirrors=[]
+        )
+        red = red_brief(batch, pr_url="u", head="h", checks=["c"])
+        for text in (conflict, red):
+            assert ("fr run reshape <run-id> --reopen-debug" in text) == told, text
+
+
 def test_conflict_brief_is_still_importable_from_batch_dispatch() -> None:
     from fr.triage import batch_dispatch, queue_handback
 

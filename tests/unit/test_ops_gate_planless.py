@@ -45,6 +45,12 @@ class Tree(FakeTree):
 class Host(FakeHost):
     """`fr isolation exec ... -- fr <argv>` runs the real `fr <argv>` in the checkout."""
 
+    reviewed = True
+
+    def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
+        assert head == HEAD and len(reviewed) == 40 and len(tree) == 64
+        return self.reviewed
+
     def workspace(self, branch: str) -> FakeTree | None:  # type: ignore[override]
         assert branch == BRANCH, branch
         return self.tree if self.up else None
@@ -139,6 +145,47 @@ def test_the_pre_unit_runs_a_planless_runs_pinned_ops_and_binds_its_pass(stage) 
     assert "op enable: proof" in journal and "DevOps stage 1 done" in journal
     assert not (root / repo_rel("journal-plans", "r")).exists()
     assert any("fr ops apply --run r --phase post-merge" in line for line in said), said
+
+
+def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(stage) -> None:
+    """gh#2174: a conflict resolved after deliver is not reviewed; the pass would release it."""
+    root, cli, forge, _ = stage
+    gate, host, *_ = _gate(root, cli, forge)
+    host.reviewed = False
+    result = run(gate, "ops-pre")
+    assert not result.ok and result.failed == 1 and result.code == 2, result
+    assert "fr run reshape r --reopen-debug" in result.why, result.why
+    assert not host.up and not any(c[0] in ("labels", "comment") for c in forge.calls)
+
+
+def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkeypatch) -> None:
+    from fr.commands.ops_gate_cmd import HostCheckout
+    from fr.run.code_tree import code_tree
+
+    from tests.unit.settings_repo import git, make_repo
+
+    root = make_repo(tmp_path)
+
+    def commit(name: str, text: str) -> str:
+        (root / name).write_text(text)
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", name)
+        return git(root, "rev-parse", "HEAD").strip()
+
+    git(root, "checkout", "-q", "-b", "fix/x")
+    reviewed = commit("a", "fix")
+    tree = code_tree(root, reviewed)
+    git(root, "checkout", "-q", "main")
+    commit("b", "main")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "fix/x")
+    git(root, "merge", "-q", "--no-edit", "main")
+    host = HostCheckout(root)
+    merged = git(root, "rev-parse", "HEAD").strip()
+    assert host.review_covers(reviewed, tree, reviewed)
+    assert host.review_covers(reviewed, tree, merged)
+    assert not host.review_covers(reviewed, tree, commit("a", "unreviewed"))
+    assert not host.review_covers(reviewed, tree, "0" * 40)  # unreadable holds
 
 
 def test_a_proof_the_pr_head_carries_closes_nothing(stage) -> None:

@@ -190,25 +190,21 @@ def _delivered(product: CleanProduct) -> dict[str, Any]:
     return doc
 
 
-def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_path, monkeypatch):
+DECLARATION = "schema_version: 1\nnone: Copy only\n"
+
+
+def _type(product: CleanProduct, doc: dict[str, Any], contract: dict[str, str]) -> None:
+    """Make *doc* a schema-2 run whose three steps were accepted at the branch's pushed head."""
     from fr.run.code_tree import code_tree
     from fr.run.model import current_run_schema_version
     from fr.run.ticket_inputs import content_digest, digest
-    from fr.run.tickets import execution, ticket_id
-    from fr.workflow.model import parse_manifest
+    from fr.run.tickets import ticket_id
 
-    from tests.unit.test_solo_reshape import _upgrade
-
-    product = clean_quiet
-    doc = _delivered(product)
-    _, data = _upgrade(tmp_path, monkeypatch)
-    contract = execution(parse_manifest(yaml.safe_dump(data)))
     doc.update(
         workflow="fr-debugging@2", schema_version=current_run_schema_version(), execution=contract
     )
     head = Checkout(product.root).rev_parse(f"origin/{BRANCH}")
-    declaration = "schema_version: 1\nnone: Copy only\n"
-    token = content_digest(declaration)
+    token = content_digest(DECLARATION)
     for step, evidence in (
         ("debug", {"followup": token}),
         ("review", {"review": "review", "reviewer": "child", "findings": "none"}),
@@ -249,19 +245,122 @@ def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_pat
             }
         }
     product.write(
-        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": declaration}
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
     )
+
+
+def _typed(product: CleanProduct, tmp_path: Any, monkeypatch: Any) -> dict[str, Any]:
+    """A delivered schema-2 debug run whose followup declares `none`."""
+    from fr.run.tickets import execution
+    from fr.workflow.model import parse_manifest
+
+    from tests.unit.test_solo_reshape import _upgrade
+
+    doc = _delivered(product)
+    _, data = _upgrade(tmp_path, monkeypatch)
+    _type(product, doc, execution(parse_manifest(yaml.safe_dump(data))))
+    return doc
+
+
+def _merge_main(product: CleanProduct, files: dict[str, str], *, resolve: str = "") -> None:
+    """Land *files* on main and merge it into the branch, *resolve* being the text a person
+    gives `a.txt`; push, and record the head, as `fr push` does."""
+    root = product.root
+    git(root, "checkout", "-q", "main")
+    for name, text in files.items():
+        (root / name).write_text(text)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "main moves")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", BRANCH)
+    git(root, "merge", "-q", "--no-commit", "--no-ff", *(["-X", "ours"] if resolve else []), "main")
+    if resolve:
+        (root / "a.txt").write_text(resolve)
+        git(root, "add", "-A")
+    git(root, "commit", "-qm", "Merge main")
+    git(root, "push", "-q", "origin", BRANCH)
+    git(root, "checkout", "-q", product.home)
+    product.layout().bookkeeping(product.feature_id("a")).add_head(
+        git(root, "rev-parse", BRANCH).strip()
+    )
+    product.fr_commit("a")
+
+
+def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_path, monkeypatch):
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
     facts = _collect(product, cutover=None)
     assert _queue(facts).readiness["a"].admits, facts.batch_prs[0].cursor
     assert not _queue(facts, skill="goal").readiness["a"].admits
     assert not _queue(facts, labels=("gate:ops-pre",)).readiness["a"].admits
-    product.write("a", {"runs/a/followup.yaml": declaration.replace("Copy", "Amended")})
+    product.write("a", {"runs/a/followup.yaml": DECLARATION.replace("Copy", "Amended")})
     assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
     doc["steps"]["review"]["units"]["step/review"]["evidence"].pop("reviewer")
     product.write(
-        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": declaration}
+        "a", {"runs/a/run.yaml": yaml.safe_dump(doc), "runs/a/followup.yaml": DECLARATION}
     )
     assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+
+def test_a_clean_merge_of_main_keeps_the_proof(clean_quiet, tmp_path, monkeypatch):
+    """gh#2174: a merge that brings in only main, and that git makes alone, leaves the reviewed
+    diff as it was. A changed declaration still holds."""
+    product = clean_quiet
+    _typed(product, tmp_path, monkeypatch)
+    _merge_main(product, {"other.txt": "main\n"})
+    facts = _collect(product, cutover=None)
+    assert _queue(facts).readiness["a"].admits, facts.batch_prs[0].cursor
+    assert not _queue(facts, skill="goal").readiness["a"].admits
+    assert not _queue(facts, labels=("gate:ops-pre",)).readiness["a"].admits
+    product.write("a", {"runs/a/followup.yaml": DECLARATION.replace("Copy", "Amended")})
+    assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+
+def test_a_resolved_conflict_holds_until_the_reopened_fix_is_reviewed(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """gh#2174: a person wrote the resolution, so no review covers it. The hold names the
+    command that reopens the delivered run, and a review at the new head lifts it."""
+    from fr.run.model import RunState
+    from fr.run.reshape import reshape
+    from fr.workflow.resolve import recorded_workflow
+
+    product = clean_quiet
+    doc = _typed(product, tmp_path, monkeypatch)
+    _merge_main(product, {"a.txt": "theirs\n"}, resolve="both\n")
+    held = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert held.kind == "gate-held"
+    assert "fr run reshape <id> --reopen-debug" in held.reason, held.reason
+    assert "fr ops gate" not in held.reason, held.reason
+
+    before = RunState.model_validate(doc)
+    shape = recorded_workflow("fr-debugging@2", product.root)
+    opened = reshape(before, shape, source=shape, reopen_debug=True)
+    product.write("a", {"runs/a/run.yaml": yaml.safe_dump(opened.model_dump(
+        mode="json", exclude_none=True))})  # fmt: skip
+    assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+    renewed = opened.model_dump(mode="json", exclude_none=True)
+    renewed.update(cursor="deliver", steps=_debug(doc["run"])["steps"])
+    _type(product, renewed, doc["execution"])
+    facts = _collect(product, cutover=None)
+    assert _queue(facts).readiness["a"].admits, facts.batch_prs[0].cursor
+
+
+def test_a_commit_after_delivery_holds_naming_the_reopening(clean_quiet, tmp_path, monkeypatch):
+    product = clean_quiet
+    _typed(product, tmp_path, monkeypatch)
+    root = product.root
+    git(root, "checkout", "-q", BRANCH)
+    (root / "a.txt").write_text("another fix\n")
+    git(root, "commit", "-qam", "fix: more")
+    git(root, "push", "-q", "origin", BRANCH)
+    git(root, "checkout", "-q", product.home)
+    book = product.layout().bookkeeping(product.feature_id("a"))
+    book.add_head(git(root, "rev-parse", BRANCH).strip())
+    product.fr_commit("a")
+    held = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert held.kind == "gate-held" and "--reopen-debug" in held.reason, held.reason
 
 
 def test_cutover_requires_the_same_delivery_then_and_now(clean_quiet: CleanProduct) -> None:
