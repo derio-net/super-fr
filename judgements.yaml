@@ -30906,6 +30906,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T15:59:42.298174Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -40245,6 +40252,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-22T15:59:47.598676Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -41470,6 +41484,12 @@ batches:
     pr: 2162
     head: f5271c03208d568c13706e480ca3312fb3a47080
     patch_id: 75548ba3791de93e45252a5349a0e55ca5333b95
+  - kind: approval
+    at: '2026-12-22T15:58:02.789827Z'
+    pr: 2162
+    head: f5271c03208d568c13706e480ca3312fb3a47080
+    voided_at: d2d2fef37d7b26ef32e3bf93089baa7153c3c0a9
+    patch_id: 75548ba3791de93e45252a5349a0e55ca5333b95
 - id: scaffold-config-target
   title: Prevent scaffold success for ignored profile declarations
   ids:
@@ -41497,6 +41517,12 @@ batches:
     at: '2026-12-22T15:11:51.577846Z'
     pr: 2167
     head: 8b532d29df4569801e6914308716e720277dc952
+    patch_id: dff7541c09c250764f0239e968de3e88e9ae26fc
+  - kind: approval
+    at: '2026-12-22T15:58:02.789827Z'
+    pr: 2167
+    head: 8b532d29df4569801e6914308716e720277dc952
+    voided_at: 2b1eb0f1023b34bdce1c6e0b09a3d369ea571f02
     patch_id: dff7541c09c250764f0239e968de3e88e9ae26fc
 features:
 - rank: 1
