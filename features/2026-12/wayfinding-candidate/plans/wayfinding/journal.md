@@ -269,3 +269,8 @@ The skill and guide name the block, forbid the row and say how to clear it; Herm
 ### integrated-l-errors-r5 · finding [open] (reviewer: in scope) · A resumed session cannot tell an unverified entry from a verified one
 
 IntegratedErrors: the advisory is printed once and the stored entry is identical to a verified one.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r5-resolved created=2026-12-22T13:19:35+00:00 state=fixed resolves=integrated-l-errors-r5 -->
+### integrated-l-errors-r5-resolved · finding [fixed] · resolves integrated-l-errors-r5: A resumed session cannot tell an unverified entry from a verified one
+
+Append a discovery with the entry id and the notice; on resume treat an operator entry no row names as unverified.
