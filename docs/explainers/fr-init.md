@@ -76,8 +76,9 @@ Under quiet, scaffold writes nothing and exits 2. The profile's declaration belo
 `.fr/profiles.yaml` on `fr-config`, where a change is a pull request, and scaffold does not
 open one. Instead it prints the two files: the full `.fr/profiles.yaml` to propose on
 `fr-config`, with your profile merged into what the branch holds, and the
-`devcontainer.json` to commit to the product. Under stealth, scaffold refuses and prints
-neither (see below).
+`devcontainer.json` to commit to the product. Merge the first profile's pull request before
+you scaffold the next one, because each call builds on what `fr-config` holds on the forge.
+Under stealth, scaffold refuses and prints neither (see below).
 
 Under the `repo` placement, the first call writes `.devcontainer/dev/devcontainer.json`,
 adds the profile to `.fr/profiles.yaml`, marks it the default, and commits both. Before

@@ -45,6 +45,12 @@ profiles:
 
 def _declare_on_fr_config(repo: Path, text: str) -> None:
     """`.fr/profiles.yaml` lands on origin's `fr-config`, as a merged pull request leaves it."""
+    _merge_on_fr_config(repo, text)
+    git(repo, "fetch", "-q", "origin")
+
+
+def _merge_on_fr_config(repo: Path, text: str) -> None:
+    """The merge alone: this clone has not fetched it."""
     clone = Path(tempfile.mkdtemp(dir=repo.parent)) / "config"
     url = git(repo, "config", "--get", "remote.origin.url").strip()
     git(repo.parent, "clone", "-q", "--branch", "fr-config", url, str(clone))
@@ -54,7 +60,6 @@ def _declare_on_fr_config(repo: Path, text: str) -> None:
     git(clone, "add", "-A")
     git(clone, "commit", "-qm", "profiles")
     git(clone, "push", "-q", "origin", "fr-config")
-    git(repo, "fetch", "-q", "origin")
 
 
 def _scaffold(repo: Path, *extra: str):
@@ -131,6 +136,53 @@ def test_the_quiet_files_carry_every_option_and_are_what_fr_reads(
     assert "glab" in config["postCreateCommand"]
     _declare_on_fr_config(repo, text)
     assert profiles_config(repo)["default"] == "admin"
+
+
+@pytest.fixture
+def quiet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, QUIET)
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def test_quiet_builds_on_the_branch_as_origin_has_it(quiet: Path) -> None:
+    _merge_on_fr_config(quiet, DECLARED)
+    text, _ = _printed(_scaffold(quiet).output)
+    assert set(yaml.safe_load(text)["profiles"]) == {"dev", "admin"}
+
+
+def test_quiet_refuses_when_origin_cannot_be_read(quiet: Path) -> None:
+    git(quiet, "remote", "set-url", "origin", str(quiet.parent / "gone.git"))
+    result = _scaffold(quiet)
+    assert result.exit_code == 2
+    assert "unreachable" in result.output and "1. Open" not in result.output
+
+
+def test_quiet_sends_old_product_declarations_through_the_migration(quiet: Path) -> None:
+    old = quiet / ".devcontainer" / "fr-profiles.yaml"
+    old.parent.mkdir()
+    old.write_text("schema_version: 2\ndefault: dev\nprofiles:\n  dev: {purpose: w}\n")
+    before = old.read_text()
+    result = _scaffold(quiet)
+    assert result.exit_code == 2 and "fr migrate artifacts --yes" in result.output
+    assert "1. Open" not in result.output and old.read_text() == before
+
+
+def test_quiet_errors_name_the_branch_file_not_the_draft(quiet: Path) -> None:
+    _declare_on_fr_config(quiet, DECLARED.replace("schema_version: 3", "schema_version: 9"))
+    result = _scaffold(quiet)
+    assert result.exit_code == 2
+    assert "origin/fr-config:.fr/profiles.yaml is on version 9" in result.output
+
+
+def test_quiet_prints_over_an_existing_devcontainer_without_force(quiet: Path) -> None:
+    config = quiet / ".devcontainer" / "admin" / "devcontainer.json"
+    config.parent.mkdir(parents=True)
+    config.write_text("{}\n")
+    result = _scaffold(quiet)
+    assert "--force" not in result.output and _printed(result.output)[1]["name"]
+    assert config.read_text() == "{}\n"
 
 
 def test_stealth_scaffold_refuses_before_it_writes(

@@ -581,7 +581,7 @@ def scaffold_profile(
     config_path = repo_root / ".devcontainer" / profile / "devcontainer.json"
 
     def compose(
-        declarations: Path, at: int
+        declarations: Path, at: int, force: bool
     ) -> tuple[dict[str, Any], dict[str, dict[str, str]], bool | None]:
         return _compose(
             repo_root, declarations, at, profile, purpose, tools, force=force, backend=backend,
@@ -590,19 +590,23 @@ def scaffold_profile(
 
     space = config_space(repo_root)
     if space.ref is not None:
+        text = _branch_declarations(repo_root, space)
         with tempfile.TemporaryDirectory() as tmp:
             draft = Path(tmp) / PROFILES
-            text = space.at_default(PROFILES)
             if text is not None:
                 draft.write_text(text)
             at = _profiles_version()
-            config, services, ops = compose(draft, at)
+            try:  # `force`: nothing is overwritten, so an existing config is no refusal
+                config, services, ops = compose(draft, at, True)
+            except IsolationError as err:
+                source = f"{space.ref}:{space.tree_path(PROFILES)}"
+                raise IsolationError(str(err).replace(str(draft), source)) from err
             _update_profiles_yaml(draft, at, profile, purpose, secrets, default, services, ops=ops)
             declared = draft.read_text()
         raise IsolationError(_proposal(repo_root, space, profile, declared, config, secrets, ops))
 
     declarations, at = profiles_target(repo_root)
-    config, services, ops = compose(declarations, at)
+    config, services, ops = compose(declarations, at, force)
     if ops is True:
         from fr.ops.trust import trust_dir
 
@@ -629,6 +633,30 @@ def scaffold_profile(
     if commit:
         _commit_profile(repo_root, profile, include_validator_wrapper=include_validator_wrapper)
     return config_path
+
+
+def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
+    """The declarations at the configuration branch's tip, fetched now: the operator is told
+    to make the file read what scaffold prints, so a stale tip would drop a merged profile.
+    Refused while the branch has none and the product still holds the old file, whose
+    profiles only the migration carries over."""
+    from fr.config.migrate import writer_for
+    from fr.config.space import LEGACY_PROFILES, PROFILES
+    from fr.settings import SettingsError
+
+    try:
+        writer_for(repo_root).fetch()
+        text = space.at_default(PROFILES)
+    except SettingsError as err:
+        raise IsolationError(f"{err}. Nothing was written") from err
+    old = repo_root / LEGACY_PROFILES
+    if text is None and (old.exists() or old.is_symlink()):
+        raise IsolationError(
+            f"{old} holds profile declarations fr ignores under {space.placement}, and "
+            f"{space.ref} has no {space.tree_path(PROFILES)}. Move them first with `fr migrate "
+            "artifacts --yes`, merge its pull request, then re-run. Nothing was written"
+        )
+    return text
 
 
 def _config_text(config: dict[str, Any]) -> str:
