@@ -73,7 +73,7 @@ are dispatchable from the first turn.
 
 `fr init agents` renders both there and commits them.
 Each one is the canonical agent with one more front-matter key, `fr_artifact_version`.
-`fr init scaffold` does the same.
+Under the `repo` placement, `fr init scaffold` does the same.
 
 They are an artifact kind like the others. `fr
 validate artifacts` fails one that is absent, unstamped, misnamed or stale. A release that

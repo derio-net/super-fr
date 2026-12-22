@@ -80,7 +80,8 @@ op as closed. The stage does not merge. It adds a label, and the merge queue lan
 The command runs on your machine, at a terminal, from a checkout that holds the run. It
 refuses non-interactive contexts, so a delivering agent cannot run it. You type it, or you
 watch an agent type it in your terminal. It needs a profile declared `ops: true`. Write one on a new branch cut from the
-default branch, with `fr init scaffold --ops --profile <name> --purpose "<one line>"`.
+default branch, with `fr init scaffold --ops --profile <name> --purpose "<one line>"`
+(under quiet it prints the files for you to commit, see [the ops profile](../ops.md#the-ops-profile)).
 Land it by its own pull request, so it does not ride the feature pull request
 (see [fr-init](fr-init.md)).
 

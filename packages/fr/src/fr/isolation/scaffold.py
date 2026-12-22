@@ -1,8 +1,9 @@
 """Mechanical writer for devcontainer profiles (driven by the fr-init skill).
 
-Writes three things per profile:
+Writes three things per profile, under the `repo` placement (under quiet it writes
+nothing and prints the first two; under stealth it refuses):
   - .devcontainer/<profile>/devcontainer.json  (committed)
-  - .devcontainer/fr-profiles.yaml entry       (committed)
+  - .fr/profiles.yaml entry                    (committed)
   - ~/.config/fr/secrets/<repo>/<profile>.env  (host-only placeholders;
     existing operator values are NEVER overwritten — only missing keys
     are appended as commented placeholders)
@@ -16,12 +17,13 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
 
@@ -39,6 +41,9 @@ from fr.plan_validator_wrapper import (
     ensure_validator_wrapper,
     plans_dir_exists,
 )
+
+if TYPE_CHECKING:
+    from fr.config.space import ConfigSpace
 
 # Pinned to an LTS tag, NOT the floating `:ubuntu`. The floating tag now
 # resolves to Ubuntu "resolute", where the docker-in-docker feature fails to
@@ -472,14 +477,13 @@ def _with_git_credentials(post_create: str, backend: HostBackend, host: str | No
 OPS_TRUST_MOUNT_TARGET = "/run/fr-ops-trust"
 
 
-def _resolve_ops(repo_root: Path, profile: str, ops: bool | None) -> bool | None:
+def _resolve_ops(declarations: Path, profile: str, ops: bool | None) -> bool | None:
     """`--ops` / `--no-ops` as given; unset keeps an existing ops profile an ops profile
     (re-scaffolding must not silently drop FR_PROFILE and the trust mount)."""
     if ops is not None:
         return ops
-    from fr.isolation.types import profiles_config
-
-    entry = ((profiles_config(repo_root) or {}).get("profiles") or {}).get(profile)
+    data = (yaml.safe_load(declarations.read_text()) if declarations.is_file() else None) or {}
+    entry = (data.get("profiles") or {}).get(profile)
     if isinstance(entry, dict) and entry.get("ops") is True:
         print(
             f"fr init scaffold: profile {profile!r} is an ops profile; keeping it one "
@@ -504,10 +508,7 @@ def _add_ops(config: dict[str, Any], profile: str, backend: HostBackend, host: s
     """The ops profile's container config (R6, R19): git's credentials for an op that
     pushes, `FR_PROFILE`, and the operator's ops-trust store mounted READ-ONLY with
     `FR_OPS_TRUST_DIR` pointing at it, so a probe there sees the grants and can never write
-    one. The host dir is created so the bind mount has a source."""
-    from fr.ops.trust import trust_dir
-
-    trust_dir().mkdir(parents=True, exist_ok=True)
+    one. The bind mount needs its host dir (`trust_dir()`) to exist."""
     config["postCreateCommand"] = _with_git_credentials(config["postCreateCommand"], backend, host)
     env = dict(config.get("containerEnv") or {})
     env["FR_PROFILE"] = profile
@@ -542,13 +543,23 @@ def scaffold_profile(
 
     `backend`/`host` are repo-level (not per-profile — a repo lives on one
     host regardless of which devcontainer profile is active); they set the
-    `forge:` service of `.devcontainer/fr-profiles.yaml`, beside `ci:` and
+    `forge:` service of the profile declarations, beside `ci:` and
     `tracking:` (`ci`/`tracking` take a type or `auto`, spec
-    2026-09-28-fr-profiles-services §3.C). The file is always written at
-    version 2; an existing version-1 file is migrated first, in process. With
-    no `backend`/`host` the forge is declared only when the origin is a
-    recognised one, and the CLI-install feature is GitHub's, as before.
+    2026-09-28-fr-profiles-services §3.C). An existing version-1 file is
+    migrated first, in process. With no `backend`/`host` the forge is declared
+    only when the origin is a recognised one, and the CLI-install feature is
+    GitHub's, as before.
+
+    Under quiet and stealth it writes nothing and raises, whether or not the
+    configuration branch holds the declarations yet: fr reads them only there,
+    where a change is a reviewed pull request that scaffold does not open
+    (gh#2147). Under quiet the refusal carries both files, ready to commit.
     """
+    from fr.artifacts.registry import ArtifactError
+    from fr.config.space import PROFILES, config_space
+    from fr.placement.stealth import refuse_repo_config
+    from fr.settings import SettingsError
+
     if not (repo_root / ".git").exists():
         raise IsolationError(
             f"{repo_root} is not a git repo — fr init scaffold only runs inside one."
@@ -561,14 +572,177 @@ def scaffold_profile(
             "external → external), so a devcontainer profile by that name would be "
             "misrouted. Pick another name."
         )
+    try:
+        refuse_repo_config(
+            repo_root, "fr init scaffold", "a devcontainer profile (and a forge label)"
+        )
+    except SettingsError as err:
+        raise IsolationError(str(err)) from err
+
+    config_path = repo_root / ".devcontainer" / profile / "devcontainer.json"
+
+    def compose(
+        declarations: Path, at: int, force: bool
+    ) -> tuple[dict[str, Any], dict[str, dict[str, str]], bool | None]:
+        return _compose(
+            repo_root, declarations, at, profile, purpose, tools, force=force, backend=backend,
+            host=host, features=features, ci=ci, tracking=tracking, ops=ops,
+        )  # fmt: skip
+
+    space = config_space(repo_root)
+    if space.ref is not None:
+        text = _branch_declarations(repo_root, space)
+        with tempfile.TemporaryDirectory() as tmp:
+            draft = Path(tmp) / PROFILES
+            if text is not None:
+                draft.write_text(text)
+            at = _profiles_version()
+            try:  # `force`: nothing is overwritten, so an existing config is no refusal
+                config, services, ops = compose(draft, at, True)
+            except (IsolationError, ArtifactError) as err:
+                source = f"{space.ref}:{space.tree_path(PROFILES)}"
+                raise IsolationError(str(err).replace(str(draft), source)) from err
+            _update_profiles_yaml(draft, at, profile, purpose, secrets, default, services, ops=ops)
+            declared = draft.read_text()
+        raise IsolationError(_proposal(repo_root, space, profile, declared, config, secrets, ops))
+
+    declarations, at = profiles_target(repo_root)
+    config, services, ops = compose(declarations, at, force)
+    if ops is True:
+        from fr.ops.trust import trust_dir
+
+        trust_dir().mkdir(parents=True, exist_ok=True)
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(_config_text(config))
+
+    _update_profiles_yaml(declarations, at, profile, purpose, secrets, default, services, ops=ops)
+    _ensure_env_placeholders(
+        env_file_path(repo_root, profile), repo_cache_name(repo_root), profile, secrets
+    )
+    include_validator_wrapper = False
+    if plans_dir_exists(repo_root):
+        try:
+            ensure_validator_wrapper(repo_root)
+        except ValidatorWrapperError as err:
+            raise IsolationError(str(err)) from err
+        include_validator_wrapper = True
+    # The agents step (spec 2026-10-07-cloud-triage R19): every fr-enabled repo
+    # carries the two agents fr-goal dispatches, so a cloud session finds them.
+    from fr.agents import write_agents
+
+    write_agents(repo_root)
+    if commit:
+        _commit_profile(repo_root, profile, include_validator_wrapper=include_validator_wrapper)
+    return config_path
+
+
+def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
+    """The declarations at the configuration branch's tip, fetched now: the operator is told
+    to make the file read what scaffold prints, so a stale tip would drop a merged profile.
+    Refused while the branch's file is no declarations mapping, and while the branch has
+    none and the product still holds a file whose profiles the printed one would drop."""
+    from fr.config.migrate import writer_for
+    from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR
+    from fr.settings import SettingsError
+
+    at = space.tree_path(PROFILES)
+    unusable = IsolationError(
+        f"{space.ref}:{at} is not UTF-8 YAML holding a `profiles:` mapping: fix it by a pull "
+        "request, then re-run. Nothing was written"
+    )
+    try:
+        writer_for(repo_root).fetch()
+        text = space.at_default(PROFILES)
+        data = {} if text is None else yaml.safe_load(text) or {}
+    except SettingsError as err:
+        raise IsolationError(f"{err}. Nothing was written") from err
+    except (ValueError, yaml.YAMLError) as err:  # not UTF-8, an impossible date, bad YAML
+        raise unusable from err
+    if not isinstance(data, dict) or not isinstance(data.get("profiles", {}), dict):
+        raise unusable
+    if text is not None:
+        return text
+    branch = str(space.ref).removeprefix("origin/")
+    for rel, remedy in (
+        (LEGACY_PROFILES, "Move them first with `fr migrate artifacts --yes`"),
+        (f"{SPACE_DIR}/{PROFILES}", f"Propose that file as {at} on {branch} first"),
+    ):
+        held = repo_root / rel
+        if held.exists() or held.is_symlink():
+            raise IsolationError(
+                f"{held} holds profile declarations fr ignores under {space.placement}, and "
+                f"{space.ref} has no {at}. {remedy}, merge the pull request, then re-run. "
+                "Nothing was written"
+            )
+    return None
+
+
+def _config_text(config: dict[str, Any]) -> str:
+    return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+
+
+def _proposal(
+    repo_root: Path,
+    space: ConfigSpace,
+    profile: str,
+    declared: str,
+    config: dict[str, Any],
+    secrets: list[str],
+    ops: bool | None,
+) -> str:
+    """The quiet refusal: what scaffold would have written, and where each file goes."""
+    assert space.ref is not None
+    branch = space.ref.removeprefix("origin/")
+    lines = [
+        f"placement {space.placement}: the profile declarations live on the configuration "
+        f"branch {branch}, where fr init scaffold does not propose a change. Nothing was "
+        "written. To add the profile:",
+        "",
+        f"1. Open a pull request into {branch} that makes {space.tree_path('profiles.yaml')} read:",
+        "",
+        declared,
+        f"2. Commit .devcontainer/{profile}/devcontainer.json to the product with:",
+        "",
+        _config_text(config),
+    ]
+    if secrets:
+        lines.append(
+            f"3. Put the secret values in {env_file_path(repo_root, profile)} on this host, "
+            "never in the repo."
+        )
+    if ops is True:
+        from fr.ops.trust import trust_dir
+
+        lines.append(f"The ops profile mounts your trust store: mkdir -p {trust_dir()}")
+    return "\n".join(lines).rstrip()
+
+
+def _compose(
+    repo_root: Path,
+    declarations: Path,
+    at: int,
+    profile: str,
+    purpose: str,
+    tools: list[str],
+    *,
+    force: bool,
+    backend: HostBackend | None,
+    host: str | None,
+    features: list[str] | None,
+    ci: str,
+    tracking: str,
+    ops: bool | None,
+) -> tuple[dict[str, Any], dict[str, dict[str, str]], bool | None]:
+    """The devcontainer config, the services and the settled `ops` of *profile*, given the
+    *declarations* file at version *at*. Every refusal over the inputs is raised here,
+    before the caller's first write."""
     feature_backend: HostBackend = backend or "github"
     # Before ANY write (gh#574): an unknown tool must leave no file behind.
-    ops = _resolve_ops(repo_root, profile, ops)
+    ops = _resolve_ops(declarations, profile, ops)
     resolved = resolve_tools(tools, list(features or []))
     tool_names = {parse_tool(t)[0] for t in tools}
 
-    profile_dir = repo_root / ".devcontainer" / profile
-    config_path = profile_dir / "devcontainer.json"
+    config_path = repo_root / ".devcontainer" / profile / "devcontainer.json"
     if config_path.exists() and not force:
         raise IsolationError(
             f"{config_path} already exists — re-run with --force to overwrite "
@@ -577,7 +751,7 @@ def scaffold_profile(
 
     # Services (and the v1 -> v2 migration) settle before the first write too: an
     # inconclusive `auto` refuses naming its flag and leaves the tree as found.
-    services = _prepare_profiles(repo_root, backend, host, ci, tracking)
+    services = _prepare_profiles(repo_root, declarations, at, backend, host, ci, tracking)
 
     # Gated on the TOOLS, not the feature ref: a bare `--feature <java ref>` is
     # taken exactly as written (p4r-f4).
@@ -598,9 +772,8 @@ def scaffold_profile(
     if host_pin is not None:
         post_create = f"{POST_CREATE} && {render_host_cli_post_create(host_pin)}"
 
-    env_file = env_file_path(repo_root, profile)
     repo_name = repo_cache_name(repo_root)  # the repo, not a worktree's folder (gh#1243)
-    config = {
+    config: dict[str, Any] = {
         "name": f"{repo_name} — {profile}",
         "image": BASE_IMAGE,
         "features": feature_map,
@@ -627,26 +800,7 @@ def scaffold_profile(
     if ops is True:
         forge = services.get("forge") or {}
         _add_ops(config, profile, feature_backend, host or forge.get("host"))
-    profile_dir.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
-
-    _update_profiles_yaml(repo_root, profile, purpose, secrets, default, services, ops=ops)
-    _ensure_env_placeholders(env_file, repo_name, profile, secrets)
-    include_validator_wrapper = False
-    if plans_dir_exists(repo_root):
-        try:
-            ensure_validator_wrapper(repo_root)
-        except ValidatorWrapperError as err:
-            raise IsolationError(str(err)) from err
-        include_validator_wrapper = True
-    # The agents step (spec 2026-10-07-cloud-triage R19): every fr-enabled repo
-    # carries the two agents fr-goal dispatches, so a cloud session finds them.
-    from fr.agents import write_agents
-
-    write_agents(repo_root)
-    if commit:
-        _commit_profile(repo_root, profile, include_validator_wrapper=include_validator_wrapper)
-    return config_path
+    return config, services, ops
 
 
 def _apply_detected_java_version(repo_root: Path, java_opts: dict[str, object]) -> None:
@@ -696,8 +850,6 @@ def _commit_profile(
             file=sys.stderr,
         )
         return
-    if quiet_leaves_uncommitted(repo_root, paths):
-        return
     _git(repo_root, "add", "--", *paths)
     # `git diff --cached --quiet` → rc 0 means nothing staged (unchanged).
     if _git(repo_root, "diff", "--cached", "--quiet", "--", *paths).returncode == 0:
@@ -720,8 +872,8 @@ def _commit_profile(
 
 def quiet_leaves_uncommitted(repo_root: Path, paths: list[str]) -> bool:
     """Under quiet, fr makes no commit on a product branch (R23), and repo configuration
-    (a devcontainer profile, `.claude/agents`) is written there for the OPERATOR to
-    commit. Says so on stderr and returns True; False (commit as usual) otherwise."""
+    (`.claude/agents`) is written there for the OPERATOR to commit. Says so on stderr and
+    returns True; False (commit as usual) otherwise."""
     from fr.artifacts.paths import outside_repo
 
     placement = outside_repo(repo_root)
@@ -756,36 +908,39 @@ def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(repo_root), *args], capture_output=True, text=True)
 
 
-def profiles_target(repo_root: Path) -> tuple[Path, int]:
-    """Where scaffold writes the profile declarations, and at which version: the
-    configuration space's `.fr/profiles.yaml` at the current version (spec
-    2026-11-19-event-driven-a-la-carte R9), or the old `.devcontainer/fr-profiles.yaml`,
-    kept at version 2, while only that one exists (R13: `fr migrate artifacts --yes` moves
-    it). Under quiet and stealth the declaration lives on the configuration branch, where
-    a change is a pull request (§E): scaffold does not propose one yet, so it refuses once
-    the branch holds the file, and until then writes the old product path, which the
-    migration carries there."""
+def _profiles_version() -> int:
     from fr.artifacts.registry import artifact_kind
-    from fr.config.space import LEGACY_PROFILES
+
+    return artifact_kind("profiles").current_version
+
+
+def profiles_target(repo_root: Path) -> tuple[Path, int]:
+    """Where scaffold writes the profile declarations, and at which version, under the
+    `repo` placement (it writes nothing under the others): `.fr/profiles.yaml` at the
+    current version (spec 2026-11-19-event-driven-a-la-carte R9), or the old
+    `.devcontainer/fr-profiles.yaml`, kept at version 2, while only that one exists (R13:
+    `fr migrate artifacts --yes` moves it). A link on the way there is refused."""
+    from fr.config.space import LEGACY_PROFILES, link_problem
     from fr.isolation.types import profiles_path
 
     path = profiles_path(repo_root)
-    if not path.resolve().is_relative_to(Path(repo_root).resolve()):
-        if not path.exists():
-            return Path(repo_root) / LEGACY_PROFILES, 2
-        raise IsolationError(
-            f"the profile declarations live on the configuration branch ({path}); fr "
-            "init scaffold does not propose a change there yet: add the profile to "
-            ".fr/profiles.yaml on the configuration branch by a pull request"
-        )
+    problem = link_problem(repo_root, path)
+    if problem is not None:
+        raise IsolationError(f"{problem}: fr never writes through a link. Nothing was written")
     legacy = path == Path(repo_root) / LEGACY_PROFILES
-    return path, 2 if legacy else artifact_kind("profiles").current_version
+    return path, 2 if legacy else _profiles_version()
 
 
 def _prepare_profiles(
-    repo_root: Path, backend: str | None, host: str | None, ci: str, tracking: str
+    repo_root: Path,
+    path: Path,
+    at: int,
+    backend: str | None,
+    host: str | None,
+    ci: str,
+    tracking: str,
 ) -> dict[str, dict[str, str]]:
-    """Bring an existing fr-profiles.yaml to version 2 (the SAME 1 -> 2 migration
+    """Bring the declarations at *path* to version 2 (the SAME 1 -> 2 migration
     function the CLI-entry gate runs — `init` is exempt from that gate, spec
     §3.E.1) and settle the service blocks to write. A refusal at either step
     leaves the file byte-identical: an unmigratable v1 file is untouched by the
@@ -796,7 +951,6 @@ def _prepare_profiles(
     from fr.services.init import resolve_init_services
     from fr.services.model import ServicesError
 
-    path, at = profiles_target(repo_root)
     kind = artifact_kind("profiles")
     original: bytes | None = path.read_bytes() if path.is_file() else None
     migrated = False
@@ -831,7 +985,8 @@ def _prepare_profiles(
 
 
 def _update_profiles_yaml(
-    repo_root: Path,
+    path: Path,
+    at: int,
     profile: str,
     purpose: str,
     secrets: list[str],
@@ -842,7 +997,6 @@ def _update_profiles_yaml(
     from fr.artifacts.registry import artifact_kind, read_verbatim
     from fr.services.render import SERVICE_ORDER, render_services
 
-    path, at = profiles_target(repo_root)
     # Verbatim: `read_text` would turn CRLF into LF before the surgery saw it.
     bom, text = read_verbatim(path) if path.is_file() else ("", "")
     data = (yaml.safe_load(text) if text else {}) or {}
@@ -904,8 +1058,13 @@ def _edit_profiles_text(
         return m.group(1) if m else None
 
     starts = [i for i in range(len(lines)) if top(i) == "profiles"]
-    if len(starts) != 1 or yaml.safe_load(lines[starts[0]].split(":", 1)[1] or "") is not None:
-        return None  # absent, duplicated, or `profiles: {...}` on one line
+    if len(starts) != 1:
+        return None  # absent or duplicated
+    try:
+        if yaml.safe_load(lines[starts[0]].split(":", 1)[1] or "") is not None:
+            return None  # `profiles: {...}` on one line
+    except yaml.YAMLError:
+        return None  # `profiles: {` going on below, a tag
     head = starts[0]
     end = head + 1  # the block: indented, blank or indented-comment lines
     while end < len(lines) and (not lines[end].strip() or lines[end][:1] in (" ", "\t")):

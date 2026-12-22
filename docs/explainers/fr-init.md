@@ -72,15 +72,16 @@ fr init scaffold --repo . --profile admin --purpose "deploys and forge writes" \
     --secret GH_TOKEN --secret KUBECONFIG_B64
 ```
 
-Under quiet, the first call writes `.devcontainer/dev/devcontainer.json` in the product
-for you to commit; fr makes no commit on a product branch. The profile's declaration
-belongs in `.fr/profiles.yaml` on `fr-config`, where a change is a pull request, and
-scaffold does not propose one. Once `fr-config` holds that file, scaffold refuses before
-it writes anything and tells you to add the profile there by a pull request. Until it
-does, scaffold writes the declaration to the old product file,
-`.devcontainer/fr-profiles.yaml`, which fr does not read while `fr-config` exists: carry
-the entry into `.fr/profiles.yaml` on `fr-config` by a pull request. Under stealth,
-scaffold refuses before it writes anything (see below).
+Under quiet, scaffold writes nothing and exits 2. The profile's declaration belongs in
+`.fr/profiles.yaml` on `fr-config`, where a change is a pull request, and scaffold does not
+open one. Instead it prints the two files: the full `.fr/profiles.yaml` to propose on
+`fr-config`, with your profile merged into what the branch holds, and the
+`devcontainer.json` to commit to the product. Merge the first profile's pull request before
+you scaffold the next one, because each call builds on what `fr-config` holds on the forge.
+It prints no files when it cannot reach the origin, when the `.fr/profiles.yaml` on
+`fr-config` cannot be used, or when `fr-config` has none and the product still holds one. It
+says what to fix first.
+Under stealth, scaffold refuses and prints neither (see below).
 
 Under the `repo` placement, the first call writes `.devcontainer/dev/devcontainer.json`,
 adds the profile to `.fr/profiles.yaml`, marks it the default, and commits both. Before
@@ -92,7 +93,7 @@ a profile that expects two secret names. For each secret, scaffold writes a comm
 placeholder into the host-only env file and never overwrites a value you have already
 put there.
 
-Then fill the placeholders, and start a workspace:
+Then fill the placeholders (under quiet, write that file yourself), and start a workspace:
 
 ```bash
 $EDITOR ~/.config/fr/secrets/<repo>/admin.env
@@ -134,10 +135,10 @@ CLI that matches the backend. For a non-GitHub forge, pass `--backend` (and `--h
 self-hosted instance) on every call.
 
 **4. Hand back.** The skill tells you which placeholder files to fill, and what to
-commit: `fr isolation up` builds from the committed tree. On the quiet placement fr makes
-no commit on a product branch, so scaffold writes the files and tells you to commit them.
-Under `repo` scaffold has already committed the profile, except when `.devcontainer` is
-git-ignored: then it warns and commits nothing.
+commit: `fr isolation up` builds from the committed tree. Under `repo` scaffold has already
+committed the profile, except when `.devcontainer` is git-ignored: then it warns and commits
+nothing. On the quiet placement scaffold wrote nothing: commit the `devcontainer.json` it
+printed, and merge the `fr-config` pull request that declares the profile.
 
 Add `--no-commit` to write the files only, for example when you must open a pull request
 to get them onto a protected branch. In a stealth workspace (a run whose records live in a

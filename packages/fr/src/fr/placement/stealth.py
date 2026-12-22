@@ -467,8 +467,9 @@ push refuses a commit that touches one (R24 "no fr file reaches the target")."""
 def refuse_repo_config(repo_root: Path, command: str, what: str) -> None:
     """R24 "what reaches the target": under stealth no fr file reaches the target, so a
     command that writes repository configuration INTO the target (*what*) refuses, exit
-    2, before it writes anything (review p4-r3). Under quiet the same files are written
-    for the operator to commit (decision quiet-placement-bound-vs-repo-config)."""
+    2, before it writes anything (review p4-r3). Under quiet such a file is written for the
+    operator to commit (decision quiet-placement-bound-vs-repo-config), except by `fr init
+    scaffold`, which prints it (gh#2147)."""
     if paths.outside_repo(Path(repo_root)) != STEALTH:
         return
     raise SettingsError(

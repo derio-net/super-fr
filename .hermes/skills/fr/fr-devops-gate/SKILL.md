@@ -32,7 +32,7 @@ fr ops gate --run <run-id> --yes    # act; resumes at the first unrecorded stage
 It runs on the harness host at a terminal, from a checkout holding the run (the feature
 workspace, or the base clone once merged), and refuses a non-interactive context: the operator
 types it, or watches you. It needs an `ops: true` profile, written on a branch cut from the
-default branch (`fr init scaffold --ops --profile <name> --purpose "<one line>"`), own PR.
+default branch (`fr init scaffold --ops --profile <name> --purpose "<one line>"`; under quiet it prints the files to commit), own PR.
 
 **Two units.** `--gate ops-pre` runs stages 1 and 2 and does not wait for the merge (a plan
 with no pre-merge op passes nothing, exit 0). `--gate ops-post[@<env>]` runs stage 1 (cut
