@@ -95,3 +95,8 @@ result: proof
 reason: summary selected=1 completed=1 unchanged=1 pending=0 changed=0 app-yes=0 app-no=1 rule-unverified=0
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-4 created=2026-12-22T11:35:46+00:00 -->
+### gate-stage-4 · decision · DevOps stage 4 done: post-merge ops
+
+post-merge ops of ops-post closed
