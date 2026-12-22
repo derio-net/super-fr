@@ -192,6 +192,18 @@ def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkey
     assert host.review_covers(reviewed, tree, reviewed)
     assert host.review_covers(reviewed, tree, merged)
     assert not host.review_covers(reviewed, tree, commit("a", "unreviewed"))
+    git(root, "reset", "-q", "--hard", reviewed)
+    records = root / "docs/fr/runs/r.yaml"  # under `repo` fr's records follow the review
+    records.parent.mkdir(parents=True)
+    assert host.review_covers(reviewed, tree, commit("docs/fr/runs/r.yaml", "record"))
+    # d-r7: main changed `a`, and the merge kept the branch's side: the same code, another diff
+    git(root, "checkout", "-q", "main")
+    commit("a", "main's own")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "-b", "fix/ours", reviewed)
+    git(root, "merge", "-q", "--no-edit", "-s", "ours", "main")
+    ours = git(root, "rev-parse", "HEAD").strip()
+    assert code_tree(root, ours) == tree and not host.review_covers(reviewed, tree, ours)
     with pytest.raises(StageFailed, match="cannot tell"):
         host.review_covers(reviewed, tree, "0" * 40)
 

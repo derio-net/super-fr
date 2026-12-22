@@ -356,12 +356,18 @@ class HostCheckout:
         from fr.git import GitUnavailableError
         from fr.ops.gate import StageFailed
         from fr.run.code_tree import code_tree
-        from fr.triage.gitseam import Checkout, GitError
+        from fr.triage.gitseam import Checkout, GitError, git
 
         try:
-            if code_tree(self.primary, head) == tree:
-                return True
             checkout = Checkout.at(self.primary)
+            # Under `repo` fr's own records follow the review as ordinary commits. The same
+            # code after a merge is another diff: the branch's side may have been kept (d-r7).
+            if (
+                checkout.leads(reviewed, head)
+                and not git(["rev-list", "--merges", f"{reviewed}..{head}"], self.primary).strip()
+                and code_tree(self.primary, head) == tree
+            ):
+                return True
             return checkout.clean_succession(reviewed, head, base=checkout.default_ref)
         except (GitError, GitUnavailableError) as exc:
             raise StageFailed(

@@ -58,11 +58,16 @@ def _holds_something(record: StepRecord) -> bool:
 def _require_unmerged(root: Path, state: RunState) -> None:
     """A delivered fix reopens only while its PR has not merged (gh#2174). Unknown refuses."""
     from fr.artifacts.paths import outside_repo
+    from fr.ghclient import UnsupportedForgeOperation
     from fr.hostclient import FORGE_ERRORS
     from fr.placement.ledger import own_merged
     from fr.placement.merged import NO_FORGE, forge_for
 
-    unreadable: tuple[type[Exception], ...] = (SettingsError, *FORGE_ERRORS)
+    unreadable: tuple[type[Exception], ...] = (
+        SettingsError,
+        UnsupportedForgeOperation,
+        *FORGE_ERRORS,
+    )
     try:
         if outside_repo(root) is not None:
             merged = own_merged(root) is not None

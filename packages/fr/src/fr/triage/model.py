@@ -352,6 +352,8 @@ PLANLESS_UNREAD = (
     "the PR's head moved after the planless fix was delivered, and git could not tell whether its "
     "review covers the change; it is read again on the next pass"
 )
+PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD})
+"""The doubts `fr ops gate` cannot settle: whoever prints a hold says these instead."""
 
 
 class PlanlessDebug(_Strict):

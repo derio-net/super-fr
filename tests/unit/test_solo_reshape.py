@@ -153,9 +153,20 @@ def test_a_merged_fix_is_never_reopened(tmp_path, monkeypatch):
 
     from types import SimpleNamespace
 
+    from fr.ghclient import UnsupportedForgeOperation
+
     monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: None)  # `repo`: d-r3
+
+    def unsupported(branch):  # GitLab and Gitea list no PRs by head (d-r9)
+        raise UnsupportedForgeOperation("list_prs_by_head", "glab")
+
+    glab = SimpleNamespace(merged_prs=unsupported)
     forge = SimpleNamespace(merged_prs=lambda branch: ["one"] if branch == "fix/x" else [])
-    for answer, why in (((forge, ""), "has merged"), ((None, "unreadable"), "cannot tell")):
+    for answer, why in (
+        ((forge, ""), "has merged"),
+        ((None, "unreadable"), "cannot tell"),
+        ((glab, ""), "cannot tell"),
+    ):
         monkeypatch.setattr("fr.placement.merged.forge_for", lambda root, a=answer: a)
         with pytest.raises(ReshapeError, match=why):
             reshape_current(tmp_path, state, reopen_debug=True)

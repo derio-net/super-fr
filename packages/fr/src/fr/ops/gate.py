@@ -160,7 +160,7 @@ class GateHost(Protocol):
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         """Whether an open PR's *head* is what a review at *reviewed* (code tree *tree*) read:
-        the same code, or a clean merge of the default branch on top of it (gh#2174).
+        the same code with no merge since, or a clean merge of the default branch (gh#2174).
         `StageFailed` when git cannot say."""
         ...
 
