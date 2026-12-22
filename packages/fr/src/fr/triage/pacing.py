@@ -113,13 +113,15 @@ class Pacer:
         digest: str,
         essential: bool,
         board: bool = False,
+        releasing: Iterable[str] = (),
     ) -> probe.PassPlan:
         """Probe every repo (before any collect, R8) and decide the pass (R7, R9-R11).
         No previous facts is always a full pass: there is nothing to carry.
 
         *board* (the kanban watch, R17) plans against the judgements digest alone: it has
         no drive summary to stand for a quiet pass, and records none, so a drive that
-        follows still plans (`record_digest`)."""
+        follows still plans (`record_digest`). *releasing* (`probe.releasing_repos`) are read
+        whatever the pass's kind."""
         now = self._now()
         state = replace(self.state, summary=self.state.summary or {}) if board else self.state
         full = facts is None or probe.full_due(self.state, now)
@@ -142,9 +144,7 @@ class Pacer:
             deadline=set()
             if board
             else probe.deadline_repos(facts, judgements, self.state.planned_at, now),
-            releasing=set()
-            if board
-            else probe.releasing_repos(judgements) | set(self.state.releasing),
+            releasing=set() if board else set(releasing) | set(self.state.releasing),
         )
         self._planning_at = now
         if facts is None:  # nothing to carry from: the collect reads every repo (p2-r5)

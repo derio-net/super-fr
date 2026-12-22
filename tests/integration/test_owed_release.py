@@ -56,13 +56,13 @@ def _candidate(tmp_path: Path) -> tuple[World, Path]:
 
 
 def _ask(
-    w: World, *merged: dict[str, Any], unknown: str | None = None
+    w: World, *merged: dict[str, Any], unknown: str | None = None, last: str = "v4.23.0"
 ) -> tuple[QueueExecutor, list[Any], str]:
     """One pass's release-only action on `main`; (the executor, its events, its line)."""
     events: list[Any] = []
 
     def inputs(_: Any) -> ReleaseInputs:
-        return ReleaseInputs(tags=read_tags(w.checkout), last_final="v4.23.0", since=None,
+        return ReleaseInputs(tags=read_tags(w.checkout), last_final=last, since=None,
                              merged=list(merged), earlier={}, fr_sha=None,
                              unknown=unknown)  # fmt: skip
 
@@ -123,3 +123,17 @@ def test_a_gate_state_that_could_not_be_read_is_no_answer(tmp_path: Path) -> Non
     ex, events, line = _ask(w, unknown="PR #7 could not be read (HTTP 502)")
     assert events == [] and "HTTP 502" in line and "no release is owed" not in line
     assert ex.release_left == "unbuilt"
+
+
+def test_an_unread_gate_state_holds_nothing_when_no_candidate_waits_for_its_final(
+    tmp_path: Path,
+) -> None:
+    """Review d-r8: past the final with nothing pending, no gate can change the answer."""
+    w, files = _candidate(tmp_path)
+    paths = vs.write_version(files, "4.24.0")
+    tip = w.move_main({p: (files / p).read_text() for p in paths}, message="release: v4.24.0")
+    _tag(w, "v4.24.0", tip)
+    w.move_main({"docs/x.md": "x\n"}, message="docs: x (#2175)")
+    w.fetch()
+    ex, events, line = _ask(w, unknown="PR #2175 could not be read", last="v4.24.0")
+    assert events == [] and "no release is owed" in line and not ex.release_left

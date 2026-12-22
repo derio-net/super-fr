@@ -123,7 +123,6 @@ def test_the_board_watch_plans_no_closeout_deadline(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(probe, "live_repos", lambda *a, **k: set())
     monkeypatch.setattr(probe, "closing_repos", lambda *a, **k: set())
     monkeypatch.setattr(probe, "deadline_repos", lambda *a, **k: {A})
-    monkeypatch.setattr(probe, "releasing_repos", lambda *a, **k: set())
     state = PacingState(full_at=NOW - timedelta(minutes=1), summary=dict(SUMMARY),
                         judgements_digest="d")  # fmt: skip
     pacer = _pacer(tmp_path, state)

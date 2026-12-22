@@ -305,6 +305,9 @@ class QueuePlan:
     readiness: Mapping[str, Readiness] = field(default_factory=dict)
     # gates-and-queue R52: a release-only train is open: the driver's work, like an entry
     releasing: bool = False
+    # #2181: the pass itself (`held_plan`, `pause_landings`) stopped this plan's release-only
+    # train, or its asking whether one is owed
+    release_held: bool = False
 
 
 # ------------------------------------------------------------------ reading

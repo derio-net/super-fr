@@ -1266,7 +1266,8 @@ def landing_refusal(land: str, method: str, *, source: str, allowed: Collection[
 def held_plan(plan: QueuePlan, reason: str) -> QueuePlan:
     """*plan* replaced by one `queue-held` that says *reason* (R7, R22, R34, R35)."""
     action = QueueAction("queue-held", plan.repo, f"{plan.repo}'s merge queue is held: {reason}")
-    return replace(plan, actions=(action,))
+    asked = any(a.kind == "queue-release-train" for a in plan.actions)
+    return replace(plan, actions=(action,), release_held=plan.releasing or asked)
 
 
 def pause_landings(plan: QueuePlan, reason: str | None) -> QueuePlan:
@@ -1279,7 +1280,7 @@ def pause_landings(plan: QueuePlan, reason: str | None) -> QueuePlan:
     need = QueueAction(
         "queue-need", plan.repo, f"{plan.repo}'s queue lands nothing until this clears: {reason}"
     )
-    return replace(plan, actions=(*kept, need))
+    return replace(plan, actions=(*kept, need), release_held=plan.releasing)
 
 
 # ------------------------------------------------------------------ checks (R7)
@@ -1421,6 +1422,8 @@ def read_slots(
     slot read green that way does not wait on its own checks, so it raises no late-check Need
     (review p3-r5)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
+    built_at |= {e.release.sha: e.at for e in record.events
+                 if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
     recorded = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
@@ -1429,9 +1432,10 @@ def read_slots(
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
     for combo in standing:
         checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
+        tested = combo.sha if combo.chain else combo.tip  # R52: a release train's tip
         verdict, late = slot_check(
             checks, required,
-            built_at=built_at.get(combo.sha, now), now=now, wait_minutes=wait_minutes,
+            built_at=built_at.get(tested, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
         # R35a: the merge-ref trust proves only a slot that carries no release commit
         if verdict.verdict == "pending" and prove is not None and not combo.release:
@@ -1439,14 +1443,14 @@ def read_slots(
                 verdict, late = SlotCheck("green"), ()
                 if combo.sha not in recorded:  # the audit event is written once (R10)
                     proofs[combo.sha] = proof
-        out[combo.tip if not combo.chain else combo.sha] = verdict  # R52: a release train's tip
+        out[tested] = verdict
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
         cancelled = [n for n in late if n in reported]
         if missing:
             needs.append(
                 f"{repo}: required check{'s' if len(missing) > 1 else ''} {', '.join(missing)} "
-                f"did not report on combination {combo.sha[:12]} within {wait_minutes} min: "
+                f"did not report on combination {tested[:12]} within {wait_minutes} min: "
                 "the workflow that reports it does not run on pushes to fr-queue/**; add "
                 "`push: branches: ['fr-queue/**']` to it"
             )
@@ -1454,9 +1458,9 @@ def read_slots(
             many = len(cancelled) > 1
             needs.append(
                 f"{repo}: check{'s' if many else ''} {', '.join(cancelled)} "
-                f"{'were' if many else 'was'} cancelled on combination {combo.sha[:12]} and no "
+                f"{'were' if many else 'was'} cancelled on combination {tested[:12]} and no "
                 f"run replaced {'them' if many else 'it'} within {wait_minutes} min: re-run "
-                f"the cancelled workflow on {combo.sha[:12]}"
+                f"the cancelled workflow on {tested[:12]}"
             )
     return out, needs, proofs
 

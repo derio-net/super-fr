@@ -1409,3 +1409,25 @@ def test_a_release_program_that_answers_no_json_names_its_stderr(
         queue_exec._release_commit(Checkout(), Wt(), tmp_path, run, inputs, [], "s" * 40,  # type: ignore[arg-type]
                                    set(), datetime(2026, 12, 1, tzinfo=UTC))  # fmt: skip
     assert ("ImportError" in str(raised.value)) is tail_said, raised.value
+
+
+def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue() -> None:
+    """Review d-r11: its build time is its `release_train` event's, so it can be overdue."""
+    from fr.triage.model import QueueReleaseTrainEvent, QueueSlotRelease
+    from fr.triage.queue_exec import read_slots
+
+    class Forge:
+        def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+            assert sha == "rt"
+            return []
+
+    release = QueueSlotRelease(sha="rt", kind="final", version="9.6.0")
+    train = QueueReleaseTrainEvent(kind="release_train", at=NOW, base="b0", slot=1,
+                                   release=release)  # fmt: skip
+    record = QueueRecord(repo=REPO, scope="s", base="b0", events=[train])
+    for minutes, said in ((59, 0), (61, 1)):
+        out, needs, _ = read_slots(Forge(), REPO, record, ["test"],  # type: ignore[arg-type]
+                                   now=NOW + timedelta(minutes=minutes),
+                                   wait_minutes=60)  # fmt: skip
+        assert out["rt"].verdict == "pending" and len(needs) == said
+    assert "did not report on combination rt" in needs[0]

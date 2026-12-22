@@ -18,9 +18,11 @@ from fr.triage.model import (
     QueueLandEvent,
     QueueReleaseTrainEvent,
     QueueSlotRelease,
+    Scope,
     load_judgements,
 )
 from fr.triage.queue_exec import LandResult
+from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_queue import RELEASE_TRIES
 from fr.triage.wave_queue import SlotCheck
 
@@ -40,8 +42,9 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
 from tests.unit.test_triage_quota_loop import Meter
 from tests.unit.test_triage_quota_passes import LOW, Rig, _settled
 
-SID = "derio-net--super-fr"
-PENDING, GREEN, RED = SlotCheck("pending"), SlotCheck("green"), SlotCheck("red", ("test",))
+OWN = "<own scope>"  # the sandboxed host's scope id, which `_closed_out` puts in
+MAIN = "origin/main@fetched"  # what the fake clone reads as the default branch's tip
+PENDING, GREEN, RED = SlotCheck("pending"), SlotCheck("green"), SlotCheck("failing", ("test",))
 ARCHIVED = (
     "      - {kind: closeout, at: 2026-10-02T11:59:00Z, runner: fake, handle: h, "
     "run: r1, archive: chore/archive-p1, archived: 7}\n"
@@ -58,6 +61,7 @@ class Release:
         self.landings: list[str] = ["landed"]
         self.made = 0
         self.tagged = ""
+        self.needs: list[str] = []
 
     @staticmethod
     def _next(script: list[Any]) -> Any:
@@ -79,7 +83,7 @@ class Release:
         from fr.triage.wave_queue import replay
 
         train = replay(record).release_train
-        return ({train.tip: self._next(self.checks)} if train else {}), (), []
+        return ({train.tip: self._next(self.checks)} if train else {}), self.needs, []
 
     def land(self, checkout: Any, **kw: Any) -> LandResult:
         outcome = self._next(self.landings)
@@ -111,8 +115,11 @@ def _closed_out(tmp_path: Path, world: World, *, queues: str = "") -> None:
     world.issues[1] = "closed"
     world.pr(101, "feat/batch-b1", [1], state="MERGED", merged_at=NOW.isoformat())
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + ARCHIVED))
+    own = scope_id(Scope(kind="repo", target=REPO))
     path = tmp_path / "judgements.yaml"
-    path.write_text(path.read_text().replace("schema: 3\n", "schema: 17\n", 1) + queues)
+    path.write_text(
+        path.read_text().replace("schema: 3\n", "schema: 17\n", 1) + queues.replace(OWN, own)
+    )
 
 
 def _rig(monkeypatch: Any, world: World, tmp_path: Path, *, passes: int, meter: Any = None) -> Rig:
@@ -195,9 +202,9 @@ def test_a_release_red_twice_is_blocked_and_the_drive_ends_as_the_operators(
     assert _events(tmp_path)[-1] == "release_blocked"
 
 
-TRAIN = f"queues:\n  - repo: {REPO}\n    scope: {SID}\n    base: {'m' * 40}\n    events:\n"
+TRAIN = f"queues:\n  - repo: {REPO}\n    scope: {OWN}\n    base: {MAIN}\n    events:\n"
 OPEN = (
-    f"      - {{kind: release_train, at: '2026-10-02T11:00:00Z', base: {'m' * 40}, slot: 1, "
+    f"      - {{kind: release_train, at: '2026-10-02T11:00:00Z', base: {MAIN}, slot: 1, "
     f"release: {{sha: {'a' * 40}, kind: final, version: 9.6.0}}}}\n"
 )
 ASKED = "      - {kind: release_retry, at: '2026-10-02T11:00:00Z', version: 9.6.0, by: op}\n"
@@ -309,3 +316,51 @@ def test_a_release_built_after_failures_starts_its_count_again(
     code, out = rig.drive(tmp_path)
     assert code == 0 and release.made == 2, out
     assert _events(tmp_path)[-2:] == ["queue_land", "train_end"]
+
+
+def test_a_hold_on_the_first_pass_does_not_end_the_drive_before_it_asks(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    """Review d-r9: the held pass never asked whether a release is owed."""
+    from fr.triage.wave_driver import WaveDriver
+
+    _closed_out(tmp_path, world)
+    release.checks = [GREEN]
+    rig = _rig(monkeypatch, world, tmp_path, passes=8)
+    real = WaveDriver._landing_hold
+    monkeypatch.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: (
+        "HTTP 502" if len(rig.collects) == 1 else real(self, facts, repo)))  # fmt: skip
+    code, out = rig.drive(tmp_path)
+    assert code == 0, out
+    assert _events(tmp_path) == ["release_train", "queue_land", "train_end"], out
+
+
+@pytest.mark.parametrize("why", ["paused", "check"])
+def test_an_open_train_that_cannot_land_ends_the_drive_as_the_operators(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, why: str
+) -> None:
+    """Review d-r7: its landing is paused each pass (a `post_merge` that keeps failing), or a
+    required check never reports on it."""
+    _closed_out(tmp_path, world, queues=TRAIN + OPEN)
+    if why == "paused":
+        release.checks = [GREEN]
+        monkeypatch.setattr(
+            queue_exec.QueueExecutor, "gate",
+            lambda self, plan, *a: queue_exec.pause_landings(plan, "post_merge failed"),
+        )  # fmt: skip
+    else:
+        release.needs = ["required check test did not report"]
+    rig = _rig(monkeypatch, world, tmp_path, passes=20)
+    code, out = rig.drive(tmp_path)
+    assert (code, out.count("in flight 0, ")) == (3, RELEASE_TRIES), out
+    assert _events(tmp_path) == ["release_train"], out
+
+
+def test_another_scopes_open_train_is_not_this_drives_work(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    _closed_out(tmp_path, world, queues=(TRAIN + OPEN).replace(OWN, "s-00000000"))
+    release.builds = [None]
+    rig = _rig(monkeypatch, world, tmp_path, passes=3)
+    code, out = rig.drive(tmp_path)
+    assert (code, rig.naps) == (0, []), out

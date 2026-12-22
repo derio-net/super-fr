@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fr.queue_slot import RELEASE_SUBJECT, TRAILER
-from fr.release_status import FINAL_TAG_RE
+from fr.release_status import FINAL_TAG_RE, last_final_tag
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.gitseam import Checkout, GitError, LeaseLostError
 from fr.triage.model import QueueLandEvent, QueueReleaseTrainEvent, QueueSlotRelease
@@ -35,6 +35,7 @@ from fr.triage.queue_exec import (
     push_landing,
     slot_ref,
 )
+from fr.triage.queue_release import ReleaseInputs
 
 NOTES_TRAILERS = ("fr-commit:", TRAILER)
 """The release commit's lines that record where its inputs were read, not what it releases: a
@@ -52,6 +53,13 @@ def notes_of(message: str) -> str:
     return "\n".join(
         line for line in message.splitlines() if not line.startswith(NOTES_TRAILERS)
     ).strip()
+
+
+def _candidate_owed(inputs: ReleaseInputs) -> bool:
+    """Whether a candidate newer than the last final exists, so its final may be owed."""
+    bases = [name.partition("-rc.")[0] for name in inputs.tags if "-rc." in name]
+    final = inputs.last_final
+    return last_final_tag([*bases, *([final] if final else [])]) != final
 
 
 def _program_release(
@@ -82,7 +90,8 @@ def _program_release(
     finally:
         checkout.remove_worktree(where)
         shutil.rmtree(program, ignore_errors=True)
-    if release is None and inputs.unknown and not upto:  # review d-r5: unknown is not "none"
+    if release is None and inputs.unknown and not upto and _candidate_owed(inputs):
+        # review d-r5: a candidate's final waits on the gates alone, so unknown is not "none"
         raise MergeStopError(f"whether a release is owed is unknown: {inputs.unknown}")
     return release, checkout.message(release.sha) if release is not None else ""
 

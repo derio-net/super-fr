@@ -122,18 +122,19 @@ class QueueMixin(DriverState):
     ) -> tuple[Summary, set[str], list[str]]:
         """The pass's summary once its actions ran, the repos whose release-only train is
         unfinished (#2181), and those of them only the operator can move. Unfinished are the
-        trains *plan* counted already, what the executor *left* after it was planned, and a
-        release owed before this pass in a repo whose queue could not run in it. Each is
-        pending, but one not built, or in no pass's reach, `RELEASE_TRIES` passes in a row is
-        blocked: whatever stops it does not pass by itself (review d-r4, d-r6)."""
+        trains *plan* counted already, what the executor *left* after it was planned, and what
+        this pass held or could not read. Each is pending, but one not built, held, out of
+        reach or missing a required check `RELEASE_TRIES` passes in a row is blocked: whatever
+        stops it does not clear by itself (review d-r4, d-r6, d-r7)."""
         counted = {q.repo for q in plan.queues if q.releasing}
-        out_of_reach = {s.repo for s in facts.skipped}
-        out_of_reach |= {q.repo for q in plan.queues for a in q.actions if a.kind == "queue-held"}
-        out_of_reach |= {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
-        owed = releasing_repos(judgements) | counted
+        unread = {s.repo for s in facts.skipped}
+        unread |= {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
+        owed = releasing_repos(judgements, scope_id(self.scope))
         if self.pacer is not None:
             owed |= set(self.pacer.state.releasing)
-        waiting = (owed & out_of_reach) | {r for r, how in left.items() if how == "unbuilt"}
+        waiting = (owed & unread) | {r for r, how in left.items() if how == "unbuilt"}
+        waiting |= {q.repo for q in plan.queues if q.release_held}
+        waiting |= {r for r in counted if self._queue_needs.get(r)}  # a check never reported
         releasing = counted | left.keys() | waiting
         tries = self._release_tries  # changed in place: a repo no longer waiting starts again
         for repo in tries.keys() - waiting:
