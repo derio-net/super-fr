@@ -11,7 +11,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch import batch_pr, pr_open_queue
 from fr.triage.collect import collect_facts_counted
 from fr.triage.cursor import read_cursor
-from fr.triage.gitseam import Checkout
+from fr.triage.gitseam import Checkout, GitError
 from fr.triage.lanes import lane_of
 from fr.triage.model import Batch, Facts, Judgements, Scope
 from fr.triage.readiness import fact_cursors, snapshot_readiness
@@ -264,7 +264,7 @@ def _typed(product: CleanProduct, tmp_path: Any, monkeypatch: Any) -> dict[str, 
 
 def _merge_main(product: CleanProduct, files: dict[str, str], *, resolve: str = "") -> None:
     """Land *files* on main and merge it into the branch, *resolve* being the text a person
-    gives `a.txt`; push, and record the head, as `fr push` does."""
+    gives `a.txt`; push with plain git, which records no head (review d-r1)."""
     root = product.root
     git(root, "checkout", "-q", "main")
     for name, text in files.items():
@@ -280,10 +280,6 @@ def _merge_main(product: CleanProduct, files: dict[str, str], *, resolve: str = 
     git(root, "commit", "-qm", "Merge main")
     git(root, "push", "-q", "origin", BRANCH)
     git(root, "checkout", "-q", product.home)
-    product.layout().bookkeeping(product.feature_id("a")).add_head(
-        git(root, "rev-parse", BRANCH).strip()
-    )
-    product.fr_commit("a")
 
 
 def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_path, monkeypatch):
@@ -314,6 +310,27 @@ def test_a_clean_merge_of_main_keeps_the_proof(clean_quiet, tmp_path, monkeypatc
     assert not _queue(facts, labels=("gate:ops-pre",)).readiness["a"].admits
     product.write("a", {"runs/a/followup.yaml": DECLARATION.replace("Copy", "Amended")})
     assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+
+def test_a_stale_or_unread_default_branch_is_no_unreviewed_change(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """Review d-r5: the default branch is refreshed before a moved head is judged, and a head
+    git cannot judge is held as unknown, with no call for a needless review."""
+    product = clean_quiet
+    _typed(product, tmp_path, monkeypatch)
+    before = git(product.root, "rev-parse", "origin/main").strip()
+    _merge_main(product, {"other.txt": "main\n"})
+    git(product.root, "update-ref", "refs/remotes/origin/main", before)
+    assert _queue(_collect(product, cutover=None)).readiness["a"].admits
+
+    def broken(*_a: object, **_k: object) -> bool:
+        raise GitError("no git")
+
+    monkeypatch.setattr(Checkout, "clean_succession", broken)
+    held = _queue(_collect(product, cutover=None)).readiness["a"]
+    assert held.kind == "gate-held" and "git could not tell" in held.reason, held.reason
+    assert "reopen-debug" not in held.reason
 
 
 def test_a_resolved_conflict_holds_until_the_reopened_fix_is_reviewed(
@@ -356,9 +373,6 @@ def test_a_commit_after_delivery_holds_naming_the_reopening(clean_quiet, tmp_pat
     git(root, "commit", "-qam", "fix: more")
     git(root, "push", "-q", "origin", BRANCH)
     git(root, "checkout", "-q", product.home)
-    book = product.layout().bookkeeping(product.feature_id("a"))
-    book.add_head(git(root, "rev-parse", BRANCH).strip())
-    product.fr_commit("a")
     held = _queue(_collect(product, cutover=None)).readiness["a"]
     assert held.kind == "gate-held" and "--reopen-debug" in held.reason, held.reason
 

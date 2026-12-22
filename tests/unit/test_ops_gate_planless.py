@@ -147,12 +147,18 @@ def test_the_pre_unit_runs_a_planless_runs_pinned_ops_and_binds_its_pass(stage) 
     assert any("fr ops apply --run r --phase post-merge" in line for line in said), said
 
 
-def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(stage) -> None:
+def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(
+    stage, monkeypatch
+) -> None:
     """gh#2174: a conflict resolved after deliver is not reviewed; the pass would release it."""
     root, cli, forge, _ = stage
     gate, host, *_ = _gate(root, cli, forge)
     host.reviewed = False
+    monkeypatch.setattr(  # quiet: stage 1 pins the artifact branch first
+        "fr.ops.placement.ensure_pin", lambda g, fresh: g.state.set_artifact_pin("a" * 40)
+    )
     result = run(gate, "ops-pre")
+    assert gate.state.artifact_pin() is None  # the renewal's evidence lands before the next pin
     assert not result.ok and result.failed == 1 and result.code == 2, result
     assert "fr run reshape r --reopen-debug" in result.why, result.why
     assert not host.up and not any(c[0] in ("labels", "comment") for c in forge.calls)
@@ -160,6 +166,7 @@ def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(stage
 
 def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkeypatch) -> None:
     from fr.commands.ops_gate_cmd import HostCheckout
+    from fr.ops.gate import StageFailed
     from fr.run.code_tree import code_tree
 
     from tests.unit.settings_repo import git, make_repo
@@ -185,7 +192,8 @@ def test_the_reviewed_head_is_the_tree_or_a_clean_merge_of_main(tmp_path, monkey
     assert host.review_covers(reviewed, tree, reviewed)
     assert host.review_covers(reviewed, tree, merged)
     assert not host.review_covers(reviewed, tree, commit("a", "unreviewed"))
-    assert not host.review_covers(reviewed, tree, "0" * 40)  # unreadable holds
+    with pytest.raises(StageFailed, match="cannot tell"):
+        host.review_covers(reviewed, tree, "0" * 40)
 
 
 def test_a_proof_the_pr_head_carries_closes_nothing(stage) -> None:

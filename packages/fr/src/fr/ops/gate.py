@@ -160,8 +160,8 @@ class GateHost(Protocol):
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         """Whether an open PR's *head* is what a review at *reviewed* (code tree *tree*) read:
-        the same code, or a clean merge of the default branch on top of it. False when git
-        cannot say (gh#2174)."""
+        the same code, or a clean merge of the default branch on top of it (gh#2174).
+        `StageFailed` when git cannot say."""
         ...
 
     def queue_configured(self, default: str) -> bool:
@@ -1450,8 +1450,6 @@ def stage_1(gate: Gate) -> None:
     gate.host.fetch(t.feature)
     gate.host.fetch(gate.default)
     default_ref = f"origin/{gate.default}"
-    if t.planless and not merged:
-        _require_reviewed(gate, head)
     archived = gate.host.changed_paths(default_ref, head, [ARCHIVED_JOURNALS])
     if archived:  # p4-r2 addendum: a feature PR has no business in the archive
         raise StageFailed(
@@ -1503,6 +1501,8 @@ def stage_1(gate: Gate) -> None:
             code=2,
         )
     try:
+        if t.planless and not merged:
+            _require_reviewed(gate, head)
         _refuse_an_ops_gap(gate, base, merged=merged)
     except StageFailed:
         if pinned_before is None and gate.state.artifact_pin() is not None:

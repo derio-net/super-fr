@@ -136,6 +136,7 @@ def test_a_merged_fix_is_never_reopened(tmp_path, monkeypatch):
     monkeypatch.setattr("fr.run.reshape.require_owned", lambda *a: None)
     state = _legacy().model_copy(update={"workflow": "fr-debugging@2"})
     state.steps["deliver"] = StepRecord(state="done", emitted={"pr": "https://x/pull/1"})
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: "quiet")
     merged: object = object()
     monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: merged)
     with pytest.raises(ReshapeError, match="merged"):
@@ -149,6 +150,15 @@ def test_a_merged_fix_is_never_reopened(tmp_path, monkeypatch):
         reshape_current(tmp_path, state, reopen_debug=True)
     monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: None)
     assert reshape_current(tmp_path, state, reopen_debug=True).cursor == "debug"
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: None)  # `repo`: d-r3
+    forge = SimpleNamespace(merged_prs=lambda branch: ["one"] if branch == "fix/x" else [])
+    for answer, why in (((forge, ""), "has merged"), ((None, "unreadable"), "cannot tell")):
+        monkeypatch.setattr("fr.placement.merged.forge_for", lambda root, a=answer: a)
+        with pytest.raises(ReshapeError, match=why):
+            reshape_current(tmp_path, state, reopen_debug=True)
 
 
 def test_declaration_retry_keeps_original_journal(tmp_path, monkeypatch):

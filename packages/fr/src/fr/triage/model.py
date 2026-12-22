@@ -348,6 +348,10 @@ PLANLESS_MOVED = (
     "and deliver it again"
 )
 """Why a delivered planless fix is held at a head its delivery does not prove (gh#2174)."""
+PLANLESS_UNREAD = (
+    "the PR's head moved after the planless fix was delivered, and git could not tell whether its "
+    "review covers the change; it is read again on the next pass"
+)
 
 
 class PlanlessDebug(_Strict):

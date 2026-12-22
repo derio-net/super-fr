@@ -354,6 +354,7 @@ class HostCheckout:
 
     def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
         from fr.git import GitUnavailableError
+        from fr.ops.gate import StageFailed
         from fr.run.code_tree import code_tree
         from fr.triage.gitseam import Checkout, GitError
 
@@ -362,8 +363,11 @@ class HostCheckout:
                 return True
             checkout = Checkout.at(self.primary)
             return checkout.clean_succession(reviewed, head, base=checkout.default_ref)
-        except GitError, GitUnavailableError:
-            return False
+        except (GitError, GitUnavailableError) as exc:
+            raise StageFailed(
+                f"cannot tell whether the fix's review covers the PR's head {head[:12]}: {exc}; "
+                "nothing was brought up"
+            ) from exc
 
     def queue_configured(self, default: str) -> bool:
         """Three answers (l-errors-r5): True (`queue:` declared), False (`.fr/triage.yaml` is
