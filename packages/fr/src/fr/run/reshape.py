@@ -23,6 +23,7 @@ from fr.run.model import (
     workflow_schema,
 )
 from fr.run.solo import check_target, require_owned
+from fr.settings import SettingsError
 from fr.workflow.artifacts import RECORD_EMIT_TOKENS, REPO_TRACKED_ARTIFACTS
 from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowManifest
@@ -63,6 +64,16 @@ def reshape_current(root: Path, state: RunState, *, reopen_debug: bool) -> RunSt
         source = recorded_workflow(state.workflow, root)
         if errors := check_workflow(source, root):
             raise ReshapeError(f"invalid source: {errors[0]}")
+    if reopen_debug and state.steps[state.cursor].state == "done":
+        # A delivered fix reopens while its PR is open (gh#2174). A merged feature is frozen.
+        from fr.placement.ledger import LedgerRefused, own_merged
+
+        try:
+            merged = own_merged(root)
+        except (LedgerRefused, SettingsError) as exc:
+            raise ReshapeError(f"cannot tell whether the fix has merged: {exc}") from exc
+        if merged is not None:
+            raise ReshapeError("the fix has merged; its delivery is final")
     result = reshape(state, target, source=source, reopen_debug=reopen_debug)
     if source:
         required: set[str] = set()
@@ -135,7 +146,7 @@ def _transition(
     if debug and (
         list(state.steps) != ["debug", "review", "deliver"]
         or [step.id for step in target.steps] != list(state.steps)
-        or state.steps["deliver"].state == "done"
+        or (state.steps["deliver"].state == "done" and not reopen)
     ):
         raise ReshapeError("only an undelivered three-step debug fix can be reopened")
     restart = debug and state.steps["debug"].state == "done"

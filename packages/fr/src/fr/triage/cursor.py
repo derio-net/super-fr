@@ -36,6 +36,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.model import (
     NO_PLAN_EMITTED,
+    PLANLESS_MOVED,
     CursorAnswer,
     CursorPosition,
     PlanlessDebug,
@@ -129,6 +130,7 @@ def read_cursor(
     found: list[CursorPosition] = []
     plans: list[tuple[str, list[str]]] = []  # (run, every plan it emitted), per position
     proof = None
+    moved = False
     try:
         why = checkout.reach_failure(pr.head_oid, pr.head_ref)
         if why:
@@ -154,6 +156,7 @@ def read_cursor(
                 plans.append((position.run, emitted))
                 if len(runs) == 1 and not emitted and position.kind == "deliver-done":
                     proof = _planless_debug(view, commit, pr, name, doc)
+                    moved = proof is None and _moved(view, doc, pr.head_oid)
                     if proof and doc.get("workflow") == "fr-debugging@1":
                         pin = cutover() if callable(cutover) else cutover
                         if not pin or (pin != commit and _at_cutover(view, pin, pr) != proof):
@@ -163,6 +166,8 @@ def read_cursor(
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
         pre_ops, unread = plan_pre_ops_read(view, pr.head_ref, commit, plans)
+        if moved and unread == NO_PLAN_EMITTED:
+            unread = PLANLESS_MOVED
         folded = folded.model_copy(
             update={"pre_ops": pre_ops, "pre_ops_unread": unread, "planless_debug": proof}
         )
@@ -185,6 +190,42 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         return _planless_debug(view, pin, pr, name, doc)
     except OSError, ValueError, SettingsError, TriageError, yaml.YAMLError:
         return None
+
+
+def _moved(view: ArtifactView, doc: Mapping[str, Any], head: str) -> bool:
+    """Whether *doc* is a schema-2 debug run delivered at a head that does not cover *head*.
+    It only words a hold (`PLANLESS_MOVED`)."""
+    from fr.placement.view import PlacementView
+    from fr.run.followup import is_debug
+    from fr.run.model import RunState
+    from fr.run.units import attempts
+
+    if not isinstance(view, PlacementView):
+        return False
+
+    try:
+        state = RunState.model_validate(doc)
+    except ValueError:
+        return False
+    if not is_debug(state) or DELIVER not in state.steps:
+        return False
+    last = attempts(state.steps[DELIVER], f"step/{DELIVER}")
+    ticket = last[-1].ticket if last else None
+    return ticket is not None and not _still_covers(view.product, ticket.product_head, head)
+
+
+def _still_covers(product: Path, delivered: str, head: str) -> bool:
+    """Whether *head* carries the very diff delivered at *delivered*: the same commit, or one
+    that follows it only by merges of the default branch that git makes alone
+    (`Checkout.clean_succession`). A hand-resolved merge or any other commit does not, and
+    neither does a succession git cannot read (gh#2174)."""
+    if delivered == head:
+        return True
+    checkout = Checkout(product)
+    try:
+        return checkout.clean_succession(delivered, head, base=checkout.default_ref)
+    except TriageError:
+        return False
 
 
 def _planless_debug(
@@ -312,7 +353,7 @@ def _planless_debug(
         ticket = last[-1].ticket if last else None
         if (
             not ticket
-            or ticket.product_head != pr.head_oid
+            or not _still_covers(view.product, ticket.product_head, pr.head_oid)
             or ticket.feature != fid
             or ticket.space != view.placement
             or state.execution != execution(shape)
@@ -326,7 +367,7 @@ def _planless_debug(
             source = delivered(
                 state,
                 declaration,
-                tree=code_tree(view.product, pr.head_oid),
+                tree=code_tree(view.product, ticket.product_head),
                 results=lambda: view.show("tester-results", name, branch=branch, commit=commit),
             )
             assert source.declaration

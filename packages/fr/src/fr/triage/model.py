@@ -342,6 +342,12 @@ class _Strict(BaseModel):
 
 CursorKind = Literal["gate", "deliver-done", "manual", "none"]
 NO_PLAN_EMITTED = "a run emitted no plan"
+PLANLESS_MOVED = (
+    "the PR's head moved after the planless fix was delivered, and its review does not cover the "
+    "change: run `fr run reshape <id> --reopen-debug --yes` in the fix's workspace, then review "
+    "and deliver it again"
+)
+"""Why a delivered planless fix is held at a head its delivery does not prove (gh#2174)."""
 
 
 class PlanlessDebug(_Strict):

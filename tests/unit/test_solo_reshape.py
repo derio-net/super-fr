@@ -130,15 +130,24 @@ def test_a_delivered_fix_reopens_with_its_history_and_no_proof(tmp_path, monkeyp
 
 def test_a_merged_fix_is_never_reopened(tmp_path, monkeypatch):
     from fr.run.reshape import reshape_current
+    from fr.settings import SettingsError
 
     _upgrade(tmp_path, monkeypatch)
     monkeypatch.setattr("fr.run.reshape.require_owned", lambda *a: None)
     state = _legacy().model_copy(update={"workflow": "fr-debugging@2"})
     state.steps["deliver"] = StepRecord(state="done", emitted={"pr": "https://x/pull/1"})
-    monkeypatch.setattr("fr.placement.ledger.known_merged", lambda root: True)
+    merged: object = object()
+    monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: merged)
     with pytest.raises(ReshapeError, match="merged"):
         reshape_current(tmp_path, state, reopen_debug=True)
-    monkeypatch.setattr("fr.placement.ledger.known_merged", lambda root: False)
+
+    def unread(root):
+        raise SettingsError("the forge could not be read")
+
+    monkeypatch.setattr("fr.placement.ledger.own_merged", unread)
+    with pytest.raises(ReshapeError, match="cannot tell"):
+        reshape_current(tmp_path, state, reopen_debug=True)
+    monkeypatch.setattr("fr.placement.ledger.own_merged", lambda root: None)
     assert reshape_current(tmp_path, state, reopen_debug=True).cursor == "debug"
 
 

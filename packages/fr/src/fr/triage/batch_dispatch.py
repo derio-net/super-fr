@@ -69,6 +69,7 @@ from fr.triage.model import (
 from fr.triage.path_match import Unread
 from fr.triage.plan_overlap import batch_plans
 from fr.triage.queue_handback import conflict_brief as conflict_brief  # wave-queue-gaps §A
+from fr.triage.queue_handback import renewal
 from fr.triage.wave_overlap import overlap_brief_lines
 
 if TYPE_CHECKING:
@@ -355,6 +356,7 @@ def red_brief(batch: Batch, *, pr_url: str, head: str, checks: Sequence[str]) ->
                 "Fix it on the PR's own branch: commit the fix and push. Do not force-push "
                 "and do not rebase: the PR's history stays as it is.",
                 "Leave the PR's draft or ready state and its labels alone.",
+                *renewal(batch),
                 MANAGED_SENTENCE,
                 NO_APPROVAL_LINE,
             ]

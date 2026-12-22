@@ -158,6 +158,12 @@ class GateHost(Protocol):
         stood before the PR landed), in the base checkout; False when git cannot say."""
         ...
 
+    def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
+        """Whether an open PR's *head* is what a review at *reviewed* (code tree *tree*) read:
+        the same code, or a clean merge of the default branch on top of it. False when git
+        cannot say (gh#2174)."""
+        ...
+
     def queue_configured(self, default: str) -> bool:
         """Whether `.fr/triage.yaml` at the freshly fetched `origin/<default>` declares a
         `queue:` block, so the wave merge queue serves this repo. A read that fails raises
@@ -1409,6 +1415,25 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
         )
 
 
+def _require_reviewed(gate: Gate, head: str) -> None:
+    """A planless fix's pass releases only code its independent review read (gh#2174): a commit
+    or a hand-resolved merge pushed after it is reviewed again first."""
+    from fr.run.followup import reviewed_product
+
+    t = gate.target
+    try:
+        covered = gate.host.review_covers(*reviewed_product(t.run), head)
+    except ValueError as exc:
+        raise StageFailed(str(exc), code=2) from exc
+    if not covered:
+        raise StageFailed(
+            f"PR #{t.pr}'s head {head[:12]} holds a change that the review of run {t.run.run} "
+            f"did not read. In the fix's workspace run `fr run reshape {t.run.run} "
+            "--reopen-debug --yes`, then review and deliver it again; nothing was brought up",
+            code=2,
+        )
+
+
 def stage_1(gate: Gate) -> None:
     """Bring up (or reuse) the ops workspace, cut from the PR head (from the default
     branch once the PR merged); pre-merge ops. Under quiet and stealth the artifact pin is
@@ -1425,6 +1450,8 @@ def stage_1(gate: Gate) -> None:
     gate.host.fetch(t.feature)
     gate.host.fetch(gate.default)
     default_ref = f"origin/{gate.default}"
+    if t.planless and not merged:
+        _require_reviewed(gate, head)
     archived = gate.host.changed_paths(default_ref, head, [ARCHIVED_JOURNALS])
     if archived:  # p4-r2 addendum: a feature PR has no business in the archive
         raise StageFailed(

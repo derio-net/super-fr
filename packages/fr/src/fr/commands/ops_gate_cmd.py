@@ -352,6 +352,19 @@ class HostCheckout:
         except GitError:
             return False
 
+    def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
+        from fr.git import GitUnavailableError
+        from fr.run.code_tree import code_tree
+        from fr.triage.gitseam import Checkout, GitError
+
+        try:
+            if code_tree(self.primary, head) == tree:
+                return True
+            checkout = Checkout.at(self.primary)
+            return checkout.clean_succession(reviewed, head, base=checkout.default_ref)
+        except GitError, GitUnavailableError:
+            return False
+
     def queue_configured(self, default: str) -> bool:
         """Three answers (l-errors-r5): True (`queue:` declared), False (`.fr/triage.yaml` is
         absent from the freshly fetched default branch, or has no block), and a read that

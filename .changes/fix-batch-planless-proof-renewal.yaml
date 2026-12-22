@@ -1,0 +1,2 @@
+bump: patch
+summary: A delivered planless fix keeps its proof over a clean merge of main, and `fr run reshape --reopen-debug` renews it after any other change while the PR is open.
