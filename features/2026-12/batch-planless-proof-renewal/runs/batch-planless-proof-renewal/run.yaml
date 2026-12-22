@@ -3,7 +3,7 @@ run: 2026-12-batch-planless-proof-renewal
 workflow: fr-debugging@2
 branch: fix/batch-planless-proof-renewal
 started: '2026-12-22T19:52:10+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -104,8 +104,8 @@ steps:
         evidence:
           followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
   review:
-    state: running
-    at: '2026-12-22T20:56:58+00:00'
+    state: done
+    at: '2026-12-22T21:01:00+00:00'
     units:
       step/review:
         attempts:
@@ -462,8 +462,17 @@ steps:
             predecessor: 2f1ee53742001313b2c833c3ed49ad69dc3807e287ffb367192f83708ff4c49b
             revision: 9e9bd391ea577bc0892e7f7b9e9e2a763fee5cee8aa512c72d68cdca1ec050a5
             transitions: []
+            receipt: 2f3397eca47aca8d895aba78218ea6168a127fc7606eb35e626f644f8ea1266d
+            results:
+              debug: 91fdd60b1f742f74d7974f034c9b4cda3cae665cb048e823cf550b220d6ec62f
           harness: omp
           session: 97495241-9795-4a11-9953-51471301079f
+          returned: '2026-12-22T21:00:59+00:00'
+          outcome: done
+        evidence:
+          review: d-review
+          reviewer: ProofReview7
+          findings: fix-2174,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14
   deliver:
     state: pending
 execution:
