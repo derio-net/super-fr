@@ -14,6 +14,8 @@ from fr._urls import ISSUE_URL_RE
 from fr.artifacts import paths
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
+from fr.artifacts.view import _git as _git_bytes
+from fr.artifacts.view import _objects
 from fr.epic import root as epic_root
 from fr.epic.check import Problem, check_epic, check_published, locate_epic
 from fr.epic.guards import read_issue_record
@@ -44,6 +46,7 @@ from fr.ghclient import (
 from fr.git import GitUnavailableError, ci_default_branch, git_answer, remote_default_ref
 from fr.hostclient import FORGE_ERRORS
 from fr.issue_relations import IssueState, NativeSnapshot, QualifiedIssue
+from fr.placement.refhistory import whole
 from fr.settings import SettingsError, require_forge
 
 ERRORS: tuple[type[Exception], ...] = (
@@ -97,6 +100,8 @@ class Source:
     text: str
     epic: Epic
     archived: bool
+    tip: str = "HEAD"
+    """The commit whose history holds this chart's saved versions."""
     authoritative: str | None = None
 
     @classmethod
@@ -175,7 +180,8 @@ class Source:
                 # A detached reader has a snapshot, not a placement worktree.
                 # Fetch into the shared tracking ref through the product repo.
                 reader = epic_root.Home(root, paths.epic_read_root(root), branch)
-                reference = _at_ref(root, epic_root.fetch(reader), rel)
+                source.tip = epic_root.fetch(reader)
+                reference = _at_ref(root, source.tip, rel)
                 if reference is None:
                     raise EpicError(f"missing {rel} on the fetched {branch} branch")
                 if publishing and reference != text.replace("\r\n", "\n"):
@@ -189,6 +195,49 @@ class Source:
 
     def render(self, epic: Epic | None = None) -> str:
         return render_index(epic or self.epic, self.slug, self.link, repo=self.repo)
+
+    def superseded(self, issue_body: str) -> str | None:
+        """The commit of the earlier saved chart whose render is, byte for byte, the index
+        in *issue_body*: fr published it and nobody edited it since. None when the index
+        needs no such proof or has none.
+
+        Only the versions before this one count, so an index from a newer or an unrelated
+        branch is never one. A chart fr moved has another link in its published index, and
+        so refuses too. A history git cannot read whole raises: it proves nothing.
+        """
+        block = find_index(issue_body, self.slug)
+        if block is None or self.archived:
+            return None
+        body = block.body.replace("\r\n", "\n")
+        if body in (self.render(), self.authoritative):
+            return None
+        whole(self.root, "finding the last published version of an epic index")
+        # `-m`: a merge that wrote its own version of the chart shows it against each parent.
+        log = _git_bytes(
+            self.root,
+            ["log", "-m", "--format=%H", "--raw", "--no-abbrev", "--no-renames"]
+            + ["--no-follow", "--no-show-signature", self.tip, "--", self.rel],
+        )
+        commit = ""
+        versions: dict[str, str] = {}
+        for line in log.decode("utf-8", "surrogateescape").splitlines():
+            if not line.startswith(":"):
+                commit = line or commit
+                continue
+            _, mode, _, blob, _ = line.split("\t")[0].split()
+            if mode.startswith("100"):
+                versions.setdefault(blob, commit)
+        found = _objects(self.root, list(versions))
+        for (blob, commit), entry in zip(versions.items(), found, strict=True):
+            if entry is None:
+                raise EpicError(f"unreadable chart version {blob[:12]} of commit {commit[:12]}")
+            try:
+                text = entry[2].decode().replace("\r\n", "\n")
+                if self.render(parse_epic(text)) == body:
+                    return commit
+            except ValueError:
+                continue  # never publishable, so never the published version
+        return None
 
     def validate(self) -> None:
         problems = check_epic(self.root, self.slug, path=self.path)
@@ -397,6 +446,20 @@ class Forge:
                     for n, row in scan.items()
                     if marker in row["body"]
                 )
+        revision = (
+            source.superseded(
+                existing[QualifiedIssue.parse(source.epic.issue, repo=self.repo)].body
+            )
+            if source.epic.issue
+            else None
+        )
+        if (
+            revision
+            and source.placement == paths.REPO
+            and _at_ref(source.root, "HEAD", source.rel) != source.text.replace("\r\n", "\n")
+        ):
+            # An uncommitted version, once published, could never be verified again.
+            raise EpicError(f"commit {source.rel} first; the index holds an older saved chart")
         plan = plan_publication(
             source.epic,
             source.slug,
@@ -411,6 +474,7 @@ class Forge:
             epic_closed=source.archived,
             source_ready=True,
             native_links=self.native,
+            revision=revision,
         )
         if self.native:
             # After planning, each recovery is unique or absent.
@@ -440,7 +504,13 @@ def online_check(
     parent = QualifiedIssue.parse(source.epic.issue or "", repo=source.repo)
     evidence = Forge(adapter, source).read(parent)
     return check_published(
-        source.epic, slug, checkout, source.authoritative, evidence.body, evidence.native
+        source.epic,
+        slug,
+        checkout,
+        source.authoritative,
+        evidence.body,
+        evidence.native,
+        revision=source.superseded(evidence.body),
     )
 
 
@@ -460,8 +530,9 @@ def _preview(plan: PublicationPlan, report: Report) -> None:
                 report(f"attach {role} to parent")
             case FallbackParentLine(role):
                 report(f"ensure Part of <parent> in {role}")
-            case UpdateIndex(initialize):
-                report("initialize parent index" if initialize else "update parent index")
+            case UpdateIndex(initialize, revision=revision):
+                was = f" (it holds the saved chart of {revision[:12]})" if revision else ""
+                report("initialize parent index" if initialize else f"update parent index{was}")
     if not plan.actions:
         report("already published; nothing to change")
 

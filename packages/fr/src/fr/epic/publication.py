@@ -55,6 +55,7 @@ class FallbackParentLine:
 class UpdateIndex:
     initialize: bool
     observed: str | None
+    revision: str | None = None
 
 
 Action = CreateIssue | SaveIssue | AttachLink | FallbackParentLine | UpdateIndex
@@ -127,11 +128,14 @@ def plan_publication(
     epic_closed: bool,
     source_ready: bool,
     native_links: bool,
+    revision: str | None = None,
 ) -> PublicationPlan:
     """Use validated epic and complete reads; omitted recovery evidence is not an empty scan.
 
     A create includes immediate reporting and saving its ID before continuing. A
     recovered ID needs only the save. Later steps name roles, not invented numbers.
+    *revision*: the commit of the earlier saved chart the caller proved the parent's
+    index to be, so that exact index may be replaced.
     """
     if not writes_enabled or placement not in ("repo", "quiet"):
         raise ValueError(f"issue publication disabled under {placement}")
@@ -178,6 +182,8 @@ def plan_publication(
     body = root.body if root else ""
     block = find_index(body, slug)
     observed = block.body if block else None
+    if revision and observed:
+        authoritative = observed.replace("\r\n", "\n")
     patched = patch_index(body, slug, checkout, authoritative=authoritative, observed=observed)
     update = bool(actions) or patched != body
     linked: set[QualifiedIssue] = set()
@@ -214,7 +220,7 @@ def plan_publication(
             missing.append(child_snapshot.identity)
         actions.append(AttachLink(sf.id))
     if update:
-        actions.append(UpdateIndex(block is None, observed))
+        actions.append(UpdateIndex(block is None, observed, revision))
     return PublicationPlan(tuple(actions), tuple(sorted(linked)), tuple(missing), not native_links)
 
 
