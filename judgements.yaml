@@ -14,6 +14,15 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2182":
+    tier: 3
+    theme: docs-currency
+    cx: M
+    severity: high
+    kind: defect
+    verified: true
+    detail: "Every restamp edits one shared `reviewed:` line, so any two PRs touching a page's covered code conflict. Seen on #2162, #2167 and 17 pages of #2141; each resolution voids approvals."
+    note: "Land it while no other PR is open: it rewrites most pages. Keep `fr docs check` as strict."
   "super-fr#2175":
     tier: 2
     theme: release
@@ -41988,7 +41997,7 @@ batches:
     fixtures only: no live consumer, configuration, release or triage writes. Focused tests, the bounded
     tier and CI. New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never
     approve or merge.'
-  order: 6
+  order: 5
   wave: 36
   skill: debug
   launch:
@@ -41998,7 +42007,7 @@ batches:
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
-  ids: ["super-fr#2175", "super-fr#2181", "super-fr#2174"]
+  ids: ["super-fr#2175", "super-fr#2181", "super-fr#2174", "super-fr#2182"]
   why: "v11.1.0 needed a hand merge, a restarted driver and a rebuilt train. Each defect repeats on the next release or conflict."
   start: "One batch for #2175 and #2181 in the release train; #2174 separately in the ops gate."
 - rank: 1
