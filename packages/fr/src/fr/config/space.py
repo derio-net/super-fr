@@ -296,8 +296,6 @@ class ConfigSpace:
         --single-branch`, which `git fetch --unshallow` does not widen). With no `origin` there
         is no such branch. A one-branch `git fetch origin <branch>` under a refspec that names
         every branch cannot be told from a `repo` clone, and reads as absent."""
-        from fnmatch import fnmatchcase
-
         from fr.git import GitUnavailableError, git_answer
         from fr.settings import SettingsError
 
@@ -318,13 +316,14 @@ class ConfigSpace:
         lines = [line.partition(" ") for line in remote.stdout.splitlines()]
         if not any(key == "remote.origin.url" for key, _, _ in lines):
             return
-        matching = [
-            value.startswith("^")
-            for key, _, value in lines
-            if key == "remote.origin.fetch"
-            and fnmatchcase(f"refs/heads/{CONFIG_BRANCH}", value.lstrip("+^").partition(":")[0])
-        ]
-        fetched = bool(matching) and not any(matching)  # a `^` refspec leaves its match out
+        specs = [value for key, _, value in lines if key == "remote.origin.fetch"]
+        head = f"refs/heads/{CONFIG_BRANCH}"
+        fetched = any(
+            _fetched_to(spec.removeprefix("+"), head) == f"refs/remotes/origin/{CONFIG_BRANCH}"
+            for spec in specs
+        ) and not any(
+            _fetched_to(spec[1:], head) is not None for spec in specs if spec.startswith("^")
+        )
         if shallow.stdout.strip() != "true" and fetched:
             return
         if _commit(root, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
@@ -415,6 +414,18 @@ class ConfigSpace:
         if self.placement == _QUIET:
             return self.product
         return self.checkout if (self.checkout / ".git").exists() else None
+
+
+def _fetched_to(refspec: str, ref: str) -> str | None:
+    """Where *refspec* (`<source>[:<destination>]`, no `+` or `^`) stores the remote's *ref*:
+    empty when it stores it nowhere, None when its source does not match."""
+    source, _, destination = refspec.partition(":")
+    before, star, after = source.partition("*")
+    if not star:
+        return destination if source == ref else None
+    if len(ref) < len(before + after) or not (ref.startswith(before) and ref.endswith(after)):
+        return None
+    return destination.replace("*", ref[len(before) : len(ref) - len(after)])
 
 
 def _init_command(placement: str) -> str:

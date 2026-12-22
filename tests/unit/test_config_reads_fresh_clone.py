@@ -208,14 +208,16 @@ def test_the_remedy_settles_a_repo_placement_clone(tmp_path: Path, reader: Reade
 
 
 @readers
+@pytest.mark.parametrize("kind", ["--bare", "--mirror"])
 def test_the_remedy_settles_a_worktree_of_a_bare_clone(
-    quiet: Path, tmp_path: Path, reader: Reader
+    quiet: Path, tmp_path: Path, reader: Reader, kind: str
 ) -> None:
-    """Review d-r9: it has an origin and no fetch refspec to widen."""
+    """Review d-r9: a bare clone has an origin and no fetch refspec to widen. Review d-r11: a
+    mirror fetches every branch, but not to `origin/`."""
     name, text, expected, _, read, error = reader
     _put(quiet, name, text.encode())
     bare, fresh = tmp_path / "bare.git", tmp_path / "fresh"
-    git(tmp_path, "clone", "-q", "--bare", (tmp_path / "origin.git").as_uri(), str(bare))
+    git(tmp_path, "clone", "-q", kind, (tmp_path / "origin.git").as_uri(), str(bare))
     git(bare, "worktree", "add", "-q", "--detach", str(fresh), "main")
     with pytest.raises(error, match="replace-all"):
         read(fresh)
