@@ -389,3 +389,8 @@ The operator chose to fix it in this PR.
 ### integrated-l-tests-r4-reopen-1 · finding [open] · reopen integrated-l-tests-r4: a leftover is this change's
 
 The operator chose to fix it in this PR.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r8-resolved-2 created=2026-12-22T14:06:06+00:00 state=fixed resolves=integrated-l-errors-r8 -->
+### integrated-l-errors-r8-resolved-2 · finding [fixed] · resolves integrated-l-errors-r8: fr epic status shows an unreadable run cursor as no run
+
+aa9b72ce5f: fr epic status names each run file it cannot read and why, on stderr. tests/unit/test_epic_cmd.py covers bad YAML, bad bytes, an empty file and one without steps.
