@@ -45,3 +45,11 @@ phase: post-merge
 ### op-trust-2 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: 92a813824341c5f9c9f85d2091a6a6f6e2a506f427f9ccdcb5d9f331b8fe3de5
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-listing-4 created=2026-12-22T07:32:38+00:00 -->
+### op-org-rollout-listing-4 · op · op org-rollout-listing: failed
+
+op: org-rollout-listing
+result: failed
+reason: exit 1
+phase: post-merge
