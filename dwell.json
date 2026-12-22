@@ -137,11 +137,11 @@
       "truncated": false
     },
     "config-reads-fresh-clone": {
-      "column": "pr-open",
-      "column_since": "2026-12-22T21:41:35.147764Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-22T23:42:41.025070Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-22T21:56:54.243173Z",
+      "wait": "you",
+      "wait_since": "2026-12-22T23:42:41.025070Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -156,6 +156,13 @@
           "wait": "you",
           "start": "2026-12-22T21:41:35.147764Z",
           "end": "2026-12-22T21:56:54.243173Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-22T21:56:54.243173Z",
+          "end": "2026-12-22T23:42:41.025070Z",
           "first_seen": false
         }
       ],
