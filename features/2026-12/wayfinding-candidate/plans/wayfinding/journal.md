@@ -384,3 +384,8 @@ Five never-pushed subjects lacked (#2084). Only messages changed; every tree, au
 ### integrated-l-errors-r8-reopen-1 · finding [open] · reopen integrated-l-errors-r8: a leftover is this change's
 
 The operator chose to fix it in this PR.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r4-reopen-1 created=2026-12-22T14:04:13+00:00 state=open resolves=integrated-l-tests-r4 -->
+### integrated-l-tests-r4-reopen-1 · finding [open] · reopen integrated-l-tests-r4: a leftover is this change's
+
+The operator chose to fix it in this PR.
