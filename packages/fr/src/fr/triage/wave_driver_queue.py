@@ -77,6 +77,10 @@ from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError
 from fr.triage.wave_queue import QueueAction, QueuePlan
 from fr.verification.lifecycle import ObligationsUnknownError
 
+RELEASE_TRIES = 10
+"""Passes in a row an owed release may go unbuilt before it is the operator's, as many as the
+loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`)."""
+
 
 class QueueMixin(DriverState):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
@@ -115,31 +119,36 @@ class QueueMixin(DriverState):
 
     def _settled(
         self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
-    ) -> tuple[Summary, set[str]]:
-        """The pass's summary once its actions ran, and the repos whose release-only train is
-        unfinished (#2181), each one pending: those *plan* counted already, those the executor
-        *left* pending after it was planned, and those owed one before this pass in a repo whose
-        queue could not run in it. A release the executor left blocked is the operator's."""
+    ) -> tuple[Summary, set[str], list[str]]:
+        """The pass's summary once its actions ran, the repos whose release-only train is
+        unfinished (#2181), and those of them only the operator can move. Unfinished are the
+        trains *plan* counted already, what the executor *left* after it was planned, and a
+        release owed before this pass in a repo whose queue could not run in it. Each is
+        pending, but one not built, or in no pass's reach, `RELEASE_TRIES` passes in a row is
+        blocked: whatever stops it does not pass by itself (review d-r4, d-r6)."""
         counted = {q.repo for q in plan.queues if q.releasing}
-        releasing = counted | {r for r, how in left.items() if how == "pending"}
-        idle = {s.repo: s.reason for s in facts.skipped}
-        idle.update({q.repo: a.detail for q in plan.queues for a in q.actions
-                     if a.kind == "queue-held"})  # fmt: skip
-        idle.update({r: p for r, p in self._placement_memo.items() if p.startswith(UNREAD)})
-        owed = releasing_repos(judgements)
+        out_of_reach = {s.repo for s in facts.skipped}
+        out_of_reach |= {q.repo for q in plan.queues for a in q.actions if a.kind == "queue-held"}
+        out_of_reach |= {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
+        owed = releasing_repos(judgements) | counted
         if self.pacer is not None:
             owed |= set(self.pacer.state.releasing)
-        for repo in sorted((owed & idle.keys()) - releasing):
-            releasing.add(repo)
-            self._report_once(f"release-owed\0{repo}\0{idle[repo]}",
-                              f"{repo}: its release waits for a pass that can run its queue: "
-                              f"{idle[repo]}")  # fmt: skip
+        waiting = (owed & out_of_reach) | {r for r, how in left.items() if how == "unbuilt"}
+        releasing = counted | left.keys() | waiting
+        before: Mapping[str, int] = self._release_tries
+        tries = {r: before.get(r, 0) + 1 for r in waiting}
+        self._release_tries = tries
+        stuck = sorted(r for r, n in tries.items() if n >= RELEASE_TRIES)
         summary = settle(plan.summary, held=self._held)
-        return replace(
-            summary,
-            pending=summary.pending + len(releasing) - len(counted),
-            blocked=summary.blocked + sum(how == "blocked" for how in left.values()),
-        ), releasing
+        return (
+            replace(
+                summary,
+                pending=summary.pending + len(releasing) - len(counted) - len(stuck),
+                blocked=summary.blocked + len(stuck),
+            ),
+            releasing,
+            [f"the release of {r}" for r in stuck],
+        )
 
     def _record_pass(self, paced: PassPlan | None, summary: Summary, releasing: set[str]) -> None:
         """What the next paced pass decides on: this one's *summary* and *releasing* repos."""

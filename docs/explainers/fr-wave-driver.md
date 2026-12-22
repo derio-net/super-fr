@@ -220,10 +220,10 @@ is true now, not from what it remembers. In order, a pass:
     the driver does not run the program for it. A base branch that stands at a tagged release
     candidate can still owe its final, so there the program is asked. `drive` keeps running
     until such a train lands, even when every batch is closed out. It stops with exit 3 when
-    the release is blocked or the program refuses it, since then it needs you. The release
-    workflow only checks the tip of the base branch and tags it, on every push to it and once
-    a day; it tags only the
-    number the program makes from the inputs the release commit records. See the merge
+    the release is blocked, or could not be made in ten passes in a row, since then it needs
+    you. The release workflow only checks the tip of the base branch and tags it, on every
+    push to it and once a day; it tags only the number the program makes from the inputs the
+    release commit records. See the merge
     protection page. A missing `release:` behaves as `none`, which runs the queue without
     releases. A repo still set to `workflow` is held without starting its batches or
     landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs

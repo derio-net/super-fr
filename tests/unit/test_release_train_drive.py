@@ -21,6 +21,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.queue_exec import LandResult
+from fr.triage.wave_driver_queue import RELEASE_TRIES
 from fr.triage.wave_queue import SlotCheck
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
@@ -261,19 +262,48 @@ def test_a_repo_whose_queue_could_not_run_still_owes_its_release(
             "HTTP 502" if second() else real(self, facts, repo)))  # fmt: skip
     code, out = rig.drive(tmp_path)
     assert code == 0, out
-    assert "its release waits for a pass that can run its queue" in " ".join(out.split()) or built
     assert _events(tmp_path) == ["release_train", "queue_land", "train_end"], out
 
 
-def test_a_release_the_program_refuses_ends_the_drive_as_the_operators(
+def test_a_release_that_is_never_built_ends_the_drive_as_the_operators(
     tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
 ) -> None:
-    """Review d-r2: the program answers the same on the same `main`, so nothing polls for it."""
-    from fr.triage.queue_exec import ReleaseProgramStopError
+    """Review d-r2, d-r4: a refusal, a program that cannot start or a placement that has no
+    release answers the same each pass; the drive names it and stops, never polling forever."""
+    from fr.triage.batch_merge import MergeStopError
 
     _closed_out(tmp_path, world)
-    release.builds = [ReleaseProgramStopError("the release program refused: a bad fragment")]
-    rig = _rig(monkeypatch, world, tmp_path, passes=3)
+    release.builds = [MergeStopError("the release program refused: a bad fragment")]
+    rig = _rig(monkeypatch, world, tmp_path, passes=20)
     code, out = rig.drive(tmp_path)
-    assert (code, rig.naps) == (3, []), out
+    assert (code, len(rig.naps)) == (3, RELEASE_TRIES - 1), out
     assert "a bad fragment" in out and f"the release of {REPO}" in " ".join(out.split())
+
+
+@pytest.mark.parametrize("event", ["open", "asked"])
+def test_a_release_whose_queue_stays_held_ends_the_drive_as_the_operators(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, event: str
+) -> None:
+    """Review d-r6: a hold only the operator can clear."""
+    from fr.triage.wave_driver import WaveDriver
+
+    _closed_out(tmp_path, world, queues=TRAIN + (OPEN if event == "open" else ASKED))
+    monkeypatch.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+    rig = _rig(monkeypatch, world, tmp_path, passes=20)
+    code, out = rig.drive(tmp_path)
+    assert (code, len(rig.naps)) == (3, RELEASE_TRIES - 1), out
+
+
+def test_a_release_built_after_failures_starts_its_count_again(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    from fr.triage.gitseam import GitError
+
+    _closed_out(tmp_path, world)
+    hung = [GitError("the remote hung up")] * (RELEASE_TRIES - 1)
+    release.builds = [*hung, "owed", *hung, "owed"]
+    release.checks = [RED, GREEN]
+    rig = _rig(monkeypatch, world, tmp_path, passes=40)
+    code, out = rig.drive(tmp_path)
+    assert code == 0 and release.made == 2, out
+    assert _events(tmp_path)[-2:] == ["queue_land", "train_end"]

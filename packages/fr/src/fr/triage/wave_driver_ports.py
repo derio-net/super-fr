@@ -152,6 +152,7 @@ class DriverState(Protocol):
     warned: set[str]
     _first_seen: dict[str, datetime]
     _placement_memo: dict[str, str]
+    _release_tries: dict[str, int]
     _ci: dict[str, bool]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
@@ -368,7 +369,7 @@ class DriverState(Protocol):
 
     def _settled(
         self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
-    ) -> tuple[Summary, set[str]]: ...
+    ) -> tuple[Summary, set[str], list[str]]: ...
 
     def _record_pass(
         self, paced: PassPlan | None, summary: Summary, releasing: set[str]

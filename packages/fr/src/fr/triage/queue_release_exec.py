@@ -82,6 +82,8 @@ def _program_release(
     finally:
         checkout.remove_worktree(where)
         shutil.rmtree(program, ignore_errors=True)
+    if release is None and inputs.unknown and not upto:  # review d-r5: unknown is not "none"
+        raise MergeStopError(f"whether a release is owed is unknown: {inputs.unknown}")
     return release, checkout.message(release.sha) if release is not None else ""
 
 

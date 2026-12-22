@@ -55,13 +55,16 @@ def _candidate(tmp_path: Path) -> tuple[World, Path]:
     return w, files
 
 
-def _ask(w: World, *merged: dict[str, Any]) -> tuple[QueueExecutor, list[Any], str]:
+def _ask(
+    w: World, *merged: dict[str, Any], unknown: str | None = None
+) -> tuple[QueueExecutor, list[Any], str]:
     """One pass's release-only action on `main`; (the executor, its events, its line)."""
     events: list[Any] = []
 
     def inputs(_: Any) -> ReleaseInputs:
         return ReleaseInputs(tags=read_tags(w.checkout), last_final="v4.23.0", since=None,
-                             merged=list(merged), earlier={}, fr_sha=None)  # fmt: skip
+                             merged=list(merged), earlier={}, fr_sha=None,
+                             unknown=unknown)  # fmt: skip
 
     ex = QueueExecutor(QueuePorts(
         checkout=w.checkout, client=None, repo=REPO, scope=SCOPE, default="main",
@@ -84,7 +87,7 @@ def test_a_candidate_on_main_with_no_gate_waiting_gets_its_final(tmp_path: Path)
     ex, events, line = _ask(w)
     assert [(e.kind, e.release.kind, e.release.version) for e in events] == [
         ("release_train", "final", "4.24.0")], line  # fmt: skip
-    assert ex.release_left == "pending"
+    assert ex.release_left == "built"
 
 
 def test_a_candidate_on_main_with_a_gate_waiting_stays_as_it_is(tmp_path: Path) -> None:
@@ -113,12 +116,10 @@ def test_a_commit_holding_a_candidate_and_its_final_has_nothing_to_release(tmp_p
     assert events == [] and "nothing to release" in line
 
 
-def test_a_release_the_program_refuses_is_the_operators_not_work_to_poll_for(
-    tmp_path: Path,
-) -> None:
+def test_a_gate_state_that_could_not_be_read_is_no_answer(tmp_path: Path) -> None:
+    """Review d-r5: at the candidate's own commit an unknown gate state makes the program say
+    `none`, which one failed label read would turn into a final never made."""
     w, _ = _candidate(tmp_path)
-    w.move_main({".changes/bad.yaml": "bump: enormous\nsummary: x\n"}, message="feat: x (#9)")
-    w.fetch()
-    ex, events, line = _ask(w)
-    assert events == [] and "the release program refused" in line
-    assert ex.release_left == "blocked"
+    ex, events, line = _ask(w, unknown="PR #7 could not be read (HTTP 502)")
+    assert events == [] and "HTTP 502" in line and "no release is owed" not in line
+    assert ex.release_left == "unbuilt"

@@ -339,7 +339,7 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary, releasing = self._settled(plan, facts, judgements, left)
+            summary, releasing, unmade = self._settled(plan, facts, judgements, left)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
@@ -354,8 +354,7 @@ class ExecuteMixin(DriverState):
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
-        stuck += [f"the release of {r}" for r, how in left.items() if how == "blocked"]
-        return acted, summary, stuck
+        return acted, summary, [*stuck, *unmade]
 
     def _pass_plan(self) -> PassPlan | None:
         """Probe, then decide the pass (spec 2026-10-12-quota-pacing R7-R11); None when
