@@ -3,122 +3,134 @@ run: 2026-12-batch-killed-suite-evidence
 workflow: fr-debugging@2
 branch: fix/batch-killed-suite-evidence
 started: '2026-12-22T22:27:23+00:00'
-cursor: review
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-22T22:45:55+00:00'
+    state: pending
     emitted:
       debug: debug/batch-killed-suite-evidence.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-22T22:27:45+00:00'
-          ticket:
-            id: ac3a95611bb3bf0ff7f1afde86f354b36a9de775bbc5c56cd5cfbfbedc5a557d
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-killed-suite-evidence
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: bf649d59907f674840f6d59f30f3c58de14a8e87
-            code_tree: 36a2c13f9ce3ffcfad99765b12cdd16a453817addc2df9da366a6cd7a9634380
-            changes: []
-            predecessor: 44c03ba38d71e8ea8378fbe351662eb1695addbd75edce2869f26b407cbf77da
-            revision: fa94481ddfe28d6e388a909ff66ed4cff1a23b478b14c45d4e007df6da12bcca
-            transitions: []
-            receipt: 25c59fa7f7fbb79586973e1299a973c2c6fe97d5db2a0fdb380716edac414c1c
-            results: {}
-          harness: omp
-          session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
-          returned: '2026-12-22T22:45:54+00:00'
-          outcome: done
-        evidence:
-          followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
   review:
-    state: running
-    at: '2026-12-22T22:46:09+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-22T22:46:09+00:00'
-          ticket:
-            id: 841dc3166d00e2198c62ae94cfd3b3091eb3900eb960c17189ec7d9c15387ad7
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-killed-suite-evidence
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-killed-suite-evidence--batch-killed-suite-evidence
-              followup: followup:2026-12-batch-killed-suite-evidence
-            effect: agent
-            inputs:
-              debug: 88111d3c1f91c36715fd19ef104304e2db44f79a7ac2ba2a5a603f953d5868b6
-              followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
-            product_head: c2e4f6638e8acccb2efe5295fca8902b7468d5df
-            code_tree: 190bd3fe17c71bf240e2ba0ab1c205aac460a81832b8082434723abdce6b21ff
-            changes: []
-            predecessor: 211dbcab6ed04c32aef31cf692b5aaa929bde02c93156512cfacf391fe43bad2
-            revision: d69b4a308e5d1f7700539a9bf23905a149d665bcbff45ad7b44af7359060bc28
-            transitions: []
-          harness: omp
-          session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
-          returned: '2026-12-22T22:53:56+00:00'
-          outcome: abandoned
+    state: pending
   deliver:
     state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: review
+  steps:
+    debug:
+      state: done
+      at: '2026-12-22T22:45:55+00:00'
+      emitted:
+        debug: debug/batch-killed-suite-evidence.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-22T22:27:45+00:00'
+            ticket:
+              id: ac3a95611bb3bf0ff7f1afde86f354b36a9de775bbc5c56cd5cfbfbedc5a557d
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-killed-suite-evidence
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: bf649d59907f674840f6d59f30f3c58de14a8e87
+              code_tree: 36a2c13f9ce3ffcfad99765b12cdd16a453817addc2df9da366a6cd7a9634380
+              changes: []
+              predecessor: 44c03ba38d71e8ea8378fbe351662eb1695addbd75edce2869f26b407cbf77da
+              revision: fa94481ddfe28d6e388a909ff66ed4cff1a23b478b14c45d4e007df6da12bcca
+              transitions: []
+              receipt: 25c59fa7f7fbb79586973e1299a973c2c6fe97d5db2a0fdb380716edac414c1c
+              results: {}
+            harness: omp
+            session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
+            returned: '2026-12-22T22:45:54+00:00'
+            outcome: done
+          evidence:
+            followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
+    review:
+      state: running
+      at: '2026-12-22T22:46:09+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-22T22:46:09+00:00'
+            ticket:
+              id: 841dc3166d00e2198c62ae94cfd3b3091eb3900eb960c17189ec7d9c15387ad7
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-killed-suite-evidence
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-killed-suite-evidence--batch-killed-suite-evidence
+                followup: followup:2026-12-batch-killed-suite-evidence
+              effect: agent
+              inputs:
+                debug: 88111d3c1f91c36715fd19ef104304e2db44f79a7ac2ba2a5a603f953d5868b6
+                followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
+              product_head: c2e4f6638e8acccb2efe5295fca8902b7468d5df
+              code_tree: 190bd3fe17c71bf240e2ba0ab1c205aac460a81832b8082434723abdce6b21ff
+              changes: []
+              predecessor: 211dbcab6ed04c32aef31cf692b5aaa929bde02c93156512cfacf391fe43bad2
+              revision: d69b4a308e5d1f7700539a9bf23905a149d665bcbff45ad7b44af7359060bc28
+              transitions: []
+            harness: omp
+            session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
+            returned: '2026-12-22T22:53:56+00:00'
+            outcome: abandoned
+    deliver:
+      state: pending
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -165,5 +177,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.1.0
 issue: 1942
