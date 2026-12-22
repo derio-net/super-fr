@@ -41095,6 +41095,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: scaffold-config-target
+  title: Prevent scaffold success for ignored profile declarations
+  ids:
+  - super-fr#2147
+  rationale: 'Only #2147. Handle missing configuration-branch profile files as safely as existing ones,
+    with actionable guidance before partial product writes. Keep the existing configuration review boundary.
+    Cover quiet, stealth, and normal repo scaffolding in disposable fixtures. No live configuration, consumer
+    or triage writes. Use isolated tests, bounded tier and CI. Use only Opus for new sessions. Coordinate
+    shared surfaces and selective checkpoint needs with t150. Leave the PR draft for operator review,
+    no self-approval.'
+  order: 2
+  wave: 35
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Wayfinding and the first published epic"
