@@ -105,3 +105,58 @@ The refusal says that a finished -qq run prints no summary and names both remedi
 ### rev1-7-resolved · finding [fixed] · resolves rev1-7: A final summary that reports failures is accepted
 
 Fixed here, being the same function: a last summary that counts failed or error is refused. Pinned by failed-summary; xfailed still passes (two-runs).
+
+<!-- fr:journal kind=discovery scope=debug id=review-2 created=2026-12-22T23:27:05+00:00 -->
+### review-2 · discovery · Second independent review: five findings, kept as rev2-1 to rev2-5
+
+The reviewer agent KilledSuiteReviewTwo returned them as d-r8 to d-r12; its dispatch was closed because the fixes changed the reviewed code. rev2-2 to rev2-5 had one cause: the gate matched single patterns, so it is now a walk over the runs that a log shows. After the fixes, main was merged in.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-1 created=2026-12-22T23:27:05+00:00 state=open review_scope=in -->
+### rev2-1 · finding [open] (reviewer: in scope) · The new detached form broke a test file at collection
+
+test_run_tests_log_opencode.py reads the form out of the OpenCode rule with a pattern of the old one.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-2 created=2026-12-22T23:27:05+00:00 state=open review_scope=in -->
+### rev2-2 · finding [open] (reviewer: in scope) · The exit status is missed when a run dies in the middle of a line
+
+A killed pytest leaves its dots without a newline, so exit=137 stood on the dots' line.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-3 created=2026-12-22T23:27:05+00:00 state=open review_scope=in -->
+### rev2-3 · finding [open] (reviewer: in scope) · A closing exit=0 excuses progress that stopped early
+
+A suite piped through tail or tee ends with the pipe's status.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-4 created=2026-12-22T23:27:05+00:00 state=open review_scope=in -->
+### rev2-4 · finding [open] (reviewer: in scope) · A killed run before a finished one in the same log is accepted
+
+Only the text after the last summary was checked.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-5 created=2026-12-22T23:27:05+00:00 state=open review_scope=in -->
+### rev2-5 · finding [open] (reviewer: in scope) · pytest's interruption banner is missed when its message is long
+
+The padding shrinks to one exclamation mark.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-1-resolved created=2026-12-22T23:27:05+00:00 state=fixed resolves=rev2-1 -->
+### rev2-1-resolved · finding [fixed] · resolves rev2-1: The new detached form broke a test file at collection
+
+The test reads the new form; its 37 tests pass, so the session reader sees the new form's window.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-2-resolved created=2026-12-22T23:27:05+00:00 state=fixed resolves=rev2-2 -->
+### rev2-2-resolved · finding [fixed] · resolves rev2-2: The exit status is missed when a run dies in the middle of a line
+
+The form writes an empty line first, and the gate reads exit=N behind dots too. Pinned by the three dots-line cases; seen with a SIGKILLed pytest in omp's shell.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-3-resolved created=2026-12-22T23:27:05+00:00 state=fixed resolves=rev2-3 -->
+### rev2-3-resolved · finding [fixed] · resolves rev2-3: A closing exit=0 excuses progress that stopped early
+
+exit=0 replaces a missing summary only after 100 %, and the rule says never to pipe the suite. Pinned by piped-and-cut-off.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-4-resolved created=2026-12-22T23:27:05+00:00 state=fixed resolves=rev2-4 -->
+### rev2-4-resolved · finding [fixed] · resolves rev2-4: A killed run before a finished one in the same log is accepted
+
+A new session header before the last run's summary is refused. Two -q runs show no header; the docstring says so. Pinned by cut-off-before-a-finished-run and quoted-sessions.
+
+<!-- fr:journal kind=finding scope=debug id=rev2-5-resolved created=2026-12-22T23:27:05+00:00 state=fixed resolves=rev2-5 -->
+### rev2-5-resolved · finding [fixed] · resolves rev2-5: pytest's interruption banner is missed when its message is long
+
+pytest's own names after one exclamation mark count as the banner. Pinned by long-banner.
