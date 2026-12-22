@@ -20,3 +20,8 @@ Synthetic: `tests/integration/test_owed_release.py` (real release program, priva
 ### cause-1 · root-cause · The driver decides that no release work is left from facts read before the release program ran
 
 Two places, both named by the issues; the operator confirmed fixing both here. (1) `waits_for_tag` stops on any tag at the base, a candidate included, so the program is not asked (#2175). (2) The work count comes from the plan: a train built, or not built on an error, during the pass counts 0, and one landing or ending counted 0 before its outcome was known (#2181). With quota pacing the next pass would also carry the unchanged repo unread, plan no queue for it and end the drive.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-22T20:01:37+00:00 state=fixed -->
+### fix-1 · finding [fixed] · Only a final tag stops early, and an unfinished release train is work
+
+`waits_for_tag` stops on a final tag only. `QueueExecutor.releasing` reports what the pass built or failed to build; the settled summary counts it, and an open train counts until the next pass has seen what came of it. `pacing.json` keeps the repos concerned (`releasing`), and `releasing_repos` adds those whose record holds an open train or an unblocked ask, so the next pass reads them. A blocked release is a Need: the drive ends with exit 3.
