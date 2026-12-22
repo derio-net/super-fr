@@ -324,3 +324,8 @@ IntegratedDocs: independent of l-errors-r4, same defect.
 ### integrated-l-docs-accuracy-r3-resolved · finding [fixed] · resolves integrated-l-docs-accuracy-r3: The recovery text omitted that an unverified entry fails every check
 
 Fixed with l-errors-r4 in the skill and docs/epics.md.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r1 created=2026-12-22T13:21:57+00:00 state=open review_scope=in -->
+### integrated-l-tests-r1 · finding [open] (reviewer: in scope) · No test held the epic intake gate in the three shared skills
+
+IntegratedTests: the redirect and the --ready stop could be deleted with tests green.
