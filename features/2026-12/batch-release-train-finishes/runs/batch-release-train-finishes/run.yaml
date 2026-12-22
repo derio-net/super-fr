@@ -3,7 +3,7 @@ run: 2026-12-batch-release-train-finishes
 workflow: fr-debugging@2
 branch: fix/batch-release-train-finishes
 started: '2026-12-22T19:53:11+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
   review:
-    state: running
-    at: '2026-12-22T23:08:25+00:00'
+    state: done
+    at: '2026-12-22T23:11:09+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 342e3c721f04dd3d84e5d5cff0fb7dd19fdf9a33e39c73d45a53eaa5bd5f6997
             revision: f68f9574982802ca1a9af8aba2879e7db8f071174c2a8f17b90f6dc46832053c
             transitions: []
+            receipt: 193b1ac0c216b501bcf77074e875c60af1815cf2d786f9de662cf92762bd7299
+            results:
+              debug: 060f8f9f1c3f0820cb58d91254c09a1f01e0d83f407040ad57cd584fa7f025bd
           harness: omp
           session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+          returned: '2026-12-22T23:11:09+00:00'
+          outcome: done
+        evidence:
+          review: review-2
+          reviewer: ReleaseTrainMerged
+          findings: fix-1,rv-1,rv-2,rv-3,rv-4,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,d-r14
   deliver:
     state: pending
 reshape_history:

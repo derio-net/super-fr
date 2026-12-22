@@ -175,3 +175,8 @@ Held before this change (the carried repo is quota pacing's); a separate defect,
 ### d-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2194] · resolves d-r14: After `fr triage queue release --retry`, a drive restarted within 15 minutes of its last full pass exits 0 without retrying the release
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2194.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-22T23:11:05+00:00 -->
+### review-2 · review · The diff merged with main v11.1.2, reviewed again, raised nothing
+
+ReleaseTrainMerged, a fresh reviewer on Opus, reviewed de77058ac3: origin/main 7e1b27b28a merged, with conflicts on four reviewed stamps only. It confirmed that the merge kept both sides and that the fix works with the changes of #2174, raised no finding, and judged the empty follow-up declaration right. 868 focused tests passed on the merged tree.
