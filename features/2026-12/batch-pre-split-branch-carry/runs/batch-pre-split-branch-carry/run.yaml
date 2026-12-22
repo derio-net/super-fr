@@ -3,7 +3,7 @@ run: 2026-12-batch-pre-split-branch-carry
 workflow: fr-debugging@2
 branch: fix/batch-pre-split-branch-carry
 started: '2026-12-22T19:53:54+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -60,8 +60,8 @@ steps:
         evidence:
           followup: b95219f90d75d3c86e8c87df29f775c46e8822eb3ee89868e8b1c6b7443c63ac
   review:
-    state: running
-    at: '2026-12-22T20:17:44+00:00'
+    state: done
+    at: '2026-12-22T21:06:04+00:00'
     units:
       step/review:
         attempts:
@@ -259,6 +259,16 @@ steps:
             predecessor: 74449ef35d2a66d474ff228b2ec5a6f065d5b81a69f9949cc0e5e5baad736451
             revision: 940c42f8af0f591e5ceb8150743750f1552250faaebdef5c075f605dc2a73af6
             transitions: []
+            receipt: d3212c2361399540e2c1dbfed08dfe5b872ca5fa6798239a96077dc7b1ff2ff9
+            results:
+              debug: f077a06351c2f160e41617ca3713ab053d8029f2c9e42fe92becee40f511b4d3
+          returned: '2026-12-22T21:06:04+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: CarryDeltaReview
+          findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21
+          unobserved: reviewer,reviewer-return
   deliver:
     state: pending
 execution:
