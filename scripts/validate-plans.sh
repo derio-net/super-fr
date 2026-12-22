@@ -64,6 +64,8 @@ if [ -n "$FR_BIN" ]; then
   fi
   rm -f "$FR_ERR"
 fi
+# Only fr's answer names a plans directory, never a variable the caller exported (gh#2071).
+unset FR_PLANS_DIR FR_ARCHIVED_PLANS_DIR FR_LEGACY_ARCHIVED_PLANS_DIR
 for _fr_key in FR_PLAN_CONFIG_FILE FR_PLANS_DIR FR_ARCHIVED_PLANS_DIR FR_LEGACY_ARCHIVED_PLANS_DIR; do
   _fr_val="$(_fr_answer "$_fr_key")"
   if [ -n "$_fr_val" ]; then printf -v "$_fr_key" '%s' "$_fr_val"; fi
@@ -130,12 +132,13 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
     esac
   fi
 fi
-# The product checkout's literal directories hold plans only under `repo`. Under any other
+# The product checkout's literal directories hold plans only under `repo`, or outside a git repo
+# (`none`), where fr names no directory and the script reads below the cwd. Under any other
 # placement a directory fr did not name is not read: quiet and stealth have no plans before the
 # branch has a feature, and no archive directories (gh#2056, t8-5); under an unknown one the
 # product's files may be stale (gh#2071). An empty value here means "do not read".
 case "$FR_PLACEMENT_SEEN" in
-  ""|repo)
+  ""|repo|none)
     : "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
     : "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
     : "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
@@ -256,7 +259,7 @@ else
   # Nothing validated must not read as a pass: say so when fr could not name the placement.
   case "$FR_PLACEMENT_SEEN" in
     unknown*)
-      echo "fr: the plans below $REPO_ROOT/$_fr_art are ignored under placement $FR_PLACEMENT_SEEN: run fr settings paths to see why, then validate again" >&2
+      echo "fr: the plans below $REPO_ROOT/$_fr_art are ignored under placement $FR_PLACEMENT_SEEN: run fr settings paths --shell --no-create to see why, then validate again" >&2
       ;;
   esac
   # Live plans, the canonical archive (2026-06-05 spec), the legacy one of unmigrated repos.

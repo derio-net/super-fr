@@ -344,10 +344,15 @@ def _fetched_ref(root: Path, name: str) -> None:
 
 
 def _run_script(
-    script: Path, repo: Path, bindir: Path | None, *args: str
+    script: Path,
+    repo: Path,
+    bindir: Path | None,
+    *args: str,
+    exported: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     path = f"{bindir}:" if bindir else ""
     env = {"PATH": path + "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "HOME": str(repo)}
+    env |= exported or {}
     return subprocess.run(
         ["bash", str(script), *args], cwd=repo, env=env, capture_output=True, text=True, check=False
     )
@@ -404,6 +409,32 @@ def test_the_repo_placement_still_reads_every_product_plans_directory(
     res = _run_script(script, repo, _bindir(tmp_path, body))
     assert res.returncode == 1, (res.stdout, res.stderr)
     assert [name for name in stale if name in res.stderr] == stale
+
+
+def test_outside_a_git_repo_the_directory_s_own_plans_are_read(
+    tmp_path: Path, script: Path
+) -> None:
+    """There fr answers `FR_PLACEMENT=none` and nothing else (review d-r1)."""
+    root = tmp_path / "plain"
+    stale = _stale_plans(root)
+    res = _run_script(script, root, _bindir(tmp_path, "echo FR_PLACEMENT=none\n"))
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert [name for name in stale if name in res.stderr] == stale
+
+
+@pytest.mark.parametrize("body", [None, "echo FR_PLACEMENT=quiet\n"], ids=["unknown", "quiet"])
+def test_exported_directory_variables_do_not_bring_the_product_plans_back(
+    repo: Path, tmp_path: Path, script: Path, body: str | None
+) -> None:
+    """Only fr's answer names a directory, never the caller's environment (review d-r3)."""
+    _stale_plans(repo)
+    _fetched_ref(repo, "fr")
+    keys = ("FR_PLANS_DIR", "FR_ARCHIVED_PLANS_DIR", "FR_LEGACY_ARCHIVED_PLANS_DIR")
+    exported = {
+        key: str(repo / ARTIFACT_ROOT / rel) for key, rel in zip(keys, LITERAL_DIRS, strict=True)
+    }
+    res = _run_script(script, repo, _bindir(tmp_path, body), exported=exported)
+    assert res.returncode == 0, (res.stdout, res.stderr)
 
 
 def test_a_refusal_still_fails_with_a_fetched_configuration_branch(

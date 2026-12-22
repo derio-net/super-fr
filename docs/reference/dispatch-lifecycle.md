@@ -156,9 +156,9 @@ quiet, and `fr settings paths` prints it as `FR_PLAN_CONFIG_FILE`. Only
 `scripts/validate-plans.sh` reads it.
 The script falls back to defaults when the file is absent, so a repo works without one.
 With no file argument it validates the plans directories that `fr settings paths` names. It
-reads the product's `docs/fr/` plans only under the `repo` placement. When fr cannot name the
-placement and `origin/fr-config` or `origin/fr` was fetched, it validates no product plans,
-prints one line that says so, and exits 0.
+reads `docs/fr/` in the checkout only under the `repo` placement or outside a git repo. When
+fr cannot name the placement and `origin/fr-config` or `origin/fr` was fetched, it validates
+no product plans, prints one line that says so, and exits 0.
 Before fr 9.2 it also reads the older `plan-config.yaml` below the previous artifact root while the new
 file is absent. From fr 9.2 it ignores that file and prints one line that names
 `fr migrate artifacts --yes`.
