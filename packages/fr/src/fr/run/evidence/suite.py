@@ -78,7 +78,12 @@ def verify_tests_log(
     # One second of slack either side: the cursor stamps at second precision,
     # and a filesystem's mtime may round (review r1-1).
     slack = _dt.timedelta(seconds=1)
-    if windows is not None and not any(s - slack <= modified <= e + slack for s, e in windows):
+    unwritten = windows is not None and not any(
+        s - slack <= modified <= e + slack for s, e in windows
+    )
+    if unwritten and not finished:
+        warnings.append(_failed_suite_note(key, log))
+    elif unwritten:
         if not windows and wrote_before(path, opened, modified, slack):
             # gh#765: the suite shared one call with the `fr run advance` that
             # opened this unit, so that call predates it. Still refused — the
@@ -229,12 +234,21 @@ def read_suite_log(
     if finished and (why := unfinished(data)):
         raise RunRefusal(
             refusal(
-                f"[red]{key}: --evidence tests={log}: {escape(why)}. It is not a result. Run "
-                "the full suite again to its end, never under `timeout`, and name that "
-                "log.[/red]"
+                f"[red]{key}: --evidence tests={log}: {escape(why)}. It proves nothing. Run "
+                "the full suite to its end, never under `timeout`, and name that log.[/red]"
             )
         )
     return path, data
+
+
+def _failed_suite_note(key: str, log: str) -> Say:
+    """A return that is not `done` vouches for no code, and a suite that failed ends its
+    command with its own status, which the session readers do not count as a write."""
+    return Say(
+        f"[yellow]{key}: fr saw no successful command that wrote {log}, as when the suite "
+        "itself failed; kept for a return that is not done.[/yellow]",
+        soft_wrap=True,
+    )
 
 
 def _unobserved_exit(key: str, data: bytes) -> Verdict[str] | None:
@@ -588,7 +602,10 @@ def verify_phase_tests_log(
         )
     slack = _dt.timedelta(seconds=1)
     if isinstance(windows, list):
-        if not any(s - slack <= modified <= e + slack for s, e in windows):
+        written = any(s - slack <= modified <= e + slack for s, e in windows)
+        if not written and not record_tree:
+            warnings.append(_failed_suite_note(key, log))
+        elif not written:
             why = (
                 "no command of the unit's holder wrote it (a `>`, `>>` or `tee` naming it)"
                 if not windows

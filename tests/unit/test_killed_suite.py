@@ -23,6 +23,8 @@ from fr.harness.long_commands import (
     STOP,
     SUITE_FORM,
 )
+from fr.run import telemetry
+from fr.run.evidence import suite
 from fr.run.evidence.suite import read_suite_log
 from fr.run.verdict import RunRefusal
 
@@ -153,6 +155,7 @@ def test_this_repos_own_sessions_carry_it(request: pytest.FixtureRequest) -> Non
 
 DOTS = "." * 72
 KILLED = "fr-suite: killed by SIGTERM after 78 of 100 tests — not a result"
+HEADER = "=" * 12 + " test session starts " + "=" * 12
 SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
 
 
@@ -169,6 +172,11 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         f"replacing crashed worker gw1\n{DOTS} [100%]\n{SUMMARY}exit=0\n",
         f"{DOTS} [ 76%]\n......[gw0] node down: Not properly terminated\n"
         f"F{DOTS} [100%]\n{SUMMARY}exit=0\n",
+        ".....",
+        f".....\n{'!' * 30} KeyboardInterrupt {'!' * 30}\n5 passed in 2.97s\n",
+        f"{HEADER}\ntest_a.py .... [100%]\n==== 4 passed in 0.10s ====\n{HEADER}\ntest_b.py ...",
+        f"\x1b[1m{HEADER}\x1b[0m\ncollected 9 items\n",
+        f"{DOTS} [100%]\n3 failed, 69 passed in 1.02s\n",
     ],
     ids=[
         "failed",
@@ -179,6 +187,11 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         "killed-line",
         "lost-worker",
         "lost-mid-line",
+        "dots-only",
+        "interrupted",
+        "cut-off-after-a-finished-run",
+        "coloured",
+        "failed-summary",
     ],
 )
 def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str) -> None:
@@ -195,9 +208,22 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         f"{DOTS} [100%]\n===== 72 passed in 1.02s =====\nexit=0\n",
         f"{DOTS} [100%]\nexit=0\n",
         "ok  \texample.org/pkg\t0.012s\n",
+        "....\n------\nRan 4 tests in 0.001s\n\nOK\n",
+        "bringing up nodes...\n\x1b[32m.\x1b[0m\x1b[32m.\x1b[0m [100%]\n"
+        "\x1b[32m\x1b[1m2 passed\x1b[0m\x1b[32m in 0.51s\x1b[0m\n",
+        f"{HEADER}\n==== 1 passed in 0.1s ====\n{HEADER}\n==== 70 passed, 1 xfailed in 3.1s ====\n",
         "PASSED test_x - asserted 'replacing crashed worker gw1'\n72 passed in 1.02s\n",
     ],
-    ids=["summary", "summary-and-exit", "qq-and-exit", "another-runner", "quoted"],
+    ids=[
+        "summary",
+        "summary-and-exit",
+        "qq-and-exit",
+        "go",
+        "unittest",
+        "coloured",
+        "two-runs",
+        "quoted",
+    ],
 )
 def test_a_finished_log_is_read(tmp_path: Path, text: str) -> None:
     (tmp_path / "suite.log").write_text(text)
@@ -205,7 +231,26 @@ def test_a_finished_log_is_read(tmp_path: Path, text: str) -> None:
     assert read_suite_log("deliver", "suite.log", tmp_path)[1] == text.encode()
 
 
-def test_a_failed_return_may_name_an_unfinished_log(tmp_path: Path) -> None:
+@pytest.mark.parametrize("windows", [[], None], ids=["readable", "unreadable"])
+def test_a_failed_return_may_name_the_log_of_a_failed_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, windows: list[object] | None
+) -> None:
+    """The suite's own status ends its command, so no session reader counts it as a write."""
     (tmp_path / "suite.log").write_text(f"{DOTS} [ 78%]\nexit=137\n")
+    monkeypatch.setattr(telemetry, "orchestrator_wrote_since", lambda *_: windows)
+    monkeypatch.setattr(suite, "phase_log_windows", lambda *_: windows or [])
+    monkeypatch.setattr(suite, "refuse_stale_suite_log", lambda *_: None)
+    opened = "2026-01-01T00:00:00+00:00"
 
-    assert read_suite_log("p1", "suite.log", tmp_path, finished=False)
+    whole = suite.verify_tests_log("deliver", "suite.log", tmp_path, opened=opened, finished=False)
+    phase = suite.verify_phase_tests_log(
+        "p1", "suite.log", tmp_path, opened=opened, holder="a1", record_tree=False
+    )
+
+    assert whole.witness and phase.witness
+    assert whole.warnings and phase.warnings
+    for done in (
+        suite.verify_tests_log("deliver", "suite.log", tmp_path, opened=opened),
+        suite.verify_phase_tests_log("p1", "suite.log", tmp_path, opened=opened, holder="a1"),
+    ):
+        assert done.witness is None
