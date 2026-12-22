@@ -279,3 +279,8 @@ Append a discovery with the entry id and the notice; on resume treat an operator
 ### integrated-l-errors-r6 · finding [open] (reviewer: in scope) · The import steps did not check who decided the source entry
 
 IntegratedErrors: fr accepts any existing entry as an import source.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r6-resolved created=2026-12-22T13:20:01+00:00 state=fixed resolves=integrated-l-errors-r6 -->
+### integrated-l-errors-r6-resolved · finding [fixed] · resolves integrated-l-errors-r6: The import steps did not check who decided the source entry
+
+Check decided_by, state who decided it or that the source does not say, flag other choices for chart review, never import from the epic itself.
