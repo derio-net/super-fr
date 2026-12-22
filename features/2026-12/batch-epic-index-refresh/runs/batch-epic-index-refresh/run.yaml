@@ -176,7 +176,59 @@ steps:
           reviewer: EpicRefreshReview4
           findings: fix-superseded,first-round-1,first-round-2,third-round-1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-22T21:20:17+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-22T21:20:17+00:00'
+          ticket:
+            id: a9c7d893b8d3bccf6d4c8c93dd27484d35856ca0ac067259bec19cb67aa1eebf
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-index-refresh
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-epic-index-refresh--epic-index-refresh
+              followup: followup:2026-12-batch-epic-index-refresh
+            effect: agent
+            inputs:
+              debug: e4b9f486a5cca4c6210f970dd6ed3ee7d5cb2f83b03ac94b3b43f574cd300939
+              followup: 220ad7880239d19fa9836942e22faa655efb0ba386900e0b8076436af980b0ed
+            product_head: 7311a61783868a510cf513e10f5cb73c093734e4
+            code_tree: 134988b8637af4f79f0695be8fc5dcd8d42db9c24ae89506492732316937bbec
+            changes: []
+            predecessor: e61ad926d62a896382a09bb557c24efe910c6f400924f59344b5136bd40bb5a3
+            revision: 35f4d93109fb8caba3ad1400590162e156dcaf192857a7cf1b0bf54b670949cf
+            transitions: []
+          harness: omp
+          session: 360351d2-9e97-492a-bd8f-ea3ec146f04c
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
