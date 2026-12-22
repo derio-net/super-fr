@@ -53,7 +53,8 @@ class Settled:
 
     files: dict[str, File]
     fragment: str | None = None
-    """The text of the branch's fragment, when no file of *files* is to hold it."""
+    """What the fragment of the branch's feature on the placement branch is to say, when the
+    branch has one there, or is to have one, and something is to be added."""
     told: tuple[str, ...] = ()
 
 
@@ -63,8 +64,8 @@ def is_report(rel: str) -> bool:
     return rel in REPORT_PATHS
 
 
-def holds_old_form(files: Mapping[str, File]) -> bool:
-    return MATRIX in files or any(is_report(rel) for rel in files)
+def is_fragment(rel: str) -> bool:
+    return (id_of_rel(rel) or ("",))[0] == KIND
 
 
 def settle(
@@ -73,17 +74,20 @@ def settle(
     product: Path,
     before: bytes | None,
     known: Effective | None,
-    mine: Callable[[str], bool],
+    own: Sequence[str],
+    newer: Callable[[str], bool],
     feature: str,
     where: str | None,
     held: Mapping[str, str],
 ) -> Settled:
     """*files* with the rows of its matrix in the branch's own fragment, and without its reports.
 
-    *before*: the matrix the branch started from. *known*: the merged rows. *mine*: whether a
-    fragment's path is the branch's to write. The rows go to the fragment that *files* has,
-    else to the one of the feature the branch has on the placement branch already, at *where*
-    there, else to a new one, for *feature*. *held*: every fragment there, path -> text."""
+    *before*: the matrix the branch started from. *known*: the merged rows. *own*: the fragments
+    in *files* that are the branch's to write. *held*: every fragment on the placement branch,
+    path -> text; the branch's feature has its own at *where* there, None when the branch has no
+    feature yet. What is there may be newer than the branch's file, so the file is added to it,
+    row by row. It goes over it only when *newer* says that the branch had that very text, and
+    then only when it drops nothing of it."""
     from fr.acceptance.model import AcceptanceError
 
     rest = {rel: file for rel, file in files.items() if not is_report(rel)}
@@ -92,10 +96,84 @@ def settle(
         "(`fr acceptance report` writes one)"
         for rel in sorted(files.keys() - rest.keys())
     ]
-    if MATRIX not in rest:
-        return Settled(rest, told=tuple(told))
+    matrix = rest.pop(MATRIX, None)
+    texts = {rel: _text(rest[rel][1], rel) for rel in own}
+    at = where or (own[0] if own else repo_rel(KIND, feature))
+    text = held.get(at) if where is not None else texts.get(at)
     try:
-        repo, rows = _rows(rest.pop(MATRIX)[1], product)
+        if where is not None:
+            for rel in own:
+                del rest[rel]
+                replaces = text is None or (newer(rel) and _covers(texts[rel], text, at))
+                text = texts[rel] if replaces or text is None else _added(text, at, texts[rel])
+        if matrix is not None:
+            others = _parsed({rel: one for rel, one in held.items() if rel != where})
+            mine = [_parsed({at: text})[at]] if text is not None else []
+            mine += _parsed(
+                {rel: texts[rel] for rel in own if where is None and rel != at}
+            ).values()
+            new, changed, repo = _of_matrix(matrix[1], product, before, known, mine, others, told)
+            if new or changed:
+                text = _written(text, at, feature, repo, new, changed)
+                told.append(
+                    f"{MATRIX}: {len(new)} row(s) this branch added and "
+                    f"{len({a.row for a in changed})} it changed are in its own fragment now"
+                )
+    except AcceptanceError as e:
+        raise MoveError(
+            f"{_REFUSED} rows of this branch cannot be added to {forms.plain(at)}: "
+            f"{forms.plain(str(e))}. Put that file right, commit, and run this command again; "
+            "nothing was written"
+        ) from e
+    if where is not None:
+        return Settled(rest, text, tuple(told))
+    if text is not None:
+        rest[at] = rest[at][0] if at in rest else "100644", text.encode()
+    return Settled(rest, told=tuple(told))
+
+
+def _covers(text: str, there: str, at: str) -> bool:
+    """Whether the branch's fragment *text* drops no row, walk or amendment of *there*."""
+    mine, held = _parsed({at: text})[at], _parsed({at: there})[at]
+    rows = {row.id: row for row in mine.rows}
+    return mine.amendments[: len(held.amendments)] == held.amendments and all(
+        row.id in rows and rows[row.id].walks[: len(row.walks)] == row.walks for row in held.rows
+    )
+
+
+def _added(there: str, at: str, text: str) -> str:
+    """The fragment *there*, on the placement branch, with what only the branch's *text* has."""
+    held, mine = _parsed({at: there})[at], _parsed({at: text})[at]
+    rows = {row.id: row for row in held.rows}
+    differ = [row.id for row in mine.rows if row.id in rows and not _same(row, rows[row.id])]
+    n = min(len(held.amendments), len(mine.amendments))
+    if held.amendments[:n] != mine.amendments[:n]:
+        differ += sorted({a.row for a in mine.amendments if a not in held.amendments})
+    if differ:
+        raise MoveError(
+            f"{_REFUSED} this branch's acceptance fragment and {forms.plain(at)} on the placement "
+            f"branch say other things of {forms.plain(', '.join(dict.fromkeys(differ)))}, and fr "
+            "will not choose. Take those rows, and what amends them, out of this branch's file, "
+            "commit, run this command again, then record what this branch says of them with "
+            "`fr acceptance set-status` or `fr acceptance amend`; nothing was written"
+        )
+    new = [row for row in mine.rows if row.id not in rows]
+    more = mine.amendments[n:]
+    return _written(there, at, held.feature, held.repo, new, more) if new or more else there
+
+
+def _of_matrix(
+    data: bytes,
+    product: Path,
+    before: bytes | None,
+    known: Effective | None,
+    own: Sequence[Fragment],
+    others: Mapping[str, Fragment],
+    told: list[str],
+) -> tuple[list[Row], list[Amendment], str]:
+    """(the rows the branch's matrix adds, the amendments it makes, its repository)."""
+    try:
+        repo, rows = _rows(data, product)
     except ValueError as e:
         raise MoveError(
             f"{_REFUSED} {MATRIX} cannot be split into rows: {e}. Correct the file in this branch, "
@@ -110,52 +188,17 @@ def settle(
                 f"{MATRIX}: what this branch started from cannot be read ({e}), so every row that "
                 "is not on the placement branch counts as this branch's"
             )
-    own = sorted(rel for rel in rest if (id_of_rel(rel) or ("",))[0] == KIND and mine(rel))
-    texts = {rel: _text(rest[rel][1], rel) for rel in own}
-    if own and where is not None and where in held:
-        if any(text != held[where] for text in texts.values()):
-            raise MoveError(
-                f"{_REFUSED} {forms.plain(', '.join(own))} is not what this branch's feature "
-                f"has at {forms.plain(where)} on the placement branch, where rows and walks may "
-                "have come since. Take it out of this branch, commit, and run this command "
-                f"again: the rows of {MATRIX} are added to the one there; nothing was written"
-            )
-        for rel in own:
-            del rest[rel]
-        own, texts = [], {}
-    at = own[0] if own else where or repo_rel(KIND, feature)
-    if not own and where is not None and where in held:
-        texts[at] = held[where]
-    others = _parsed({rel: text for rel, text in held.items() if rel != where})
-    mine_now = _parsed(texts)
-    names = {frag.repo for frag in (*others.values(), *mine_now.values())}
-    if names - {repo}:
+    names = {frag.repo for frag in (*others.values(), *own)} - {repo}
+    if names:
         raise MoveError(
             f"{_REFUSED} {MATRIX} is of the repository {forms.plain(repo)}, and the acceptance "
-            f"rows on the placement branch are of {forms.plain(', '.join(sorted(names - {repo})))}"
-            ". Name that one in its `org:`, its `repo:` and its refs, commit, and run this "
-            "command again; nothing was written"
+            f"rows on the placement branch are of {forms.plain(', '.join(sorted(names)))}. Name "
+            "that one in its `org:`, its `repo:` and its refs, commit, and run this command "
+            "again; nothing was written"
         )
-    new, changed, said = _judge(rows, was, known, list(mine_now.values()), others)
+    new, changed, said = _judge(rows, was, known, own, others)
     told += said
-    if not new and not changed:
-        return Settled(rest, told=tuple(told))
-    try:
-        text = _written(texts.get(at), at, feature, repo, new, changed)
-    except AcceptanceError as e:
-        raise MoveError(
-            f"{_REFUSED} the rows of {MATRIX} cannot be added to {forms.plain(at)}: "
-            f"{forms.plain(str(e))}. Put that file right, commit, and run this command again; "
-            "nothing was written"
-        ) from e
-    told.append(
-        f"{MATRIX}: {len(new)} row(s) this branch added and {len({a.row for a in changed})} it "
-        "changed are in its own fragment now"
-    )
-    if at == where:
-        return Settled(rest, text, tuple(told))
-    rest[at] = rest[at][0] if own else "100644", text.encode()
-    return Settled(rest, told=tuple(told))
+    return new, changed, repo
 
 
 def _text(data: bytes, what: str) -> str:
@@ -229,6 +272,7 @@ def _judge(
     clash: list[str] = []
     absent: list[str] = []
     theirs: list[str] = []
+    foreign: list[str] = []
     for rid, row in rows.items():
         start = was.get(rid)
         at, defined = elsewhere.get(rid, ("", None))
@@ -244,7 +288,7 @@ def _judge(
             if untouched or _same(row, defined):
                 theirs.append(f"{rid} ({at})")
             else:
-                clash.append(rid)
+                foreign.append(f"{rid} ({at})")
         elif untouched or _same(row, there):
             continue
         elif (
@@ -256,6 +300,13 @@ def _judge(
             changed += steps
         else:
             clash.append(rid)
+    if foreign:
+        raise MoveError(
+            f"{_REFUSED} {MATRIX} changes rows that another feature on the placement branch "
+            f"defines and that do not count as merged: {forms.plain(', '.join(foreign))}. Take "
+            f"those rows out of {MATRIX}, commit, and run this command again. Record the change "
+            "in the workspace of that feature, or here once it has merged; nothing was written"
+        )
     if clash:
         raise MoveError(
             f"{_REFUSED} {MATRIX} and the placement branch disagree on {len(clash)} row(s), and "
@@ -366,4 +417,4 @@ def _written(
     return text
 
 
-__all__ = ["MATRIX", "Settled", "holds_old_form", "is_report", "settle"]
+__all__ = ["MATRIX", "Settled", "is_fragment", "is_report", "settle"]

@@ -632,7 +632,7 @@ def _profiles(root: Path) -> _Profiles:
     writer = config.QuietWriter(root)
     writer.fetch()
     there = writer.tip(config.rel("profiles.yaml"))
-    if there == texts["HEAD"]:
+    if there == texts["HEAD"] or texts["HEAD"] == texts.get(base):  # no change but fr's stamp
         return _Profiles(drop=(old,))
     if there is None or there == texts.get(base):
         return _Profiles(propose=texts["HEAD"])
@@ -665,6 +665,23 @@ def _propose_profiles(root: Path, text: str, emit: Callable[[str], None]) -> Non
         f"{config.LEGACY_PROFILES}: {describe(opened)} with this branch's change of it, as {new}. "
         f"Once that is merged, run `{COMMAND}` again: it takes the old file off this branch"
     )
+
+
+def _carried(
+    root: Path, branch: str, base: str, names: list[str], source: str, files: Mapping[str, File],
+    change: bytes | None, attempt: CarryPush, said: list[str],
+) -> list[str]:  # fmt: skip
+    """One attempt to quiet: the carry, the removal, and the push of both."""
+    from fr.git_policy.product import push_product_branch
+
+    if attempt.product != source:
+        raise SettingsError("the product branch moved while preparing the carry")
+    if files or change is not None:
+        message = f"chore(fr): migrate {branch}'s artifacts to placement {paths.QUIET}"
+        _carry(root, paths.QUIET, branch, files, change, message, said.append, attempt=attempt)
+    subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {paths.QUIET}, R28)"
+    _remove(root, branch, base, names, subject, attempt)
+    return push_product_branch(root, _remote(root), branch, carry=attempt)
 
 
 def _into_outside(
@@ -716,17 +733,16 @@ def _into_outside(
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
         names = [*names, *(rel for rel, _ in fragments), *profiles.drop]
         _approve_push(gate, branch)
-        with _migration(root, branch, base, names) as attempt:
-            if attempt.product != source:
-                raise SettingsError("the product branch moved while preparing the carry")
-            message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-            if at_head or change is not None:
-                _carry(
-                    root, current, branch, at_head, change, message, said.append, attempt=attempt
-                )
-            subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
-            _remove(root, branch, base, names, subject, attempt)
-            pushed = push_product_branch(root, remote, branch, carry=attempt)
+        kept: CarryPush | None = None
+        try:
+            with _migration(root, branch, base, names) as attempt:
+                kept = attempt
+                pushed = _carried(root, branch, base, names, source, at_head, change, attempt, said)
+        except _FAILURES:
+            if kept is not None and kept.publication not in ("not attempted", "refused"):
+                for line in said:  # both commits are kept, and the retry only pushes them
+                    emit(line)
+            raise
     else:
         code = _migration_pending(root, branch, remote)
         if not code and not fr_pending(root, remote):

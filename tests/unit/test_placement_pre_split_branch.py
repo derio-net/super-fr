@@ -249,7 +249,7 @@ def test_a_row_whose_merge_cannot_be_read_is_never_taken_for_a_new_one(tmp_path:
         late=True,
     )  # fmt: skip
     before = _state(origin, ws)
-    with pytest.raises(SettingsError, match="disagree on 1 row.*r0"):
+    with pytest.raises(SettingsError, match="do not count as merged: r0"):
         drift.migrate_branch(ws)
     assert _state(origin, ws) == before
 
@@ -306,23 +306,79 @@ def test_a_changed_row_that_comes_again_is_known(tmp_path: Path) -> None:
     assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
 
 
-def test_the_branchs_fragment_never_goes_over_a_newer_one_on_fr(tmp_path: Path) -> None:
-    own = _merged().replace("2026-01-01-old", "2026-02-01-live").replace("r0", "mine")
-    files = {
-        "docs/acceptance/features/2026-02-01-live.yaml": own,
-        MATRIX: _matrix(_row("mine"), _row("new")),
-    }
-    origin, ws = _branch(tmp_path, files)
+FRAG = "docs/acceptance/features/2026-02-01-live.yaml"
+
+
+def _own(*rows: dict[str, Any]) -> str:
+    """The branch's fragment with *rows*."""
+    from fr.acceptance.edit import render_fragment
+    from fr.acceptance.model import Row
+
+    made = [Row.model_validate({**r, "origin": ["spec:2026-02-01-live"]}) for r in rows]
+    return render_fragment("2026-02-01-live", "derio-net/widgets", made)
+
+
+def _walked_on_fr(ws: Path, rid: str) -> None:
+    """A walk recorded on *rid* in the feature's own fragment, as fr's commands write it."""
+    from fr.acceptance.edit import replace_row
+    from fr.acceptance.model import Walk
+    from fr.git_policy import vouch
+
+    fr = quiet.ensure_worktree(ws)
+    [path] = fr.glob("features/*/live/acceptance.yaml")
+    text = path.read_text()
+    row = next(r for r in parse_fragment(text, source=str(path)).rows if r.id == rid)
+    walked = row.model_copy(update={"status": "walked", "walks": (Walk.model_validate(WALK),)})
+    path.write_text(replace_row(text, rid, walked))
+    tip = vouch.fr_head(fr)
+    git(fr, "commit", "-qam", "chore(fr): walk")
+    vouch.made_since(fr, tip)
+
+
+@pytest.mark.parametrize("beside", [{REPORT: "<p/>"}, {}, {MATRIX: _matrix(_row("new"))}])
+def test_a_stale_fragment_adds_to_the_one_on_fr_and_takes_nothing(
+    tmp_path: Path, beside: dict[str, str]
+) -> None:
+    origin, ws = _branch(tmp_path, {FRAG: _own(_row("mine")), MATRIX: _matrix(_row("new"))})
     drift.migrate_branch(ws)
-    _put(ws, files, "an older branch merged in")
+    _walked_on_fr(ws, "mine")
+    if beside.get(MATRIX) is None:
+        _walked_on_fr(ws, "new")
+    _put(ws, {FRAG: _own(_row("z")), **beside}, "an older branch merged in")
+    drift.migrate_branch(ws)
+    rows = {r.id: len(r.walks) for r in _fragment(origin).rows}
+    assert rows == {"mine": 1, "new": 0 if MATRIX in beside else 1, "z": 0}
+
+
+def test_a_row_the_branch_and_fr_say_otherwise_of_is_refused(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {FRAG: _own(_row("mine"))})
+    drift.migrate_branch(ws)
+    _walked_on_fr(ws, "mine")
+    _put(ws, {FRAG: _own(_row("mine"))}, "an older branch merged in")
     before = _state(origin, ws)
-    with pytest.raises(SettingsError, match="Take it out of this branch"):
+    with pytest.raises(SettingsError, match="say other things of mine"):
         drift.migrate_branch(ws)
     assert _state(origin, ws) == before
-    git(ws, "rm", "-q", "docs/acceptance/features/2026-02-01-live.yaml")
-    git(ws, "commit", "-qm", "take it out")
+
+
+def test_a_later_text_of_the_branchs_own_fragment_replaces_the_earlier(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {FRAG: _own(_row("mine"), _row("b"))})
     drift.migrate_branch(ws)
-    assert [r.id for r in _fragment(origin).rows] == ["mine", "new"]
+    _put(ws, {FRAG: _own(_row("mine", notes="edited"), _row("b"))}, "edit")
+    drift.migrate_branch(ws)
+    assert [r.notes for r in _fragment(origin).rows] == ["edited", "note b"]
+    _put(ws, {FRAG: _own(_row("mine", notes="edited"))}, "an older one, without b")
+    drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["mine", "b"]
+
+
+def test_a_changed_row_of_an_unmerged_feature_says_where_to_record_it(tmp_path: Path) -> None:
+    _, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))})
+    top = HostWorktreeTarget(ws).up(profile=None, branch="feat/top", base="feat/live").worktree
+    _put(top, {MATRIX: _matrix(_row("a", notes="edited"))}, "stacked")
+    drift.migrate_branch(ws)
+    with pytest.raises(SettingsError, match="in the workspace of that feature"):
+        drift.migrate_branch(top)
 
 
 def test_an_amendment_the_fragment_had_is_never_lost(tmp_path: Path) -> None:
@@ -506,8 +562,10 @@ def test_a_pending_push_is_finished_before_the_profiles_are_judged(
     hook.chmod(0o755)
     with monkeypatch.context() as patch:
         patch.setattr(CarryPush, "observe", lost)
+        notes: list[str] = []
         with pytest.raises(SettingsError, match="uncertain"):
-            drift.migrate_branch(ws)
+            drift.migrate_branch(ws, emit=notes.append)
+        assert any("1 row(s) this branch added" in line for line in notes)  # the carry is kept
     hook.unlink()
     quiet.write_branch_file(
         ws, quiet.CONFIG_BRANCH, quiet.paths.SWITCH_REF, NEW_PROFILES,
@@ -523,3 +581,17 @@ def test_a_pending_push_is_finished_before_the_profiles_are_judged(
     with pytest.raises(SettingsError, match="will not choose"):
         drift.migrate_branch(ws)
     assert _state(origin, ws) == before
+
+
+def test_a_profiles_file_that_only_changed_version_is_no_change(
+    tmp_path: Path, proposed: list[str]
+) -> None:
+    body = "profiles:\n  dev:\n    purpose: old\n    secrets: []\ndefault: dev\n"
+    _, ws = _branch(
+        tmp_path, {PROFILES: "schema_version: 2\n" + body + "forge:\n  type: github\n"},
+        base={PROFILES: "schema_version: 1\n" + body + "forge:\n  type: github\n"},
+        config={NEW_PROFILES: _v3(PROFILES_TEXT).replace("old", "theirs")},
+    )  # fmt: skip
+    drift.migrate_branch(ws)
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
+    assert proposed == []

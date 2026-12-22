@@ -204,3 +204,27 @@ def test_a_report_left_behind_is_said_under_stealth_too(tmp_path: Path) -> None:
     git(ws, "commit", "-qm", "wip")
     done = _fr(ws, "placement", "migrate-branch")
     assert "report_local.html: a report is derived from the rows" in done.output
+
+
+def test_a_second_stealth_copy_of_the_same_branch_says_the_same(tmp_path: Path) -> None:
+    ws, _, track = _ws(tmp_path)
+    head = "schema_version: 1\nfeature: 2026-01-01-y\nrepo: o/r\nrows:\n"
+    row = "  - id: {}\n    capability: c\n    acceptance: x\n    status: ci\n"
+    files = {
+        "docs/acceptance/features/2026-01-01-y.yaml": head + row.format("mine"),
+        "docs/acceptance/matrix.yaml": "schema_version: 5\norg: o\nrepo: r\nrows:\n"
+        + row.format("a"),
+    }
+    for rel, text in files.items():
+        (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ws / rel).write_text(text)
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    _fr(ws, "placement", "migrate-branch")
+    tip = git(track, "rev-parse", "main")
+    again = _fr(ws, "placement", "migrate-branch")
+    assert "Rewrite them before anything is pushed" in again.output
+    assert git(track, "rev-parse", "main") == tip
+    [rel] = [f for f in tracked_files(track) if f.endswith("/acceptance.yaml")]
+    text = git(track, "show", f"main:{rel}")
+    assert "id: mine" in text and "id: a" in text

@@ -101,7 +101,9 @@ def into(
         fid = None
     _, held = _held(place)
     rows: _Puts = {}
-    if pre_split.holds_old_form(files):
+    if any(rel == pre_split.MATRIX or pre_split.is_report(rel) for rel in files) or (
+        fid is not None and any(pre_split.is_fragment(_root(rel)) for rel in files)
+    ):
         files, rows = _settled(place, layout, fid, branch, base, files, product, held, store, emit)
     found = _sort(layout, fid, files, base, product, held, store)
     when = int(time.time())
@@ -168,12 +170,31 @@ def _settled(
     from fr.acceptance.model import AcceptanceError
     from fr.placement import move_check
 
-    def mine(rel: str) -> bool:
-        return layout is None or _holder(layout, rel)[0] in ("", fid)
-
     where: str | None = None
     if layout is not None and fid is not None:
         where = layout.name_of(layout.path(pre_split.KIND, fid, feature=fid))
+
+    def mine(rel: str) -> bool:
+        if layout is None:
+            return True
+        if where is None:
+            return _holder(layout, rel)[0] == ""
+        try:
+            return layout.name_of(layout.emitted(_live(rel), feature=fid)) == where
+        except SettingsError:
+            return False  # `_own` refuses it, by name
+
+    def newer(rel: str) -> bool:
+        """Whether the branch had, at some commit of its own, the very text that is there."""
+        there = held.get(where or "")
+        if base is None or there is None:
+            return False
+        said = _git(product, "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-m",
+                    f"{base}..HEAD", "--", f":(literal){rel}")  # fmt: skip
+        log = said.decode("utf-8", "replace")
+        return any(there in line.split()[2:4] for line in log.splitlines())
+
+    own = sorted(rel for rel in files if pre_split.is_fragment(_root(rel)) and mine(rel))
     at = {
         path: blob
         for path, blob in held.items()
@@ -182,8 +203,9 @@ def _settled(
     }  # fmt: skip
     data = _blobs(place.repo, list(at.values()))
     old = _files(product, base, keep={pre_split.MATRIX}.__contains__) if base else {}
+    asked = pre_split.MATRIX in files  # for a fragment alone, neither the fold nor a name is
     try:
-        known = move_check._rows(product, layout) if layout is not None else None
+        known = move_check._rows(product, layout) if layout is not None and asked else None
     except AcceptanceError as e:
         raise MoveError(
             f"{_REFUSED} the merged acceptance rows cannot be read: {e}; nothing was written"
@@ -193,8 +215,13 @@ def _settled(
         product=product,
         before=old[pre_split.MATRIX][1] if pre_split.MATRIX in old else None,
         known=known,
-        mine=mine,
-        feature=fid[8:] if fid is not None else _fragment_name(files, branch, mine),
+        own=own,
+        newer=newer,
+        feature=fid[8:]
+        if fid is not None
+        else _fragment_name(files, branch, mine)
+        if asked and not own
+        else "",
         where=where,
         held={path: data[blob].decode("utf-8", "replace") for path, blob in at.items()},
     )
