@@ -254,3 +254,8 @@ All successful appends require commit receipts without a warning. A real failure
 ### l-docs-accuracy-r1-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r1: The existing goal setup paragraph overstates the devcontainer requirement
 
 The generic setup paragraph predates the epic intake. Its blanket host claim is inaccurate independently of wayfinding; retain for separate follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r4 created=2026-12-22T13:18:59+00:00 state=open review_scope=in -->
+### integrated-l-errors-r4 · finding [open] (reviewer: in scope) · An unverified answer blocks the chart, and naming it in a D row would clear the block
+
+IntegratedErrors: an unreadable answer is still stored with decided_by=operator; epic/check.py reports a decision-orphan until superseded, and a D row silences it. IntegratedDocs raised the same as l-docs-accuracy-r3.
