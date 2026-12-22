@@ -178,3 +178,18 @@ The cursor judges each head from the one before it, starting at the reviewed hea
 ### review-note-6-resolved-2 · finding [fixed] · resolves review-note-6: redo_stage_1 names a command that a planless run refuses
 
 Every rerun that the gate prints for a planless run now carries `--gate ops-pre` (`GateTarget.rerun`). Test in test_ops_gate_planless.
+
+<!-- fr:journal kind=review scope=debug id=d-review-2 created=2026-12-22T21:35:24+00:00 -->
+### d-review-2 · review · Independent review of the final head: mergeable
+
+An eighth independent reviewer read the whole diff at 7000621adb and called it mergeable. It raised d-r15, which is out of scope: two other places print `fr ops gate` without the unit a planless run needs. The followup `none` was reviewed and found accurate.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-22T21:35:24+00:00 state=open review_scope=out -->
+### d-r15 · finding [open] (reviewer: out of scope) · The deliver hand-off and the pickup brief print fr ops gate without a unit for a planless run
+
+For a planless run with declared ops, the `deliver` hand-off (`commands/run_cmd.py`) and the `fr pickup` DevOps brief (`run/closeout.py`) print `fr ops gate --run <id>`. The command refuses that for a planless run (exit 2) and names the right one, `--gate ops-pre`. The operator loses one step and nothing is wrongly released. `GateTarget.rerun` in `ops/gate.py` has the right form.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-22T21:35:24+00:00 state=open resolves=d-r15 out_of_scope=true -->
+### d-r15-resolved · finding [out-of-scope] · resolves d-r15: The deliver hand-off and the pickup brief print fr ops gate without a unit for a planless run
+
+Predates this change, in files it does not touch.
