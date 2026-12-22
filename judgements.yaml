@@ -41942,6 +41942,23 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: config-reads-fresh-clone
+  title: Read review and debt configuration on a fresh clone
+  ids:
+  - super-fr#2010
+  rationale: 'Only #2010. Lens and debt configuration must be read from the fetched configuration branch
+    when its worktree is missing, and never read as absent when it cannot be told. Reproduce on v11.1.0
+    first; if it is already fixed, stop and report the evidence instead of writing code. Fix small in-scope
+    review findings in this PR and file an issue only for a real separate defect. Synthetic fixtures only:
+    no live consumer, configuration, release or triage writes. Focused tests, the bounded tier and CI.
+    New sessions on Opus only. Ask t150 about shared surfaces. Leave the PR draft; never approve or merge.'
+  order: 4
+  wave: 36
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 1
   title: "Releases and merges that finish without a person"
