@@ -40,3 +40,8 @@ op: org-rollout-listing
 result: failed
 reason: exit 1
 phase: post-merge
+
+<!-- fr:journal kind=decision scope=plan id=op-trust-2 created=2026-12-22T07:19:20+00:00 decided_by=operator -->
+### op-trust-2 · decision · op-trust: the operator trusted this op set (audit only; never read back)
+
+sha256: 92a813824341c5f9c9f85d2091a6a6f6e2a506f427f9ccdcb5d9f331b8fe3de5
