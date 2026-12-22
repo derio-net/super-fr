@@ -193,6 +193,12 @@ def _accepted(state: RunState, step: str) -> Ticket:
     return ticket
 
 
+def reviewed_product(state: RunState) -> tuple[str, str]:
+    """`(head, code tree)` the run's accepted independent review read. `ValueError`: none."""
+    ticket = _accepted(state, "review")
+    return ticket.product_head, ticket.code_tree
+
+
 def pinned(state: RunState, text: str, *, reviewed: bool, tree: str | None = None) -> Obligations:
     if not is_debug(state) or any(
         {"plan", "spec"} & (s.emitted or {}).keys() for s in state.steps.values()

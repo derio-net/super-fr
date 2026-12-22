@@ -590,13 +590,90 @@ def _retry_pair(root: Path, branch: str, product: str, metadata: str) -> Iterato
         raise SettingsError(message) from exc
 
 
+@dataclass(frozen=True)
+class _Profiles:
+    """What the branch did to the old profiles file, whose place under quiet is `fr-config`."""
+
+    drop: tuple[str, ...] = ()
+    """The file, when the configuration branch says what the branch says already."""
+    propose: str | None = None
+    """What the configuration branch is to say, by a pull request there."""
+
+
+def _changed_profiles(root: Path, base: str) -> bool:
+    from fr.config.migrate import LEGACY_PROFILES
+
+    return bool(_bytes(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", base,
+                       "HEAD", "--", LEGACY_PROFILES))  # fmt: skip
+
+
+def _profiles(root: Path) -> _Profiles:
+    """The branch's change of `.devcontainer/fr-profiles.yaml` (gh#2178), judged before anything
+    is written. The default branch has no such file once the configuration moved, so the change
+    can land only on the configuration branch, and only by review."""
+    from fr.artifacts.registry import ArtifactError
+    from fr.config import migrate as config
+    from fr.config.space import CONFIG_BRANCH
+
+    old = config.LEGACY_PROFILES
+    base = _base(root)
+    if base is None or not _changed_profiles(root, base):
+        return _Profiles()
+    if dirty := _status(root, [old]):
+        raise SettingsError(f"{COMMAND}: uncommitted changes in the files to migrate: {dirty}")
+    texts = {}
+    try:
+        for at in (base, "HEAD"):
+            found = _files(root, at, keep={old}.__contains__)
+            if old in found:
+                texts[at] = config.profiles_at_new_place(root, found[old][1].decode())
+    except (ArtifactError, UnicodeDecodeError) as e:
+        raise SettingsError(f"{COMMAND}: refused: {old}: {e}; nothing was written") from e
+    writer = config.QuietWriter(root)
+    writer.fetch()
+    there = writer.tip(config.rel("profiles.yaml"))
+    if there == texts["HEAD"] or texts["HEAD"] == texts.get(base):  # no change but fr's stamp
+        return _Profiles(drop=(old,))
+    if there is None or there == texts.get(base):
+        return _Profiles(propose=texts["HEAD"])
+    raise SettingsError(
+        f"{COMMAND}: refused: this branch changed {old}, and {config.rel('profiles.yaml')} on "
+        f"`{CONFIG_BRANCH}` changed too. fr will not choose between them: put this branch's change "
+        f"into that file with a pull request to `{CONFIG_BRANCH}`, take it out of this branch "
+        f"(`git checkout {base[:12]} -- {old}`, or `git rm` for a file it added), commit, and run "
+        f"`{COMMAND}` again; nothing was written"
+    )
+
+
+def _propose_profiles(root: Path, text: str, emit: Callable[[str], None]) -> None:
+    """Ask for the change on the configuration branch. The file stays on the branch until that
+    is merged, as in every move to the configuration space (S1 R10)."""
+    from fr.config import migrate as config
+    from fr.config.change import describe
+
+    new = config.rel("profiles.yaml")
+    branch = _run(root, "branch", "--show-current").strip()
+    message = f"chore(fr): change {new} as {branch} did"
+    try:
+        opened = config.QuietWriter(root).propose(new, text, message)
+    except SettingsError as e:
+        raise SettingsError(
+            f"{COMMAND}: the branch's artifacts are migrated; its change of "
+            f"{config.LEGACY_PROFILES} is not: {e}. Run `{COMMAND}` again"
+        ) from e
+    emit(
+        f"{config.LEGACY_PROFILES}: {describe(opened)} with this branch's change of it, as {new}. "
+        f"Once that is merged, run `{COMMAND}` again: it takes the old file off this branch"
+    )
+
+
 def _into_outside(
     root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
-) -> None:
+) -> str | None:
     """The branch's own fr artifacts into its quiet feature root, and off the branch: one
     commit on each side, then both pushed (stealth is `_into_stealth`'s). Idempotent
     mid-step: a re-run with nothing left to move still pushes what an earlier run
-    committed."""
+    committed. What the configuration branch is still to be asked for (`_Profiles.propose`)."""
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import fr_pending
 
@@ -618,10 +695,15 @@ def _into_outside(
         with _retry_pair(root, branch, previous, metadata) as attempt:
             pushed = push_product_branch(root, remote, branch, carry=attempt)
         emit(f"pushed the migration of {branch} an earlier run committed: {' and '.join(pushed)}")
-        return
+        # Judged by another run, with nothing pending: a refusal's remedy moves the tip.
+        if (since := _base(root)) is not None and _changed_profiles(root, since):
+            emit(f"run `{COMMAND}` again for this branch's change of its profiles file")
+        return None
+    profiles = _profiles(root)
+    said: list[str] = []
     base, names = branch_files(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
-    if base is not None and (names or fragments):
+    if base is not None and (names or fragments or profiles.drop):
         from fr.change import model as change_model
 
         refuse_foreign(names, f"branch {branch}")
@@ -632,31 +714,44 @@ def _into_outside(
         at_head = _files(root, source, keep=set(names).__contains__)
         # R54: the fragment is the feature's `change-fragment` artifact now
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
-        names = [*names, *(rel for rel, _ in fragments)]
+        names = [*names, *(rel for rel, _ in fragments), *profiles.drop]
         _approve_push(gate, branch)
-        with _migration(root, branch, base, names) as attempt:
-            if attempt.product != source:
-                raise SettingsError("the product branch moved while preparing the carry")
-            message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-            _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
-            subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
-            _remove(root, branch, base, names, subject, attempt)
-            pushed = push_product_branch(root, remote, branch, carry=attempt)
+        kept: CarryPush | None = None
+        try:
+            with _migration(root, branch, base, names) as attempt:
+                kept = attempt
+                if attempt.product != source:
+                    raise SettingsError("the product branch moved while preparing the carry")
+                if at_head or change is not None:
+                    message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
+                    _carry(root, current, branch, at_head, change, message, said.append,
+                           attempt=attempt)  # fmt: skip
+                subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
+                _remove(root, branch, base, names, subject, attempt)
+                pushed = push_product_branch(root, remote, branch, carry=attempt)
+        except _FAILURES:
+            if kept is not None and kept.publication not in ("not attempted", "refused"):
+                for line in said:  # both commits are kept, and the retry only pushes them
+                    emit(line)
+            raise
     else:
         code = _migration_pending(root, branch, remote)
         if not code and not fr_pending(root, remote):
             emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
-            return
+            return profiles.propose
         if code:
             _approve_push(gate, branch)
         try:
             pushed = push_product_branch(root, remote, branch, code=code)
         except PushRefusedError as e:
             raise SettingsError(f"{COMMAND}: retry the pending push with `{COMMAND}`: {e}") from e
+    for line in said:  # true only now: a refused push takes the carry back
+        emit(line)
     what = f"migrated {len(names)} artifact(s) of {branch}" if names else (
         f"pushed the migration of {branch} an earlier run committed"
     )  # fmt: skip
     emit(f"{what} to placement {current}; pushed {' and '.join(pushed) or 'nothing new'}")
+    return profiles.propose
 
 
 def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
@@ -676,10 +771,14 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     refuse_foreign(names, f"branch {branch}")
     # From git, never the working tree: a symlinked artifact refuses (p7 hardening).
     at_head = _files(root, "HEAD", keep=set(names).__contains__)
-    if at_head and _carry(
+    said: list[str] = []
+    copied = bool(at_head) and _carry(
         root, paths.STEALTH, branch, at_head, None,
-        f"chore(fr): copy {branch}'s artifacts into the tracking repo", emit,
-    ):  # fmt: skip
+        f"chore(fr): copy {branch}'s artifacts into the tracking repo", said.append,
+    )  # fmt: skip
+    for line in said:
+        emit(line)
+    if copied:
         emit(f"copied {len(at_head)} artifact(s) of {branch} into the tracking repo")
     remote = _remote(root)
     try:
@@ -898,11 +997,13 @@ def migrate_branch(root: Path, *, emit: Callable[[str], None] = print) -> None:
         if recorded != current:
             record_placement(root, current)
         try:
-            _into_outside(root, branch, current, emit, gate)
+            propose = _into_outside(root, branch, current, emit, gate)
         except _FAILURES:
             if recorded != current:
                 record_placement(root, recorded)
             raise
+        if propose is not None:
+            _propose_profiles(root, propose, emit)
     elif recorded == paths.QUIET:
         _into_repo(root, branch, emit, gate_for(root, prompt=_prompt()))
     else:

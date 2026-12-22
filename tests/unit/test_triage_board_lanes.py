@@ -116,6 +116,28 @@ def test_a_cursor_blocked_on_a_step_gate_is_needs_developer() -> None:
     assert _col(*_open(_cursor("gate"))) == "needs-developer"
 
 
+@pytest.mark.parametrize("labels", [["approved-fr"], []])
+def test_a_moved_planless_fix_asks_for_its_review_never_an_approval(labels: list[str]) -> None:
+    """gh#2174 (reviews d-r10, d-r11): the page asks nobody to approve a head no review read,
+    and the card names no DevOps stage."""
+    from fr.triage.model import PLANLESS_MOVED
+
+    cursor = {**_cursor("deliver-done", "deliver"), "pre_ops": True}
+    f, jd = _open(
+        {**cursor, "pre_ops_unread": PLANLESS_MOVED}, labels=labels, mergeable="MERGEABLE"
+    )
+    assert _col(f, jd) == "needs-developer"
+    rows = [n for n in needs_you(f, jd) if n.ref == "a"]
+    assert [n.kind for n in rows] == ["needs-developer"], rows
+    assert PLANLESS_MOVED in rows[0].text
+    card = build_board(f, jd, {}).card("a")
+    assert card.readiness is not None
+    assert card.readiness.facts.next_action == PLANLESS_MOVED
+    unserved = f.model_copy(update={"config": {}})  # a queue held for another reason (d-r13)
+    kinds = [n.kind for n in needs_you(unserved, jd) if n.ref == "a"]
+    assert "approve-pr" not in kinds and "needs-developer" in kinds, kinds
+
+
 def test_a_manual_unit_next_is_needs_developer() -> None:
     assert _col(*_open(_cursor("manual", unit="P1.T1"))) == "needs-developer"
 

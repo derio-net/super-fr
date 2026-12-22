@@ -301,6 +301,65 @@ def test_filing_and_resolving_at_a_debug_deliver_are_transitions_of_its_attempt(
     assert load_run_state(root, "r").steps["deliver"].state == "done"
 
 
+def test_a_delivered_fix_whose_head_moved_is_reviewed_and_delivered_again(tmp_path, monkeypatch):
+    """gh#2174, through the CLI: deliver, move the code, reopen, declare, review, deliver."""
+    import yaml
+    from fr.artifacts.layout import repo_rel
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+    from fr.run.code_tree import code_tree
+    from fr.run.followup import obligations
+    from fr.run.model import load_run_state
+
+    from tests.unit.settings_repo import git
+    from tests.unit.test_run_cli import _brief_of
+
+    none = {"schema_version": 1, "none": "Copy only"}
+    root, cli = _delivering(tmp_path, monkeypatch, none, shape=_PLAIN_DELIVER)
+
+    def ok(*args):
+        result = cli(*args)
+        assert result.exit_code == 0, (result.output, result.exception)
+        return result.output
+
+    def ticket():
+        return _brief_of(ok("run", "advance", "r"))["unit"]["ticket"]
+
+    def deliver(issued):
+        ok("run", "resolve", "r", "--step", "deliver", "--ticket", issued, "--state", "done")
+
+    from fr.run import units
+
+    held = units.open_attempt(load_run_state(root, "r").steps["deliver"], "step/deliver")
+    deliver(held.ticket.id)
+    first = load_run_state(root, "r")
+    (root / "code.py").write_text("resolved = True\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "Merge main")
+    with pytest.raises(ValueError, match="stale independent review"):
+        obligations(root, first, reviewed=True, tree=code_tree(root))
+
+    assert "reopen debug" in ok("run", "reshape", "r", "--reopen-debug")
+    assert load_run_state(root, "r") == first  # a preview writes nothing
+    ok("run", "reshape", "r", "--reopen-debug", "--yes")
+    opened = load_run_state(root, "r")
+    assert opened.cursor == "debug" and opened.reshape_history[-1].steps == first.steps
+    entry = {"kind": "review", "id": "d-review-2", "title": "review", "body": "no findings"}
+    for step, fields in (
+        ("debug", {"emitted": {"debug": repo_rel("journal-debug", "bug")}, "followup": none}),
+        ("review", {"journal": [entry],
+                    "evidence": {"review": "d-review-2", "reviewer": "another"}}),
+    ):  # fmt: skip
+        path = record_path(root, "r", step)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        head = dict(schema_version=RECORD_SCHEMA_VERSION, run="r", step=step, outcome="done")
+        path.write_text(yaml.safe_dump({**head, "ticket": ticket(), **fields}))
+        ok("run", "resolve", "r", "--step", step, "--record", str(path), "--no-advance")
+    deliver(ticket())
+    again = load_run_state(root, "r")
+    assert again.steps["deliver"].state == "done"
+    assert obligations(root, again, reviewed=True, tree=code_tree(root)).declaration.none
+
+
 def test_a_foreign_edit_of_the_debug_journal_still_holds_the_deliver(tmp_path, monkeypatch):
     from fr.journal.model import journal_path
     from fr.run import units

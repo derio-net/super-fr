@@ -173,3 +173,58 @@ def test_the_rewrite_advice_quotes_every_path() -> None:
     inner = tokens[tokens.index("--index-filter") + 1]
     assert shlex.split(inner)[-2:] == paths
     assert tokens[-1] == "abc123..HEAD"
+
+
+def test_a_pre_split_matrix_reaches_the_tracking_repo_as_rows(tmp_path: Path) -> None:
+    """gh#2178: under stealth the copy splits the matrix too, and still leaves the product be."""
+    matrix = "docs/acceptance/matrix.yaml"
+    ws, _, track = _ws(tmp_path)
+    (ws / matrix).parent.mkdir(parents=True)
+    (ws / matrix).write_text(
+        "schema_version: 5\norg: o\nrepo: r\nrows:\n  - id: a\n    capability: c\n"
+        "    acceptance: does a\n    status: ci\n    notes: kept\n"
+    )
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    head = git(ws, "rev-parse", "HEAD")
+    done = _fr(ws, "placement", "migrate-branch")
+    assert "Rewrite them before anything is pushed" in done.output
+    [rel] = [f for f in tracked_files(track) if f.endswith("/acceptance.yaml")]
+    text = git(track, "show", f"main:{rel}")
+    assert "id: a" in text and "notes: kept" in text
+    assert git(ws, "rev-parse", "HEAD") == head
+
+
+def test_a_report_left_behind_is_said_under_stealth_too(tmp_path: Path) -> None:
+    ws, _, _ = _ws(tmp_path)
+    report = ws / "docs/acceptance/report_local.html"
+    report.parent.mkdir(parents=True)
+    report.write_text("<p/>")
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    done = _fr(ws, "placement", "migrate-branch")
+    assert "report_local.html: a report is derived from the rows" in done.output
+
+
+def test_a_second_stealth_copy_of_the_same_branch_says_the_same(tmp_path: Path) -> None:
+    ws, _, track = _ws(tmp_path)
+    head = "schema_version: 1\nfeature: 2026-01-01-y\nrepo: o/r\nrows:\n"
+    row = "  - id: {}\n    capability: c\n    acceptance: x\n    status: ci\n"
+    files = {
+        "docs/acceptance/features/2026-01-01-y.yaml": head + row.format("mine"),
+        "docs/acceptance/matrix.yaml": "schema_version: 5\norg: o\nrepo: r\nrows:\n"
+        + row.format("a"),
+    }
+    for rel, text in files.items():
+        (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ws / rel).write_text(text)
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "wip")
+    _fr(ws, "placement", "migrate-branch")
+    tip = git(track, "rev-parse", "main")
+    again = _fr(ws, "placement", "migrate-branch")
+    assert "Rewrite them before anything is pushed" in again.output
+    assert git(track, "rev-parse", "main") == tip
+    [rel] = [f for f in tracked_files(track) if f.endswith("/acceptance.yaml")]
+    text = git(track, "show", f"main:{rel}")
+    assert "id: mine" in text and "id: a" in text

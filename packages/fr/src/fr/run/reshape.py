@@ -23,6 +23,7 @@ from fr.run.model import (
     workflow_schema,
 )
 from fr.run.solo import check_target, require_owned
+from fr.settings import SettingsError
 from fr.workflow.artifacts import RECORD_EMIT_TOKENS, REPO_TRACKED_ARTIFACTS
 from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowManifest
@@ -54,6 +55,33 @@ def _holds_something(record: StepRecord) -> bool:
     )
 
 
+def _require_unmerged(root: Path, state: RunState) -> None:
+    """A delivered fix reopens only while its PR has not merged (gh#2174). Unknown refuses."""
+    from fr.artifacts.paths import outside_repo
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.hostclient import FORGE_ERRORS
+    from fr.placement.ledger import own_merged
+    from fr.placement.merged import NO_FORGE, forge_for
+
+    unreadable: tuple[type[Exception], ...] = (
+        SettingsError,
+        UnsupportedForgeOperation,
+        *FORGE_ERRORS,
+    )
+    try:
+        if outside_repo(root) is not None:
+            merged = own_merged(root) is not None
+        else:  # `own_merged` answers nothing under `repo`
+            forge, why = forge_for(root)
+            if forge is None and why != NO_FORGE:
+                raise ReshapeError(f"cannot tell whether the fix has merged: the forge was {why}")
+            merged = forge is not None and bool(forge.merged_prs(state.branch))
+    except unreadable as exc:
+        raise ReshapeError(f"cannot tell whether the fix has merged: {exc}") from exc
+    if merged:
+        raise ReshapeError("the fix has merged; its delivery is final")
+
+
 def reshape_current(root: Path, state: RunState, *, reopen_debug: bool) -> RunState:
     target = resolve_workflow(state.workflow.partition("@")[0], root)
     if errors := check_workflow(target, root):
@@ -63,6 +91,8 @@ def reshape_current(root: Path, state: RunState, *, reopen_debug: bool) -> RunSt
         source = recorded_workflow(state.workflow, root)
         if errors := check_workflow(source, root):
             raise ReshapeError(f"invalid source: {errors[0]}")
+    if reopen_debug and state.steps[state.cursor].state == "done":
+        _require_unmerged(root, state)
     result = reshape(state, target, source=source, reopen_debug=reopen_debug)
     if source:
         required: set[str] = set()
@@ -135,7 +165,7 @@ def _transition(
     if debug and (
         list(state.steps) != ["debug", "review", "deliver"]
         or [step.id for step in target.steps] != list(state.steps)
-        or state.steps["deliver"].state == "done"
+        or (state.steps["deliver"].state == "done" and not reopen)
     ):
         raise ReshapeError("only an undelivered three-step debug fix can be reopened")
     restart = debug and state.steps["debug"].state == "done"

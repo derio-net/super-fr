@@ -66,6 +66,7 @@ from fr.triage.batch_drive_types import LivePr
 from fr.triage.handback_rules import takes_message
 from fr.triage.mergeability import conflicting
 from fr.triage.model import (
+    PLANLESS_HELD,
     ApprovalEvent,
     Batch,
     ConflictEvent,
@@ -217,6 +218,8 @@ def gated_why(key: str, pr: LivePr, qs: QueueSnapshot) -> str:
     labelled = bool(pre_merge_held(labels, old_pre=True))
     if read != "read" or head != pr.head or position is None:
         why = "its run cursor was not read at the PR's head"
+    elif position.pre_ops_unread in PLANLESS_HELD:
+        return position.pre_ops_unread  # `fr ops gate` cannot pass it (gh#2174)
     elif position.pre_ops_unread:
         if labelled:
             return f"{GATED_WHY}; an old gate label holds it because {position.pre_ops_unread}"
@@ -417,6 +420,8 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     kind, reason = _decide(batch, pr, qs, d, approved, voided)
     mover = _mover(kind, d)
     action, link, command = _next(kind, d, mover, batch, pr, qs)
+    if reason in PLANLESS_HELD:
+        action = reason  # not the DevOps stage's to pass (gh#2174)
     facts = ReadinessFacts(
         delivered="yes" if d.ok else d.reason,
         ci=_ci_fact(pr),

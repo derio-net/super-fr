@@ -151,6 +151,26 @@ def test_the_driver_holds_a_gated_approved_pr_for_devops_whatever_its_ci() -> No
         assert action.detail == awaiting_ops_pre(pr.number)
 
 
+def test_the_driver_sends_a_moved_planless_fix_to_review_not_to_devops() -> None:
+    """gh#2174 (review d-r8): `fr ops gate` refuses that head, so the pass and the merge
+    command name the reopening."""
+    from fr.triage.model import PLANLESS_MOVED, PLANLESS_UNREAD
+    from fr.triage.readiness import merge_refusal
+
+    b = drive_batch("a", 1)
+    snap = _snap([b], {"a": "pr-open"})
+    pr = snap.live["a"]
+    for doubt in (PLANLESS_MOVED, PLANLESS_UNREAD):
+        position = CursorPosition(
+            run="r", step="deliver", kind="deliver-done", pre_ops=True, pre_ops_unread=doubt
+        )
+        got = drive_pass(replace(snap, cursors={"a": (pr.head, position, "read")}))
+        assert "a" in got.awaiting and "a" not in got.ready
+        (action,) = [a for a in got.actions if a.kind == "held" and a.batch == "a"]
+        assert action.detail == doubt
+        assert doubt in merge_refusal(["a"], got)
+
+
 # ------------------------------------- gates-and-queue R29: one entry kind, one admission rule
 
 

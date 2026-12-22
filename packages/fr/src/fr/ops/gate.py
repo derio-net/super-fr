@@ -158,6 +158,12 @@ class GateHost(Protocol):
         stood before the PR landed), in the base checkout; False when git cannot say."""
         ...
 
+    def review_covers(self, reviewed: str, tree: str, head: str) -> bool:
+        """Whether an open PR's *head* is what a review at *reviewed* (code tree *tree*) read:
+        the same code with no merge since, or a clean merge of the default branch (gh#2174).
+        `StageFailed` when git cannot say."""
+        ...
+
     def queue_configured(self, default: str) -> bool:
         """Whether `.fr/triage.yaml` at the freshly fetched `origin/<default>` declares a
         `queue:` block, so the wave merge queue serves this repo. A read that fails raises
@@ -678,6 +684,11 @@ class GateTarget:
         return Path(self.plan_rel).name if self.plan_rel is not None else self.run.run
 
     @property
+    def rerun(self) -> str:
+        """The options that run stage 1 again: a planless run is served its ops-pre unit only."""
+        return f"--run {self.run.run} --yes" + (" --gate ops-pre" if self.planless else "")
+
+    @property
     def evidence(self) -> tuple[JournalScope, str]:
         """The journal the run's op evidence and the stage's audit go to: `(scope, name)`."""
         if self.plan_rel is not None:
@@ -956,7 +967,7 @@ class Gate:
         t = self.target
         return (
             f"re-run stage 1 against the PR's head: `fr isolation down --repo {t.primary} "
-            f"--branch {t.ops_branch}`, then `fr ops gate --run {t.run.run} --yes` (it "
+            f"--branch {t.ops_branch}`, then `fr ops gate {t.rerun}` (it "
             "re-cuts the ops workspace and re-checks trust)"
         )
 
@@ -1225,7 +1236,7 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
                 f"  {lo.op.id}: {_closes(gate, tree, lo, rows.get(lo.op.id), not_run)}"
                 for lo, _ in left
             )
-            + f"\nthen run `{gate.COMMAND} --run {t.run.run} --yes` again"
+            + f"\nthen run `{gate.COMMAND} {t.rerun}` again"
         )
 
 
@@ -1409,6 +1420,25 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
         )
 
 
+def _require_reviewed(gate: Gate, head: str) -> None:
+    """A planless fix's pass releases only code its independent review read (gh#2174): a commit
+    or a hand-resolved merge pushed after it is reviewed again first."""
+    from fr.run.followup import reviewed_product
+
+    t = gate.target
+    try:
+        covered = gate.host.review_covers(*reviewed_product(t.run), head)
+    except ValueError as exc:
+        raise StageFailed(str(exc), code=2) from exc
+    if not covered:
+        raise StageFailed(
+            f"PR #{t.pr}'s head {head[:12]} holds a change that the review of run {t.run.run} "
+            f"did not read. In the fix's workspace run `fr run reshape {t.run.run} "
+            "--reopen-debug --yes`, then review and deliver it again; nothing was brought up",
+            code=2,
+        )
+
+
 def stage_1(gate: Gate) -> None:
     """Bring up (or reuse) the ops workspace, cut from the PR head (from the default
     branch once the PR merged); pre-merge ops. Under quiet and stealth the artifact pin is
@@ -1476,6 +1506,8 @@ def stage_1(gate: Gate) -> None:
             code=2,
         )
     try:
+        if t.planless and not merged:
+            _require_reviewed(gate, head)
         _refuse_an_ops_gap(gate, base, merged=merged)
     except StageFailed:
         if pinned_before is None and gate.state.artifact_pin() is not None:
