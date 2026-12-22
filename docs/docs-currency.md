@@ -28,9 +28,9 @@ pull request changes one of those paths and does not change the page, the check 
 both. You then either update the page, or, when it is still true, update its `reviewed` stamp
 to say you looked. Either way the page appears in the diff, so a reviewer sees it.
 
-A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. In a
-clone that is shallow or fetches one branch only, and has no `origin/fr-config`, it cannot tell
-whether the file is missing, so it exits 2.
+A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. A shallow
+or one-branch clone may lack `origin/fr-config`. There the check cannot tell whether the file is
+missing, so it exits 2.
 
 <!-- site:illustration up-paperwork -->
 
@@ -230,8 +230,8 @@ is the one way to defeat this gate, and no tool can stop it.
   base, and the check then says so; it does not pass. In a quiet repo the checkout must also hold
   `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A `git clone` of one
   branch does not have it, and the check then stops with exit 2, because it cannot tell. A job
-  that runs `git init` and fetches one branch with its full history does not have it either,
-  and there the check finds no config and passes. In both, run
+  that runs `git init` and fetches one branch with its full history does not have it either.
+  There the check finds no config and passes. In both cases, run
   `git fetch origin fr-config:refs/remotes/origin/fr-config` first. Add the job to any aggregate check that your
   repo needs.
 
