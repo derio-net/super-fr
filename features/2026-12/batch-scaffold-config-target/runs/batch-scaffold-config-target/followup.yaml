@@ -1,0 +1,4 @@
+schema_version: 1
+none: 'Operator answered nothing to do before merge or after landing: a CLI refusal
+  proven by disposable fixtures and CI, with no live configuration, migration or data
+  change.'

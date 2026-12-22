@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-scaffold-config-target
+captures:
+- host: h-5491d248
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T13:07:25+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: e642587a-e509-494a-a8df-673506a93f39
+    unavailable: reader failed

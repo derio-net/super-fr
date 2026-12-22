@@ -15,3 +15,19 @@ Disposable quiet repo with a fetched fr-config: `fr init scaffold --profile admi
 ### cause-1 · root-cause · profiles_target falls back to the ignored product file when the local configuration checkout lacks profiles.yaml
 
 `profiles_target` refuses under quiet and stealth only when `path.exists()` in the LOCAL configuration checkout; otherwise it returns the old product path. That is wrong because no reader takes that path once the configuration branch is fetched. The test is on the local checkout, not on the placement, so scaffold also bypasses the refusal when the branch HOLDS the file and this host has no fr-config worktree yet (the file-present cases). Stealth has the same hole in `scaffold_profile`, masked at the CLI by `refuse_repo_config`.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-22T13:07:22+00:00 state=open -->
+### fix-1 · finding [open] · scaffold refuses before any write wherever declarations live on a configuration branch
+
+`_refuse_configuration_branch` runs at the top of `scaffold_profile`, decided by the
+placement (`config_space(...).ref`), not by whether a local checkout holds the file. It
+names the branch and path, prints the entry to add by pull request and how to create a
+missing file. The product fallback in `profiles_target` and the quiet branch of
+`_commit_profile` are gone (unreachable). Failing test first:
+`tests/unit/test_scaffold_config_target.py`, 7 of 8 red before, all green after, covering
+quiet with the file missing and present, stealth, and `repo`.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1-resolved created=2026-12-22T13:07:22+00:00 state=fixed resolves=fix-1 -->
+### fix-1-resolved · finding [fixed] · resolves fix-1: scaffold refuses before any write wherever declarations live on a configuration branch
+
+The refusal and its tests are committed on the branch; 499 tests over scaffold, placement, configuration and the mirrors pass.

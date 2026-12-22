@@ -3,11 +3,13 @@ run: 2026-12-batch-scaffold-config-target
 workflow: fr-debugging@2
 branch: fix/batch-scaffold-config-target
 started: '2026-12-22T12:52:46+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-22T12:55:36+00:00'
+    state: done
+    at: '2026-12-22T13:07:25+00:00'
+    emitted:
+      debug: debug/scaffold-config-target.md
     units:
       step/debug:
         attempts:
@@ -92,8 +94,14 @@ steps:
             predecessor: 8007d81a9f78c18659a73df227674794f1f78b6ae890f245ce3a70ea0380c0da
             revision: ce68b1fac66b063f30e6fa7a13533641336a9b7333060d9d59fafd3d042d3f7c
             transitions: []
+            receipt: 27235b309bdac23820e88be603bcfb591f7c38e847cdab6b963d2e7b1b6d5adc
+            results: {}
           harness: omp
           session: e642587a-e509-494a-a8df-673506a93f39
+          returned: '2026-12-22T13:07:25+00:00'
+          outcome: done
+        evidence:
+          followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
   review:
     state: pending
   deliver:
