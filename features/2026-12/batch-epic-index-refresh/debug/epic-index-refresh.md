@@ -10,3 +10,15 @@ Reproduced on d0dcff48f5 (release v11.1.0) with disposable fixtures: a local bar
 ### root-cause · root-cause · The drift guard knows only the current chart and the current authority
 
 fr.epic.index._drift accepts a block equal to the checkout's render or to the render of the fetched authority. Under quiet a save makes both the new version, so no accepted value is the version last published, and fr never consults the one durable record of it: the committed history of the chart. An fr-written index and an outside edit then look the same. Direction: when neither matches, accept the block only if it equals, byte for byte, the render of an earlier committed revision of this chart, in the history of the version being published (the fetched fr tip under quiet, HEAD under repo). Everything else still refuses.
+
+<!-- fr:journal kind=finding scope=debug id=fix-superseded created=2026-12-22T20:14:50+00:00 state=fixed review_scope=in -->
+### fix-superseded · finding [fixed] (reviewer: in scope) · An index that holds an earlier saved chart can be refreshed
+
+When the index matches neither the chart nor the fetched authority, fr.epic.publish.Source.superseded renders every committed version of this chart in the history of the version being published and accepts only a byte-for-byte match. The preview and fr epic check (index-behind) name that commit. A shallow or unreadable history refuses with the reason, never as "no match". Every other block is still refused, and the message names the recovery. The re-read just before the write still refuses an edit made after the preview. Under repo the new version must be committed first.
+
+Failing first, on v11.1.0: test_saved_quiet_edits_refresh_the_published_index, test_edit_between_preview_and_refresh_is_kept and test_unmerged_repo_chart_refreshes_only_from_its_own_committed_history in tests/unit/test_epic_publish.py. The scenario epics-quiet.sh covers the refresh and the refusal through the CLI.
+
+<!-- fr:journal kind=decision scope=debug id=moved-chart-refuses created=2026-12-22T20:14:50+00:00 -->
+### moved-chart-refuses · decision · A moved chart refuses instead of being followed
+
+The published block links to the file it was rendered from, so after a move no version can match byte for byte. Publication shipped in v10.1.0 together with the present quiet paths, so no published quiet index names an older path. Refusing is the safe answer, and the guide gives the recovery.

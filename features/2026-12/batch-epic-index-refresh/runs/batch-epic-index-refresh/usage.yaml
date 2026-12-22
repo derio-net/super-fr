@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-epic-index-refresh
+captures:
+- host: h-b0705878
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T20:14:54+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 360351d2-9e97-492a-bd8f-ea3ec146f04c
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 11598
+        cache_write: 203200
+        cache_read: 3420336
+        output: 34616
+        usd: 3.0483792
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.6664481776299427
+        turns: 10
+      other:
+        usd: 1.6994355759439703
+        turns: 29
+      paperwork:
+        usd: 0.6824954464260866
+        turns: 11
+    steps:
+      (outside run):
+        usd: 0.5240856948295574
+        turns: 5
+        input: 1531
+        cache_write: 64299
+        cache_read: 258041
+        output: 898
+      debug:
+        usd: 2.5242935051704425
+        turns: 27
+        input: 10067
+        cache_write: 138901
+        cache_read: 3162295
+        output: 33718
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.5240856948295574
+          turns: 5
+          input: 1531
+          cache_write: 64299
+          cache_read: 258041
+          output: 898
+        debug:
+          usd: 2.5242935051704425
+          turns: 27
+          input: 10067
+          cache_write: 138901
+          cache_read: 3162295
+          output: 33718
+    units:
+      step/debug:
+        orchestrator:
+          usd: 2.445738687365756
+          turns: 25
+          input: 9457
+          cache_write: 133467
+          cache_read: 3070618
+          output: 33038

@@ -1,0 +1,4 @@
+schema_version: 1
+none: The change is to the CLI and its docs only and disposable fixtures prove it;
+  the live publication of the epic of issue 1652 stays with issue 2084 (operator's
+  answer).
