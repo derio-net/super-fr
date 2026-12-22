@@ -116,8 +116,10 @@ def plans_cmd(ctx: typer.Context) -> None:
     The same script the super-fr plugin ships as `scripts/validate-plans.sh`,
     carried inside the fr package so a repo's committed wrapper can reach it on
     any harness — not only where the Claude Code marketplace put a copy (gh#826).
-    No FILE validates every plan under docs/fr/. Exits with the
-    validator's own code: 0 valid, 1 with the problems on stderr.
+    No FILE validates the plans directories the placement names (docs/fr/ under
+    `repo`). Exits with the validator's own code: 0 when no plan it read has a
+    problem, 1 with the problems on stderr, 2 when it refuses. A line on stderr
+    says when it read none because the placement is unknown.
     """
     import importlib.resources
     import subprocess

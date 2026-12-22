@@ -587,8 +587,9 @@ def _not_started(toplevel: Path) -> str:
 
 PATHS_REFUSAL_PREFIX = "fr settings paths: refused: "
 """The first bytes of `paths`' stderr when fr refuses the placement (exit 2). A caller that
-falls back to the `repo` literals on any other failure (`validate-plans.sh`, review
-pr1431-r7) keys on it: exit 2 alone is also a usage error or a binary-identity refusal."""
+goes on after any other failure (`validate-plans.sh`, review pr1431-r7: the `repo` literals,
+or no product plans once a configuration branch was fetched, gh#2071) keys on it: exit 2
+alone is also a usage error or a binary-identity refusal."""
 
 
 @settings_app.command("paths")
