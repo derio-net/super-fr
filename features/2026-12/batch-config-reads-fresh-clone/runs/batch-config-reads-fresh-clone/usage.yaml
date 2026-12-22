@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-config-reads-fresh-clone
+captures:
+- host: h-2437bbe1
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-22T20:14:05+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: ba4d650e-019c-47a0-b1ca-fa6685d91a37
+    unavailable: reader failed

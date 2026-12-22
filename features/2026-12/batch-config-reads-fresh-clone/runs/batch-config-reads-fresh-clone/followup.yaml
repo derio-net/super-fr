@@ -1,0 +1,3 @@
+schema_version: 1
+none: A local read path with no environment, migration or data to change; the automated
+  fresh-clone tests cover it (operator's answer).
