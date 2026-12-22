@@ -105,7 +105,7 @@ steps:
           followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
   review:
     state: running
-    at: '2026-12-22T20:45:01+00:00'
+    at: '2026-12-22T20:53:43+00:00'
     units:
       step/review:
         attempts:
@@ -359,6 +359,57 @@ steps:
             changes: []
             predecessor: 164d161116c285bfb6d3f97c9e5300ffd9f7d84d125f806aea8a29c1c6c133de
             revision: 5972606abaa67f05cbba115a0c37dd908686e0997331d8e0b7c0542961815bcd
+            transitions: []
+          harness: omp
+          session: 97495241-9795-4a11-9953-51471301079f
+          returned: '2026-12-22T20:53:43+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-22T20:53:43+00:00'
+          ticket:
+            id: f8722dbc790ecad50e0bc106539faab0a045a3a55c6b80560c56c221867ac496
+            number: 6
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-planless-proof-renewal
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-planless-proof-renewal--planless-proof-renewal
+              followup: followup:2026-12-batch-planless-proof-renewal
+            effect: agent
+            inputs:
+              debug: e54b122aedb056efb2b0bafbb7c42b6d4d38d181ff3d07c8e52aa1a1a5efff52
+              followup: 50c85890e600447c9a266f8df4bece66efc95558ff5c54c0bee7d8a3a98eb93f
+            product_head: 1f111dd41e53fac1351553b19cb9ac281278824e
+            code_tree: 8fcba64b99552c8e775539e7d9c6f5339053029322c21a4efc1847d9030fcd78
+            changes: []
+            predecessor: 7e221ea42a72004e1dc3e0be395322388836ed85930f2e5847a4533af305beb4
+            revision: b57e0afd2ddece10615e48d361557f81992e702e1a15481319dd3c956444facb
             transitions: []
           harness: omp
           session: 97495241-9795-4a11-9953-51471301079f
