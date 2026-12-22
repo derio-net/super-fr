@@ -172,6 +172,50 @@ def test_a_one_branch_shallow_clone_cannot_tell(
 
 
 @readers
+@pytest.mark.parametrize("args", [("--depth", "1"), ("--single-branch",)])
+def test_a_one_branch_clone_cannot_tell_until_it_fetches_every_branch(
+    quiet: Path, tmp_path: Path, reader: Reader, args: tuple[str, ...]
+) -> None:
+    """Review d-r1: `--unshallow` keeps the one-branch refspec, so it settles nothing."""
+    name, text, expected, _, read, error = reader
+    _put(quiet, name, text.encode())
+    fresh = _clone(tmp_path, *args, "-b", "main")
+    if "--depth" in args:
+        git(fresh, "fetch", "-q", "--unshallow")
+    with pytest.raises(error, match="set-branches"):
+        read(fresh)
+    git(fresh, "remote", "set-branches", "origin", "*")
+    git(fresh, "fetch", "-q", "origin")
+    assert read(fresh) == expected
+
+
+@readers
+def test_the_remedy_settles_a_repo_placement_clone(tmp_path: Path, reader: Reader) -> None:
+    """It has no `fr-config` to fetch, so the remedy must not need one."""
+    _, _, _, default, read, error = reader
+    make_repo(tmp_path)
+    fresh = _clone(tmp_path, "--single-branch", "-b", "main")
+    with pytest.raises(error, match="set-branches"):
+        read(fresh)
+    git(fresh, "remote", "set-branches", "origin", "*")
+    git(fresh, "fetch", "-q", "origin")
+    assert read(fresh) == default
+
+
+@readers
+def test_a_git_failure_is_not_an_absent_file(tmp_path: Path, reader: Reader) -> None:
+    """Review d-r2: git exits 128 on a repository it cannot read; with none there is no
+    branch to miss."""
+    _, _, _, default, read, error = reader
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert read(plain) == default
+    (plain / ".git").mkdir()
+    with pytest.raises(error):
+        read(plain)
+
+
+@readers
 def test_a_repo_placement_clone_reads_its_own_file(tmp_path: Path, reader: Reader) -> None:
     name, text, expected, default, read, _ = reader
     root = make_repo(tmp_path)

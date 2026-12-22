@@ -50,6 +50,7 @@ def check_cmd(
         if loaded is None:
             if base is not None:
                 resolve_base(root, base)  # a base that is not there is no clean answer
+            tracked_files(root)  # nor is a directory git cannot answer for
             typer.echo("fr docs: no .fr/docs.yaml, nothing to check")
             return
         default = resolve_base(root, base)

@@ -210,10 +210,15 @@ the `fr-config` branch under `quiet`, or the tracking repo's `<branch>-config` b
 `stealth`. Under `quiet` and `stealth`, a feature branch cannot change it. A change is a pull
 request to the configuration branch.
 
-A fresh clone has no local worktree of that branch, so fr reads the file from the branch as
-last fetched. When fr cannot tell whether the repo has the file, it stops with an error and
-does not use the shipped lenses alone. That happens in a shallow clone that lacks
-`origin/fr-config`: fetch the full history.
+Under `quiet`, a fresh clone has no local worktree of `fr-config`, so fr reads the file from
+`origin/fr-config` as last fetched. When fr cannot tell whether the repo has the file, it stops
+with an error and does not use the shipped lenses alone:
+
+- A clone that is shallow or fetches one branch only may lack `origin/fr-config`. Run
+  `git remote set-branches origin '*'`, then `git fetch --unshallow origin` (`git fetch origin`
+  when it is not shallow). In CI, use `fetch-depth: 0`.
+- Under `stealth`, the file is in a local clone of the tracking repo. If that clone is missing,
+  the error names the commands that make it.
 
 Every key is optional, and fr does not accept an unknown key:
 

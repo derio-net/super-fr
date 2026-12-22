@@ -134,3 +134,13 @@ def test_delivers_docs_witness_refuses_an_unqualified_page_in_a_quiet_repo(root:
     assert verdict.witness is None
     text = "\n".join(say.text for say in verdict.refusal)
     assert f"placement: docs/a.md:9: names {plans}" in text, text
+
+
+def test_a_directory_git_cannot_answer_for_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.setenv("FR_REPO_ROOT", str(plain))
+    code, out = _check()
+    assert code == 2 and "ls-files" in out, out

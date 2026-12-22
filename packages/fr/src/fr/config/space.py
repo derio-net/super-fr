@@ -285,24 +285,47 @@ class ConfigSpace:
             raise SettingsError(f"{rel(_below(name))} is unusable: {exc}") from exc
 
     def _require_whole_clone(self, name: str) -> None:
-        """Refuse to read "no such file" from a shallow clone under `repo`: it may hold one
-        branch only, and a quiet repo without `origin/fr-config` looks like a `repo` one."""
+        """Refuse to read "no such file" under `repo` from a clone that may lack the
+        configuration branch, for a quiet repo without `origin/fr-config` looks like a `repo`
+        one: a shallow clone, and one whose fetches leave that branch out (`git clone
+        --single-branch`, which `git fetch --unshallow` does not widen)."""
+        from fnmatch import fnmatchcase
+
         from fr.git import GitUnavailableError, git_answer
         from fr.settings import SettingsError
 
+        what = rel(_below(name))
+        root = Path(self.product).absolute()
+        if not any((top / ".git").exists() for top in (root, *root.parents)):
+            return  # no repository, so no branch to miss
         try:
-            done = git_answer(self.product, "rev-parse", "--is-shallow-repository")
+            shallow = git_answer(root, "rev-parse", "--is-shallow-repository")
+            remote = git_answer(root, "config", "--get-regexp", r"^remote\.origin\.(url|fetch)$")
         except GitUnavailableError as exc:
             raise SettingsError(str(exc)) from exc
-        if done.stdout.strip() != "true":
+        for done in (shallow, remote):
+            if done.returncode != 0 and not (done is remote and done.returncode == 1):
+                raise SettingsError(
+                    f"git cannot say whether this clone may lack {what}: {done.stderr.strip()}"
+                )
+        lines = [line.partition(" ") for line in remote.stdout.splitlines()]
+        sources = [
+            value.removeprefix("+").partition(":")[0]
+            for key, _, value in lines
+            if key == "remote.origin.fetch"
+        ]
+        narrow = bool(lines) and not any(
+            fnmatchcase(f"refs/heads/{CONFIG_BRANCH}", source) for source in sources
+        )
+        if shallow.stdout.strip() != "true" and not narrow:
             return
-        if _commit(self.product, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
+        if _commit(root, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
             return
         raise SettingsError(
-            f"no {rel(_below(name))} in this shallow clone, which may lack the branch that "
-            "holds it; fetch the full history (`git fetch --unshallow`, or `fetch-depth: 0` in "
-            f"CI) and, in a quiet repo, that branch (`git fetch origin "
-            f"{CONFIG_BRANCH}:refs/remotes/origin/{CONFIG_BRANCH}`)"
+            f"no {what} in this clone, which may lack the branch that holds it (it is shallow "
+            "or fetches some branches only); fetch every branch with its history: "
+            "`git remote set-branches origin '*'`, then `git fetch --unshallow origin` "
+            "(`git fetch origin` when it is not shallow), or `fetch-depth: 0` in CI"
         )
 
     def at_default(self, name: str) -> str | None:

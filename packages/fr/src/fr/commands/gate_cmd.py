@@ -933,6 +933,7 @@ def backfill_command(
 
     from fr.archive import merge_evidence
     from fr.archive_followups import owed_identity
+    from fr.debt.engine import DebtConfigError
     from fr.gatebackfill import delivery, render
     from fr.gatebackfill.candidates import collect_candidates
     from fr.gatebackfill.close import list_closes
@@ -995,7 +996,7 @@ def backfill_command(
             root, forge=forge, now=now, manifest=manifest, previous=previous,
             stale_days=stale_days, evidence=evidence,
         )  # fmt: skip
-    except (BackfillError, OSError, *_FORGE_FAILURES) as exc:  # type: ignore[misc]
+    except (BackfillError, DebtConfigError, OSError, *_FORGE_FAILURES) as exc:  # type: ignore[misc]
         refuse(str(exc))
     listing = list_closes(root, forge, evidence=evidence, manifest=manifest)
     trackers_here = {c.key for c in cands if c.key.removeprefix("issue:") in listing.adopted_refs}
