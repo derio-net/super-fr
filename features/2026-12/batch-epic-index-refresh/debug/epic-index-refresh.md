@@ -22,3 +22,28 @@ Failing first, on v11.1.0: test_saved_quiet_edits_refresh_the_published_index, t
 ### moved-chart-refuses · decision · A moved chart refuses instead of being followed
 
 The published block links to the file it was rendered from, so after a move no version can match byte for byte. Publication shipped in v10.1.0 together with the present quiet paths, so no published quiet index names an older path. Refusing is the safe answer, and the guide gives the recovery.
+
+<!-- fr:journal kind=finding scope=debug id=first-round-1 created=2026-12-22T20:27:48+00:00 state=open review_scope=in -->
+### first-round-1 · finding [open] (reviewer: in scope) · The check of a closed epic claims a history search it did not make and names a recovery that refuses
+
+EpicRefreshReview, first round, its d-r1: superseded() returns None for an archived epic without reading history, yet the drift message says the block matches no saved version and recommends fr epic render, which exits 2 for a closed epic.
+
+<!-- fr:journal kind=finding scope=debug id=first-round-2 created=2026-12-22T20:27:48+00:00 state=open review_scope=in -->
+### first-round-2 · finding [open] (reviewer: in scope) · The history read inherits log.diffMerges and log.showRoot
+
+EpicRefreshReview, first round, its d-r2: with log.diffMerges=combined and a merge that wrote its own version, a legitimate refresh exits 2 with "too many values to unpack"; off, and log.showRoot=false, silently miss versions. All fail closed.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-22T20:27:48+00:00 -->
+### review-1 · review · Two independent rounds; two findings, both fixed
+
+EpicRefreshReview raised two findings (recorded as first-round-1 and first-round-2), both in scope and both fixed. fr then reissued the review, because the fixes changed the code. EpicRefreshReview2 reviewed the whole diff with both fixes and raised none. Neither round found a case where an outside edit is overwritten, and both accepted the follow-up declaration of none.
+
+<!-- fr:journal kind=finding scope=debug id=first-round-1-resolved created=2026-12-22T20:27:48+00:00 state=fixed resolves=first-round-1 -->
+### first-round-1-resolved · finding [fixed] · resolves first-round-1: The check of a closed epic claims a history search it did not make and names a recovery that refuses
+
+A closed epic's index gets its own message, with the diff and without the history claim or the render advice. Pinned by test_archived_chart_checks_original_link_but_still_rejects_drift.
+
+<!-- fr:journal kind=finding scope=debug id=first-round-2-resolved created=2026-12-22T20:27:48+00:00 state=fixed resolves=first-round-2 -->
+### first-round-2-resolved · finding [fixed] · resolves first-round-2: The history read inherits log.diffMerges and log.showRoot
+
+The history is read with rev-list and diff-tree, which no log.* setting changes. Pinned by test_a_version_written_by_a_merge_is_found_under_any_git_config, which failed for combined and off first.
