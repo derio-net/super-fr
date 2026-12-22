@@ -27,6 +27,22 @@ _ACCEPTANCE_CONTENT: dict[str, tuple[str, ...]] = {
 }
 
 
+# Epic intake (spec 2026-12-wayfinding-candidate R4): a design spanning several features
+# goes to fr-wayfinding, and an epic's child is checked before a question or a plan.
+_EPIC_INTAKE_CONTENT: dict[str, tuple[str, ...]] = {
+    name: ("fr-wayfinding", "fr epic check <slug> --ready S<n>", "Stop on failure")
+    for name in ("fr-goal", "fr-brainstorming", "fr-plan")
+}
+
+
+@pytest.mark.parametrize("skill_name", sorted(_EPIC_INTAKE_CONTENT))
+def test_epic_intake_gate_present(skill_name: str) -> None:
+    text = next(d for d in _SKILL_DIRS if d.name == skill_name).joinpath("SKILL.md").read_text()
+    paragraph = next((p for p in text.split("\n\n") if "**Epic " in p), "")
+    for needle in _EPIC_INTAKE_CONTENT[skill_name]:
+        assert needle in paragraph, f"{skill_name}/SKILL.md lost its epic intake gate: {needle!r}"
+
+
 @pytest.mark.parametrize("skill_name", sorted(_ACCEPTANCE_CONTENT))
 def test_acceptance_duty_present(skill_name: str) -> None:
     matches = [d for d in _SKILL_DIRS if d.name == skill_name]
