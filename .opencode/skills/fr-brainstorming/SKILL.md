@@ -13,10 +13,7 @@ description: >
 
 # fr-brainstorming
 
-`superpowers:brainstorming`, wrapped in isolation. Exploration commands,
-spec drafts, and everything downstream happen in the isolation workspace,
-so a brainstorm that becomes a build never has to relocate, and a brainstorm
-that dies leaves the base repo pristine.
+Run `superpowers:brainstorming` in isolation. Keep exploration, spec drafts and downstream work in the workspace so the base repo stays untouched.
 
 **Announce at start:** "I'm using fr-brainstorming to design this in isolation."
 
@@ -42,6 +39,10 @@ fr isolation up --branch <feature-branch> [--profile <name>]
 - From here on, follow the fr-isolation skill's exec-bridge discipline:
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.
+- **Epic intake.** Redirect independently deliverable subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
+  If a gate is open, leave it blocked, report its run ID and chart in a distinct workspace and session. Never use chart answers for the gate or reuse the run as a child.
+  Before child questions read the landed chart, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation (stealth with parent: add `--offline`; require local proof). Stop on failure.
+  Put `epic: <slug>#S<n>` in the new spec's front matter and cite implemented decisions as `epic:<slug>#D<n>`. Never rewrite frozen specs.
 - **Standalone invocation only:** also start the run cursor now —
   `fr run start fr-goal --branch <feature-branch> --driver standalone --stop-after brainstorm`
   (use `--stop-after spec-review` for a reviewed design); reuse the sole applicable run, selecting that stop on advance before dispatch. For existing documents use `fr-review`'s preview and adoption guard; never infer a skipped brainstorm. This is so

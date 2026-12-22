@@ -9,7 +9,8 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
-reviewed: 2026-12-21 the file's first path now says where an epic, its journal and its closed record live under quiet and stealth (`epics/<slug>/` on the placement branch) and under `repo`, with the archive move for `repo` only; the journal, reference, spec-link, readiness and close sections say which placement they mean (docs-placement-accuracy); 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
+reviewed: 2026-12-22 charting an epic with fr-wayfinding, with the journal preflight and the drift steps before a refresh; 2026-12-21 the file's first path now says where an epic, its journal and its closed record live under quiet and stealth (`epics/<slug>/` on the placement branch) and under `repo`, with the archive move for `repo` only; the journal, reference, spec-link, readiness and close sections say which placement they mean (docs-placement-accuracy); 2026-12-16 still true; the epic root records the sha of each commit it makes on fr so a push of fr vouches for it (fix/quiet-fr-writes), a detail the page does not describe; 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
 # Epics: chart a big design before you build it
@@ -290,7 +291,8 @@ under `repo`. Under quiet and stealth, that spec must be closed out (see "Delive
 sub-feature that has an issue.
 
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
-sub-feature with no issue shows `no issue`.
+sub-feature with no issue shows `no issue`. If fr cannot read a run file, `status` names the
+file and the reason on stderr. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
@@ -373,6 +375,74 @@ does not validate or migrate them.
 A move out of quiet, to `repo` or to stealth, does not carry the epic root. When the `fr`
 branch holds a file below `epics/`, fr refuses that move before it writes anything.
 
-## Not in this release
+## Chart an epic with fr-wayfinding
 
-The `fr-wayfinding` skill is not in this release.
+Use `fr-wayfinding` when a design spans independently deliverable features. It starts
+in isolation and builds the chart and its journal, not a feature spec or run. The skill
+asks one consequential question at a time and records the actual answer before the
+next question. An unanswered choice stays in `Open questions` and blocks its named
+children. A decision copied from a checked journal entry is an import, not a new
+operator answer.
+
+Before appending a redacted brief, exchange or import, check that it fits a single
+journal entry. Quoting shell arguments alone cannot protect a pasted journal header.
+For example, check a private UTF-8 file **before** reading it into a shell variable:
+
+```sh
+python3 - "$brief_file" <<'PY'
+from pathlib import Path
+import sys
+
+lines = Path(sys.argv[1]).read_bytes().decode("utf-8").split("\n")
+for number, line in enumerate(lines, 1):
+    if "\0" in line:
+        rule = "a NUL character"
+    elif line.startswith("<!-- fr:journal"):
+        rule = "text that reads as a journal header"
+    elif line and line.splitlines() != [line]:
+        rule = "a line break other than LF"
+    elif number in (1, len(lines)) and not line.strip():
+        rule = "a blank first or last line, or a final newline"
+    else:
+        continue
+    sys.exit(f"Stop: line {number} has {rule}, so one journal entry cannot hold this text verbatim.")
+PY
+```
+
+On failure, stop before appending. The message names the line and the rule, never the
+text. Keep the original private and request a representable version. Do not silently
+drop surrounding newlines or quote an embedded header differently. Leave any affected
+question open.
+
+fr can check an operator answer only where it can read the session's questions. On
+Hermes it never can, so record the exchange there as a `discovery` and keep the
+question open. Elsewhere, fr still writes an answer it could not read as a decision,
+and prints an `advisory` or `recorded unverified` notice once. No row should name that
+entry, so `fr epic check` reports a `decision-orphan`. Every check, `--ready` and quiet
+or stealth save then fails until a verified answer supersedes it. A decision row that
+names the entry would silence the check, but the answer would still be unverified.
+Append a `discovery` that names the entry and the notice, so a later session knows.
+Then ask again.
+
+An import proves only that its source entry exists. Say in the import who decided it,
+or that the source does not say.
+
+You can stop at a reviewed offline chart without publishing issues. Under quiet and
+stealth, offline checks skip issue reads, but saving a chart or journal writes to the
+placement branch; authorize these writes separately. Publishing requires its own
+preview and approval and is unavailable under stealth.
+Show `fr epic render <slug>` as well as `fr epic publish <slug>`: the latter lists
+actions, not the text to review. After edits, refresh only if the existing index
+still matches the checkout or the authoritative version described above. A new
+unmerged chart can have no default-branch version. Under quiet, a save can already
+have replaced the last published version on `fr`. On drift, stop and compare
+the live block, last published chart and new render with the operator. Fetch the
+default branch under `repo`. Reconcile intended edits in the chart or have the
+operator restore a verified matching block without changing surrounding text.
+Repeat the check, render, preview and approval before publishing again.
+
+After the chart lands, check the state of each child and hand off only an eligible one
+to `fr-brainstorming`. `fr epic check <slug> --ready S<n>` checks a child's
+prerequisites and open questions, not whether the child itself has already been
+delivered. Skip delivered work; resume an existing live spec or run rather than
+starting another.

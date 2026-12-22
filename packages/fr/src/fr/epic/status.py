@@ -32,6 +32,15 @@ class SubStatus:
     run: str | None
 
 
+@dataclass(frozen=True)
+class EpicStatus:
+    rows: list[SubStatus]
+    """One per sub-feature, in table order."""
+    unreadable: list[str]
+    """Each run cursor fr could not read, with why. It cannot say which sub-feature the run
+    is for, so a row with no run may be that run's."""
+
+
 def _issue_text(ref: str | None, issues: IssueStates) -> str:
     if ref is None:
         return "no issue"
@@ -47,18 +56,22 @@ def _plans(spec: Path) -> str | None:
     return ", ".join(names) or None
 
 
-def _run_specs(layout: Layout) -> list[tuple[str, str]]:
-    """`(run id, spec name)` for every run cursor, live and archived, that recorded one."""
+def _run_specs(layout: Layout) -> tuple[list[tuple[str, str]], list[str]]:
+    """`(run id, spec name)` for every run cursor, live and archived, that recorded one; and
+    each cursor that cannot be read, with why."""
     found: list[tuple[str, str]] = []
+    unreadable: list[str] = []
     for feature in layout.features():
         for kind in ("run", "run-archived"):
             for run, cursor in layout.held(kind, feature=feature.id).items():
                 try:
                     data: Any = yaml.safe_load(cursor.read_text())
-                except yaml.YAMLError, OSError:
+                except (yaml.YAMLError, OSError, UnicodeError) as e:
+                    unreadable.append(f"{run} ({cursor}): {' '.join(str(e).split())}")
                     continue
                 steps = data.get("steps") if isinstance(data, dict) else None
                 if not isinstance(steps, dict):
+                    unreadable.append(f"{run} ({cursor}): it holds no `steps` mapping")
                     continue
                 for step in steps.values():
                     emitted = step.get("emitted") if isinstance(step, dict) else None
@@ -68,7 +81,7 @@ def _run_specs(layout: Layout) -> list[tuple[str, str]]:
                             spec, feature=feature.id
                         )  # fmt: skip
                         found.append((run, spec_name(layout, at)))
-    return found
+    return found, unreadable
 
 
 def _run_of(spec: str | None, runs: list[tuple[str, str]]) -> str | None:
@@ -76,12 +89,13 @@ def _run_of(spec: str | None, runs: list[tuple[str, str]]) -> str | None:
     return ", ".join(ids) or None
 
 
-def status(root: Path, slug: str, issues: IssueStates) -> list[SubStatus]:
-    """One `SubStatus` per sub-feature of epic *slug*, in table order. Writes nothing."""
+def status(root: Path, slug: str, issues: IssueStates) -> EpicStatus:
+    """The sub-features of epic *slug* and the run cursors that could not be read. Writes
+    nothing."""
     epic = load_epic(root, slug).epic
     links = specs_naming(root, slug)
     layout = layout_for(root, read_only=True)
-    runs = _run_specs(layout)
+    runs, unreadable = _run_specs(layout)
     rows: list[SubStatus] = []
     for sub in epic.sub_features:
         named = [link for link in links if link.sub_feature == sub.id]
@@ -98,4 +112,4 @@ def status(root: Path, slug: str, issues: IssueStates) -> list[SubStatus]:
                 run=_run_of(name, runs),
             )
         )
-    return rows
+    return EpicStatus(rows, unreadable)

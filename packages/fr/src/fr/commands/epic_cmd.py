@@ -189,7 +189,7 @@ def status_cmd(
     """Print each sub-feature's issue, spec, plan and run."""
     root = resolve_repo_root()
     try:
-        rows = status(root, slug, _issues(root, offline))
+        found = status(root, slug, _issues(root, offline))
         shut = _closed(root).get(slug)
     except (EpicError, SettingsError) as e:
         _die(str(e))
@@ -205,11 +205,17 @@ def status_cmd(
             r.plan or NO_STATE,
             r.run or NO_STATE,
         )
-        for r in rows
+        for r in found.rows
     ]
     widths = [max(len(row[i]) for row in table) for i in range(6)]
     for row in table:
         typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+    for run in found.unreadable:
+        typer.echo(
+            f"fr epic status: cannot read run {run}; a sub-feature shown without a run may have "
+            "this one",
+            err=True,
+        )
 
 
 @epic_app.command("edit")

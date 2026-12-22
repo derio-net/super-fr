@@ -10,6 +10,7 @@ standalone: true
 standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-brainstorming/SKILL.md
+  - plugins/super-fr/skills/fr-wayfinding/SKILL.md
   - plugins/super-fr/skills/fr-plan/SKILL.md
   - plugins/super-fr/skills/fr-execute/SKILL.md
   - plugins/super-fr/skills/fr-review/SKILL.md
@@ -57,6 +58,12 @@ reach for them directly in three cases:
 - You want only the design (stop after brainstorming).
 - You want a plan for work you have already specified.
 - You are picking up one phase by hand.
+
+For a design spanning independently deliverable features, start with **fr-wayfinding**
+instead. It [charts an epic](../epics.md#chart-an-epic-with-fr-wayfinding): shared
+decisions, child features, dependencies and unresolved questions, without producing a
+spec. Once the chart lands, brainstorm only a ready child. Its spec links back to the
+chart and cites the decisions it implements.
 
 ## A worked example
 

@@ -20,10 +20,10 @@ pytestmark = pytest.mark.own_artifacts
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_install_copies_every_shipped_skill_to_opencode_dir() -> None:
+def test_install_targets_opencodes_own_skill_dir() -> None:
+    """That every skill arrives there is `test_install_sh.py`'s
+    `test_every_shipped_skill_reaches_every_harness`, which runs the installer."""
     install = (REPO_ROOT / "scripts" / "install.sh").read_text()
-    skills = sorted((REPO_ROOT / "plugins" / "super-fr" / "skills").glob("*/SKILL.md"))
-    assert skills, "no shipped skills found — expected at least fr-goal/SKILL.md"
     assert "OPENCODE_SKILLS_DIR" in install, (
         "install.sh must define an OPENCODE_SKILLS_DIR pointing at OpenCode's "
         "native global skills path (~/.config/opencode/skills)"

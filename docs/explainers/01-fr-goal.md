@@ -11,7 +11,7 @@ tldr: |
   (rarely two), and it carries the work to a pull request. The steps it follows
   are not buried in the tool: they are a workflow shape, a short YAML file that
   lists the steps, and your own repository can extend or replace it. Before the first step runs,
-  `fr run start` creates a separate Git worktree and development container, so
+  `fr run start` creates or reuses an isolated workspace, so
   the autonomous run cannot wander through your original checkout. It also keeps a durable
   record of the run's progress (on the repository's `fr` branch under the quiet placement,
   on the feature branch under `repo`), so you can review the run
@@ -64,8 +64,9 @@ and the tool that runs them stays as it is.
 
 That autonomy begins with a hard physical boundary, and the boundary exists
 before the first step of the shape runs. The run does not set it up as a step;
-it gets it ready-made. **`fr run start` creates the isolated workspace**: a
-separate Git worktree, plus the project's development container. Only then does it write
+it gets it ready-made. **`fr run start` creates or reuses the isolated workspace**:
+typically a separate Git worktree plus the project's development container.
+For an epic child the readiness check already needs that workspace. Only then does `start` write
 down that a run exists. Everything after that happens inside it.
 
 Autonomous
@@ -92,7 +93,7 @@ operator through it.
 
 ```mermaid
 flowchart TD
-    A[You describe the outcome] --> X[fr run start creates the workspace and the run record]
+    A[You describe the outcome] --> X[fr run start ensures isolation and creates the run record]
     X --> B[Agent studies the existing project inside it]
     B --> C[You answer a question round, rarely two]
     C --> D[Agent writes the design and acceptance tests]
@@ -141,7 +142,7 @@ compatibility requirements, examples or known risks instead.
 Because the pipeline is a shape, the command also takes an optional shape name.
 `/fr-goal` runs the feature-delivery shape this article describes.
 `/fr-goal <name>` runs another one that the project or the plugin provides
-(`plugins/super-fr/skills/fr-goal/SKILL.md:14-27`). Most requests never need
+(`plugins/super-fr/skills/fr-goal/SKILL.md:11-15`). Most requests never need
 the argument. When you use it, nothing in the rest of this article changes:
 the machinery is the same, and only the list of steps differs.
 
@@ -153,6 +154,13 @@ several conversations. `fr-goal` also requires the repository's isolated
 development environment. If nobody has set that up, it pauses and offers the
 setup interview; it does not work directly on your machine
 (`plugins/super-fr/skills/fr-brainstorming/SKILL.md:23-53`).
+
+If the request spans several independently deliverable features, start with
+[fr-wayfinding](../epics.md#chart-an-epic-with-fr-wayfinding), not a feature run. If
+that becomes clear at an open feature gate, leave the original run blocked and chart
+in a separate workspace and session. For an epic child, enter or resume isolation
+first to read the landed chart and check the child’s status and readiness. Resume
+existing work rather than starting a duplicate run.
 
 ## How does the workflow fit together?
 
@@ -677,12 +685,13 @@ SSH identity (`plugins/super-fr/skills/fr-isolation/SKILL.md:55-71`). On a host
 with no container runtime, the worktree is the isolation on its own, and the
 project needs no container profile.
 
-Technically, this happens inside `fr run start`. It resolves the shape first,
-so a mistyped shape name fails before fr creates any worktree or container.
-Then it ensures the isolation for the branch, and then it writes the run's
-record: under `repo` inside the resulting workspace, under quiet on the `fr`
-branch, in the directory of the feature that workspace's branch names. You run
-every later command from the workspace.
+Normally `fr run start` creates the workspace. It resolves the shape first,
+so a mistyped shape name fails before that command creates a worktree or
+container. An epic child can already have a workspace from the readiness
+check above. After resolving the shape, `start` ensures the isolation for the
+branch, and then it writes the run's record: under `repo` inside the resulting
+workspace, under quiet on the `fr` branch, in the directory of the feature that
+workspace's branch names. You run every later command from the workspace.
 fr normally bases a new feature branch on the latest remote default branch
 (`plugins/super-fr/skills/fr-brainstorming/SKILL.md:23-53`).
 
