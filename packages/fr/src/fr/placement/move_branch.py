@@ -51,7 +51,7 @@ from fr.placement.join import (
     read_old,
     shared_place,
 )
-from fr.placement.move_git import File, MoveError, _blobs, _files, _git, _tree
+from fr.placement.move_git import File, MoveError, _blobs, _files, _git, _ok, _tree
 from fr.placement.move_write import Place, _held, _pins, refuse_old_form
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
@@ -185,14 +185,25 @@ def _settled(
             return False  # `_own` refuses it, by name
 
     def newer(rel: str) -> bool:
-        """Whether the branch had, at some commit of its own, the very text that is there."""
-        there = held.get(where or "")
+        """Whether the branch wrote its text on top of the very text that is there: every commit
+        that brought the one goes on from a commit that brought the other. An older text that a
+        merge brings back does not."""
+        there, now = held.get(where or ""), store.add("blob", files[rel][1])
         if base is None or there is None:
             return False
-        said = _git(product, "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-m",
-                    f"{base}..HEAD", "--", f":(literal){rel}")  # fmt: skip
-        log = said.decode("utf-8", "replace")
-        return any(there in line.split()[2:4] for line in log.splitlines())
+        said = _git(product, "log", "--format=%x01%H", "--raw", "--no-abbrev", "--no-renames",
+                    "-m", f"{base}..HEAD", "--", f":(literal){rel}")  # fmt: skip
+        brought: dict[str, set[str]] = {}
+        for block in said.decode("utf-8", "replace").split("\x01")[1:]:
+            sha, *lines = block.split("\n")
+            for line in lines:
+                if line.startswith(":"):
+                    brought.setdefault(line.split()[3], set()).add(sha.strip())
+        return now in brought and all(
+            any(old != new and _ok(product, "merge-base", "--is-ancestor", old, new)
+                for old in brought.get(there, ()))
+            for new in brought[now]
+        )  # fmt: skip
 
     own = sorted(rel for rel in files if pre_split.is_fragment(_root(rel)) and mine(rel))
     at = {

@@ -372,6 +372,40 @@ def test_a_later_text_of_the_branchs_own_fragment_replaces_the_earlier(tmp_path:
     assert [r.id for r in _fragment(origin).rows] == ["mine", "b"]
 
 
+def test_an_older_text_that_comes_back_does_not_replace_the_newer(tmp_path: Path) -> None:
+    first = _own(_row("mine", status="walk-owed", notes="old"))
+    origin, ws = _branch(tmp_path, {FRAG: first})
+    _put(ws, {FRAG: _own(_row("mine", notes="new", issues=["o/r#1"]))}, "edit")
+    drift.migrate_branch(ws)
+    _put(ws, {FRAG: first}, "an older branch merged in")
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="say other things of mine"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+    assert _fragment(origin).rows[0].notes == "new"
+
+
+def test_amendments_are_compared_row_by_row() -> None:
+    from fr.acceptance.edit import append_amendment
+    from fr.acceptance.fragment import Reword
+
+    at = "features/2026-02/live/acceptance.yaml"
+
+    def text(*steps: tuple[str, int, str]) -> str:
+        made = _own(_row("mine"))
+        for rid, base, says in steps:
+            step = Reword(row=rid, op="reword", base=base, acceptance=says, why="w")
+            made = append_amendment(made, step)
+        return made
+
+    there = text(("r1", 0, "a"), ("r0", 0, "b"))
+    made = pre_split._added(there, at, text(("r1", 0, "a"), ("r2", 0, "c"), ("r1", 1, "d")))
+    steps = [(a.row, a.base) for a in parse_fragment(made, source=at).amendments]
+    assert steps == [("r1", 0), ("r0", 0), ("r1", 1), ("r2", 0)]
+    with pytest.raises(SettingsError, match="other things of r0"):
+        pre_split._added(there, at, text(("r0", 0, "other")))
+
+
 def test_a_changed_row_of_an_unmerged_feature_says_where_to_record_it(tmp_path: Path) -> None:
     _, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))})
     top = HostWorktreeTarget(ws).up(profile=None, branch="feat/top", base="feat/live").worktree

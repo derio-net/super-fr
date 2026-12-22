@@ -86,8 +86,8 @@ def settle(
     in *files* that are the branch's to write. *held*: every fragment on the placement branch,
     path -> text; the branch's feature has its own at *where* there, None when the branch has no
     feature yet. What is there may be newer than the branch's file, so the file is added to it,
-    row by row. It goes over it only when *newer* says that the branch had that very text, and
-    then only when it drops nothing of it."""
+    row by row. It goes over it only when *newer* says that the branch wrote it on top of that
+    very text, and then only when it drops nothing of it."""
     from fr.acceptance.model import AcceptanceError
 
     rest = {rel: file for rel, file in files.items() if not is_report(rel)}
@@ -146,9 +146,14 @@ def _added(there: str, at: str, text: str) -> str:
     held, mine = _parsed({at: there})[at], _parsed({at: text})[at]
     rows = {row.id: row for row in held.rows}
     differ = [row.id for row in mine.rows if row.id in rows and not _same(row, rows[row.id])]
-    n = min(len(held.amendments), len(mine.amendments))
-    if held.amendments[:n] != mine.amendments[:n]:
-        differ += sorted({a.row for a in mine.amendments if a not in held.amendments})
+    more: list[Amendment] = []
+    for rid in dict.fromkeys(a.row for a in mine.amendments):
+        had = [a for a in held.amendments if a.row == rid]
+        has = [a for a in mine.amendments if a.row == rid]
+        n = min(len(had), len(has))
+        if had[:n] != has[:n]:
+            differ.append(rid)
+        more += has[n:]
     if differ:
         raise MoveError(
             f"{_REFUSED} this branch's acceptance fragment and {forms.plain(at)} on the placement "
@@ -158,7 +163,6 @@ def _added(there: str, at: str, text: str) -> str:
             "`fr acceptance set-status` or `fr acceptance amend`; nothing was written"
         )
     new = [row for row in mine.rows if row.id not in rows]
-    more = mine.amendments[n:]
     return _written(there, at, held.feature, held.repo, new, more) if new or more else there
 
 
