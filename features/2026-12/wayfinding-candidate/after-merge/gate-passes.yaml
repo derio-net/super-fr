@@ -1,0 +1,6 @@
+schema_version: 1
+passes:
+- gate: tester
+  walks: ran
+  at: '2026-12-22T15:46:07Z'
+  pr: 2165
