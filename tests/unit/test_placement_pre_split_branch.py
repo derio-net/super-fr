@@ -15,7 +15,7 @@ from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.config import change
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.marker import marker_at
-from fr.placement import drift, quiet
+from fr.placement import drift, pre_split, quiet
 from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git, make_repo
@@ -249,9 +249,120 @@ def test_a_row_whose_merge_cannot_be_read_is_never_taken_for_a_new_one(tmp_path:
         late=True,
     )  # fmt: skip
     before = _state(origin, ws)
-    with pytest.raises(SettingsError, match="cannot tell whether r0 .*2026-01-old"):
+    with pytest.raises(SettingsError, match="disagree on 1 row.*r0"):
         drift.migrate_branch(ws)
     assert _state(origin, ws) == before
+
+
+def test_a_row_of_the_branch_below_this_one_is_not_defined_twice(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))})
+    top = HostWorktreeTarget(ws).up(profile=None, branch="feat/top", base="feat/live").worktree
+    _put(top, {MATRIX: _matrix(_row("a"), _row("b"))}, "stacked")
+    drift.migrate_branch(ws)
+    said: list[str] = []
+    drift.migrate_branch(top, emit=said.append)
+    [rel] = [p for p in _on_fr(origin) if p.endswith("/top/acceptance.yaml")]
+    rows = parse_fragment(git(origin, "show", f"fr:{rel}"), source=rel).rows
+    assert [r.id for r in rows] == ["b"]
+    assert any("another feature" in line and "a (" in line for line in said)
+
+
+def test_a_change_of_a_row_that_waits_for_a_gate_is_refused() -> None:
+    """A status written now would take the walk back once the gate passes."""
+    from types import SimpleNamespace
+
+    from fr.acceptance.model import Row
+
+    old = Row.model_validate({**OLD_ROW, "status": "walk-owed"})
+    new = old.model_copy(update={"notes": "edited"})
+    known: Any = SimpleNamespace(
+        matrix=SimpleNamespace(rows=(old,)), retired=(), revisions={"r0": 1}, awaiting={}
+    )
+    assert pre_split._judge({"r0": new}, {"r0": old}, known, [], {})[1]
+    known.awaiting = {"r0": ("a gate",)}
+    with pytest.raises(SettingsError, match="r0"):
+        pre_split._judge({"r0": new}, {"r0": old}, known, [], {})
+
+
+@pytest.mark.parametrize("rows", ["rows: []\n", "", "rows:\namendments: []\n"])
+def test_a_fragment_with_no_rows_yet_takes_the_matrixs(tmp_path: Path, rows: str) -> None:
+    own = _merged().replace("2026-01-01-old", "2026-02-01-live").split("rows:")[0] + rows
+    frag = "docs/acceptance/features/2026-02-01-live.yaml"
+    origin, ws = _branch(tmp_path, {frag: own, MATRIX: _matrix(_row("a"), _row("b"))})
+    drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["a", "b"]
+
+
+def test_a_changed_row_that_comes_again_is_known(tmp_path: Path) -> None:
+    text = _matrix({**OLD_ROW, "status": "walked", "walks": [WALK]})
+    origin, ws = _branch(
+        tmp_path, {MATRIX: text}, base={MATRIX: _matrix(OLD_ROW)}, merged=_merged()
+    )
+    drift.migrate_branch(ws)
+    once = _fragment(origin)
+    _put(ws, {MATRIX: text}, "an older branch merged in")
+    drift.migrate_branch(ws)
+    assert _fragment(origin) == once
+    assert git(ws, "diff", "--name-only", "origin/main", "HEAD") == ""
+
+
+def test_a_strategy_of_the_repository_is_known_to_an_earlier_matrix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts import matrix_fragments, matrix_status_split
+
+    asked: list[Path | None] = []
+
+    def split(walked: bool, verify: str | None, root: Path | None) -> str:
+        asked.append(root)
+        return "walk-owed"
+
+    monkeypatch.setattr(matrix_status_split, "split_status", split)
+    text = matrix_fragments.v5_text(
+        _matrix(_row("a", status="skipped", verify="mine"), version=4), tmp_path
+    )
+    assert asked == [tmp_path]
+    assert yaml.safe_load(text)["rows"][0]["status"] == "walk-owed"
+
+
+def test_an_unreadable_base_matrix_does_not_stop_the_branchs(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))}, base={MATRIX: "rows: [\n"})
+    said: list[str] = []
+    drift.migrate_branch(ws, emit=said.append)
+    assert [r.id for r in _fragment(origin).rows] == ["a"]
+    assert any("started from cannot be read" in line for line in said)
+
+
+def test_a_matrix_of_another_repository_is_refused(tmp_path: Path) -> None:
+    text = _matrix(OLD_ROW, _row("a")).replace("repo: widgets", "repo: gadgets")
+    origin, ws = _branch(
+        tmp_path, {MATRIX: text}, base={MATRIX: _matrix(OLD_ROW)}, merged=_merged()
+    )
+    before = _state(origin, ws)
+    with pytest.raises(SettingsError, match="derio-net/gadgets.*derio-net/widgets"):
+        drift.migrate_branch(ws)
+    assert _state(origin, ws) == before
+
+
+def test_a_refusal_names_only_what_works_in_a_drifted_workspace(tmp_path: Path) -> None:
+    text = _matrix(_row("a", status="skipped", verify="nowhere"), version=4)
+    _, ws = _branch(tmp_path, {MATRIX: text})
+    with pytest.raises(SettingsError) as e:
+        drift.migrate_branch(ws)
+    assert "nowhere" in str(e.value)
+    assert "fr migrate artifacts" not in str(e.value) and "fr-matrix-" not in str(e.value)
+
+
+def test_a_push_that_is_refused_announces_nothing(tmp_path: Path) -> None:
+    origin, ws = _branch(tmp_path, {MATRIX: _matrix(_row("a"))})
+    hook = origin / "hooks/pre-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    said: list[str] = []
+    with pytest.raises(SettingsError, match="rolled back"):
+        drift.migrate_branch(ws, emit=said.append)
+    assert said == []
 
 
 def test_a_branch_with_a_fragment_too_gets_the_matrixs_rows_in_it(tmp_path: Path) -> None:
@@ -333,3 +444,36 @@ def test_a_profiles_file_changed_on_both_sides_refuses_before_anything(
         drift.migrate_branch(ws)
     assert _state(origin, ws) == before
     assert proposed == []
+
+
+def test_a_pending_push_is_finished_before_the_profiles_are_judged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, proposed: list[str]
+) -> None:
+    """A refusal's remedy is a commit, and a commit would strand the pending pair."""
+    mine = PROFILES_TEXT.replace("old", "new")
+    origin, ws = _branch(
+        tmp_path, {PROFILES: mine, MATRIX: _matrix(_row("a"))}, base={PROFILES: PROFILES_TEXT},
+        config={NEW_PROFILES: _v3(PROFILES_TEXT)},
+    )  # fmt: skip
+    from fr.git_policy.push import CarryPush, PushRefusedError
+
+    def lost(self: CarryPush, *args: Any, **kwargs: Any) -> None:
+        raise PushRefusedError("no reply")
+
+    hook = origin / "hooks/pre-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    with monkeypatch.context() as patch:
+        patch.setattr(CarryPush, "observe", lost)
+        with pytest.raises(SettingsError, match="uncertain"):
+            drift.migrate_branch(ws)
+    hook.unlink()
+    quiet.write_branch_file(
+        ws, quiet.CONFIG_BRANCH, quiet.paths.SWITCH_REF, NEW_PROFILES,
+        _v3(PROFILES_TEXT).replace("old", "theirs"), "chore(fr): config",
+    )  # fmt: skip
+    with pytest.raises(SettingsError, match="will not choose"):
+        drift.migrate_branch(ws)
+    assert [r.id for r in _fragment(origin).rows] == ["a"]
+    assert git(origin, "rev-parse", "feat/live") == git(ws, "rev-parse", "HEAD")

@@ -663,13 +663,12 @@ def _propose_profiles(root: Path, text: str, emit: Callable[[str], None]) -> Non
 
 
 def _into_outside(
-    root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate,
-    drop: tuple[str, ...] = (),
-) -> None:  # fmt: skip
+    root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
+) -> str | None:
     """The branch's own fr artifacts into its quiet feature root, and off the branch: one
     commit on each side, then both pushed (stealth is `_into_stealth`'s). Idempotent
     mid-step: a re-run with nothing left to move still pushes what an earlier run
-    committed. *drop*: files that only leave the branch."""
+    committed. What the configuration branch is still to be asked for (`_Profiles.propose`)."""
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import fr_pending
 
@@ -691,10 +690,12 @@ def _into_outside(
         with _retry_pair(root, branch, previous, metadata) as attempt:
             pushed = push_product_branch(root, remote, branch, carry=attempt)
         emit(f"pushed the migration of {branch} an earlier run committed: {' and '.join(pushed)}")
-        return
+        return _profiles(root).propose  # judged once nothing is pending: a remedy moves the tip
+    profiles = _profiles(root)
+    said: list[str] = []
     base, names = branch_files(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
-    if base is not None and (names or fragments or drop):
+    if base is not None and (names or fragments or profiles.drop):
         from fr.change import model as change_model
 
         refuse_foreign(names, f"branch {branch}")
@@ -705,14 +706,16 @@ def _into_outside(
         at_head = _files(root, source, keep=set(names).__contains__)
         # R54: the fragment is the feature's `change-fragment` artifact now
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
-        names = [*names, *(rel for rel, _ in fragments), *drop]
+        names = [*names, *(rel for rel, _ in fragments), *profiles.drop]
         _approve_push(gate, branch)
         with _migration(root, branch, base, names) as attempt:
             if attempt.product != source:
                 raise SettingsError("the product branch moved while preparing the carry")
             message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
             if at_head or change is not None:
-                _carry(root, current, branch, at_head, change, message, emit, attempt=attempt)
+                _carry(
+                    root, current, branch, at_head, change, message, said.append, attempt=attempt
+                )
             subject = f"{_OFF_SUBJECT.format(branch=branch)} (placement {current}, R28)"
             _remove(root, branch, base, names, subject, attempt)
             pushed = push_product_branch(root, remote, branch, carry=attempt)
@@ -720,17 +723,20 @@ def _into_outside(
         code = _migration_pending(root, branch, remote)
         if not code and not fr_pending(root, remote):
             emit(f"nothing to migrate: {branch} carries no fr artifact (placement {current})")
-            return
+            return profiles.propose
         if code:
             _approve_push(gate, branch)
         try:
             pushed = push_product_branch(root, remote, branch, code=code)
         except PushRefusedError as e:
             raise SettingsError(f"{COMMAND}: retry the pending push with `{COMMAND}`: {e}") from e
+    for line in said:  # true only now: a refused push takes the carry back
+        emit(line)
     what = f"migrated {len(names)} artifact(s) of {branch}" if names else (
         f"pushed the migration of {branch} an earlier run committed"
     )  # fmt: skip
     emit(f"{what} to placement {current}; pushed {' and '.join(pushed) or 'nothing new'}")
+    return profiles.propose
 
 
 def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
@@ -750,10 +756,13 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     refuse_foreign(names, f"branch {branch}")
     # From git, never the working tree: a symlinked artifact refuses (p7 hardening).
     at_head = _files(root, "HEAD", keep=set(names).__contains__)
+    said: list[str] = []
     if at_head and _carry(
         root, paths.STEALTH, branch, at_head, None,
-        f"chore(fr): copy {branch}'s artifacts into the tracking repo", emit,
+        f"chore(fr): copy {branch}'s artifacts into the tracking repo", said.append,
     ):  # fmt: skip
+        for line in said:
+            emit(line)
         emit(f"copied {len(at_head)} artifact(s) of {branch} into the tracking repo")
     remote = _remote(root)
     try:
@@ -972,14 +981,13 @@ def migrate_branch(root: Path, *, emit: Callable[[str], None] = print) -> None:
         if recorded != current:
             record_placement(root, current)
         try:
-            profiles = _profiles(root)
-            _into_outside(root, branch, current, emit, gate, profiles.drop)
+            propose = _into_outside(root, branch, current, emit, gate)
         except _FAILURES:
             if recorded != current:
                 record_placement(root, recorded)
             raise
-        if profiles.propose is not None:
-            _propose_profiles(root, profiles.propose, emit)
+        if propose is not None:
+            _propose_profiles(root, propose, emit)
     elif recorded == paths.QUIET:
         _into_repo(root, branch, emit, gate_for(root, prompt=_prompt()))
     else:

@@ -110,10 +110,12 @@ def _identity(org: str | None, repo: str | None, root: Path) -> str:
     return f"{o}/{r}"
 
 
-def v5_text(text: str) -> str:
-    """The matrix *text* of any earlier version as version 5 wrote it: the registered hops
-    before the split, over a scratch copy at the matrix's own path."""
+def v5_text(text: str, root: Path) -> str:
+    """The matrix *text* of any earlier version, of the checkout *root*, as version 5 wrote it:
+    the registered hops before the split, over a scratch copy."""
     import tempfile
+
+    from fr.artifacts.matrix_status_split import MATRIX_STATUS_SPLIT_MIGRATION, split_skipped
 
     kind = MIGRATIONS.kind("matrix")
     with tempfile.TemporaryDirectory(prefix="fr-matrix-") as tmp:
@@ -123,7 +125,10 @@ def v5_text(text: str) -> str:
         for step in MIGRATIONS.chain("matrix", kind.read_version(path)):
             if step.retires:
                 break
-            step.fn(path)
+            if step is MATRIX_STATUS_SPLIT_MIGRATION:
+                split_skipped(path, root)  # the one hop that reads the repository
+            else:
+                step.fn(path)
             kind.write_version(path, step.to_version)
         return read_utf8(path, translate_newlines=True)
 

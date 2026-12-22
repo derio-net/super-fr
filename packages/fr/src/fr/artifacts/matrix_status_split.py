@@ -169,9 +169,10 @@ def _rewrite_lines(text: str, targets: dict[str, str]) -> tuple[str, set[str]]:
     return "".join(lines), done
 
 
-def split_skipped(path: Path) -> list[Path]:
+def split_skipped(path: Path, repo_root: Path | None = None) -> list[Path]:
     """Rewrite `path` from v4 to v5 in place, or raise leaving it untouched.
-    Writes nothing beside it, so returns no companion."""
+    Writes nothing beside it, so returns no companion. *repo_root*: the checkout a row's
+    `verify` resolves in, when `path` is a copy outside it."""
     from fr.acceptance.legacy import (
         MatrixV4Error,
         MatrixV5Error,
@@ -180,7 +181,7 @@ def split_skipped(path: Path) -> list[Path]:
     )
     from fr.verification.model import StrategyError
 
-    root = _root(path)
+    root = repo_root or _root(path)
     try:
         text = path.read_text()
     except OSError as e:

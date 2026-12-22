@@ -11,7 +11,8 @@ is judged three ways: as the branch has it, as the branch got it (*base*), and a
 features on the placement branch have it.
 
 - One the branch did not change is not its work, and stays as the placement branch has it.
-- One it added goes to the branch's own fragment.
+- One it added goes to the branch's own fragment, unless a feature that has not merged yet has it
+  there already: the branch was cut from that one's.
 - One it changed becomes amendments there, and only when they make exactly the branch's row.
 - Any other, above all one that changed on both sides, is refused by its id: nothing is written.
 
@@ -22,6 +23,7 @@ Pure of the CLI: no `typer`, no console.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,13 +35,15 @@ from fr.placement.move_git import File, MoveError
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
-    from fr.acceptance.fragment import Amendment
+    from fr.acceptance.fragment import Amendment, Fragment
     from fr.acceptance.model import Row
 
 MATRIX: Final = f"{repo_rel('acceptance')}/matrix.yaml"
 KIND: Final = "acceptance-fragment"
 _REFUSED: Final = "fr placement migrate-branch: refused:"
 _WHY: Final = "changed in matrix.yaml before the split; carried by fr placement migrate-branch"
+_EMPTY_LIST: Final = re.compile(r"^(?:rows|amendments):[ \t]*(?:\[\s*\]|null|~)[ \t]*\n?", re.M)
+_NO_ROWS: Final = re.compile(r"^rows:[ \t]*\n?", re.M)
 type Rows = dict[str, Row]
 
 
@@ -72,14 +76,16 @@ def settle(
     mine: Callable[[str], bool],
     feature: str,
     where: str | None,
-    held: str | None,
+    held: Mapping[str, str],
 ) -> Settled:
     """*files* with the rows of its matrix in the branch's own fragment, and without its reports.
 
     *before*: the matrix the branch started from. *known*: the merged rows. *mine*: whether a
     fragment's path is the branch's to write. The rows go to the fragment that *files* has,
     else to the one of the feature the branch has on the placement branch already, at *where*
-    there with the text *held* (None for one it has not yet), else to a new one, for *feature*."""
+    there, else to a new one, for *feature*. *held*: every fragment there, path -> text."""
+    from fr.acceptance.model import AcceptanceError
+
     rest = {rel: file for rel, file in files.items() if not is_report(rel)}
     told = [
         f"{forms.plain(rel)}: a report is derived from the rows, so it is left behind "
@@ -88,18 +94,49 @@ def settle(
     ]
     if MATRIX not in rest:
         return Settled(rest, told=tuple(told))
-    repo, rows = _rows(rest.pop(MATRIX)[1], product, "this branch's")
-    was = _rows(before, product, "the default branch's")[1] if before is not None else {}
+    try:
+        repo, rows = _rows(rest.pop(MATRIX)[1], product)
+    except ValueError as e:
+        raise MoveError(
+            f"{_REFUSED} {MATRIX} cannot be split into rows: {e}. Correct the file in this branch, "
+            "commit, and run this command again; nothing was written"
+        ) from e
+    was: Rows = {}
+    if before is not None:
+        try:
+            was = _rows(before, product)[1]
+        except ValueError as e:
+            told.append(
+                f"{MATRIX}: what this branch started from cannot be read ({e}), so every row that "
+                "is not on the placement branch counts as this branch's"
+            )
     own = sorted(rel for rel in rest if (id_of_rel(rel) or ("",))[0] == KIND and mine(rel))
     texts = {rel: _text(rest[rel][1], rel) for rel in own}
     at = own[0] if own else where or repo_rel(KIND, feature)
-    if not own and held is not None:
-        texts[at] = held
-    new, changed, said = _judge(rows, was, known, _own_rows(texts))
+    if not own and where is not None and where in held:
+        texts[at] = held[where]
+    others = _parsed({rel: text for rel, text in held.items() if rel != where})
+    mine_now = _parsed(texts)
+    names = {frag.repo for frag in (*others.values(), *mine_now.values())}
+    if names - {repo}:
+        raise MoveError(
+            f"{_REFUSED} {MATRIX} is of the repository {forms.plain(repo)}, and the acceptance "
+            f"rows on the placement branch are of {forms.plain(', '.join(sorted(names - {repo})))}"
+            ". Name that one in its `org:`, its `repo:` and its refs, commit, and run this "
+            "command again; nothing was written"
+        )
+    new, changed, said = _judge(rows, was, known, list(mine_now.values()), others)
     told += said
     if not new and not changed:
         return Settled(rest, told=tuple(told))
-    text = _written(texts.get(at), at, feature, repo, new, changed)
+    try:
+        text = _written(texts.get(at), at, feature, repo, new, changed)
+    except AcceptanceError as e:
+        raise MoveError(
+            f"{_REFUSED} the rows of {MATRIX} cannot be added to {forms.plain(at)}: "
+            f"{forms.plain(str(e))}. Put that file right, commit, and run this command again; "
+            "nothing was written"
+        ) from e
     told.append(
         f"{MATRIX}: {len(new)} row(s) this branch added and {len({a.row for a in changed})} it "
         "changed are in its own fragment now"
@@ -117,34 +154,35 @@ def _text(data: bytes, what: str) -> str:
         raise MoveError(f"{_REFUSED} {forms.plain(what)} is not UTF-8; nothing was written") from e
 
 
-def _rows(data: bytes, product: Path, whose: str) -> tuple[str, Rows]:
-    """(the repository the matrix names, its rows by id) as a fragment holds them."""
+def _rows(data: bytes, product: Path) -> tuple[str, Rows]:
+    """(the repository the matrix names, its rows by id) as a fragment holds them; `ValueError`
+    saying why not. The migration's own words name a scratch file and a command that refuses in
+    a workspace whose placement drifted, so both are put right."""
     from fr.acceptance.model import AcceptanceError
     from fr.artifacts.matrix_fragments import converted_rows, v5_text
     from fr.artifacts.registry import ArtifactError
 
     try:
-        repo, rows = converted_rows(v5_text(_text(data, MATRIX)), product)
+        repo, rows = converted_rows(v5_text(data.decode(), product), product)
     except (ArtifactError, AcceptanceError, ValueError) as e:
-        raise MoveError(
-            f"{_REFUSED} {whose} {MATRIX} cannot be split into rows: {e}. Nothing was written"
+        said = re.sub(rf"\S*/{re.escape(MATRIX)}(: )?", "", str(e))
+        raise ValueError(
+            said.replace("fr migrate artifacts --yes", "fr placement migrate-branch")
         ) from e
     return repo, {row.id: row for row in rows}
 
 
-def _own_rows(texts: Mapping[str, str]) -> tuple[Rows, frozenset[str]]:
-    """The rows the branch's own fragments define already, and the ids they amend."""
+def _parsed(texts: Mapping[str, str]) -> dict[str, Fragment]:
     from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
 
     try:
-        found = [parse_fragment(text, source=at) for at, text in texts.items()]
+        return {at: parse_fragment(text, source=at) for at, text in texts.items()}
     except AcceptanceError as e:
-        raise MoveError(f"{_REFUSED} {e}; nothing was written") from e
-    return (
-        {row.id: row for frag in found for row in frag.rows},
-        frozenset(a.row for frag in found for a in frag.amendments),
-    )
+        raise MoveError(
+            f"{_REFUSED} {forms.plain(str(e))}. fr cannot tell which rows it holds: put that file "
+            "right, then run this command again; nothing was written"
+        ) from e
 
 
 def _same(one: Row, other: Row) -> bool:
@@ -158,30 +196,51 @@ def _same(one: Row, other: Row) -> bool:
 
 
 def _judge(
-    rows: Rows, was: Rows, known: Effective | None, own: tuple[Rows, frozenset[str]]
+    rows: Rows,
+    was: Rows,
+    known: Effective | None,
+    own: Sequence[Fragment],
+    others: Mapping[str, Fragment],
 ) -> tuple[list[Row], list[Amendment], list[str]]:
-    """(the rows the branch added, the amendments for those it changed, what to tell)."""
+    """(the rows the branch added, the amendments for those it changed, what to tell). *own*: the
+    branch's fragments; *others*: every other one on the placement branch, merged or not."""
+    from fr.acceptance.fold import apply_amendment
+
     live = {r.id: r for r in known.matrix.rows} if known else {}
     retired = {r.id: r for r in known.retired} if known else {}
-    revisions = known.revisions if known else {}
-    defined, amended = own
+    elsewhere = {r.id: (at, r) for at, frag in others.items() for r in frag.rows}
+    mine = {r.id: r for frag in own for r in frag.rows}
+    for step in (a for frag in own for a in frag.amendments):
+        if (now := mine.get(step.row) or live.get(step.row)) is not None:
+            mine[step.row] = apply_amendment(now, step)
     new: list[Row] = []
     changed: list[Amendment] = []
     clash: list[str] = []
     absent: list[str] = []
+    theirs: list[str] = []
     for rid, row in rows.items():
         start = was.get(rid)
-        there = defined.get(rid) or live.get(rid) or retired.get(rid)
-        if there is None:
-            if start is not None and _same(row, start):
+        at, defined = elsewhere.get(rid, ("", None))
+        there = mine.get(rid) or live.get(rid) or retired.get(rid)
+        untouched = start is not None and _same(row, start)
+        if there is None and defined is None:
+            if untouched:
                 absent.append(rid)
             else:
                 new.append(row)
-        elif _same(row, there) or (start is not None and _same(row, start)):
+        elif there is None:
+            assert defined is not None  # noqa: S101
+            if untouched or _same(row, defined):
+                theirs.append(f"{rid} ({at})")
+            else:
+                clash.append(rid)
+        elif untouched or _same(row, there):
             continue
-        elif rid in live and rid not in defined and rid not in amended and (
-            start is not None and _same(start, there)
-            and (steps := _amendments(there, row, revisions.get(rid, 0))) is not None
+        elif (
+            known is not None and rid in live and rid not in mine
+            and rid not in known.awaiting  # its walk counts once a gate passes: a status undoes it
+            and start is not None and _same(start, there)
+            and (steps := _amendments(there, row, known.revisions.get(rid, 0))) is not None
         ):  # fmt: skip
             changed += steps
         else:
@@ -193,20 +252,14 @@ def _judge(
             f"{MATRIX} and commit, run this command again, then record what this branch says of "
             "them with `fr acceptance set-status` or `fr acceptance amend`; nothing was written"
         )
-    if known is not None and known.dropped and (new or absent):
-        unknown = [*(row.id for row in new), *absent]
-        raise MoveError(
-            f"{_REFUSED} fr cannot tell whether {forms.plain(', '.join(unknown))} of {MATRIX} "
-            "merged already: the acceptance rows of these merged features cannot be read: "
-            f"{forms.plain(', '.join(known.dropped))}. `fr acceptance check` says why; nothing "
-            "was written"
-        )
     told = []
     for ids, what in (
         (absent, "this branch did not change them and the placement branch has none of them, so "
                  "they are left behind"),
         (sorted(was.keys() - rows.keys()), "this branch took them out of the matrix, and they "
          "stay on the placement branch (`fr acceptance amend` retires one)"),
+        (theirs, "another feature that has not merged has them on the placement branch, and they "
+         "stay its own"),
     ):  # fmt: skip
         if ids:
             told.append(f"{MATRIX}: {forms.plain(', '.join(ids))}: {what}")
@@ -264,14 +317,26 @@ def _written(
     changed: Sequence[Amendment],
 ) -> str:
     """The fragment *at*, now *text* (None: a new one), with what is to be added, read back."""
-    from fr.acceptance.edit import append_amendment, insert_row, render_fragment
+    from fr.acceptance.edit import (
+        append_amendment,
+        insert_row,
+        render_fragment,
+        render_row_block,
+    )
     from fr.acceptance.fragment import parse_fragment
 
     if text is None:
         text = render_fragment(feature, repo, new)
     else:
-        for row in new:
-            text = insert_row(text, row)
+        text = _EMPTY_LIST.sub("", text)  # `rows: []`: a list to add to starts on a line of its own
+        if new and not parse_fragment(text, source=at).rows:
+            text = _NO_ROWS.sub("", text)
+            top, amendments, rest = text.partition("\namendments:")
+            blocks = "".join(render_row_block(row) for row in new)
+            text = f"{top.rstrip()}\nrows:\n{blocks}{amendments.lstrip()}{rest}"
+        else:
+            for row in new:
+                text = insert_row(text, row)
     for step in changed:
         text = append_amendment(text, step)
     made = parse_fragment(text, source=at)

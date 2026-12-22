@@ -51,7 +51,7 @@ from fr.placement.join import (
     read_old,
     shared_place,
 )
-from fr.placement.move_git import File, MoveError, _files, _git, _tree
+from fr.placement.move_git import File, MoveError, _blobs, _files, _git, _tree
 from fr.placement.move_write import Place, _held, _pins, refuse_old_form
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
@@ -172,11 +172,15 @@ def _settled(
         return layout is None or _holder(layout, rel)[0] in ("", fid)
 
     where: str | None = None
-    there: str | None = None
     if layout is not None and fid is not None:
         where = layout.name_of(layout.path(pre_split.KIND, fid, feature=fid))
-        if where in held:
-            there = _git(place.repo, "cat-file", "blob", held[where]).decode()
+    at = {
+        path: blob
+        for path, blob in held.items()
+        if (path.startswith(f"{paths.FEATURES_DIR}/") and path.count("/") == 3  # noqa: PLR2004
+            and path.endswith("/acceptance.yaml")) or path == f"{_REPO}/{LEGACY_FILE}"
+    }  # fmt: skip
+    data = _blobs(place.repo, list(at.values()))
     old = _files(product, base, keep={pre_split.MATRIX}.__contains__) if base else {}
     try:
         known = move_check._rows(product, layout) if layout is not None else None
@@ -192,7 +196,7 @@ def _settled(
         mine=mine,
         feature=fid[8:] if fid is not None else _fragment_name(files, branch, mine),
         where=where,
-        held=there,
+        held={path: data[blob].decode("utf-8", "replace") for path, blob in at.items()},
     )
     for line in done.told:
         emit(line)
