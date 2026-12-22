@@ -1,0 +1,26 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-quiet-cleanup-and-default
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: org-rollout-live
+    op: set-status
+    base: 3
+    status: walked
+    notes: 'walked by Test Plan step 2: summary selected=1 completed=1 unchanged=1 pending=0
+      changed=0 app-yes=0 app-no=1 rule-unverified=0'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-22T11:40:35Z'
+      evidence: 'Test Plan step 2: summary selected=1 completed=1 unchanged=1 pending=0
+        changed=0 app-yes=0 app-no=1 rule-unverified=0'
+    why: 'walked by Test Plan step 2: summary selected=1 completed=1 unchanged=1 pending=0
+      changed=0 app-yes=0 app-no=1 rule-unverified=0'
