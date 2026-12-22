@@ -16,7 +16,9 @@ KILLED_PREFIX = "fr-suite: killed by "
 _EXIT = re.compile(rb"(?m)^exit=(-?\d+)[ \t\r]*$")
 _ENDS_IN_EXIT_0 = re.compile(rb"(?m)^exit=0[ \t\r\n]*\Z")
 _KILLED = re.compile(rb"(?m)^" + re.escape(KILLED_PREFIX.encode()) + rb".*$")
-_LOST_WORKER = re.compile(rb"(?m)^(?:replacing crashed worker \w+|\[gw\d+\] node down: .*)$")
+_LOST_WORKER = re.compile(
+    rb"(?m)^(?:replacing crashed worker \w+|[.FEsxXpP]*\[gw\d+\] node down: .*)$"
+)
 _PYTEST = re.compile(
     rb"(?m)^(?:=+ test session starts =+|bringing up nodes\.\.\.|[.FEsxXpP]+ +\[ *\d+%\])"
 )

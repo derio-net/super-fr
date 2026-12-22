@@ -33,7 +33,7 @@ PINNED_AT_VERSION = 13
 
 CANONICAL_SHA256: dict[str, str] = {
     "fr-spec-reviewer": "add7dd60ba30a5b66faab341187003d69d2a041b1e5ffd2b6b85b52a58d59a71",
-    "fr-phase-executor": "92619484821d3687487e193661c511343e45b2eaae89113ee9217d46a320af8c",
+    "fr-phase-executor": "a1850994a1b4b3907b6ed34f2b0462217fe5411a7fa943bc9fe37150508d2cd5",
 }
 
 

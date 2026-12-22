@@ -193,20 +193,19 @@ to opt out — so run a long suite with `run_in_background` *deliberately* and w
 on it with a bounded loop. On **OpenCode**, the bash tool takes a `timeout` in
 milliseconds (default 2 minutes, maximum 10 minutes) and **kills** the command
 when it expires, and it has no background argument at all: pass an explicit
-`timeout` of up to `600000` for a long suite, and for anything longer detach the
-suite form below yourself by adding ` & echo $! > log.pid` to it. Poll with a bounded
-loop until `log.exit` exists, then print the end of the log with its `exit=N` line
+`timeout` of up to `600000` for a long suite, and for anything longer use
+the detached form below, which writes the suite's PID with `echo $! > log.pid`. Poll with
+a bounded loop until `log.exit` exists, then print the end of the log with its `exit=N` line
 (fr's `deliver` `tests=` gate reads it as the suite's end), and before you hand back
-stop a suite still running with `pkill -TERM -P "$(cat log.pid)"` (each bash call is a
-fresh shell, so `$!` does not survive to the next one; `log.pid` names the wrapper, and
-killing that instead leaves the suite running with nobody to record its end). On
+stop a suite still running with `kill "$(cat log.pid)"` (each bash call is a fresh shell,
+so `$!` does not survive to the next one). On
 **Hermes**, start it with `terminal(command, background=true,
 notify_on_complete=true)`, wait with `process(action="wait")` (or `"poll"` /
 `"log"`), and `process(action="kill")` anything of yours still running before
 you hand back. On **omp**, the bash tool takes a timeout in seconds (default 300)
 and **kills** the command when it expires, with no background argument: pass an
 explicit `timeout` that covers the run, and for anything longer detach it as on
-OpenCode, poll for `log.exit` with a bounded loop and stop it with that same `pkill`
+OpenCode, poll for `log.exit` with a bounded loop and stop it with that same `kill`
 before you hand back.
 
 **Run a suite in this form**, on every harness (`cmd` is the suite, `log` its log):
@@ -215,7 +214,14 @@ before you hand back.
 rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1
 ```
 
-The call then ends with the suite's own status, and `log.exit` records it outside the
+Detached, only where your harness has no background argument (`cmd` is then one plain
+command: `cd` before the form, not in it):
+
+```sh
+rm -f log.exit; (cmd & echo $! > log.pid; wait $!; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1 &
+```
+
+The form ends with the suite's own status, and `log.exit` records it outside the
 log, which processes left over from the suite may still write to. Never wrap a suite in
 `timeout`: bound your wait, not the run. An exit other than 0 (124, 137 and 143 are a
 killed run), a run that is gone without a `log.exit`, or a log with no final summary is

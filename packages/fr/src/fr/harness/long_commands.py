@@ -16,21 +16,21 @@ not knowing the harness is when a reader most needs the warning.
 
 from __future__ import annotations
 
-SUITE_FORM = (
-    'rm -f log.exit; (cmd; rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") '
-    "> log 2>&1"
-)
+_RECORD = 'rc=$?; echo "exit=$rc" > log.exit; echo "exit=$rc"; exit "$rc") > log 2>&1'
+
+SUITE_FORM = f"rm -f log.exit; (cmd; {_RECORD}"
 """How to run a suite so that its end is known (gh#1942). `cmd` is the suite, `log` its log.
 The call's status is the suite's own, and `log.exit` records it outside the log, which the
 suite's leftover processes can still write to. The last run's record goes first, so no
 `log.exit` once the run is gone means that it was killed."""
 
-DETACH = " & echo $! > log.pid"
-"""Appended to `SUITE_FORM` where the harness has no background argument."""
+DETACHED_FORM = f"rm -f log.exit; (cmd & echo $! > log.pid; wait $!; {_RECORD} &"
+"""`SUITE_FORM` where the harness has no background argument. `log.pid` names the suite, not
+the shell around it: killing that shell left the suite running with nobody to record its
+end, and in omp's own shell it is no real process at all."""
 
-STOP = 'pkill -TERM -P "$(cat log.pid)"'
-"""Ends the detached suite. `log.pid` names the wrapper; killing that instead leaves the
-suite running and nobody to record how it ended."""
+STOP = 'kill "$(cat log.pid)"'
+"""Ends a suite run in `DETACHED_FORM`; the shell around it then records the exit."""
 
 _NO_RESULT = (
     "Never wrap it in `timeout`: bound your wait, not the run. An exit other than 0, a run "
@@ -39,7 +39,8 @@ _NO_RESULT = (
 )
 
 _DETACHED = (
-    f"detach it yourself: {SUITE_FORM}{DETACH} (cmd is the suite). Poll with a bounded loop "
+    f"detach it yourself: {DETACHED_FORM} (cmd is the suite, one plain command: `cd` before "
+    "the form, not in it). Poll with a bounded loop "
     "until log.exit exists, then print the end of the log with its exit=N line (fr's deliver "
     f"tests= gate reads it as the suite's end). To stop it early, {STOP}, and leave nothing "
     f"running when you hand back. {_NO_RESULT}"

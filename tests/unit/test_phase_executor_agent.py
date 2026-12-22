@@ -117,7 +117,7 @@ def test_long_commands_tell_each_harness_what_to_do() -> None:
             "kills",
             "log.exit",
             "echo $! >",
-            'pkill -TERM -P "$(cat',
+            'kill "$(cat',
         ),
         "Hermes": ("background=true", 'process(action="wait"', 'process(action="kill")'),
     }
