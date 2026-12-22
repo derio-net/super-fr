@@ -14,3 +14,10 @@ Evidence: Installed candidate scenario passed on the merged PR head, including d
 Step: Pre-merge (`epic-wayfinding-skill`): confirm CLI discovery, mirrors, installer delivery in isolated prefixes, README links and neutrality. Review the actual question, redirect and child eligibility protocol. After sharing the pin, try a separate fictional choice in a disposable repository with a real interactive operator. No answer or an unobservable answer leaves proof outstanding.
 
 Evidence: Installer and mirrors verified in CI. Interactive candidate authoring verified on omp. Other harnesses and child handoff remain tracked separately.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-3 created=2026-12-22T15:42:26+00:00 -->
+### test-plan-step-3 · discovery · Test Plan step 3: ran
+
+Step: After all four plans land, separately authorized operator uses the released skill in a disposable repository to confirm one fresh interactive choice matches its journal and chart, and an unanswered question does not become a decision. No synthetic or candidate run discharges this proof. The older `epic-forge-live` walk separately owns preserved surrounding #1652 text, index, links and collected membership.
+
+Evidence: v11.1.0-rc.1 on omp with Opus 5.6. I chose 3 days. Journal and D1 match. Q2 remained unanswered and blocked S2. Offline validation passed.
