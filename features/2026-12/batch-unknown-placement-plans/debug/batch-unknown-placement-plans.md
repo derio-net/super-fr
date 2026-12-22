@@ -130,3 +130,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2163.
 ### earlier-pass-7-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2164] · resolves earlier-pass-7: An exported FR_PLAN_CONFIG_FILE still selects the plan format when fr gives no answer
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2164.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-22T13:57:04+00:00 -->
+### review-2 · review · Renewed independent review of f5271c0320 and of the followup declaration
+
+ValidatorReview5 read 3332f956e722..f5271c0320 and raised no finding. It agreed with the followup none declaration and with the reasoning that refuted d-r9. The review was renewed because a docs sentence and the change fragment moved after 8b5027c040.

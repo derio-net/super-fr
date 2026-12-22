@@ -3,7 +3,7 @@ run: 2026-12-batch-unknown-placement-plans
 workflow: fr-debugging@2
 branch: fix/batch-unknown-placement-plans
 started: '2026-12-22T12:52:16+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: b3b8e870a4dee08630c4c8e2bfdfe8131bb230feccbaa2b443b88fedbea0acc3
   review:
-    state: running
-    at: '2026-12-22T13:55:08+00:00'
+    state: done
+    at: '2026-12-22T13:57:07+00:00'
     units:
       step/review:
         attempts:
@@ -116,10 +116,19 @@ steps:
             - predecessor: 6cbf01c7ea1129596af16e21c1375c6d7ee9ede96747b14c770fda027c3a91dd
               event: claim
               results: {}
+            receipt: f3888e571114faa51d5f26437801e729ce7183da4331be6e31d6414380388478
+            results:
+              debug: 5fad85b3caf65e834c4fd50d9a12bd9465102c2020584381da75ec688e27627a
           agent: ValidatorReview5
           harness: omp
           model: anthropic/claude-opus-5-6
           session: c23eabb4-2203-4b16-bd00-bbb2470f2b0d
+          returned: '2026-12-22T13:57:07+00:00'
+          outcome: done
+        evidence:
+          review: review-2
+          reviewer: ValidatorReview5
+          findings: fix-1,earlier-pass-1,earlier-pass-2,earlier-pass-3,earlier-pass-4,earlier-pass-5,earlier-pass-6,earlier-pass-7,earlier-pass-8,d-r9
   deliver:
     state: pending
 reshape_history:
