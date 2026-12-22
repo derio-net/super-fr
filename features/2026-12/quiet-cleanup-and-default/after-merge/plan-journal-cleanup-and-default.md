@@ -78,3 +78,11 @@ result: proof
 reason: summary listed=4 unreadable=0 quiet=4 blocked=0 selected=0 completed=0 unchanged=0 pending=0 changed=0
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-org-rollout-1 created=2026-12-22T11:10:21+00:00 -->
+### op-org-rollout-1 · op · op org-rollout: open
+
+op: org-rollout
+result: open
+reason: applied; awaiting a recorded proof
+phase: post-merge
