@@ -3,252 +3,264 @@ run: 2026-12-batch-release-train-finishes
 workflow: fr-debugging@2
 branch: fix/batch-release-train-finishes
 started: '2026-12-22T19:53:11+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-22T20:19:03+00:00'
+    state: pending
     emitted:
       debug: debug/release-train-finishes.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-22T19:55:55+00:00'
-          ticket:
-            id: c4251b9db2da6416e286d60e846b55dbed58583d218572d98c06b1c75bf4d2df
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-release-train-finishes
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
-            code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
-            changes: []
-            predecessor: a5d6c9acf9bc20e31797829646c11ded54d23cb959d347bceb688af25b252201
-            revision: 487aff474a71a2c4194bb124f5d439d5cc3a0979cbc678a8f88da2a0392bb4a1
-            transitions: []
-            receipt: 1a89747bd4f8548109b32deec73d4cb209ef6e0ae6e976aed6277c58370bdf09
-            results: {}
-          harness: omp
-          session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
-          returned: '2026-12-22T20:19:03+00:00'
-          outcome: done
-        evidence:
-          followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
   review:
-    state: done
-    at: '2026-12-22T21:11:55+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-22T20:19:19+00:00'
-          ticket:
-            id: f7c86d72075a658f806012199edefd928edf47a5b717c657c8e7155d36b46587
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-release-train-finishes
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
-              followup: followup:2026-12-batch-release-train-finishes
-            effect: agent
-            inputs:
-              debug: 72ff079412278041225d20693f1a187636b99f52ad06442320741fd990683cb5
-              followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
-            product_head: 6b5426c1e551fb5ab99b1c4db3f028d0a4223763
-            code_tree: 1587f8c7df44acf8ff7898b397d74333e4a91649a87a037f9828064d8de24ee6
-            changes: []
-            predecessor: cf235c694a2cd8c0a4c31061755eb78a2f085f215b386696aaeb736877fd1f42
-            revision: 9b60b096f7c2097e20d0122d2007acb513a4dbf504e623ca554b4f6b3be7634a
-            transitions: []
-          harness: omp
-          session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
-          returned: '2026-12-22T21:02:09+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-22T21:02:28+00:00'
-          ticket:
-            id: e2e7a01dc52d3519048d678cca60c8cd4a5841f93bd22e2d59253060595aeefe
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-release-train-finishes
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
-              followup: followup:2026-12-batch-release-train-finishes
-            effect: agent
-            inputs:
-              debug: 72ff079412278041225d20693f1a187636b99f52ad06442320741fd990683cb5
-              followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
-            product_head: 47254f71fc3a3a710cfad657cf578348d7b6b953
-            code_tree: fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
-            changes: []
-            predecessor: 3c4a5601fb1d73b54a125086c3ba626d235159dd6845ec13dd4a9e035f5222d1
-            revision: 2fe19f0f567ab8d07298860dd4b137e7d7781699e7c5cecb5cc9b8ff095238ec
-            transitions: []
-            receipt: ca9a6aff8d42dcd6dfa43aae7111be36910b0de80499cd831b0be210c3923acb
-            results:
-              debug: 5ed6d94f3615cbc9b0b375646495eddda9caf7e74987cfe81e135dfa8287c66e
-          harness: omp
-          session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
-          returned: '2026-12-22T21:11:55+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: ReleaseTrainDelivered
-          findings: fix-1,rv-1,rv-2,rv-3,rv-4,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,d-r14
+    state: pending
   deliver:
-    state: done
-    at: '2026-12-22T21:31:40+00:00'
-    emitted:
-      pr: https://github.com/derio-net/super-fr/pull/2193
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-22T21:12:08+00:00'
-          ticket:
-            id: 6a20b946267200c204e2ac0acc4baf009d66709aa4fc6ffb5b271ea3a3fe647a
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-release-train-finishes
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
-              followup: followup:2026-12-batch-release-train-finishes
-            effect: agent
-            inputs:
-              debug: 5ed6d94f3615cbc9b0b375646495eddda9caf7e74987cfe81e135dfa8287c66e
-              followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
-            product_head: 47254f71fc3a3a710cfad657cf578348d7b6b953
-            code_tree: fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
-            changes: []
-            predecessor: b3db97376dc39c69acdd32b683c35f126d6b54b89dabbcdcdaa7c9c58a8c4b9a
-            revision: a5f0193d6d09613860ecd05830f823a3e2ab282a27a45a213f4f698e464d6aa4
-            transitions:
-            - predecessor: 0df8a90cdca0b57b9c6c67ff3f16a7638e74c8f80fa337f82f0acf99600047f5
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-22T20:19:03+00:00'
+      emitted:
+        debug: debug/release-train-finishes.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-22T19:55:55+00:00'
+            ticket:
+              id: c4251b9db2da6416e286d60e846b55dbed58583d218572d98c06b1c75bf4d2df
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-release-train-finishes
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242
+              code_tree: 8ce6081fbef59cb1a9ef7c7589c30070e9b8173c099eff788fe3365103e324d2
+              changes: []
+              predecessor: a5d6c9acf9bc20e31797829646c11ded54d23cb959d347bceb688af25b252201
+              revision: 487aff474a71a2c4194bb124f5d439d5cc3a0979cbc678a8f88da2a0392bb4a1
+              transitions: []
+              receipt: 1a89747bd4f8548109b32deec73d4cb209ef6e0ae6e976aed6277c58370bdf09
+              results: {}
+            harness: omp
+            session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+            returned: '2026-12-22T20:19:03+00:00'
+            outcome: done
+          evidence:
+            followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+    review:
+      state: done
+      at: '2026-12-22T21:11:55+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-22T20:19:19+00:00'
+            ticket:
+              id: f7c86d72075a658f806012199edefd928edf47a5b717c657c8e7155d36b46587
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-release-train-finishes
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
+                followup: followup:2026-12-batch-release-train-finishes
+              effect: agent
+              inputs:
+                debug: 72ff079412278041225d20693f1a187636b99f52ad06442320741fd990683cb5
+                followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+              product_head: 6b5426c1e551fb5ab99b1c4db3f028d0a4223763
+              code_tree: 1587f8c7df44acf8ff7898b397d74333e4a91649a87a037f9828064d8de24ee6
+              changes: []
+              predecessor: cf235c694a2cd8c0a4c31061755eb78a2f085f215b386696aaeb736877fd1f42
+              revision: 9b60b096f7c2097e20d0122d2007acb513a4dbf504e623ca554b4f6b3be7634a
+              transitions: []
+            harness: omp
+            session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+            returned: '2026-12-22T21:02:09+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-22T21:02:28+00:00'
+            ticket:
+              id: e2e7a01dc52d3519048d678cca60c8cd4a5841f93bd22e2d59253060595aeefe
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-release-train-finishes
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
+                followup: followup:2026-12-batch-release-train-finishes
+              effect: agent
+              inputs:
+                debug: 72ff079412278041225d20693f1a187636b99f52ad06442320741fd990683cb5
+                followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+              product_head: 47254f71fc3a3a710cfad657cf578348d7b6b953
+              code_tree: fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
+              changes: []
+              predecessor: 3c4a5601fb1d73b54a125086c3ba626d235159dd6845ec13dd4a9e035f5222d1
+              revision: 2fe19f0f567ab8d07298860dd4b137e7d7781699e7c5cecb5cc9b8ff095238ec
+              transitions: []
+              receipt: ca9a6aff8d42dcd6dfa43aae7111be36910b0de80499cd831b0be210c3923acb
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2193
-            - predecessor: cfa54198f30c66f656ecaa3f65b8bc6d88a46f22e05fe697728906e9c96a25f0
-              event: journal
+                debug: 5ed6d94f3615cbc9b0b375646495eddda9caf7e74987cfe81e135dfa8287c66e
+            harness: omp
+            session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+            returned: '2026-12-22T21:11:55+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: ReleaseTrainDelivered
+            findings: fix-1,rv-1,rv-2,rv-3,rv-4,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,d-r14
+    deliver:
+      state: done
+      at: '2026-12-22T21:31:40+00:00'
+      emitted:
+        pr: https://github.com/derio-net/super-fr/pull/2193
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-22T21:12:08+00:00'
+            ticket:
+              id: 6a20b946267200c204e2ac0acc4baf009d66709aa4fc6ffb5b271ea3a3fe647a
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-release-train-finishes
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-release-train-finishes--release-train-finishes
+                followup: followup:2026-12-batch-release-train-finishes
+              effect: agent
+              inputs:
+                debug: 5ed6d94f3615cbc9b0b375646495eddda9caf7e74987cfe81e135dfa8287c66e
+                followup: 957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+              product_head: 47254f71fc3a3a710cfad657cf578348d7b6b953
+              code_tree: fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
+              changes: []
+              predecessor: b3db97376dc39c69acdd32b683c35f126d6b54b89dabbcdcdaa7c9c58a8c4b9a
+              revision: a5f0193d6d09613860ecd05830f823a3e2ab282a27a45a213f4f698e464d6aa4
+              transitions:
+              - predecessor: 0df8a90cdca0b57b9c6c67ff3f16a7638e74c8f80fa337f82f0acf99600047f5
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2193
+              - predecessor: cfa54198f30c66f656ecaa3f65b8bc6d88a46f22e05fe697728906e9c96a25f0
+                event: journal
+                results:
+                  debug: ec28e2c9c8f4d2d5c1ef492ac72f1059ea92510f6e0bfa3ec1c99b0186779fc7
+              receipt: 7261637090e60f365cc1f4a5f91f60488bdf7f101a6c5b1d373dda88861c60e6
               results:
                 debug: ec28e2c9c8f4d2d5c1ef492ac72f1059ea92510f6e0bfa3ec1c99b0186779fc7
-            receipt: 7261637090e60f365cc1f4a5f91f60488bdf7f101a6c5b1d373dda88861c60e6
-            results:
-              debug: ec28e2c9c8f4d2d5c1ef492ac72f1059ea92510f6e0bfa3ec1c99b0186779fc7
-          harness: omp
-          session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
-          returned: '2026-12-22T21:30:30+00:00'
-          outcome: done
-        evidence:
-          tests: ci:47254f71fc3a3a710cfad657cf578348d7b6b953+d0dcff48f5b1cfb6358373fc15fdc0276ddd2242;proof=f26c828a9ff73ac2b525fdcd456e210913f6e568.74e1fc9922466f07d38c5b82517c7abfac7ba37b83633e345c3ed299553e4124;tree=fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
-          docs: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242:111671e6d74bce19a58b7a348211f8326194d4c55329aeb66d096d1ba68bbe41
-          tester-pre: none:957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
-          settle: managed
+            harness: omp
+            session: a0df78ed-adeb-4223-b7e6-2c61e8bafbeb
+            returned: '2026-12-22T21:30:30+00:00'
+            outcome: done
+          evidence:
+            tests: ci:47254f71fc3a3a710cfad657cf578348d7b6b953+d0dcff48f5b1cfb6358373fc15fdc0276ddd2242;proof=f26c828a9ff73ac2b525fdcd456e210913f6e568.74e1fc9922466f07d38c5b82517c7abfac7ba37b83633e345c3ed299553e4124;tree=fd0efa345b802cb83c67257a3f085216d6771f61b6fe939d727b4d3008409cea
+            docs: d0dcff48f5b1cfb6358373fc15fdc0276ddd2242:111671e6d74bce19a58b7a348211f8326194d4c55329aeb66d096d1ba68bbe41
+            tester-pre: none:957cfd3297fd337fffcc60e7eac2c1dc38ffb6a8bafaa00a3e489d76d8ea91f7
+            settle: managed
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -295,5 +307,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.1.0
 pr: https://github.com/derio-net/super-fr/pull/2193
