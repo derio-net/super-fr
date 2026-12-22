@@ -100,3 +100,8 @@ attested_by: operator
 ### gate-stage-4 · decision · DevOps stage 4 done: post-merge ops
 
 post-merge ops of ops-post closed
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-5 created=2026-12-22T11:41:30+00:00 -->
+### gate-stage-5 · decision · DevOps stage 5 done: ops-post steps
+
+ops-post Test Plan steps recorded
