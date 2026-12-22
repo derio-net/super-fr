@@ -299,3 +299,8 @@ It names the line and the rule, never the text; tested in tests/unit/test_epic_g
 ### integrated-l-errors-r8 · finding [open] (reviewer: out of scope) · fr epic status shows an unreadable run cursor as no run
 
 IntegratedErrors: epic/status.py _run_specs skips a cursor that does not parse.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-errors-r8-resolved created=2026-12-22T13:20:50+00:00 state=open resolves=integrated-l-errors-r8 out_of_scope=true -->
+### integrated-l-errors-r8-resolved · finding [out-of-scope] · resolves integrated-l-errors-r8: fr epic status shows an unreadable run cursor as no run
+
+The code predates this change; the skill already tells the reader not to trust an empty Run cell.
