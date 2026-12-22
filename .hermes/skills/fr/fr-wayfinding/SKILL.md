@@ -64,13 +64,16 @@ fr journal add --scope epic --slug "$slug" --kind decision \
   --answered-by operator --body="$exchange"
 ```
 
-fr checks for an answered question since the latest disk entry, not that it matches your text. Verify that match yourself.
-On refusal, `advisory` or `recorded unverified`, report it, leave the Q blocking and stop, even if an entry landed.
-Never invent headers, reattribute an entry or use an unrelated answer. Only after a verified match point the D row to the
-entry, remove the resolved Q and save. These writes are not atomic.
+fr checks only for an answered question since the latest disk entry. Verify yourself that it matches. On refusal keep the Q and stop.
+**When fr cannot read answers**, keep the Q too. Hermes never can: record the exchange there as a `discovery`, without `--answered-by`.
+Elsewhere an `advisory` or `recorded unverified` notice comes with an entry that already says `decided_by=operator`. As a `decision-orphan` it fails
+every check, `--ready` and quiet/stealth save until superseded. Never clear that by adding its D row: append a `discovery` with its id and the notice,
+then ask again in a session fr can read and supersede it. Never invent headers, reattribute an entry or use an unrelated answer.
+Only after a verified match point the D row to the entry, remove the resolved Q and save. These writes are not atomic.
 
-**Import:** render the source journal first. Check the exact entry, its text and any supersession. Set `source` to that
-`<scope>:<slug>#<entry-id>` and `import_notes` to a faithful account, including any resolved Q id. Never add `--answered-by`.
+**Import:** render the source journal first, never this epic's own. Check the exact entry, its text, `decided_by` and any supersession.
+Set `source` to its `<scope>:<slug>#<entry-id>` and `import_notes` to a faithful account, with any resolved Q id and who decided it, or that the source does not say.
+fr accepts any existing entry: flag an agent's or unattributed choice for chart review, and keep its Q until the operator settles it. Never add `--answered-by`.
 
 ```sh
 fr journal add --scope epic --slug "$slug" --kind decision \
@@ -84,7 +87,7 @@ Keep source labels when mapping nonstandard keys to new D ids. To replace or wit
 **Recover before another question:** compare the chart, pending copy and journal by id and contents. A dangling pointer proves nothing.
 If the exact append landed, do not repeat it. Repair the pointer only with verified provenance; if the append failed, retry only
 while the matching answer is still verifiable in this session's window. Otherwise park the Q for a fresh exchange.
-Keep an unverified entry in the log; supersede it with a fresh verified answer before moving the row. Never overwrite history.
+Treat an operator entry that no row names as unverified, as above. Never overwrite history.
 
 ## Stop offline; publish only with separate authority
 
@@ -99,8 +102,7 @@ Only with separate issue read/write authority and compatible tracking, git and i
 3. Only then run `fr epic publish "$slug" --yes` and `fr epic check "$slug"` online. Abandoning a PR cannot undo creation. Keep the parent open.
    After interruption inspect printed and saved numbers and forge state before previewing again. Never match by title or recreate uncertain issues.
 4. Review the draft. Commit/save edits and repeat checks, render, preview and confirmation. Refresh requires the existing block to match the checkout or fetched authority.
-   A quiet save or unmerged new chart can leave neither matching. Stop on drift; review the diff and reconcile with the operator per the guide,
-   preserving surrounding text. Never force a refresh. Restart at preview with the reconciled render.
+   A quiet save or unmerged new chart can leave neither matching. Stop on drift; reconcile with the operator per the guide, preserving surrounding text. Never force a refresh. Restart at preview.
 
 ## Hand off eligible children
 
@@ -112,9 +114,7 @@ Stop on unknown issue state, blocking Q, open or unreadable need or any failure,
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 
 For board ranking, offer a Feature with the operator's rank, title, why and start and `epic: <repo-name>#N` (parent issue), not `ids`.
-Use only an authorized compatible handoff. Native children show membership, not `Needs`; those require the trusted index.
-Missing state or an unavailable or untrusted index means **epic not collected**, not empty. Without these inputs or a supported interface,
-print the proposal only. Never create state, collect, schedule, dispatch or change batches. Neither a wave nor `after` proves readiness.
+Native children give membership: an unavailable parent or child list reads **epic not collected**, not empty. `Needs` come from the trusted index: without it the order is unknown, not free.
+Without an authorized, supported handoff print the proposal only. Never create state, collect, schedule, dispatch or change batches. Neither a wave nor `after` proves readiness.
 
-Inspired by [Matt Pocock's wayfinder](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/wayfinder/SKILL.md)
-([MIT](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/LICENSE)); no upstream dependency.
+Inspired by [Matt Pocock's wayfinder](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/wayfinder/SKILL.md) ([MIT](https://github.com/mattpocock/skills/blob/6634aff3416b6cd9cc6ac825ab68349096ff35eb/LICENSE)); no upstream dependency.
