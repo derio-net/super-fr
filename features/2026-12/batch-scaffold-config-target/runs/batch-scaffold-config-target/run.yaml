@@ -125,7 +125,59 @@ steps:
           reviewer: ScaffoldRenewed
           findings: fix-1,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-22T14:21:18+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-22T14:21:18+00:00'
+          ticket:
+            id: 7f5535ea926bc0d2fbcb5344ebc30c8db7a3613feb7388cc095af836dc68e04e
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-scaffold-config-target
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-scaffold-config-target--scaffold-config-target
+              followup: followup:2026-12-batch-scaffold-config-target
+            effect: agent
+            inputs:
+              debug: 1e2f30ae3c77ec9df927750530faf4de93a67b11d2b349d6dad786d6541ff46c
+              followup: 5bdbb914f0725ee1e4481a02bb5f00373cc2c89c37c42776010052a772a4d6a1
+            product_head: 8b532d29df4569801e6914308716e720277dc952
+            code_tree: 35d6d9d345024337ecffe608f69a2867c9628c0470370147e0797db6d0444678
+            changes: []
+            predecessor: b6e055b93dc7a41b88ec6328ce639cb023529df1b3a5ee44b9add1d13d38424a
+            revision: 8892ccd7ccc5aff1547414fa7d7ff2a05c2863ab547eb6e38906b0ae1eea9170
+            transitions: []
+          harness: omp
+          session: e642587a-e509-494a-a8df-673506a93f39
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
