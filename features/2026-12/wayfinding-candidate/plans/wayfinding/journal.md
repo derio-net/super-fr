@@ -329,3 +329,8 @@ Fixed with l-errors-r4 in the skill and docs/epics.md.
 ### integrated-l-tests-r1 · finding [open] (reviewer: in scope) · No test held the epic intake gate in the three shared skills
 
 IntegratedTests: the redirect and the --ready stop could be deleted with tests green.
+
+<!-- fr:journal kind=finding scope=plan id=integrated-l-tests-r1-resolved created=2026-12-22T13:22:17+00:00 state=fixed resolves=integrated-l-tests-r1 -->
+### integrated-l-tests-r1-resolved · finding [fixed] · resolves integrated-l-tests-r1: No test held the epic intake gate in the three shared skills
+
+tests/unit/test_skill_validation.py pins both and the stop in each intake paragraph.
