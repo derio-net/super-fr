@@ -35,3 +35,10 @@ The Router never writes a cursor, journal, approval, label or gate pass; a test 
 Source D1 → chart D1. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D1 Every runner a Station binds must provide SessionMessenger; messaging capability no longer decides continue-vs-fresh.
+
+<!-- fr:journal kind=decision scope=epic id=import-d2 created=2026-12-23T06:47:32+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d2 · decision · Import D2 as D2 from the S1 architecture record
+
+Source D2 → chart D2. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D2 Two run configurations ("staffing"): solo (one session runs the workflow, declared agents run as subagents) and stations (the Router routes each step to its station).
