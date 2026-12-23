@@ -8,7 +8,7 @@ covers:
   - packages/fr/src/fr/parser.py
   - packages/fr/src/fr/plan/**
   - packages/fr/src/fr/commands/plan_cmd.py
-reviewed: 2026-12-21 where a plan lives, its folder, id and journal under quiet and stealth first, then `repo`; stealth's commit of `create` (docs-placement-accuracy); 2026-12-21 a schema-2 run's planning ticket owns the spec table edit of plan create (spec 2026-12-batch-workflow-solo); 2026-12-19 archived phase zero keeps its original step ids across placement moves
+reviewed: 2026-12-23 a plan file that expands past 100,000 YAML nodes is refused (#2186); 2026-12-21 where a plan lives, its folder, id and journal under quiet and stealth first, then `repo`; stealth's commit of `create` (docs-placement-accuracy); 2026-12-21 a schema-2 run's planning ticket owns the spec table edit of plan create (spec 2026-12-batch-workflow-solo); 2026-12-19 archived phase zero keeps its original step ids across placement moves
 ---
 
 # The plan model
@@ -52,6 +52,9 @@ plans start at `00.yaml`. You can read them or move them to quiet or stealth
 without a change to phase numbers. `P0.T1.S1` still names the same step, and
 `depends_on: [0]` still refers to phase 0. A move back to `repo` restores those
 plans to their archive folders.
+
+fr refuses a plan file that contains itself, or that has more than 100,000 YAML nodes once
+its aliases and merges are written out.
 
 The `tag` is `agentic` (an agent does it) or `manual` (a human does it, such as secrets, UI
 work or a deploy). Manual phases are never routed to a runner.
