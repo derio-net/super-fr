@@ -66,6 +66,7 @@ SPACE_FILES: Final[Mapping[str, str]] = MappingProxyType(
         "ops": "ops.yaml",
         "debt": "debt.yaml",
         "candidate-install": "candidate-install",
+        "stations": "stations.yaml",
     }
 )
 """key -> file name below `.fr/`: the configuration files readers name by key."""

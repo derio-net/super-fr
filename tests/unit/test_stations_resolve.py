@@ -1,0 +1,286 @@
+"""The guarded read of `.fr/stations.yaml` and the merge over the shipped stations (spec
+2026-12-batch-station-bindings R2, R3, R4).
+
+Real git repos with local bare origins, built as tests/unit/test_config_degraded.py builds
+them: a local origin is no forge repository, so under quiet it is not enforced by itself; an
+enforced answer is a fake forge client serving the captured approved-ruleset reply.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fr.config import degraded, protection, space, trust
+from fr.config.degraded import usable_text
+from fr.config.space import ConfigSpace, quiet_checkout
+from fr.settings import SettingsError
+from fr.stations.model import StationsError
+from fr.stations.resolve import default_host_path, load_host, load_stations, space_name
+
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_config_protection_executors import SLUG, _quiet_with_config, _Rules
+
+pytestmark = pytest.mark.own_artifacts
+
+MINE = (
+    "schema_version: 1\nstations:\n  developer:\n    requires: [git]\n"
+    "  ops:\n    requires: [network]\n"
+)
+OTHER = "schema_version: 1\nstations:\n  developer:\n    requires: [git, browser]\n"
+WHAT = "read the stations"
+
+
+@pytest.fixture(autouse=True)
+def _fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    protection.forget()
+    protection._CACHE.clear()
+    space._OLD_NOTICED.clear()
+    degraded._SAID.clear()
+
+
+def _enforce(monkeypatch: pytest.MonkeyPatch) -> _Rules:
+    client = _Rules()
+    monkeypatch.setattr(protection, "_origin_slug", lambda _r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda _s: client)
+    return client
+
+
+def _quiet(tmp_path: Path, text: str | None = MINE) -> Path:
+    return _quiet_with_config(tmp_path, {} if text is None else {".fr/stations.yaml": text})
+
+
+def _requires(root: Path, name: str = "developer") -> set[str]:
+    return set(load_stations(root)[name].requires)
+
+
+def _drop_worktree(root: Path) -> None:
+    git(root, "worktree", "remove", "--force", str(quiet_checkout(root)))
+
+
+def _push_to_origin(tmp_path: Path, text: str) -> None:
+    """Move origin's fr-config on, from another clone: this checkout's copy is now behind."""
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr-config", str(tmp_path / "origin.git"), str(other))
+    (other / ".fr" / "stations.yaml").write_text(text)
+    git(other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "on")
+    git(other, "push", "-q", "origin", "fr-config")
+
+
+# --- quiet ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("worktree", [True, False], ids=["worktree", "no-worktree"])
+def test_an_unprotected_branch_gives_the_shipped_stations_and_says_so_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], worktree: bool
+) -> None:
+    root = _quiet(tmp_path)
+    if not worktree:
+        _drop_worktree(root)
+    assert _requires(root) == {"git", "tests", "scm"}
+    assert "ops" not in load_stations(root)
+    err = capsys.readouterr().err
+    assert err.count("ignoring stations.yaml") == 1, err
+    assert "not protected" in err and "the shipped one is used" in err
+
+
+@pytest.mark.parametrize("worktree", [True, False], ids=["worktree", "no-worktree"])
+def test_a_protected_branch_is_read_at_the_fetched_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worktree: bool
+) -> None:
+    root = _quiet(tmp_path)
+    client = _enforce(monkeypatch)
+    if worktree:
+        (quiet_checkout(root) / ".fr" / "stations.yaml").write_text(OTHER)  # uncommitted
+    else:
+        _drop_worktree(root)
+    assert _requires(root) == {"git"} and "ops" in load_stations(root)
+    assert client.asked == [(SLUG, "fr-config")]
+
+
+def test_a_checkout_behind_origin_reads_what_origin_has_now(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _quiet(tmp_path)
+    _enforce(monkeypatch)
+    _push_to_origin(tmp_path, OTHER)
+    assert _requires(root) == {"git", "browser"}
+
+
+def test_a_failed_fetch_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _quiet(tmp_path)
+    _enforce(monkeypatch)
+    git(root, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    monkeypatch.setattr(degraded, "_origin_lacks_branch", lambda _s: False)
+    with pytest.raises(protection.UncheckedTipError):
+        load_stations(root)
+
+
+def test_an_unreadable_protection_answer_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Down:
+        def branch_rules(self, repo: str, branch: str) -> object:
+            raise RuntimeError("connection reset")
+
+    root = _quiet(tmp_path)
+    monkeypatch.setattr(protection, "_origin_slug", lambda _r: SLUG)
+    monkeypatch.setattr(protection, "_default_client", lambda _s: _Down())
+    with pytest.raises(
+        protection.ProtectionReadError, match="fr will not read the repo.s stations"
+    ):
+        load_stations(root)
+
+
+@pytest.mark.s1_open  # a quiet repo with no fetched fr-config: the transition window (R10)
+def test_a_branch_never_fetched_whose_origin_cannot_answer_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not fetched, and `ls-remote` fails: unknown is not absent."""
+    root = _quiet(tmp_path)
+    _enforce(monkeypatch)
+    git(root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    git(root, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    with pytest.raises(protection.UncheckedTipError):
+        load_stations(root)
+
+
+@pytest.mark.s1_open  # a quiet repo with no fr-config yet: the transition window (R10)
+def test_a_branch_known_absent_gives_the_shipped_stations_silently(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _quiet(tmp_path)
+    _enforce(monkeypatch)
+    git(root, "update-ref", "-d", "refs/remotes/origin/fr-config")
+    git(tmp_path / "origin.git", "update-ref", "-d", "refs/heads/fr-config")
+    assert _requires(root) == {"git", "tests", "scm"}
+    assert "ignoring" not in capsys.readouterr().err
+
+
+def test_an_owner_grant_reads_the_granted_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _quiet(tmp_path)
+    where = quiet_checkout(root)
+    (where / ".fr" / "stations.yaml").write_text(OTHER)
+    git(where, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "g")
+    sha = git(where, "rev-parse", "HEAD").strip()
+    (where / ".fr" / "stations.yaml").write_text(MINE)  # the worktree moved on: not granted
+    monkeypatch.setattr(trust, "snapshot", lambda _s, **_k: SimpleNamespace(sha=sha))
+    assert _requires(root) == {"git", "browser"}
+
+
+def test_a_tip_without_the_file_gives_the_shipped_stations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _quiet(tmp_path, None)
+    _enforce(monkeypatch)
+    (quiet_checkout(root) / ".fr" / "stations.yaml").write_text(MINE)  # never committed
+    assert _requires(root) == {"git", "tests", "scm"}
+    assert "not on the fetched tip" in capsys.readouterr().err
+
+
+def test_a_malformed_file_on_a_protected_tip_names_the_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _quiet(tmp_path, "schema_version: 1\nstations:\n  developer: {limit: 0}\n")
+    _enforce(monkeypatch)
+    with pytest.raises(StationsError, match=r"stations\.yaml on origin/fr-config: `stations"):
+        load_stations(root)
+
+
+# --- stealth ----------------------------------------------------------------------------
+
+
+def _stealth(tmp_path: Path) -> ConfigSpace:
+    track = tmp_path / "track.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main-config", str(track))
+    seed = tmp_path / "seed"
+    git(tmp_path, "init", "-q", "-b", "main-config", str(seed))
+    (seed / "local--work" / ".fr").mkdir(parents=True)
+    (seed / "local--work" / ".fr" / "stations.yaml").write_text(MINE)
+    git(seed, "add", "-A")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "seed")
+    git(seed, "remote", "add", "origin", str(track))
+    git(seed, "push", "-q", "origin", "main-config")
+    clone = tmp_path / "stealth--track--main-config"
+    git(tmp_path, "clone", "-q", "-b", "main-config", str(track), str(clone))
+    return ConfigSpace(
+        "stealth", clone / "local--work" / ".fr", clone, tmp_path, "origin/main-config",
+        "local--work/.fr", f"{track}@main",
+    )  # fmt: skip
+
+
+def test_under_stealth_an_unprotected_branch_gives_none_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert usable_text(_stealth(tmp_path), "stations", WHAT) is None
+    assert "ignoring stations.yaml" in capsys.readouterr().err
+
+
+def test_under_stealth_a_protected_branch_is_read_at_the_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = _stealth(tmp_path)
+    monkeypatch.setattr(protection, "_target", lambda s: ("example-org/track", "main-config"))
+    monkeypatch.setattr(protection, "_default_client", lambda s: _Rules())
+    (found.dir / "stations.yaml").write_text(OTHER)  # uncommitted: never read
+    assert usable_text(found, "stations", WHAT) == MINE
+
+
+# --- repo -------------------------------------------------------------------------------
+
+
+def test_under_repo_the_checkouts_file_is_read_and_merged_over_the_shipped(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "stations.yaml").write_text(MINE)
+    stations = load_stations(root)
+    assert set(stations["developer"].requires) == {"git"}  # replaced whole
+    assert set(stations["ops"].requires) == {"network"}  # added
+    assert set(stations["reviewer"].requires) == {"git", "tests"}  # kept
+    assert {"product-owner", "architect", "engine"} <= set(stations)
+
+
+def test_under_repo_an_undecodable_file_refuses(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "stations.yaml").write_bytes(b"\xff\xfe")
+    with pytest.raises(SettingsError, match="unusable"):
+        load_stations(root)
+
+
+def test_under_repo_no_file_is_the_shipped_five(tmp_path: Path) -> None:
+    stations = load_stations(make_repo(tmp_path))
+    assert set(stations) == {"product-owner", "architect", "developer", "reviewer", "engine"}
+
+
+# --- the host file and the space ---------------------------------------------------------
+
+
+def test_the_host_file_lives_beside_fr_s_other_host_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    assert default_host_path() == tmp_path / "xdg" / "fr" / "hosts.yaml"
+    monkeypatch.delenv("XDG_CONFIG_HOME")
+    assert default_host_path() == tmp_path / "home" / ".config" / "fr" / "hosts.yaml"
+
+
+def test_no_host_file_is_none_and_an_unreadable_one_refuses(tmp_path: Path) -> None:
+    assert load_host(tmp_path / "absent.yaml") is None
+    (tmp_path / "dir.yaml").mkdir()
+    with pytest.raises(StationsError, match="cannot be read"):
+        load_host(tmp_path / "dir.yaml")
+
+
+def test_the_space_is_the_origin_slug(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    git(root, "remote", "set-url", "origin", "git@github.com:example-org/demo.git")
+    assert space_name(root) == "example-org/demo"
