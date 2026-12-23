@@ -142,17 +142,78 @@ def main_checkout(root: Path) -> Path:
     return common.parent if common.name == ".git" else common
 
 
+class FetchError(SettingsError):
+    """The origin could not be fetched."""
+
+
+def fetch(main: Path) -> frozenset[str] | None:
+    """Fetch every branch of the origin of the checkout *main* into `refs/remotes/origin/`,
+    forced (a rewritten branch is no failure), with no tag and no `FETCH_HEAD`, and prune
+    nothing: another tool may still need a ref whose branch is gone. The origin's branches;
+    None when there is no origin. `FetchError` when the origin does not answer."""
+    if not _has_origin(main):
+        return None
+    listed = git_answer(main, "ls-remote", "--heads", "origin")
+    if listed.returncode:
+        raise FetchError(f"the origin did not answer: {listed.stderr.strip()}")
+    branches = frozenset(
+        line.split("\t", 1)[1].removeprefix("refs/heads/")
+        for line in listed.stdout.splitlines()
+        if "\t" in line
+    )
+    if branches:
+        specs = [f"+refs/heads/{b}:refs/remotes/origin/{b}" for b in sorted(branches)]
+        done = git_answer(
+            main, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin", *specs
+        )
+        if done.returncode:
+            raise FetchError(f"the origin could not be fetched: {done.stderr.strip()}")
+    return branches
+
+
+def fetch_tracking(main: Path) -> dict[str, str]:
+    """Fetch the tracking branch of each stealth workspace of *main*: the branch of each
+    workspace whose tracking repo did not answer, and why."""
+    from fr.isolation.types import list_states
+    from fr.placement import stealth
+
+    failed = {}
+    for state in list_states(main):
+        if state.placement != paths.STEALTH or not state.tracking or state.acts_for:
+            continue
+        try:
+            ref = stealth.parse_ref(state.tracking)
+            clone = stealth.worktree_path(state.worktree, ref)
+            spec = f"+refs/heads/{ref.branch}:refs/remotes/origin/{ref.branch}"
+            done = git_answer(
+                clone, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin", spec
+            )
+            if done.returncode:
+                failed[state.branch] = f"its tracking repo did not answer: {done.stderr.strip()}"
+        except (SettingsError, OSError, GitUnavailableError) as exc:
+            failed[state.branch] = f"its tracking repo did not answer: {exc}"
+    return failed
+
+
 def listing(
-    root: Path, forge: MergedPrs | None, *, origin: frozenset[str] | None = None
+    root: Path,
+    forge: MergedPrs | None,
+    *,
+    origin: frozenset[str] | None = None,
+    unfetched: Mapping[str, str] | None = None,
 ) -> Listing:
     """Every live run of the repository *root* is a checkout of. *forge* says which branches
     merged (None: no forge, so only the merge graph does); *origin*, the origin's branches
-    when they were asked for. A placement branch or a default history that cannot be read
+    when they were asked for; *unfetched*, the workspaces (by branch) whose tracking repo did
+    not answer (`fetch_tracking`). A placement branch or a default history that cannot be read
     raises (`SettingsError`); one run's problem is that run's `Unreadable`."""
     root = Path(root)
     main = main_checkout(root)
     placement = paths.outside_repo(main) or paths.REPO
     reader = _Reader(root, main, placement, forge, origin)
+    for branch, why in (unfetched or {}).items():
+        reader.unreadable.append(Unreadable(f"workspace {branch}", why, transient=True))
+        reader.unread_branches.add(branch)
     _workspaces(reader)
     if placement == paths.QUIET:
         _quiet(reader)

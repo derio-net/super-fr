@@ -159,6 +159,12 @@ _FETCHED: set[tuple[str, str]] = set()
 """`(git repo, ref)` pairs `fetch_tip` fetched this command (cleared by `forget`)."""
 
 
+def fetched(repo: Path, ref: str) -> None:
+    """The command fetched *ref* of *repo* itself, or was told not to: no read of this command
+    fetches it again (`fetch_tip`)."""
+    _FETCHED.add((str(repo), ref))
+
+
 def forget() -> None:
     """Drop every cached answer and exported tip: the next ask reads the forge (and
     fetches) again."""

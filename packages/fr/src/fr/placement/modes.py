@@ -49,7 +49,8 @@ READS: Final = frozenset(
         "pr request-ci", "pr settle",
         "release protection", "release status",
         "repos sync",
-        "run check", "run cost", "run dispatch-model", "run dod", "run gates", "run status",
+        "run check", "run cost", "run dispatch-model", "run dod", "run gates", "run ready",
+        "run status",
         "services",
         "settings check", "settings init", "settings show", "settings sync",
         "settings trust",  # Grants and revocations affect only the operator's home.
