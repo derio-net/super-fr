@@ -28,6 +28,8 @@ over thirty times the largest YAML file on this repository's own placement branc
 on 2026-12-23), and few enough that a text of a few lines costs a reader no more than a second."""
 _LONG = 100
 """A scalar weighs one more for each so many characters: a long one repeated is no small text."""
+_NUMBER = 1_000
+"""The longest base 60 number read: `1:1:1…` costs the square of its length."""
 
 
 def load_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> Any:
@@ -56,6 +58,9 @@ def _weigh(node: yaml.Node, known: dict[int, int]) -> int:
     """How many nodes *node* is once each alias in it is written out. Each node is looked into
     once (*known*; 0 while it is), so this takes time linear in the text."""
     if isinstance(node, yaml.ScalarNode):
+        number = ":" in node.value and node.tag.endswith((":int", ":float"))
+        if number and len(node.value) > _NUMBER:
+            raise yaml.YAMLError(f"a number in it has more than {_NUMBER} characters")
         return 1 + len(node.value) // _LONG
     if (weight := known.get(id(node))) is not None:
         if not weight:

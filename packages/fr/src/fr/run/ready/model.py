@@ -205,7 +205,7 @@ class Reader:
     def refs(self) -> dict[str, str]:
         """Every local and remote-tracking branch -> its commit, but the origin's pointer to its
         default branch, any other symbolic one, and those the refresh found not to hold what the
-        origin reported."""
+        origin reported. One it found held is here though git lists it in another spelling."""
         done = git_answer(
             self.main, "for-each-ref", "--format=%(objectname) %(refname) %(symref)", LOCAL, ORIGIN,
             errors="surrogateescape",
@@ -214,7 +214,8 @@ class Reader:
             raise SettingsError(f"cannot read the branches of {self.main}: {done.stderr.strip()}")
         out = {f"{ORIGIN}{branch}" for branch in ("HEAD", *self.got.blocked)}
         rows = (row.split(" ", 2) for row in done.stdout.split("\n") if row)
-        return {
+        reported = {f"{ORIGIN}{b}": sha for b, sha in (self.got.reported or {}).items()}
+        return {ref: sha for ref, sha in reported.items() if ref not in out} | {
             ref: sha for sha, ref, target in rows
             if ref not in out and not (target and ref.startswith(ORIGIN))
         }  # fmt: skip

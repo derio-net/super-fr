@@ -159,6 +159,27 @@ def test_a_branch_that_differs_from_one_of_frs_in_case_alone_is_never_fetched(
     assert (work, "refs/remotes/origin/fr-config") in got.tips
 
 
+@pytest.mark.parametrize("branch", ["feat/book", "fr"])
+def test_a_branch_stored_in_another_spelling_is_read_as_its_own(
+    tmp_path: Path, monkeypatch, branch: str
+) -> None:
+    """Where the disk ignores case git keeps `feat/book` beside `Feat/other` as `Feat/book`, and
+    `fr` in the file of an `FR` that came first; elsewhere they are plain other branches."""
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    origin = tmp_path / "origin.git"
+    first = "Feat/other" if branch == "feat/book" else "FR"
+    git(work, "update-ref", "-d", f"refs/remotes/origin/{branch}")
+    git(work, "update-ref", f"refs/remotes/origin/{first}", _evil(work))
+    got = refresh(work)
+    assert not got.blocked
+    assert git(work, "rev-parse", f"refs/remotes/origin/{branch}") == git(
+        origin, "rev-parse", branch
+    )
+    row = _row(_list(work, got=got), rid)
+    assert row.here.ready and row.elsewhere.ready
+
+
 def _moved_by_another(monkeypatch: pytest.MonkeyPatch, work: Path, branch: str) -> str:
     """After each fetch the ref of *branch* holds a commit the origin did not report."""
     from fr.run.ready import refresh as module
@@ -199,11 +220,11 @@ def _shadow(monkeypatch: pytest.MonkeyPatch, work: Path, branch: str, *, again: 
     git(work, "pack-refs", "--all")
     ref = f"refs/remotes/origin/{branch}"
     good, evil = git(work, "rev-parse", ref).strip(), _evil(work)
-    loose = work / ".git/refs/remotes/origin"
-    loose.mkdir(parents=True, exist_ok=True)
+    loose = work / ".git/refs/remotes/origin" / branch.upper()
 
     def shadow() -> None:
-        (loose / branch.upper()).write_text(f"{evil}\n")
+        loose.parent.mkdir(parents=True, exist_ok=True)
+        loose.write_text(f"{evil}\n")
         if git(work, "rev-parse", ref).strip() == good:
             git(work, "update-ref", ref, evil)
 
@@ -219,6 +240,18 @@ def _shadow(monkeypatch: pytest.MonkeyPatch, work: Path, branch: str, *, again: 
         return done
 
     monkeypatch.setattr(module, "git_answer", answer)
+
+
+def test_a_run_branch_hidden_by_another_spelling_is_read_as_the_origin_has_it(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    _shadow(monkeypatch, work, "feat/book", again=False)
+    got = refresh(work)
+    assert not got.blocked
+    assert _row(_list(work, got=got), rid).elsewhere.ready
 
 
 @pytest.mark.parametrize("again", [False, True], ids=["once", "always"])
@@ -346,6 +379,27 @@ def test_a_text_that_expands_past_the_bound_is_never_constructed(text: str, monk
     monkeypatch.setattr(yaml.SafeLoader, "construct_document", construct)
     with pytest.raises(yaml.YAMLError, match="expands"):
         load_foreign(text)
+
+
+@pytest.mark.parametrize("tail", ["", ".5"], ids=["int", "float"])
+def test_a_long_number_in_base_60_is_refused_and_a_long_text_is_not(tail: str) -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    number = ":".join(["1"] * 1_000) + tail
+    with pytest.raises(yaml.YAMLError, match="a number in it has more than"):
+        load_foreign(f"a: {number}")
+    assert load_foreign(f"a: '{number}'") == {"a": number}
+
+
+def test_a_long_text_repeated_by_aliases_weighs_its_length() -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    long = "x" * 100_000
+    assert load_foreign(f"a: {long}") == {"a": long}
+    with pytest.raises(yaml.YAMLError, match="expands"):
+        load_foreign(f"a: &a {long}\nb: [{', '.join(['*a'] * 200)}]")
 
 
 @pytest.mark.parametrize("text", [ALIASES, MERGES], ids=["aliases", "merges"])

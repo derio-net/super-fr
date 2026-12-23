@@ -26,8 +26,8 @@ NETWORK_SECONDS = 300.0
 """A first fetch of a large repository takes longer than a local git answer may."""
 _ORIGIN = "refs/remotes/origin/"
 NOT_HELD = (
-    "does not hold the commit the origin reported: it moved meanwhile, or this host cannot keep "
-    "a ref of that name; run the command again"
+    "does not hold the commit the origin reported: it moved meanwhile (run the command again), or "
+    "this host's disk cannot tell its name from another branch's (rename one of them)"
 )
 """A ref another push, or another name for the same file, has moved is read by nobody."""
 
@@ -128,7 +128,7 @@ def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
             reported[branch] = sha
     by_name = _read_by_name(main)
     held, symbolic = _held(main)
-    for name, sha in _hidden(main, held, by_name).items():
+    for name, sha in _hidden(main, held, reported).items():
         # a fetch compares with what git lists, so it would leave the other commit there
         git_answer(main, "update-ref", f"{_ORIGIN}{name}", held[name], sha)
     blocked |= _blocked(held.keys(), reported) | _like_anothers(main, reported, by_name)
@@ -142,7 +142,11 @@ def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
         specs = "".join(f"{_spec(b)}\n" for b in wanted)
         said = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True).stderr
         held, _ = _held(main)
-    held |= dict.fromkeys(_hidden(main, held, by_name), "")
+    held |= dict.fromkeys(_hidden(main, held, reported), "")
+    # beside `Feat/x`, a disk that ignores case keeps `feat/y` as `Feat/y`: listed so, and read
+    # by its own name all the same
+    unlisted = _by_name(main, [b for b in reported if b not in blocked and b not in held])
+    held |= {branch: sha for branch, sha in unlisted.items() if sha == reported[branch]}
     blocked |= {
         b: _unheld(main, said, f"{_ORIGIN}{b}")
         for b in reported
@@ -199,8 +203,7 @@ def _network(
 
 
 def _read_by_name(main: Path) -> tuple[str, ...]:
-    """The branches of the origin the listing reads by their names: `fr`, `fr-config` and the
-    default one. Of any other it reads the commit git listed (`Reader.refs`)."""
+    """The branches of the origin every listing rests on: `fr`, `fr-config` and the default one."""
     from fr.config.space import CONFIG_BRANCH
     from fr.placement.merged import default_ref
 
@@ -231,15 +234,21 @@ def _held(repo: Path) -> tuple[dict[str, str], set[str]]:
 def _hidden(repo: Path, held: Mapping[str, str], by_name: Iterable[str]) -> dict[str, str]:
     """Each of *by_name* whose name reads as another commit than git lists for it (*held*) ->
     what it reads as: where the filesystem ignores case, the file of `FR` hides a packed `fr`."""
-    asked = [name for name in by_name if name in held]
+    read = _by_name(repo, [name for name in by_name if name in held])
+    return {name: sha for name, sha in read.items() if sha != held[name]}
+
+
+def _by_name(repo: Path, branches: list[str]) -> dict[str, str]:
+    """What the remote-tracking ref of each of *branches* reads as by its name."""
+    if not branches:
+        return {}
     read = git_answer(
         repo, "cat-file", "--batch-check=%(objectname)", errors="surrogateescape",
-        stdin="".join(f"{_ORIGIN}{name}\n" for name in asked),
+        stdin="".join(f"{_ORIGIN}{name}\n" for name in branches),
     )  # fmt: skip
     if read.returncode:
         raise SettingsError(f"cannot read the refs of {repo}: {read.stderr.strip()}")
-    found = zip(asked, read.stdout.split("\n"), strict=False)
-    return {name: sha for name, sha in found if sha != held[name]}
+    return dict(zip(branches, read.stdout.split("\n"), strict=False))
 
 
 def _no_branch(name: str) -> str | None:
