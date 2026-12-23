@@ -38,21 +38,15 @@ class LoadedConfig:
 
 def load_config(root: Path) -> LoadedConfig | None:
     """The strict config with its placement, or None when the repo has no `.fr/docs.yaml`
-    (R1). Under quiet and stealth a checkout without the configuration worktree (CI) reads
-    the fetched branch: that worktree's absence is not "no config" (gh#1974)."""
+    (R1). `ConfigSpace.text` reads the fetched branch where there is no configuration
+    worktree (CI, gh#1974), and refuses where the file's absence cannot be told."""
     from fr.settings import SettingsError
 
     try:
         space = config_space(root)
-        path = space.file(CONFIG_PATH)
-        if space.checkout.is_dir():
-            text = path.read_text(encoding="utf-8") if path.is_file() else None
-        else:
-            text = space.at_default(CONFIG_PATH)
+        text = space.text(CONFIG_PATH)
     except SettingsError as e:  # review p1-r4: the placement is unreadable, said as ours
-        raise DocsEnvError(f"cannot tell where {CONFIG_PATH} lives: {e}") from e
-    except (OSError, UnicodeDecodeError) as e:
-        raise DocsEnvError(f"{CONFIG_PATH} is unusable: {e}") from e
+        raise DocsEnvError(f"cannot read {CONFIG_PATH}: {e}") from e
     if text is None:
         return None
     try:
@@ -61,20 +55,6 @@ def load_config(root: Path) -> LoadedConfig | None:
     except (yaml.YAMLError, ValidationError) as e:
         first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         raise DocsEnvError(f"{CONFIG_PATH} is unusable: {first}") from e
-
-
-def require_whole_clone(root: Path) -> None:
-    """Refuse to read "no `.fr/docs.yaml`" from a shallow clone: it may hold one branch only,
-    and a quiet repo without `origin/fr-config` looks like a `repo` one with no pages. With
-    that branch the placement says quiet, and the file's absence is the answer."""
-    if config_space(root).placement != "repo":
-        return
-    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
-        raise DocsEnvError(
-            f"no {CONFIG_PATH} in this shallow clone, which may lack the branch that holds it; "
-            "fetch the full history (`fetch-depth: 0` in CI) and, in a quiet repo, that branch "
-            "(`git fetch origin fr-config:refs/remotes/origin/fr-config`)"
-        )
 
 
 def _git(root: Path, *args: str) -> str:

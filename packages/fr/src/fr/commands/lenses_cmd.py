@@ -20,7 +20,7 @@ from fr.commands.common import resolve_repo_root
 from fr.config.space import ConfigSpace, config_space, link_problem
 from fr.lenses.accumulate import LensEntry, LensSet, lens_set
 from fr.lenses.check import check_config
-from fr.lenses.model import Lens, LensError, read_text
+from fr.lenses.model import Lens, LensError
 from fr.lenses.reset import reset_config
 from fr.lenses.resolve import REPO_CONFIG_REL, effective_lenses, shipped_lenses
 from fr.settings import SettingsError
@@ -199,9 +199,9 @@ def _reset_in_checkout(root: Any, space: ConfigSpace, lens_id: str, *, yes: bool
     if why is not None:
         raise _refuse(f"{why}: replace the link first")
     try:
-        text = read_text(path, str(REPO_CONFIG_REL)) if path.is_file() else None
-    except LensError as e:
-        raise _refuse(str(e)) from e
+        text = space.text(REPO_CONFIG_REL.as_posix())
+    except SettingsError as e:
+        raise _refuse(f"cannot read {REPO_CONFIG_REL}: {e}") from e
     new = _reset_text(text, lens_id)
     if not yes:
         _preview(f"write {REPO_CONFIG_REL}", new)
