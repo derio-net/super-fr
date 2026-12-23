@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import shlex
 import subprocess
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
+from fr.artifacts.paths import _common_dir
 from fr.git import GitUnavailableError, git_answer
 from fr.settings import SettingsError
 
@@ -21,6 +24,11 @@ if TYPE_CHECKING:
 NETWORK_SECONDS = 300.0
 """A first fetch of a large repository takes longer than a local git answer may."""
 _ORIGIN = "refs/remotes/origin/"
+NOT_HELD = (
+    "does not hold the commit the origin reported: it moved meanwhile, or this host cannot keep "
+    "a ref of that name; run the command again"
+)
+"""A ref another push, or another name for the same file, has moved is read by nobody."""
 
 
 class FetchError(SettingsError):
@@ -31,15 +39,22 @@ class FetchError(SettingsError):
 class Refreshed:
     """What one refresh found, for the listing that follows it."""
 
-    branches: frozenset[str] | None = None
-    """The origin's branches; None when they were not asked for, or there is no origin."""
+    reported: Mapping[str, str] | None = None
+    """The origin's branches -> the commit it reported; None when they were not asked for, or
+    there is no origin."""
     unfetched: Mapping[str, str] = field(default_factory=dict)
     """The branch of each stealth workspace whose tracking repo did not answer -> why."""
     blocked: Mapping[str, str] = field(default_factory=dict)
-    """Each branch of the origin that a stale remote-tracking ref keeps out -> what to do."""
+    """Each branch of the origin whose remote-tracking ref does not hold what the origin
+    reported -> why, and what to do. It is read from no ref."""
     tips: tuple[tuple[Path, str], ...] = ()
     """Each configuration branch as this read wants it, fetched or not to be: the checkout and
-    the ref (`fr.config.protection.settled`)."""
+    the ref (`fr.config.protection.settled`). One that was fetched holds exactly what the origin
+    reported."""
+
+    @cached_property
+    def branches(self) -> frozenset[str] | None:
+        return None if self.reported is None else frozenset(self.reported)
 
 
 def main_checkout(root: Path) -> Path:
@@ -59,11 +74,11 @@ def refresh(root: Path, *, fetch: bool = True) -> Refreshed:
     from fr.config.space import CONFIG_BRANCH
 
     main = main_checkout(root)
-    branches, blocked = _origin(main) if fetch else (None, {})
+    reported, blocked = _origin(main) if fetch else (None, {})
     unfetched, tips = _tracking(main, fetch=fetch)
-    if not fetch or CONFIG_BRANCH in (branches or frozenset()) - blocked.keys():
+    if not fetch or CONFIG_BRANCH in (reported or {}).keys() - blocked.keys():
         tips.append((main, f"{_ORIGIN}{CONFIG_BRANCH}"))
-    return Refreshed(branches, unfetched, blocked, tuple(tips))
+    return Refreshed(reported, unfetched, blocked, tuple(tips))
 
 
 def records(main: Path) -> tuple[list[IsolationState], list[str]]:
@@ -93,22 +108,44 @@ def tracking_of(state: IsolationState) -> tuple[StealthRef, Path, Path] | None:
     return ref, clone, stealth_checkout(state.worktree, clone)
 
 
-def _origin(main: Path) -> tuple[frozenset[str] | None, dict[str, str]]:
+def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
+    """Each branch of the origin -> its commit there, fetched; and each this host does not hold
+    so -> why. Whoever can push names them: one that would move or stand for another ref is
+    never fetched."""
     if git_answer(main, "remote", "get-url", "origin").returncode:
         return None, {}
-    listed = _network(main, "ls-remote", "--heads", "origin")
-    branches = frozenset(
-        line.split("\t", 1)[1].removeprefix("refs/heads/")
-        for line in listed.splitlines()
-        if "\t" in line
-    )
-    blocked = _blocked(main, branches)
-    if wanted := sorted(branches - blocked.keys()):
-        _network(main, *_FETCH, "origin", *(_spec(b) for b in wanted))
-    return branches, blocked
+    listed = _network(main, "ls-remote", "--heads", "origin").stdout
+    reported, blocked = {}, {}
+    for line in listed.split("\n"):
+        sha, _, ref = line.partition("\t")
+        if not ref:
+            continue
+        branch = ref.removeprefix("refs/heads/")
+        if (why := _no_branch(branch)) is not None:
+            blocked[branch] = why
+        else:
+            reported[branch] = sha
+    held, symbolic = _held(main)
+    blocked |= _blocked(held.keys(), reported) | _like_anothers(main, reported)
+    moved = [b for b in reported if b not in blocked and held.get(b) != reported[b]]
+    store = _common_dir(main) or main
+    for branch in moved:
+        if branch in symbolic or _is_symbolic(store / f"{_ORIGIN}{branch}"):
+            blocked[branch] = "is not fetched: here its remote-tracking ref is a symbolic one"
+    if wanted := [b for b in moved if b not in blocked]:
+        specs = "".join(f"{_spec(b)}\n" for b in wanted)
+        _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True)
+        held, _ = _held(main)
+        blocked |= {
+            b: NOT_HELD for b in reported if b not in blocked and held.get(b) != reported[b]
+        }
+    return reported, blocked
 
 
-_FETCH = ("fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules")
+_FETCH = (
+    "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--refmap=",
+)  # fmt: skip
+"""`--refmap=`: the refs the refspec names move, and none the clone's own configuration adds."""
 
 
 def _spec(branch: str) -> str:
@@ -116,26 +153,93 @@ def _spec(branch: str) -> str:
     return f"+refs/heads/{branch}:{_ORIGIN}{branch}"
 
 
-def _network(where: Path, *args: str) -> str:
+def _network(
+    where: Path, *args: str, stdin: str | None = None, partly: bool = False
+) -> subprocess.CompletedProcess[str]:
+    """One network command. *partly*: exit 1, git's word for refs it could not store, is an
+    answer, and the caller looks at each."""
     try:
-        done = git_answer(where, *args, timeout=NETWORK_SECONDS)
-    except GitUnavailableError as exc:
+        done = git_answer(
+            where, *args, timeout=NETWORK_SECONDS, stdin=stdin, errors="surrogateescape"
+        )
+    except (GitUnavailableError, OSError) as exc:
         raise FetchError(f"the origin did not answer: {exc}") from exc
+    if done.returncode and not (partly and done.returncode == 1):
+        said = done.stderr.strip() or f"git exit {done.returncode}"
+        raise FetchError(f"the origin did not answer: {said}")
+    return done
+
+
+def _held(repo: Path) -> tuple[dict[str, str], set[str]]:
+    """Each remote-tracking branch of *repo* -> its commit, and the names of the symbolic ones,
+    which are no branches."""
+    done = git_answer(
+        repo, "for-each-ref", "--format=%(objectname) %(refname) %(symref)", _ORIGIN,
+        errors="surrogateescape",
+    )  # fmt: skip
     if done.returncode:
-        raise FetchError(f"the origin did not answer: {_said(done)}")
-    return done.stdout
+        raise SettingsError(f"cannot read the refs of {repo}: {done.stderr.strip()}")
+    held, symbolic = {}, set()
+    for line in filter(None, done.stdout.split("\n")):
+        sha, ref, target = line.split(" ", 2)
+        name = ref.removeprefix(_ORIGIN)
+        if target or name == "HEAD":
+            symbolic.add(name)
+        else:
+            held[name] = sha
+    return held, symbolic
 
 
-def _said(done: subprocess.CompletedProcess[str]) -> str:
-    return done.stderr.strip() or f"git exit {done.returncode}"
+def _no_branch(name: str) -> str | None:
+    """Why the origin's *name* is never taken for a branch. `HEAD` here is the symbolic ref to
+    the default branch, on some filesystems in any case: a fetch into it moves that branch."""
+    if name.partition("/")[0].casefold() == "head":
+        return "is never fetched: here its name is the pointer to the default branch"
+    if not name.isascii() and any("\udc80" <= char <= "\udcff" for char in name):
+        return "is never fetched: its name is not UTF-8"
+    return None
 
 
-def _blocked(main: Path, branches: Iterable[str]) -> dict[str, str]:
+def _is_symbolic(ref: Path) -> bool:
+    """Whether the file git would write *ref* to, however the filesystem spells it, points at
+    another ref, one that is gone included."""
+    try:
+        with ref.open("rb") as file:
+            return file.read(4) == b"ref:"
+    except OSError:
+        return False
+
+
+def _like_anothers(main: Path, branches: Iterable[str]) -> dict[str, str]:
+    """Where the filesystem ignores case, `FR` and `fr` are one ref: each branch that would
+    stand for one fr reads from (`fr`, `fr-config`, the default branch) or in its way."""
+    from fr.config.space import CONFIG_BRANCH
+    from fr.placement.merged import default_ref
+
+    if git_answer(main, "config", "--type=bool", "--get", "core.ignorecase").stdout != "true\n":
+        return {}
+    default = (default_ref(main)[0] or "").removeprefix(_ORIGIN)
+    out = {}
+    for branch in branches:
+        folded = _folded(branch)
+        for own in filter(None, ("fr", CONFIG_BRANCH, default)):
+            alike = folded == _folded(own) or folded.startswith(f"{_folded(own)}/")
+            if alike and branch != own and not branch.startswith(f"{own}/"):
+                out[branch] = f"is never fetched: this host cannot tell its name from {own}"
+    return out
+
+
+def _folded(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _blocked(held: Iterable[str], branches: Iterable[str]) -> dict[str, str]:
     """git keeps no ref `topic` beside `topic/x`, and nothing is pruned here: each branch that
     the ref of a branch gone from the origin keeps out, with the command that removes it."""
-    known = git_answer(main, "for-each-ref", "--format=%(refname)", _ORIGIN).stdout.split()
+    from fr.reason_text import safe_reason
+
     branches = set(branches)
-    stale = {ref.removeprefix(_ORIGIN) for ref in known} - branches
+    stale = set(held) - branches
     out = {}
     for branch in branches:
         above = {branch[:i] for i, char in enumerate(branch) if char == "/"}
@@ -143,10 +247,9 @@ def _blocked(main: Path, branches: Iterable[str]) -> dict[str, str]:
             remove = " && ".join(
                 f"git update-ref -d {shlex.quote(f'{_ORIGIN}{ref}')}" for ref in found
             )
-            out[branch] = (
-                f"cannot be fetched beside {', '.join(found)}, gone from the origin; "
-                f"remove its ref: `{remove}`"
-            )
+            out[branch] = f"cannot be fetched beside {', '.join(found)}, gone from the origin"
+            if safe_reason(remove, limit=len(remove)) == remove:  # else it names another ref
+                out[branch] += f"; remove its ref: `{remove}`"
     return out
 
 
@@ -178,14 +281,28 @@ def _tracking(main: Path, *, fetch: bool) -> tuple[dict[str, str], list[tuple[Pa
                 if repo == config and why is None:
                     tips.append((repo, f"{_ORIGIN}{branch}"))
             if why := answers[repo, branch]:
-                failed.setdefault(state.branch, f"its tracking repo did not answer: {why}")
+                failed.setdefault(state.branch, why)
     return failed, tips
 
 
 def _fetched(repo: Path, branch: str) -> str | None:
-    """Why *branch* could not be fetched into *repo*, or None."""
+    """Fetch *branch* into *repo*: why its ref does not hold what the tracking repo reports
+    now, or None."""
+    head, ref = f"refs/heads/{branch}", f"{_ORIGIN}{branch}"
     try:
-        done = git_answer(repo, *_FETCH, "origin", _spec(branch), timeout=NETWORK_SECONDS)
-    except (GitUnavailableError, OSError) as exc:
-        return str(exc)
-    return _said(done) if done.returncode else None
+        listed = _network(repo, "ls-remote", "--heads", "origin", head).stdout
+        rows = (line.partition("\t") for line in listed.split("\n"))
+        reported = next((sha for sha, _, name in rows if name == head), None)
+        if reported is None:
+            return f"its tracking repo has no branch {branch}"
+        if _commit(repo, ref) != reported:
+            _network(repo, *_FETCH, "origin", _spec(branch), partly=True)
+            if _commit(repo, ref) != reported:
+                return f"origin/{branch} of its tracking clone {NOT_HELD}"
+    except (FetchError, GitUnavailableError, OSError) as exc:
+        return f"its tracking repo did not answer: {exc}"
+    return None
+
+
+def _commit(repo: Path, ref: str) -> str:
+    return git_answer(repo, "rev-parse", "--verify", "--quiet", ref).stdout.strip()

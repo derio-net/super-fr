@@ -83,7 +83,7 @@ def _digest(main: Path, got: Refreshed) -> str:
     from fr.run.ready.refresh import records, tracking_of
     from fr.settings import SettingsError
 
-    asked = None if got.branches is None else sorted(got.branches)
+    asked = None if got.reported is None else sorted(got.reported.items())
     parts = [repr((asked, sorted(got.unfetched.items()), sorted(got.blocked.items())))]
     clones = [main]
     for state in records(main)[0]:
@@ -102,7 +102,7 @@ def _digest(main: Path, got: Refreshed) -> str:
         parts.append(_git(clone, "for-each-ref", "--format=%(objectname) %(refname)"))
         worktrees = _git(clone, "worktree", "list", "--porcelain")
         parts.append(worktrees)
-        for line in worktrees.splitlines():
+        for line in worktrees.split("\n"):
             if line.startswith("worktree "):
                 here = Path(line.removeprefix("worktree "))
                 checkouts.append((here, clone != main or here.resolve() in placements))
@@ -124,7 +124,7 @@ def _bytes(path: Path) -> bytes:
 def _git(root: Path, *args: str) -> str:
     from fr.git import git_answer
 
-    return git_answer(root, *args).stdout
+    return git_answer(root, *args, errors="surrogateescape").stdout
 
 
 def _uncommitted(checkout: Path, *, whole: bool) -> str:

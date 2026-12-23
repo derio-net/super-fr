@@ -26,6 +26,7 @@ from fr.config.space import rel
 from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref, remote_name
 from fr.settings import SettingsError
 from fr.settings.model import PLACEMENTS, Settings, parse_settings
+from fr.yamlio import load_foreign
 
 SETTINGS_PATH: Final = rel("settings")
 SERVABLE_PLACEMENTS: Final = frozenset({"repo", "quiet", "stealth"})
@@ -260,7 +261,7 @@ def _yaml_of(text: str | None, source: str) -> object:
     if text is None:
         return None
     try:
-        return yaml.safe_load(text)
+        return load_foreign(text)
     except yaml.YAMLError as e:
         raise SettingsError(f"{source}: not valid YAML: {e}") from e
 

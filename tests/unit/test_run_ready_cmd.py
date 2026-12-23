@@ -257,6 +257,7 @@ def test_a_git_that_does_not_answer_exits_two(tmp_path: Path, monkeypatch) -> No
     from fr.run.ready import refresh
 
     work, *_ = _quiet(tmp_path, monkeypatch)
+    git(tmp_path / "origin.git", "branch", "-q", "new", "main")
     real = refresh.git_answer
 
     def hang(root: Path, *args: str, **kw: Any) -> Any:

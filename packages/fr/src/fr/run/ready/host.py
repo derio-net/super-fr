@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Container, Iterable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, held_here, layout_for, names_run
 from fr.artifacts.root_rename import only_old_root
 from fr.git import git_answer
-from fr.run.model import RunState, RunStateError, parse_run_state
+from fr.run.model import (
+    EMITTED_PATHS,
+    RunState,
+    RunStateError,
+    parse_run_state,
+    validate_run_id,
+)
 from fr.run.ready.model import READ_ERRORS, Reader, Run, Space, Workspace
 from fr.run.ready.refresh import records, tracking_of
 from fr.run.ticket_source import TicketSource
+from fr.run.tickets import sound_terms
+from fr.run.units import attempts, unit_keys
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -61,12 +69,12 @@ def moved_away(checked_out: str, branch: str | None) -> str | None:
 
 def _heads(main: Path) -> dict[Path, tuple[str, str]]:
     """Each worktree of the repository -> its commit and its branch, empty when detached."""
-    listed = git_answer(main, "worktree", "list", "--porcelain")
+    listed = git_answer(main, "worktree", "list", "--porcelain", errors="surrogateescape")
     if listed.returncode:
         raise SettingsError(f"cannot list the worktrees of {main}: {listed.stderr.strip()}")
     out: dict[Path, tuple[str, str]] = {}
     for entry in listed.stdout.split("\n\n"):
-        said = dict(line.partition(" ")[::2] for line in entry.splitlines())
+        said = dict(line.partition(" ")[::2] for line in entry.split("\n"))
         if "worktree" in said:
             branch = said.get("branch", "").removeprefix("refs/heads/")
             out[Path(said["worktree"]).resolve()] = said.get("HEAD", ""), branch
@@ -100,13 +108,34 @@ def _workspace(
 
 def cursor(run_id: str, text: str, names: Callable[[object], bool]) -> RunState:
     """The cursor *text* of the run *run_id*; one whose `run:` is no name of its file (#2055)
-    refuses (`fr.run.cursors.checked_run_id`)."""
+    refuses (`fr.run.cursors.checked_run_id`). Anyone who can push writes one, so what a
+    decision takes for granted of a cursor fr wrote is held here (`_refuse_unsound`)."""
     from fr.run.cursors import checked_run_id
 
     state = parse_run_state(text)
+    _refuse_unsound(state)
     if checked_run_id(run_id, state.run, names) != state.run:
         raise RunStateError(f"{run_id}: its cursor names the run {state.run!r}")
     return state
+
+
+def _refuse_unsound(state: RunState) -> None:
+    """Its id is a run id, its cursor is at one of its steps, its workflow is a name and its
+    artifacts are paths inside a checkout, and each issued ticket has the terms fr reads."""
+    validate_run_id(state.run)
+    if state.cursor not in state.steps:
+        raise RunStateError(f"its cursor is at {state.cursor!r}, which is no step of it")
+    if "/" in state.workflow:
+        raise RunStateError(f"its workflow {state.workflow!r} is no name of one")
+    for record in state.steps.values():
+        for key in EMITTED_PATHS:
+            path = PurePosixPath((record.emitted or {}).get(key, ""))
+            if path.is_absolute() or ".." in path.parts:
+                raise RunStateError(f"its {key} is outside the checkout")
+        for unit in unit_keys(record):
+            for ticket in (a.ticket for a in attempts(record, unit) if a.ticket is not None):
+                if not sound_terms(ticket.terms):
+                    raise RunStateError(f"the ticket of {unit} has no terms fr wrote")
 
 
 def named_in(layout: Layout, run_id: str, feature: str | None) -> Callable[[object], bool]:

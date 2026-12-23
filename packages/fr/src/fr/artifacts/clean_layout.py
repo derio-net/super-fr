@@ -722,8 +722,10 @@ def late_heads(text: str) -> list[str]:
     of its own for each push after the merge, for nothing else of the feature changes then."""
     import yaml
 
+    from fr.yamlio import load_foreign
+
     try:
-        data = yaml.safe_load(text)
+        data = load_foreign(text)
     except yaml.YAMLError:
         return []
     return [

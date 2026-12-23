@@ -27,6 +27,7 @@ from fr.run.ready.host import (
 from fr.run.ready.model import LOCAL, ORIGIN, READ_ERRORS, Reader, Run, Space, Workspace
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
+from fr.yamlio import load_foreign
 
 UNCLAIMED = "its cursor is published, but no branch claims its feature"
 
@@ -275,8 +276,8 @@ def _own(reader: Reader, h: _Held, branch: str, state: RunState | Exception) -> 
 def _named_branch(text: str | Exception) -> str | None:
     """The branch a cursor this fr cannot parse still names."""
     try:
-        data = yaml.safe_load(text) if isinstance(text, str) else None
-    except yaml.YAMLError, ValueError:  # a date no calendar has is no YAMLError
+        data = load_foreign(text) if isinstance(text, str) else None
+    except yaml.YAMLError:
         return None
     named = data.get("branch") if isinstance(data, dict) else None
     return named if isinstance(named, str) else None

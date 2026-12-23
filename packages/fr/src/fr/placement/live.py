@@ -138,6 +138,7 @@ def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[
     from fr.artifacts.layout import repo_rels
     from fr.artifacts.view import _git, _objects
     from fr.placement.merged import default_ref
+    from fr.yamlio import load_foreign
 
     ref, why = default_ref(root)
     if ref is None:
@@ -150,8 +151,9 @@ def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[
     landed = set()
     for rel, got in zip(held, _objects(root, [f"{ref}:{rel}" for rel in held]), strict=True):
         try:
-            data = yaml.safe_load(got[2]) if got is not None else None
-        except yaml.YAMLError, ValueError:  # a date no calendar has is no YAMLError
+            text = got[2].decode("utf-8", "surrogateescape") if got is not None else ""
+            data = load_foreign(text)
+        except yaml.YAMLError:
             continue
         if isinstance(data, dict) and data.get("run") == wanted[rel]:
             landed.add((wanted[rel], str(data.get("branch"))))

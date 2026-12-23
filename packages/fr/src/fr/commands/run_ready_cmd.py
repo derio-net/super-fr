@@ -34,6 +34,7 @@ def ready_cmd(
     (each is named), 2 when the origin could not be fetched or the placement branch or
     default history cannot be read.
     """
+    from fr.reason_text import safe_reason
     from fr.run.ready import listing
     from fr.run.ready.model import READ_ERRORS
     from fr.run.ready.refresh import FetchError, refresh
@@ -45,12 +46,13 @@ def ready_cmd(
         found = listing(root, got=refresh(root, fetch=not no_fetch))
     except READ_ERRORS as exc:
         hint = "; retry with --no-fetch to read the last fetch"
-        typer.echo(f"fr run ready: {exc}{hint if isinstance(exc, FetchError) else ''}", err=True)
+        said = safe_reason(exc, limit=_REFUSAL)
+        typer.echo(f"fr run ready: {said}{hint if isinstance(exc, FetchError) else ''}", err=True)
         raise typer.Exit(2) from exc
     if as_json:
         typer.echo(json.dumps(_as_json(found, fetched=not no_fetch), indent=2, sort_keys=True))
     else:
-        typer.echo("\n".join(_lines(found)))
+        typer.echo(_printed(found))
     raise typer.Exit(1 if found.unreadable else 0)
 
 
@@ -62,6 +64,17 @@ def _as_json(found: Listing, *, fetched: bool) -> dict[str, Any]:
         "delivered": [asdict(r) for r in found.delivered],
         "unreadable": [asdict(u) for u in found.unreadable],
     }
+
+
+_REFUSAL = 1000
+
+
+def _printed(found: Listing) -> str:
+    """The text, a line for each of `_lines`: what a pushed cursor or a name in it says can
+    neither end a line nor reach the terminal as a control sequence."""
+    return "\n".join(
+        "".join(c if c.isprintable() else "\ufffd" for c in line) for line in _lines(found)
+    )
 
 
 def _lines(found: Listing) -> list[str]:

@@ -131,7 +131,7 @@ class Space:
 
 
 def _paths(root: Path, *args: str, sep: str = "\0") -> list[str]:
-    done = git_answer(root, *args)
+    done = git_answer(root, *args, errors="surrogateescape")
     if done.returncode:
         raise SettingsError(
             f"the placement checkout {root} cannot be compared with what is published: "
@@ -203,13 +203,21 @@ class Reader:
 
     @cached_property
     def refs(self) -> dict[str, str]:
-        """Every local and remote-tracking branch -> its commit."""
+        """Every local and remote-tracking branch -> its commit, but the origin's pointer to its
+        default branch, any other symbolic one, and those the refresh found not to hold what the
+        origin reported."""
         done = git_answer(
-            self.main, "for-each-ref", "--format=%(objectname) %(refname)", LOCAL, ORIGIN
-        )
+            self.main, "for-each-ref", "--format=%(objectname) %(refname) %(symref)", LOCAL, ORIGIN,
+            errors="surrogateescape",
+        )  # fmt: skip
         if done.returncode:
             raise SettingsError(f"cannot read the branches of {self.main}: {done.stderr.strip()}")
-        return {ref: sha for sha, _, ref in (r.partition(" ") for r in done.stdout.splitlines())}
+        out = {f"{ORIGIN}{branch}" for branch in ("HEAD", *self.got.blocked)}
+        rows = (row.split(" ", 2) for row in done.stdout.split("\n") if row)
+        return {
+            ref: sha for sha, ref, target in rows
+            if ref not in out and not (target and ref.startswith(ORIGIN))
+        }  # fmt: skip
 
     def tip(self, branch: str | None) -> str | None:
         """The commit *branch* was last fetched at from the origin."""
@@ -227,7 +235,7 @@ class Reader:
         from fr.placement.quiet import worktree_path
         from fr.reason_text import safe_reason
 
-        text = str(why)
+        text = str(why).encode("utf-8", "backslashreplace").decode()
         for root in (self.root, self.main, worktree_path(self.main).parent):
             for spelling in (str(root), str(root.resolve())):
                 text = text.replace(spelling, "<checkout>")
@@ -235,7 +243,8 @@ class Reader:
         return safe_reason(text, limit=_REASON)
 
     def refusal(self, what: str, why: object, *, transient: bool = False) -> Unreadable:
-        return Unreadable(what, self.reason(why), transient or may_answer_later(why))
+        """*what*, a name anyone who can push may have chosen, is made safe as *why* is."""
+        return Unreadable(self.reason(what), self.reason(why), transient or may_answer_later(why))
 
     def refuse(self, what: str, why: object, *, transient: bool = False) -> None:
         self.unreadable.append(self.refusal(what, why, transient=transient))

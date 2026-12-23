@@ -71,7 +71,7 @@ def checkout(root: Path) -> TicketSource:
     try:
         layout = layout_for(root, read_only=True)
         head = git_answer(root, "rev-parse", "--verify", "HEAD").stdout.strip()
-        branch = git_answer(root, "branch", "--show-current").stdout.strip()
+        branch = git_answer(root, "branch", "--show-current").stdout.removesuffix("\n")
     except (GitUnavailableError, SettingsError, OSError) as exc:
         raise RunStateError(f"unreadable checkout or placement: {cause(exc, root)}") from exc
     return TicketSource(root, layout, head, branch, root)

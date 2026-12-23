@@ -321,7 +321,11 @@ def _cat_each(repo: Path, wants: list[tuple[str, str]]) -> dict[tuple[str, str],
 
 def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | None]:
     """The object each of *names* names, `(id, type, content)`, in one `git cat-file --batch`;
-    None for one git does not hold."""
+    None for one git does not hold, and for a name with a newline in it, which git would read as
+    two."""
+    if any("\n" in n for n in names):
+        found_of = iter(_objects(repo, [n for n in names if "\n" not in n]))
+        return [None if "\n" in n else next(found_of) for n in names]
     if not names:
         return []
     query = "".join(f"{n}\n" for n in names).encode("utf-8", "surrogateescape")

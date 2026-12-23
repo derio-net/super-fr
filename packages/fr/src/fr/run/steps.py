@@ -376,7 +376,10 @@ def phase_member(group: Step, key: str) -> tuple[str, Step]:
     if not group.steps:
         return key, group
     prefix, number, name = key.split("/", 2)
-    return f"{prefix}/{number}", next(m for m in group.steps if m.id == name)
+    member = next((m for m in group.steps if m.id == name), None)
+    if member is None:
+        raise RunStateError(f"{key}: {group.id} has no member {name!r}")
+    return f"{prefix}/{number}", member
 
 
 class StepDriftError(RunStateError):

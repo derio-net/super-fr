@@ -19,7 +19,7 @@ from fr.run import units
 from fr.run.model import RunState, RunStateError, Ticket, validate_run_id, workflow_schema
 from fr.run.ticket_inputs import content_digest
 from fr.settings import SettingsError, load_settings
-from fr.yamlio import StrictLoader
+from fr.yamlio import StrictLoader, load_foreign
 
 if TYPE_CHECKING:
     from fr.run.returns import Permit
@@ -137,7 +137,7 @@ class Followup(BaseModel):
 
 def parse_followup(text: str) -> Followup:
     try:
-        return Followup.model_validate(yaml.load(text, Loader=StrictLoader))  # noqa: S506
+        return Followup.model_validate(load_foreign(text, StrictLoader))
     except yaml.YAMLError as exc:
         raise ValueError(f"invalid followup YAML: {exc}") from exc
 

@@ -12,10 +12,13 @@ from pathlib import Path
 
 from fr.artifacts import paths
 from fr.config.protection import settled
+from fr.config.space import CONFIG_BRANCH
 from fr.placement.live import MergedPrs
+from fr.placement.merged import default_ref
+from fr.placement.quiet import QUIET_BRANCH
 from fr.run.ready import host, published
 from fr.run.ready.judge import judge
-from fr.run.ready.model import READ_ERRORS, Listing, Reader, Row, Unreadable
+from fr.run.ready.model import ORIGIN, READ_ERRORS, Listing, Reader, Row, Unreadable
 from fr.run.ready.refresh import Refreshed, main_checkout
 from fr.run.ticket_source import leaving_no_copy
 from fr.settings import SettingsError
@@ -34,11 +37,12 @@ def listing(root: Path, forge: MergedPrs | None = None, got: Refreshed | None = 
 
 def _listing(root: Path, forge: MergedPrs | None, got: Refreshed) -> Listing:
     main = main_checkout(root)
+    _refuse_unheld(main, got)
     placement = paths.outside_repo(main) or paths.REPO
     reader = Reader(Path(root), main, placement, got, forge or published.forge_of(main))
     for branch, why in got.blocked.items():
-        if (placement, branch) == (paths.QUIET, "fr"):
-            raise SettingsError(f"origin/fr {why}")
+        if (placement, branch) == (paths.QUIET, QUIET_BRANCH):
+            raise SettingsError(f"origin/{branch} {why}")
         reader.refuse(f"branch {branch}", why)
     for branch, why in got.unfetched.items():
         reader.lose(branch, why, transient=True)
@@ -66,6 +70,17 @@ def _listing(root: Path, forge: MergedPrs | None, got: Refreshed) -> Listing:
     delivered = tuple(r for r in rows if r.unit.get("action") == "complete")
     waiting = tuple(r for r in rows if r not in delivered)
     return Listing(waiting, delivered, tuple(reader.unreadable))
+
+
+def _refuse_unheld(main: Path, got: Refreshed) -> None:
+    """The placement and what merged are read from `fr-config` and the default branch: one that
+    does not hold what the origin reported says nothing of either."""
+    if not got.blocked:
+        return
+    default = (default_ref(main)[0] or "").removeprefix(ORIGIN)
+    for branch in (CONFIG_BRANCH, default):
+        if branch in got.blocked:
+            raise SettingsError(f"origin/{branch} {got.blocked[branch]}")
 
 
 def _one_of_each(reader: Reader, rows: list[Row]) -> list[Row]:

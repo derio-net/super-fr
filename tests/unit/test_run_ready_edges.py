@@ -697,6 +697,7 @@ def test_a_fetch_that_never_ends_is_a_failed_fetch(tmp_path: Path, monkeypatch) 
     from fr.run.ready import refresh as module
 
     work = make_repo(tmp_path)
+    git(tmp_path / "origin.git", "branch", "-q", "new", "main")
     real = module.git_answer
 
     def slow(root: Path, *args: str, **kw: Any) -> Any:

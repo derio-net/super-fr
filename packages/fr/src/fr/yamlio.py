@@ -21,6 +21,18 @@ def safe_load(text: str) -> object:
     return yaml.load(text, Loader=SafeLoader)  # noqa: S506 - a safe loader
 
 
+def load_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> Any:
+    """*text* that somebody else wrote. YAML's own constructors raise whatever they meet (a date
+    no calendar has, a bad `!!bool`, nesting deeper than the stack): all of it is a
+    `yaml.YAMLError` here, so a reader of many files refuses one alone."""
+    try:
+        return yaml.load(text, Loader=loader)  # noqa: S506 - a safe loader
+    except yaml.YAMLError:
+        raise
+    except Exception as e:
+        raise yaml.YAMLError(f"{type(e).__name__}: {str(e)[:200]}") from e
+
+
 class StrictLoader(yaml.SafeLoader):
     """`SafeLoader` that refuses a mapping with a repeated key.
 

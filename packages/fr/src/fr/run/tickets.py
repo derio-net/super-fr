@@ -40,6 +40,29 @@ WAKE_PUBLICATION = "publication"
 ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
 """The waits a new attempt may still be issued over: each names the held unit itself."""
 INELIGIBLE = "held phase no longer eligible"
+_TERMS = (
+    "step",
+    "kind",
+    "agent",
+    "tier",
+    "skills",
+    "requires",
+    "gate",
+    "coordinator",
+    "prerequisites",
+    "emits",
+    "evidence",
+    "executor",
+    "station_defaulted",
+)
+"""What of a unit its ticket keeps as `terms`."""
+
+
+def sound_terms(terms: dict[str, Any]) -> bool:
+    """Whether *terms*, read from a cursor anyone may have written, can be read as a ticket's:
+    no name but those fr issues, with the two every ticket is judged by."""
+    evidence = terms.get("evidence")
+    return terms.keys() <= {*_TERMS} and "step" in terms and isinstance(evidence, list)
 
 
 def execution(shape: WorkflowManifest) -> dict[str, str]:
@@ -214,26 +237,7 @@ class Decision:
             feature=self.inputs.feature,
             references=self.inputs.references(),
             station=self.step.role,
-            terms=public(
-                {
-                    name: self.terms[name]
-                    for name in (
-                        "step",
-                        "kind",
-                        "agent",
-                        "tier",
-                        "skills",
-                        "requires",
-                        "gate",
-                        "coordinator",
-                        "prerequisites",
-                        "emits",
-                        "evidence",
-                        "executor",
-                        "station_defaulted",
-                    )
-                }
-            ),
+            terms=public({name: self.terms[name] for name in _TERMS}),
             effect=self.effect(previous),
             inputs=self.inputs.revisions,
             product_head=self.inputs.head,
