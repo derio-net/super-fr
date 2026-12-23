@@ -80,7 +80,16 @@ class StealthRef:
 def parse_ref(text: str) -> StealthRef:
     """`<repo>@<branch>`, split at the LAST `@` (an scp-like URL has one of its own)."""
     repo, sep, branch = text.strip().rpartition("@")
-    if not sep or not repo or not branch or ":" in branch or branch.startswith("-"):
+    # Neither part may start with `-`: both reach git's argv, where `--upload-pack=<cmd>` runs
+    # a command, and a ref also comes from a checkout's own marker file.
+    if (
+        not sep
+        or not repo
+        or not branch
+        or ":" in branch
+        or text.strip()[0] == "-"
+        or branch[0] == "-"
+    ):
         raise SettingsError(
             f"--stealth {text!r}: name the tracking repo and its branch as "
             "`<repo>@<branch>` (e.g. `git@example.com:me/track.git@main`)"
@@ -178,7 +187,7 @@ def _url_arg(repo: str) -> str:
 def check_reachable(ref: StealthRef, cwd: Path) -> None:
     """R24 fail-fast: the tracking repo answers and has the branch, or refuse."""
     probe = network(
-        ["git", "ls-remote", "--exit-code", _url_arg(ref.repo), f"refs/heads/{ref.branch}"],
+        ["git", "ls-remote", "--exit-code", "--", _url_arg(ref.repo), f"refs/heads/{ref.branch}"],
         cwd,
     )
     if probe.returncode == 0:
@@ -330,6 +339,7 @@ def ensure_worktree(root: Path, ref: StealthRef) -> Path:
             "--single-branch",
             "--branch",
             ref.branch,
+            "--",
             _url_arg(ref.repo),
             str(path),
         ],
@@ -429,7 +439,7 @@ def preview_problem(root: Path) -> str | None:
         check_reachable(ref, wt)
     except SettingsError as e:
         return str(e)
-    probe = network(["git", "ls-remote", _url_arg(ref.repo), f"refs/heads/{ref.branch}"], wt)
+    probe = network(["git", "ls-remote", "--", _url_arg(ref.repo), f"refs/heads/{ref.branch}"], wt)
     tip = (probe.stdout or "").split()[0] if probe.returncode == 0 and probe.stdout else ""
     if not tip:
         return f"the tip of {ref.text} could not be read"
@@ -700,14 +710,17 @@ def config_ref(ref: StealthRef) -> StealthRef:
 def _remote_has(ref: StealthRef, cwd: Path) -> bool:
     """Whether the tracking repo has *ref*'s branch; an unreachable repo refuses."""
     probe = network(
-        ["git", "ls-remote", "--exit-code", _url_arg(ref.repo), f"refs/heads/{ref.branch}"],
+        ["git", "ls-remote", "--exit-code", "--", _url_arg(ref.repo), f"refs/heads/{ref.branch}"],
         cwd,
     )
     if probe.returncode in (0, 2):
         return probe.returncode == 0
-    why = (probe.stderr or probe.stdout or "git ls-remote failed").strip()
+    from fr._hosts import redact_url
+    from fr.debt.render import redact  # git's own text names `https://<token>@host`
+
+    why = redact((probe.stderr or probe.stdout or "git ls-remote failed").strip())
     raise SettingsError(
-        f"placement stealth: the tracking repo {ref.repo} is unreachable ({why}); fr "
+        f"placement stealth: the tracking repo {redact_url(ref.repo)} is unreachable ({why}); fr "
         "refuses before writing anything (R24 fail-fast)"
     )
 

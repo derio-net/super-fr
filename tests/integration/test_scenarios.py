@@ -321,6 +321,8 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "model-binding-set-probe",
         "model-binding-replacement",
         "model-binding-check",
+        "hosts-check",
+        "stations-guarded",
         "cloud-triage-ci-evidence",
         "cloud-triage-state-ref",
         "cloud-triage-privacy-guard",
@@ -728,6 +730,14 @@ def test_model_binding_replacement(installed: Path, tmp_path: Path) -> None:
 
 def test_model_binding_check(installed: Path, tmp_path: Path) -> None:
     _scenario("model-binding-check", installed, tmp_path)
+
+
+def test_hosts_check(installed: Path, tmp_path: Path) -> None:
+    _scenario("hosts-check", installed, tmp_path)
+
+
+def test_stations_guarded(installed: Path, tmp_path: Path) -> None:
+    _scenario("stations-guarded", installed, tmp_path)
 
 
 def test_herdr_restart_idle(installed: Path, tmp_path: Path) -> None:

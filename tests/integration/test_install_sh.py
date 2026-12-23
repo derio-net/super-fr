@@ -898,7 +898,7 @@ class TestInstallWorkflows:
         source = REPO_ROOT / "plugins" / "super-fr" / "defaults" / "workflows" / "fr-goal.yaml"
         assert installed.read_text() == source.read_text()
 
-    @pytest.mark.parametrize("kind", ["workflows", "verifications", "lenses"])
+    @pytest.mark.parametrize("kind", ["workflows", "verifications", "lenses", "stations"])
     def test_every_shipped_default_is_delivered(self, installed_home: Path, kind: str) -> None:
         """Every kind of the one defaults tree (spec 2026-11-19-event-driven-a-la-carte
         R15) rides the same rsync, byte for byte."""

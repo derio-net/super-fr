@@ -1,17 +1,19 @@
 """The shipped-defaults directory walk, shared by every "repo > shipped" lookup.
 
 super-fr's shipped defaults have one home (spec 2026-11-19-event-driven-a-la-carte
-R15): `plugins/super-fr/defaults/<kind>/` for `workflows`, `verifications` and
-`lenses`, with one wheel copy at `fr/defaults/<kind>/` (written by
+R15): `plugins/super-fr/defaults/<kind>/` for `workflows`, `verifications`,
+`lenses` and `stations`, with one wheel copy at `fr/defaults/<kind>/` (written by
 `scripts/sync-defaults-data.py`, guarded by
 `tests/unit/test_tripwire_shipped_defaults.py`). `fr.workflow.resolve`,
-`fr.verification.resolve` and `fr.lenses.resolve` all search, for a kind:
+`fr.verification.resolve`, `fr.lenses.resolve` and `fr.stations.resolve` all search, for a
+kind:
 
 1. the repo's own directory, `.fr/<kind>/` (workflows and verifications only; the
    caller prepends it, and under quiet/stealth reads it through
    `fr.config.degraded`, whose fallback is this shipped walk);
 2. `$FR_SHIPPED_DEFAULTS_DIR/<kind>/` when set (R16);
-3. the per-kind `$FR_SHIPPED_<KIND>_DIR` when set, before fr 9.2 only, with one
+3. the per-kind `$FR_SHIPPED_<KIND>_DIR` when set (not for `stations`, which came after
+   it), before fr 9.2 only, with one
    notice per process naming `FR_SHIPPED_DEFAULTS_DIR`; past the end of S1's
    transition (`fr.config.transition`) a set one is refused through the kind's own
    error type (spec 2026-11-28-s1-followups R6);
@@ -95,7 +97,8 @@ LEGACY_ENV_VARS: dict[str, str] = {
 """The per-kind variables S1 replaces. Each names a flat directory of that kind's
 manifests and works only before fr 9.2 (`fr.config.transition.refusing`)."""
 
-KINDS: tuple[str, ...] = tuple(LEGACY_ENV_VARS)
+KINDS: tuple[str, ...] = ("workflows", "verifications", "lenses", "stations")
+"""Every kind of the one defaults tree. `stations` has no per-kind variable."""
 
 PLUGIN_DEFAULTS_REL = Path("plugins") / "super-fr" / "defaults"
 """The canonical tree, relative to a super-fr checkout or the marketplace clone."""
@@ -108,7 +111,7 @@ _LEGACY_NOTICED: set[str] = set()
 
 
 def _kind(kind: str) -> str:
-    if kind not in LEGACY_ENV_VARS:
+    if kind not in KINDS:
         raise ValueError(f"unknown shipped-defaults kind {kind!r}: one of {', '.join(KINDS)}")
     return kind
 
@@ -131,9 +134,9 @@ def packaged_kind_dir(kind: str) -> Path | None:
 def _legacy_dir(kind: str) -> Path | None:
     """The per-kind variable's directory before fr 9.2 (with one notice); past the end
     of S1's transition a set one raises `fr.config.transition.LegacyEnvRefused`."""
-    var = LEGACY_ENV_VARS[kind]
-    value = os.environ.get(var)
-    if not value:
+    var = LEGACY_ENV_VARS.get(kind)
+    value = os.environ.get(var) if var is not None else None
+    if var is None or not value:
         return None
     from fr.config import transition  # lazily: it needs fr.settings
 

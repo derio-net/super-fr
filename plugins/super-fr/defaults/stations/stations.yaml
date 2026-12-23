@@ -1,0 +1,16 @@
+# The stations the shipped workflows name, and the access each needs (spec
+# 2026-12-batch-station-bindings R2). A repo's .fr/stations.yaml replaces a station of the
+# same name whole and adds new ones; the rest stay. No `profile:` (profile names belong to a
+# repo) and no `limit:`.
+schema_version: 1
+stations:
+  product-owner:
+    requires: [git]
+  architect:
+    requires: [git]
+  developer:
+    requires: [git, tests, scm]
+  reviewer:
+    requires: [git, tests]
+  engine:
+    requires: [git, tests]
