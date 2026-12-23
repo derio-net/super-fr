@@ -12,7 +12,9 @@
 +     model.py                    # Row, Unreadable, Listing, and the state of one read
 +   placement/live.py             # live, landed or waiting: one rule for one feature
 ~   placement/dispatch.py         # QuietPlans asks placement/live.py
-~   config/protection.py, trust.py  # a tip the command fetched holds for every worktree
+~   placement/unconverted.py      # a temporary copy can be dropped before the process ends
+~   config/protection.py          # inside one listing, a tip it fetched is not fetched again
+~   artifacts/trigger.py, cli.py  # `run ready` alone never migrates an artifact
 +   commands/run_ready_cmd.py     # fr run ready: text, --json, exit 0/1/2
 + packages/fr-dispatch/src/fr_dispatch/run_source.py  # RunSource: offered tickets as WorkItems
 + tests/scenarios/ready-tickets.sh
