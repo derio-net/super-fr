@@ -42,6 +42,7 @@ BEHIND = "this checkout is behind the published state; bring it up to date"
 AHEAD = "this host holds newer state of the run that is not published"
 DIVERGED = "this host and the published state both changed"
 UNPUBLISHED = "cursor not published"
+NO_PRODUCT = "product branch not on the origin"
 STEALTH = "a stealth run starts only on the host that has its workspace"
 _READ_ERRORS = (
     OSError, ValueError, SettingsError, GitUnavailableError, RunStateError, WorkflowError,
@@ -355,17 +356,29 @@ def _fr_checkout(reader: _Reader) -> None:
         return
     try:
         layout = clean_over(top, paths.QUIET, product=reader.main)
-        for fid in layout.index.entries:
-            for run_id, path in layout.held("run", feature=fid).items():
-                run = reader.runs.get(run_id)
-                if run is not None:
-                    run.local = True
-                elif fid not in reader.settled:
-                    state = _cursor(run_id, path.read_text(), _names_in(layout, fid))
-                    run = reader.run(run_id, paths.QUIET)
-                    run.feature, run.branch, run.state, run.local = fid, state.branch, state, True
+        held = [
+            (fid, run_id, path)
+            for fid in layout.index.entries
+            if fid not in reader.settled
+            for run_id, path in layout.held("run", feature=fid).items()
+        ]
     except _READ_ERRORS as exc:
         reader.refuse("the quiet fr checkout", exc)
+        return
+    named = {u.run for u in reader.unreadable}
+    for fid, run_id, path in held:
+        run = reader.runs.get(run_id)
+        if run is not None:
+            run.local = True
+            continue
+        try:
+            state = _cursor(run_id, path.read_text(), _names_in(layout, fid))
+        except _READ_ERRORS as exc:
+            if run_id not in named:
+                reader.refuse(run_id, exc)
+            continue
+        run = reader.run(run_id, paths.QUIET)
+        run.feature, run.branch, run.state, run.local = fid, state.branch, state, True
 
 
 class _NoForge:
@@ -517,12 +530,16 @@ def _row(reader: _Reader, run: _Run) -> Row | None:
             return None
         compare = _Compare()
     elif run.commit is None and run.workspace is None:
-        return _unpublished(run, state)
+        no = Answer(False, f"not published, {NO_WORKSPACE}")
+        return _undecided(run, state, no, no)
     else:
         compare = _compare(reader, run)
     if run.workspace is not None and (not compare.behind or run.commit is None):
         source = checkout(run.workspace, origin=reader.origin)
         unit, manifest = tickets.project(source, run.id), source.manifest(state)
+    elif run.branch is None or not _sha(reader.main, f"refs/remotes/origin/{run.branch}"):
+        here = Answer(False, NO_WORKSPACE if run.workspace is None else BEHIND)
+        return _undecided(run, state, here, Answer(False, NO_PRODUCT))
     else:
         with _published(reader, run) as source:
             unit, manifest = tickets.project(source, run.id), source.manifest(state)
@@ -545,18 +562,19 @@ def _row(reader: _Reader, run: _Run) -> Row | None:
 def _published(reader: _Reader, run: _Run) -> Iterator[TicketSource]:
     assert run.commit is not None and run.branch is not None
     product = _sha(reader.main, f"refs/remotes/origin/{run.branch}")
+    assert product is not None
     with published(
-        reader.main, run.placement, commit=run.commit, branch=run.branch, product=product or "",
+        reader.main, run.placement, commit=run.commit, branch=run.branch, product=product,
         feature=run.feature, origin=reader.origin,
     ) as source:  # fmt: skip
         yield source
 
 
-def _unpublished(run: _Run, state: RunState) -> Row:
-    """A run of this host's `fr` checkout only: its cursor, and no decision."""
+def _undecided(run: _Run, state: RunState, here: Answer, elsewhere: Answer) -> Row:
+    """A run no source here can decide (its cursor is in this host's `fr` checkout only, or
+    its product branch is on no origin): its cursor's step, and why neither can start it."""
     unit = {"run": run.id, "step": state.cursor, "item": None, "station": None, "action": None}
-    no = Answer(False, f"not published, {NO_WORKSPACE}")
-    return Row(run.id, run.placement, unit, no, no)
+    return Row(run.id, run.placement, unit, here, elsewhere)
 
 
 def _waits(unit: Mapping[str, Any]) -> str | None:

@@ -385,6 +385,10 @@ def test_solo_tickets(installed: Path, tmp_path: Path) -> None:
     _scenario("solo-tickets", installed, tmp_path)
 
 
+def test_ready_tickets(installed: Path, tmp_path: Path) -> None:
+    _scenario("ready-tickets", installed, tmp_path)
+
+
 def test_solo_debug(installed: Path, tmp_path: Path) -> None:
     _scenario("solo-debug", installed, tmp_path)
 
