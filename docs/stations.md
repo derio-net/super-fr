@@ -98,8 +98,13 @@ clone does not count as that: fr asks the tracking repo.
 
 Under quiet and stealth fr never reads a copy in a worktree that is not on the tip. Under
 quiet, a checkout with no `fr-config` worktree gets the same answer, if the clone fetched every
-branch. Under stealth, a missing configuration clone is an error while its branch exists. The
-error names the command that makes the clone again.
+branch. Under stealth, a missing configuration clone is an error while its protected branch
+exists. The error names the command that makes the clone again. On an unprotected branch fr
+says that it cannot tell what the branch holds, and uses the shipped stations. A host file
+still makes the check exit 2 there, because fr cannot read the profile declarations.
+
+The rest of this section is about quiet and `repo`. Under stealth the file is in the tracking
+repo, so the shape of the product clone does not matter.
 
 A shallow clone, or one set to fetch a single branch (`git clone --single-branch`), may lack
 the branch that holds the file. When it lacks that branch, fr exits 2 and prints the commands

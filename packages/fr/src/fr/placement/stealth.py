@@ -339,6 +339,7 @@ def ensure_worktree(root: Path, ref: StealthRef) -> Path:
             "--single-branch",
             "--branch",
             ref.branch,
+            "--",
             _url_arg(ref.repo),
             str(path),
         ],

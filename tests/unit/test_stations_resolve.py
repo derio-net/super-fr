@@ -459,6 +459,20 @@ def test_a_markers_tracking_repo_never_becomes_a_git_option(tmp_path: Path) -> N
     assert not ran.exists()
 
 
+def test_a_relative_tracking_path_never_becomes_a_clone_option(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`./--x` passes `parse_ref` and loses its `./` on the way to git."""
+    from fr.placement import stealth
+
+    monkeypatch.setattr(stealth, "worktree_path", lambda root, ref: tmp_path / "x" / "clone")
+    ran = tmp_path / "ran"
+    ref = stealth.parse_ref(f"./--upload-pack=touch {ran};:@main")
+    with pytest.raises(SettingsError, match="cannot clone"):
+        stealth.ensure_worktree(tmp_path, ref)
+    assert not ran.exists()
+
+
 def test_gits_own_error_never_prints_a_token(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
