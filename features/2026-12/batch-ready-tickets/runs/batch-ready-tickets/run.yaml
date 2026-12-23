@@ -3,7 +3,7 @@ run: 2026-12-batch-ready-tickets
 workflow: fr-goal-light@2
 branch: feat/batch-ready-tickets
 started: '2026-12-23T07:30:50+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -247,8 +247,8 @@ steps:
           returned: '2026-12-23T08:52:22+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-23T09:58:24+00:00'
+    state: done
+    at: '2026-12-23T14:00:16+00:00'
     members:
     - implement-phase
     - review-phase
@@ -318,7 +318,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-23T09:58:24+00:00'
           ticket:
@@ -701,8 +701,19 @@ steps:
             predecessor: bc30fa19ee5ae3dfb900ea27d6f85084634190e3e24656ffd7f446ece1253a3f
             revision: 1e982dcf546fe426b1eac342a7f6c24cff4c21594479b210689dc7428cefce0f
             transitions: []
+            receipt: 3d4dab8c93d6ae8147d85ecc619da671604c6e814fd46c71f4468d2c39bf1edc
+            results:
+              journal:plan: 4d51504b3245918f33e623c1652ac84ff363efabd31386fca5f7cadfba4d7659
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: cbeed8be-7ac2-40be-9ae7-1dedad45dfa3
+          returned: '2026-12-23T14:00:15+00:00'
+          outcome: done
+        evidence:
+          review: p1-review
+          reviewer: ReadyP1Review8
+          visual: none
+          findings: f-unreadable-paths,earlier-round-1,earlier-round-2,earlier-round-3,earlier-round-4,earlier-round-5,earlier-round-6,earlier-round-7,earlier-round-8,earlier-round-9,earlier-round-10,earlier-round-11,earlier-round-12,earlier-round-13,earlier-round-14,earlier-round-15,earlier-round-16,earlier-round-17,earlier-round-18,earlier-round-19,earlier-round-20,earlier-round-21,earlier-round-22,earlier-round-23,earlier-round-24,earlier-round-25,earlier-round-26,earlier-round-27,earlier-round-28,earlier-round-29,earlier-round-30,earlier-round-31,earlier-round-32,earlier-round-33,earlier-round-34,earlier-round-35,earlier-round-36,earlier-round-37,earlier-round-38,earlier-round-39,earlier-round-40,earlier-round-41,earlier-round-42,earlier-round-43
   journal-check:
     state: pending
   lens-review:
