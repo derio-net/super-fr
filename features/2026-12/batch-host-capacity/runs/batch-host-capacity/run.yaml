@@ -3,7 +3,7 @@ run: 2026-12-batch-host-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-host-capacity
 started: '2026-12-22T23:10:18+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -391,8 +391,8 @@ steps:
           returned: '2026-12-23T06:34:52+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-23T07:11:05+00:00'
+    state: done
+    at: '2026-12-23T07:45:43+00:00'
     members:
     - implement-phase
     - review-phase
@@ -462,7 +462,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-23T07:11:05+00:00'
           ticket:
@@ -872,9 +872,20 @@ steps:
             - predecessor: 560a7509a8236ede841b8dc7c7650fc310856bd983b0d6975db6ce4ca703890a
               event: claim
               results: {}
+            receipt: fb3cc10da8abe03cd40825284c098a250904670a5e28231c83713b8c0e9cac9d
+            results:
+              journal:plan: 93155ac4e8fc0f2dc34f149bff57dfebf4730b0ac7724630a0f5a5c132f73bc2
           agent: PhaseReview8
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: a44e50ad-671d-47de-809f-6eaca16c1752
+          returned: '2026-12-23T07:45:42+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: PhaseReview8
+          visual: none
+          findings: earlier-round-1,earlier-round-2,earlier-round-3,earlier-round-4,earlier-round-5,earlier-round-6,earlier-round-7,earlier-round-8,earlier-round-9,earlier-round-10,earlier-round-11
   journal-check:
     state: pending
   lens-review:
