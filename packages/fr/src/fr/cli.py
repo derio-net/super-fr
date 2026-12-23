@@ -42,6 +42,7 @@ from fr.commands.epic_cmd import epic_app
 from fr.commands.gate_cmd import gate_app
 from fr.commands.harness_cmd import harness_app
 from fr.commands.hermes_cmd import hermes_app
+from fr.commands.hosts_cmd import hosts_app
 from fr.commands.init_cmd import init_app
 from fr.commands.isolation_cmd import isolation_app
 from fr.commands.journal_cmd import journal_app
@@ -194,6 +195,7 @@ app.add_typer(settings_app, name="settings")
 app.add_typer(placement_app, name="placement")
 app.add_typer(docs_app, name="docs")
 app.add_typer(lenses_app, name="lenses")
+app.add_typer(hosts_app, name="hosts")
 app.add_typer(change_app, name="change")
 app.add_typer(epic_app, name="epic")
 app.add_typer(gate_app, name="gate")
