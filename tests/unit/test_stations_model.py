@@ -214,6 +214,20 @@ def test_a_file_fr_cannot_read_names_the_file(
     assert str(err.value).startswith("the-file.yaml: ") and needle in str(err.value)
 
 
+@pytest.mark.parametrize(
+    ("station", "said"),
+    [
+        ("{limit: 1, limit: 2}", "line 4: repeated key `limit`"),
+        ("{profile: 2026-13-45}", "line 4: a value cannot be read"),
+        ("{limit: [}", "line 4: "),
+    ],
+    ids=["repeated", "unreadable", "syntax"],
+)
+def test_a_yaml_refusal_names_its_line(station: str, said: str) -> None:
+    why = _stations_error(f"schema_version: 1\nstations:\n  a: {{}}\n  b: {station}\n")
+    assert said in why and "\n" not in why
+
+
 def test_a_repeated_station_is_refused() -> None:
     why = _stations_error("schema_version: 1\nstations:\n  a: {}\n  a: {}\n")
     assert "repeated key `a`" in why

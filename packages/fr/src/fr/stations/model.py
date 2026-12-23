@@ -170,15 +170,30 @@ class RunnerFacts:
     """The fr harness ids it can start; None: it does not say."""
 
 
-class _RepeatedKeyError(Exception):
-    def __init__(self, key: object) -> None:
-        super().__init__(key)
-        self.key = key
-
-
 class _Loader(StrictLoader):
+    """`StrictLoader` whose every refusal knows its line."""
+
     def duplicate_key(self, node: Any, key_node: Any, key: Any) -> NoReturn:
-        raise _RepeatedKeyError(key)
+        raise yaml.constructor.ConstructorError(
+            None, None, f"repeated key `{key}`", key_node.start_mark
+        )
+
+    def construct_object(self, node: Any, deep: bool = False) -> Any:
+        try:
+            return super().construct_object(node, deep=deep)  # type: ignore[no-untyped-call]
+        except (ValueError, TypeError, LookupError, AttributeError) as exc:
+            # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`).
+            raise yaml.constructor.ConstructorError(
+                None, None, f"a value cannot be read ({exc})", node.start_mark
+            ) from exc
+
+
+def _yaml_problem(exc: yaml.YAMLError) -> str:
+    """What is wrong and on which line: PyYAML's own text spreads it over several."""
+    mark = getattr(exc, "problem_mark", None)
+    if mark is None:
+        return str(exc)
+    return f"line {mark.line + 1}: {getattr(exc, 'problem', None) or 'not valid YAML'}"
 
 
 def _not_text(doc: Any, where: str = "", seen: set[int] | None = None) -> str | None:
@@ -232,13 +247,10 @@ def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, sourc
     try:
         doc = yaml.load(text, Loader=_Loader)  # noqa: S506 — _Loader is a SafeLoader
         not_text = _not_text(doc)
-    except _RepeatedKeyError as exc:
-        raise StationsError(f"{source}: repeated key `{exc.key}`") from None
     except yaml.YAMLError as exc:
-        raise StationsError(f"{source}: not valid YAML: {exc}") from exc
-    except (ValueError, TypeError, LookupError, AttributeError, RecursionError) as exc:
-        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`).
-        raise StationsError(f"{source}: not valid YAML: a value cannot be read ({exc})") from exc
+        raise StationsError(f"{source}: not valid YAML: {_yaml_problem(exc)}") from exc
+    except RecursionError as exc:
+        raise StationsError(f"{source}: not valid YAML: nested too deeply") from exc
     if not isinstance(doc, dict):
         raise StationsError(f"{source}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
     if not_text is not None:

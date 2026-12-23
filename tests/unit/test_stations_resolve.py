@@ -447,6 +447,34 @@ def test_an_origin_git_cannot_read_is_not_a_repo_without_a_forge_name(
     assert space_name(root) is None
 
 
+def test_a_markers_tracking_repo_never_becomes_a_git_option(tmp_path: Path) -> None:
+    """The ref comes from the checkout's own `.fr-isolation`: `--upload-pack=` runs a command."""
+    ran = tmp_path / "ran"
+    found = ConfigSpace(
+        "stealth", tmp_path / "gone" / ".fr", tmp_path / "gone", tmp_path, "origin/main-config",
+        ".fr", f"--upload-pack=touch {ran};false@main",
+    )  # fmt: skip
+    with pytest.raises(SettingsError, match="name the tracking repo"):
+        usable_text(found, "stations", WHAT)
+    assert not ran.exists()
+
+
+def test_gits_own_error_never_prints_a_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from subprocess import CompletedProcess
+
+    from fr.placement import stealth
+
+    text = "fatal: could not read Password for 'https://ghp_FAKE@example.com': prompts disabled"
+    monkeypatch.setattr(stealth, "network", lambda argv, cwd: CompletedProcess(argv, 128, "", text))
+    with pytest.raises(SettingsError, match="could not read Password") as err:
+        stealth._remote_has(
+            stealth.StealthRef("https://ghp_FAKE@example.com/a/b", "main"), tmp_path
+        )
+    assert "ghp_FAKE" not in str(err.value)
+
+
 def test_no_message_prints_the_tracking_repos_token(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
