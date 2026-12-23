@@ -56,3 +56,10 @@ D3 One Router per space (repo: remote feature branches; quiet: fr branch; stealt
 Source D4 → chart D4. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D4 Runs register implicitly: the cursor in the space, watched via fr_dispatch Source.
+
+<!-- fr:journal kind=decision scope=epic id=import-d5 created=2026-12-23T06:47:53+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d5 · decision · Import D5 as D5 from the S1 architecture record
+
+Source D5 → chart D5. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D5 One Router per space, held by a lease; several Routers per host allowed.
