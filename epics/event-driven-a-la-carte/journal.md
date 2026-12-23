@@ -49,3 +49,10 @@ D2 Two run configurations ("staffing"): solo (one session runs the workflow, dec
 Source D3 → chart D3. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D3 One Router per space (repo: remote feature branches; quiet: fr branch; stealth: tracking branch); Router/station config lives in that space's settings.
+
+<!-- fr:journal kind=decision scope=epic id=import-d4 created=2026-12-23T06:47:46+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d4 · decision · Import D4 as D4 from the S1 architecture record
+
+Source D4 → chart D4. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D4 Runs register implicitly: the cursor in the space, watched via fr_dispatch Source.
