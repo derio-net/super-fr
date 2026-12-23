@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'fr hosts check: a repo declares its stations and the access each needs (.fr/stations.yaml, guarded), a host declares who staffs them (hosts.yaml), and the check names every binding that cannot work; profiles may declare reach:'
