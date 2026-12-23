@@ -3,39 +3,23 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Container
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import feature_at, unlinked
-from fr.artifacts.feature_kind import FeatureFile, FeatureFileError, parse_feature
 from fr.artifacts.layout import id_of_rel, repo_rel
 from fr.artifacts.view import _git
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.parser import DispatchSnapshot, Plan, PlanSchemaError, parse_folder
-from fr.placement.merged import ClientMergedPrs, MergedView, merged_features
+from fr.placement.live import ForgeHistoryError, LiveFeatures
+from fr.placement.merged import ClientMergedPrs
 from fr.placement.view import PlacementView
 from fr.services.model import ServicesError
 from fr.settings import ForgeQuietError, SettingsError, require_forge
-
-_HISTORY_READ_FAILURES: tuple[type[Exception], ...] = (
-    *FORGE_ERRORS,
-    UnsupportedForgeOperation,
-    RuntimeError,
-    OSError,
-    ValueError,
-    TypeError,
-    KeyError,
-)
-"""What a failed forge merge-history read raises, on any backend."""
-
-
-class ForgeHistoryError(SettingsError):
-    """The forge could not say whether a claimed branch merged: a forge read failed, no
-    pushed input is stale."""
 
 
 class SettingsReadError(SettingsError):
@@ -88,11 +72,6 @@ def input_changes(before: DispatchSnapshot, after: DispatchSnapshot) -> list[str
     if before.spec != after.spec or before.spec_text != after.spec_text:
         changed.append(before.spec)
     return changed
-
-
-def _unclaimed(claim: FeatureFile) -> bool:
-    """A feature pushed with no claim yet: it waits for `fr run adopt`."""
-    return not claim.branch and not claim.base and not claim.heads and not claim.fork
 
 
 def _compare(top: Path, source: DispatchSnapshot) -> None:
@@ -148,36 +127,6 @@ def require_current(repo: Path) -> None:
         raise SettingsError("stale default, fr or fr-config; git fetch origin and retry")
 
 
-def _landed(graph: MergedView, forge: ClientMergedPrs, fid: str, versions: list[str]) -> bool:
-    """Each historical claim keeps its own base. A takeover is safe only if none landed."""
-    branches: dict[str, set[str]] = {}
-    for text in dict.fromkeys(versions):
-        try:
-            claim = parse_feature(text, fid)
-        except FeatureFileError as e:
-            raise SettingsError(f"origin/fr: unreadable claim: {e}") from e
-        if _unclaimed(claim):
-            continue
-        if not claim.branch or claim.fork or not claim.base or claim.base not in graph.entered:
-            raise SettingsError(f"origin/fr: {fid}: cannot establish live branch and base")
-        if graph.ref and claim.branch == graph.ref.split("/", 3)[-1]:
-            raise SettingsError(f"origin/fr: {fid} names the default branch")
-        if graph.landed(claim.base, [*claim.heads, *graph.live(claim.branch)], ()) is not None:
-            return True
-        branches.setdefault(claim.branch, set()).add(claim.base)
-    for branch, bases in branches.items():
-        try:
-            prs = forge.merged_prs(branch, strict=True)
-        except _HISTORY_READ_FAILURES as e:
-            raise ForgeHistoryError(f"origin/fr: {fid}: unreadable forge merge history: {e}") from e
-        commits = [pr.merge_commit for pr in prs]
-        if any(c not in graph.index for c in commits):
-            raise SettingsError(f"origin/fr: {fid}: merge absent from {graph.ref}; fetch and retry")
-        if any(graph.landed(base, commits, ()) is not None for base in bases):
-            return True
-    return False
-
-
 class QuietPlans:
     """One read of origin/fr shared by apply and discovery; no checkout of fr."""
 
@@ -223,17 +172,17 @@ class QuietPlans:
         """
         from fr._hosts import origin_slug
 
-        graph = self._graph()
+        live = LiveFeatures(self.view)
         selected = self.plan(requested) if requested is not None else None
         directories = self._directories(selected)
-        pending = set(directories.values()).intersection(graph.unmerged)
-        claims = self.layout.versions(pending, "feature") if pending else {}
+        pending = set(directories.values()).intersection(live.graph.unmerged)
+        live.read(pending)
         product = origin_slug(self.repo) or repo
         self.waiting = []
         out: list[Plan] = []
         landed: dict[str, bool] = {}
         for directory, fid in directories.items():
-            if fid not in pending or self._waits(fid, claims, selected):
+            if fid not in pending or self._waits(live, fid, selected):
                 continue
             plan = selected
             if product:
@@ -243,8 +192,7 @@ class QuietPlans:
                 plan = plan or self._read(directory, None)
                 owner = plan.meta.target_repo
             if fid not in landed:
-                versions = [v for group in claims[fid].values() for v in group]
-                landed[fid] = _landed(graph, ClientMergedPrs(gh, owner), fid, versions)
+                landed[fid] = live.state(fid, ClientMergedPrs(gh, owner)) == "landed"
             if not landed[fid]:
                 out.append(self._live_plan(directory, fid, plan, owner))
         if selected and not out:
@@ -263,16 +211,6 @@ class QuietPlans:
             )
         return current
 
-    def _graph(self) -> MergedView:
-        """The default branch's merge graph, whole: a shallow or unread history refuses."""
-        from fr.placement.refhistory import whole
-
-        whole(self.repo, "origin/fr dispatch")
-        graph = merged_features(self.layout, self.repo, strict_refs=True)
-        if not graph.ref or not graph.index:
-            raise SettingsError(f"origin/fr: cannot read default history: {graph.notices}")
-        return graph
-
     def _directories(self, selected: Plan | None) -> dict[str, str]:
         """Plan folder -> feature id: every pushed plan, or the one asked for."""
         if selected is None:
@@ -282,13 +220,10 @@ class QuietPlans:
         assert home is not None  # _read requires a live feature
         return {key: home.feature}
 
-    def _waits(self, fid: str, claims: Container[str], selected: Plan | None) -> bool:
+    def _waits(self, live: LiveFeatures, fid: str, selected: Plan | None) -> bool:
         """Whether *fid* has no claim yet, so waits for `fr run adopt`: named in `waiting`,
         or refused when it is the plan asked for."""
-        entry = self.layout.index.entries[fid]
-        if not entry.file or fid not in claims:
-            raise SettingsError(f"origin/fr: {fid}: missing feature history")
-        if entry.merged or not _unclaimed(entry.file):
+        if not live.waits(fid):
             return False
         if selected:
             raise SettingsError(f"origin/fr: {fid}: waiting for fr run adopt")
