@@ -74,6 +74,8 @@ def _listing(root: Path, forge: MergedPrs | None, got: Refreshed) -> Listing:
                 judged = judge(reader, run)
             except READ_ERRORS as exc:
                 judged = reader.refusal(run.id, exc)
+            except Exception as exc:  # whoever can push writes the files a decision reads
+                judged = reader.refusal(run.id, f"cannot be decided: {type(exc).__name__}: {exc}")
             spent[branch] = spent.get(branch, 0) + time.monotonic() - began
             if isinstance(judged, Unreadable):
                 reader.unreadable.append(judged)

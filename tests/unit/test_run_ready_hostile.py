@@ -622,6 +622,50 @@ def test_a_file_too_many_folders_deep_makes_its_branch_alone_unreadable(
     assert list(_named(found)) == ["r0"] and "folders deep" in _named(found)["r0"]
 
 
+def _chain(steps: int) -> str:
+    """A workflow whose every step needs the one before it."""
+    does = "kind: agent, station: editor, skill: [read]"
+    rows = [f"  - {{id: s{n}, {does}, emits: [e{n}], needs: [e{n - 1}]}}" for n in range(1, steps)]
+    first = f"  - {{id: edit, {does}}}\n  - {{id: s0, {does}, emits: [e0]}}"
+    return "\n".join(["workflow: solo", "schema: 2", "unit: run", "steps:", first, *rows]) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "why"),
+    [
+        ({"workflows/solo.yaml": _chain(1_500)}, "RecursionError"),
+        (
+            {
+                "workflows/solo.yaml": SHAPE + "verification: v\n",
+                "verifications/v.yaml": "a: !!bool nope\n",
+            },
+            "KeyError",
+        ),
+    ],
+    ids=["workflow", "verification"],
+)
+def test_a_pushed_file_that_breaks_the_decision_makes_its_run_alone_unreadable(
+    tmp_path: Path, monkeypatch, files: dict[str, str], why: str
+) -> None:
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    git(origin, "branch", "odd", "feat/book")
+
+    def change(clone: Path) -> None:
+        book = clone / repo_rel("run", "book")
+        text = book.read_text().replace("run: book", "run: odd").replace("feat/book", "odd")
+        (clone / repo_rel("run", "odd")).write_text(text)
+        for rel, content in files.items():
+            path = clone / ".fr" / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+
+    _elsewhere(tmp_path, "origin.git", "odd", change)
+    found = _list(work, got=refresh(work))
+    assert [row.run for row in found.rows] == ["book"]
+    assert list(_named(found)) == ["odd"] and why in _named(found)["odd"], _named(found)
+
+
 def test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn(
     tmp_path: Path, monkeypatch
 ) -> None:
