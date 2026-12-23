@@ -698,6 +698,8 @@ steps:
           agent: PhaseReview4
           harness: omp
           session: a44e50ad-671d-47de-809f-6eaca16c1752
+          returned: '2026-12-23T07:29:57+00:00'
+          outcome: abandoned
   journal-check:
     state: pending
   lens-review:
