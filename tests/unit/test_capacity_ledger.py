@@ -160,6 +160,10 @@ def test_an_unusable_lock_is_refused_at_once(
         "not json",
         '{"version": 1, "holders": [], "waiters": [], "spare": 1}',
         '{"version": 2, "holders": [], "waiters": []}',
+        "{}",
+        '{"version": 1, "waiters": []}',
+        '{"version": 1, "holders": []}',
+        '{"holders": [], "waiters": []}',
     ],
 )
 def test_a_broken_ledger_is_refused_and_left_as_it_is(root: Path, text: str) -> None:

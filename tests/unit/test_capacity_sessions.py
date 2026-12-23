@@ -48,6 +48,13 @@ class FakeRunner:
         return {i.id: self.said[i.id] for i in items if i.id in self.said}
 
 
+class Nothing(FakeRunner):
+    """Answers with no mapping at all."""
+
+    def session_statuses(self, items: Sequence[Item]) -> dict[str, str]:
+        return None  # type: ignore[return-value]
+
+
 class Blind:
     def preflight(self, items: Sequence[Item]) -> str | None:
         return None
@@ -106,6 +113,7 @@ def test_absent_from_the_same_server_is_absent() -> None:
         (FakeRunner(raise_in="preflight"), "preflight broke"),
         (FakeRunner(refusal="herdr is not on PATH"), "not on PATH"),
         (FakeRunner(raise_in="status"), "tab list broke"),
+        (Nothing(), "runner `herdr` failed to report"),
         (RuntimeError("from_env exploded"), "from_env exploded"),
         (Blind(), "cannot report"),
     ],

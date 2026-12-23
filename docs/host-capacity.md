@@ -57,19 +57,19 @@ gone. Then it shows the slots and where their number comes from, the load, memor
 runtime with their limits, every holder with its runner, state and age, and every waiter in order
 with its age and what holds it back. `--json` prints the same as data.
 
-A holder's state is one of:
+A holder's state is one of these. Where `--json` uses another word, it follows in brackets:
 
 - `present`: the runner lists the session.
-- `absent, kept until its launch is over`: the caller has not said its launch ended, so absent
+- `absent, kept until its launch is over` (`absent`): the caller has not said its launch ended, so absent
   means "not started yet". After 15 minutes absent ends the slot anyway.
 - `silent`: the runner failed to answer, or does not know. A runner that has no terminal server
   and is not installed in this fr is silent too: ask with an fr that has it before you release
   anything.
-- `cannot be asked here`: the session belongs to another terminal server, or to a server that runs
+- `cannot be asked here` (`elsewhere`): the session belongs to another terminal server, or to a server that runs
   while this fr lacks its runner. The line says where to ask, or that an fr with the runner is
   needed.
-- `server gone`: the terminal server the slot was reserved from no longer runs.
-- `changed while its runner was asked`: run the command again.
+- `server gone` (`server-gone`): the terminal server the slot was reserved from no longer runs.
+- `changed while its runner was asked` (`changed`): run the command again.
 
 A warning shows when container sessions hold more slots than the container runtime takes.
 

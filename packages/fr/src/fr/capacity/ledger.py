@@ -234,6 +234,9 @@ class FileHostCapacity:
             raise CapacityError(
                 f"{self._file} was written by a newer fr (version {version}); upgrade fr"
             )
+        missing = [k for k in Ledger.model_fields if isinstance(raw, dict) and k not in raw]
+        if missing:  # fr writes every key: without one, sessions may be uncounted
+            raise CapacityError(f"{self._file} has no `{missing[0]}`; {MOVE_ASIDE}")
         try:
             return Ledger.model_validate(raw)
         except ValidationError as exc:

@@ -135,7 +135,7 @@ class RunnerAnswers:
         if refusal:
             return out | every("silent", f"runner `{runner}` refuses: {' '.join(refusal.split())}")
         try:
-            found = statuses(items)
+            found = dict(statuses(items))
         except Exception as exc:  # noqa: BLE001
             return out | every(
                 "silent", f"runner `{runner}` failed to report sessions: {_one_line(exc)}"
