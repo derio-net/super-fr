@@ -7,3 +7,10 @@
 Step: pre-merge — CI: unit tests for the epic model and validator (each refusal of R3), the registry entry, the paths table and the quiet and stealth refusals (R1 to R4) (row `epic-artifact-kind`).
 
 Evidence: CI run 47135782429 green on the merged head of #1820 (714249eecb): test_epic_model, test_epic_validate and test_epic_paths. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-2 created=2026-12-23T22:57:12+00:00 -->
+### test-plan-step-2 · discovery · Test Plan step 2: ran
+
+Step: pre-merge — CI: journal scope, the 4 to 5 hop asserted hop by hop from version 1, the `input`, `supersedes` and `imported` tokens, and the decision linkage refusals (R5 to R7) (row `epic-decisions-journal`).
+
+Evidence: CI run 47135782429 green on the merged head of #1820 (714249eecb): test_journal_epic_scope and test_epic_check. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
