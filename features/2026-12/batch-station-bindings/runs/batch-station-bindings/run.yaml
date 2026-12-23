@@ -3,7 +3,7 @@ run: 2026-12-batch-station-bindings
 workflow: fr-goal@2
 branch: feat/batch-station-bindings
 started: '2026-12-22T23:09:47+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: SpecReviewStations
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13
   plan:
-    state: running
-    at: '2026-12-23T05:46:14+00:00'
+    state: done
+    at: '2026-12-23T05:49:19+00:00'
+    emitted:
+      plan: plans/stations
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: 6b0e54aa3bade5ccb0bf592d9baac4cd62f3d67d5ffe21120d49b9f6fdc3f21c
+            receipt: 5e845c554050a54c7bd4d49a21dc1587448ca7d1a51ccc3bd0b3c9f428047e58
+            results:
+              spec: 6b0e54aa3bade5ccb0bf592d9baac4cd62f3d67d5ffe21120d49b9f6fdc3f21c
           harness: omp
           session: a903149e-ddab-47df-a8a5-ddcd32d8943e
+          returned: '2026-12-23T05:49:19+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
