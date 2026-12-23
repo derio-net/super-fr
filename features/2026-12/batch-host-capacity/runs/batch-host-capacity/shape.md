@@ -9,6 +9,7 @@
 +   commands/hosts_capacity_cmd.py  # fr hosts capacity | release; the soft import of fr_dispatch
 +   commands/hosts_cmd.py           # the hosts group (S4-A adds `check`)
 ~   cli.py, artifacts/trigger.py, placement/modes.py   # registrations
+~ packages/fr-herdr/src/fr_herdr/runner.py   # an answer without a list of tabs is refused, not read as absent
 + docs/host-capacity.md
 + tests/scenarios/host-capacity.sh
 ```
