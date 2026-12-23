@@ -24,7 +24,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 from pydantic import Field
@@ -33,6 +32,7 @@ from fr import refs
 from fr._urls import is_cross_repo_spec
 from fr.types import PhaseDoc, PhaseHeader, PlanMeta
 from fr.version_floor import admits
+from fr.yamlio import load_foreign
 
 
 class PlanSchemaError(Exception):
@@ -307,8 +307,8 @@ def read_phase(path: Path, raw: str) -> PhaseDoc:
         from fr.artifacts.clean_layout import archived_plan
 
         if archived_plan(path.parent):
-            return _ZeroPhase.model_validate(yaml.safe_load(raw))
-    return PhaseDoc.model_validate(yaml.safe_load(raw))
+            return _ZeroPhase.model_validate(load_foreign(raw))
+    return PhaseDoc.model_validate(load_foreign(raw))
 
 
 def parse_folder(
@@ -336,7 +336,7 @@ def parse_folder(
             from fr.artifacts.view import _as_current
 
             text = _as_current("plan", meta_path.name, text)
-        raw_meta = yaml.safe_load(text)
+        raw_meta = load_foreign(text)
     except Exception as e:
         raise PlanSchemaError(f"_meta.yaml: {e}") from e
 
@@ -373,7 +373,7 @@ def parse_folder(
             if read_archive and files is None:
                 doc = read_phase(f, raw)
             else:
-                doc = PhaseDoc.model_validate(yaml.safe_load(raw))
+                doc = PhaseDoc.model_validate(load_foreign(raw))
         except Exception as e:
             raise PlanSchemaError(f"{f.name}: {e}") from e
         if files is not None and f.name != f"{doc.phase.number:02d}.yaml":

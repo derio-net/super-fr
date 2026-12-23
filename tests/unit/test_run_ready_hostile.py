@@ -252,8 +252,20 @@ def test_a_branch_git_cannot_store_here_stops_no_other(tmp_path: Path) -> None:
 
 # --- pushed bytes ----------------------------------------------------------------------------
 
-IDS = ["bool", "deep", "date", "bell", "cycle"]
-HOSTILE = ["run: !!bool nope\n", "[" * 5000, "at: 2026-13-45\n", "\x07", "- &a [*a]\n"]
+
+def _nested(first: str, level: str, depth: int) -> str:
+    """Each level names the one before it nine times."""
+    rows = [f"l0: &l0 {first}"]
+    rows += [f"l{n}: &l{n} {level.format(', '.join([f'*l{n - 1}'] * 9))}" for n in range(1, depth)]
+    return "\n".join(rows) + "\n"
+
+
+ALIASES = _nested("[x]", "[{}]", 7)
+MERGES = _nested("{x: 1}", "{{<<: [{}]}}", 7)
+IDS = ["bool", "deep", "date", "bell", "cycle", "aliases", "merges"]
+HOSTILE = [
+    "run: !!bool nope\n", "[" * 5000, "at: 2026-13-45\n", "\x07", "- &a [*a]\n", ALIASES, MERGES,
+]  # fmt: skip
 
 
 @pytest.mark.parametrize("text", HOSTILE, ids=IDS)
@@ -267,6 +279,58 @@ def test_no_text_makes_the_cursor_parser_raise_anything_else(text: str) -> None:
         parse_manifest(text)
     with pytest.raises(ValueError):  # noqa: PT011 - any of its refusals
         parse_followup(text)
+
+
+@pytest.mark.parametrize("text", [ALIASES, MERGES], ids=["aliases", "merges"])
+def test_a_text_that_expands_past_the_bound_is_never_constructed(text: str, monkeypatch) -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    def construct(*_a: Any) -> None:
+        pytest.fail("constructed")
+
+    monkeypatch.setattr(yaml.SafeLoader, "construct_document", construct)
+    with pytest.raises(yaml.YAMLError, match="expands"):
+        load_foreign(text)
+
+
+@pytest.mark.parametrize("text", [ALIASES, MERGES], ids=["aliases", "merges"])
+def test_a_pushed_feature_file_and_a_pushed_plan_are_held_to_the_same_bound(text: str) -> None:
+    from fr.artifacts.feature_kind import problems_of
+    from fr.parser import PlanSchemaError, parse_folder
+
+    parsed, problems = problems_of(text)
+    assert parsed is None and "expands" in problems[0]
+    with pytest.raises(PlanSchemaError, match="_meta.yaml: it expands"):
+        parse_folder(Path("plan"), files={"_meta.yaml": text})
+    meta = "schema_version: 2\nplan: book\ntarget_repo: a/b\ncreated: 2026-12-01\n"
+    with pytest.raises(PlanSchemaError, match="01.yaml: it expands"):
+        parse_folder(
+            Path("plan"), files={"_meta.yaml": meta, "01.yaml": text}, enforce_fr_version=False
+        )
+
+
+@pytest.mark.parametrize(
+    "text", ["a: &a [1, *a]", "a: &a {b: *a}", "a: &a {<<: *a}", "a: &a {b: [&c {d: *a}, *c]}"]
+)
+def test_a_structure_that_contains_itself_is_refused(text: str) -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    with pytest.raises(yaml.YAMLError, match="contains itself"):
+        load_foreign(text)
+
+
+def test_an_alias_or_a_merge_of_a_small_text_is_read() -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    shared = {"x": ["y"]}
+    text = yaml.safe_dump({"a": shared, "b": [shared, shared]})
+    assert "*id001" in text
+    assert load_foreign(text) == {"a": shared, "b": [shared, shared]}
+    assert load_foreign("a: &a {x: 1}\nb: {<<: *a, y: 2}") == {"a": {"x": 1}, "b": {"x": 1, "y": 2}}
+    assert load_foreign("") is None
 
 
 @pytest.mark.parametrize("text", HOSTILE[:2], ids=IDS[:2])
