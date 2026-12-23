@@ -210,9 +210,12 @@ profiles:
     reach: [api.example.com:443, "[2001:db8::1]:22"]
 ```
 
-`fr validate artifacts` reports a malformed entry, naming the profile and the entry.
+`fr validate artifacts` reports a malformed entry, naming the profile and the entry. Under
+quiet and stealth it reads the local configuration worktree. In a clone without one it checks
+no profiles and says nothing about them.
 `fr hosts check` refuses the bindings of a station whose profile has one. Nothing connects to
 these endpoints yet.
 
 On an unprotected configuration branch the profile reader drops `reach:` with the other
-guarded keys and says so. There only `fr validate artifacts` sees it.
+guarded keys and says so. There only `fr validate artifacts` sees it, with that worktree
+present.

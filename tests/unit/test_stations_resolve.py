@@ -502,7 +502,7 @@ def test_no_message_prints_the_tracking_repos_token(
     with pytest.raises(SettingsError) as err:
         usable_text(found, "stations", WHAT)
     said = str(err.value) + capsys.readouterr().err
-    assert "--stealth https://127.0.0.1:9/me/track.git@main" in said and "unreachable" in said
+    assert "`tracking.ref` in the workspace's `.fr-isolation`" in said and "unreachable" in said
     assert "ghp_FAKE" not in said
 
 
