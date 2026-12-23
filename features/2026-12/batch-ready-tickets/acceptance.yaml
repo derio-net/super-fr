@@ -33,9 +33,13 @@ rows:
       its own workspace shows
     origin:
     - spec:2026-12-batch-ready-tickets#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ticket_source.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ready_tickets
+    status: ci
+    notes: held by its unit tests and the ready-tickets scenario in CI (#2186)
     verify: candidate
     scenario: tests/scenarios/ready-tickets.sh
   - id: ready-tickets-unreadable-named
