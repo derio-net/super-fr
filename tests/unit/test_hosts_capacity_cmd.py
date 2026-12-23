@@ -229,6 +229,33 @@ def test_release_without_yes_changes_nothing(world: World) -> None:
     assert "1 of 2 slots held" in world.run("capacity").output
 
 
+def test_release_without_yes_frees_nobody_else_either(world: World) -> None:
+    for item in (A, B):
+        world.reserve(item)
+    world.now += timedelta(minutes=20)  # past the launch window: absent would free both
+    before = (ledger_dir() / "capacity.json").read_bytes()
+    out = world.run("release", A)
+    assert out.exit_code == 0 and "will be freed" in out.output
+    assert (ledger_dir() / "capacity.json").read_bytes() == before
+
+
+def test_release_refuses_a_slot_whose_launch_ended_while_it_was_asked(world: World) -> None:
+    holder = world.reserve(A)
+    assert holder is not None
+    said = world.herdr.session_statuses
+
+    def launched_meanwhile(items: Sequence[Any]) -> dict[str, str]:
+        cmd._capacity().launch_over(holder)
+        return said(items)  # absent, asked before the launch ended
+
+    world.herdr.session_statuses = launched_meanwhile  # type: ignore[method-assign]
+    out = world.run("release", A, "--yes")
+    assert out.exit_code == 1 and "ask again" in out.output
+    world.herdr.session_statuses = said  # type: ignore[method-assign]
+    world.herdr.said = {A: "working"}
+    assert "1 of 2" in world.run("capacity").output
+
+
 def test_release_with_yes_frees_a_silent_slot(world: World) -> None:
     world.herdr.fail = True
     world.reserve(A)

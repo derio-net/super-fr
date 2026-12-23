@@ -47,7 +47,7 @@ def host_slots(path: Path | None = None, cpus: CpuCount = os.cpu_count) -> Slots
         raise CapacityError(f"{path} cannot be read: {exc}") from exc
     try:
         doc = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError) as exc:  # ValueError: an impossible date
         raise CapacityError(f"{path} is not valid YAML: {' '.join(str(exc).split())}") from exc
     if doc is None:
         doc = {}
@@ -75,6 +75,7 @@ def run_bounded(argv: Sequence[str], timeout: float) -> str:
             list(argv),
             capture_output=True,
             text=True,
+            errors="replace",  # undecodable output then fails to parse, with its reason
             timeout=timeout,
             check=False,
             env={**os.environ, "LC_ALL": "C"},

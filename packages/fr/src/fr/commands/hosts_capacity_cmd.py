@@ -25,7 +25,7 @@ from fr.capacity.admission import LOAD_LIMIT, MEMORY_FLOOR, busy_reason, contain
 from fr.capacity.host import host_slots, sample_host
 from fr.capacity.ledger import FileHostCapacity, Snapshot, ledger_dir
 from fr.capacity.model import CapacityError, Container, Holder, NoSlot, Unread
-from fr.capacity.sessions import Answer, RunnerAnswers, RunnerMissing, server_alive, server_place
+from fr.capacity.sessions import RunnerAnswers, RunnerMissing, server_alive, server_place
 
 DISPATCH_INSTALL_HINT = (
     "this requires fr-dispatch — install it "
@@ -128,7 +128,9 @@ def release_command(snap: Snapshot, holder: Holder) -> str:
 
 
 def _state(snap: Snapshot, holder: Holder) -> tuple[str, str]:
-    answer = snap.answers.get(holder.token) or Answer("silent", "not asked")
+    answer = snap.answers.get(holder.token)
+    if answer is None:
+        return "changed", "changed while its runner was asked: ask again"
     if answer.state == "present":
         return answer.state, f"present ({answer.detail})"
     if answer.state == "absent":
@@ -253,7 +255,7 @@ def _json(snap: Snapshot) -> dict[str, Any]:
                 "launched_at": _when(h.launched_at),
                 "age_seconds": int((snap.taken_at - h.reserved_at).total_seconds()),
                 "state": _state(snap, h)[0],
-                "detail": (snap.answers.get(h.token) or Answer("silent", "not asked")).detail,
+                "detail": snap.answers[h.token].detail if h.token in snap.answers else None,
                 "silent_since": _when(h.silent_since),
                 "release": release_command(snap, h) if snap.proposes_release(h) else None,
             }
@@ -300,13 +302,14 @@ def release_cmd(
     """Release a stuck slot after asking its runner again. Refuses a session that is present
     or that cannot be asked from here."""
     cap = _capacity()
-    snap = _guarded(cap.settle)
+    snap = _guarded(cap.settle if yes else cap.look)
     mine = [
         h for h in snap.holders if h.session.item == item and runner in (None, h.session.runner)
     ]
     if not mine:
-        if any(h.session.item == item for h in snap.freed):
-            typer.echo(f"{item}: its runner says it is absent, so its slot is freed")
+        if any(h.session.item == item and runner in (None, h.session.runner) for h in snap.freed):
+            done = "is freed" if yes else "will be freed when the host's sessions are next asked"
+            typer.echo(f"{item}: its runner says it is absent, so its slot {done}")
             return
         _refuse(f"no slot is held for {item}" + (f" by runner `{runner}`" if runner else ""))
     if len(mine) > 1:
@@ -318,7 +321,7 @@ def release_cmd(
         _refuse(
             f"{label(holder.session)} is {shown}; only a slot whose session is gone is released"
         )
-    if state == "elsewhere":
+    if state in ("elsewhere", "changed"):
         _refuse(f"{label(holder.session)} {shown}")
     if not yes:
         typer.echo(
@@ -327,7 +330,7 @@ def release_cmd(
         )
         return
     try:
-        cap.release(holder.session, holder.token)
+        cap.release(holder)
     except NoSlot as exc:
         _refuse(str(exc))
     except CapacityError as exc:

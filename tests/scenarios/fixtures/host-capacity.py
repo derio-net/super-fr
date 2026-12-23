@@ -149,7 +149,7 @@ def waiters() -> int:
 def release(item: str) -> int:
     """Drop a slot through the port, as a caller whose session ended would see it freed."""
     holder = _held(item)
-    _capacity().release(holder.session, holder.token)
+    _capacity().release(holder)
     return 0
 
 

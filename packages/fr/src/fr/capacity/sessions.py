@@ -96,18 +96,19 @@ class RunnerAnswers:
         def every(state: AnswerState, detail: str) -> dict[str, Answer]:
             return {h.token: Answer(state, detail) for h in group}
 
+        def not_here(why: str, ask: str) -> dict[str, Answer]:
+            """`elsewhere`, naming the server to ask from; `silent` when none is known."""
+            return {
+                h.token: Answer("elsewhere", f"{why}: {ask} a terminal of {h.place}")
+                if h.place is not None
+                else Answer("silent", why)
+                for h in group
+            }
+
         try:
             loaded = self.load(runner)
         except RunnerMissing as exc:
-            return {
-                h.token: Answer(
-                    "elsewhere",
-                    f"{_one_line(exc)}: ask with an fr that has it, from a terminal of {h.place}",
-                )
-                if h.place is not None
-                else Answer("silent", _one_line(exc))
-                for h in group
-            }
+            return not_here(_one_line(exc), "ask with an fr that has it, from")
         except Exception as exc:  # noqa: BLE001 - a broken runner is a silence, never a crash
             return every("silent", f"runner `{runner}` could not be loaded: {_one_line(exc)}")
         statuses = getattr(loaded, "session_statuses", None)
@@ -129,9 +130,8 @@ class RunnerAnswers:
         except Exception as exc:  # noqa: BLE001
             return out | every("silent", f"runner `{runner}` preflight failed: {_one_line(exc)}")
         if refusal:
-            return out | every(
-                "elsewhere", f"runner `{runner}` cannot be asked here: {' '.join(refusal.split())}"
-            )
+            why = f"runner `{runner}` refuses: {' '.join(refusal.split())}"
+            return not_here(why, "ask from") | out
         try:
             found = statuses(items)
         except Exception as exc:  # noqa: BLE001

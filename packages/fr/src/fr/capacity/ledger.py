@@ -31,7 +31,6 @@ from fr.capacity.model import (
     NoSlot,
     Request,
     Sample,
-    SessionRef,
     Slots,
     Waiter,
 )
@@ -64,7 +63,8 @@ class LaunchOver:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """What is left after the runners were asked and the absent freed."""
+    """What is left after the runners were asked and the absent freed. From `look` the ledger
+    itself is unchanged, and `freed` is what the next caller would free."""
 
     taken_at: datetime
     slots: Slots
@@ -72,7 +72,7 @@ class Snapshot:
     holders: tuple[Holder, ...]
     queue: tuple[tuple[Waiter, str], ...]
     answers: Mapping[str, Answer] = field(default_factory=dict)
-    """By holder token."""
+    """By holder token. A holder that changed while its runner was asked has none."""
     freed: tuple[Holder, ...] = ()
 
     def proposes_release(self, holder: Holder) -> bool:
@@ -102,9 +102,22 @@ class HostCapacity(Protocol):
         """Ask the runners, free the absent, and return what is left."""
         ...
 
-    def release(self, session: SessionRef, token: str) -> Holder:
-        """Drop the reservation *token* of *session*: the operator's release."""
+    def look(self) -> Snapshot:
+        """What `settle` would return, with the ledger left as it is."""
         ...
+
+    def release(self, holder: Holder) -> Holder:
+        """Drop *holder*'s reservation, the operator's release. `NoSlot` when it is gone or
+        its launch ended since *holder* was read: ask the runner again first."""
+        ...
+
+
+def _unchanged(holder: Holder, then: Holder | None) -> bool:
+    """Whether *holder* is still the reservation *then* was, at the same launch state: only
+    then does an answer about *then* say anything about it."""
+    return (
+        then is not None and holder.token == then.token and holder.launched_at == then.launched_at
+    )
 
 
 def apply_answers(
@@ -116,7 +129,7 @@ def apply_answers(
     freed: list[Holder] = []
     for holder in current.holders:
         answer, then = answers.get(holder.token), before.get(holder.token)
-        if answer is None or then is None or holder.launched_at != then.launched_at:
+        if answer is None or then is None or not _unchanged(holder, then):
             kept.append(holder)  # not asked, or launch_over ran while it was asked
         elif answer.state == "absent" and (
             then.launched_at is not None or asked_at - holder.reserved_at >= LAUNCH_WINDOW
@@ -174,6 +187,10 @@ class FileHostCapacity:
                     raise CapacityError(
                         f"the host capacity lock {self._lock} cannot be used: {exc}"
                     ) from exc
+                except OSError as exc:  # its directory or file cannot be made or opened
+                    raise CapacityError(
+                        f"the host capacity lock {self._lock} cannot be opened: {exc}"
+                    ) from exc
             yield
 
     def _read(self) -> Ledger:
@@ -203,8 +220,10 @@ class FileHostCapacity:
             ) from exc
 
     def _write(self, ledger: Ledger) -> None:
-        self._root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        write_text_atomic(self._file, ledger.model_dump_json(indent=2) + "\n", mode=0o600)
+        try:
+            write_text_atomic(self._file, ledger.model_dump_json(indent=2) + "\n", mode=0o600)
+        except OSError as exc:
+            raise CapacityError(f"{self._file} cannot be written: {exc}") from exc
 
     def _decide(self, request: Request, slots: Slots, sample: Sample) -> Admission:
         with self._locked():
@@ -226,7 +245,10 @@ class FileHostCapacity:
     def settle(self) -> Snapshot:
         return self._settle(self._slots(), self._sample())
 
-    def _settle(self, slots: Slots, sample: Sample) -> Snapshot:
+    def look(self) -> Snapshot:
+        return self._settle(self._slots(), self._sample(), write=False)
+
+    def _settle(self, slots: Slots, sample: Sample, *, write: bool = True) -> Snapshot:
         asked_at = self._clock()
         with self._locked():
             asked = self._read()
@@ -234,16 +256,21 @@ class FileHostCapacity:
         with self._locked():
             current = self._read()
             after, freed = apply_answers(current, asked, answers, asked_at)
-            if after != current:
+            if write and after != current:
                 self._write(after)
         now = self._clock()
+        before = {h.token: h for h in asked.holders}
         return Snapshot(
             taken_at=now,
             slots=slots,
             sample=sample,
             holders=after.holders,
             queue=tuple(queue(after, slots, sample, now)),
-            answers={h.token: answers[h.token] for h in after.holders if h.token in answers},
+            answers={
+                h.token: answers[h.token]
+                for h in after.holders
+                if h.token in answers and _unchanged(h, before.get(h.token))
+            },
             freed=freed,
         )
 
@@ -286,14 +313,12 @@ class FileHostCapacity:
             note += f", above the host's limit: {count} of {slots.count}"
         return LaunchOver(again, note)
 
-    def release(self, session: SessionRef, token: str) -> Holder:
+    def release(self, holder: Holder) -> Holder:
         with self._locked():
             ledger = self._read()
-            found = next(
-                (h for h in ledger.holders if h.token == token and h.session == session), None
-            )
+            found = next((h for h in ledger.holders if _unchanged(h, holder)), None)
             if found is None:
-                raise NoSlot(f"{label(session)} holds no slot under that reservation")
+                raise NoSlot(f"the slot of {label(holder.session)} changed meanwhile: ask again")
             self._write(
                 ledger.model_copy(
                     update={"holders": tuple(h for h in ledger.holders if h is not found)}

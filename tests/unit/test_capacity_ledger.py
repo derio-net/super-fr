@@ -17,6 +17,7 @@ from fr.capacity.model import (
     CapacityError,
     Container,
     Holder,
+    NoSlot,
     Request,
     Sample,
     SessionRef,
@@ -61,9 +62,9 @@ class Said:
         }
 
 
-def _req(item: str) -> Request:
+def _req(item: str, container: bool = False) -> Request:
     return Request(
-        session=SessionRef(runner="herdr", item=item), container=False, owner="t", place=None
+        session=SessionRef(runner="herdr", item=item), container=container, owner="t", place=None
     )
 
 
@@ -231,6 +232,7 @@ def test_an_answer_asked_before_launch_over_ran_frees_nothing(root: Path) -> Non
     snap = cap.settle()
     assert [h.token for h in snap.holders] == [holder.token]
     assert snap.holders[0].launched_at == clock.now
+    assert snap.answers == {}  # the answer that no longer applies is not reported either
     assert cap.settle().holders == ()  # asked after launch_over: now it counts
 
 
@@ -239,11 +241,11 @@ def test_an_answer_for_a_released_and_reserved_again_token_frees_nothing(root: P
     cap = _cap(root, said, clock)
     old = cap.reserve(_req("a")).holder
     assert old is not None
-    cap.launch_over(old)
+    launched = cap.launch_over(old).holder
     fresh: list[Holder] = []
 
     def again() -> None:
-        cap.release(old.session, old.token)
+        cap.release(launched)
         new = cap.reserve(_req("a")).holder
         assert new is not None
         fresh.append(new)
@@ -320,6 +322,21 @@ def test_reserve_on_a_full_ledger_takes_the_slot_of_an_ended_session(root: Path)
     adm = cap.reserve(_req("b"))
     assert adm.state == "reserved"
     assert [h.session.item for h in cap.settle().holders] == ["b"]
+
+
+def test_reserve_takes_the_container_place_of_an_ended_session(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = Said("present")
+    cap = _cap(root, said, Clock(), slots=4)
+    small = Sample(load=0.1, memory=0.6, container=Container(cpus=1, memory=1024**3))
+    monkeypatch.setattr(cap, "_sample", lambda: small)
+    holder = cap.reserve(_req("a", container=True)).holder
+    assert holder is not None
+    cap.launch_over(holder)
+    assert cap.reserve(_req("b", container=True)).cause == "container"
+    said.state["a"] = "absent"
+    assert cap.reserve(_req("b", container=True)).state == "reserved"
 
 
 def test_a_retry_after_a_failed_launch_reserves_again_while_slots_are_free(root: Path) -> None:
@@ -408,9 +425,39 @@ def test_release_drops_one_holder_by_its_token(root: Path) -> None:
     a = cap.reserve(_req("a")).holder
     cap.reserve(_req("b"))
     assert a is not None
-    with pytest.raises(CapacityError, match="no slot"):
-        cap.release(a.session, "another-token")
-    assert cap.release(a.session, a.token) == a
+    with pytest.raises(NoSlot):
+        cap.release(a.model_copy(update={"token": "another-token"}))
+    assert cap.release(a) == a
     assert [h.session.item for h in cap.settle().holders] == ["b"]
-    with pytest.raises(CapacityError, match="no slot"):
-        cap.release(SessionRef(runner="herdr", item="nobody"), a.token)
+    with pytest.raises(NoSlot):
+        cap.release(a)
+
+
+def test_release_refuses_a_slot_whose_launch_ended_since_it_was_read(root: Path) -> None:
+    cap = _cap(root, Said("absent"), Clock())
+    holder = cap.reserve(_req("a")).holder
+    assert holder is not None
+    cap.launch_over(holder)
+    with pytest.raises(NoSlot, match="ask again"):
+        cap.release(holder)
+    assert '"a"' in (root / "capacity.json").read_text()
+
+
+# -- files that cannot be used ------------------------------------------------------------
+
+
+def test_a_directory_that_cannot_be_made_is_a_capacity_error(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("")
+    with pytest.raises(CapacityError, match="capacity.lock"):
+        _cap(tmp_path / "file" / "host", Said(), Clock()).reserve(_req("a"))
+
+
+def test_a_ledger_that_cannot_be_written_grants_nothing(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*args: object, **kw: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(ledger_mod, "write_text_atomic", full)
+    with pytest.raises(CapacityError, match="No space left"):
+        _cap(root, Said(), Clock()).reserve(_req("a"))

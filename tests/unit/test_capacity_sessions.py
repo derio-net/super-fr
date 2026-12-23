@@ -117,6 +117,12 @@ def test_silences_carry_their_reason(runner: object, words: str) -> None:
 def test_a_preflight_refusal_is_elsewhere() -> None:
     got = _one(FakeRunner(refusal="not inside a herdr session"), _holder("a"))
     assert got.state == "elsewhere" and "not inside a herdr session" in got.detail
+    assert HERE in got.detail  # where to ask
+
+
+def test_a_preflight_refusal_with_no_server_known_is_silent() -> None:
+    got = _one(FakeRunner(refusal="herdr is not on PATH"), _holder("a", place=None))
+    assert got.state == "silent" and "not on PATH" in got.detail
 
 
 def test_a_runner_not_installed_while_its_server_runs_is_elsewhere() -> None:

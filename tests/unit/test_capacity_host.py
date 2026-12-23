@@ -61,6 +61,7 @@ def test_slots_with_other_keys_of_the_file(tmp_path: Path) -> None:
         "slots: 2\nslots: 3\n",
         "- slots\n",
         "slots: [\n",
+        "slots: 2\nseen: 2026-13-45\n",
     ],
 )
 def test_a_wrong_value_raises_naming_the_file(tmp_path: Path, text: str) -> None:
@@ -177,3 +178,12 @@ def test_run_bounded_turns_every_failure_into_a_reason(tmp_path: Path) -> None:
     with pytest.raises(SampleFailed, match="within"):
         run_bounded([sys.executable, "-c", "import time; time.sleep(5)"], 0.3)
     assert run_bounded([sys.executable, "-c", "import os; print(os.environ['LC_ALL'])"], 5) == "C\n"
+
+
+def test_output_that_is_not_utf8_is_an_unread_sample() -> None:
+    def run(argv: object, timeout: float) -> str:
+        return run_bounded(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'2 \\xff')"], 5
+        )
+
+    assert isinstance(read_container(run), Unread)
