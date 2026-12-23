@@ -1,0 +1,70 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-ready-tickets
+repo: derio-net/super-fr
+rows:
+  - id: ready-tickets-listed
+    capability: Ready tickets of every live run
+    acceptance: From the base clone one command lists every live run's next ticket and
+      station, whether it can start on this host or elsewhere, and the exact reason
+      when it cannot; runs that no station may take yet are marked so
+    origin:
+    - spec:2026-12-batch-ready-tickets#R1
+    - spec:2026-12-batch-ready-tickets#R3
+    - spec:2026-12-batch-ready-tickets#R6
+    - spec:2026-12-batch-ready-tickets#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ready-tickets.sh
+  - id: ready-tickets-one-decision
+    capability: Ready tickets of every live run
+    acceptance: A published run's next ticket read from another clone is the same ticket
+      its own workspace shows
+    origin:
+    - spec:2026-12-batch-ready-tickets#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ready-tickets.sh
+  - id: ready-tickets-unreadable-named
+    capability: Ready tickets of every live run
+    acceptance: A run that cannot be read, or whose merge state cannot be told, is named
+      with the reason beside the others, and a merged run is not listed
+    origin:
+    - spec:2026-12-batch-ready-tickets#R4
+    - spec:2026-12-batch-ready-tickets#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ready-tickets.sh
+  - id: ready-tickets-source
+    capability: Ready tickets of every live run
+    acceptance: A router can poll the tickets that may be started, gets only those,
+      and causes a new read only after something has changed
+    origin:
+    - spec:2026-12-batch-ready-tickets#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ready-tickets.sh
+  - id: ready-tickets-read-only
+    capability: Ready tickets of every live run
+    acceptance: Listing the tickets changes nothing in any checkout, branch or forge
+      but the refs a fetch moves, and works from the last fetch when the origin is unreachable
+    origin:
+    - spec:2026-12-batch-ready-tickets#R8
+    - spec:2026-12-batch-ready-tickets#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/ready-tickets.sh

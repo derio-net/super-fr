@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-ready-tickets
+captures:
+- host: h-cf63ceb8
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-23T08:35:06+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: cbeed8be-7ac2-40be-9ae7-1dedad45dfa3
+    unavailable: reader failed
