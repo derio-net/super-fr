@@ -4,6 +4,7 @@ branch names, run file names and cursors that attack the reader, each only its o
 from __future__ import annotations
 
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -392,6 +393,14 @@ def test_a_cursor_that_is_no_sound_state_is_one_unreadable_run(tmp_path: Path, m
             read(state.model_copy(update=update))
 
 
+WRONG: list[dict[str, Any]] = [
+    {"agent": date(2026, 12, 1)}, {"tier": b"\xff"}, {"gate": 5}, {"kind": None}, {"step": None},
+    {"coordinator": {"station": "planner", 5: "x"}}, {"coordinator": {"reason": ["x"]}},
+    {"skills": "x"}, {"requires": [["x"]]}, {"emits": [None]}, {"evidence": [{"x": "y"}]},
+    {"prerequisites": {"x": "y"}}, {"station_defaulted": "no"}, {"executor": 1.5},
+]  # fmt: skip
+
+
 def test_a_ticket_fr_did_not_write_is_one_unreadable_run(tmp_path: Path, monkeypatch) -> None:
     import yaml
 
@@ -425,8 +434,25 @@ def test_a_ticket_fr_did_not_write_is_one_unreadable_run(tmp_path: Path, monkeyp
         lambda units: terms(units).pop("evidence"),
         lambda units: terms(units).update(evidence=5),
         lambda units: terms(units).update(station="driver"),
+        *(lambda units, wrong=wrong: terms(units).update(wrong) for wrong in WRONG),
     ):
         assert "no terms fr wrote" in unread(change)
+
+    def huge(field: str) -> str:
+        """*field*, a number no JSON can show, in a ticket already returned but still held."""
+        doc = yaml.safe_load(good)
+        (held,) = [a["ticket"] for u in doc["steps"][doc["cursor"]]["units"].values()
+                   for a in u.get("attempts", ())]  # fmt: skip
+        held["receipt"] = "r"
+        (held if field == "number" else held["terms"])[field] = 424242
+        text = yaml.safe_dump(doc, sort_keys=False)
+        path.write_text(text.replace("424242", "0x" + "f" * 5000))
+        found = _list(root)
+        assert not found.rows
+        return _named(found)["r1"]
+
+    assert "no terms fr wrote" in huge("tier")
+    assert "no number fr gave" in huge("number")
 
 
 def test_a_unit_of_no_member_of_its_loop_is_refused() -> None:

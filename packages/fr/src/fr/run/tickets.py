@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
+from types import UnionType
 from typing import Any, Literal
 
 from fr.git import GitUnavailableError
@@ -40,29 +43,39 @@ WAKE_PUBLICATION = "publication"
 ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
 """The waits a new attempt may still be issued over: each names the held unit itself."""
 INELIGIBLE = "held phase no longer eligible"
-_TERMS = (
-    "step",
-    "kind",
-    "agent",
-    "tier",
-    "skills",
-    "requires",
-    "gate",
-    "coordinator",
-    "prerequisites",
-    "emits",
-    "evidence",
-    "executor",
-    "station_defaulted",
-)
-"""What of a unit its ticket keeps as `terms`."""
+_TERMS: dict[str, type | UnionType] = {
+    "step": str,
+    "kind": str,
+    "agent": str | None,
+    "tier": str | None,
+    "skills": list,
+    "requires": list,
+    "gate": str | None,
+    "coordinator": dict | None,
+    "prerequisites": list,
+    "emits": list,
+    "evidence": list,
+    "executor": str,
+    "station_defaulted": bool,
+}
+"""What of a unit its ticket keeps as `terms`, and the type of each; a list or a mapping holds
+text alone."""
 
 
 def sound_terms(terms: dict[str, Any]) -> bool:
     """Whether *terms*, read from a cursor anyone may have written, can be read as a ticket's:
-    no name but those fr issues, with the two every ticket is judged by."""
-    evidence = terms.get("evidence")
-    return terms.keys() <= {*_TERMS} and "step" in terms and isinstance(evidence, list)
+    no name but those fr issues, each with a value of the type fr gives it, and the two every
+    ticket is judged by."""
+    return {"step", "evidence"} <= terms.keys() <= _TERMS.keys() and all(
+        isinstance(value, _TERMS[name]) and all(isinstance(part, str) for part in _parts(value))
+        for name, value in terms.items()
+    )
+
+
+def _parts(value: object) -> Iterable[object]:
+    if isinstance(value, dict):
+        return chain(value, value.values())
+    return value if isinstance(value, list) else ()
 
 
 def execution(shape: WorkflowManifest) -> dict[str, str]:

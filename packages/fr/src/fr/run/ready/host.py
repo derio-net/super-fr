@@ -34,6 +34,10 @@ OLD_ROOT = (
 )
 
 
+_ATTEMPTS = 1_000_000
+"""No unit is attempted so often: a number past it is no count, and may be too long to print."""
+
+
 def workspaces(reader: Reader) -> None:
     """Each workspace of the repo as a source of decisions, and each workspace or record that
     cannot be read, named. One that acts for a gate stage is no run's."""
@@ -121,7 +125,8 @@ def cursor(run_id: str, text: str, names: Callable[[object], bool]) -> RunState:
 
 def _refuse_unsound(state: RunState) -> None:
     """Its id is a run id, its cursor is at one of its steps, its workflow is a name and its
-    artifacts are paths inside a checkout, and each issued ticket has the terms fr reads."""
+    artifacts are paths inside a checkout, and each issued ticket has the terms and the number
+    of one fr issued."""
     validate_run_id(state.run)
     if state.cursor not in state.steps:
         raise RunStateError(f"its cursor is at {state.cursor!r}, which is no step of it")
@@ -136,6 +141,8 @@ def _refuse_unsound(state: RunState) -> None:
             for ticket in (a.ticket for a in attempts(record, unit) if a.ticket is not None):
                 if not sound_terms(ticket.terms):
                     raise RunStateError(f"the ticket of {unit} has no terms fr wrote")
+                if not 0 < ticket.number <= _ATTEMPTS:
+                    raise RunStateError(f"the ticket of {unit} has no number fr gave")
 
 
 def named_in(layout: Layout, run_id: str, feature: str | None) -> Callable[[object], bool]:
