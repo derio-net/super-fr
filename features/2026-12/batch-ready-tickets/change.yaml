@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: fr run ready lists every live run's next ticket, where it can start and why it cannot
