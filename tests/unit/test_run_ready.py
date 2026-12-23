@@ -289,4 +289,4 @@ def test_under_repo_a_misnamed_or_orphaned_cursor_is_named(tmp_path: Path, monke
     git(copy, "push", "-q", "origin", "HEAD:feat/book")
     git(work, "fetch", "-q", "origin")
     named = {u.run: u.reason for u in _list(work).unreadable}
-    assert "names the run 'other'" in named["book"]
+    assert "its cursor names the run 'other'" in named["book"]

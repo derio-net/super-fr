@@ -7,7 +7,7 @@ Engine code: no `typer`, no `rich`, no `fr.commands` (`tests/unit/test_run_write
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -204,11 +204,9 @@ def _workspaces(reader: _Reader) -> None:
             placement = paths.outside_repo(Path(worktree)) or paths.REPO
             layout = layout_for(Path(worktree), read_only=True)
             for path in held_here(layout, "run").values():
-                state = _parse(path.read_text())
                 found_id = layout.id_of(path)
                 run_id = found_id[1] if found_id else path.stem
-                if state.run != run_id and not _names(layout, run_id, state.run):
-                    raise RunStateError(f"{run_id}: its cursor names the run {state.run!r}")
+                state = _cursor(run_id, path.read_text(), _names_in(layout, layout.own))
                 run = reader.run(run_id, placement)
                 run.workspace, run.local = Path(worktree), True
                 run.feature, run.branch, run.state = layout.own, state.branch, state
@@ -217,14 +215,22 @@ def _workspaces(reader: _Reader) -> None:
             reader.unread_branches.add(branch)
 
 
-def _names(layout: Any, served: str, field: str) -> bool:
+def _names_in(layout: Any, feature: str | None) -> Callable[[str, object], bool]:
+    """Whether *layout* files a run served as its first argument under the id its second names."""
     from fr.artifacts.layout import names_run
 
-    return names_run(layout, served, field, feature=layout.own)
+    return lambda served, field: names_run(layout, served, field, feature=feature)
 
 
-def _parse(text: str) -> RunState:
-    return parse_run_state(text)
+def _cursor(run_id: str, text: str, names: Callable[[str, object], bool]) -> RunState:
+    """The cursor *text* of the run *run_id*; one whose `run:` is no name of its file (#2055)
+    refuses (`fr.run.cursors.checked_run_id`)."""
+    from fr.run.cursors import checked_run_id
+
+    state = parse_run_state(text)
+    if checked_run_id(run_id, state.run, lambda field: names(run_id, field)) != state.run:
+        raise RunStateError(f"{run_id}: its cursor names the run {state.run!r}")
+    return state
 
 
 # --- what is published ---------------------------------------------------------------------
@@ -267,9 +273,7 @@ def _quiet(reader: _Reader) -> None:
                 continue
             run_id = name.removesuffix(".yaml")
             try:
-                state = _parse(text)
-                if state.run != run_id and not view.names_run(run_id, state.run, feature=fid):
-                    raise RunStateError(f"{run_id}: its cursor names the run {state.run!r}")
+                state = _cursor(run_id, text, _names_in(view.layout(), fid))
             except _READ_ERRORS as exc:
                 reader.refuse(run_id, exc)
                 continue
@@ -296,7 +300,7 @@ def _fr_checkout(reader: _Reader) -> None:
                 if run is not None:
                     run.local = True
                 elif fid not in reader.settled:
-                    state = _parse(path.read_text())
+                    state = _cursor(run_id, path.read_text(), _names_in(layout, fid))
                     run = reader.run(run_id, paths.QUIET)
                     run.feature, run.branch, run.state, run.local = fid, state.branch, state, True
     except _READ_ERRORS as exc:
@@ -334,7 +338,7 @@ def _repo(reader: _Reader) -> None:
     for branch, found in trees.items():
         for run_id, sha in found.items():
             try:
-                parsed[(branch, run_id)] = _parse(texts[sha])
+                parsed[(branch, run_id)] = _cursor(run_id, texts[sha], lambda *_: False)
             except _READ_ERRORS as exc:
                 parsed[(branch, run_id)] = exc
             carried.setdefault(run_id, set()).add(branch)
@@ -350,11 +354,6 @@ def _repo(reader: _Reader) -> None:
                 reader.refuse(run_id, state)
             continue
         if run_id in landed or copy:
-            continue
-        if state.run != run_id:
-            reader.unreadable.append(
-                Unreadable(run_id, f"its cursor on {branch} names the run {state.run!r}")
-            )
             continue
         if state.branch != branch:
             if state.branch not in carried.get(run_id, set()) and not _local(reader, run_id):
