@@ -60,9 +60,16 @@ rows:
       it cannot tell whether the branch is protected.
     origin:
     - spec:2026-12-batch-station-bindings#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_stations_resolve.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_stations_guarded
+    status: ci
+    notes: unit tests read the stations over real git fixtures (unprotected, protected,
+      no worktree, behind, failed fetch, unreadable answer, absent branch, owner grant,
+      stealth, repo); the candidate scenario stations-guarded.sh runs the installed
+      fr hosts check against a fake forge
     verify: candidate
     scenario: tests/scenarios/stations-guarded.sh
   - id: profile-reach-form
