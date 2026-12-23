@@ -170,6 +170,11 @@ def test_a_container_answer_that_does_not_parse(out: str) -> None:
     assert isinstance(got, Unread) and "docker" in got.reason
 
 
+def test_a_docker_that_exits_0_without_its_daemon_names_the_daemon() -> None:
+    got = read_container(lambda argv, timeout: "0 0\n")
+    assert isinstance(got, Unread) and "daemon did not answer" in got.reason
+
+
 def test_run_bounded_turns_every_failure_into_a_reason(tmp_path: Path) -> None:
     with pytest.raises(SampleFailed, match="not installed"):
         run_bounded([str(tmp_path / "no-such-tool")], 3)

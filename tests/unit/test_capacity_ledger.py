@@ -376,8 +376,9 @@ def test_a_caller_blocked_by_a_stuck_slot_is_told_why_and_how_to_free_it(
     assert "herdr a is stuck: fake" in note and "fr hosts release a --yes" in note
 
 
-def test_a_caller_is_told_at_once_that_a_runner_cannot_answer(root: Path) -> None:
-    cap = _cap(root, Said("silent"), Clock())
+@pytest.mark.parametrize("state", ["silent", "elsewhere"])
+def test_a_caller_is_told_at_once_that_a_runner_cannot_answer(root: Path, state: str) -> None:
+    cap = _cap(root, Said(state), Clock())
     cap.reserve(_req("a"))
     (note,) = cap.reserve(_req("b")).notes
     assert "herdr a is kept" in note and "fake" in note and "fr hosts release" not in note

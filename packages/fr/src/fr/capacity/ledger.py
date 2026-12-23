@@ -112,7 +112,7 @@ class Snapshot:
                     f"the slot of {label(holder.session)} is stuck: {answer.detail}; "
                     f"if its session is gone, `{self.release_command(holder)}`"
                 )
-            elif answer.state == "silent":
+            elif answer.state in ("silent", "elsewhere"):
                 notes.append(
                     f"the slot of {label(holder.session)} is kept, as its runner cannot say "
                     f"whether the session is gone: {answer.detail}"

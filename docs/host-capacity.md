@@ -80,7 +80,7 @@ fr frees a slot only when the runner says the session is absent, asked from the 
 the slot was reserved from. When a runner cannot say, the command proposes
 `fr hosts release <item> --yes`: at once when the terminal server is gone, and after an hour of
 silence otherwise. A caller kept waiting by a slot whose runner cannot say is told why at once,
-and gets the command once it is proposed. A slot that is only
+or where to ask, and gets the command once it is proposed. A slot that is only
 `cannot be asked here` is not stuck: ask where its line says.
 
 `fr hosts release <item>` asks the runner again and, without `--yes`, only says what it would do.

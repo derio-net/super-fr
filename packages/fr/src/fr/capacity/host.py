@@ -160,7 +160,9 @@ def read_container(run: Run = run_bounded) -> Container | Unread:
     except SampleFailed as exc:
         return Unread(reason=str(exc))
     parts = out.split()
-    if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) == 0:
+    if parts[:1] == ["0"]:  # an older docker CLI exits 0 without its daemon
+        return Unread(reason="docker info reports 0 CPUs: its daemon did not answer")
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
         return Unread(reason=f"docker info said {out.strip()!r}, not '<cpus> <memory bytes>'")
     return Container(cpus=int(parts[0]), memory=int(parts[1]))
 
