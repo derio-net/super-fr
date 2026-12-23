@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 from collections.abc import Container
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -200,6 +201,23 @@ class Reader:
     workspaces: list[Workspace] = field(default_factory=list)
     lost: dict[str, str] = field(default_factory=dict)
     """The branch of each workspace here that decides nothing (`lose`) -> why."""
+
+    _copy: tuple[object, TicketSource, ExitStack[bool | None]] | None = None
+
+    def copied(self, key: object, copy: AbstractContextManager[TicketSource]) -> TicketSource:
+        """What *copy* gives, kept until another *key* is asked for: every run of one branch is
+        decided over one copy of it."""
+        if self._copy is None or self._copy[0] != key:
+            self.close()
+            with ExitStack() as stack:
+                self._copy = (key, stack.enter_context(copy), stack.pop_all())
+        assert self._copy is not None
+        return self._copy[1]
+
+    def close(self) -> None:
+        kept, self._copy = self._copy, None
+        if kept is not None:
+            kept[2].close()
 
     @cached_property
     def refs(self) -> dict[str, str]:

@@ -12,7 +12,7 @@ import yaml
 from fr._hosts import slug_from_url
 from fr.artifacts import paths
 from fr.artifacts.layout import held_here, repo_rels
-from fr.artifacts.view import _cat, _objects
+from fr.artifacts.view import _cat, _objects, _sizes
 from fr.git import git_answer
 from fr.placement.live import MergedPrs, landed_on_default
 from fr.run.model import RunState, RunStateError
@@ -30,9 +30,11 @@ from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.yamlio import load_foreign
 
-BRANCH_CHARACTERS = 1_000_000
-"""How much text the live cursors of one branch may hold, fifteen times fr's longest on
-2026-12-23: a push of a few kilobytes names one blob a thousand times, or nearly the same one."""
+BRANCH_BYTES = 1_000_000
+BRANCH_CURSORS = 200
+"""How many cursors the default ref has not one branch may hold, and of what size together
+(fr's longest was 65,000 bytes on 2026-12-23): a push of a few kilobytes names one blob a
+thousand times, or nearly the same one."""
 UNCLAIMED = "its cursor is published, but no branch claims its feature"
 
 
@@ -255,7 +257,7 @@ def repo(reader: Reader) -> None:
             continue
         if branch == h.place:
             _own(reader, h, branch, read[h.run, h.text])
-        elif pair not in carried | orphans:
+        elif pair not in carried and pair not in orphans:
             orphans.add(pair)
             where = h.place or "a detached HEAD"
             reader.refuse(h.run, (
@@ -306,25 +308,29 @@ def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
         tips[""] = default
     new, old = (_cursor_blobs(reader.main, tips, folder) for folder in repo_rels("run"))
     merged = {**old.pop("", {}), **new.pop("", {})}
-    trees = [(ref, found, was) for was, by in ((True, old), (False, new))
-             for ref, found in by.items()]  # fmt: skip
-    blobs = sorted({*merged.values(), *(sha for _, found, _ in trees for sha in found.values())})
-    texts = dict(zip(blobs, _texts(reader.main, blobs), strict=True))
-    by_ref: dict[str, list[_Held]] = {}
-    for ref, found, was in trees:
-        name, local = ref.removeprefix(ORIGIN).removeprefix(LOCAL), ref.startswith(LOCAL)
-        by_ref.setdefault(ref, []).extend(
-            _Held(run_id, name, texts[sha], local=local, old=was) for run_id, sha in found.items()
-            if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
-        )  # fmt: skip
-    held: list[_Held] = []
-    for ref, own in by_ref.items():
-        if sum(len(h.text) for h in own if isinstance(h.text, str)) <= BRANCH_CHARACTERS:
-            held += own
-        else:
+    found: dict[str, list[tuple[str, str, bool]]] = {}
+    for was, by in ((True, old), (False, new)):
+        for ref, cursors in by.items():
+            found.setdefault(ref, []).extend(
+                (run_id, sha, was) for run_id, sha in cursors.items()
+                if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
+            )  # fmt: skip
+    sizes = _sizes(reader.main, sorted({sha for own in found.values() for _, sha, _ in own}))
+    for ref, own in list(found.items()):
+        size = sum(sizes.get(sha, 0) for _, sha, _ in own)
+        if len(own) > BRANCH_CURSORS or size > BRANCH_BYTES:
+            del found[ref]
             reader.refuse(f"branch {ref.removeprefix(ORIGIN)}", (
-                f"its cursors hold more than {BRANCH_CHARACTERS} characters; none of them is read"
+                f"it holds more than {BRANCH_CURSORS} cursors, or {BRANCH_BYTES} bytes of them, "
+                "that the default branch does not; none of them is read"
             ))  # fmt: skip
+    blobs = sorted({*merged.values(), *(sha for own in found.values() for _, sha, _ in own)})
+    texts = dict(zip(blobs, _texts(reader.main, blobs), strict=True))
+    held = [
+        _Held(run_id, ref.removeprefix(ORIGIN).removeprefix(LOCAL), texts[sha],
+              local=ref.startswith(LOCAL), old=was)
+        for ref, own in found.items() for run_id, sha, was in own
+    ]  # fmt: skip
     for place in _places(reader, paths.REPO):
         branch = place.source.branch or next(iter(place.branches), "")
         try:

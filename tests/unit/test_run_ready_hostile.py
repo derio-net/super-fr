@@ -3,6 +3,7 @@ branch names, run file names and cursors that attack the reader, each only its o
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -486,7 +487,7 @@ def test_the_finished_cursors_a_branch_got_from_the_default_count_for_nothing(
     work, wt = _repo_run(tmp_path, monkeypatch)
     done = work / "docs/fr/runs/done.yaml"
     done.parent.mkdir(parents=True, exist_ok=True)
-    done.write_text("#" * (published.BRANCH_CHARACTERS + 1) + "\n")
+    done.write_text("#" * (published.BRANCH_BYTES + 1) + "\n")
     for args in (
         ["add", "-f", str(done)],
         ["commit", "-qm", "done"],
@@ -500,33 +501,73 @@ def test_the_finished_cursors_a_branch_got_from_the_default_count_for_nothing(
     assert [(row.run, row.elsewhere.ready) for row in found.rows] == [("book", True)]
 
 
-def test_a_branch_of_a_thousand_cursors_is_named_and_none_is_parsed(
-    tmp_path: Path, monkeypatch
+def _many(
+    origin: Path, blob: str, count: int, folder: str = "runs", onto: str | None = None
+) -> str:
+    """A commit whose docs/fr/<folder> names *blob* *count* times, on the tree of *onto*."""
+    index = {"GIT_INDEX_FILE": str(origin / "many.index")}
+    env = {**os.environ, **index}
+    if onto:
+        subprocess.run(["git", "read-tree", onto], cwd=origin, env=env, check=True)
+    entries = "".join(f"100644 {blob}\tdocs/fr/{folder}/r{n}.yaml\n" for n in range(count))
+    subprocess.run(
+        ["git", "update-index", "--index-info"], cwd=origin, env=env, input=entries, text=True,
+        check=True,
+    )  # fmt: skip
+    tree = subprocess.check_output(["git", "write-tree"], cwd=origin, env=env, text=True).strip()
+    parent = ["-p", onto] if onto else []
+    return git(origin, "commit-tree", tree, *parent, "-m", "many").strip()
+
+
+def _blob(origin: Path, text: str) -> str:
+    (origin / "one.yaml").write_text(text)
+    return git(origin, "hash-object", "-w", "one.yaml").strip()
+
+
+@pytest.mark.parametrize(
+    ("text", "count"), [("a: [" + "1," * 5_000 + "]\n", 150), ("branch: x\n", 201)]
+)
+def test_a_branch_of_too_many_cursors_is_named_and_none_is_read(
+    tmp_path: Path, monkeypatch, text: str, count: int
 ) -> None:
-    from fr.run.ready import host
+    from fr.run.ready import published
 
     work, _ = _repo_run(tmp_path, monkeypatch)
     origin = tmp_path / "origin.git"
-    text = tmp_path / "one.yaml"
-    text.write_text("a: [" + "1," * 10_000 + "]\n")
-    blob = git(origin, "hash-object", "-w", str(text)).strip()
-    entries = "".join(f"100644 blob {blob}\tr{n}.yaml\n" for n in range(1_000))
-    for name in ("runs", "fr", "docs", ""):
-        listing = tmp_path / "listing"
-        listing.write_text(entries)
-        with listing.open() as stdin:
-            tree = subprocess.check_output(["git", "mktree"], cwd=origin, stdin=stdin, text=True)
-        entries = f"040000 tree {tree.strip()}\t{name}\n"
-    commit = git(origin, "commit-tree", tree.strip(), "-m", "many").strip()
-    git(origin, "branch", "many", commit)
-    parsed: list[str] = []
-    real = host.parse_run_state
-    monkeypatch.setattr(host, "parse_run_state", lambda t: (parsed.append(t), real(t))[1])
+    blob = _blob(origin, text)
+    git(origin, "branch", "many", _many(origin, blob, count))
+    read: list[str] = []
+    real = published._texts
+    monkeypatch.setattr(
+        published, "_texts", lambda r, blobs: (read.extend(blobs), real(r, blobs))[1]
+    )
     found = _list(work, got=refresh(work))
-    assert list(_named(found)) == ["branch many"]
-    assert "characters" in _named(found)["branch many"]
+    assert list(_named(found)) == ["branch many"] and "cursors" in _named(found)["branch many"]
     assert [row.run for row in found.rows] == ["book"]
-    assert not any("1,1" in text for text in parsed)
+    assert read and blob not in read
+
+
+def test_a_branch_is_copied_once_for_all_its_runs_and_never_past_its_limit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run import ticket_source
+
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    made: list[str] = []
+    real = ticket_source._copy
+    monkeypatch.setattr(ticket_source, "_copy", lambda *a: (made.append(a[1]), real(*a))[1])
+    cursor = git(origin, "show", "feat/book:docs/fr/runs/book.yaml") + "\n"
+    tip = git(origin, "rev-parse", "feat/book").strip()
+    head = _many(origin, _blob(origin, cursor.replace("run: book", "run: r0")), 1, onto=tip)
+    git(origin, "update-ref", "refs/heads/feat/book", head)
+    found = _list(work, got=refresh(work))
+    assert [row.run for row in found.rows] == ["book", "r0"]
+    assert made.count(head) == 1
+    made.clear()
+    monkeypatch.setattr(ticket_source, "COPIED_FILES", 1)
+    named = _named(_list(work, got=refresh(work)))
+    assert set(named) == {"book", "r0"} and "is not copied" in named["r0"]
 
 
 @pytest.mark.parametrize("tail", ["", ".5"], ids=["int", "float"])

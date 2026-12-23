@@ -53,20 +53,23 @@ def _listing(root: Path, forge: MergedPrs | None, got: Refreshed) -> Listing:
         published.repo(reader)
     published.stealth(reader)
     rows: list[Row] = []
-    for run in sorted(reader.runs.values(), key=lambda r: (r.id, r.branch or "")):
-        branch = run.branch or ""
-        if branch in got.blocked:
-            reader.refuse(run.id, f"its branch {branch} {got.blocked[branch]}")
-            continue
-        try:
-            judged = judge(reader, run)
-        except READ_ERRORS as exc:
-            judged = reader.refusal(run.id, exc)
-        if isinstance(judged, Unreadable):
-            reader.unreadable.append(judged)
-        else:
-            rows.append(judged)
-    rows = _one_of_each(reader, rows)
+    try:  # by branch: the runs of one share a copy of it (`Reader.copied`)
+        for run in sorted(reader.runs.values(), key=lambda r: (r.branch or "", r.id)):
+            branch = run.branch or ""
+            if branch in got.blocked:
+                reader.refuse(run.id, f"its branch {branch} {got.blocked[branch]}")
+                continue
+            try:
+                judged = judge(reader, run)
+            except READ_ERRORS as exc:
+                judged = reader.refusal(run.id, exc)
+            if isinstance(judged, Unreadable):
+                reader.unreadable.append(judged)
+            else:
+                rows.append(judged)
+    finally:
+        reader.close()
+    rows = _one_of_each(reader, sorted(rows, key=lambda row: row.run))
     delivered = tuple(r for r in rows if r.unit.get("action") == "complete")
     waiting = tuple(r for r in rows if r not in delivered)
     return Listing(waiting, delivered, tuple(reader.unreadable))

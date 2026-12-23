@@ -349,6 +349,15 @@ def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | No
     return found
 
 
+def _sizes(repo: Path, blobs: list[str]) -> dict[str, int]:
+    """The size of each of *blobs* git holds, by its id, in one `git cat-file --batch-check`:
+    asked before a reader of what anyone may push takes them into memory."""
+    query = "".join(f"{sha}\n" for sha in blobs).encode()
+    out = _git(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)"], stdin=query)
+    rows = (line.split() for line in out.decode().split("\n") if line)
+    return {sha: int(size) for sha, size in rows if size.isdecimal()}
+
+
 def _first_wins(per_prefix: list[dict[str, str]]) -> dict[str, str]:
     """One mapping from mappings in prefix order: an earlier (the live root's) key wins."""
     out: dict[str, str] = {}

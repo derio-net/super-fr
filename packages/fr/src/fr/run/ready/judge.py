@@ -153,12 +153,13 @@ def _published(reader: Reader, run: Run, state: RunState) -> tickets.Projected |
         product, root = product or _head(reader, run), run.source.root
     if run.commit is None or product is None:
         return None
-    with published(
+    copy = published(
         root, run.placement, commit=run.commit, branch=state.branch, product=product,
         feature=run.feature, origin=reader.got.branches,
         view=run.space.view if run.space is not None else None,
-    ) as source:  # fmt: skip
-        return _projected(source, run.id)
+    )  # fmt: skip
+    key = (root, run.placement, run.commit, state.branch, product, run.feature)
+    return _projected(reader.copied(key, copy), run.id)
 
 
 def _cursor_unit(run: Run, state: RunState, shape: WorkflowManifest) -> dict[str, Any]:
