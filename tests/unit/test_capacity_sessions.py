@@ -104,6 +104,7 @@ def test_absent_from_the_same_server_is_absent() -> None:
         (FakeRunner(said={}), "did not report"),
         (FakeRunner(said={"a": "sleeping"}), "sleeping"),
         (FakeRunner(raise_in="preflight"), "preflight broke"),
+        (FakeRunner(refusal="herdr is not on PATH"), "not on PATH"),
         (FakeRunner(raise_in="status"), "tab list broke"),
         (RuntimeError("from_env exploded"), "from_env exploded"),
         (Blind(), "cannot report"),
@@ -112,12 +113,6 @@ def test_absent_from_the_same_server_is_absent() -> None:
 def test_silences_carry_their_reason(runner: object, words: str) -> None:
     got = _one(runner, _holder("a"))
     assert got.state == "silent" and words in got.detail
-
-
-def test_a_preflight_refusal_is_elsewhere() -> None:
-    got = _one(FakeRunner(refusal="not inside a herdr session"), _holder("a"))
-    assert got.state == "elsewhere" and "not inside a herdr session" in got.detail
-    assert HERE in got.detail  # where to ask
 
 
 def test_a_preflight_refusal_with_no_server_known_is_silent() -> None:
@@ -166,6 +161,7 @@ def test_absent_for_a_slot_reserved_outside_any_server_is_silent() -> None:
         FakeRunner(said={"a": "unknown"}),
         FakeRunner(said={}),
         FakeRunner(raise_in="preflight"),
+        FakeRunner(refusal="not inside a herdr session"),
         FakeRunner(raise_in="status"),
         RuntimeError("from_env exploded"),
         Blind(),

@@ -1,8 +1,9 @@
 """What a runner says about a holder: present, absent, or one of three silences (R3, R10).
 
-- `silent`: the runner was asked and failed, or does not know. Only this starts R10's hour.
-- `elsewhere`: the runner cannot be asked from here (another terminal server, a preflight
-  refusal, a runner this fr lacks while the server runs). Nothing is wrong with the slot.
+- `silent`: the runner was asked from the right place and refused, failed, or does not know.
+  Only this starts R10's hour.
+- `elsewhere`: the runner cannot be asked from here (another terminal server or none, or a
+  runner this fr lacks while the server runs). Nothing is wrong with the slot.
 - `server-gone`: the terminal server the slot was reserved from no longer runs.
 
 An `absent` counts only when the asker and the holder see the same terminal server, because
@@ -99,19 +100,18 @@ class RunnerAnswers:
         def every(state: AnswerState, detail: str) -> dict[str, Answer]:
             return {h.token: Answer(state, detail) for h in group}
 
-        def not_here(why: str, ask: str) -> dict[str, Answer]:
-            """`elsewhere`, naming the server to ask from; `silent` when none is known."""
+        try:
+            loaded = self.load(runner)
+        except RunnerMissing as exc:
+            why = _one_line(exc)
             return {
-                h.token: Answer("elsewhere", f"{why}: {ask} a terminal of {h.place}")
+                h.token: Answer(
+                    "elsewhere", f"{why}: ask with an fr that has it, from a terminal of {h.place}"
+                )
                 if h.place is not None
                 else Answer("silent", why)
                 for h in group
             }
-
-        try:
-            loaded = self.load(runner)
-        except RunnerMissing as exc:
-            return not_here(_one_line(exc), "ask with an fr that has it, from")
         except Exception as exc:  # noqa: BLE001 - a broken runner is a silence, never a crash
             return every("silent", f"runner `{runner}` could not be loaded: {_one_line(exc)}")
         statuses = getattr(loaded, "session_statuses", None)
@@ -133,8 +133,7 @@ class RunnerAnswers:
         except Exception as exc:  # noqa: BLE001
             return out | every("silent", f"runner `{runner}` preflight failed: {_one_line(exc)}")
         if refusal:
-            why = f"runner `{runner}` refuses: {' '.join(refusal.split())}"
-            return not_here(why, "ask from") | out
+            return out | every("silent", f"runner `{runner}` refuses: {' '.join(refusal.split())}")
         try:
             found = statuses(items)
         except Exception as exc:  # noqa: BLE001
