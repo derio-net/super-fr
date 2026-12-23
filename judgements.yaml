@@ -43345,6 +43345,28 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: release-facts
+  title: Release facts name every landed PR
+  ids:
+  - super-fr#2085
+  - super-fr#2088
+  - super-fr#2109
+  rationale: 'Owns triage/release_facts.py, scripts/release_forge.py, release.py, release_check.py. High:
+    a squash or an author filter can drop a PR from the release facts. The sweep evidence per issue (verdict,
+    files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect
+    on main first; one that is gone gets evidence, not code. Fix small findings in this PR instead of
+    filing them. Ask the operator only for a real product decision, in one round. The other wave 37 batches
+    own the other areas, so stay in these files. pytest -n 2 at most in the container, one run at a time;
+    CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never approve or merge.'
+  order: 2
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
