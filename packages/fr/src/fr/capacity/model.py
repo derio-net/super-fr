@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict
 
-LEDGER_VERSION = 1
+LEDGER_VERSION: Literal[1] = 1
 
 
 class CapacityError(Exception):
