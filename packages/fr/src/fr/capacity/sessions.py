@@ -1,0 +1,176 @@
+"""What a runner says about a holder: present, absent, or one of three silences (R3, R10).
+
+- `silent`: the runner was asked and failed, or does not know. Only this starts R10's hour.
+- `elsewhere`: the runner cannot be asked from here (another terminal server, a preflight
+  refusal, a runner this fr lacks while the server runs). Nothing is wrong with the slot.
+- `server-gone`: the terminal server the slot was reserved from no longer runs.
+
+An `absent` counts only when the asker and the holder see the same terminal server, because
+another server does not list the session at all. A runner without a terminal server has no
+place, and its `absent` counts as it is. This module imports no runner package: the loader and
+the work item factory come in.
+"""
+
+from __future__ import annotations
+
+import os
+import socket
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from fr.capacity.model import Holder
+
+AnswerState = Literal["present", "absent", "silent", "elsewhere", "server-gone"]
+PRESENT = frozenset({"idle", "working", "blocked", "done"})
+SERVERS: Mapping[str, str] = {"herdr": "HERDR_SOCKET_PATH", "herdr-core": "HC_TERMINAL_SOCKET"}
+"""The variable naming the terminal server's socket, per runner that has one."""
+ALIVE_TIMEOUT = 2.0
+
+
+class RunnerMissing(Exception):  # noqa: N818 - reads as the state it names
+    """No package in this fr registers the runner."""
+
+
+@dataclass(frozen=True)
+class Answer:
+    state: AnswerState
+    detail: str = ""
+
+
+def server_place(runner: str, env: Mapping[str, str] = os.environ) -> str | None:
+    """The terminal server a caller of *runner* sees: its socket's resolved path, or None."""
+    var = SERVERS.get(runner)
+    value = env.get(var) if var else None
+    return str(Path(value).resolve()) if value else None
+
+
+def server_alive(place: str, timeout: float = ALIVE_TIMEOUT) -> bool:
+    """False only when the socket is missing or refuses: any other failure is not proof."""
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe.settimeout(timeout)
+    try:
+        probe.connect(place)
+    except FileNotFoundError, ConnectionRefusedError:
+        return False
+    except OSError:
+        return True
+    finally:
+        probe.close()
+    return True
+
+
+def _one_line(exc: BaseException) -> str:
+    return " ".join(str(exc).split()) or type(exc).__name__
+
+
+@dataclass(frozen=True)
+class RunnerAnswers:
+    """Ask each runner once about all its holders. Called with the holders, it returns an
+    `Answer` per holder token, and never raises."""
+
+    load: Callable[[str], Any]
+    """Builds a runner by name; raises `RunnerMissing` when none is installed."""
+    item: Callable[[str], Any]
+    """The runner's work item for an item id."""
+    place: Callable[[str], str | None] = server_place
+    alive: Callable[[str], bool] = server_alive
+
+    def __call__(self, holders: Sequence[Holder]) -> dict[str, Answer]:
+        out: dict[str, Answer] = {}
+        by_runner: dict[str, list[Holder]] = {}
+        for holder in holders:
+            if holder.place is not None and not self.alive(holder.place):
+                out[holder.token] = Answer(
+                    "server-gone",
+                    f"the terminal server it was reserved from ({holder.place}) no longer runs",
+                )
+            else:
+                by_runner.setdefault(holder.session.runner, []).append(holder)
+        for runner, group in by_runner.items():
+            out.update(self._ask(runner, group))
+        return out
+
+    def _ask(self, runner: str, group: list[Holder]) -> dict[str, Answer]:
+        def every(state: AnswerState, detail: str) -> dict[str, Answer]:
+            return {h.token: Answer(state, detail) for h in group}
+
+        try:
+            loaded = self.load(runner)
+        except RunnerMissing as exc:
+            return {
+                h.token: Answer(
+                    "elsewhere",
+                    f"{_one_line(exc)}: ask with an fr that has it, from a terminal of {h.place}",
+                )
+                if h.place is not None
+                else Answer("silent", _one_line(exc))
+                for h in group
+            }
+        except Exception as exc:  # noqa: BLE001 - a broken runner is a silence, never a crash
+            return every("silent", f"runner `{runner}` could not be loaded: {_one_line(exc)}")
+        statuses = getattr(loaded, "session_statuses", None)
+        if not callable(statuses):
+            return every("silent", f"runner `{runner}` cannot report session status")
+        out: dict[str, Answer] = {}
+        items: list[Any] = []
+        asked: list[Holder] = []
+        for holder in group:
+            try:
+                items.append(self.item(holder.session.item))
+                asked.append(holder)
+            except Exception as exc:  # noqa: BLE001 - an id the runner cannot take
+                out[holder.token] = Answer("silent", f"not a work item: {_one_line(exc)}")
+        if not asked:
+            return out
+        try:
+            refusal = loaded.preflight(items)
+        except Exception as exc:  # noqa: BLE001
+            return out | every("silent", f"runner `{runner}` preflight failed: {_one_line(exc)}")
+        if refusal:
+            return out | every(
+                "elsewhere", f"runner `{runner}` cannot be asked here: {' '.join(refusal.split())}"
+            )
+        try:
+            found = statuses(items)
+        except Exception as exc:  # noqa: BLE001
+            return out | every(
+                "silent", f"runner `{runner}` failed to report sessions: {_one_line(exc)}"
+            )
+        here = self.place(runner)
+        for holder in asked:
+            out[holder.token] = self._judge(runner, holder, found.get(holder.session.item), here)
+        return out
+
+    @staticmethod
+    def _judge(runner: str, holder: Holder, value: object, here: str | None) -> Answer:
+        if value in PRESENT:
+            return Answer("present", str(value))
+        if value == "absent":
+            if runner not in SERVERS:
+                return Answer("absent", "the runner holds no session for it")
+            if holder.place is None:
+                return Answer(
+                    "silent",
+                    "absent, but the slot was reserved outside any terminal server, "
+                    "so no server can say it ended",
+                )
+            if here is None:
+                return Answer(
+                    "elsewhere",
+                    f"asked outside any `{runner}` terminal server: ask from a terminal of "
+                    f"{holder.place}",
+                )
+            if here != holder.place:
+                return Answer(
+                    "elsewhere",
+                    f"asked from {here}, but the slot was reserved from {holder.place}: "
+                    "ask from a terminal of that server",
+                )
+            return Answer("absent", "its terminal server lists no session for it")
+        if value is None:
+            return Answer("silent", f"runner `{runner}` did not report it")
+        if value == "unknown":
+            return Answer("silent", f"runner `{runner}` says its state is unknown")
+        return Answer("silent", f"runner `{runner}` said {value!r}, which fr does not know")
