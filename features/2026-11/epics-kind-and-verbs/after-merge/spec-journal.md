@@ -28,3 +28,10 @@ Evidence: CI run 47135782429 green on the merged head of #1820 (714249eecb): tes
 Step: pre-merge — CI: the six verbs, the artifact-trigger gating and the import rule (R26); status, publish (plan, apply, idempotence, default-branch refusal, `forge.issues: off`), index render and round trip, the two-sided drift check, the three port operations on both GitHub clients and the unsupported-forge path (R11 to R15) (rows `epic-issue-index`, `epic-sub-issues`).
 
 Evidence: Verbs and layering: CI run 47135782429 on #1820 (714249eecb). Publication, index and forge port: CI run 50310295264 on #2101 (c163b9ae92). All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-5 created=2026-12-23T22:58:48+00:00 -->
+### test-plan-step-5 · discovery · Test Plan step 5: ran
+
+Step: pre-merge — CI: each of the three closing-line writers on a parent, the close-out trust rule, `deliver`'s refusal, the port's refusal to close a parent, the member and `--issue` refusals, `fr epic close` (R16, R17, R19) (row `epic-close-invariant`).
+
+Evidence: CI run 50310295264 green on the merged head of #2101 (c163b9ae92): closing keywords, close-out and fr epic close. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
