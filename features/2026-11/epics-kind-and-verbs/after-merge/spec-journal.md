@@ -42,3 +42,10 @@ Evidence: CI run 50310295264 green on the merged head of #2101 (c163b9ae92): clo
 Step: pre-merge — CI: facts 23 (and a file below it), judgements 15 (and an `epic` key below it), the index trust gate, the bounded sub-issue read, the three check sets, the derived feature members and the order warning on the board (R18, R20, R21) (row `epic-triage`).
 
 Evidence: CI run 50670858850 green on the merged head of #2140 (e8d5c0b73e): test_triage_epics. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-7 created=2026-12-23T22:59:48+00:00 -->
+### test-plan-step-7 · discovery · Test Plan step 7: ran
+
+Step: pre-merge — CI: the skill's prose (neutrality tripwire, attribution, the hand-off sentences), the mirrors, the installer and the README table (R22 to R24) (row `epic-wayfinding-skill`).
+
+Evidence: CI run 51087128130 green on the merged head of #2165 (9aa286cb44): neutrality, mirrors, installer and README table. This step is CI only. The harness walks belong to the row epic-wayfinding-skill, which stays open. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
