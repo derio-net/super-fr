@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-station-bindings
+captures:
+- host: h-b602da22
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-23T05:35:51+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: a903149e-ddab-47df-a8a5-ddcd32d8943e
+    unavailable: reader failed

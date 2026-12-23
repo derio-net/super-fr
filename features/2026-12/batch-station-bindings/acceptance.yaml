@@ -1,0 +1,62 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-station-bindings
+repo: derio-net/super-fr
+rows:
+  - id: hosts-check-names-impossible-bindings
+    capability: Stations
+    acceptance: Before any session starts, an operator runs one command and sees every
+      binding and fallback on this host that cannot staff its station, each with what
+      to change; a model that could not be probed is called unprobed, never ok.
+    origin:
+    - spec:2026-12-batch-station-bindings#R4
+    - spec:2026-12-batch-station-bindings#R5
+    - spec:2026-12-batch-station-bindings#R6
+    - spec:2026-12-batch-station-bindings#R7
+    - spec:2026-12-batch-station-bindings#R9
+    - spec:2026-12-batch-station-bindings#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/hosts-check.sh
+  - id: stations-repo-declares-access
+    capability: Stations
+    acceptance: A repo with no file has the five stations the shipped workflows use,
+      and its own file changes one station's access or adds a station without restating
+      the others.
+    origin:
+    - spec:2026-12-batch-station-bindings#R1
+    - spec:2026-12-batch-station-bindings#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/hosts-check.sh
+  - id: stations-guarded-configuration
+    capability: Stations
+    acceptance: Nobody can change which access a station gets by pushing to an unprotected
+      configuration branch; fr uses the shipped stations and says so, and refuses when
+      it cannot tell whether the branch is protected.
+    origin:
+    - spec:2026-12-batch-station-bindings#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/stations-guarded.sh
+  - id: profile-reach-form
+    capability: Stations
+    acceptance: A profile can declare the network endpoints its work needs, and a malformed
+      one is reported by name before a session depends on it.
+    origin:
+    - spec:2026-12-batch-station-bindings#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/hosts-check.sh

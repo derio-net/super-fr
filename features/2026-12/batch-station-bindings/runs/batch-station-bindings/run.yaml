@@ -3,11 +3,14 @@ run: 2026-12-batch-station-bindings
 workflow: fr-goal@2
 branch: feat/batch-station-bindings
 started: '2026-12-22T23:09:47+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-22T23:10:08+00:00'
+    state: done
+    at: '2026-12-23T05:35:50+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 7d814f4340776bd711538b79b2772f644722b4ba57aad35b21bf3af96d11fffd
             revision: 350ac3397d115ff2700a119b843e83540e86e8687521a51ca4a7f270d27da72b
             transitions: []
+            receipt: 2a8b5037db9805b4983907890fbf3359203abfe69dda4c6b7e8c9a52a9338709
+            results: {}
           harness: omp
           session: a903149e-ddab-47df-a8a5-ddcd32d8943e
+          returned: '2026-12-23T05:35:50+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
