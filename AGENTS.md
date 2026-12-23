@@ -64,6 +64,19 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `fr.epic` imports no `typer`, no `rich.console`, no `fr.commands`
     (`tests/unit/test_epic_layering.py`). Not in `READ_ONLY_COMMANDS`: the artifact
     trigger gates it. Author doc: `docs/epics.md`.
+  - **`fr/capacity`** (spec `2026-12-batch-host-capacity`) — one ledger of agent sessions per
+    host, `~/.cache/fr/host/capacity.json` (`FR_HOST_CACHE_DIR` moves it; `tests/conftest.py`
+    sandboxes it for every test). `model.py` (frozen, `extra="forbid"`, `version: 1`),
+    `admission.py` (pure: `decide` and `queue` share one walk, oldest waiter first),
+    `host.py` (`slots:` of `~/.config/fr/hosts.yaml`, load, memory, `docker info`; an unread
+    sample is a reason, never an exception), `sessions.py` (`RunnerAnswers`: present, absent,
+    silent, elsewhere, server-gone; an `absent` counts only from the terminal server the slot
+    was reserved from) and `ledger.py` (the `HostCapacity` port, `FileHostCapacity` under
+    `fr.file_lock`; runners are asked outside the lock, so an answer applies only to the same
+    token and `launched_at` it was asked about). It imports no runner, no `fr.triage` and no
+    console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is the
+    `fr_dispatch` soft point. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
+    `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
