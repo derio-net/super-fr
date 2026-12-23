@@ -13,6 +13,10 @@ covers:
   - packages/fr/src/fr/labels.py
   - packages/fr/src/fr/item_state.py
   - packages/fr/src/fr/commands/apply_cmd.py
+  - packages/fr/src/fr/commands/run_ready_cmd.py
+  - packages/fr/src/fr/run/ready/**
+  - packages/fr/src/fr/run/ticket_source.py
+  - packages/fr/src/fr/placement/live.py
   - scripts/validate-plans.sh
 reviewed: 2026-12-23 `fr run ready`, its two answers, the three reasons a run is not offered, its exit codes and `RunSource` (#2186); 2026-12-21 the forge settings are read from `fr-config` under quiet and the default branch under `repo`; `.fr/plan-config.yaml` is named in its configuration space, and the sync example says what `--yes` does per placement (docs-placement-accuracy); 2026-12-19 a first assignment must open with the header naming the pinned commit; the pin binds trackers and the runner for the whole plan, reads strictly, keeps one pull request, and reports per-plan JSON states; quiet dispatch is pinned (D28); the pin on fr-config, what it binds and when a tick refuses; 2026-12-17 merged main into gates-and-queue, keeping the notes of both sides and checking the text against the merged code; 2026-12-16 still true; only a gate name in the driver's held line changed (gates-and-queue R29a); 2026-12-15 still true after omp readers (validate_model accepts omp provider/id as OpenCode does; no label or lifecycle change); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-05 still true; a mistyped gate label now holds its gate, a gate label this page does not describe (batch gate-truth-2); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains lost names and unreadable ages; no lifecycle change); 2026-11-30 still true after herdr-restart-truth (restart failure reasons only; no lifecycle change); 2026-11-30 still true; 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane; 2026-11-28 the validator reads the old plan-config only before fr 9.2 (S1 follow-ups R7); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 the plan profile moves to `.fr/plan-config.yaml`, and `fr repos sync` proposes it under quiet and stealth (S1 R9, p4-r9); 2026-11-22 the ready-fr label description now names fr triage admit; 2026-11-20 the two fr-queue labels (release, postmerge-done) are DevOps-stage words to the merge queue, not dispatch labels; 2026-11-17 still true after batch triage-intake (the new ready-fr label is an operator label of triage, not a dispatch label); 2026-11-15 no shipped tick caller; labels.py gained readers for the gate labels of an environment instance (`gate:<gate>@<env>`), which are not dispatch labels and which this page does not describe (tester-gate-walker R4); the lifecycle is unchanged); `fr repos sync` resolves its default manifest from `$HOME` when it runs (R15); the lifecycle is unchanged (triage-hardening). 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 a failed dedup lookup hands nothing over (#1499); the cncd symlink refusal (#1501) changes no label; forge-off refusals checked against apply and undispatch
 ---
@@ -142,8 +146,8 @@ must review and approve each pin pull request.
 
 ## Ready tickets of every run
 
-`fr run ready` lists every live run of the repo, from the base clone or any workspace of
-it: the run, its next ticket (step and phase), the ticket's station, and two answers, each
+`fr run ready` lists every live run of the repo's own placement, and each stealth run that
+has a workspace on this host, from the base clone or any workspace of the repo: the run, its next ticket (step and phase), the ticket's station, and two answers, each
 with the reason when it is no.
 
 - **here**: this host has the run's workspace, it is not behind the published state, and
@@ -170,13 +174,15 @@ not in the list: a published cursor written by a newer fr, an input (a spec, a p
 missing or changed since the ticket was issued, a workflow fr does not know, two live runs of
 one id. Product code that moved is no input: that run stays in the list and says so.
 
-What only this host cannot read hides no published run. A workspace whose directory is gone,
-that has another branch or none checked out (a rebase), that was set up under another
-placement, or whose own copy of the cursor cannot be read is named under `Unreadable`, and its
-run is still listed as published: `here` is no, with that reason, and `elsewhere` may be yes.
-A run that was never published is then listed from the local branch the workspace is for. Commits
-of a local branch that were not pushed count as newer state of this host with or without a
-workspace.
+What only this host cannot read hides no published run of the repo's own placement. A workspace
+whose directory is gone, that has another branch or none checked out (a rebase), that was set
+up under another placement, or whose own copy of the cursor cannot be read is named under
+`Unreadable`, and its run is still listed as published: `here` is no, with that reason, and
+`elsewhere` may be yes. Under `repo` a run that was never published is then listed from the
+local branch the workspace is for; under quiet, from this host's `fr` checkout. A stealth run
+is found through its workspace alone, so one whose workspace directory is gone is named and not
+listed. Commits of a local branch that were not pushed count as newer state of this host with
+or without a workspace.
 
 The command never migrates an artifact, so one an older fr wrote is read as it is or named. A
 run below the old artifact root is named; in a checkout with that root alone the command exits 2.
@@ -184,12 +190,19 @@ run below the old artifact root is named; in a checkout with that root alone the
 The command first fetches the origin's branches and each stealth run's tracking branch. It
 moves remote-tracking refs and nothing else, and prunes none; a branch gone from the
 origin counts as not published. A branch that such a leftover ref keeps out (git holds no
-ref `topic` beside `topic/x`) is named with the command that removes the ref. `--no-fetch`
-reads the last fetch and starts no git network process; the forge is still asked which
-branches merged, and a run it gave no answer for is named. `--json` prints the same as
-data. Exit 0 when everything was read, 1 when a run, a workspace or a record could not be
-(each is named under `Unreadable`), 2 when the origin could not be fetched or the placement
-branch or the default history cannot be read.
+ref `topic` beside `topic/x`) is named with the command that removes the ref.
+
+Anyone who can push names the origin's branches, so each ref is read only while it holds the
+commit the origin reported. One that does not (it moved meanwhile, or two names are one file
+on this host), a branch named `HEAD`, a name that is not UTF-8 and, where the filesystem
+ignores case, a name like `FR` beside `fr` are named and read from no ref. When it is `fr`,
+`fr-config` or the default branch that does not hold it, the command exits 2.
+
+`--no-fetch` reads the last fetch and starts no git network process; the forge is still asked
+which branches merged, and a run it gave no answer for is named. `--json` prints the same as
+data. Exit 0 when everything was read, 1 when a run, a workspace or a record could not be (each
+is named under `Unreadable`), 2 when the origin could not be fetched or the placement branch or
+the default history cannot be read.
 
 ## Optional runner protocols
 
