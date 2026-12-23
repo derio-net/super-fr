@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-station-bindings
 base: 7e1b27b28a5e18e237d498855cef611d5ef98510
+heads:
+- 22a52adf8d42729892ad9a55392bc025c3578765
