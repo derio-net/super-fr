@@ -77,16 +77,16 @@ in the `fr-config` worktree and land it by pull request.
 Under the **stealth** placement it is `<target>/.fr/stations.yaml` on the tracking repo's
 `<branch>-config` branch.
 
-Under the **repo** placement it is `.fr/stations.yaml` in the checkout. fr cannot tell a
-partial clone of such a repo from one of a quiet repo, so it refuses both (see below).
+Under the **repo** placement it is `.fr/stations.yaml` in the checkout. A partial clone of
+such a repo looks like one of a quiet repo. So fr refuses both (see below).
 
 `.fr/profiles.yaml`, the profile declarations, is in the same place under each placement.
 
 ### It is guarded
 
 The stations file decides which access a session gets. So under quiet and stealth fr reads
-it only from the fetched tip of the configuration branch, and only while the forge enforces
-the pull-request rule on that branch. Under quiet, an owner's grant for one commit counts too
+it only from the fetched tip of the configuration branch. The forge must also enforce the
+pull-request rule on that branch. Under quiet, an owner's grant for one commit counts too
 (`fr settings trust`).
 
 On a branch that is not protected, fr uses the shipped stations. It says once, on stderr,
@@ -136,8 +136,8 @@ bindings:
 
 - `bindings:` maps a station to a list. The first binding is used. The rest are its
   fallbacks, in order.
-- A binding names a `runner:` (an installed `fr.runners` entry point), a `harness:` (an fr
-  harness id, so `claude-code`) and a `model:` for the station's own session.
+- `runner:` names an installed `fr.runners` entry point. `harness:` is an fr harness id, so
+  `claude-code`. `model:` is for the station's own session.
 - `provides:` lists what the binding provides. Without it, the runner's declared
   capabilities count.
 - `spaces:` on a binding limits it to some of the host's spaces. In another repo the check
@@ -161,8 +161,9 @@ and every fallback the same way. It refuses a binding when:
 - the runner cannot message its sessions (it has no `SessionMessenger`);
 - the runner says it cannot start the harness;
 - the binding does not provide a capability the station requires;
-- the station's profile is not one the repo has, the host does not list it, the default
-  profile cannot be told, or the profile's `reach:` is malformed;
+- the repo does not have the station's profile, or the host does not list it;
+- the station names no profile, and fr cannot tell the default one;
+- the profile's `reach:` is malformed;
 - the model's provider no longer serves it.
 
 Each refusal names the station, the binding's place in the list, and what to change. Every
@@ -182,7 +183,7 @@ The report also says:
 These two lines are information, not refusals.
 
 Exit 0 when no binding is refused, 1 when one is, 2 when a file is malformed or cannot be
-read safely. With no host file it still reads the repo's stations, so a bad stations file is
+read safely. With no host file it still reads the repo's stations. So a bad stations file is
 an error in CI too, when fr uses that file. On an unprotected configuration branch fr ignores
 it, says so, and does not check it. Then it says that nothing is bound, names the path, and
 exits 0. `--json` prints the

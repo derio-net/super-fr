@@ -148,11 +148,14 @@ method, `session_background(items)`, and returns the ids of the items whose sess
 while background work runs. A runner that raises costs the Batches page one note and no
 background reading.
 
-`fr hosts check` reads three things off the runner's class, without building it:
-`capabilities`, which every runner declares; the optional `harnesses`, the fr harness ids it
-can start; and whether it implements `SessionMessenger` (`message(item, text)`, which sends
-text to a session). Declare the first two on the class. The check refuses a binding whose
-runner has no `capabilities` there or no `SessionMessenger`.
+`fr hosts check` reads three things off the runner's class. It does not build the runner.
+
+- `capabilities`, which every runner declares.
+- `harnesses`, which is optional: the fr harness ids it can start.
+- `SessionMessenger`: the method `message(item, text)`, which sends text to a session.
+
+Declare the first two on the class. The check refuses a binding whose runner has no
+`capabilities` there or no `SessionMessenger`.
 
 ## The optional plan profile
 
