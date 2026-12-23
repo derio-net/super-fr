@@ -93,6 +93,22 @@ def closing_repos(facts: Facts | None, judgements: Judgements | None) -> set[str
     return out
 
 
+def releasing_repos(judgements: Judgements | None, scope: str) -> set[str]:
+    """The repos whose current queue record (*scope*'s, `latest_record`) holds an open
+    release-only train, or a release the operator asked for that is not blocked (#2181): read
+    every pass, since neither the slot's CI nor the ask touches the repo's issue list."""
+    from fr.triage.wave_queue import latest_record, replay
+
+    out: set[str] = set()
+    queues = judgements.queues if judgements is not None else []
+    for repo in {q.repo for q in queues}:
+        record = latest_record(queues, scope, repo)
+        rep = replay(record) if record is not None else None
+        if rep is not None and (rep.release_train or (rep.asked and rep.blocked is None)):
+            out.add(repo)
+    return out
+
+
 def deadline_repos(
     facts: Facts | None, judgements: Judgements | None, since: datetime | None, now: datetime
 ) -> set[str]:
@@ -249,11 +265,13 @@ def plan_pass(
     full: bool | None = None,
     closing: set[str] | frozenset[str] = frozenset(),
     deadline: set[str] | frozenset[str] = frozenset(),
+    releasing: set[str] | frozenset[str] = frozenset(),
 ) -> PassPlan:
     """The pass's kind and the repos it reads (R7, R9-R11). The *closing* repos
     (`closing_repos`) are read on every pass, whatever its kind: a would-be quiet pass
     with any becomes a partial one that reads only them (merge-truth R8). The *deadline*
-    repos (`deadline_repos`) are read the same way (R7 of spec 2026-11-27-queue-followups)."""
+    repos (`deadline_repos`) are read the same way (R7 of spec 2026-11-27-queue-followups),
+    and so are the *releasing* ones, whose release-only train is unfinished (#2181)."""
     every = frozenset(repos)
     if state.summary is None:
         # The last pass never planned (it failed after its collect, p2-r1): its ETags may be
@@ -261,7 +279,7 @@ def plan_pass(
         changed = set(every)
     due = full_due(state, now) if full is None else full
     kind = pass_kind(state, now, changed, digest, below_floor=below_floor)
-    reading = frozenset(closing) | frozenset(deadline)
+    reading = frozenset(closing) | frozenset(deadline) | frozenset(releasing)
     reading &= every
     if kind == "quiet" and reading:
         kind = "partial"

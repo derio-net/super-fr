@@ -8,7 +8,7 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from dataclasses import asdict, replace
 from functools import partial
 from typing import Any
 
@@ -23,6 +23,7 @@ from fr.triage.batch import (
     batch_pr,
     claim_authors,
 )
+from fr.triage.batch_drive import Pass, Summary, settle
 from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.drive_errors import (
@@ -44,6 +45,8 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.operator_entries import carry_hand_back
+from fr.triage.placement_gate import UNREAD
+from fr.triage.probe import PassPlan, releasing_repos
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_comment import sync as queue_comments_sync
 from fr.triage.queue_exec import (
@@ -73,6 +76,10 @@ from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError
 from fr.triage.wave_queue import QueueAction, QueuePlan
 from fr.verification.lifecycle import ObligationsUnknownError
+
+RELEASE_TRIES = 10
+"""Passes in a row an owed release may go unbuilt before it is the operator's, as many as the
+loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`)."""
 
 
 class QueueMixin(DriverState):
@@ -109,6 +116,52 @@ class QueueMixin(DriverState):
             release=self._release_run(block, ctx.client, repo),
         )  # fmt: skip
         return QueueExecutor(ports)
+
+    def _settled(
+        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+    ) -> tuple[Summary, set[str], list[str]]:
+        """The pass's summary once its actions ran, the repos whose release-only train is
+        unfinished (#2181), and those of them only the operator can move. Unfinished are the
+        trains *plan* counted already, what the executor *left* after it was planned, and what
+        this pass held or could not read. Each is pending, but one not built, held, out of
+        reach or missing a required check `RELEASE_TRIES` passes in a row is blocked: whatever
+        stops it does not clear by itself (review d-r4, d-r6, d-r7)."""
+        counted = {q.repo for q in plan.queues if q.releasing}
+        unread = {s.repo for s in facts.skipped}
+        unread |= {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
+        owed = releasing_repos(judgements, scope_id(self.scope))
+        if self.pacer is not None:
+            owed |= set(self.pacer.state.releasing)
+        waiting = (owed & unread) | {r for r, how in left.items() if how == "unbuilt"}
+        waiting |= {q.repo for q in plan.queues if q.release_held}
+        waiting |= {r for r in counted if self._queue_needs.get(r)}  # a check never reported
+        releasing = counted | left.keys() | waiting
+        tries = self._release_tries  # changed in place: a repo no longer waiting starts again
+        for repo in tries.keys() - waiting:
+            del tries[repo]
+        for repo in waiting:
+            tries[repo] = tries.get(repo, 0) + 1
+        stuck = sorted(r for r, n in tries.items() if n >= RELEASE_TRIES)
+        summary = settle(plan.summary, held=self._held)
+        return (
+            replace(
+                summary,
+                pending=summary.pending + len(releasing) - len(counted) - len(stuck),
+                blocked=summary.blocked + len(stuck),
+            ),
+            releasing,
+            [f"the release of {r}" for r in stuck],
+        )
+
+    def _record_pass(self, paced: PassPlan | None, summary: Summary, releasing: set[str]) -> None:
+        """What the next paced pass decides on: this one's *summary* and *releasing* repos."""
+        if self.pacer is not None and paced is not None:
+            self.pacer.record_summary(
+                asdict(summary),
+                digest=paced.digest,
+                held=paced.dispatch_held is not None,
+                releasing=releasing,
+            )
 
     def _release_run(self, block: QueueBlock, client: Any, repo: str) -> ReleaseRun | None:
         """gates-and-queue R35a, R56: under `queue.release: train`, how each slot of a train

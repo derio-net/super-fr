@@ -22,7 +22,7 @@ covers:
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
   - docs/cloud-setup.md
-reviewed: 2026-12-22 still true, a debug batch's red and conflict briefs also say to renew the review (#2174); 2026-12-22 still true, the cloud-setup edit only says scaffold renders the agents under `repo` (gh#2147); 2026-12-21 the wave-of-batches label is shortened to "post_merge, one commit" to fit its panel (review p4-r6); 2026-12-21 the driver serves only quiet and stealth repos, so the `.fr/` files it names are in the configuration space and a finished run is closed out, not archived; the close-out paragraphs that described the collected close-out (a migration before an archive, a close-out session's late pull request, waiting for the wave) are gone, and the wave-of-batches figure says the close-out is one fr commit; the cloud guide changed only where it names a configuration file (docs-placement-accuracy); 2026-12-20 epic relationship warnings on the board do not change the driver; 2026-12-20 an after on a landed batch waits for every ops-post its typed obligations owe and its close-out for every post-merge pass, read from the PR's trusted markers; the rows-walked pass refuses a typed instance (spec 2026-12-batch-workflow-solo §D); epic relationship warnings on the board do not change the driver; 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
+reviewed: 2026-12-22 a tagged candidate can owe its final, and `drive` waits for a release-only train (#2175, #2181); 2026-12-22 still true, a debug batch's red and conflict briefs also say to renew the review (#2174); 2026-12-22 still true, the cloud-setup edit only says scaffold renders the agents under `repo` (gh#2147); 2026-12-21 the wave-of-batches label is shortened to "post_merge, one commit" to fit its panel (review p4-r6); 2026-12-21 the driver serves only quiet and stealth repos, so the `.fr/` files it names are in the configuration space and a finished run is closed out, not archived; the close-out paragraphs that described the collected close-out (a migration before an archive, a close-out session's late pull request, waiting for the wave) are gone, and the wave-of-batches figure says the close-out is one fr commit; the cloud guide changed only where it names a configuration file (docs-placement-accuracy); 2026-12-20 epic relationship warnings on the board do not change the driver; 2026-12-20 an after on a landed batch waits for every ops-post its typed obligations owe and its close-out for every post-merge pass, read from the PR's trusted markers; the rows-walked pass refuses a typed instance (spec 2026-12-batch-workflow-solo §D); epic relationship warnings on the board do not change the driver; 2026-12-19 only trains make releases; retired workflow mode holds only its repo (quiet cleanup R35)
 ---
 
 ## Why a loop and not a checklist?
@@ -217,9 +217,13 @@ is true now, not from what it remembers. In order, a pass:
     above the last final, or a final that a gate still holds. A refused number is recorded,
     the board shows why, and pull requests keep landing; `fr triage queue release --cancel`
     drops an asked number. A release that landed but has no tag yet is not owed again, so
-    the driver does not run the program for it. The release workflow then only checks the
-    tip of the base branch and tags it, on every push to it and once a day; it tags only the
-    number the program makes from the inputs the release commit records. See the merge
+    the driver does not run the program for it. A base branch that stands at a tagged release
+    candidate can still owe its final, so there the program is asked. `drive` keeps running
+    until such a train lands, even when every batch is closed out. It stops with exit 3 when
+    the release is blocked, or could not be made in ten passes in a row, since then it needs
+    you. The release workflow only checks the tip of the base branch and tags it, on every
+    push to it and once a day; it tags only the number the program makes from the inputs the
+    release commit records. See the merge
     protection page. A missing `release:` behaves as `none`, which runs the queue without
     releases. A repo still set to `workflow` is held without starting its batches or
     landing its queue entries. Its sessions are not re-homed or restarted, and its open PRs
