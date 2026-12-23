@@ -51,6 +51,11 @@ class Runner(Protocol):
     the attribute is.
     """
 
+    # Optional, so not a member here: `harnesses: frozenset[str]`, a CLASS attribute naming
+    # the fr harness ids (`fr.harness.HARNESSES`, so `claude-code`, never a payload's
+    # `claude`) the runner can start. `fr hosts check` reads it off the registered class
+    # (`registry.runner_facts`); a runner without it is never refused for its harness.
+
     units: frozenset[str]
     """The decomposition units this backend takes (`run` | `phase` | `spec`).
 

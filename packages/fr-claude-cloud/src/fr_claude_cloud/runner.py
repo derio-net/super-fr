@@ -36,6 +36,7 @@ class ClaudeCloudRunner:
     name = "claude-cloud"
     capabilities: frozenset[str] = frozenset({"git", "tests", "scm", "network"})
     units: frozenset[str] = frozenset({"run"})
+    harnesses: frozenset[str] = frozenset({"claude-code"})  # `HARNESSES` in fr's ids
 
     def __init__(self, state_dir: Path | None = None) -> None:
         self._box = Mailbox(state_dir)

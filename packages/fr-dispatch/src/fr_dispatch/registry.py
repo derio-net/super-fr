@@ -19,6 +19,8 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from fr.stations.model import RunnerFacts
+
     from fr_dispatch.protocols import Runner
 
 GROUP = "fr.runners"
@@ -46,15 +48,40 @@ def runner_units(name: str) -> frozenset[str] | None:
     decides what that means; `fr apply --to` refuses it. Raises
     `RunnerLoadError` for a name nobody registers or a class that won't load.
     """
+    units = getattr(_runner_class(name), "units", None)
+    return frozenset(units) if units is not None else None
+
+
+def _runner_class(name: str) -> object:
+    """The class registered as *name*, loaded, never built; `RunnerLoadError` for a name
+    nobody registers or a class that won't load."""
     runners = available_runners()
     if name not in runners:
         raise RunnerLoadError(f"runner `{name}` is not installed")
     try:
-        cls = runners[name].load()  # type: ignore[attr-defined]
+        return runners[name].load()  # type: ignore[attr-defined]
     except Exception as e:  # noqa: BLE001 — a broken adapter is reported, not raised raw
         raise RunnerLoadError(f"runner `{name}` failed to load: {e}") from e
-    units = getattr(cls, "units", None)
-    return frozenset(units) if units is not None else None
+
+
+def runner_facts(name: str) -> RunnerFacts:
+    """What the runner registered as *name* says about itself, read off its class without
+    building it (spec 2026-12-batch-station-bindings R10), so it answers outside the runner's
+    own environment: whether it satisfies `SessionMessenger`, its `capabilities`, and the fr
+    harness ids in its optional `harnesses` (None when it declares none). Raises
+    `RunnerLoadError` as `runner_units` does."""
+    from fr.stations.model import RunnerFacts
+
+    from fr_dispatch.protocols import SessionMessenger
+
+    cls = _runner_class(name)
+    harnesses = getattr(cls, "harnesses", None)
+    return RunnerFacts(
+        name=name,
+        messenger=isinstance(cls, type) and issubclass(cls, SessionMessenger),
+        capabilities=frozenset(getattr(cls, "capabilities", ())),
+        harnesses=None if harnesses is None else frozenset(harnesses),
+    )
 
 
 def load_runner(name: str) -> Runner:

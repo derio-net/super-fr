@@ -35,7 +35,7 @@ from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import AdoptTarget
 
 from fr_herdr import _hc, hc_session, managed, opencode
-from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
+from fr_herdr.runner import FR_HARNESSES, HARNESSES, agent_name, stable_checkout
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -346,6 +346,7 @@ class HerdrCoreRunner:
     name = "herdr-core"
     capabilities: frozenset[str] = frozenset({"git", "tests", "scm", "devcontainer"})
     units: frozenset[str] = frozenset({"run"})
+    harnesses: frozenset[str] = FR_HARNESSES
 
     @classmethod
     def from_env(cls) -> HerdrCoreRunner:
