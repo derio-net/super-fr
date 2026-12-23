@@ -147,19 +147,20 @@ must review and approve each pin pull request.
 ## Ready tickets of every run
 
 `fr run ready` lists every live run of the repo's own placement, and each stealth run that
-has a workspace on this host, from the base clone or any workspace of the repo: the run, its next ticket (step and phase), the ticket's station, and two answers, each
-with the reason when it is no.
+has a workspace on this host. It works from the base clone and from any workspace of the repo.
+For each run it gives the next ticket (step and phase) and the ticket's station. It also gives
+two answers, each with the reason when it is no:
 
-- **here**: this host has the run's workspace, it is not behind the published state, and
-  the ticket does not wait.
+- **here**: this host has the run's workspace, not behind the published state, and the ticket
+  does not wait.
 - **elsewhere**: the cursor, every input and the product code are published, this host
   holds nothing newer of the run, and the ticket does not wait. A stealth run never starts
   elsewhere.
 
 The next ticket is the one `fr run status --json` gives. A run with no workspace here is
 decided from what is published: the placement branch and the product branch as last
-fetched. So is a run whose workspace here is behind that: it is shown as published, and it
-does not start here until this checkout is brought up to date. A run is live while a
+fetched. So is a run whose workspace here is behind that. It does not start here until this
+checkout is brought up to date. A run is live while a
 branch claims its feature and the feature has not merged (under `repo`, until the default
 branch holds its cursor). A delivered run is not a row: the last line counts and names
 those that wait for their merge.
@@ -170,17 +171,27 @@ it is solo. Every run is solo until station staffing exists, so nothing is offer
 run items.
 
 A run that cannot be read or judged is named under `Unreadable` with the reason, and it is
-not in the list: a published cursor written by a newer fr, an input (a spec, a plan) that is
-missing or changed since the ticket was issued, a workflow fr does not know, two live runs of
-one id. Product code that moved is no input: that run stays in the list and says so.
+not in the list. Examples:
 
-What only this host cannot read hides no published run of the repo's own placement. A workspace
-whose directory is gone, that has another branch or none checked out (a rebase), that was set
-up under another placement, or whose own copy of the cursor cannot be read is named under
-`Unreadable`, and its run is still listed as published: `here` is no, with that reason, and
-`elsewhere` may be yes. Under `repo` a run that was never published is then listed from the
-local branch the workspace is for; under quiet, from this host's `fr` checkout. A stealth run
-is found through its workspace alone, so one whose workspace directory is gone is named and not
+- a published cursor written by a newer fr;
+- an input (a spec, a plan) that is missing or changed since the ticket was issued;
+- a workflow fr does not know;
+- two live runs of one id.
+
+Product code that moved is no input: that run stays in the list and says so.
+
+What only this host cannot read hides no published run of the repo's own placement. fr names a
+workspace under `Unreadable` in these cases:
+
+- its directory is gone;
+- it has another branch checked out, or none (a rebase);
+- it was set up under another placement;
+- its own copy of the cursor cannot be read.
+
+Its run is still listed as published: `here` is no, with that reason, and `elsewhere` may be
+yes. The command then lists a run that was never published from what this host has. Under `repo` that is
+the workspace's local branch, under quiet the `fr` checkout. A stealth run
+is found through its workspace alone. One whose workspace directory is gone is named and not
 listed. Commits of a local branch that were not pushed count as newer state of this host with
 or without a workspace.
 
@@ -188,28 +199,41 @@ The command never migrates an artifact, so one an older fr wrote is read as it i
 run below the old artifact root is named; in a checkout with that root alone the command exits 2.
 
 The command first fetches the origin's branches and each stealth run's tracking branch. It
-moves remote-tracking refs and nothing else, and prunes none; a branch gone from the
-origin counts as not published. A branch that such a leftover ref keeps out (git holds no
-ref `topic` beside `topic/x`) is named with the command that removes the ref.
+moves remote-tracking refs and nothing else, and prunes none. A branch gone from the
+origin counts as not published. Git holds no ref `topic` beside
+`topic/x`, so such a leftover ref may keep another branch out. The command names that branch with the
+command that removes the ref.
 
-Anyone who can push names the origin's branches, so each ref is read only while it holds the
-commit the origin reported. One that does not (it moved meanwhile), a branch named `HEAD` and
-a name that is not UTF-8 are named and read from no ref. So are, where the filesystem ignores
-case, a `Feat` beside `feat/x` and two branches whose names differ in case alone; of `FR` and
-`fr` that is `FR` alone, and the same goes for `fr-config` and the default branch. When one of
-these three does not hold the reported commit, the command exits 2. Under `repo`, a branch
-with more than 200 cursors, or 1,000,000 bytes of them, that the default branch does not hold is
-named and none of them is read. A run whose branch or feature has more than 20,000 artifact files
-and directories, or 200 MB of them, is named too, and so are the runs of a branch left over once
-judging its others took 60 seconds.
+Anyone who can push names the origin's branches. So fr reads a ref only while it holds the
+commit the origin reported. It names each of these branches and reads none of them:
 
-`--no-fetch` reads the last fetch as git lists it and starts no git network process: where the
-filesystem ignores case, a branch git lists in another spelling (`feat/y` as `Feat/y`, beside
-`Feat/x`) then counts as not published. The forge is still asked
-which branches merged, and a run it gave no answer for is named. `--json` prints the same as
-data. Exit 0 when everything was read, 1 when a run, a workspace or a record could not be (each
-is named under `Unreadable`), 2 when the origin could not be fetched or the placement branch or
-the default history cannot be read.
+- one that moved meanwhile;
+- one named `HEAD`, or with a name that is not UTF-8;
+- where the filesystem ignores case, two branches whose names differ in case alone, and a
+  `Feat` beside `feat/x`. Of `FR` and `fr` that is `FR` alone, and the same goes for
+  `fr-config` and the default branch.
+
+The command exits 2 when `fr`, `fr-config` or the default branch does not hold the reported
+commit.
+
+What one branch may cost has a limit, and fr names what goes past it:
+
+- Under `repo`, a branch may hold 200 cursors that the default branch does not, with
+  1,000,000 bytes in total. Past that, fr reads none of them.
+- A run's branch or feature may have 20,000 artifact files and directories, with 200 MB in
+  total.
+- Once the runs of one branch took 60 seconds to judge, fr judges no more of them.
+
+`--no-fetch` reads the last fetch as git lists it and starts no git network process. Where the
+filesystem ignores case, git may list `feat/y` as `Feat/y`, beside `Feat/x`. Such a branch then
+counts as not published. fr still asks the forge which branches merged, and names a run it gave
+no answer for. `--json` prints the same as data.
+
+The exit codes:
+
+- 0: fr read everything.
+- 1: fr could not read a run, a workspace or a record. It names each under `Unreadable`.
+- 2: fr could not fetch the origin, or cannot read the placement branch or the default history.
 
 ## Optional runner protocols
 
