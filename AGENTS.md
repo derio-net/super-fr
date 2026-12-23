@@ -176,6 +176,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `packages/fr-opencode-plugin/src/idle.ts` (`session.idle` on 2.0.32,
     `session.execution.succeeded` on 2.1.x — CONTINUES; live-proven 2026-10-23,
     so `enforced`). Both act at most once per run `position`.
+    **Ready tickets** (spec `2026-12-batch-ready-tickets`): one decision
+    (`tickets.decide`/`project`) reads its inputs from a `TicketSource`
+    (`ticket_source.py`): `checkout(root)`, or `published(...)`, a temporary byte
+    copy of one placement commit and one product commit, gone with what the
+    process remembers of it after the block. `ready.py` lists every live run for
+    `fr run ready` (`commands/run_ready_cmd.py`): its unit, a `here` and an
+    `elsewhere` answer, what withholds it, and every run it cannot read, named.
+    `fr/placement/live.py` holds the one rule for live, landed and waiting that
+    quiet plan discovery (`placement/dispatch.py`) shares. `fr_dispatch.run_source.
+    RunSource` yields the offered tickets as run items and reads again only when
+    a ref, a checkout or a workspace record moved.
   - **`fr/tracker`** — the tracker protocol (`model.py`'s `Tracker` Protocol
     + `TrackedItem`, a structural stand-in for `WorkItem` so `fr` never
     imports `fr_dispatch`; `github.py`'s `GithubTracker` is the one
