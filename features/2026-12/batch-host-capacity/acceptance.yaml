@@ -1,0 +1,59 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-host-capacity
+repo: derio-net/super-fr
+rows:
+  - id: host-capacity-one-count
+    capability: One count of agent sessions per host
+    acceptance: When several callers on one host ask for the last session slot at once,
+      exactly one gets it, the others are told to wait and why, and the next free slot
+      goes to the one that has waited longest
+    origin:
+    - spec:2026-12-batch-host-capacity#R1
+    - spec:2026-12-batch-host-capacity#R2
+    - spec:2026-12-batch-host-capacity#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: host-capacity-slot-until-gone
+    capability: One count of agent sessions per host
+    acceptance: A session's slot stays taken until its runner says the session is gone;
+      a runner that fails, does not know, or belongs to another terminal server frees
+      nothing
+    origin:
+    - spec:2026-12-batch-host-capacity#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: host-capacity-limits
+    capability: One count of agent sessions per host
+    acceptance: New sessions wait while the host is short of slots, processor time or
+      memory, and container sessions also while the container VM is full; a reading
+      fr cannot take limits nothing and is named
+    origin:
+    - spec:2026-12-batch-host-capacity#R5
+    - spec:2026-12-batch-host-capacity#R6
+    - spec:2026-12-batch-host-capacity#R7
+    - spec:2026-12-batch-host-capacity#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+  - id: host-capacity-command
+    capability: One count of agent sessions per host
+    acceptance: fr hosts capacity shows who holds a slot, who waits and what holds them
+      back, and proposes the command that frees a slot whose runner can no longer answer;
+      only the operator's own command frees it
+    origin:
+    - spec:2026-12-batch-host-capacity#R9
+    - spec:2026-12-batch-host-capacity#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate

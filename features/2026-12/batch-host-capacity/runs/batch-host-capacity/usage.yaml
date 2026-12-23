@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-host-capacity
+captures:
+- host: h-088575bc
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-23T06:13:50+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: a44e50ad-671d-47de-809f-6eaca16c1752
+    unavailable: reader failed
