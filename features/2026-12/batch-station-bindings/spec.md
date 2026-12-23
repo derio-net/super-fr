@@ -153,3 +153,4 @@ None: every requirement is proven by CI and the candidate walk before merge; no 
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-batch-station-bindings--stations | `derio-net/super-fr` | `2026-12-batch-station-bindings--stations` | — |

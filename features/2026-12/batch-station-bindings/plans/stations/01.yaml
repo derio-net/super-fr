@@ -1,0 +1,177 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Stations, host bindings and fr hosts check (R1-R11)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - hosts-check-names-impossible-bindings
+  - stations-repo-declares-access
+  - profile-reach-form
+  - stations-guarded-configuration
+  tier: standard
+  files:
+  - packages/fr/src/fr/stations/**
+  - packages/fr/src/fr/commands/hosts_cmd.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/_shipped.py
+  - packages/fr/src/fr/config/degraded.py
+  - packages/fr/src/fr/config/space.py
+  - packages/fr/src/fr/artifacts/structure.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/placement/modes.py
+  - packages/fr/src/fr/defaults/stations/stations.yaml
+  - plugins/super-fr/defaults/stations/stations.yaml
+  - packages/fr-dispatch/src/fr_dispatch/registry.py
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr-herdr/src/fr_herdr/runner.py
+  - packages/fr-herdr/src/fr_herdr/hc_runner.py
+  - packages/fr-claude-cloud/src/fr_claude_cloud/runner.py
+  - scripts/sync-defaults-data.py
+  - scripts/sync-readme.py
+  - .claude/rules/artifact-versioning.md
+  - .opencode/instructions/*.md
+  - .hermes/SOUL.d/*.md
+  - AGENTS.md
+  - README.md
+  - docs/**/*.md
+  - tests/unit/**
+  - tests/scenarios/**
+  - tests/integration/test_scenarios.py
+  - tests/integration/test_install_sh.py
+  estimate_lines: 1900
+tasks:
+- number: 1
+  title: Declarations, reach and the shipped stations (R1, R2, R4, R8)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_stations_model.py. parse_stations and parse_host accept the spec's shapes and refuse, naming the file and the field: an unknown key, a repeated key, an unknown capability in `requires` and `provides`, a bad station name, a bad harness, a model name starting with `-`, `limit: 0`, `limit: true`, `slots: 0`, a space that is not `<owner>/<repo>` or `<owner>/<repo>@<branch>`, a binding's space the host does not list, an empty binding list, a missing or future `schema_version`, a non-mapping top level, invalid YAML, an undecodable file. reach_problem: DNS, IPv4 and bracketed IPv6 with ports 1 and 65535 pass and `[]` passes; a scheme, a path, `*`, no port, port 0 and 65536, a non-string entry, a non-list value and an IPv4 octet above 255 are refused naming the entry.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: fr/stations/model.py and reach.py as the spec's Design says; validate_profiles calls reach_problem for every profile of a version-1 and a version-2 file (extend tests beside the existing gates_problem ones).
+  - id: P1.T1.S3
+    text: |-
+      RED then GREEN: ship plugins/super-fr/defaults/stations/stations.yaml with R2's `requires:`; make `stations` a fourth kind in fr._shipped (KINDS no longer derived from LEGACY_ENV_VARS; no legacy variable for it) and in scripts/sync-defaults-data.py; run the sync; extend tests/unit/test_tripwire_shipped_defaults.py (four kinds, exactly the five stations the shipped workflows' `station:` keys name) and test_install_sh.py's kind list.
+  - id: P1.T1.S4
+    text: |-
+      REFACTOR: one closed-world base for the models and one error formatter; no I/O in model.py, reach.py or check.py.
+- number: 2
+  title: The guarded read (R2, R2a, R3)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_stations_resolve.py, over real local git fixtures as the existing config-protection tests build them, with a fake forge client. Under quiet: not protected uses the shipped stations and says the ignored line once; protected reads the fetched tip, not the worktree's uncommitted or behind copy; the same answers with the configuration worktree removed; a failed fetch and an unreadable protection answer refuse; a branch known absent gives the shipped stations with no line; an owner's grant reads the granted commit; a tip without the file gives the shipped stations. Under stealth: the same for protected and not protected. Under `repo`: the checkout's file. Merge: a repo entry replaces the shipped station whole, a new name adds, the rest stay.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `usable_text(space, name, what)` in fr/config/degraded.py as the Design orders it, `stations` in SPACE_FILES, load_stations and load_host in fr/stations/resolve.py. A git or decode failure never reads as absent. Until main has `ConfigSpace.text` (#2196) keep the `repo` read and the presence test in one private helper, so taking it is a one-place change.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: share with usable_bytes what is the same (the ignored line, the grant read) without changing its behaviour; its tests stay green unedited.
+- number: 3
+  title: Runner facts and the check (R5, R6, R7, R10)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_runner_facts.py: runner_facts over the installed runners (both herdr runners and the cloud runner have the messenger and name fr harness ids, cncd has no messenger), a class that raises in `__init__` and `from_env` still answers, an unknown name and an entry point that fails to import are RunnerLoadError. tests/unit/test_stations_check.py over plain values: one test per refusal of R6 in a first binding and in a fallback; several problems of one binding all reported; `provides` absent takes the runner's capabilities and present replaces them; a runner without `harnesses` is not refused for its harness; an engine binding refused and engine never unstaffed; a binding for another space skipped and said; R2a's profile rules including a repo with no profiles; a malformed reach refuses; live, dead, unknown and no-prober models, the last two `unprobed` with the reason and no refusal; each (harness, model) probed at most once per run.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: RunnerFacts in fr/stations/model.py, runner_facts in fr_dispatch/registry.py, the `harnesses` class attribute on the two herdr runners (translated once in fr_herdr/runner.py) and the cloud runner, documented as optional in protocols.py; fr/stations/check.py returning a Report.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: each refusal is one small function returning its message; every message says what to change.
+- number: 4
+  title: fr hosts check (R7, R9)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_hosts_cmd.py through the CLI runner: exit 0, 1 and 2; no host file says so with the path and exits 0; the unstaffed line without engine; served and not served, under stealth by the tracking ref; `--json` carries the same facts; `--fresh` bypasses the cache; nothing written in the repo; it runs over a stale artifact; without fr_dispatch every runner is "not installed" and nothing crashes. Text from the files is printed without markup or control characters.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: commands/hosts_cmd.py with the `hosts` group and `check`, registered in cli.py; `hosts` in READ_ONLY_COMMANDS with its argument in the docstring, in .claude/rules/artifact-versioning.md and in placement/modes.py's inventory; hosts_cmd.py as the fourth `_SOFT_POINTS` entry.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: the command only gathers and prints; no rule lives in it.
+- number: 5
+  title: Scenarios, the operator page and the generated tables (R3, R9, R11)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      tests/scenarios/hosts-check.sh and tests/scenarios/stations-guarded.sh as the spec's Verification describes them, with one test each in tests/integration/test_scenarios.py (and its scenario list). The first uses _stub_opencode.sh; the second the config-homes fake gh and ssh. Run both once with `-m ""`.
+  - id: P1.T5.S2
+    text: |-
+      docs/stations.md with front matter (`covers:` the stations package, hosts_cmd.py and the shipped file; `reviewed:`): both files with one example each, where .fr/stations.yaml lives under quiet first, then stealth and repo, that it is guarded and what an unprotected branch gives, the refusals, `unprobed`, `reach:`, and that nothing is dispatched yet. Run scripts/sync-readme.py; run scripts/sync-opencode.py and scripts/sync-hermes.py if a mirrored source changed. `fr docs check` clean; re-stamp only the pages it names. Add `fr/stations` in one short entry of AGENTS.md's package list.
+  - id: P1.T5.S3
+    text: |-
+      Set the four acceptance rows' levels and status through the step record, and record the change fragment with `fr change add --bump minor` (never a version edit). ruff format, ruff check, mypy over the packages, then the fast tier last with `-n 2`.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
