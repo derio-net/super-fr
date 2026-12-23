@@ -5,3 +5,26 @@
 ### epic-input · discovery · Original operator brief from the S1 spec journal (brief, 2026-11-19)
 
 I want to make super-fr a-la-carte and event-driven. With event driven I mean, that the handoffs between agents and gates should be clear events that can be sent to a broker. The interested parties (the Test-Agent manning the Tester Gate, or the Orchestrator manning the Wave Driver, or the Product Owner Agent doing the brainstorming or Architect Agent doing the wayfinding (foreshadowing)) can send and subscribe to events and thus move a feature/task between them until it's finished. With a-la-carte, I mean to extend the per-repo yaml file(s) with a composable configuration that allows things like the available workflows, the components of the PR (not everybody wants to see Proportionality or Cost), the repo/quiet/stealth choices and more
+
+<!-- fr:journal kind=discovery scope=epic id=s4-amendment created=2026-12-23T06:47:17+00:00 -->
+### s4-amendment · discovery · S4 delivery order, host admission and authority (public #1656 comment)
+
+Source: [S4 decision record](https://github.com/derio-net/super-fr/issues/1656#issuecomment-7966222777), 2026-12-22T20:18:19Z. The public comment records the operator’s acceptance, relayed by the orchestrator. It changes the adapter order in source D0 (chart D16) and refines D2–D6, D9–D11 and Split. It is not a new answer in this session.
+
+Operator decisions, 2026-12-22. S4 is split into five features, each with its own spec, plan and PR:
+
+- **A** stations, host bindings and `fr hosts check`
+- **B** ready tickets from any placement, read only
+- **C** host capacity ledger
+- **D** Local Router and `staffing: stations`, after A, B and C
+- **E** Router beside the wave driver and spill-over, after D and wave 37
+
+Decisions:
+
+1. A station session is a small driver that starts the step's named agent as a child, as solo does. Measure with `fr usage compare` before changing that.
+2. The Local Router comes first, for quiet and stealth. `repo` is refused with the move command. This changes the order in D0.
+3. A Router starts only runs that this host started or its driver dispatched. Any other run needs `fr router admit <run>` once, stored on the host.
+4. One lease per space on its own branch `fr-router/<space-id>`, with no host in the id. An expired lease is taken over only by an explicit command.
+5. Until #1798 lands, unattended stations stop at the draft PR and stay off where the queue lands on `approved-fr`. `ops` and `tester` stay unbound.
+
+The Router never writes a cursor, journal, approval, label or gate pass; a test holds that. `coordinator:` stays opt-in.
