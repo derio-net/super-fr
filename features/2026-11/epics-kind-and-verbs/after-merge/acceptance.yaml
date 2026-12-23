@@ -36,3 +36,28 @@ amendments:
     why: 'Released fr 11.1.2 published #1652 with separate operator approval; online
       check, independent GitHub body and native links, and subsequent triage collection
       matched the chart. No child was created or reparented.'
+  - row: epic-forge-live
+    op: set-status
+    base: 3
+    status: walked
+    notes: 'walked by Test Plan step 10: 2026-12-23, operator-approved, fr 11.1.2. fr
+      epic publish event-driven-a-la-carte --yes put the index into #1652 at 07:07:48Z;
+      the text outside the markers is unchanged. fr epic check passed online, links
+      of #1653 to #1656 included. Collection at 07:10:56Z shows the epic. Full record:
+      aacd6c6a2d.'
+    walk:
+      strategy: live
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-23T23:01:33Z'
+      evidence: 'Test Plan step 10: 2026-12-23, operator-approved, fr 11.1.2. fr epic
+        publish event-driven-a-la-carte --yes put the index into #1652 at 07:07:48Z;
+        the text outside the markers is unchanged. fr epic check passed online, links
+        of #1653 to #1656 included. Collection at 07:10:56Z shows the epic. Full record:
+        aacd6c6a2d.'
+    why: 'walked by Test Plan step 10: 2026-12-23, operator-approved, fr 11.1.2. fr
+      epic publish event-driven-a-la-carte --yes put the index into #1652 at 07:07:48Z;
+      the text outside the markers is unchanged. fr epic check passed online, links
+      of #1653 to #1656 included. Collection at 07:10:56Z shows the epic. Full record:
+      aacd6c6a2d.'

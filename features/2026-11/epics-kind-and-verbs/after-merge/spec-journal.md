@@ -63,3 +63,10 @@ Evidence: fr epic check event-driven-a-la-carte --offline passed with fr 11.1.3 
 Step: pre-merge — candidate: `tests/scenarios/epics.sh` installs the candidate and, in a fixture repo with a fake forge, creates an epic, records decisions, checks, publishes, starts a sub-feature spec, sees the ready check and a `Closes` on the epic refused, and closes the epic (all rows but `epic-forge-live`).
 
 Evidence: tests/scenarios/epics.sh, epics-quiet.sh and wayfinding.sh passed against an installed candidate in CI run 51270952324, on the release tree of v11.1.3 (a27c3a9263).
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-10 created=2026-12-23T23:01:33+00:00 -->
+### test-plan-step-10 · discovery · Test Plan step 10: ran
+
+Step: post-merge — operator-driven, once the last of the four plans (Design H) has merged: on this repo with the released build, `fr epic publish event-driven-a-la-carte --yes` renders the index into #1652 and keeps the text outside the markers; `fr epic check` passes against the live forge, including the sub-issue links of #1653 to #1656; `fr triage collect` then shows the epic in the facts.
+
+Evidence: 2026-12-23, operator-approved, fr 11.1.2. fr epic publish event-driven-a-la-carte --yes put the index into #1652 at 07:07:48Z; the text outside the markers is unchanged. fr epic check passed online, links of #1653 to #1656 included. Collection at 07:10:56Z shows the epic. Full record: aacd6c6a2d.
