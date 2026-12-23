@@ -715,7 +715,52 @@ steps:
           visual: none
           findings: f-unreadable-paths,earlier-round-1,earlier-round-2,earlier-round-3,earlier-round-4,earlier-round-5,earlier-round-6,earlier-round-7,earlier-round-8,earlier-round-9,earlier-round-10,earlier-round-11,earlier-round-12,earlier-round-13,earlier-round-14,earlier-round-15,earlier-round-16,earlier-round-17,earlier-round-18,earlier-round-19,earlier-round-20,earlier-round-21,earlier-round-22,earlier-round-23,earlier-round-24,earlier-round-25,earlier-round-26,earlier-round-27,earlier-round-28,earlier-round-29,earlier-round-30,earlier-round-31,earlier-round-32,earlier-round-33,earlier-round-34,earlier-round-35,earlier-round-36,earlier-round-37,earlier-round-38,earlier-round-39,earlier-round-40,earlier-round-41,earlier-round-42,earlier-round-43
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-23T14:00:27+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-23T14:00:27+00:00'
+          ticket:
+            id: 8118bffa8dfb1ad298d476d00279e9aa062976e085ab88d9d68aa4ad2adad744
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ready-tickets
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-ready-tickets--batch-ready-tickets
+              journal:plan: journal:plan:2026-12-batch-ready-tickets--batch-ready-tickets
+            effect: command
+            inputs:
+              plan: 79b7da20ea5b638f2bf133006ef455e80adf271a1d8e2c8ded372462b58b8c03
+              journal:plan: 4d51504b3245918f33e623c1652ac84ff363efabd31386fca5f7cadfba4d7659
+            product_head: ff299f2bf784df8e327a1a624a90c3e74c4ff382
+            code_tree: 86db463da2d6c5d60965120860dd34d8320e92d69ee58727048144c29a6776a2
+            changes: []
+            predecessor: 410a9ec3acbde49b30b91c70d419df41107b34833c2dd0b9769eef4827371597
+            revision: 96633610f5730e22d4e0731345089229d424868548cb48b758d0b4c139af3f46
+            transitions: []
   lens-review:
     state: pending
   deliver:
