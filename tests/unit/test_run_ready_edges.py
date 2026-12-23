@@ -306,13 +306,14 @@ def test_a_stealth_run_whose_pushed_feature_has_no_claim_yet_is_kept(
 # --- what this host cannot read is judged as published ----------------------------------------
 
 
-@pytest.mark.parametrize("placement", ["quiet", "repo"])
-@pytest.mark.parametrize("how", ["detached", "switched", "no checkout"])
+@pytest.mark.parametrize(
+    ("placement", "how"),
+    [("quiet", "detached"), ("quiet", "switched"), ("quiet", "no checkout"),
+     ("repo", "detached"), ("repo", "switched")],
+)  # fmt: skip
 def test_a_workspace_that_is_not_at_its_run_leaves_the_published_answer(
     tmp_path: Path, monkeypatch, placement: str, how: str
 ) -> None:
-    if (placement, how) == ("repo", "no checkout"):
-        pytest.skip("no placement checkout under `repo`")
     wt, run = workspace(tmp_path, placement, shape=SHAPE)
     _env(monkeypatch, tmp_path)
     work = tmp_path / "work"
