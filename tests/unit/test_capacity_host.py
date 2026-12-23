@@ -170,9 +170,15 @@ def test_a_container_answer_that_does_not_parse(out: str) -> None:
     assert isinstance(got, Unread) and "docker" in got.reason
 
 
-def test_a_docker_that_exits_0_without_its_daemon_names_the_daemon() -> None:
-    got = read_container(lambda argv, timeout: "0 0\n")
-    assert isinstance(got, Unread) and "daemon did not answer" in got.reason
+def test_a_docker_that_exits_0_without_a_daemon_gives_its_own_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docker = tmp_path / "docker"
+    docker.write_text("#!/bin/sh\necho '0 0'\necho 'permission denied on docker.sock' >&2\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    got = read_container()
+    assert isinstance(got, Unread) and "permission denied on docker.sock" in got.reason
 
 
 def test_run_bounded_turns_every_failure_into_a_reason(tmp_path: Path) -> None:

@@ -69,6 +69,24 @@ def _half(count: int | None, why: str) -> Slots:
 
 def run_bounded(argv: Sequence[str], timeout: float) -> str:
     """Run *argv* in the C locale for at most *timeout* seconds; its stdout, or `SampleFailed`."""
+    return _finish(argv, timeout).stdout
+
+
+def run_docker(argv: Sequence[str], timeout: float) -> str:
+    """`run_bounded` for `docker info`: some docker CLIs exit 0 without reaching a daemon, print
+    zeros, and say why only on stderr."""
+    done = _finish(argv, timeout)
+    if done.stdout.split()[:1] == ["0"]:
+        raise SampleFailed(f"docker info reached no daemon: {_last_line(done.stderr)}")
+    return done.stdout
+
+
+def _last_line(stderr: str | None) -> str:
+    said = (stderr or "").strip().splitlines()
+    return said[-1] if said else "no stderr"
+
+
+def _finish(argv: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
     name = argv[0]
     try:
         done = subprocess.run(
@@ -87,10 +105,10 @@ def run_bounded(argv: Sequence[str], timeout: float) -> str:
     except OSError as exc:
         raise SampleFailed(f"{name} could not run: {exc}") from exc
     if done.returncode != 0:
-        said = (done.stderr or "").strip().splitlines()
-        detail = said[-1] if said else "no stderr"
-        raise SampleFailed(f"`{' '.join(argv)}` exited {done.returncode}: {detail}")
-    return done.stdout
+        raise SampleFailed(
+            f"`{' '.join(argv)}` exited {done.returncode}: {_last_line(done.stderr)}"
+        )
+    return done
 
 
 def read_load(
@@ -153,16 +171,14 @@ def _darwin_memory(run: Run) -> float | Unread:
     return int(level) / 100
 
 
-def read_container(run: Run = run_bounded) -> Container | Unread:
+def read_container(run: Run = run_docker) -> Container | Unread:
     """The container runtime's own CPUs and memory."""
     try:
         out = run(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"], DOCKER_TIMEOUT)
     except SampleFailed as exc:
         return Unread(reason=str(exc))
     parts = out.split()
-    if parts[:1] == ["0"]:  # an older docker CLI exits 0 without its daemon
-        return Unread(reason="docker info reports 0 CPUs: its daemon did not answer")
-    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+    if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) == 0:
         return Unread(reason=f"docker info said {out.strip()!r}, not '<cpus> <memory bytes>'")
     return Container(cpus=int(parts[0]), memory=int(parts[1]))
 
