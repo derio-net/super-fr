@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from collections.abc import Container
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -11,7 +12,7 @@ from typing import Any
 
 from fr.artifacts import paths
 from fr.git import GitUnavailableError, git_answer
-from fr.placement.live import LiveFeatures, MergedPrs
+from fr.placement.live import ForgeHistoryError, LiveFeatures, MergedPrs
 from fr.placement.view import PlacementView
 from fr.run import tickets
 from fr.run.model import RunState, RunStateError
@@ -23,8 +24,25 @@ from fr.workflow.model import WorkflowError
 ORIGIN = "refs/remotes/origin/"
 READ_ERRORS = (
     OSError, ValueError, SettingsError, GitUnavailableError, RunStateError, WorkflowError,
+    paths.AmbiguousArtifactError,
 )  # fmt: skip
 """What a run, a workspace or a tracking branch that cannot be read raises."""
+
+
+def may_answer_later(why: object) -> bool:
+    """Whether *why* comes from a forge, a remote or a git that did not answer: nothing here
+    need move for the next read to differ."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
+
+    unanswered = (
+        ForgeHistoryError, ProtectionReadError, UncheckedTipError, GitUnavailableError,
+        subprocess.TimeoutExpired,
+    )  # fmt: skip
+    while isinstance(why, BaseException):
+        if isinstance(why, unanswered):
+            return True
+        why = why.__cause__
+    return False
 
 
 @dataclass(frozen=True)
@@ -137,7 +155,10 @@ class Run:
     """The commit its published cursor is at: of the placement branch, or its own."""
     source: TicketSource | None = None
     """The checkout of its workspace on this host."""
+    unread: Exception | None = None
+    """Why this host cannot read its own cursor of it."""
     problem: Unreadable | None = None
+    """Why it cannot be judged at all, whatever this host has."""
 
     @property
     def state(self) -> RunState | None:
@@ -159,6 +180,10 @@ class Workspace:
     branches: tuple[str, ...]
     """The branch its record names, then the one checked out."""
 
+    @property
+    def name(self) -> str:
+        return next(iter(self.branches), self.source.root.name)
+
 
 @dataclass
 class Reader:
@@ -172,8 +197,8 @@ class Reader:
     runs: dict[Key, Run] = field(default_factory=dict)
     unreadable: list[Unreadable] = field(default_factory=list)
     workspaces: list[Workspace] = field(default_factory=list)
-    unread_branches: set[str] = field(default_factory=set)
-    """The branches named as unreadable themselves: no run of theirs is a row."""
+    lost: dict[str, str] = field(default_factory=dict)
+    """The branch of each workspace here that decides nothing (`lose`) -> why."""
 
     @cached_property
     def refs(self) -> dict[str, str]:
@@ -209,10 +234,18 @@ class Reader:
         return safe_reason(text, limit=_REASON)
 
     def refusal(self, what: str, why: object, *, transient: bool = False) -> Unreadable:
-        return Unreadable(what, self.reason(why), transient)
+        return Unreadable(what, self.reason(why), transient or may_answer_later(why))
 
     def refuse(self, what: str, why: object, *, transient: bool = False) -> None:
         self.unreadable.append(self.refusal(what, why, transient=transient))
+
+    def lose(self, name: str, why: object, *, transient: bool = False) -> None:
+        """Name the workspace *name* (its branch), once, as one that decides nothing here: its
+        runs are judged from what is published, and *why* is what this host answers."""
+        if name not in self.lost:
+            named = self.refusal(f"workspace {name}", why, transient=transient)
+            self.lost[name] = named.reason
+            self.unreadable.append(named)
 
     def drop(self, space: Space, features: Container[str] | None = None) -> None:
         """Forget the runs of *space*, or those of *features* there."""

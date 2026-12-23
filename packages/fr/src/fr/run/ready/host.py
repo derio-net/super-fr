@@ -2,48 +2,53 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Container, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, held_here, layout_for, names_run
 from fr.git import git_answer
 from fr.run.model import RunState, RunStateError, parse_run_state
 from fr.run.ready.model import READ_ERRORS, Reader, Run, Space, Workspace
+from fr.run.ready.refresh import records, tracking_of
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.isolation.types import IsolationState
 
 
 def workspaces(reader: Reader) -> None:
     """Each workspace of the repo as a source of decisions, and each workspace or record that
     cannot be read, named. One that acts for a gate stage is no run's."""
-    from fr.isolation.types import branch_slug, list_states, state_dir
-
-    states = list_states(reader.main)
-    known = {branch_slug(s.branch) for s in states}
-    for record in sorted(state_dir(reader.main).glob("*.json")):
-        if record.stem not in known:
-            why = "a workspace record this fr cannot read (written by a newer fr?)"
-            reader.refuse(f"workspace record {record.name}", why)
+    states, unread = records(reader.main)
+    for record in unread:
+        why = "a workspace record this fr cannot read (written by a newer fr?)"
+        reader.refuse(f"workspace record {record}", why)
     heads = _heads(reader.main)
-    found = [(Path(s.worktree), s.branch) for s in states if not s.acts_for]
+    found: list[tuple[Path, str, IsolationState | None]] = [
+        (s.worktree, s.branch, s) for s in states if not s.acts_for
+    ]
     here = reader.root.resolve()
-    recorded = {reader.main.resolve(), *(Path(s.worktree).resolve() for s in states)}
-    if here not in recorded:
-        found.append((here, ""))
-    for worktree, branch in found:
-        what = f"workspace {branch or worktree.name}"
+    if here not in {reader.main.resolve(), *(s.worktree.resolve() for s in states)}:
+        found.append((here, heads.get(here, ("", ""))[1], None))
+    for worktree, branch, state in found:
         try:
+            if state is not None:
+                tracking_of(state)  # one that names no tracking branch is never fetched
             reader.workspaces.append(_workspace(reader, worktree, branch, heads))
         except READ_ERRORS as exc:
-            reader.refuse(what, exc)
-            reader.unread_branches.add(branch)
+            reader.lose(branch or worktree.name, exc)
 
 
 def _heads(main: Path) -> dict[Path, tuple[str, str]]:
     """Each worktree of the repository -> its commit and its branch, empty when detached."""
+    listed = git_answer(main, "worktree", "list", "--porcelain")
+    if listed.returncode:
+        raise SettingsError(f"cannot list the worktrees of {main}: {listed.stderr.strip()}")
     out: dict[Path, tuple[str, str]] = {}
-    for entry in git_answer(main, "worktree", "list", "--porcelain").stdout.split("\n\n"):
+    for entry in listed.stdout.split("\n\n"):
         said = dict(line.partition(" ")[::2] for line in entry.splitlines())
         if "worktree" in said:
             branch = said.get("branch", "").removeprefix("refs/heads/")
@@ -93,11 +98,11 @@ def named_in(layout: Layout, run_id: str, feature: str | None) -> Callable[[obje
 def hold(reader: Reader, space: Space, feature: str, run_id: str, path: Path, by: Layout) -> Run:
     """The run whose cursor a checkout here has at *path*, as the layout *by* names it."""
     run = run_of(reader, space, run_id, feature)
-    if run.here is None and run.problem is None:
+    if run.here is None and run.unread is None:
         try:
             run.here = cursor(run_id, path.read_text(), named_in(by, run_id, feature))
         except READ_ERRORS as exc:
-            run.problem = reader.refusal(run_id, exc)
+            run.unread = exc
     return run
 
 
@@ -106,19 +111,32 @@ def run_of(reader: Reader, space: Space, run_id: str, feature: str) -> Run:
     return reader.runs.setdefault(key, Run(run_id, space.view.placement, space, feature))
 
 
-def in_workspaces(reader: Reader, space: Space, places: list[Workspace]) -> None:
-    """The runs of the features the workspaces *places* write."""
+def in_workspaces(
+    reader: Reader, space: Space, places: list[Workspace], landed: Container[str]
+) -> set[str]:
+    """The runs of the features the workspaces *places* write, but those of *landed*; the
+    features of each workspace whose runs cannot be listed, which is named."""
+    unread: set[str] = set()
     for place in places:
         layout = place.source.layout
-        for run_id, path in held_here(layout, "run").items():
-            home = layout.home_of(path)
+        if layout.own in landed:
+            continue
+        try:
+            found = [(run_id, path, layout.home_of(path))
+                     for run_id, path in held_here(layout, "run").items()]  # fmt: skip
+        except READ_ERRORS as exc:
+            reader.lose(place.name, exc)
+            unread.update(layout.own_parts)
+            continue
+        for run_id, path, home in found:
             feature = home.feature if home is not None else layout.own or ""
             hold(reader, space, feature, run_id, path, layout).source = place.source
+    return unread
 
 
-def in_fr_checkout(reader: Reader, landed: set[str]) -> None:
+def in_fr_checkout(reader: Reader, skipped: Container[str]) -> None:
     """The runs that sit in this host's quiet `fr` checkout, pushed or not, but those of the
-    features of *landed*."""
+    features of *skipped*."""
     from fr.artifacts.clean_layout import clean_over
 
     space = reader.quiet
@@ -126,10 +144,17 @@ def in_fr_checkout(reader: Reader, landed: set[str]) -> None:
         return
     layout = clean_over(space.checkout, paths.QUIET, product=reader.main)
     for feature in layout.index.entries:
-        if feature in landed:
+        if feature in skipped:
             continue
         try:
             for run_id, path in layout.held("run", feature=feature).items():
                 hold(reader, space, feature, run_id, path, layout)
-        except SettingsError as exc:
+        except READ_ERRORS as exc:
             reader.refuse(feature, exc)
+
+
+def attach(runs: Iterable[Run], places: list[Workspace]) -> None:
+    """Give each run the workspace of its branch, when it was found in none."""
+    for run in runs:
+        if run.source is None:
+            run.source = next((p.source for p in places if run.branch in p.branches), None)

@@ -208,6 +208,7 @@ def test_no_fetch_reads_a_repos_own_workflow_without_a_fetch(tmp_path: Path, mon
     git(work, "fetch", "-q", "origin")
     enforced = protection.Enforced("acme/widgets", "fr-config")
     monkeypatch.setattr(protection, "protection_of", lambda *_a, **_k: enforced)
+    monkeypatch.setattr(protection, "_origin_slug", lambda _root: "acme/widgets")
     heads = [Path(git(c, "rev-parse", "--absolute-git-dir").strip()) / "FETCH_HEAD"
              for c in (work, wt)]  # fmt: skip
     for head in heads:

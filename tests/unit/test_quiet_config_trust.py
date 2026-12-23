@@ -725,7 +725,7 @@ def test_successful_fetch_of_another_tip_is_not_authority(site: Site) -> None:
         protection.read_checked(quiet_config_space(site.root), None, "ops", "run")
 
 
-def test_a_command_that_fetched_the_tip_verifies_it_without_a_second_fetch(
+def test_a_settled_tip_is_verified_without_a_second_fetch(
     site: Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Spec 2026-12-batch-ready-tickets R8: `--no-fetch` starts no git network process, and the
@@ -739,11 +739,13 @@ def test_a_command_that_fetched_the_tip_verifies_it_without_a_second_fetch(
         return real(where, *args)
 
     monkeypatch.setattr(protection, "_git_out", offline)
-    protection.fetched(site.root, "refs/remotes/origin/fr-config")
-    grant = trust.snapshot(space)
-    assert grant is not None and grant.sha == site.sha
-    git(site.root, "update-ref", "refs/remotes/origin/fr-config", "origin/main")
-    with pytest.raises(protection.UncheckedTipError, match="does not match"):
+    with protection.settled([(site.root, "refs/remotes/origin/fr-config")]):
+        grant = trust.snapshot(space)
+        assert grant is not None and grant.sha == site.sha
+        git(site.root, "update-ref", "refs/remotes/origin/fr-config", "origin/main")
+        with pytest.raises(protection.UncheckedTipError, match="does not match"):
+            trust.snapshot(space)
+    with pytest.raises(AssertionError):  # outside, it fetches
         trust.snapshot(space)
 
 

@@ -15,9 +15,19 @@ from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import state_path
 from fr.placement.quiet import worktree_path
 from fr.run.model import dump_run_state, parse_run_state
-from fr.run.ready.judge import BEHIND, DIVERGED, NO_WORKSPACE, STEALTH
+from fr.run.ready.judge import (
+    AHEAD,
+    BEHIND,
+    DIVERGED,
+    NO_PRODUCT,
+    NO_WORKSPACE,
+    STEALTH,
+    UNPUBLISHED,
+    UNUSABLE,
+)
 from fr.run.ready.model import Answer, Listing, Unreadable
 from fr.run.ready.refresh import refresh
+from fr.settings import SettingsError
 
 from tests.unit.settings_repo import feature_id_of, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
@@ -100,6 +110,40 @@ def test_both_sides_moved_starts_nowhere(tmp_path: Path, monkeypatch) -> None:
     (next(worktree_path(work).rglob("feature.yaml")).parent / "mine.md").write_text("here\n")
     row = _row(_list(work), rid)
     assert row.here == row.elsewhere == Answer(False, DIVERGED)
+
+
+def test_an_unpublished_run_whose_published_feature_moved_does_not_start_here(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """As `fr run start` leaves it: the claim is pushed, the cursor's commit is not."""
+    work, _, _, rid = _quiet(tmp_path, monkeypatch)
+    assert _row(_list(work), rid).here.ready
+    _elsewhere(tmp_path, "origin.git", "fr", _note)
+    git(work, "fetch", "-q", "origin")
+    row = _row(_list(work), rid)
+    assert row.here == Answer(False, DIVERGED) and row.elsewhere == Answer(False, UNPUBLISHED)
+    assert row.unit["step"] == "edit"
+
+
+def test_a_product_branch_that_was_never_pushed_is_no_newer_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, _, rid = _quiet(tmp_path, monkeypatch)
+    git(worktree_path(work), "push", "-q", "origin", "HEAD:fr")
+    git(work, "fetch", "-q", "origin")
+    row = _row(_list(work), rid)
+    assert row.here.ready and row.elsewhere == Answer(False, NO_PRODUCT)
+
+
+def test_unpushed_commits_of_a_workspace_that_is_gone_are_newer_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(wt, "commit", "-q", "--allow-empty", "-m", "feat(book): not pushed")
+    git(work, "worktree", "remove", "--force", str(wt))
+    row = _row(_list(work), rid)
+    assert not row.here.ready and row.elsewhere == Answer(False, AHEAD)
 
 
 def test_the_row_of_a_host_behind_is_the_published_state_throughout(
@@ -190,10 +234,28 @@ def test_two_live_runs_of_one_id_are_both_named_and_one_landing_frees_the_other(
 
 
 def test_the_cursor_of_a_merged_feature_is_never_read(tmp_path: Path, monkeypatch) -> None:
-    work, wt, run, _ = _quiet(tmp_path, monkeypatch)
+    from fr.run.ready import host, published
+
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
     git(wt, "commit", "-q", "--allow-empty", "-m", "feat(book): code")
     assert run("push").exit_code == 0
+    read: list[str] = []
+    real = host.cursor
+
+    def cursor(run_id: str, *a: Any) -> Any:
+        read.append(run_id)
+        return real(run_id, *a)
+
+    monkeypatch.setattr(host, "cursor", cursor)
+    monkeypatch.setattr(published, "cursor", cursor)
+    _list(work)
+    assert set(read) == {rid}
     _merge(work, "feat/book")
+    read.clear()
+    _list(work)
+    _gone(work, wt)  # then only the `fr` checkout and the pushed branch hold it
+    _list(work)
+    assert not read
     _elsewhere(tmp_path, "origin.git", "fr", _cursor(lambda _: "steps: [\n"))
     git(work, "fetch", "-q", "origin")
     assert _list(work) == Listing((), (), ())
@@ -237,10 +299,178 @@ def test_a_stealth_run_whose_pushed_feature_has_no_claim_yet_is_kept(
     _elsewhere(tmp_path, "track.git", "main", unclaim)
     found = _list(work, got=refresh(work))
     row = _row(found, feature_id_of("book"))
-    assert row.here.ready and row.elsewhere == Answer(False, STEALTH) and not found.unreadable
+    assert row.here == Answer(False, BEHIND) and row.elsewhere == Answer(False, STEALTH)
+    assert row.unit["step"] == "edit" and not found.unreadable
+
+
+# --- what this host cannot read is judged as published ----------------------------------------
+
+
+@pytest.mark.parametrize("placement", ["quiet", "repo"])
+@pytest.mark.parametrize("how", ["detached", "switched", "no checkout"])
+def test_a_workspace_that_is_not_at_its_run_leaves_the_published_answer(
+    tmp_path: Path, monkeypatch, placement: str, how: str
+) -> None:
+    if (placement, how) == ("repo", "no checkout"):
+        pytest.skip("no placement checkout under `repo`")
+    wt, run = workspace(tmp_path, placement, shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    rid = "book" if placement == "repo" else feature_id_of("book")
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    if how == "detached":
+        git(wt, "checkout", "-q", "--detach")
+        git(wt, "commit", "-q", "--allow-empty", "-m", "halfway a rebase")
+        said = "it has no branch checked out"
+    elif how == "switched":
+        git(wt, "checkout", "-q", "-b", "feat/other", "origin/main")
+        said = "it has feat/other checked out"
+    else:
+        git(work, "worktree", "remove", "--force", str(worktree_path(work)))
+        said = "this host has no checkout of its placement branch"
+    found = _list(work)
+    row = _row(found, rid)
+    assert row.here == Answer(False, f"{UNUSABLE}: {said}") and row.elsewhere.ready
+    assert found.unreadable == (Unreadable("workspace feat/book", said),)
+
+
+def _linked_run(work: Path, wt: Path) -> None:
+    """The run directory of feat/a in this host's `fr` checkout is a link."""
+    (directory,) = [p.parent for p in worktree_path(work).rglob("run.yaml") if p.parent.name == "a"]
+    kept = directory.rename(wt.parent / "kept")
+    directory.symlink_to(kept)
+
+
+def test_a_workspace_whose_runs_cannot_be_listed_hides_no_other(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    wt = _another(tmp_path, work, "a")
+    git(work, "fetch", "-q", "origin")
+    _linked_run(work, wt)
+    found = _list(work)
+    assert _row(found, rid).here.ready
+    assert [u.run for u in found.unreadable] == ["workspace feat/a"]
+    assert "is a link" in found.unreadable[0].reason
+    assert str(tmp_path) not in found.unreadable[0].reason
+    here = _row(found, feature_id_of("a")).here
+    assert not here.ready and "is a link" in str(here.reason)
+
+
+def test_under_repo_a_workspace_whose_runs_cannot_be_listed_hides_no_other(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run.ready import published
+
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    assert run("push").exit_code == 0
+    other = Path(HostWorktreeTarget(work).up(profile=None, branch="feat/a").worktree)
+    started = ["run", "start", "solo", "--branch", "feat/a", "--run-id", "a"]
+    assert _invoke(other, tmp_path / "shipped", started).exit_code == 0
+    assert _invoke(other, tmp_path / "shipped", ["push"]).exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    real = published.held_here
+
+    def held(layout: Any, kind: str) -> Any:
+        if layout.root == other:
+            raise PermissionError(13, "Permission denied", str(other))
+        return real(layout, kind)
+
+    monkeypatch.setattr(published, "held_here", held)
+    found = _list(work)
+    assert _row(found, "book").here.ready and _row(found, "a").elsewhere.ready
+    assert [u.run for u in found.unreadable] == ["workspace feat/a"]
+
+
+def test_a_workflow_only_this_host_cannot_resolve_leaves_the_published_answer(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run import tickets
+
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    real = tickets.projected
+
+    def projected(source: Any, run_id: str) -> Any:
+        if source.root == wt:
+            raise SettingsError("no such workflow here")
+        return real(source, run_id)
+
+    monkeypatch.setattr(tickets, "projected", projected)
+    found = _list(work)
+    assert _row(found, rid).here == Answer(False, "no such workflow here")
+    assert _row(found, rid).elsewhere.ready
+    assert found.unreadable == (Unreadable("workspace feat/book", f"{rid}: no such workflow here"),)
+
+
+def test_a_checkout_that_cannot_be_compared_promises_nothing_elsewhere(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run.ready.model import Space
+
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+
+    def parted(*_a: Any) -> None:
+        raise SettingsError("they share no history")
+
+    monkeypatch.setattr(Space, "parted", parted)
+    found = _list(work)
+    assert _row(found, rid).here == _row(found, rid).elsewhere
+    assert _row(found, rid).here == Answer(False, "they share no history")
+    assert [u.run for u in found.unreadable] == ["workspace feat/book"]
 
 
 # --- what cannot be read ---------------------------------------------------------------------
+
+
+def test_a_cursor_with_a_date_no_calendar_has_is_one_unreadable_run(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    _commit_cursor(tmp_path, "main", "old", "run: old\nbranch: gone\nat: 2026-13-45\n")
+    git(work, "fetch", "-q", "origin")
+    (wt / repo_rel("run", "odd")).write_text("run: odd\nbranch: feat/book\nat: 2026-02-31\n")
+    found = _list(work)
+    assert _row(found, "book").here.ready and [u.run for u in found.unreadable] == ["odd"]
+
+
+@pytest.mark.parametrize("text", [b"\xff\xfe", b"{}"])
+def test_a_record_of_any_bytes_is_only_named(tmp_path: Path, monkeypatch, text: bytes) -> None:
+    work, _, _, rid = _quiet(tmp_path, monkeypatch)
+    state_path(work, "feat/other").write_bytes(text)
+    found = _list(work, got=refresh(work))
+    assert _row(found, rid).here.ready
+    assert [u.run for u in found.unreadable] == ["workspace record feat__other.json"]
+
+
+@pytest.mark.parametrize("gone", ["workspace", "clone"])
+def test_a_stealth_workspace_or_clone_that_is_gone_is_no_silent_remote(
+    tmp_path: Path, monkeypatch, gone: str
+) -> None:
+    """Nothing was asked of the tracking repo, so nothing says that it did not answer."""
+    import shutil
+
+    from fr.placement import stealth
+
+    wt, _ = workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    marked = stealth.marker_tracking(wt)
+    assert marked is not None
+    shutil.rmtree(wt if gone == "workspace" else stealth.worktree_path(wt, marked[0]))
+    got = refresh(work)
+    assert not got.unfetched
+    found = _list(work, got=got)
+    assert [u.run for u in found.unreadable] == ["workspace feat/book"] and not found.transient
 
 
 def test_a_missing_or_changed_input_names_the_run_and_moved_code_does_not(
@@ -333,6 +563,14 @@ def test_a_reason_holds_no_path_of_this_host(tmp_path: Path, monkeypatch) -> Non
 # --- the fetch -------------------------------------------------------------------------------
 
 
+def test_the_run_of_a_blocked_branch_is_named_too(tmp_path: Path, monkeypatch) -> None:
+    from fr.run.ready.refresh import Refreshed
+
+    work, _, _, rid = _quiet(tmp_path, monkeypatch)
+    found = _list(work, got=Refreshed(blocked={"feat/book": "cannot be fetched beside feat"}))
+    assert [u.run for u in found.unreadable] == ["branch feat/book", rid] and not found.rows
+
+
 def test_a_stale_ref_blocks_only_the_branch_it_stands_in_the_way_of(tmp_path: Path) -> None:
     work = make_repo(tmp_path)
     origin = tmp_path / "origin.git"
@@ -350,19 +588,6 @@ def test_a_stale_ref_blocks_only_the_branch_it_stands_in_the_way_of(tmp_path: Pa
     assert not named.transient
     git(work, *remedy.split()[1:])
     assert not refresh(work).blocked and git(work, "rev-parse", "origin/topic/x")
-
-
-def test_a_refresh_forgets_what_protection_said_and_no_read_fetches_again(
-    tmp_path: Path, monkeypatch
-) -> None:
-    from fr.config import protection
-
-    work, wt, *_ = _quiet(tmp_path, monkeypatch)
-    key = ("forge", None, "acme/widgets", "fr-config")
-    protection._CACHE[key] = protection.Enforced("acme/widgets", "fr-config")
-    refresh(work, fetch=False)
-    assert key not in protection._CACHE
-    assert protection.by_command(wt, "refs/remotes/origin/fr-config")
 
 
 def test_a_fetch_that_never_ends_is_a_failed_fetch(tmp_path: Path, monkeypatch) -> None:

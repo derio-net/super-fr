@@ -13,9 +13,9 @@ from fr.artifacts import paths
 from fr.artifacts.layout import held_here, repo_rel
 from fr.artifacts.view import _cat, _objects
 from fr.git import git_answer
-from fr.placement.live import ForgeHistoryError, MergedPrs, landed_on_default
+from fr.placement.live import MergedPrs, landed_on_default
 from fr.run.model import RunState
-from fr.run.ready.host import cursor, in_fr_checkout, in_workspaces, named_in, run_of
+from fr.run.ready.host import attach, cursor, in_fr_checkout, in_workspaces, named_in, run_of
 from fr.run.ready.model import ORIGIN, READ_ERRORS, Reader, Run, Space, Workspace
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
@@ -69,10 +69,15 @@ def stealth(reader: Reader) -> None:
     found: dict[tuple[Path, str], tuple[Space, list[Workspace]]] = {}
     for place in _places(reader, paths.STEALTH):
         root = place.source.root
-        marked = stealth.marker_tracking(root)
-        assert marked is not None  # its layout was read through the same marker
-        tracking, target = marked
-        clone, ref = stealth.worktree_path(root, tracking), f"{ORIGIN}{tracking.branch}"
+        try:
+            marked = stealth.marker_tracking(root)
+            if marked is None:
+                raise SettingsError("its marker names no tracking branch")
+            tracking, target = marked
+            clone, ref = stealth.worktree_path(root, tracking), f"{ORIGIN}{tracking.branch}"
+        except READ_ERRORS as exc:
+            reader.lose(place.name, exc)
+            continue
         view = PlacementView(paths.STEALTH, clone, ref, target, reader.main)
         space = Space(view, clone)
         found.setdefault((clone, target), (space, []))[1].append(place)
@@ -82,13 +87,15 @@ def stealth(reader: Reader) -> None:
         except READ_ERRORS as exc:
             reader.drop(space)
             for place in places:
-                reader.refuse(f"workspace {next(iter(place.branches), '')}", exc)
+                reader.lose(place.name, exc)
 
 
 def _places(reader: Reader, placement: str) -> list[Workspace]:
+    """The workspaces of *placement* whose published state the refresh could fetch."""
     return [
         w for w in reader.workspaces
-        if w.source.layout.placement == placement and reader.unread_branches.isdisjoint(w.branches)
+        if w.source.layout.placement == placement
+        and reader.got.unfetched.keys().isdisjoint(w.branches)
     ]  # fmt: skip
 
 
@@ -100,25 +107,28 @@ def _branch(reader: Reader, space: Space, places: list[Workspace]) -> None:
     landed = index.keys() - set(live.graph.unmerged)
     published: dict[str, list[str]] = {}
     for run_id, feature in layout.holders("run"):
-        if feature not in landed:
-            published.setdefault(feature, []).append(run_id)
-    in_workspaces(reader, space, places)
+        published.setdefault(feature, []).append(run_id)
+    unread = in_workspaces(reader, space, places, landed)
     if space is reader.quiet:
-        in_fr_checkout(reader, landed)
+        in_fr_checkout(reader, landed | unread)
     else:
         ours = {run.feature for run in _runs(reader, space)}
-        ours |= {layout.feature_of_branch(b) for place in places for b in place.branches}
+        for place in places:
+            try:
+                ours |= {layout.feature_of_branch(b) for b in place.branches}
+            except READ_ERRORS as exc:
+                reader.lose(place.name, exc)
         published = {feature: ids for feature, ids in published.items() if feature in ours}
     asked = published.keys() | {run.feature or "" for run in _runs(reader, space)}
     asked = (asked & index.keys()) - landed
     live.read(asked)
     claimed = set()
     for feature in sorted(asked):
-        why, transient = "", False
+        why: str | Exception = ""
         try:
             state = live.state(feature, reader.forge)
-        except SettingsError as exc:
-            why, transient = str(exc), isinstance(exc, ForgeHistoryError)
+        except READ_ERRORS as exc:
+            why = exc
         else:
             if state == "landed":
                 landed = landed | {feature}
@@ -130,12 +140,10 @@ def _branch(reader: Reader, space: Space, places: list[Workspace]) -> None:
             local = {run.id for run in _runs(reader, space) if run.feature == feature}
             for run_id in sorted(local.union(published.get(feature, ()))):
                 run = run_of(reader, space, run_id, feature)
-                run.problem = reader.refusal(run_id, why, transient=transient)
+                run.problem = reader.refusal(run_id, why)
     reader.drop(space, landed)
     _cursors(reader, space, {feature: published.get(feature, []) for feature in claimed})
-    for run in _runs(reader, space):
-        if run.source is None:
-            run.source = next((p.source for p in places if run.branch in p.branches), None)
+    attach(_runs(reader, space), places)
 
 
 def _runs(reader: Reader, space: Space) -> list[Run]:
@@ -146,10 +154,15 @@ def _cursors(reader: Reader, space: Space, published: Mapping[str, list[str]]) -
     """Read the published cursors of the live features *published*, in one go."""
     view, layout, tip = space.view, space.view.layout(), space.view.tip()
     prefix = f"{view.prefix}/" if view.prefix else ""
-    at = {
-        prefix + layout.name_of(layout.path("run", run_id, feature=feature)): (feature, run_id)
-        for feature, ids in published.items() for run_id in ids
-    }  # fmt: skip
+    at: dict[str, tuple[str, str]] = {}
+    for feature, ids in published.items():
+        for run_id in ids:
+            try:
+                path = layout.path("run", run_id, feature=feature)
+            except READ_ERRORS as exc:
+                run_of(reader, space, run_id, feature).problem = reader.refusal(run_id, exc)
+            else:
+                at[prefix + layout.name_of(path)] = feature, run_id
     texts = _cat(view.repo, tip, list(at))
     for name, (feature, run_id) in at.items():
         run = run_of(reader, space, run_id, feature)
@@ -159,7 +172,7 @@ def _cursors(reader: Reader, space: Space, published: Mapping[str, list[str]]) -
                 raise SettingsError(f"{name} at {tip[:12]} cannot be read")
             run.there = cursor(run_id, texts[name], named_in(layout, run_id, feature))
         except READ_ERRORS as exc:
-            run.problem = run.problem or reader.refusal(run_id, exc)
+            run.problem = reader.refusal(run_id, exc)
 
 
 # --- under `repo` ---------------------------------------------------------------------------
@@ -171,10 +184,13 @@ class _Held:
 
     run: str
     place: str
-    text: str
+    text: str | Exception
+    """Its text, or why this host cannot read the file."""
     source: TicketSource | None = None
 
     def read(self) -> RunState | Exception:
+        if isinstance(self.text, Exception):
+            return self.text
         try:
             return cursor(self.run, self.text, lambda _: False)
         except READ_ERRORS as exc:
@@ -190,7 +206,7 @@ def repo(reader: Reader) -> None:
     default, why = default_ref(reader.main)
     if default is None and not git_answer(reader.main, "remote", "get-url", "origin").returncode:
         raise SettingsError(why or "no default ref")
-    read: dict[tuple[str, str], RunState | Exception] = {}
+    read: dict[tuple[str, str | Exception], RunState | Exception] = {}
     owned: list[tuple[_Held, str]] = []
     for h in _every_cursor(reader, default):
         if (h.run, h.text) not in read:
@@ -217,27 +233,30 @@ def repo(reader: Reader) -> None:
                 f"its cursor on {where} names the branch {branch}, which does not exist or does "
                 "not carry it"
             ))  # fmt: skip
+    attach(reader.runs.values(), _places(reader, paths.REPO))
 
 
 def _own(reader: Reader, h: _Held, branch: str, state: RunState | Exception) -> None:
     run = reader.runs.setdefault((paths.REPO, h.run, branch), Run(h.run, paths.REPO))
     if h.source is not None:
         run.source = h.source
-    else:
-        run.commit = reader.tip(branch)
+        if isinstance(state, Exception):
+            run.unread = state
+        else:
+            run.here = state
+        return
+    run.commit = reader.tip(branch)
     if isinstance(state, Exception):
-        run.problem = run.problem or reader.refusal(h.run, state)
-    elif h.source is not None:
-        run.here = state
+        run.problem = reader.refusal(h.run, state)
     else:
         run.there = state
 
 
-def _named_branch(text: str) -> str | None:
+def _named_branch(text: str | Exception) -> str | None:
     """The branch a cursor this fr cannot parse still names."""
     try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError:
+        data = yaml.safe_load(text) if isinstance(text, str) else None
+    except yaml.YAMLError, ValueError:  # a date no calendar has is no YAMLError
         return None
     named = data.get("branch") if isinstance(data, dict) else None
     return named if isinstance(named, str) else None
@@ -263,12 +282,17 @@ def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
     ]  # fmt: skip
     for place in _places(reader, paths.REPO):
         branch = place.branches[0] if place.branches else ""
-        for run_id, path in held_here(place.source.layout, "run").items():
+        try:
+            found_here = held_here(place.source.layout, "run")
+        except READ_ERRORS as exc:
+            reader.lose(place.name, exc)
+            continue
+        for run_id, path in found_here.items():
+            text: str | Exception
             try:
                 text = path.read_text()
             except (OSError, UnicodeError) as exc:
-                reader.refuse(run_id, exc)
-                continue
+                text = exc
             if run_id not in merged or text != texts[merged[run_id]]:
                 held.append(_Held(run_id, branch, text, place.source))
     return held

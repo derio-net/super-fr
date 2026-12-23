@@ -229,7 +229,7 @@ def _fetch(space: ConfigSpace, grant: Grant) -> None:
 
     ref = f"refs/remotes/origin/{CONFIG_BRANCH}"
     if origin(space.product) != grant.repo or (
-        not protection.by_command(space.product, ref)
+        not protection.is_settled(space.product, ref)
         and protection._git_out(
             space.product,
             "--no-replace-objects",

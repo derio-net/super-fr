@@ -78,17 +78,21 @@ def _digest(main: Path, got: Refreshed) -> str:
     found, the refs of the product clone and of each stealth clone (tracking and configuration),
     each checkout's commit and the bytes of its uncommitted fr files, and the bytes of every
     workspace record."""
-    from fr.config.space import stealth_checkout
-    from fr.isolation.types import list_states, state_dir
-    from fr.placement import quiet, stealth
+    from fr.isolation.types import state_dir
+    from fr.placement import quiet
+    from fr.run.ready.refresh import records, tracking_of
+    from fr.settings import SettingsError
 
     asked = None if got.branches is None else sorted(got.branches)
     parts = [repr((asked, sorted(got.unfetched.items()), sorted(got.blocked.items())))]
     clones = [main]
-    for state in list_states(main):
-        if state.tracking:
-            clone = stealth.worktree_path(state.worktree, stealth.parse_ref(state.tracking))
-            clones += [clone, stealth_checkout(state.worktree, clone)]
+    for state in records(main)[0]:
+        try:
+            found = tracking_of(state)
+        except SettingsError, OSError:
+            continue  # the listing names it, and its record's bytes are below
+        if found is not None:
+            clones += found[1:]
     checkouts: list[tuple[Path, bool]] = []  # and whether all of it is a placement's
     placements = {quiet.worktree_path(main).resolve(), quiet.config_worktree_path(main).resolve()}
     for clone in dict.fromkeys(clones):
@@ -104,10 +108,17 @@ def _digest(main: Path, got: Refreshed) -> str:
                 checkouts.append((here, clone != main or here.resolve() in placements))
     for checkout, whole in checkouts:
         parts.append(f"{checkout}\0{_uncommitted(checkout, whole=whole)}")
-    records = state_dir(main)
-    for record in sorted(records.glob("*.json")) if records.is_dir() else ():
-        parts.append(f"{record.name}\0{record.read_bytes().hex()}")
+    for record in sorted(state_dir(main).glob("*.json")):
+        parts.append(f"{record.name}\0{_bytes(record).hex()}")
     return hashlib.sha256("\n".join(parts).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _bytes(path: Path) -> bytes:
+    """The bytes of *path*, or why they cannot be read: the listing names what that hides."""
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        return repr(exc).encode()
 
 
 def _git(root: Path, *args: str) -> str:
@@ -132,5 +143,5 @@ def _uncommitted(checkout: Path, *, whole: bool) -> str:
     for entry in status.split("\0"):
         path = checkout / entry[3:] if len(entry) > 3 else None  # noqa: PLR2004
         if path is not None and path.is_file():
-            digest.update(path.read_bytes())
+            digest.update(_bytes(path))
     return digest.hexdigest()

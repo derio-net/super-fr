@@ -203,14 +203,169 @@ def test_the_stealth_configuration_and_a_missing_clone_are_part_of_the_digest(
     assert RunSource(work, Forge()).discover() == []
 
 
-def test_a_read_asks_the_protection_again_and_fetches_nothing_itself(
+def _own_workflow(work: Path, text: str | None) -> None:
+    """The quiet repo's own `solo` workflow on the origin's `fr-config`, or none any more."""
+    from fr.config.space import quiet_checkout
+
+    config = quiet_checkout(work)
+    if not (config / ".git").exists():
+        git(work, "worktree", "add", "-q", "-B", "fr-config", str(config), "origin/fr-config")
+    own = config / ".fr" / "workflows" / "solo.yaml"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    if text is None:
+        own.unlink()
+    else:
+        own.write_text(text)
+    git(config, "add", "-A")
+    git(config, "commit", "-qm", "own workflow")
+    git(config, "push", "-q", "origin", "HEAD:fr-config")
+
+
+def test_an_executor_after_a_read_fetches_and_checks_the_configuration_again(
     tmp_path: Path, monkeypatch, reads: list[int]
 ) -> None:
     from fr.config import protection
+    from fr.config.degraded import usable_bytes
+    from fr.config.space import quiet_checkout
 
     work, _, _, _ = _source(tmp_path, monkeypatch)
-    key = ("forge", None, REPO, "fr-config")
-    protection._CACHE[key] = protection.Enforced(REPO, "fr-config")
+    _own_workflow(work, SHAPE)
+    git(work, "fetch", "-q", "origin")
+    asked: list[int] = []
+
+    def protected(*_a: object, **_k: object) -> protection.Enforced:
+        asked.append(1)
+        return protection.Enforced(REPO, "fr-config")
+
+    monkeypatch.setattr(protection, "protection_of", protected)
+    monkeypatch.setattr(protection, "_origin_slug", lambda _root: REPO)
+    before = git(work, "rev-parse", "origin/fr-config")
+    path = quiet_checkout(work) / ".fr" / "workflows" / "solo.yaml"
+    _own_workflow(work, None)  # deleted on the origin by its reviewers
+    path.write_text(SHAPE)
+    git(work, "update-ref", "refs/remotes/origin/fr-config", before.strip())
     RunSource(work, Forge()).discover()
-    assert key not in protection._CACHE
-    assert protection.by_command(work, "refs/remotes/origin/fr-config")
+    assert asked and git(work, "rev-parse", "origin/fr-config") == before  # it fetched nothing
+    assert usable_bytes(work, path, "run solo") is None  # gone at the tip it fetched now
+    assert git(work, "rev-parse", "origin/fr-config") != before
+    protection.forget()  # another command
+    RunSource(work, Forge()).discover()
+    monkeypatch.setattr(protection, "_target", lambda _space: ("acme/other", "fr-config"))
+    with pytest.raises(protection.UncheckedTipError, match="not the repository"):
+        usable_bytes(work, path, "run solo")
+
+
+def test_a_read_of_the_rules_that_failed_is_not_kept(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    from fr.config import protection
+
+    work, _, run, _ = _source(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    _own_workflow(work, SHAPE)
+    git(work, "fetch", "-q", "origin")
+    answers: list[Exception] = [protection.ProtectionReadError("HTTP 502")]
+
+    def flaky(*_a: object, **_k: object) -> protection.Enforced:
+        if answers:
+            raise answers[0]
+        return protection.Enforced(REPO, "fr-config")
+
+    monkeypatch.setattr(protection, "protection_of", flaky)
+    monkeypatch.setattr(protection, "_origin_slug", lambda _root: REPO)
+    source = RunSource(work, Forge())
+    assert source.discover() == []
+    answers.clear()
+    assert len(source.discover()) == 1
+
+
+@pytest.mark.parametrize("command", ["remote", "rev-parse"])
+def test_a_git_that_did_not_finish_is_not_kept(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int], command: str
+) -> None:
+    from fr.git import GitUnavailableError
+    from fr.run import ticket_inputs
+
+    work, _, run, source = _source(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+
+    real = ticket_inputs.git_answer
+
+    def hang(root: Path, *args: str) -> object:
+        if args[0] == command:
+            raise GitUnavailableError(f"`git {command}` did not finish within 30s")
+        return real(root, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ticket_inputs, "git_answer", hang)
+        assert source.discover() == []
+    (item,) = source.discover()
+    assert item.payload["elsewhere"]["ready"]
+
+
+def test_polling_leaves_no_copy_and_nothing_remembered_of_one(
+    tmp_path: Path, monkeypatch, reads: list[int]
+) -> None:
+    import sys
+
+    from fr.artifacts.layout import layout_for
+    from fr.placement import unconverted
+    from fr.placement.quiet import worktree_path
+
+    work, wt, run, _ = _source(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    author = tmp_path / "author"
+    git(tmp_path, "clone", "-q", "-b", "fr", str(tmp_path / "origin.git"), str(author))
+    git(work, "worktree", "remove", "--force", str(worktree_path(work)))
+    kept = layout_for(wt, read_only=True).root  # another reader's of this process
+    assert "fr-artifacts-" in str(kept)
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(tmp))
+    source = RunSource(work, Forge(), refresh=lambda: refresh(work))
+    for n in range(3):
+        (next(author.rglob("feature.yaml")).parent / "notes.md").write_text(f"{n}\n")
+        git(author, "add", "-A")
+        git(author, "commit", "-qm", "moved")
+        git(author, "push", "-q", "origin", "fr")
+        source.discover()
+    assert len(reads) == 3 and not list(tmp.iterdir())
+    held = [
+        f"{name}.{key}"
+        for name, module in list(sys.modules.items()) if name.startswith("fr.")
+        for key, value in vars(module).items()
+        if isinstance(value, dict | set | list) and not key.startswith("__")
+        and str(tmp) in repr(value)
+    ]  # fmt: skip
+    assert not held
+    assert kept in unconverted._LAYOUTS.values() and any(kept.rglob("run.yaml"))
+
+
+def test_a_record_whose_tracking_branch_cannot_be_parsed_stops_no_read(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    import json
+
+    from fr.isolation.types import state_path
+
+    work, _, run, source = _source(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    good = json.loads(state_path(work, "feat/book").read_text())
+    other = {**good, "branch": "feat/other", "placement": "stealth", "tracking": "garbage"}
+    state_path(work, "feat/other").write_text(json.dumps(other))
+    first = source.discover()
+    assert len(first) == 1 and source.discover() == first and len(reads) == 1
+    named = ready.listing(work, Forge(), refresh(work)).unreadable
+    assert [u.run for u in named] == ["workspace feat/other"]
+    assert "'garbage'" in named[0].reason and not named[0].transient
+
+
+def test_a_file_that_cannot_be_read_stops_no_digest(
+    tmp_path: Path, monkeypatch, reads: list[int]
+) -> None:
+    from fr.isolation.types import state_path
+
+    work, _, _, source = _source(tmp_path, monkeypatch)
+    state_path(work, "feat/other").mkdir()  # a record that is no file
+    assert source.discover() == source.discover() and len(reads) == 1

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from fr.artifacts import paths
@@ -11,9 +12,17 @@ from fr.config.space import SPACE_DIR
 from fr.git import git_answer
 from fr.run import tickets
 from fr.run.model import RunState
-from fr.run.ready.model import Answer, Reader, Row, Run, Unreadable
+from fr.run.ready.model import (
+    READ_ERRORS,
+    Answer,
+    Reader,
+    Row,
+    Run,
+    Unreadable,
+    may_answer_later,
+)
 from fr.run.steps import resolve_manifest_for_state, step_by_id
-from fr.run.ticket_source import published
+from fr.run.ticket_source import TicketSource, published
 from fr.settings import SettingsError
 from fr.workflow.model import WorkflowManifest
 
@@ -33,6 +42,7 @@ NO_WORKSPACE = "no workspace on this host"
 BEHIND = "this checkout is behind the published state; bring it up to date"
 AHEAD = "this host holds newer state of the run that is not published"
 DIVERGED = "this host and the published state both changed"
+UNUSABLE = f"{NO_WORKSPACE} that can be used"
 UNPUBLISHED = "cursor not published"
 NO_PRODUCT = "product branch not on the origin"
 STEALTH = "a stealth run starts only on the host that has its workspace"
@@ -44,51 +54,108 @@ class _Compare:
 
     behind: bool = False
     ahead: bool = False
-
-    @property
-    def diverged(self) -> bool:
-        return self.behind and self.ahead
+    unknown: str | None = None
+    """Why the two cannot be compared."""
 
 
 def judge(reader: Reader, run: Run) -> Row | Unreadable:
+    """The run's one decision: this host's while its workspace can make it and is not behind,
+    else that of the published state, with this host's reason as the `here` answer."""
     if run.problem is not None:
         return run.problem
-    compare = _compare(reader, run)
-    state = run.there if compare.behind and run.there is not None else run.state
-    assert state is not None  # a run with neither cursor has a problem
-    if run.source is not None and (not compare.behind or run.commit is None):
-        found = tickets.projected(run.source, run.id)
-    elif run.commit is None:
-        no = Answer(False, f"not published, {NO_WORKSPACE}")
-        return _undecided(reader, run, state, no, no)
-    else:
-        product = reader.tip(state.branch)
-        root = reader.main
-        if run.placement == paths.STEALTH and run.source is not None:
-            # until delivery its code is on this host alone, and its workflow is read there
-            product, root = product or run.source.head, run.source.root
-        if product is None:
-            here = Answer(False, NO_WORKSPACE if run.source is None else BEHIND)
-            return _undecided(reader, run, state, here, Answer(False, NO_PRODUCT))
-        with published(
-            root, run.placement, commit=run.commit, branch=state.branch, product=product,
-            feature=run.feature, origin=reader.got.branches,
-            view=run.space.view if run.space is not None else None,
-        ) as source:  # fmt: skip
-            found = tickets.projected(source, run.id)
-    if found.unmet is not None:
+    if run.state is None:
+        return reader.refusal(run.id, run.unread)
+    why: object = _unusable(reader, run)
+    try:
+        compare = _compare(reader, run)
+    except READ_ERRORS as exc:
+        compare = _Compare(unknown=reader.reason(exc))
+        why = why or exc
+    found = None
+    if why is None and run.source is not None and (not compare.behind or run.commit is None):
+        try:
+            found = _projected(run.source, run.id)
+        except READ_ERRORS as exc:
+            if run.commit is None:
+                raise
+            why = exc
+    state = run.there if (why or compare.behind) and run.there is not None else run.state
+    if found is None:
+        try:
+            found = _published(reader, run, state)
+        except READ_ERRORS:
+            if isinstance(why, Exception):  # neither side can: this host's reason is the nearer
+                return reader.refusal(run.id, why)
+            raise
+    if found is not None and found.unmet is not None:
         return reader.refusal(run.id, found.unmet)
+    if isinstance(why, Exception):
+        what = run.id if run.source is None else f"workspace {run.branch}"
+        reader.refuse(what, f"{run.id}: {why}", transient=may_answer_later(why))
+    if found is not None:
+        unit, shape, state = found.unit, found.shape, found.state
+    else:
+        shape = resolve_manifest_for_state(reader.main, state)
+        unit = _cursor_unit(run, state, shape)
+    said = reader.reason(why) if why is not None else None
     return Row(
-        run.id, run.placement, found.unit, _here(run, found.unit, compare),
-        _elsewhere(run, found.unit, compare), _withheld(found.state, found.shape),
+        run.id, run.placement, unit, _here(run, unit, compare, said),
+        _elsewhere(reader, run, unit, compare), _withheld(state, shape),
     )  # fmt: skip
 
 
-def _undecided(reader: Reader, run: Run, state: RunState, here: Answer, elsewhere: Answer) -> Row:
-    """A run no source here can decide (its cursor is in this host's `fr` checkout only, or
-    its product branch is on no origin): its cursor's step, and why neither can start it."""
-    shape = resolve_manifest_for_state(reader.main, state)
-    unit = {
+def _projected(source: TicketSource, run_id: str) -> tickets.Projected:
+    """The decision over *source*; one that a git which did not answer had a part in raises."""
+    source.failed.clear()
+    found = tickets.projected(source, run_id)
+    for exc in filter(may_answer_later, source.failed):
+        raise exc
+    return found
+
+
+def _unusable(reader: Reader, run: Run) -> str | Exception | None:
+    """Why the workspace of *run* here, or this host's cursor of it, decides nothing."""
+    branch = run.branch or ""
+    if run.source is not None and (elsewhere := _misplaced(run, run.source)) is not None:
+        reader.lose(branch, elsewhere)
+    if (why := reader.lost.get(branch)) is not None:
+        return f"{UNUSABLE}: {why}"
+    return run.unread
+
+
+def _misplaced(run: Run, source: TicketSource) -> str | None:
+    """How the checkout of the run's workspace is not at the run, if it is not."""
+    if not source.branch:
+        return "it has no branch checked out"
+    if source.branch != run.branch:
+        return f"it has {source.branch} checked out"
+    if source.layout.archives or source.layout.own == run.feature:
+        return None
+    if source.layout.own is None:
+        return "this host has no checkout of its placement branch"
+    return f"it writes the feature {source.layout.own}"
+
+
+def _published(reader: Reader, run: Run, state: RunState) -> tickets.Projected | None:
+    """What the published state decides; None when no source holds it: its cursor is in this
+    host's `fr` checkout only, or its product branch is on no origin."""
+    product, root = reader.tip(state.branch), reader.main
+    if run.placement == paths.STEALTH and run.source is not None:
+        # until delivery its code is on this host alone, and its workflow is read there
+        product, root = product or _head(reader, run), run.source.root
+    if run.commit is None or product is None:
+        return None
+    with published(
+        root, run.placement, commit=run.commit, branch=state.branch, product=product,
+        feature=run.feature, origin=reader.got.branches,
+        view=run.space.view if run.space is not None else None,
+    ) as source:  # fmt: skip
+        return _projected(source, run.id)
+
+
+def _cursor_unit(run: Run, state: RunState, shape: WorkflowManifest) -> dict[str, Any]:
+    """The step the cursor of a run no source can decide is at."""
+    return {
         "run": run.id,
         "workflow": state.workflow,
         "branch": state.branch,
@@ -97,7 +164,6 @@ def _undecided(reader: Reader, run: Run, state: RunState, here: Answer, elsewher
         "station": step_by_id(shape, state.cursor).role,
         "action": "complete" if tickets.finished(state, shape) else None,
     }
-    return Row(run.id, run.placement, unit, here, elsewhere, _withheld(state, shape))
 
 
 def _withheld(state: RunState, shape: WorkflowManifest) -> tuple[str, ...]:
@@ -120,22 +186,28 @@ def _waits(unit: Mapping[str, Any]) -> str | None:
     return f"{words}: {blockers}" if blockers else words
 
 
-def _here(run: Run, unit: Mapping[str, Any], compare: _Compare) -> Answer:
+def _here(run: Run, unit: Mapping[str, Any], compare: _Compare, why: str | None) -> Answer:
+    if why is not None:
+        return Answer(False, why)
     if run.source is None:
-        return Answer(False, NO_WORKSPACE)
+        return Answer(False, NO_WORKSPACE if run.commit else f"not published, {NO_WORKSPACE}")
     if compare.behind:
         return Answer(False, DIVERGED if compare.ahead else BEHIND)
     waits = _waits(unit)
     return Answer(waits is None, waits)
 
 
-def _elsewhere(run: Run, unit: Mapping[str, Any], compare: _Compare) -> Answer:
+def _elsewhere(reader: Reader, run: Run, unit: Mapping[str, Any], compare: _Compare) -> Answer:
     if run.placement == paths.STEALTH:
         return Answer(False, STEALTH)
     if run.commit is None:
         return Answer(False, UNPUBLISHED)
+    if compare.unknown is not None:
+        return Answer(False, compare.unknown)
     if compare.ahead:
         return Answer(False, DIVERGED if compare.behind else AHEAD)
+    if reader.tip(run.branch) is None:
+        return Answer(False, NO_PRODUCT)
     if waits := _waits(unit):
         return Answer(False, waits)
     if not unit.get("remote_ready"):
@@ -143,29 +215,40 @@ def _elsewhere(run: Run, unit: Mapping[str, Any], compare: _Compare) -> Answer:
     return Answer(True)
 
 
+def _head(reader: Reader, run: Run) -> str | None:
+    """The product commit this host's workspace has of the run's branch, checked out or not."""
+    if run.source is not None and run.source.branch == run.branch:
+        return run.source.head
+    if run.source is not None or run.branch in reader.lost:
+        return reader.refs.get(f"refs/heads/{run.branch}")
+    return None
+
+
 def _compare(reader: Reader, run: Run) -> _Compare:
     """Whether this host is behind the published run, ahead of it, or both: its feature's files
     in the placement branch's checkout (under `repo`, in the workspace), and its workspace's
-    product branch against the origin's."""
+    product branch against the origin's, when that has one."""
     behind = ahead = False
-    if run.space is not None and run.commit is not None and (run.here or run.source):
-        behind, ahead = run.space.parted(run.feature or "")
-    if run.source is None:
-        return _Compare(behind, ahead)
-    root, head, tip = run.source.root, run.source.head, reader.tip(run.branch)
-    if tip is None:  # until delivery a stealth run's code is on this host alone
-        ahead = ahead or run.placement != paths.STEALTH
-    elif tip != head:
-        there, here = _git(root, "rev-list", "--left-right", "--count", f"{tip}...{head}").split()
+    has_it = run.here is not None or run.unread is not None or run.source is not None
+    if run.space is not None and has_it and run.feature in run.space.view.layout().index.entries:
+        behind, ahead = run.space.parted(run.feature)
+    head, tip = _head(reader, run), reader.tip(run.branch)
+    if head is not None and tip is not None and head != tip:
+        there, here = _git(
+            reader.main, "rev-list", "--left-right", "--count", f"{tip}...{head}"
+        ).split()
         behind, ahead = behind or there != "0", ahead or here != "0"
-    if run.placement == paths.REPO and not ahead:
-        dirs = (paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, SPACE_DIR)
-        ahead = bool(_git(root, "status", "--porcelain", "--untracked-files=all", "--", *dirs))
+    source = run.source
+    if run.placement == paths.REPO and source is not None and not ahead:
+        if source.branch in ("", run.branch):  # else its files are another branch's
+            dirs = (paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, SPACE_DIR)
+            status = ("status", "--porcelain", "--untracked-files=all", "--", *dirs)
+            ahead = bool(_git(source.root, *status))
     return _Compare(behind, ahead)
 
 
-def _git(root: Any, *args: str) -> str:
+def _git(root: Path, *args: str) -> str:
     done = git_answer(root, *args)
     if done.returncode:
-        raise SettingsError(f"its workspace cannot be compared: {done.stderr.strip()}")
+        raise SettingsError(f"it cannot be compared with what is published: {done.stderr.strip()}")
     return done.stdout

@@ -304,16 +304,55 @@ def test_no_fetch_reads_the_last_fetched_tip_and_says_it_may_be_stale(
     assert "may be stale" in capsys.readouterr().err
 
 
-def test_a_tip_the_command_fetched_is_not_fetched_again_from_another_worktree(
+def test_a_settled_tip_is_not_fetched_again_from_another_worktree_of_the_repo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The space is resolved for a workspace, the command fetched in the main checkout: one
+    """The space is resolved for a workspace, the listing fetched in the main checkout: one
     repository, one remote-tracking ref (spec 2026-12-batch-ready-tickets R8)."""
     root = _quiet_with_config(tmp_path, {})
-    git(root, "worktree", "add", "-q", "-b", "feat/book", str(tmp_path / "book"))
-    monkeypatch.setattr(protection, "_fetch", lambda *_a: pytest.fail("fetched again"))
-    protection.fetched(root, "refs/remotes/origin/fr-config")
-    protection.fetch_tip(quiet_config_space(tmp_path / "book"), "run x")
+    book = tmp_path / "book"
+    git(root, "worktree", "add", "-q", "-b", "feat/book", str(book))
+    monkeypatch.setattr(protection, "_origin_slug", lambda r: SLUG)
+    fetches: list[Path] = []
+    monkeypatch.setattr(protection, "_fetch", lambda repo, *_a: fetches.append(repo))
+    ref = "refs/remotes/origin/fr-config"
+    with protection.settled([(root, ref)]):
+        protection.fetch_tip(quiet_config_space(book), "run x")
+        assert not fetches
+        git(root, "config", "extensions.worktreeConfig", "true")
+        origin = git(root, "remote", "get-url", "origin").strip()
+        git(book, "config", "--worktree", "url./elsewhere.git.insteadOf", origin)
+        protection.fetch_tip(quiet_config_space(book), "run x")
+        assert fetches == [book]  # fetched from another origin than this checkout's
+    protection.fetch_tip(quiet_config_space(book), "run x")
+    protection.fetch_tip(quiet_config_space(root), "run x")
+    assert fetches == [book, book, root]
+
+
+def test_a_settled_tip_still_checks_the_origin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = _protected_install(tmp_path, monkeypatch)
+    monkeypatch.setattr(protection, "_target", lambda s: ("example-org/other-repo", "fr-config"))
+    with protection.settled([(root, "refs/remotes/origin/fr-config")]):
+        with pytest.raises(protection.UncheckedTipError, match="not the repository"):
+            protection.fetch_tip(quiet_config_space(root), "run x")
+
+
+def test_what_a_settled_block_asked_answers_for_nothing_outside_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protection, "_CACHE", {})
+    monkeypatch.setattr(protection, "_FETCHED", set())
+    before, inside = ("forge", None, "a/b", "x"), ("forge", None, "a/b", "y")
+    protection._CACHE[before] = protection.Enforced("a/b", "x")
+    protection._FETCHED.add(("before", "x"))
+    with protection.settled([]):
+        assert not protection._CACHE and not protection._FETCHED
+        protection._CACHE[inside] = protection.Enforced("a/b", "y")
+        protection._FETCHED.add(("inside", "y"))
+    assert before in protection._CACHE and inside not in protection._CACHE
+    assert protection._FETCHED == {("before", "x")}
 
 
 def test_under_quiet_an_origin_that_is_not_the_checked_repo_refuses(

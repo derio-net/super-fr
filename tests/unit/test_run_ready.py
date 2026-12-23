@@ -14,6 +14,7 @@ from fr.run.ready.judge import (
     NO_WORKSPACE,
     STEALTH,
     UNPUBLISHED,
+    UNUSABLE,
 )
 from fr.run.ready.model import Answer, Listing, Row
 from fr.run.ready.refresh import Refreshed
@@ -219,13 +220,16 @@ def test_unreadable_runs_are_named_and_the_others_kept(tmp_path: Path, monkeypat
     text = cursor.read_text()
     cursor.write_text(text.replace("schema_version: ", "schema_version: 9", 1))
     found = _list(work)
-    assert [u.run for u in found.unreadable] == [rid]
-    assert "newer fr" in found.unreadable[0].reason and not found.rows
+    assert [u.run for u in found.unreadable] == ["workspace feat/book"]
+    assert f"{rid}: " in found.unreadable[0].reason and "newer fr" in found.unreadable[0].reason
+    row = _row(found, rid)  # as published: this host's copy differs, so no other may start it
+    assert "newer fr" in row.here.reason and row.elsewhere == Answer(False, AHEAD)
     cursor.write_text("steps: [\n")
-    assert [u.run for u in _list(work).unreadable] == [rid]
+    assert [u.run for u in _list(work).unreadable] == ["workspace feat/book"]
     cursor.write_text(text.replace("workflow: solo@2", "workflow: gone@2"))
     unknown = _list(work)
-    assert [u.run for u in unknown.unreadable] == [rid] and "gone" in unknown.unreadable[0].reason
+    assert "gone" in unknown.unreadable[0].reason and "gone" in _row(unknown, rid).here.reason
+    assert _row(unknown, rid).unit["workflow"] == "solo@2"
     cursor.write_text(text)
     failed = _list(work, Forge(fail=True))
     assert [u.run for u in failed.unreadable] == [rid] and failed.unreadable[0].transient
@@ -237,7 +241,10 @@ def test_unreadable_runs_are_named_and_the_others_kept(tmp_path: Path, monkeypat
     assert [u.run for u in named.unreadable] == ["workspace record feat__book.json"]
     record.write_text(good)
     git(work, "worktree", "remove", "--force", str(wt))
-    assert [u.reason for u in _list(work).unreadable] == ["its directory is gone"]
+    gone = _list(work)
+    assert [u.reason for u in gone.unreadable] == ["its directory is gone"]
+    assert _row(gone, rid).here == Answer(False, f"{UNUSABLE}: its directory is gone")
+    assert _row(gone, rid).elsewhere.ready
 
 
 def test_an_unreadable_placement_branch_refuses_the_whole_listing(

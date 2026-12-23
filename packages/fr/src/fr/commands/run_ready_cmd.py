@@ -30,20 +30,20 @@ def ready_cmd(
     not. It fetches the origin's branches first (and each stealth run's tracking branch),
     moving remote-tracking refs and nothing else; it starts and writes nothing else.
 
-    Exit 0 when every run could be read, 1 when one could not (each is named), 2 when the
-    origin could not be fetched or the placement branch or default history cannot be read.
+    Exit 0 when everything could be read, 1 when a run, a workspace or a record could not
+    (each is named), 2 when the origin could not be fetched or the placement branch or
+    default history cannot be read.
     """
-    from fr.git import GitUnavailableError
     from fr.run.ready import listing
+    from fr.run.ready.model import READ_ERRORS
     from fr.run.ready.refresh import FetchError, refresh
-    from fr.settings import SettingsError
 
     root = resolve_repo_root()
     if no_fetch:
         typer.echo("fr: --no-fetch: reading the last fetch, which may be stale", err=True)
     try:
         found = listing(root, got=refresh(root, fetch=not no_fetch))
-    except (SettingsError, GitUnavailableError) as exc:
+    except READ_ERRORS as exc:
         hint = "; retry with --no-fetch to read the last fetch"
         typer.echo(f"fr run ready: {exc}{hint if isinstance(exc, FetchError) else ''}", err=True)
         raise typer.Exit(2) from exc

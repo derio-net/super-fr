@@ -38,7 +38,9 @@ runs from; the configuration checkout's working tree is never run.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
@@ -155,27 +157,50 @@ def _forge_identity(client: object) -> tuple[str, str | None]:
     return kind, host if isinstance(host, str) else None
 
 
-_FETCHED: dict[tuple[str, str], bool] = {}
-"""`(the repository's common git directory, ref)` of each tip fetched this command -> whether
-the command said so itself (`fetched`), not `fetch_tip`. Cleared by `forget`. The worktrees of
-one repository share its remote-tracking refs."""
+_FETCHED: set[tuple[str, str]] = set()
+"""`(git repo, ref)` pairs `fetch_tip` fetched this command (cleared by `forget`)."""
+
+_SETTLED: ContextVar[Mapping[tuple[str, str], Path] | None] = ContextVar(
+    "fr_config_settled_tips", default=None
+)
+"""The tips of the `settled` block this is in -> the checkout each was fetched in."""
 
 
-def _tip_key(repo: Path, ref: str) -> tuple[str, str]:
+def _shared_ref(repo: Path, ref: str) -> tuple[str, str]:
+    """The worktrees of one repository share its remote-tracking refs."""
     from fr.artifacts.paths import _common_dir
 
     return str((_common_dir(repo) or repo).resolve()), ref
 
 
-def fetched(repo: Path, ref: str) -> None:
-    """The command fetched *ref* of *repo* itself, or was told not to: no read of this command
-    fetches it again (`fetch_tip`, `trust.snapshot`)."""
-    _FETCHED[_tip_key(repo, ref)] = True
+@contextmanager
+def settled(tips: Iterable[tuple[Path, str]]) -> Iterator[None]:
+    """A listing's read (spec 2026-12-batch-ready-tickets R8): each `(checkout, ref)` of *tips*
+    was fetched for it, or was not to be, so nothing in this block fetches it again; every
+    other check of `fetch_tip` and `trust.snapshot` holds. The rules are asked afresh inside,
+    and nothing asked or fetched in the block answers for what runs after it."""
+    answers, fetched = dict(_CACHE), set(_FETCHED)
+    _CACHE.clear()
+    _FETCHED.clear()
+    token = _SETTLED.set({_shared_ref(repo, ref): repo for repo, ref in tips})
+    try:
+        yield
+    finally:
+        _SETTLED.reset(token)
+        _CACHE.clear()
+        _CACHE.update(answers)
+        _FETCHED.clear()
+        _FETCHED.update(fetched)
 
 
-def by_command(repo: Path, ref: str) -> bool:
-    """Whether `fetched` was said of *ref* of *repo*."""
-    return _FETCHED.get(_tip_key(repo, ref), False)
+def is_settled(repo: Path, ref: str) -> bool:
+    """Whether this is in a `settled` block that names *ref* of *repo*, fetched from the origin
+    *repo* itself names (a linked worktree may have remotes of its own)."""
+    fetched_in = (_SETTLED.get() or {}).get(_shared_ref(repo, ref))
+    if fetched_in is None:
+        return False
+    urls = [_git_out(where, "remote", "get-url", "origin") for where in (repo, fetched_in)]
+    return urls[0] is not None and urls[0] == urls[1]
 
 
 def forget() -> None:
@@ -489,13 +514,15 @@ def fetch_tip(
         return
     repo = space.product if space.placement != _STEALTH else space.checkout
     ref = f"refs/remotes/{space.ref}"
-    if _tip_key(repo, ref) in _FETCHED:
+    if (str(repo), ref) in _FETCHED:
         return
     if not (repo / ".git").exists():
         raise UncheckedTipError(
             f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read"
         )
     _check_origin(space, repo, what)
+    if is_settled(repo, ref):
+        return
     if no_fetch:
         import sys
 
@@ -505,7 +532,7 @@ def fetch_tip(
         )
     else:
         _fetch(repo, space.ref.removeprefix("origin/"), ref, what, command)
-        _FETCHED[_tip_key(repo, ref)] = False
+        _FETCHED.add((str(repo), ref))
 
 
 def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:
