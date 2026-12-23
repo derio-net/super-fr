@@ -83,3 +83,23 @@ amendments:
     - derio-net/super-fr#2213
     why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
       Hermes is not walked (#2213), so the row stays owed.
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 7
+    status: walk-owed
+    notes: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
+    walk:
+      strategy: candidate
+      harness: opencode
+      model: github-copilot/gpt-6-luna
+      outcome: pass
+      at: '2026-12-23T19:42:31Z'
+      evidence: OpenCode 2.4.4, fr 11.1.2 then 11.1.3, fictional epic daily-name-tags.
+        fr-brainstorming redirected to fr-wayfinding; Q1 answered natively became D1;
+        both children were ready at first, so a need was added in the fixture before
+        the ordered handoff. Chart c8b9bbc, need e09c078, S1 905d362, fixture aec019d,
+        S2 d1355d5. Local commits only; the test repo is gone. Delivery of S1 was a
+        fixture, not a real delivery.
+    why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
