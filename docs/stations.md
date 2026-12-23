@@ -93,7 +93,11 @@ exist yet declares nothing, so the shipped stations apply. Under stealth, a miss
 clone does not count as that: fr asks the tracking repo.
 
 fr never reads a copy in the worktree that is not on the tip. A checkout with no
-configuration worktree, such as a fresh clone or CI, gets the same answer.
+configuration worktree gets the same answer, as long as the clone fetched every branch.
+
+A shallow clone, or one that fetched a single branch, may lack the branch that holds the
+file. When such a clone has no `.fr/stations.yaml`, fr exits 2 and prints the commands that
+fetch the rest. In CI, check out with `fetch-depth: 0`.
 
 ## The host file
 
