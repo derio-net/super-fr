@@ -56,3 +56,10 @@ Evidence: CI run 51087128130 green on the merged head of #2165 (9aa286cb44): neu
 Step: pre-merge — CI: `fr validate artifacts` and `fr epic check --offline` pass over this repo's own epic and its imported decisions (R25) (row `epic-forge-live`).
 
 Evidence: fr epic check event-driven-a-la-carte --offline passed with fr 11.1.3 on the fr branch after the chart was saved (b87675e919). The validate-artifacts job passed in CI run 51270952324. A local fr validate artifacts exits 1 and names only old stamps in merged, frozen features; none is in the epic.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-9 created=2026-12-23T23:00:50+00:00 -->
+### test-plan-step-9 · discovery · Test Plan step 9: ran
+
+Step: pre-merge — candidate: `tests/scenarios/epics.sh` installs the candidate and, in a fixture repo with a fake forge, creates an epic, records decisions, checks, publishes, starts a sub-feature spec, sees the ready check and a `Closes` on the epic refused, and closes the epic (all rows but `epic-forge-live`).
+
+Evidence: tests/scenarios/epics.sh, epics-quiet.sh and wayfinding.sh passed against an installed candidate in CI run 51270952324, on the release tree of v11.1.3 (a27c3a9263).
