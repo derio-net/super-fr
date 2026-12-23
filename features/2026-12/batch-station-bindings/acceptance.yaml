@@ -19,9 +19,17 @@ rows:
     - spec:2026-12-batch-station-bindings#R7
     - spec:2026-12-batch-station-bindings#R9
     - spec:2026-12-batch-station-bindings#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_stations_check.py
+      - super-fr:tests/unit/test_hosts_cmd.py
+      - super-fr:tests/unit/test_runner_facts.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_hosts_check
+    status: ci
+    notes: unit tests over the check, runner facts and the CLI; the candidate scenario
+      hosts-check.sh runs the installed fr hosts check over R6's refusals in first bindings
+      and fallbacks
     verify: candidate
     scenario: tests/scenarios/hosts-check.sh
   - id: stations-repo-declares-access
@@ -32,9 +40,17 @@ rows:
     origin:
     - spec:2026-12-batch-station-bindings#R1
     - spec:2026-12-batch-station-bindings#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_stations_model.py
+      - super-fr:tests/unit/test_stations_resolve.py
+      - super-fr:tests/unit/test_tripwire_shipped_defaults.py#test_the_shipped_stations_are_exactly_those_the_shipped_workflows_name
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_hosts_check
+    status: ci
+    notes: unit tests parse and refuse both files and merge a repo's stations over the
+      shipped five; the candidate scenario hosts-check.sh checks no file, a file that
+      changes one station and adds one, and a malformed one
     verify: candidate
     scenario: tests/scenarios/hosts-check.sh
   - id: stations-guarded-configuration
@@ -55,8 +71,16 @@ rows:
       one is reported by name before a session depends on it.
     origin:
     - spec:2026-12-batch-station-bindings#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_stations_model.py
+      - super-fr:tests/unit/test_ops_gate_units.py#test_the_profiles_validator_names_a_malformed_reach_at_every_version
+      - super-fr:tests/unit/test_stations_check.py#test_a_malformed_reach_on_the_stations_profile_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_hosts_check
+    status: ci
+    notes: 'unit tests check every reach: form, fr validate artifacts at both profile
+      versions and the check''s refusal; the candidate scenario hosts-check.sh runs
+      validate and the check over a well-formed and a malformed reach:'
     verify: candidate
     scenario: tests/scenarios/hosts-check.sh
