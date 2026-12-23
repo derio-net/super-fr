@@ -131,10 +131,11 @@ class LiveFeatures:
 
 def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
     """Under `repo`, those of *runs* (id, branch) whose cursor the default ref holds, live or
-    archived, naming the same id and the same branch: one listing and one read."""
+    archived, below either artifact root, naming the same id and the same branch: one listing
+    and one read."""
     import yaml
 
-    from fr.artifacts.layout import repo_rel
+    from fr.artifacts.layout import repo_rels
     from fr.artifacts.view import _git, _objects
     from fr.placement.merged import default_ref
 
@@ -142,9 +143,8 @@ def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[
     if ref is None:
         raise SettingsError(why or "no default ref")
     asked = set(runs)
-    kinds = ("run", "run-archived")
-    wanted = {repo_rel(kind, run): run for run, _ in asked for kind in kinds}
-    tops = sorted({rel.rsplit("/", 1)[0] for rel in wanted})
+    tops = [top for kind in ("run", "run-archived") for top in repo_rels(kind)]
+    wanted = {f"{top}/{run}.yaml": run for run, _ in asked for top in tops}
     listing = _git(root, ["ls-tree", "-r", "--name-only", "-z", ref, "--", *tops])
     held = [n for n in listing.decode("utf-8", "surrogateescape").split("\0") if n in wanted]
     landed = set()

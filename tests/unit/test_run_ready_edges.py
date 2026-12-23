@@ -248,6 +248,23 @@ def test_under_repo_a_run_below_the_old_root_is_named(
     assert all("fr migrate artifacts --yes" in u.reason for u in found.unreadable)
 
 
+def test_under_repo_a_run_renamed_here_and_not_pushed_is_its_workspaces(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, _ = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "--allow-empty", "-m", "the run")
+    git(wt, "mv", paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT)
+    git(wt, "commit", "-qm", "as an older fr has it")
+    git(wt, "push", "-q", "origin", "HEAD:feat/book")
+    git(wt, "mv", paths.OLD_ARTIFACT_ROOT, paths.ARTIFACT_ROOT)
+    git(wt, "commit", "-qm", "migrated")
+    found = _list(tmp_path / "work")
+    row = _row(found, "book")
+    assert not found.unreadable and row.here.ready and not row.elsewhere.ready
+
+
 def test_two_live_runs_of_one_id_are_both_named_and_one_landing_frees_the_other(
     tmp_path: Path, monkeypatch
 ) -> None:

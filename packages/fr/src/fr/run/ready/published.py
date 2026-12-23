@@ -230,10 +230,17 @@ def repo(reader: Reader) -> None:
     pairs = {(h.run, branch) for h, branch in owned}
     landed = landed_on_default(reader.main, pairs) if default and pairs else set()
     carried = {(h.run, h.place) for h, branch in owned if branch == h.place}
+    renamed = {
+        (h.run, h.place) for h, branch in owned
+        if branch == h.place and (h.source is not None or h.local) and not h.old
+        and isinstance(read[h.run, h.text], RunState)
+    }  # fmt: skip
+    """Those this host holds below the new root: one the origin has below the old root is only
+    not published yet."""
     orphans: set[tuple[str, str]] = set()
     for h, branch in owned:
         pair = (h.run, branch)
-        if pair in landed:
+        if pair in landed or (h.old and pair in renamed):
             continue
         if branch == h.place:
             _own(reader, h, branch, read[h.run, h.text])

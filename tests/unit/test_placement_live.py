@@ -170,19 +170,26 @@ def test_a_stealth_tracking_view_is_judged_against_the_targets_default(
 
 def test_under_repo_a_run_landed_when_the_default_holds_its_cursor(tmp_path) -> None:
     from fr.artifacts.layout import repo_rel
+    from fr.artifacts.paths import to_old_root
     from fr.placement.live import landed_on_default
 
     from tests.unit.settings_repo import make_repo
 
     repo = make_repo(tmp_path)
-    for kind, run, branch in [("run", "x", "feat/x"), ("run-archived", "y", "feat/y"),
-                              ("run", "z", "feat/other")]:  # fmt: skip
-        path = repo / repo_rel(kind, run)
+    for kind, run, branch, old in [
+        ("run", "x", "feat/x", False), ("run-archived", "y", "feat/y", False),
+        ("run", "z", "feat/other", False), ("run", "old", "feat/old", True),
+        ("run-archived", "older", "feat/older", True),
+    ]:  # fmt: skip
+        rel = repo_rel(kind, run)
+        path = repo / str(to_old_root(rel) if old else rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"schema_version: 14\nrun: {run}\nbranch: {branch}\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "landed runs")
     git(repo, "push", "-q", "origin", "main")
     runs = [("x", "feat/x"), ("x", "feat/again"), ("y", "feat/y"), ("z", "feat/z"),
-            ("w", "feat/w")]  # fmt: skip
-    assert landed_on_default(repo, runs) == {("x", "feat/x"), ("y", "feat/y")}
+            ("w", "feat/w"), ("old", "feat/old"), ("older", "feat/older")]  # fmt: skip
+    assert landed_on_default(repo, runs) == {
+        ("x", "feat/x"), ("y", "feat/y"), ("old", "feat/old"), ("older", "feat/older"),
+    }  # fmt: skip
