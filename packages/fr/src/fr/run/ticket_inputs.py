@@ -281,9 +281,10 @@ class Inputs:
             if git_answer(root, "rev-parse", "--verify", "--quiet", ref).returncode:
                 return {**result, "publication": "product branch not on the origin"}
             head = ticket.product_head if ticket else product
-            if head != product and git_answer(
-                root, "merge-base", "--is-ancestor", head, product
-            ).returncode:
+            if (
+                head != product
+                and git_answer(root, "merge-base", "--is-ancestor", head, product).returncode
+            ):
                 return {**result, "publication": "issued product head not in the product branch"}
             result["product_reachable"] = True
             if not self.problems:
