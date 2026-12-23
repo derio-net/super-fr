@@ -21,6 +21,8 @@ def _host_problem(host: str) -> str | None:
     if host.startswith("["):
         if not host.endswith("]"):
             return "an IPv6 address needs its closing `]`"
+        if "%" in host:
+            return "an IPv6 zone id names one machine's interface, not an endpoint"
         try:
             ipaddress.IPv6Address(host[1:-1])
         except ValueError:

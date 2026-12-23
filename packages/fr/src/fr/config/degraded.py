@@ -128,7 +128,7 @@ def _checkout_text(space: ConfigSpace, name: str) -> str | None:
 
 def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     """The configuration file *name* (a `SPACE_FILES` key) to use, or None: use the shipped
-    one. Under `repo`, the checkout's file. Under quiet and stealth: an owner grant's commit;
+    one. Under `repo`, the checkout's file. Under quiet, an owner grant's commit. Else:
     None when the configuration branch is known not to exist; None, said once when the branch
     or the checkout has the file, when the branch is not protected; else the fetched tip's
     file (None when the tip has none, said when the checkout has one). A missing

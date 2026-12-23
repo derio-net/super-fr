@@ -233,6 +233,8 @@ def test_a_profile_without_reach_passes() -> None:
         "256.1.1.1:80",
         "[::1]",
         "[nope]:80",
+        "[::1%*]:22",
+        "[fe80::1%eth0]:22",
         "::1:80",
         42,
     ],

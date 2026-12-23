@@ -83,7 +83,7 @@ Under the **repo** placement it is `.fr/stations.yaml` in the checkout.
 
 The stations file decides which access a session gets. So under quiet and stealth fr reads
 it only from the fetched tip of the configuration branch, and only while the forge enforces
-the pull-request rule on that branch. An owner's grant for one commit counts too
+the pull-request rule on that branch. Under quiet, an owner's grant for one commit counts too
 (`fr settings trust`).
 
 On a branch that is not protected, fr uses the shipped stations. It says once, on stderr,
