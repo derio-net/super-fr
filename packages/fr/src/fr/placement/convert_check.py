@@ -111,9 +111,16 @@ class _Side:
         return effective(self.product, layout=self.layout)
 
     def debt(self, now: datetime) -> DebtReport:
-        from fr.debt.engine import compute
+        from fr.debt.engine import DEFAULT_STALE_DAYS, compute
 
-        return compute(self.product, forge=None, now=now, layout=self.layout)
+        # the same days on both sides, so the repo's own number changes no comparison
+        return compute(
+            self.product,
+            forge=None,
+            now=now,
+            stale_days=DEFAULT_STALE_DAYS,
+            layout=self.layout,
+        )
 
     def text(self, path: str) -> str:
         return (self.root / path).read_bytes().decode("utf-8", "surrogateescape")

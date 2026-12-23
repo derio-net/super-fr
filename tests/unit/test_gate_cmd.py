@@ -1469,3 +1469,15 @@ def test_the_release_mode_is_read_only_from_a_checkout_of_the_prs_repo(tmp_path:
     assert gate_cmd.target_release_mode("O/Elsewhere", root, "GIT.EXAMPLE.INVALID") == "train"
     none = gate_cmd.target_release_mode("o/r", None, "git.example.invalid")
     assert isinstance(none, gate_cmd.ModeUnknown) and "checkout" in none.why
+
+
+def test_backfill_refuses_an_unusable_debt_config_without_a_traceback(backfill_env: Any) -> None:
+    root, fake = backfill_env
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "debt.yaml").write_text("bogus: 1\n")
+
+    result = CliRunner().invoke(app, ["gate", "backfill"])
+
+    assert result.exit_code == 2, result.output
+    assert "fr gate backfill: .fr/debt.yaml" in result.output
+    assert _only_reads(fake) == []

@@ -112,23 +112,10 @@ def _branch_known_absent(space: ConfigSpace) -> bool:
     return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
 
 
-def _checkout_text(space: ConfigSpace, name: str) -> str | None:
-    """Under `repo`, *name* as the checkout has it. None: no such file. The stand-in for
-    `ConfigSpace.text` (#2196) until main has it: the one place that takes it."""
-    from fr.config.space import rel
-    from fr.settings import SettingsError
-
-    try:
-        return space.file(name).read_text(encoding="utf-8")
-    except FileNotFoundError, NotADirectoryError:
-        return None
-    except (OSError, UnicodeDecodeError) as exc:
-        raise SettingsError(f"{rel(name)} is unusable: {exc}") from exc
-
-
 def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     """The configuration file *name* (a `SPACE_FILES` key) to use, or None: use the shipped
-    one. Under `repo`, the checkout's file. Under quiet, an owner grant's commit. Else:
+    one. Under `repo`, the checkout's file (`ConfigSpace.text`, which refuses in a clone that
+    may lack the branch holding it, gh#2010). Under quiet, an owner grant's commit. Else:
     None when the configuration branch is known not to exist; None, said once when the branch
     or the checkout has the file, when the branch is not protected; else the fetched tip's
     file (None when the tip has none, said when the checkout has one). A missing
@@ -139,7 +126,7 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     from fr.settings import SettingsError
 
     if space.placement == _REPO:
-        return _checkout_text(space, name)
+        return space.text(name)
     below = _below(name)
     granted, text = _granted(space, below)
     if granted:

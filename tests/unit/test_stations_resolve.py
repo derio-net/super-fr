@@ -334,6 +334,14 @@ def test_under_repo_the_checkouts_file_is_read_and_merged_over_the_shipped(
     assert {"product-owner", "architect", "engine"} <= set(stations)
 
 
+def test_under_repo_a_clone_that_may_lack_the_branch_refuses(tmp_path: Path) -> None:
+    make_repo(tmp_path)
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", "--single-branch", str(tmp_path / "origin.git"), str(clone))
+    with pytest.raises(SettingsError, match="may lack the branch"):
+        load_stations(clone)
+
+
 def test_under_repo_an_undecodable_file_refuses(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     (root / ".fr").mkdir(exist_ok=True)

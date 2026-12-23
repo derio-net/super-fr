@@ -7,7 +7,7 @@ the same way on both. Pacing is an optimisation: whatever fails here fails open.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -113,13 +113,15 @@ class Pacer:
         digest: str,
         essential: bool,
         board: bool = False,
+        releasing: Iterable[str] = (),
     ) -> probe.PassPlan:
         """Probe every repo (before any collect, R8) and decide the pass (R7, R9-R11).
         No previous facts is always a full pass: there is nothing to carry.
 
         *board* (the kanban watch, R17) plans against the judgements digest alone: it has
         no drive summary to stand for a quiet pass, and records none, so a drive that
-        follows still plans (`record_digest`)."""
+        follows still plans (`record_digest`). *releasing* (`probe.releasing_repos`) are read
+        whatever the pass's kind."""
         now = self._now()
         state = replace(self.state, summary=self.state.summary or {}) if board else self.state
         full = facts is None or probe.full_due(self.state, now)
@@ -137,10 +139,12 @@ class Pacer:
             probes=sum(len(p) for p in probes.values()),
             full=full,
             closing=probe.closing_repos(facts, judgements),
-            # the board starts no close-out and stamps no `planned_at` (review p1-r1)
+            # the board starts no close-out and stamps no `planned_at` (review p1-r1), and it
+            # runs no train
             deadline=set()
             if board
             else probe.deadline_repos(facts, judgements, self.state.planned_at, now),
+            releasing=set() if board else set(releasing) | set(self.state.releasing),
         )
         self._planning_at = now
         if facts is None:  # nothing to carry from: the collect reads every repo (p2-r5)
@@ -164,14 +168,22 @@ class Pacer:
             state = replace(state, full_at=self._now())
         self._save(state)
 
-    def record_summary(self, summary: dict[str, int], *, digest: str, held: bool) -> None:
+    def record_summary(
+        self,
+        summary: dict[str, int],
+        *,
+        digest: str,
+        held: bool,
+        releasing: Iterable[str] = (),
+    ) -> None:
         """The planned pass's summary, which a quiet pass reports as its own (R9), the
-        judgements it planned on, and whether it held its dispatches for the quota: a pass
-        back above the floor after a held one is never quiet (p2-r3)."""
+        judgements it planned on, whether it held its dispatches for the quota (a pass back
+        above the floor after a held one is never quiet, p2-r3), and the repos whose release
+        it left unfinished (*releasing*), which the next pass reads."""
         self._save(
             replace(
                 self.state, summary=dict(summary), judgements_digest=digest, held_for_quota=held,
-                planned_at=self._planning_at or self._now(),
+                planned_at=self._planning_at or self._now(), releasing=tuple(sorted(releasing)),
             )
         )  # fmt: skip
 

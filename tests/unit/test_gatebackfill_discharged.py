@@ -86,6 +86,17 @@ def test_a_row_in_a_debt_status_is_not(repo: Path, status: str) -> None:
     assert discharged_evidence(repo, "row:r1") is None
 
 
+def test_a_clone_that_cannot_read_the_debt_config_still_shows_a_discharge(repo: Path) -> None:
+    """super-fr#2010, review d-r6: who holds a key does not depend on `.fr/debt.yaml`."""
+    from fr.debt.engine import DebtConfigError, load_stale_days
+
+    write_matrix(repo, [row("r1", "walked")])
+    git(repo, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/x/main")
+    with pytest.raises(DebtConfigError):
+        load_stale_days(repo, None)
+    assert discharged_evidence(repo, "row:r1") is not None
+
+
 def test_a_missing_row_is_not(repo: Path) -> None:
     write_matrix(repo, [row("r1", "walked")])
     assert discharged_evidence(repo, "row:gone") is None
