@@ -28,3 +28,10 @@ Decisions:
 5. Until #1798 lands, unattended stations stop at the draft PR and stay off where the queue lands on `approved-fr`. `ops` and `tester` stay unbound.
 
 The Router never writes a cursor, journal, approval, label or gate pass; a test holds that. `coordinator:` stays opt-in.
+
+<!-- fr:journal kind=decision scope=epic id=import-d1 created=2026-12-23T06:47:25+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d1 · decision · Import D1 as D1 from the S1 architecture record
+
+Source D1 → chart D1. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D1 Every runner a Station binds must provide SessionMessenger; messaging capability no longer decides continue-vs-fresh.
