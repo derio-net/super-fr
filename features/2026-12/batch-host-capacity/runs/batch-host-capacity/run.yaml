@@ -3,7 +3,7 @@ run: 2026-12-batch-host-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-host-capacity
 started: '2026-12-22T23:10:18+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -887,8 +887,10 @@ steps:
           visual: none
           findings: earlier-round-1,earlier-round-2,earlier-round-3,earlier-round-4,earlier-round-5,earlier-round-6,earlier-round-7,earlier-round-8,earlier-round-9,earlier-round-10,earlier-round-11
   journal-check:
-    state: running
-    at: '2026-12-23T07:46:03+00:00'
+    state: done
+    at: '2026-12-23T07:46:24+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -933,6 +935,10 @@ steps:
             predecessor: f909e1ec714d4fca556020045ddd67e4083fa89096c57375c08f19c387b5015f
             revision: ad4dc2164deb83d23f606025cb2ad3aa4f7a63f43535687772fe695d39177ee8
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-23T07:46:24+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
