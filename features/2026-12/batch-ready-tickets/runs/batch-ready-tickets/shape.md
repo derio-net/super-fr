@@ -15,6 +15,7 @@
 ~   placement/unconverted.py      # a temporary copy can be dropped before the process ends
 ~   config/protection.py          # inside one listing, a tip it fetched is not fetched again
 ~   artifacts/trigger.py, cli.py  # `run ready` alone never migrates an artifact
+~   yamlio.py, git.py, placement/{merged,quiet}.py, artifacts/view.py  # names and files anyone may have pushed
 +   commands/run_ready_cmd.py     # fr run ready: text, --json, exit 0/1/2
 + packages/fr-dispatch/src/fr_dispatch/run_source.py  # RunSource: offered tickets as WorkItems
 + tests/scenarios/ready-tickets.sh
