@@ -29,6 +29,8 @@ COPIED_BYTES = 200_000_000
 """What one copy may hold: anyone may push the branch, and a few kilobytes name one blob many
 thousand times. This repository's whole placement branch has 4,300 files and 30 MB (2026-12-23)."""
 
+_DEPTH = 100
+"""How many folders deep a copied file may be: Python makes each of them one call deeper."""
 _LISTED = 10_000_000
 """How many bytes the list of so many files may have: their paths are read before their count."""
 
@@ -163,6 +165,8 @@ def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path, base: str =
         if kind != "blob" or mode not in ("100644", "100755") or unsafe_path(name):
             what = "a submodule" if kind == "commit" else "a link" if mode == "120000" else kind
             raise ViewUnreachable(f"{name} at {commit[:12]} is {what}, not a file")
+        if name.count("/") > _DEPTH:
+            raise ViewUnreachable(f"a file at {commit[:12]} is more than {_DEPTH} folders deep")
         blobs[name] = sha
         while name := name.rpartition("/")[0]:
             if name in folders:

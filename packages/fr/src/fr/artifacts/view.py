@@ -392,7 +392,8 @@ def _git_upto(repo: Path, args: list[str], limit: int) -> bytes | None:
     except OSError as e:
         raise ViewUnreachable(f"cannot run {what} in {repo}: {e}") from e
     if code < 0:
-        raise ViewUnreachable(f"{what} did not finish within {GIT_TIMEOUT_SECONDS:g}s in {repo}")
+        slow = subprocess.TimeoutExpired(what, GIT_TIMEOUT_SECONDS)
+        raise ViewUnreachable(f"cannot run {what} in {repo}: {slow}") from slow
     if code:
         raise ViewUnreachable(f"{what} failed in {repo}: {why}")
     return out

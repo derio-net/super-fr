@@ -54,7 +54,7 @@ without a change to phase numbers. `P0.T1.S1` still names the same step, and
 plans to their archive folders.
 
 fr refuses a plan file that contains itself, that has more than 1,000,000 characters, or that
-has more than 100,000 YAML nodes once its aliases and merges are written out.
+has more than 30,000 YAML nodes once its aliases and merges are written out.
 
 The `tag` is `agentic` (an agent does it) or `manual` (a human does it, such as secrets, UI
 work or a deploy). Manual phases are never routed to a runner.

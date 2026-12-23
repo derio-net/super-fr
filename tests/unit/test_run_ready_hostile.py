@@ -606,6 +606,22 @@ def test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held(
     assert not top.exists()
 
 
+def test_a_file_too_many_folders_deep_makes_its_branch_alone_unreadable(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    cursor = git(origin, "show", f"feat/book:{repo_rel('run', 'book')}") + "\n"
+    head = git(origin, "rev-parse", "feat/book").strip()
+    text = cursor.replace("run: book", "run: r0").replace("feat/book", "deep")
+    head = _many(origin, _blob(origin, text), 1, onto=head)
+    deep = _many(origin, _blob(origin, "x\n"), 1, "/".join("d" * 1_500), onto=head)
+    git(origin, "branch", "deep", deep)
+    found = _list(work, got=refresh(work))
+    assert [row.run for row in found.rows] == ["book"]
+    assert list(_named(found)) == ["r0"] and "folders deep" in _named(found)["r0"]
+
+
 def test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -624,6 +640,7 @@ def test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn(
     rows = [(row.run, row.unit["branch"]) for row in found.rows]
     assert rows == [("book", "feat/book"), ("r0", "zed")]
     assert list(_named(found)) == ["r0"] and "is not judged" in _named(found)["r0"]
+    assert found.transient
 
 
 def test_a_branch_is_copied_once_for_all_its_runs_and_never_past_its_limit(

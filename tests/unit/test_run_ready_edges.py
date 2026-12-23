@@ -1010,6 +1010,38 @@ def test_two_published_runs_are_each_decided_over_their_own_feature(
     assert all(row.elsewhere.ready for row in found.rows)
 
 
+@pytest.mark.parametrize(
+    ("script", "why", "later"),
+    [("exec sleep 20", "timed out", True), ("echo broken >&2; exit 1", "broken", False)],
+)
+def test_a_copy_git_does_not_list_is_named_and_a_slow_git_is_asked_again(
+    tmp_path: Path, monkeypatch, script: str, why: str, later: bool
+) -> None:
+    from fr import git as fr_git
+    from fr.artifacts import view
+
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    got = refresh(work)
+    _gone(work, wt)
+    git_here = tmp_path / "git-here"
+    git_here.write_text(f"#!/bin/sh\n{script}\n")
+    git_here.chmod(0o700)
+    real = view._git_upto
+
+    def upto(*args: Any) -> bytes | None:
+        with monkeypatch.context() as patch:
+            patch.setattr(fr_git, "git_argv", lambda *_: [str(git_here)])
+            patch.setattr(fr_git, "GIT_TIMEOUT_SECONDS", 0.5)
+            return real(*args)
+
+    monkeypatch.setattr(view, "_git_upto", upto)
+    found = _list(work, got=got)
+    assert not found.rows and found.transient is later
+    (named,) = found.unreadable
+    assert named.run == rid and why in named.reason
+
+
 def test_the_git_processes_follow_the_live_runs_never_the_merged_ones(
     tmp_path: Path, monkeypatch
 ) -> None:
