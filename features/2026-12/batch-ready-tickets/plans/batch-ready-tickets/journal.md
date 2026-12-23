@@ -508,3 +508,533 @@ fixed ff299f2bf7 — test_the_text_names_the_phase_of_the_next_ticket
 ### f-unreadable-paths-resolved · finding [fixed] · resolves f-unreadable-paths: An Unreadable reason can carry a host path outside the checkout and main (e.g. the fr-config worktree in an unknown-workflow message) (phase 1)
 
 fixed 2bf2b52406 — test_a_reason_holds_no_path_of_this_host
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-1 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-1 · finding [open] (reviewer: in scope) · workflow-shapes.md:208 says the CLI-entry gate may migrate first for every `fr run` verb, but this change exempts `fr run ready` (also fr-devops-gate.md:311, ops.md:358)
+
+Raised by LensDocs1 as l-docs-accuracy-r1.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-2 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-2 · finding [open] (reviewer: in scope) · dispatch-lifecycle.md:145,173-176 promises every live run and a published row when the workspace directory is gone, but a stealth run is listed only from a readable workspace on this host
+
+Raised by LensDocs1 as l-docs-accuracy-r2.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-3 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-3 · finding [open] (reviewer: in scope) · dispatch-lifecycle.md:177 says a never-published run is listed from the workspace's local branch, which holds under `repo` only; under quiet it is read from this host's `fr` checkout
+
+Raised by LensDocs1 as l-docs-accuracy-r3.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-4 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-4 · finding [open] (reviewer: in scope) · forge_of reads a failed bare-git origin lookup (foreign-owned checkout) as "no forge", so a squash-merged run stays listed as live and the unread forge is never named
+
+Raised by LensErrors1 as l-errors-r1.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-5 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-5 · finding [open] (reviewer: in scope) · judge drops a git timeout from _compare when the workspace is already unusable, so the listing is not transient and RunSource keeps an empty read after git recovers
+
+Raised by LensErrors1 as l-errors-r2.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-6 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-6 · finding [open] (reviewer: in scope) · A pushed branch named HEAD is fetched through the origin/HEAD symref and moves origin/main to the attacker's commit, so .fr/ops.yaml is read from it
+
+Raised by LensSecurity1 as l-security-r1.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-7 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-7 · finding [open] (reviewer: in scope) · Branch names with Unicode separators are split by splitlines()/split(): one replaces another run's product tip, others stop the listing or block every feat/* run
+
+Raised by LensSecurity1 as l-security-r2.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-8 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-8 · finding [open] (reviewer: in scope) · One pushed cursor that makes the YAML loader raise KeyError or RecursionError crashes the whole listing and RunSource
+
+Raised by LensSecurity1 as l-security-r3.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-9 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-9 · finding [open] (reviewer: in scope) · Run file names from pushed branches are printed unescaped, so they can send terminal sequences or forge lines in the text listing
+
+Raised by LensSecurity1 as l-security-r4.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-10 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-10 · finding [open] (reviewer: in scope) · A settled fr-config tip is not compared with the SHA ls-remote gave, so on a case-insensitive disk a pushed FR-CONFIG can be read as the reviewed configuration
+
+Raised by LensSecurity1 as l-security-r5.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-11 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-11 · finding [open] (reviewer: in scope) · no test proves that a run with no workspace whose branch is gone from the origin cannot start elsewhere (R3, R8)
+
+Raised by LensTests1 as l-tests-r1.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-12 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-12 · finding [open] (reviewer: in scope) · no test proves that a newer cursor in the fr checkout of a host with no workspace makes elsewhere no (R3)
+
+Raised by LensTests1 as l-tests-r2.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-13 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-13 · finding [open] (reviewer: in scope) · no test proves that a repo workspace behind the origin's branch cannot start here and shows the published ticket (R3)
+
+Raised by LensTests1 as l-tests-r3.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-14 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-14 · finding [open] (reviewer: in scope) · no test proves that another feature's push to the placement branch leaves this run's answers alone (R3)
+
+Raised by LensTests1 as l-tests-r4.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-15 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-15 · finding [open] (reviewer: in scope) · no test proves that the fetch accepts a rewritten branch instead of exiting 2 (R8)
+
+Raised by LensTests1 as l-tests-r5.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-16 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-16 · finding [open] (reviewer: in scope) · no test proves that RunSource reads again after an uncommitted fr file changes in a repo workspace, or changes a second time (R7)
+
+Raised by LensTests1 as l-tests-r6.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-17 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-17 · finding [open] (reviewer: in scope) · no test proves that RunSource reads again when only a stealth tracking ref moves (R7)
+
+Raised by LensTests1 as l-tests-r7.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-18 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-18 · finding [open] (reviewer: in scope) · no test proves that other hosts' runs on a shared tracking branch are not listed (R1)
+
+Raised by LensTests1 as l-tests-r8.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-19 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-19 · finding [open] (reviewer: in scope) · RunSource returns the list it keeps, so a caller that empties it gets no offers from the next read; untested (R7)
+
+Raised by LensTests1 as l-tests-r9.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-20 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-20 · finding [open] (reviewer: in scope) · fr-exit-gates.md:236-237 still says fr may first migrate stale files "as for every `fr run` command", but this change exempts `fr run ready`; the fourth place of l-docs-accuracy-r1
+
+Raised by LensDocs2 as l-docs-accuracy-r4.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-21 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-21 · finding [open] (reviewer: in scope) · refresh drops git's stderr when a fetch exits 1, so a leftover ref lock on the default branch, fr or fr-config exits 2 on every run with "it moved meanwhile, run the command again" and never names the cause
+
+Raised by LensErrors2 as l-errors-r3.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-22 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-22 · finding [open] (reviewer: in scope) · On a disk that ignores case, a pushed FR or FR-CONFIG fetched by plain git shadows the packed ref: the refresh accepts it by for-each-ref while the listing reads the attacker's commit by name, replacing another run's ticket
+
+Raised by LensSecurity2 as l-security-r6.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-23 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-23 · finding [open] (reviewer: in scope) · Ticket terms in a pushed cursor are checked by name and not by value, so a date, bytes, mixed keys, a huge integer or a self-referencing list crashes the whole listing and RunSource
+
+Raised by LensSecurity2 as l-security-r7.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-24 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-24 · finding [open] (reviewer: in scope) · A pushed cursor of a few hundred bytes with nested YAML aliases or merges takes time exponential in its depth and stalls the whole listing
+
+Raised by LensSecurity2 as l-security-r8.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-25 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-25 · finding [open] (reviewer: in scope) · no test proves that the printed `git update-ref -d` command quotes a pushed branch name and is left out when cleaning the name would make it name another ref (R5, R8)
+
+Raised by LensTests2 as l-tests-r10.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-26 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-26 · finding [open] (reviewer: in scope) · on a case-ignoring disk a branch stored under another's spelling (feat/book beside Feat/other, or fr after FR) is refused on every run with "it moved meanwhile, run the command again", which never helps and names no cause or remedy; for fr the whole listing exits 2
+
+Raised by LensErrors3 as l-errors-r4.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-27 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-27 · finding [open] (reviewer: in scope) · On a disk that ignores case, a pushed feat/BOOK hides the packed feat/book, and publication reads the workspace's branch by name, so the listing wrongly says that run cannot start elsewhere
+
+Raised by LensSecurity3 as l-security-r9.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-28 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-28 · finding [open] (reviewer: in scope) · A pushed cursor holding a long base-60 integer (1:1:1:...) passes the node bound and takes time quadratic in its length, so a push of under a kilobyte compressed stalls the whole listing and RunSource
+
+Raised by LensSecurity3 as l-security-r10.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-29 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-29 · finding [open] (reviewer: in scope) · no test proves that a long string repeated by aliases counts by its length towards the YAML bound, so one small pushed cursor could stall the listing of every other run (R5)
+
+Raised by LensTests3 as l-tests-r11.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-30 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-30 · finding [open] (reviewer: in scope) · dispatch-lifecycle.md:201 says --no-fetch reads the last fetch, but a fetched branch git lists in another spelling (feat/y as Feat/y) is found only with a fetch, so --no-fetch calls it not on the origin (model.py:217)
+
+Raised by LensDocs4 as l-docs-accuracy-r5.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-31 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-31 · finding [open] (reviewer: in scope) · on a case-ignoring disk where the origin has two names differing only in case (FR and fr, FR-CONFIG and fr-config, Feat/Book and feat/book), one packed and the other loose, the widened _hidden repair writes the other branch's commit into the good ref: every other listing exits 2, or loses the run, and origin/fr or origin/fr-config is left at that commit
+
+Raised by LensErrors4 as l-errors-r5.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-32 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-32 · finding [open] (reviewer: in scope) · Under repo, a 5.5 KB push of one branch whose runs folder names one 190 KB YAML blob 2,000 times is parsed once per name at about 2.6 s each, which stalls the listing and RunSource for every run; no bound covers a branch as a whole
+
+Raised by LensSecurity4 as l-security-r11.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-33 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-33 · finding [open] (reviewer: in scope) · no test proves that the size limit on a branch's cursors leaves out those the default branch already holds, so counting them would hide every published run of a mature repo project
+
+Raised by LensTests4 as l-tests-r12.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-34 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-34 · finding [open] (reviewer: in scope) · Under repo, each run of a pushed branch copies that branch's whole artifact folder again with no bound on files or bytes: a 23 KB push held the listing for 149 s, and a 6 KB push took 5.2 GB of memory and 1.9 GB of temporary disk
+
+Raised by LensSecurity5 as l-security-r12.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-35 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-35 · finding [open] (reviewer: in scope) · Every cursor blob of every branch is read into memory before the per-branch budget is checked, so a 126 KB push of ten 100 MB blobs took the listing to 4.5 GB before the branch was refused
+
+Raised by LensSecurity5 as l-security-r13.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-36 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-36 · finding [open] (reviewer: in scope) · The budget counts characters and not cursors, and the orphan check rebuilds a set for each cursor, so 100,000 names of one 9-character blob took 109 s and each extra ref to a 40,000-name commit added about 27 s
+
+Raised by LensSecurity5 as l-security-r14.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-37 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-37 · finding [open] (reviewer: in scope) · no test proves that the live rule asks the forge for a strict merge read, so a squash-merged run whose merge the forge reports without a commit would be listed as ready to start instead of named (R4, R5)
+
+Raised by LensTests5 as l-tests-r13.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-38 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-38 · finding [open] (reviewer: in scope) · The copy lists a branch's whole tree into memory before its file limit is checked, and lists it again for every run: a 2 KB push of nested trees took the listing to 5.0 GB
+
+Raised by LensSecurity6 as l-security-r15.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-39 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-39 · finding [open] (reviewer: in scope) · The runs tree of every ref is read and held separately before the cursor limit applies: one 101 KB push of 200 refs to a 40,000-name tree took the listing to 2.6 GB, growing with each ref
+
+Raised by LensSecurity6 as l-security-r16.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-40 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-40 · finding [open] (reviewer: in scope) · The copy limit counts files and bytes but not directories: 500 names of one 400-deep chain made 200,000 directories in 57 s, and the limit admits 20,000 names
+
+Raised by LensSecurity6 as l-security-r17.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-41 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-41 · finding [open] (reviewer: in scope) · Parsing is bounded per load but not per branch, and each run parses the same plan and workflow again: a 1.5 KB push with one run of a 99-phase plan held the listing for 237 s, and up to 200 runs are admitted
+
+Raised by LensSecurity6 as l-security-r18.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-42 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-42 · finding [open] (reviewer: in scope) · no test proves that a kept copy serves only its own branch and feature, so a key without them would name every other published quiet run unreadable instead of ready elsewhere (R5)
+
+Raised by LensTests6 as l-tests-r14.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-43 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-43 · finding [open] (reviewer: in scope) · plan-model.md:57 says a plan file is refused past 100,000 YAML nodes; the code now refuses past 30,000 (yamlio.py:25)
+
+Raised by LensDocs7 as l-docs-accuracy-r6.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-44 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-44 · finding [open] (reviewer: in scope) · `_git_upto` raises a git timeout with no cause, so it is not transient and `RunSource` keeps the read that lost the run: the Router is not offered it again until something else moves
+
+Raised by LensErrors7 as l-errors-r6.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-45 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-45 · finding [open] (reviewer: in scope) · One pushed branch with a file about 1,500 directories deep makes the copy's recursive mkdir raise RecursionError on Linux, which is no READ_ERRORS: the whole listing ends in a traceback, with no run listed and the branch not named
+
+Raised by LensSecurity7 as l-security-r19.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-46 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-46 · finding [open] (reviewer: in scope) · a published copy whose `git ls-tree` times out is refused as not transient, so RunSource keeps the read and does not offer the run until something moves; no test covers a timeout or a failure of `_git_upto`
+
+Raised by LensTests7 as l-tests-r15.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-47 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-47 · finding [open] (reviewer: in scope) · no test proves that a run skipped by the 60-second branch limit is transient, so without the flag RunSource would keep a read that never judged it
+
+Raised by LensTests7 as l-tests-r16.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-48 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-48 · finding [open] (reviewer: in scope) · One pushed branch's workflow, verification, ops or followup file raises RecursionError or KeyError while its run is judged, which is no READ_ERRORS: the whole listing and RunSource end in a traceback, with no run listed and the branch not named
+
+Raised by LensSecurity8 as l-security-r21.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-49 created=2026-12-23T21:05:07+00:00 state=open review_scope=in -->
+### lens-round-49 · finding [open] (reviewer: in scope) · parse_strategy loads a pushed verification file with plain safe_load and prints its schema value in full: a 402-byte alias file took the listing to 478 MB and 4.4 s for one run, about nine times more per further level
+
+Raised by LensSecurity8 as l-security-r22.
+
+<!-- fr:journal kind=review scope=plan id=lens-review created=2026-12-23T21:05:07+00:00 -->
+### lens-review · review · Lens review: 49 findings in the earlier rounds, all fixed; the last round raised three out of scope and none in scope
+
+Lenses docs-accuracy, errors, security and tests, each with a fresh reviewer per round, because a fix changes the code a review ticket covers. The earlier rounds' findings are journaled as lens-round-1 to lens-round-49. The last round: LensDocs9, LensErrors9, LensSecurity9 and LensTests9.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r20 created=2026-12-23T21:05:07+00:00 state=open review_scope=out -->
+### l-security-r20 · finding [open] (reviewer: out of scope) · code_tree reads a pushed branch's whole ls-tree into memory with no limit
+
+fr/run/code_tree.py. Nested trees outside the artifact roots (10^7 paths) took the listing to 4.0 GB and 7 s for one run. Hash the listing as a stream, with a size limit.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r23 created=2026-12-23T21:05:07+00:00 state=open review_scope=out -->
+### l-security-r23 · finding [open] (reviewer: out of scope) · ops/load.py composes a pushed ops.yaml with plain yaml.compose before the bounded load_foreign
+
+4 MB of text took the listing to 695 MB and 13.9 s; only the 200 MB copy limit caps it. Call _safe_load before _compose, and bound the text of a step block.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r24 created=2026-12-23T21:05:07+00:00 state=open review_scope=out -->
+### l-security-r24 · finding [open] (reviewer: out of scope) · Deleting a hostile branch at the origin does not undo its cost on a host that fetched it
+
+The leftover tracking ref is still read and judged under repo (6.8 s after deletion), and a run id it reuses stays refused, by name, until the ref is removed by hand. When the refresh knows the origin's branches, skip origin refs it does not list.
+
+<!-- fr:journal kind=decision scope=plan id=d-listing-cost created=2026-12-23T21:05:07+00:00 -->
+### d-listing-cost · decision · What a hostile branch may cost the listing is bounded per branch, not driven to nothing
+
+Under `repo` anyone who can push a branch decides what the listing reads. Cursors, copied files, YAML size and judging time are bounded per branch, and a branch or run past a bound is named. The spec asks for no more, so further cost findings are out of scope and become issues (l-security-r20, r23, r24). The cost ends when the branch is deleted and, on a host that fetched it, its tracking ref too.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-1-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-1 -->
+### lens-round-1-resolved · finding [fixed] · resolves lens-round-1: workflow-shapes.md:208 says the CLI-entry gate may migrate first for every `fr run` verb, but this change exempts `fr run ready` (also fr-devops-gate.md:311, ops.md:358)
+
+fixed 531cb75042 — no test; `fr docs check` clean (also `fr-devops-gate.md`, `ops.md`)
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-2-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-2 -->
+### lens-round-2-resolved · finding [fixed] · resolves lens-round-2: dispatch-lifecycle.md:145,173-176 promises every live run and a published row when the workspace directory is gone, but a stealth run is listed only from a readable workspace on this host
+
+fixed 531cb75042 — no test; `fr docs check` clean
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-3-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-3 -->
+### lens-round-3-resolved · finding [fixed] · resolves lens-round-3: dispatch-lifecycle.md:177 says a never-published run is listed from the workspace's local branch, which holds under `repo` only; under quiet it is read from this host's `fr` checkout
+
+fixed 531cb75042 — no test; `fr docs check` clean (both notes done too: `covers:` and the `cli.md` stamp)
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-4-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-4 -->
+### lens-round-4-resolved · finding [fixed] · resolves lens-round-4: forge_of reads a failed bare-git origin lookup (foreign-owned checkout) as "no forge", so a squash-merged run stays listed as live and the unread forge is never named
+
+fixed e7712e4a50 — `test_a_checkout_another_user_owns_is_not_a_repo_without_a_forge`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-5-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-5 -->
+### lens-round-5-resolved · finding [fixed] · resolves lens-round-5: judge drops a git timeout from _compare when the workspace is already unusable, so the listing is not transient and RunSource keeps an empty read after git recovers
+
+fixed e7712e4a50 — `test_a_git_that_did_not_finish_is_named_beside_an_unusable_workspace`, `test_a_published_state_a_slow_git_hid_is_not_kept`. The run keeps its row and the timeout is named beside it; I did not re-raise.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-6-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-6 -->
+### lens-round-6-resolved · finding [fixed] · resolves lens-round-6: A pushed branch named HEAD is fetched through the origin/HEAD symref and moves origin/main to the attacker's commit, so .fr/ops.yaml is read from it
+
+fixed b019fa1fd4 — `test_a_branch_named_head_is_named_and_moves_no_other_ref` (`HEAD`, `head`, `HEAD/x`), `test_no_fetched_branch_moves_a_ref_through_a_symbolic_one`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-7-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-7 -->
+### lens-round-7-resolved · finding [fixed] · resolves lens-round-7: Branch names with Unicode separators are split by splitlines()/split(): one replaces another run's product tip, others stop the listing or block every feat/* run
+
+fixed b019fa1fd4 — `test_a_separator_of_another_alphabet_in_a_branch_name_forges_no_ref`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-8-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-8 -->
+### lens-round-8-resolved · finding [fixed] · resolves lens-round-8: One pushed cursor that makes the YAML loader raise KeyError or RecursionError crashes the whole listing and RunSource
+
+fixed b019fa1fd4 — `test_a_cursor_that_breaks_the_yaml_loader_is_one_unreadable_run`, `test_no_text_makes_the_cursor_parser_raise_anything_else`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-9-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-9 -->
+### lens-round-9-resolved · finding [fixed] · resolves lens-round-9: Run file names from pushed branches are printed unescaped, so they can send terminal sequences or forge lines in the text listing
+
+fixed b019fa1fd4 — `test_a_run_file_name_sends_the_terminal_nothing`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-10-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-10 -->
+### lens-round-10-resolved · finding [fixed] · resolves lens-round-10: A settled fr-config tip is not compared with the SHA ls-remote gave, so on a case-insensitive disk a pushed FR-CONFIG can be read as the reviewed configuration
+
+fixed b019fa1fd4 — `test_a_ref_fr_reads_from_that_is_not_what_the_origin_reported_refuses` (`fr-config`, `fr`, `main`: exit 2), `test_a_product_ref_that_is_not_what_the_origin_reported_is_named`, `test_a_tracking_tip_is_settled_only_when_it_is_what_its_origin_reported`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-11-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-11 -->
+### lens-round-11-resolved · finding [fixed] · resolves lens-round-11: no test proves that a run with no workspace whose branch is gone from the origin cannot start elsewhere (R3, R8)
+
+fixed b35582b1ea — `test_a_run_whose_branch_the_origin_dropped_cannot_start_elsewhere` (r1 to r8 each failed under the reviewer's mutation; code restored)
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-12-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-12 -->
+### lens-round-12-resolved · finding [fixed] · resolves lens-round-12: no test proves that a newer cursor in the fr checkout of a host with no workspace makes elsewhere no (R3)
+
+fixed b35582b1ea — `test_a_newer_cursor_of_a_host_with_no_workspace_is_newer_state`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-13-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-13 -->
+### lens-round-13-resolved · finding [fixed] · resolves lens-round-13: no test proves that a repo workspace behind the origin's branch cannot start here and shows the published ticket (R3)
+
+fixed b35582b1ea — `test_under_repo_a_workspace_behind_the_origins_branch_does_not_start`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-14-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-14 -->
+### lens-round-14-resolved · finding [fixed] · resolves lens-round-14: no test proves that another feature's push to the placement branch leaves this run's answers alone (R3)
+
+fixed b35582b1ea — `test_another_features_push_leaves_a_runs_answers_alone`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-15-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-15 -->
+### lens-round-15-resolved · finding [fixed] · resolves lens-round-15: no test proves that the fetch accepts a rewritten branch instead of exiting 2 (R8)
+
+fixed b35582b1ea — `test_a_rewritten_branch_is_fetched`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-16-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-16 -->
+### lens-round-16-resolved · finding [fixed] · resolves lens-round-16: no test proves that RunSource reads again after an uncommitted fr file changes in a repo workspace, or changes a second time (R7)
+
+fixed b35582b1ea — `test_an_uncommitted_cursor_under_repo_is_read_again`, `test_a_second_edit_of_an_uncommitted_file_is_read_again`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-17-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-17 -->
+### lens-round-17-resolved · finding [fixed] · resolves lens-round-17: no test proves that RunSource reads again when only a stealth tracking ref moves (R7)
+
+fixed b35582b1ea — `test_a_push_to_the_tracking_branch_alone_is_read_again`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-18-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-18 -->
+### lens-round-18-resolved · finding [fixed] · resolves lens-round-18: no test proves that other hosts' runs on a shared tracking branch are not listed (R1)
+
+fixed b35582b1ea — `test_another_hosts_run_on_a_shared_tracking_branch_is_not_listed`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-19-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-19 -->
+### lens-round-19-resolved · finding [fixed] · resolves lens-round-19: RunSource returns the list it keeps, so a caller that empties it gets no offers from the next read; untested (R7)
+
+fixed b35582b1ea — `test_a_caller_that_empties_an_answer_changes_no_later_one`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-20-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-20 -->
+### lens-round-20-resolved · finding [fixed] · resolves lens-round-20: fr-exit-gates.md:236-237 still says fr may first migrate stale files "as for every `fr run` command", but this change exempts `fr run ready`; the fourth place of l-docs-accuracy-r1
+
+fixed db000cc1c9 — docs/explainers/fr-exit-gates.md; `fr docs check` clean
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-21-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-21 -->
+### lens-round-21-resolved · finding [fixed] · resolves lens-round-21: refresh drops git's stderr when a fetch exits 1, so a leftover ref lock on the default branch, fr or fr-config exits 2 on every run with "it moved meanwhile, run the command again" and never names the cause
+
+fixed db000cc1c9 — `test_a_ref_git_cannot_store_is_named_with_gits_own_reason`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-22-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-22 -->
+### lens-round-22-resolved · finding [fixed] · resolves lens-round-22: On a disk that ignores case, a pushed FR or FR-CONFIG fetched by plain git shadows the packed ref: the refresh accepts it by for-each-ref while the listing reads the attacker's commit by name, replacing another run's ticket
+
+fixed eae9bb10dd — `test_a_ref_read_by_name_is_held_only_as_its_name_reads`. `fr`, `fr-config` and the default branch are now also read by name, in one `cat-file --batch-check`. A hidden ref is put back with a compare-and-swap `update-ref`, because a fetch alone leaves it hidden. If it still doesn't match, the listing refuses.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-23-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-23 -->
+### lens-round-23-resolved · finding [fixed] · resolves lens-round-23: Ticket terms in a pushed cursor are checked by name and not by value, so a date, bytes, mixed keys, a huge integer or a self-referencing list crashes the whole listing and RunSource
+
+fixed 09c071dab5 — `test_a_ticket_fr_did_not_write_is_one_unreadable_run`. The terms of all 267 current `run.yaml` files at `origin/fr` pass.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-24-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-24 -->
+### lens-round-24-resolved · finding [fixed] · resolves lens-round-24: A pushed cursor of a few hundred bytes with nested YAML aliases or merges takes time exponential in its depth and stalls the whole listing
+
+fixed 75dcafee42 — `test_a_text_that_expands_past_the_bound_is_never_constructed`, `test_a_structure_that_contains_itself_is_refused`. The bound is 100,000 nodes, about 35 times the largest YAML file at `origin/fr` (2,878). None of the 3,031 YAML files there is refused.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-25-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-25 -->
+### lens-round-25-resolved · finding [fixed] · resolves lens-round-25: no test proves that the printed `git update-ref -d` command quotes a pushed branch name and is left out when cleaning the name would make it name another ref (R5, R8)
+
+fixed db000cc1c9 — `test_the_remedy_for_a_stale_ref_does_what_it_says_and_no_more`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-26-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-26 -->
+### lens-round-26-resolved · finding [fixed] · resolves lens-round-26: on a case-ignoring disk a branch stored under another's spelling (feat/book beside Feat/other, or fr after FR) is refused on every run with "it moved meanwhile, run the command again", which never helps and names no cause or remedy; for fr the whole listing exits 2
+
+fixed 191a0ecc64 — `test_a_branch_stored_in_another_spelling_is_read_as_its_own`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-27-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-27 -->
+### lens-round-27-resolved · finding [fixed] · resolves lens-round-27: On a disk that ignores case, a pushed feat/BOOK hides the packed feat/book, and publication reads the workspace's branch by name, so the listing wrongly says that run cannot start elsewhere
+
+fixed a336937480 — `test_a_branch_with_a_twin_in_another_case_overwrites_no_ref`, `test_a_run_branch_hidden_by_another_spelling_is_read_as_the_origin_has_it`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-28-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-28 -->
+### lens-round-28-resolved · finding [fixed] · resolves lens-round-28: A pushed cursor holding a long base-60 integer (1:1:1:...) passes the node bound and takes time quadratic in its length, so a push of under a kilobyte compressed stalls the whole listing and RunSource
+
+fixed 191a0ecc64 — `test_a_long_number_in_base_60_is_refused_and_a_long_text_is_not`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-29-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-29 -->
+### lens-round-29-resolved · finding [fixed] · resolves lens-round-29: no test proves that a long string repeated by aliases counts by its length towards the YAML bound, so one small pushed cursor could stall the listing of every other run (R5)
+
+fixed 191a0ecc64 — `test_a_long_text_repeated_by_aliases_weighs_its_length`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-30-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-30 -->
+### lens-round-30-resolved · finding [fixed] · resolves lens-round-30: dispatch-lifecycle.md:201 says --no-fetch reads the last fetch, but a fetched branch git lists in another spelling (feat/y as Feat/y) is found only with a fetch, so --no-fetch calls it not on the origin (model.py:217)
+
+fixed a336937480 — docs/reference/dispatch-lifecycle.md states the limit of --no-fetch; `fr docs check` clean
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-31-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-31 -->
+### lens-round-31-resolved · finding [fixed] · resolves lens-round-31: on a case-ignoring disk where the origin has two names differing only in case (FR and fr, FR-CONFIG and fr-config, Feat/Book and feat/book), one packed and the other loose, the widened _hidden repair writes the other branch's commit into the good ref: every other listing exits 2, or loses the run, and origin/fr or origin/fr-config is left at that commit
+
+fixed a336937480 — `test_a_branch_with_a_twin_in_another_case_overwrites_no_ref`, `test_a_branch_git_stops_the_whole_fetch_at_stops_no_other`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-32-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-32 -->
+### lens-round-32-resolved · finding [fixed] · resolves lens-round-32: Under repo, a 5.5 KB push of one branch whose runs folder names one 190 KB YAML blob 2,000 times is parsed once per name at about 2.6 s each, which stalls the listing and RunSource for every run; no bound covers a branch as a whole
+
+fixed cc577f999c — `test_a_branch_of_a_thousand_cursors_is_named_and_none_is_parsed`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-33-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-33 -->
+### lens-round-33-resolved · finding [fixed] · resolves lens-round-33: no test proves that the size limit on a branch's cursors leaves out those the default branch already holds, so counting them would hide every published run of a mature repo project
+
+fixed 63fc96bd71 — `test_the_finished_cursors_a_branch_got_from_the_default_count_for_nothing`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-34-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-34 -->
+### lens-round-34-resolved · finding [fixed] · resolves lens-round-34: Under repo, each run of a pushed branch copies that branch's whole artifact folder again with no bound on files or bytes: a 23 KB push held the listing for 149 s, and a 6 KB push took 5.2 GB of memory and 1.9 GB of temporary disk
+
+fixed 32e9317e1e — `test_a_branch_is_copied_once_for_all_its_runs_and_never_past_its_limit`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-35-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-35 -->
+### lens-round-35-resolved · finding [fixed] · resolves lens-round-35: Every cursor blob of every branch is read into memory before the per-branch budget is checked, so a 126 KB push of ten 100 MB blobs took the listing to 4.5 GB before the branch was refused
+
+fixed 32e9317e1e — `test_a_branch_of_too_many_cursors_is_named_and_none_is_read`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-36-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-36 -->
+### lens-round-36-resolved · finding [fixed] · resolves lens-round-36: The budget counts characters and not cursors, and the orphan check rebuilds a set for each cursor, so 100,000 names of one 9-character blob took 109 s and each extra ref to a 40,000-name commit added about 27 s
+
+fixed 32e9317e1e — `test_a_branch_of_too_many_cursors_is_named_and_none_is_read` (201 cursors of one short text)
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-37-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-37 -->
+### lens-round-37-resolved · finding [fixed] · resolves lens-round-37: no test proves that the live rule asks the forge for a strict merge read, so a squash-merged run whose merge the forge reports without a commit would be listed as ready to start instead of named (R4, R5)
+
+fixed 9ff68b171b — `test_a_merge_the_forge_gives_no_commit_of_is_named_and_offers_nothing`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-38-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-38 -->
+### lens-round-38-resolved · finding [fixed] · resolves lens-round-38: The copy lists a branch's whole tree into memory before its file limit is checked, and lists it again for every run: a 2 KB push of nested trees took the listing to 5.0 GB
+
+fixed 22d077ac71 — `test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-39-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-39 -->
+### lens-round-39-resolved · finding [fixed] · resolves lens-round-39: The runs tree of every ref is read and held separately before the cursor limit applies: one 101 KB push of 200 refs to a 40,000-name tree took the listing to 2.6 GB, growing with each ref
+
+fixed 22d077ac71 — `test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-40-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-40 -->
+### lens-round-40-resolved · finding [fixed] · resolves lens-round-40: The copy limit counts files and bytes but not directories: 500 names of one 400-deep chain made 200,000 directories in 57 s, and the limit admits 20,000 names
+
+fixed 22d077ac71 — `test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-41-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-41 -->
+### lens-round-41-resolved · finding [fixed] · resolves lens-round-41: Parsing is bounded per load but not per branch, and each run parses the same plan and workflow again: a 1.5 KB push with one run of a 99-phase plan held the listing for 237 s, and up to 200 runs are admitted
+
+fixed 22d077ac71 — `test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn`; a text may expand to 30,000 nodes, not 100,000. One run may still take a minute or two to judge, which is decided (d-listing-cost)
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-42-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-42 -->
+### lens-round-42-resolved · finding [fixed] · resolves lens-round-42: no test proves that a kept copy serves only its own branch and feature, so a key without them would name every other published quiet run unreadable instead of ready elsewhere (R5)
+
+fixed 5a54688119 — `test_two_published_runs_are_each_decided_over_their_own_feature`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-43-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-43 -->
+### lens-round-43-resolved · finding [fixed] · resolves lens-round-43: plan-model.md:57 says a plan file is refused past 100,000 YAML nodes; the code now refuses past 30,000 (yamlio.py:25)
+
+fixed bc2a179f85 — docs/reference/plan-model.md; `fr docs check` clean
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-44-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-44 -->
+### lens-round-44-resolved · finding [fixed] · resolves lens-round-44: `_git_upto` raises a git timeout with no cause, so it is not transient and `RunSource` keeps the read that lost the run: the Router is not offered it again until something else moves
+
+fixed bc2a179f85 — `test_a_copy_git_does_not_list_is_named_and_a_slow_git_is_asked_again`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-45-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-45 -->
+### lens-round-45-resolved · finding [fixed] · resolves lens-round-45: One pushed branch with a file about 1,500 directories deep makes the copy's recursive mkdir raise RecursionError on Linux, which is no READ_ERRORS: the whole listing ends in a traceback, with no run listed and the branch not named
+
+fixed bc2a179f85 — `test_a_file_too_many_folders_deep_makes_its_branch_alone_unreadable`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-46-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-46 -->
+### lens-round-46-resolved · finding [fixed] · resolves lens-round-46: a published copy whose `git ls-tree` times out is refused as not transient, so RunSource keeps the read and does not offer the run until something moves; no test covers a timeout or a failure of `_git_upto`
+
+fixed bc2a179f85 — `test_a_copy_git_does_not_list_is_named_and_a_slow_git_is_asked_again`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-47-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-47 -->
+### lens-round-47-resolved · finding [fixed] · resolves lens-round-47: no test proves that a run skipped by the 60-second branch limit is transient, so without the flag RunSource would keep a read that never judged it
+
+fixed bc2a179f85 — `test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn` asserts it
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-48-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-48 -->
+### lens-round-48-resolved · finding [fixed] · resolves lens-round-48: One pushed branch's workflow, verification, ops or followup file raises RecursionError or KeyError while its run is judged, which is no READ_ERRORS: the whole listing and RunSource end in a traceback, with no run listed and the branch not named
+
+fixed abaa85d91e — `test_a_pushed_file_that_breaks_the_decision_makes_its_run_alone_unreadable`
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-49-resolved created=2026-12-23T21:05:07+00:00 state=fixed resolves=lens-round-49 -->
+### lens-round-49-resolved · finding [fixed] · resolves lens-round-49: parse_strategy loads a pushed verification file with plain safe_load and prints its schema value in full: a 402-byte alias file took the listing to 478 MB and 4.4 s for one run, about nine times more per further level
+
+fixed abaa85d91e — a verification file is read by `load_foreign`, which bounds it
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r20-resolved created=2026-12-23T21:05:07+00:00 state=open resolves=l-security-r20 out_of_scope=true -->
+### l-security-r20-resolved · finding [out-of-scope] · resolves l-security-r20: code_tree reads a pushed branch's whole ls-tree into memory with no limit
+
+Cost only, in code this change does not touch; the listing's other bounds hold (d-listing-cost).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r23-resolved created=2026-12-23T21:05:07+00:00 state=open resolves=l-security-r23 out_of_scope=true -->
+### l-security-r23-resolved · finding [out-of-scope] · resolves l-security-r23: ops/load.py composes a pushed ops.yaml with plain yaml.compose before the bounded load_foreign
+
+Cost only, capped by the copy limit and by the 60 seconds a branch may take (d-listing-cost).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r24-resolved created=2026-12-23T21:05:07+00:00 state=open resolves=l-security-r24 out_of_scope=true -->
+### l-security-r24-resolved · finding [out-of-scope] · resolves l-security-r24: Deleting a hostile branch at the origin does not undo its cost on a host that fetched it
+
+Cost, and a refusal that names both runs; no wrong answer (d-listing-cost).
