@@ -424,8 +424,12 @@ steps:
             code_tree: efbc6523f62286f590c29d7164551510ee19b7d836cc2e843960392b4c1bed7e
             changes: []
             predecessor: b59f10503caeb402815dcb3c0a45c66974a048de91dce8c25f47b41327d3816c
-            revision: ad2a7ee2927c31b485898ef4f8979b729eda0779feb1707bbda2c7238223b00e
-            transitions: []
+            revision: 86eea1aa45a48bd53b44eb04164af64c54d3abbba5aff019a7b0ea71c5a0d12f
+            transitions:
+            - predecessor: ad2a7ee2927c31b485898ef4f8979b729eda0779feb1707bbda2c7238223b00e
+              event: claim
+              results: {}
+          agent: StationsReviewP1b
           harness: omp
           session: a903149e-ddab-47df-a8a5-ddcd32d8943e
   journal-check:
