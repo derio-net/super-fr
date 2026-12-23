@@ -43048,6 +43048,11 @@ batches:
     runner: herdr-core
     handle: t1jm
     branch: fix/batch-release-train-finishes
+  - kind: approval
+    at: '2026-12-23T06:50:49.547684Z'
+    pr: 2193
+    head: de77058ac3de607d2bd3d7e277283fd1b74671c5
+    patch_id: 7664fa158cff12795f151db843e0ea9b91ad1ef8
 - id: pre-split-branch-carry
   title: Carry an old WIP branch into quiet without losing its matrix
   ids:
@@ -43121,6 +43126,11 @@ batches:
     runner: herdr-core
     handle: t1jp
     branch: fix/batch-config-reads-fresh-clone
+  - kind: approval
+    at: '2026-12-23T06:50:49.547684Z'
+    pr: 2196
+    head: 3f4cbbf5ebf3116867434895199c4ad88501ec39
+    patch_id: 6317595eb2275810bdee16dbcfa8c2e986237087
 - id: killed-suite-evidence
   title: A killed test run never reads as a pass
   ids:
