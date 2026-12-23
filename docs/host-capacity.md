@@ -62,9 +62,12 @@ A holder's state is one of:
 - `present`: the runner lists the session.
 - `absent, kept until its launch is over`: the caller has not said its launch ended, so absent
   means "not started yet". After 15 minutes absent ends the slot anyway.
-- `silent`: the runner failed to answer, or does not know.
-- `cannot be asked here`: the session belongs to another terminal server, or this fr lacks its
-  runner. The line says where to ask, or that an fr with the runner is needed.
+- `silent`: the runner failed to answer, or does not know. A runner that has no terminal server
+  and is not installed in this fr is silent too: ask with an fr that has it before you release
+  anything.
+- `cannot be asked here`: the session belongs to another terminal server, or to a server that runs
+  while this fr lacks its runner. The line says where to ask, or that an fr with the runner is
+  needed.
 - `server gone`: the terminal server the slot was reserved from no longer runs.
 - `changed while its runner was asked`: run the command again.
 
