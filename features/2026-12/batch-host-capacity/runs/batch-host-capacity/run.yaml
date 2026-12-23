@@ -442,8 +442,12 @@ steps:
             code_tree: f964b8e7814da755c1977ec1d670cee8771163bb486dc5a816cc60fb0d62776e
             changes: []
             predecessor: 629a55de73d3ea4b91c60a7f9534c37014b31cdc840527b42a6e3645fc1c21db
-            revision: c1d414009937e9e7370131c3e19d9a105e2b36274d39f5fd9a5c544250e69080
-            transitions: []
+            revision: b39ae49b16dd448d4b5348cc83a33b795530597da3058bb7cfb449c2b2bd05b2
+            transitions:
+            - predecessor: c1d414009937e9e7370131c3e19d9a105e2b36274d39f5fd9a5c544250e69080
+              event: claim
+              results: {}
+          agent: CapacityPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
