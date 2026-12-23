@@ -103,3 +103,24 @@ amendments:
         fixture, not a real delivery.
     why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
       Hermes is not walked (#2213), so the row stays owed.
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 8
+    status: walk-owed
+    notes: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
+    walk:
+      strategy: candidate
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-23T20:04:35Z'
+      evidence: omp 19.8.12, fr 11.1.3, fictional epic name-tags. fr-brainstorming redirected
+        to fr-wayfinding; Q1 answered natively became D1; S1 ready and S2 held by its
+        need; both child specs written and cite D1. The session started in the base
+        checkout could not commit (#2208); a fresh session in the workspace finished
+        with the original D1. Chart 40fd985 and e2edafd, S1 30d7162, fixture d664e24,
+        S2 056d44e. Local commits only; the test repo is gone. Delivery of S1 was a
+        fixture, not a real delivery.
+    why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
