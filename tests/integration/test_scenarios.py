@@ -377,6 +377,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-convert-real-copy",
         "fr-branch-unconverted",
         "run-found-anywhere",
+        "host-capacity",
     }
     assert on_disk == here
 
