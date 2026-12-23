@@ -381,6 +381,20 @@ def test_the_space_is_the_origin_slug(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("base", "short", "url"),
+    [
+        ("git@github.com:example-org/", "work:", "work:demo"),
+        ("https://github.com/", "gh/", "gh/example-org/demo"),
+    ],
+)
+def test_the_space_is_the_origin_git_uses(tmp_path: Path, base: str, short: str, url: str) -> None:
+    root = make_repo(tmp_path)
+    git(root, "config", f"url.{base}.insteadOf", short)
+    git(root, "remote", "set-url", "origin", url)
+    assert space_name(root) == "example-org/demo"
+
+
+@pytest.mark.parametrize(
     "url", ["../example-org/demo.git", "file:///srv/example-org/demo.git", "/srv/example-org/demo"]
 )
 def test_a_local_origin_has_no_space(tmp_path: Path, url: str) -> None:

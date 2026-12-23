@@ -19,6 +19,8 @@ from fr.stations.reach import reach_problem
 
 ENGINE: Final = "engine"
 """The station whose steps fr runs itself: never bound, never unstaffed."""
+NO_SPACE: Final = "its origin, or under stealth its tracking repo, has no forge name"
+"""Why a repo's space is unknown."""
 
 
 @dataclass(frozen=True)
@@ -187,7 +189,7 @@ def _skipped(binding: Binding, space: str | None) -> str | None:
         return None
     only = ", ".join(binding.spaces)
     if space is None:
-        return f"for {only} only, and this repo's space is unknown (no origin fr can name)"
+        return f"for {only} only, and this repo's space is unknown ({NO_SPACE})"
     if any(same_space(s, space) for s in binding.spaces):
         return None
     return f"for {only} only; this repo is {space}"

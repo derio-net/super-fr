@@ -65,17 +65,28 @@ def load_host(path: Path) -> HostFile | None:
     return parse_host(data, str(path))
 
 
+def _origin(root: Path) -> str | None:
+    """The origin's URL as git uses it (`insteadOf` applied), or None: none, or no git."""
+    from fr.git import GitUnavailableError, git_answer
+
+    try:
+        done = git_answer(root, "remote", "get-url", "origin")
+    except GitUnavailableError:
+        return None
+    return done.stdout.strip() or None if done.returncode == 0 else None
+
+
 def space_name(root: Path) -> str | None:
     """This checkout's space as `<owner>/<repo>` (its origin), or under stealth its tracking
     ref as `<owner>/<repo>@<branch>`. None when it has no forge name (no origin, or an
     origin or tracking repo that is a local path)."""
     from fr._hosts import slug_from_url
     from fr.config.space import config_space
-    from fr.placement.stealth import is_local, origin_url, parse_ref
+    from fr.placement.stealth import is_local, parse_ref
 
     space = config_space(Path(root))
     if space.tracking is None:
-        url, at = origin_url(Path(root)), ""
+        url, at = _origin(Path(root)), ""
     else:
         ref = parse_ref(space.tracking)
         url, at = ref.repo, f"@{ref.branch}"

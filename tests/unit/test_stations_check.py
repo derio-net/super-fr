@@ -140,6 +140,13 @@ def test_a_binding_for_another_space_is_skipped_and_said() -> None:
     assert "developer" in report.unstaffed
 
 
+def test_a_repo_whose_space_is_unknown_says_which_remote_names_it() -> None:
+    limited = {**GOOD, "spaces": [SPACE]}
+    report = _run({"developer": [limited]}, repo=Repo(_stations(), space=None))
+    skipped = report.bindings[0].skipped or ""
+    assert "origin" in skipped and "under stealth its tracking repo" in skipped
+
+
 def test_a_binding_for_this_space_is_checked() -> None:
     mine = {**GOOD, "spaces": ["Example-Org/Demo"]}
     report = _run({"developer": [mine]}, spaces=["Example-Org/Demo"])

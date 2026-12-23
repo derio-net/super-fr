@@ -24,6 +24,7 @@ import yaml
 
 from fr.commands.common import resolve_repo_root
 from fr.config.space import rel
+from fr.stations.check import NO_SPACE
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -183,7 +184,7 @@ def _print(path: Path, report: Report) -> None:
     if report.unstaffed:
         _say(f"unstaffed here: {', '.join(report.unstaffed)} (another host may staff them)")
     if report.space is None:
-        _say("space: unknown (no origin fr can name), so `spaces:` cannot be compared")
+        _say(f"space: unknown ({NO_SPACE}), so `spaces:` cannot be compared")
     elif report.served:
         _say(f"space: {report.space} is one this host serves")
     else:
