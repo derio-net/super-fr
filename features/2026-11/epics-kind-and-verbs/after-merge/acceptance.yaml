@@ -61,3 +61,25 @@ amendments:
       the text outside the markers is unchanged. fr epic check passed online, links
       of #1653 to #1656 included. Collection at 07:10:56Z shows the epic. Full record:
       aacd6c6a2d.'
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 6
+    status: walk-owed
+    notes: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
+    walk:
+      strategy: candidate
+      harness: claude-code
+      model: claude-sonnet-5-6
+      outcome: pass
+      at: '2026-12-23T09:54:08Z'
+      evidence: fr 11.1.2, fictional epic weather-club. fr-brainstorming redirected
+        to fr-wayfinding; Q1 answered natively became D1; S1 ready and S2 held by its
+        need; both child specs written and cite D1. Chart f193ef3, S1 956361d, fixture
+        8237918, S2 0bec034. Five rows valid after the original S1 fragment was copied
+        back into the seeded workspace. Local commits only; the test repo is gone. Delivery
+        of S1 was a fixture, not a real delivery.
+    issues:
+    - derio-net/super-fr#2213
+    why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
+      Hermes is not walked (#2213), so the row stays owed.
