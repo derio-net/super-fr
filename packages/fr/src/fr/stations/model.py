@@ -132,7 +132,7 @@ class Binding(_Closed):
     model: Annotated[str, AfterValidator(_model)]
     provides: tuple[Capability, ...] | None = None
     """What this binding provides; None: what its runner declares (R5)."""
-    spaces: tuple[Space, ...] | None = None
+    spaces: Annotated[tuple[Space, ...], Field(min_length=1)] | None = None
     """Only these of the host's spaces; None: every space it serves."""
 
 
@@ -224,17 +224,19 @@ def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, sourc
         raise StationsError(f"{source}: not UTF-8 text ({exc.reason})") from exc
     try:
         doc = yaml.load(text, Loader=_Loader)  # noqa: S506 — _Loader is a SafeLoader
+        not_text = _not_text(doc)
     except _RepeatedKeyError as exc:
         raise StationsError(f"{source}: repeated key `{exc.key}`") from None
     except yaml.YAMLError as exc:
         raise StationsError(f"{source}: not valid YAML: {exc}") from exc
     except (ValueError, TypeError, LookupError, AttributeError, RecursionError) as exc:
-        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`).
+        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`); an alias
+        # inside its own anchor recurses.
         raise StationsError(f"{source}: not valid YAML: a value cannot be read ({exc})") from exc
     if not isinstance(doc, dict):
         raise StationsError(f"{source}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
-    if (why := _not_text(doc)) is not None:
-        raise StationsError(f"{source}: {why}")
+    if not_text is not None:
+        raise StationsError(f"{source}: {not_text}")
     version = doc.get("schema_version")
     if version is None:
         raise StationsError(f"{source}: `schema_version`: missing (this fr reads {SCHEMA_VERSION})")

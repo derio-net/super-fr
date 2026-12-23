@@ -150,8 +150,14 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     if isinstance(answer, protection.NotEnforced):
         try:
             on_branch = space.at_default(name) is not None
-        except SettingsError, UnicodeDecodeError:
-            on_branch = True  # unknown: the shipped one is used either way, so say why
+        except UnicodeDecodeError:
+            on_branch = True
+        except SettingsError:  # no fetched tip here: the shipped one is used either way
+            _say(
+                f"cannot tell whether {space.ref} holds {below}, and {answer.branch} on "
+                f"{answer.repo} is not protected ({answer.reason}); the shipped one is used"
+            )
+            return None
         if on_branch:
             _ignore_unprotected(space, below, answer)
         elif space.file(name).is_file():

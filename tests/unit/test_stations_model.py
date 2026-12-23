@@ -99,6 +99,8 @@ def test_a_malformed_stations_file_names_the_field(body: str, field: str) -> Non
          " provides: [gpu]}\n", "bindings.developer#1.provides#1"),
         ("bindings:\n  developer:\n    - {runner: herdr, harness: omp, model: m, gpu: 1}\n",
          "bindings.developer#1.gpu"),
+        ("bindings:\n  developer:\n    - {runner: herdr, harness: omp, model: m, spaces: []}\n",
+         "bindings.developer#1.spaces"),
         ("bindings:\n  developer: []\n", "bindings.developer"),
         ("slots: 0\n", "slots"),
         ("spaces: [example-org]\n", "spaces#1"),
@@ -107,7 +109,8 @@ def test_a_malformed_stations_file_names_the_field(body: str, field: str) -> Non
     ],
     ids=[
         "bad-harness", "dash-model", "unknown-provides", "unknown-binding-key",
-        "empty-bindings", "slots-0", "space-no-repo", "space-dash-branch", "bad-profile",
+        "no-binding-spaces", "empty-bindings", "slots-0", "space-no-repo", "space-dash-branch",
+        "bad-profile",
     ],
 )  # fmt: skip
 def test_a_malformed_host_file_names_the_field(body: str, field: str) -> None:
@@ -159,6 +162,10 @@ def test_a_key_that_is_not_text_is_named_as_it_reads(key: str, said: str) -> Non
 )
 def test_a_value_yaml_cannot_build_is_a_named_error(value: str) -> None:
     assert "not valid YAML" in _stations_error(f"schema_version: 1\nstations: {value}\n")
+
+
+def test_an_alias_inside_its_own_anchor_is_a_named_error() -> None:
+    assert "not valid YAML" in _stations_error("schema_version: 1\nstations: &a\n  x: *a\n")
 
 
 def test_every_problem_of_a_file_is_named_at_once() -> None:

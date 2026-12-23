@@ -116,8 +116,14 @@ def test_a_malformed_repo_stations_file_exits_two(repo: Path, tmp_path: Path) ->
 @pytest.mark.usefixtures("prober")
 @pytest.mark.parametrize(
     "text",
-    [b"- a\n", b"\xff\xfe\n", b"schema_version: [\n", b"schema_version: 3\ndefault: 2026-13-45\n"],
-    ids=["not-a-mapping", "not-text", "not-yaml", "bad-date"],
+    [
+        b"- a\n",
+        b"\xff\xfe\n",
+        b"schema_version: [\n",
+        b"schema_version: 3\ndefault: 2026-13-45\n",
+        b"schema_version: 3\ndefault: " + b"[" * 3000 + b"]" * 3000,
+    ],
+    ids=["not-a-mapping", "not-text", "not-yaml", "bad-date", "too-deep"],
 )
 def test_unusable_profile_declarations_exit_two_naming_the_file(
     repo: Path, tmp_path: Path, text: bytes

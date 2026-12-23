@@ -268,6 +268,25 @@ def test_under_stealth_a_missing_clone_is_not_a_missing_branch(
         usable_text(found, "stations", WHAT)
 
 
+def test_under_stealth_an_unprotected_branch_with_no_clone_says_it_cannot_tell(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = _stealth(tmp_path)
+    shutil.rmtree(found.checkout)
+    assert usable_text(found, "stations", WHAT) is None
+    said = capsys.readouterr().err
+    assert "cannot tell whether origin/main-config holds stations.yaml" in said
+    assert "ignoring" not in said
+
+
+def test_every_configuration_file_moves_to_the_configuration_branch() -> None:
+    """A file `SPACE_FILES` names and the mover does not carry is lost by a move to quiet."""
+    from fr.config.migrate import quiet_carries
+
+    left = {f for f in space.SPACE_FILES.values() if not quiet_carries(f)}
+    assert left == {"settings.yaml"}, "the switch, which the move carries itself"
+
+
 def test_under_stealth_a_branch_the_tracking_repo_lacks_declares_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

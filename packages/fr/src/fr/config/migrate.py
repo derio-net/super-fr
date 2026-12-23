@@ -55,6 +55,7 @@ QUIET_FILES: Final = (
     "ops.yaml",
     "debt.yaml",
     "candidate-install",
+    "stations.yaml",
 )
 """R11: the product checkout's own `.fr/` files that move to `fr-config` under quiet."""
 

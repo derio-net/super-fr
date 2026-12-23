@@ -103,7 +103,9 @@ def _declarations(root: Path) -> dict[str, Any]:
 
     try:
         data: object = profiles_config(root)
-    except (yaml.YAMLError, OSError, ValueError, TypeError, LookupError, AttributeError) as exc:
+    except (
+        yaml.YAMLError, OSError, ValueError, TypeError, LookupError, AttributeError, RecursionError,
+    ) as exc:  # fmt: skip
         # what the reader leaks on a file that is not text, or not YAML a value can come from
         raise _die(f"{rel('profiles.yaml')} cannot be read: {exc}") from exc
     if not isinstance(data, dict):

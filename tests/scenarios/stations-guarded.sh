@@ -12,8 +12,8 @@
 # - unreadable: a refusal (exit 2), never "no file";
 # - each with and without the `fr-config` worktree;
 # - a stealth workspace whose configuration clone is gone: the tracking repo decides. The
-#   branch is there: its file is ignored aloud (a local tracking repo is not protected). The
-#   branch is not there: the shipped stations, silently.
+#   branch is there: fr says it cannot tell what it holds, and that it is not protected (a
+#   local tracking repo never is). The branch is not there: the shipped stations, silently.
 #
 # The repo's file makes `developer` require `browser`, which the herdr runner does not
 # provide: a binding refused (exit 1) shows the file was read, one passing (exit 0) that the
@@ -132,8 +132,8 @@ rm -rf "$clone"
 git -C "$track" rev-parse -q --verify refs/heads/main-config >/dev/null || fail "main-config was not created"
 run_fr out hosts check
 require_exit 0 "$out"
-expect_grep 'ignoring stations\.yaml .*not protected' "$out" \
-  "the clone is gone but the branch is there: its unprotected file is ignored aloud"
+expect_grep 'cannot tell whether origin/main-config holds stations\.yaml.*not protected' "$out" \
+  "the clone is gone but the branch is there: fr says it cannot tell what is on it"
 git -C "$track" update-ref -d refs/heads/main-config || fail "delete main-config"
 run_fr out hosts check
 require_exit 0 "$out"
