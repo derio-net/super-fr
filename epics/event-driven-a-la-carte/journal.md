@@ -121,3 +121,10 @@ The branch names above are historical. The configuration space is now the produc
 Source D13 → chart D13. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D13 super-fr's shipped defaults (workflows, verifications, lenses, later stations) get one home and one wheel copy, one sync, one resolver.
+
+<!-- fr:journal kind=decision scope=epic id=import-d14 created=2026-12-23T06:48:57+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d14 · decision · Import D14 as D14 from the S1 architecture record
+
+Source D14 → chart D14. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D14 Triage state follows the unit under triage; the triage branch is the wave-driver Router's space.
