@@ -137,3 +137,12 @@ Source D15 → chart D15. The original journal calls these operator decisions fr
 D15 Triage branch location: repo scope -> fr-triage/<scope-id> in the repo; org scope -> the org's state repo; stealth -> the tracking repo; a repo may name a state repo in .fr/settings.yaml; the privacy guard is unchanged.
 
 See also q-triage-state-repo in the same journal.
+
+<!-- fr:journal kind=decision scope=epic id=import-d16 created=2026-12-23T06:49:12+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d16 · decision · Import D0 as D16 from the S1 architecture record
+
+Source D0 → chart D16. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D0 Each workflow Step declares a station; a step boundary is a commit (pushed per mode). Ad-hoc flows (fr-debugging, ...) become workflows. A mechanical Router decides handoffs: a Port with adapters (first beside the wave driver; a Local Router for stealth; a future service).
+
+The adapter order above is historical. The [December 22 amendment](https://github.com/derio-net/super-fr/issues/1656#issuecomment-7966222777) recorded in s4-amendment puts the Local Router first.
