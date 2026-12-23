@@ -43461,6 +43461,29 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: session-isolation-target
+  title: A dispatched session knows its isolation target
+  ids:
+  - super-fr#2069
+  - super-fr#2067
+  rationale: 'Owns fr-herdr hc_session.py and hc_restart.py. High: a docker-less host cannot pass its
+    choice to a dispatched session. One setting only; S4-D (#2188) will read it. The sweep evidence per
+    issue (verdict, files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm
+    each defect on main first; one that is gone gets evidence, not code. Fix small findings in this PR
+    instead of filing them. Ask the operator only for a real product decision, in one round. The other
+    wave 37 batches own the other areas, so stay in these files. pytest -n 2 at most in the container,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 7
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  - isolation-reaping
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
