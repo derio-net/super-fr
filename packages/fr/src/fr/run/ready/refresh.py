@@ -108,7 +108,7 @@ def _origin(main: Path) -> tuple[frozenset[str] | None, dict[str, str]]:
     return branches, blocked
 
 
-_FETCH = ("fetch", "-q", "--no-tags", "--no-write-fetch-head")
+_FETCH = ("fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules")
 
 
 def _spec(branch: str) -> str:

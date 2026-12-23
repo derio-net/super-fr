@@ -608,6 +608,54 @@ def test_a_fetch_that_never_ends_is_a_failed_fetch(tmp_path: Path, monkeypatch) 
         refresh(work)
 
 
+def _with_submodule(tmp_path: Path, bare: str, branch: str, checkout: Path) -> tuple[Path, Path]:
+    """*branch* of *bare* has a submodule, checked out in *checkout*. Another host then commits
+    in it, moves the branch to that commit and pushes neither the submodule nor its commit.
+    Returns the submodule here, and the other host's."""
+    lib = tmp_path / "lib.git"
+    (tmp_path / "seed").mkdir()
+    make_repo(tmp_path / "seed")
+    (tmp_path / "seed" / "origin.git").rename(lib)
+    allow = ("-c", "protocol.file.allow=always")
+    clone = tmp_path / "submodule-host"
+    git(tmp_path, "clone", "-q", "-b", branch, str(tmp_path / bare), str(clone))
+    git(clone, *allow, "submodule", "--quiet", "add", str(lib), "lib")
+    git(clone, "commit", "-qm", "a submodule")
+    git(clone, "push", "-q", "origin", f"HEAD:{branch}")
+    git(checkout, "fetch", "-q", "origin")
+    git(checkout, "merge", "-q", "--ff-only", f"origin/{branch}")
+    git(checkout, *allow, "submodule", "--quiet", "update", "--init")
+    git(clone / "lib", "commit", "-q", "--allow-empty", "-m", "elsewhere")
+    git(clone, "commit", "-qam", "moved")
+    git(clone, "push", "-q", "--no-recurse-submodules", "origin", f"HEAD:{branch}")
+    return checkout / "lib", clone / "lib"
+
+
+@pytest.mark.parametrize("which", ["origin", "tracking"])
+def test_the_fetch_never_enters_a_submodule(tmp_path: Path, monkeypatch, which: str) -> None:
+    from fr.placement import stealth
+
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    if which == "origin":
+        work = make_repo(tmp_path)
+        here, there = _with_submodule(tmp_path, "origin.git", "main", work)
+    else:
+        wt, _ = workspace(tmp_path, "stealth", shape=SHAPE)
+        work = tmp_path / "work"
+        marked = stealth.marker_tracking(wt)
+        assert marked is not None
+        clone = stealth.worktree_path(wt, marked[0])
+        git(clone, "push", "-q", "origin", "HEAD:main")
+        here, there = _with_submodule(tmp_path, "track.git", "main", clone)
+    before = git(here, "for-each-ref")
+    assert not refresh(work).unfetched  # the submodule's commit is on no remote
+    git(there, "push", "-q", "origin", "HEAD:refs/heads/main")
+    git(tmp_path / "submodule-host", "commit", "-q", "--allow-empty", "-m", "again")
+    git(tmp_path / "submodule-host", "push", "-q", "--no-recurse-submodules", "origin", "HEAD:main")
+    assert not refresh(work).unfetched
+    assert git(here, "for-each-ref") == before
+
+
 # --- what a listing costs --------------------------------------------------------------------
 
 PER_RUN = 13
