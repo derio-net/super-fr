@@ -17,9 +17,14 @@ rows:
     - spec:2026-12-batch-ready-tickets#R3
     - spec:2026-12-batch-ready-tickets#R6
     - spec:2026-12-batch-ready-tickets#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_ready.py
+      - super-fr:tests/unit/test_run_ready_cmd.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_ready_tickets
+    status: ci
+    notes: held by its unit tests and the ready-tickets scenario in CI (#2186)
     verify: candidate
     scenario: tests/scenarios/ready-tickets.sh
   - id: ready-tickets-one-decision
