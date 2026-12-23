@@ -35,9 +35,16 @@ rows:
       nothing
     origin:
     - spec:2026-12-batch-host-capacity#R3
-    levels: {}
-    status: not-implemented
-    notes: the scenario the plan writes
+    levels:
+      unit:
+      - super-fr:tests/unit/test_capacity_sessions.py
+      - super-fr:tests/unit/test_capacity_ledger.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_capacity
+    status: ci
+    notes: unit tests drive the launch window, the token and the answers asked before
+      launch_over from inside a fake runner; the scenario's stub herdr fails, answers
+      from another server, then drops the tab
     verify: candidate
     scenario: tests/scenarios/host-capacity.sh
   - id: host-capacity-limits
