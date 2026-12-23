@@ -3,7 +3,7 @@ repo's side, the host file, a runner lookup and a model prober in, a `Report` ou
 
 Every binding of a station, the first and each fallback alike, is checked against this repo
 unless its `spaces:` leave this repo out (then it is skipped, and said). Each refusal is one
-small function returning what to change, or None; every problem of every binding is reported.
+small function returning what to change, or nothing; every problem of every binding is reported.
 A model that could not be probed is `unprobed`, never ok, and is not by itself a refusal.
 """
 
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
 from fr.config.space import rel
-from fr.stations.model import Binding, HostFile, RunnerFacts, Station
+from fr.stations.model import Binding, HostFile, RunnerFacts, Station, same_space
 from fr.stations.reach import reach_problem
 
 ENGINE: Final = "engine"
@@ -135,37 +135,38 @@ def _capabilities(station: Station, binding: Binding, facts: RunnerFacts | str) 
     )
 
 
-def _profile(station: str, declared: Station, repo: Repo, host: HostFile) -> str | None:
+def _profile(station: str, declared: Station, repo: Repo, host: HostFile) -> list[str]:
     profile = declared.profile
     if profile is not None and profile not in repo.profiles:
-        return (
+        return [
             f"the station's profile `{profile}` is not one this repo has "
             f"({', '.join(repo.profiles) or 'none'}); fix `profile:` in {rel('stations')}"
-        )
+        ]
     if profile is None:
         if not repo.profiles:
-            return None  # a repo with no profiles: the station needs none
+            return []  # a repo with no profiles: the station needs none
         default = repo.declarations.get("default")
         if isinstance(default, str) and default in repo.profiles:
             profile = default
         elif len(repo.profiles) == 1:
             profile = repo.profiles[0]
         else:
-            return (
+            return [
                 f"`{station}` names no profile and this repo's default cannot be told "
                 f"(profiles {', '.join(repo.profiles)}, no usable `default:`); set `profile:` "
                 f"in {rel('stations')} or `default:` in {rel('profiles.yaml')}"
-            )
+            ]
+    problems = []
     if profile not in host.profiles:
-        return (
+        problems.append(
             f"this host does not list profile `{profile}` in `profiles:`; add it if this host "
             "can enter it, or staff the station from a host that can"
         )
     entries = repo.declarations.get("profiles")
     why = reach_problem(entries.get(profile) if isinstance(entries, dict) else None)
     if why is not None:
-        return f"profile `{profile}`: {why}; fix it in {rel('profiles.yaml')}"
-    return None
+        problems.append(f"profile `{profile}`: {why}; fix it in {rel('profiles.yaml')}")
+    return problems
 
 
 def _model(binding: Binding, answer: ModelAnswer) -> str | None:
@@ -187,7 +188,7 @@ def _skipped(binding: Binding, space: str | None) -> str | None:
     only = ", ".join(binding.spaces)
     if space is None:
         return f"for {only} only, and this repo's space is unknown (no origin fr can name)"
-    if any(s.casefold() == space.casefold() for s in binding.spaces):
+    if any(same_space(s, space) for s in binding.spaces):
         return None
     return f"for {only} only; this repo is {space}"
 
@@ -218,16 +219,13 @@ def check(repo: Repo, host: HostFile, runner: RunnerLookup, probe: Prober) -> Re
             if declared is not None:
                 problems += [
                     _capabilities(declared, binding, found),
-                    _profile(station, declared, repo, host),
+                    *_profile(station, declared, repo, host),
                 ]
             problems.append(_model(binding, answers[key]))
             said = tuple(p for p in problems if p is not None)
             verdicts.append(Verdict(station, place, binding, said, answers[key]))
     staffed = {v.station for v in verdicts if v.skipped is None}
     unstaffed = tuple(s for s in repo.stations if s != ENGINE and s not in staffed)
-    served = (
-        None
-        if repo.space is None
-        else any(s.casefold() == repo.space.casefold() for s in host.spaces)
-    )
+    here = repo.space
+    served = None if here is None else any(same_space(s, here) for s in host.spaces)
     return Report(tuple(verdicts), unstaffed, repo.space, served)

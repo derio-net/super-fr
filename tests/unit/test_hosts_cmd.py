@@ -113,6 +113,22 @@ def test_a_malformed_repo_stations_file_exits_two(repo: Path, tmp_path: Path) ->
     assert code == 2 and "`stations.x.limit`" in out
 
 
+@pytest.mark.usefixtures("prober")
+@pytest.mark.parametrize(
+    "text",
+    [b"- a\n", b"\xff\xfe\n", b"schema_version: [\n", b"schema_version: 3\ndefault: 2026-13-45\n"],
+    ids=["not-a-mapping", "not-text", "not-yaml", "bad-date"],
+)
+def test_unusable_profile_declarations_exit_two_naming_the_file(
+    repo: Path, tmp_path: Path, text: bytes
+) -> None:
+    _host(tmp_path, GOOD)
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "profiles.yaml").write_bytes(text)
+    code, out = _check()
+    assert code == 2 and ".fr/profiles.yaml" in out, out
+
+
 @pytest.mark.usefixtures("repo", "prober")
 def test_a_space_the_host_does_not_serve_is_said(tmp_path: Path) -> None:
     _host(tmp_path, GOOD.replace("example-org/demo", "example-org/other"))

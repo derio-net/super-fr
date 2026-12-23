@@ -100,16 +100,25 @@ def _unreviewed(path: Path, what: str, space: ConfigSpace) -> None:
     )
 
 
-def _space_text(space: ConfigSpace, name: str) -> str | None:
-    """*name* as this checkout has it: the working tree's file, or, with no configuration
-    checkout, the last fetched branch's. None: no such file. The stand-in for
+def _branch_known_absent(space: ConfigSpace) -> bool:
+    """Whether *space*'s configuration branch is known not to exist. `_origin_lacks_branch`
+    reads a stealth clone that is not there as "not created yet"; a clone can also be deleted,
+    so here the tracking repo is asked then, and one that cannot answer refuses."""
+    if space.placement != "stealth" or (space.checkout / ".git").exists():
+        return _origin_lacks_branch(space)
+    from fr.placement.stealth import _remote_has, config_ref, parse_ref
+
+    assert space.tracking is not None
+    return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
+
+
+def _checkout_text(space: ConfigSpace, name: str) -> str | None:
+    """Under `repo`, *name* as the checkout has it. None: no such file. The stand-in for
     `ConfigSpace.text` (#2196) until main has it: the one place that takes it."""
     from fr.config.space import rel
     from fr.settings import SettingsError
 
     try:
-        if space.ref is not None and not (space.checkout / ".git").exists():
-            return space.at_default(name)
         return space.file(name).read_text(encoding="utf-8")
     except FileNotFoundError, NotADirectoryError:
         return None
@@ -120,31 +129,33 @@ def _space_text(space: ConfigSpace, name: str) -> str | None:
 def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     """The configuration file *name* (a `SPACE_FILES` key) to use, or None: use the shipped
     one. Under `repo`, the checkout's file. Under quiet and stealth: an owner grant's commit;
-    None when the configuration branch is known not to exist; None, said once when the file is
-    there, when the branch is not protected; else the fetched tip's file (None when the tip
-    has none, said when the checkout has one). It never asks whether the configuration
-    checkout exists. A failed fetch, protection read, git read or decode refuses
-    (`SettingsError`, `ProtectionError`): it never reads as no file."""
+    None when the configuration branch is known not to exist; None, said once when the branch
+    or the checkout has the file, when the branch is not protected; else the fetched tip's
+    file (None when the tip has none, said when the checkout has one). A missing
+    configuration checkout changes no answer. A failed fetch, protection read, git read or
+    decode refuses (`SettingsError`, `ProtectionError`): it never reads as no file."""
     from fr.config import protection
     from fr.config.space import _REPO, _below, branch_fetched
     from fr.settings import SettingsError
 
     if space.placement == _REPO:
-        return _space_text(space, name)
+        return _checkout_text(space, name)
     below = _below(name)
     granted, text = _granted(space, below)
     if granted:
         return text
-    if not branch_fetched(space) and _origin_lacks_branch(space):
+    if not branch_fetched(space) and _branch_known_absent(space):
         return None  # no configuration branch yet: the space declares nothing
     answer = _answer(space, what)
     if isinstance(answer, protection.NotEnforced):
         try:
-            present = _space_text(space, name) is not None
-        except SettingsError:
-            present = True  # unknown: the shipped one is used either way, so say why
-        if present:
+            on_branch = space.at_default(name) is not None
+        except SettingsError, UnicodeDecodeError:
+            on_branch = True  # unknown: the shipped one is used either way, so say why
+        if on_branch:
             _ignore_unprotected(space, below, answer)
+        elif space.file(name).is_file():
+            _unreviewed(space.file(name), what, space)
         return None
     protection.fetch_tip(space, what)
     try:

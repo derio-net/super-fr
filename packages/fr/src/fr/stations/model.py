@@ -69,17 +69,36 @@ def _matching(pattern: str, what: str) -> AfterValidator:
     return AfterValidator(check)
 
 
+_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)+")
+"""`<owner>/<repo>`; a GitLab owner may be `<group>/<subgroup>`."""
+
+
+def _space(value: str) -> str:
+    from fr.artifacts.paths import unsafe_branch
+
+    slug, at, branch = value.partition("@")
+    dots = any(part in (".", "..") for part in slug.split("/"))
+    if _SLUG.fullmatch(slug) is None or dots or (at and unsafe_branch(branch) is not None):
+        raise ValueError(
+            f"{value!r} is not a space: `<owner>/<repo>`, or `<owner>/<repo>@<branch>` for a "
+            "stealth tracking branch"
+        )
+    return value
+
+
+def same_space(one: str, other: str) -> bool:
+    """Whether two spaces are one: a forge ignores the case of `<owner>/<repo>`, git does
+    not ignore a branch's."""
+    slug, _, branch = one.partition("@")
+    other_slug, _, other_branch = other.partition("@")
+    return slug.casefold() == other_slug.casefold() and branch == other_branch
+
+
 Capability = Annotated[str, AfterValidator(_capability)]
 Profile = Annotated[
     str, _matching(r"[A-Za-z0-9][A-Za-z0-9._-]*", "a profile name (a `.devcontainer/<profile>/`)")
 ]
-Space = Annotated[
-    str,
-    _matching(
-        r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*(@[A-Za-z0-9_.][A-Za-z0-9_./-]*)?",
-        "a space: `<owner>/<repo>`, or `<owner>/<repo>@<branch>` for a stealth tracking branch",
-    ),
-]
+Space = Annotated[str, AfterValidator(_space)]
 Runner = Annotated[str, _matching(r"[a-z][a-z0-9-]*", "a runner name (`fr.runners` entry point)")]
 Positive = Annotated[StrictInt, Field(ge=1)]
 
@@ -133,7 +152,7 @@ class HostFile(_Closed):
             for station, chain in self.bindings.items()
             for place, binding in enumerate(chain, 1)
             for space in binding.spaces or ()
-            if space not in self.spaces
+            if not any(same_space(space, listed) for listed in self.spaces)
         ]
 
 
@@ -159,6 +178,22 @@ class _RepeatedKeyError(Exception):
 class _Loader(StrictLoader):
     def duplicate_key(self, node: Any, key_node: Any, key: Any) -> NoReturn:
         raise _RepeatedKeyError(key)
+
+
+def _not_text(doc: Any, where: str = "") -> str | None:
+    """The first mapping key of *doc* that is not text (`on:` is `true` in YAML), or None."""
+    if isinstance(doc, dict):
+        for key, value in doc.items():
+            if not isinstance(key, str):
+                inside = f" in `{where}`" if where else ""
+                return f"key `{key!r}`{inside} is not text; quote it"
+            if (why := _not_text(value, f"{where}.{key}" if where else key)) is not None:
+                return why
+    elif isinstance(doc, list):
+        for place, value in enumerate(doc, 1):
+            if (why := _not_text(value, f"{where}#{place}")) is not None:
+                return why
+    return None
 
 
 def _field(loc: tuple[int | str, ...]) -> str:
@@ -193,8 +228,13 @@ def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, sourc
         raise StationsError(f"{source}: repeated key `{exc.key}`") from None
     except yaml.YAMLError as exc:
         raise StationsError(f"{source}: not valid YAML: {exc}") from exc
+    except (ValueError, TypeError, LookupError, AttributeError, RecursionError) as exc:
+        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`).
+        raise StationsError(f"{source}: not valid YAML: a value cannot be read ({exc})") from exc
     if not isinstance(doc, dict):
         raise StationsError(f"{source}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
+    if (why := _not_text(doc)) is not None:
+        raise StationsError(f"{source}: {why}")
     version = doc.get("schema_version")
     if version is None:
         raise StationsError(f"{source}: `schema_version`: missing (this fr reads {SCHEMA_VERSION})")

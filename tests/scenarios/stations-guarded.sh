@@ -11,8 +11,9 @@
 #   worktree's uncommitted copy, and what origin has now when this clone is behind;
 # - unreadable: a refusal (exit 2), never "no file";
 # - each with and without the `fr-config` worktree;
-# - a stealth workspace whose configuration branch is not there yet: the shipped stations,
-#   silently.
+# - a stealth workspace whose configuration clone is gone: the tracking repo decides. The
+#   branch is there: its file is ignored aloud (a local tracking repo is not protected). The
+#   branch is not there: the shipped stations, silently.
 #
 # The repo's file makes `developer` require `browser`, which the herdr runner does not
 # provide: a binding refused (exit 1) shows the file was read, one passing (exit 0) that the
@@ -126,7 +127,14 @@ require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/sproduct/feat__s" || fail "no stealth workspace: $out"
 clone="$(ls -d "$HOME"/.cache/fr/worktrees/sproduct/stealth--*-config 2>/dev/null | head -n 1)"
 [ -n "$clone" ] || fail "no stealth configuration clone"
+# A clone that is gone is not a branch that is not there: fr asks the tracking repo.
 rm -rf "$clone"
+git -C "$track" rev-parse -q --verify refs/heads/main-config >/dev/null || fail "main-config was not created"
+run_fr out hosts check
+require_exit 0 "$out"
+expect_grep 'ignoring stations\.yaml .*not protected' "$out" \
+  "the clone is gone but the branch is there: its unprotected file is ignored aloud"
+git -C "$track" update-ref -d refs/heads/main-config || fail "delete main-config"
 run_fr out hosts check
 require_exit 0 "$out"
 expect_grep 'developer #1: herdr / claude-code / claude-x — unprobed' "$out" \

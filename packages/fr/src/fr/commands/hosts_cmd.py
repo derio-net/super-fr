@@ -23,6 +23,7 @@ import typer
 import yaml
 
 from fr.commands.common import resolve_repo_root
+from fr.config.space import rel
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,8 +97,22 @@ def _probe(harness: str, model: str, *, cache: Any, fresh: bool) -> ModelAnswer:
     return ModelAnswer(result.verdict, result.detail)
 
 
+def _declarations(root: Path) -> dict[str, Any]:
+    """The profile declarations; a file fr cannot read or use is exit 2, never a crash."""
+    from fr.isolation.types import profiles_config
+
+    try:
+        data: object = profiles_config(root)
+    except (yaml.YAMLError, OSError, ValueError, TypeError, LookupError, AttributeError) as exc:
+        # what the reader leaks on a file that is not text, or not YAML a value can come from
+        raise _die(f"{rel('profiles.yaml')} cannot be read: {exc}") from exc
+    if not isinstance(data, dict):
+        raise _die(f"{rel('profiles.yaml')} is not a mapping")
+    return data
+
+
 def _gather(fresh: bool) -> tuple[Path, Report | None]:
-    from fr.isolation.types import discover_profiles, profiles_config
+    from fr.isolation.types import discover_profiles
     from fr.settings import SettingsError
     from fr.stations.check import Repo, check
     from fr.stations.model import StationsError
@@ -112,13 +127,11 @@ def _gather(fresh: bool) -> tuple[Path, Report | None]:
         repo = Repo(
             stations=load_stations(root),
             profiles=tuple(discover_profiles(root)),
-            declarations=profiles_config(root),
+            declarations=_declarations(root),
             space=space_name(root),
         )
     except (StationsError, SettingsError) as exc:
         raise _die(str(exc)) from exc
-    except yaml.YAMLError as exc:
-        raise _die(f"the profile declarations cannot be read: {exc}") from exc
     return path, check(repo, host, _runners(), _prober(fresh=fresh))
 
 

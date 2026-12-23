@@ -123,6 +123,44 @@ def test_a_binding_space_the_host_does_not_list_is_refused() -> None:
     assert "`bindings.developer#1.spaces`" in why and "example-org/other" in why
 
 
+@pytest.mark.parametrize(
+    "space",
+    ["example-org/.github", "example-org/demo@feat+x", "example-org/demo@feat/x", "group/sub/demo"],
+)
+def test_a_space_a_forge_and_git_allow_is_accepted(space: str) -> None:
+    assert parse_host(f"schema_version: 1\nspaces: ['{space}']\n", HOST).spaces == (space,)
+
+
+@pytest.mark.parametrize(
+    "space", ["example-org/..", "example-org/demo@", "example-org/demo@x/", "example-org/demo@a..b"]
+)
+def test_a_space_no_forge_or_git_allows_is_refused(space: str) -> None:
+    assert "`spaces#1`" in _host_error(f"schema_version: 1\nspaces: ['{space}']\n")
+
+
+def test_a_binding_space_matches_the_hosts_whatever_the_case_of_its_repo() -> None:
+    text = (
+        "schema_version: 1\nspaces: [Example-Org/Demo]\nbindings:\n  developer:\n"
+        "    - {runner: herdr, harness: omp, model: m, spaces: [example-org/demo]}\n"
+    )
+    assert parse_host(text, HOST).bindings["developer"][0].spaces == ("example-org/demo",)
+
+
+@pytest.mark.parametrize(
+    ("key", "said"), [("1", "`1` in `stations`"), ("on", "`True` in `stations`")]
+)
+def test_a_key_that_is_not_text_is_named_as_it_reads(key: str, said: str) -> None:
+    why = _stations_error(f"schema_version: 1\nstations:\n  {key}: {{}}\n")
+    assert said in why and "quote it" in why
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-13-45", "!!int x", "!!timestamp foo", "!!bool x", "[" * 3000 + "]" * 3000]
+)
+def test_a_value_yaml_cannot_build_is_a_named_error(value: str) -> None:
+    assert "not valid YAML" in _stations_error(f"schema_version: 1\nstations: {value}\n")
+
+
 def test_every_problem_of_a_file_is_named_at_once() -> None:
     why = _stations_error("schema_version: 1\nstations:\n  a: {limit: 0, profile: '-x'}\n")
     assert "`stations.a.limit`" in why and "`stations.a.profile`" in why

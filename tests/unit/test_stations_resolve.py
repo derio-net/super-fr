@@ -8,6 +8,7 @@ enforced answer is a fake forge client serving the captured approved-ruleset rep
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -86,6 +87,30 @@ def test_an_unprotected_branch_gives_the_shipped_stations_and_says_so_once(
     err = capsys.readouterr().err
     assert err.count("ignoring stations.yaml") == 1, err
     assert "not protected" in err and "the shipped one is used" in err
+
+
+def test_an_unprotected_branch_is_asked_not_the_worktree_behind_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _quiet(tmp_path, None)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr-config", str(tmp_path / "origin.git"), str(other))
+    (other / ".fr" / "stations.yaml").write_text(MINE)
+    git(other, "add", "-A")
+    git(other, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "on")
+    git(other, "push", "-q", "origin", "fr-config")
+    git(root, "fetch", "-q", "origin", "fr-config:refs/remotes/origin/fr-config")
+    assert "ops" not in load_stations(root)
+    assert "ignoring stations.yaml in stations.yaml on origin/fr-config" in capsys.readouterr().err
+
+
+def test_an_unprotected_branch_without_the_file_names_the_worktrees_copy_as_unreviewed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _quiet(tmp_path, None)
+    (quiet_checkout(root) / ".fr" / "stations.yaml").write_text(MINE)
+    assert "ops" not in load_stations(root)
+    assert "is not on the fetched tip" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("worktree", [True, False], ids=["worktree", "no-worktree"])
@@ -230,6 +255,48 @@ def test_under_stealth_a_protected_branch_is_read_at_the_tip(
     monkeypatch.setattr(protection, "_default_client", lambda s: _Rules())
     (found.dir / "stations.yaml").write_text(OTHER)  # uncommitted: never read
     assert usable_text(found, "stations", WHAT) == MINE
+
+
+def test_under_stealth_a_missing_clone_is_not_a_missing_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = _stealth(tmp_path)
+    monkeypatch.setattr(protection, "_target", lambda s: ("example-org/track", "main-config"))
+    monkeypatch.setattr(protection, "_default_client", lambda s: _Rules())
+    shutil.rmtree(found.checkout)
+    with pytest.raises(SettingsError, match="does not exist"):
+        usable_text(found, "stations", WHAT)
+
+
+def test_under_stealth_a_branch_the_tracking_repo_lacks_declares_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = _stealth(tmp_path)
+    shutil.rmtree(found.checkout)
+    git(tmp_path / "track.git", "update-ref", "-d", "refs/heads/main-config")
+    assert usable_text(found, "stations", WHAT) is None
+    assert capsys.readouterr().err == ""
+
+
+def test_under_stealth_a_tracking_repo_that_cannot_answer_refuses(tmp_path: Path) -> None:
+    found = _stealth(tmp_path)
+    shutil.rmtree(found.checkout)
+    shutil.rmtree(tmp_path / "track.git")
+    with pytest.raises(SettingsError, match="unreachable"):
+        usable_text(found, "stations", WHAT)
+
+
+def test_under_stealth_the_space_is_the_tracking_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def under(tracking: str) -> str | None:
+        found = ConfigSpace("stealth", tmp_path, tmp_path, tmp_path, "origin/x", ".fr", tracking)
+        monkeypatch.setattr(space, "config_space", lambda _root: found)
+        return space_name(tmp_path)
+
+    assert under("git@example.com:example-org/track.git@main") == "example-org/track@main"
+    assert under("https://example.com/example-org/track@feat/x") == "example-org/track@feat/x"
+    assert under(f"{tmp_path}/track.git@main") is None
 
 
 # --- repo -------------------------------------------------------------------------------

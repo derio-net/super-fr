@@ -79,8 +79,6 @@ Under the **stealth** placement it is `<target>/.fr/stations.yaml` on the tracki
 
 Under the **repo** placement it is `.fr/stations.yaml` in the checkout.
 
-`fr settings paths` prints where it lives for your checkout.
-
 ### It is guarded
 
 The stations file decides which access a session gets. So under quiet and stealth fr reads
@@ -91,7 +89,8 @@ the pull-request rule on that branch. An owner's grant for one commit counts too
 On a branch that is not protected, fr uses the shipped stations. It says once, on stderr,
 that it ignored the file and why. When fr cannot tell, it refuses: a tip it cannot fetch and
 protection it cannot read are errors, never "no file". A configuration branch that does not
-exist yet declares nothing, so the shipped stations apply.
+exist yet declares nothing, so the shipped stations apply. Under stealth, a missing local
+clone does not count as that: fr asks the tracking repo.
 
 fr never reads a copy in the worktree that is not on the tip. A checkout with no
 configuration worktree, such as a fresh clone or CI, gets the same answer.

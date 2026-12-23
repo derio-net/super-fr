@@ -203,6 +203,19 @@ def test_a_malformed_reach_on_the_stations_profile_is_refused() -> None:
     assert _profiled(DEV, ("dev",), good) == ()
 
 
+def test_every_profile_problem_is_reported_at_once() -> None:
+    bad = {"profiles": {"dev": {"reach": ["*:1", "http://x"]}}}
+    why = _profiled(DEV, ("dev",), bad, profiles=[])
+    assert len(why) == 2 and "does not list profile `dev`" in why[0]
+    assert "'*:1'" in why[1] and "'http://x'" in why[1]
+
+
+def test_a_spaces_branch_is_compared_exactly_and_its_repo_is_not() -> None:
+    repo = Repo(_stations(), space="example-org/track@main")
+    assert _run({"developer": [GOOD]}, repo=repo, spaces=["Example-Org/Track@main"]).served
+    assert _run({"developer": [GOOD]}, repo=repo, spaces=["example-org/track@Main"]).served is False
+
+
 # --- models (R7) -----------------------------------------------------------------------
 
 

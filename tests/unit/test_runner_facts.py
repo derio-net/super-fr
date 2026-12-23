@@ -46,13 +46,29 @@ class _Unbuildable:
     def message(self, item: object, text: str) -> None: ...
 
 
+class _Property:
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return frozenset({"git"})
+
+
+class _InstanceSet:
+    def __init__(self) -> None:
+        self.capabilities = frozenset({"git"})
+
+
 def _broken() -> Any:
     raise ImportError("no module named fr_gone")
 
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> None:
-    entries = {"unbuildable": _Entry(lambda: _Unbuildable), "broken": _Entry(_broken)}
+    entries = {
+        "unbuildable": _Entry(lambda: _Unbuildable),
+        "broken": _Entry(_broken),
+        "property": _Entry(lambda: _Property),
+        "instance-set": _Entry(lambda: _InstanceSet),
+    }
     monkeypatch.setattr(registry, "available_runners", lambda: entries)
 
 
@@ -63,7 +79,15 @@ def test_a_class_that_cannot_be_built_still_answers() -> None:
 
 
 @pytest.mark.usefixtures("fake")
-@pytest.mark.parametrize(("name", "needle"), [("nobody", "not installed"), ("broken", "fr_gone")])
-def test_an_unknown_or_broken_runner_is_a_load_error(name: str, needle: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "needle"),
+    [
+        ("nobody", "not installed"),
+        ("broken", "fr_gone"),
+        ("property", "`capabilities` is not a set declared on the class"),
+        ("instance-set", "declares no class-level `capabilities`"),
+    ],
+)
+def test_a_runner_that_cannot_be_read_is_a_load_error(name: str, needle: str) -> None:
     with pytest.raises(RunnerLoadError, match=needle):
         runner_facts(name)

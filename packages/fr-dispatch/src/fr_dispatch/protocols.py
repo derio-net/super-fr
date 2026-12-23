@@ -48,7 +48,8 @@ class Runner(Protocol):
     `network`, `devcontainer`). A workflow shape declares `requires`; the
     mismatch is refused in `preflight`, which is why that method receives
     the items. The *negotiation* itself is not implemented here — declaring
-    the attribute is.
+    the attribute is. Declare it on the CLASS: `fr hosts check` reads it there
+    (`registry.runner_facts`) without building the runner.
     """
 
     # Optional, so not a member here: `harnesses: frozenset[str]`, a CLASS attribute naming

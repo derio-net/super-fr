@@ -53,13 +53,12 @@ def entry_problem(entry: object) -> str | None:
 
 def reach_problem(entry: object) -> str | None:
     """Why the profile *entry*'s `reach:` is malformed, or None: absent, or a list of
-    well-formed endpoints (empty included). The shape of `fr.ops.profile.gates_problem`."""
+    well-formed endpoints (empty included). Every malformed entry is named. The shape of
+    `fr.ops.profile.gates_problem`."""
     if not isinstance(entry, dict) or "reach" not in entry:
         return None
     reach = entry["reach"]
     if not isinstance(reach, list):
         return f"`reach:` must be a list of {_FORM}, got {reach!r}"
-    for item in reach:
-        if (why := entry_problem(item)) is not None:
-            return f"`reach:` entry {why}"
-    return None
+    bad = [why for item in reach if (why := entry_problem(item)) is not None]
+    return "; ".join(f"`reach:` entry {why}" for why in bad) or None
