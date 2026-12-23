@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from fr.config import protection, tip
-from fr.config.space import quiet_checkout
+from fr.config.space import quiet_checkout, quiet_config_space
 from fr.triage.wave_driver import WaveDriver
 
 from tests.unit.settings_repo import git, make_repo
@@ -302,6 +302,18 @@ def test_no_fetch_reads_the_last_fetched_tip_and_says_it_may_be_stale(
     git(root, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
     tip.export_checked(config_space(root), _Rules(), "run x", no_fetch=True)
     assert "may be stale" in capsys.readouterr().err
+
+
+def test_a_tip_the_command_fetched_is_not_fetched_again_from_another_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The space is resolved for a workspace, the command fetched in the main checkout: one
+    repository, one remote-tracking ref (spec 2026-12-batch-ready-tickets R8)."""
+    root = _quiet_with_config(tmp_path, {})
+    git(root, "worktree", "add", "-q", "-b", "feat/book", str(tmp_path / "book"))
+    monkeypatch.setattr(protection, "_fetch", lambda *_a: pytest.fail("fetched again"))
+    protection.fetched(root, "refs/remotes/origin/fr-config")
+    protection.fetch_tip(quiet_config_space(tmp_path / "book"), "run x")
 
 
 def test_under_quiet_an_origin_that_is_not_the_checked_repo_refuses(

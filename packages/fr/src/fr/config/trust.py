@@ -228,9 +228,9 @@ def _fetch(space: ConfigSpace, grant: Grant) -> None:
     from fr.placement.quiet import parse_switch_text
 
     ref = f"refs/remotes/origin/{CONFIG_BRANCH}"
-    if (
-        origin(space.product) != grant.repo
-        or protection._git_out(
+    if origin(space.product) != grant.repo or (
+        not protection.by_command(space.product, ref)
+        and protection._git_out(
             space.product,
             "--no-replace-objects",
             "-c",

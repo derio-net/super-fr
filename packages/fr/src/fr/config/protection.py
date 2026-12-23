@@ -155,14 +155,27 @@ def _forge_identity(client: object) -> tuple[str, str | None]:
     return kind, host if isinstance(host, str) else None
 
 
-_FETCHED: set[tuple[str, str]] = set()
-"""`(git repo, ref)` pairs `fetch_tip` fetched this command (cleared by `forget`)."""
+_FETCHED: dict[tuple[str, str], bool] = {}
+"""`(the repository's common git directory, ref)` of each tip fetched this command -> whether
+the command said so itself (`fetched`), not `fetch_tip`. Cleared by `forget`. The worktrees of
+one repository share its remote-tracking refs."""
+
+
+def _tip_key(repo: Path, ref: str) -> tuple[str, str]:
+    from fr.artifacts.paths import _common_dir
+
+    return str((_common_dir(repo) or repo).resolve()), ref
 
 
 def fetched(repo: Path, ref: str) -> None:
     """The command fetched *ref* of *repo* itself, or was told not to: no read of this command
-    fetches it again (`fetch_tip`)."""
-    _FETCHED.add((str(repo), ref))
+    fetches it again (`fetch_tip`, `trust.snapshot`)."""
+    _FETCHED[_tip_key(repo, ref)] = True
+
+
+def by_command(repo: Path, ref: str) -> bool:
+    """Whether `fetched` was said of *ref* of *repo*."""
+    return _FETCHED.get(_tip_key(repo, ref), False)
 
 
 def forget() -> None:
@@ -476,7 +489,7 @@ def fetch_tip(
         return
     repo = space.product if space.placement != _STEALTH else space.checkout
     ref = f"refs/remotes/{space.ref}"
-    if (str(repo), ref) in _FETCHED:
+    if _tip_key(repo, ref) in _FETCHED:
         return
     if not (repo / ".git").exists():
         raise UncheckedTipError(
@@ -492,7 +505,7 @@ def fetch_tip(
         )
     else:
         _fetch(repo, space.ref.removeprefix("origin/"), ref, what, command)
-        _FETCHED.add((str(repo), ref))
+        _FETCHED[_tip_key(repo, ref)] = False
 
 
 def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:
