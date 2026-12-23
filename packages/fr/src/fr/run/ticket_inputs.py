@@ -218,6 +218,8 @@ class Inputs:
         }
         if source.on_origin(state.branch) is False:
             return {**result, "publication": "product branch not on the origin"}
+        if source.published is not None:
+            return self._published(source, state, ticket, result)
         try:
             remote = git_answer(root, "rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}")
             product = remote.stdout.strip() if not remote.returncode else None
@@ -256,6 +258,35 @@ class Inputs:
                 if not entry.matches(view, tip, state.branch):
                     return {**result, "publication": f"{name} not published"}
             if result["product_reachable"] and not self.problems:
+                result.update(remote_ready=True, publication="published")
+        except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+            why = cause(exc, root, self.layout.root)
+            result["publication"] = f"unreadable placement or product ref: {why}"
+        return result
+
+    def _published(
+        self, source: TicketSource, state: RunState, ticket: Ticket | None, result: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A published source holds only what was published: what remains is that the cursor
+        names the feature's branch, the product branch is on the origin, and an issued
+        ticket's product head is in it."""
+        root, product = source.root, source.head
+        result = {**result, "placement_commit": source.published}
+        try:
+            layout = self.layout
+            claimed = layout.archives or layout.feature_of_branch(state.branch) == layout.own
+            if not claimed or state.branch != source.branch:
+                return {**result, "publication": "cursor branch is not the feature's"}
+            ref = f"refs/remotes/origin/{source.branch}^{{commit}}"
+            if git_answer(root, "rev-parse", "--verify", "--quiet", ref).returncode:
+                return {**result, "publication": "product branch not on the origin"}
+            head = ticket.product_head if ticket else product
+            if head != product and git_answer(
+                root, "merge-base", "--is-ancestor", head, product
+            ).returncode:
+                return {**result, "publication": "issued product head not in the product branch"}
+            result["product_reachable"] = True
+            if not self.problems:
                 result.update(remote_ready=True, publication="published")
         except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
             why = cause(exc, root, self.layout.root)
