@@ -605,6 +605,8 @@ steps:
           agent: StationsReviewP1e
           harness: omp
           session: a903149e-ddab-47df-a8a5-ddcd32d8943e
+          returned: '2026-12-23T07:27:11+00:00'
+          outcome: abandoned
   journal-check:
     state: pending
   lens-review:
