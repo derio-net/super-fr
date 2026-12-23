@@ -128,3 +128,12 @@ D13 super-fr's shipped defaults (workflows, verifications, lenses, later station
 Source D14 → chart D14. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D14 Triage state follows the unit under triage; the triage branch is the wave-driver Router's space.
+
+<!-- fr:journal kind=decision scope=epic id=import-d15 created=2026-12-23T06:49:04+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d15 · decision · Import D15 as D15 from the S1 architecture record
+
+Source D15 → chart D15. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D15 Triage branch location: repo scope -> fr-triage/<scope-id> in the repo; org scope -> the org's state repo; stealth -> the tracking repo; a repo may name a state repo in .fr/settings.yaml; the privacy guard is unchanged.
+
+See also q-triage-state-repo in the same journal.
