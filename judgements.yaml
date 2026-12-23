@@ -43391,6 +43391,28 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: ops-replay
+  title: The ops gate never brings back a reverted commit
+  ids:
+  - super-fr#2012
+  - super-fr#2035
+  - super-fr#1959
+  rationale: 'Owns triage/gitseam.py and its callers in epic/root.py and state_ref.py. High: reproduced
+    on v11.1.0. The sweep evidence per issue (verdict, files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/.
+    Confirm each defect on main first; one that is gone gets evidence, not code. Fix small findings in
+    this PR instead of filing them. Ask the operator only for a real product decision, in one round. The
+    other wave 37 batches own the other areas, so stay in these files. pytest -n 2 at most in the container,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 4
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
