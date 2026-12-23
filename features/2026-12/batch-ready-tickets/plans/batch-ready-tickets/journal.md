@@ -1038,3 +1038,18 @@ Cost only, capped by the copy limit and by the 60 seconds a branch may take (d-l
 ### l-security-r24-resolved · finding [out-of-scope] · resolves l-security-r24: Deleting a hostile branch at the origin does not undo its cost on a host that fetched it
 
 Cost, and a refusal that names both runs; no wrong answer (d-listing-cost).
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r20-resolved-2 created=2026-12-23T21:20:46+00:00 state=open resolves=l-security-r20 tracked_by=https://github.com/derio-net/super-fr/issues/2210 -->
+### l-security-r20-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2210] · resolves l-security-r20: code_tree reads a pushed branch's whole ls-tree into memory with no limit
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2210.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r23-resolved-2 created=2026-12-23T21:20:46+00:00 state=open resolves=l-security-r23 tracked_by=https://github.com/derio-net/super-fr/issues/2211 -->
+### l-security-r23-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2211] · resolves l-security-r23: ops/load.py composes a pushed ops.yaml with plain yaml.compose before the bounded load_foreign
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2211.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r24-resolved-2 created=2026-12-23T21:20:46+00:00 state=open resolves=l-security-r24 tracked_by=https://github.com/derio-net/super-fr/issues/2212 -->
+### l-security-r24-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2212] · resolves l-security-r24: Deleting a hostile branch at the origin does not undo its cost on a host that fetched it
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2212.
