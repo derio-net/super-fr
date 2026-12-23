@@ -3,7 +3,7 @@ run: 2026-12-batch-ready-tickets
 workflow: fr-goal-light@2
 branch: feat/batch-ready-tickets
 started: '2026-12-23T07:30:50+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-23T08:38:10+00:00'
+    state: done
+    at: '2026-12-23T08:50:26+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -175,11 +175,22 @@ steps:
             predecessor: 15d38a3d9df291259498aeb1bfb3c44e45fdfd364e9002c60fe3f494150a719c
             revision: 296a80fd7c5a911e3a9af05241ba32b48b19d3e566e8de1d701115d45770e529
             transitions: []
+            receipt: f02450a5426e8ce8735dde131972680423ec1403e6cdd8020c9efdebd1cfe7af
+            results:
+              spec: 65d709c6af8b5a2bbed513d5b3c6a4c50a9d901607611104058d3449bc297571
+          agent: ReadySpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: cbeed8be-7ac2-40be-9ae7-1dedad45dfa3
+          returned: '2026-12-23T08:50:08+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-1
+          reviewer: ReadySpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan-review:
     state: pending
   implement:
