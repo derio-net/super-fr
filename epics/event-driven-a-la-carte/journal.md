@@ -146,3 +146,10 @@ Source D0 → chart D16. The original journal calls these operator decisions fro
 D0 Each workflow Step declares a station; a step boundary is a commit (pushed per mode). Ad-hoc flows (fr-debugging, ...) become workflows. A mechanical Router decides handoffs: a Port with adapters (first beside the wave driver; a Local Router for stealth; a future service).
 
 The adapter order above is historical. The [December 22 amendment](https://github.com/derio-net/super-fr/issues/1656#issuecomment-7966222777) recorded in s4-amendment puts the Local Router first.
+
+<!-- fr:journal kind=decision scope=epic id=import-d17 created=2026-12-23T06:49:20+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d17 · decision · Import Split as D17 from the S1 architecture record
+
+Source Split → chart D17. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+Split config: the repo declares stations abstractly; a host file binds stations to runner/harness/model. A future Coordinator node may hold configs for several Runner nodes.
