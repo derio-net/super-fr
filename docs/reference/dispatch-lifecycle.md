@@ -154,21 +154,32 @@ with the reason when it is no.
 
 The next ticket is the one `fr run status --json` gives. A run with no workspace here is
 decided from what is published: the placement branch and the product branch as last
-fetched. A run is live while a branch claims its feature and the feature has not merged
-(under `repo`, until the default branch holds its cursor). A delivered run is not a row:
-the last line counts and names those that wait for their merge.
+fetched. So is a run whose workspace here is behind that: it is shown as published, and it
+does not start here until this checkout is brought up to date. A run is live while a
+branch claims its feature and the feature has not merged (under `repo`, until the default
+branch holds its cursor). A delivered run is not a row: the last line counts and names
+those that wait for their merge.
 
 A run is listed but never offered when its workflow is schema 1, when it is paused, or when
 it is solo. Every run is solo until station staffing exists, so nothing is offered yet.
 `RunSource` (`fr_dispatch.run_source`) is the `Source` that yields the offered tickets as
 run items.
 
+A run that cannot be read or judged is named under `Unreadable` with the reason, and it is
+not in the list: a cursor written by a newer fr, an input (a spec, a plan) that is missing or
+changed since the ticket was issued, a workflow fr does not know, two live runs of one id, a
+workspace set up under another placement. Product code that moved is no input: that run stays
+in the list and says so.
+
 The command first fetches the origin's branches and each stealth run's tracking branch. It
-moves remote-tracking refs and nothing else, and prunes none; a branch gone from the origin
-counts as not published. `--no-fetch` reads the last fetch and starts no git network
-process. `--json` prints the same as data. Exit 0 when every run was read, 1 when one could
-not be (each is named under `Unreadable`), 2 when the origin could not be fetched or the
-placement branch or the default history cannot be read.
+moves remote-tracking refs and nothing else, and prunes none; a branch gone from the
+origin counts as not published. A branch that such a leftover ref keeps out (git holds no
+ref `topic` beside `topic/x`) is named with the command that removes the ref. `--no-fetch`
+reads the last fetch and starts no git network process; the forge is still asked which
+branches merged, and a run it gave no answer for is named. `--json` prints the same as
+data. Exit 0 when every run was read, 1 when one could not be (each is named under
+`Unreadable`), 2 when the origin could not be fetched or the placement branch or the
+default history cannot be read.
 
 ## Optional runner protocols
 

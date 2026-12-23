@@ -180,9 +180,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`tickets.decide`/`project`) reads its inputs from a `TicketSource`
     (`ticket_source.py`): `checkout(root)`, or `published(...)`, a temporary byte
     copy of one placement commit and one product commit, gone with what the
-    process remembers of it after the block. `ready.py` lists every live run for
+    process remembers of it after the block. `run/ready/` lists every live run for
     `fr run ready` (`commands/run_ready_cmd.py`): its unit, a `here` and an
     `elsewhere` answer, what withholds it, and every run it cannot read, named.
+    `ready/refresh.py` is the one fetch before a listing, for the command and
+    `RunSource`; the listing's git processes follow the live runs, never the merged.
     `fr/placement/live.py` holds the one rule for live, landed and waiting that
     quiet plan discovery (`placement/dispatch.py`) shares. `fr_dispatch.run_source.
     RunSource` yields the offered tickets as run items and reads again only when
