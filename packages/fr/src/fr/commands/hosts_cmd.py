@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from fr.stations.check import ModelAnswer, Report, RunnerLookup
 
 hosts_app = typer.Typer(
-    help="This host's agent sessions: who staffs the repo's stations here (read-only).",
+    help="This host's agent sessions and the stations they staff (read-only).",
     no_args_is_help=True,
 )
 
