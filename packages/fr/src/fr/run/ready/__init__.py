@@ -1,0 +1,76 @@
+"""The next ticket of every live run of a repo, where it can start, and why not (spec
+2026-12-batch-ready-tickets R1-R6, R9). It reads; it writes nothing.
+
+`refresh` fetches, `host` reads what this host has, `published` what is published and which
+runs are live, `judge` decides one run. Engine code: no `typer`, no `rich`, no `fr.commands`
+(`tests/unit/test_run_writes_layering.py`).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fr.artifacts import paths
+from fr.placement.live import MergedPrs
+from fr.run.ready import host, published
+from fr.run.ready.judge import judge
+from fr.run.ready.model import READ_ERRORS, Listing, Reader, Row, Unreadable
+from fr.run.ready.refresh import Refreshed, main_checkout
+from fr.settings import SettingsError
+
+
+def listing(root: Path, forge: MergedPrs | None = None, got: Refreshed | None = None) -> Listing:
+    """Every live run of the repository *root* is a checkout of. *forge* says which branches
+    merged (None: the repo's own, `published.forge_of`); *got* is what the refresh before this
+    read found. A placement branch or a default history that cannot be read raises
+    (`SettingsError`); one run's problem is that run's `Unreadable`."""
+    main = main_checkout(root)
+    placement = paths.outside_repo(main) or paths.REPO
+    got = got or Refreshed()
+    reader = Reader(Path(root), main, placement, got, forge or published.forge_of(main))
+    for branch, why in got.blocked.items():
+        if (placement, branch) == (paths.QUIET, "fr"):
+            raise SettingsError(f"origin/fr {why}")
+        reader.refuse(f"branch {branch}", why)
+    for branch, why in got.unfetched.items():
+        reader.refuse(f"workspace {branch}", why, transient=True)
+    reader.unread_branches.update(got.blocked, got.unfetched)
+    host.workspaces(reader)
+    if placement == paths.QUIET:
+        published.quiet(reader)
+    else:
+        published.repo(reader)
+    published.stealth(reader)
+    rows: list[Row] = []
+    for run in sorted(reader.runs.values(), key=lambda r: (r.id, r.branch or "")):
+        if run.branch in reader.unread_branches:
+            continue
+        try:
+            judged = judge(reader, run)
+        except READ_ERRORS as exc:
+            judged = reader.refusal(run.id, exc)
+        if isinstance(judged, Unreadable):
+            reader.unreadable.append(judged)
+        else:
+            rows.append(judged)
+    rows = _one_of_each(reader, rows)
+    delivered = tuple(r for r in rows if r.unit.get("action") == "complete")
+    waiting = tuple(r for r in rows if r not in delivered)
+    return Listing(waiting, delivered, tuple(reader.unreadable))
+
+
+def _one_of_each(reader: Reader, rows: list[Row]) -> list[Row]:
+    """*rows* without the live runs that share one id: a run's id names its work item, so each
+    of them is named instead and none is offered."""
+    held: dict[str, list[Row]] = {}
+    for row in rows:
+        held.setdefault(row.run, []).append(row)
+    for run, same in held.items():
+        for row in same if len(same) > 1 else ():
+            others = ", ".join(_where(r) for r in same if r is not row)
+            reader.refuse(run, f"the run of {_where(row)} shares its id with that of {others}")
+    return [same[0] for same in held.values() if len(same) == 1]
+
+
+def _where(row: Row) -> str:
+    return f"{row.unit.get('branch')} ({row.placement})"

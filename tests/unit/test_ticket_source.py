@@ -92,6 +92,49 @@ def test_a_phase_member_reads_its_plan_through_the_source(tmp_path: Path, monkey
     assert held["ticket"] == issued["ticket"] and held["item"] == "phase/1"
 
 
+def test_a_git_that_does_not_answer_is_a_refused_read(tmp_path: Path, monkeypatch) -> None:
+    from fr.git import GitUnavailableError
+    from fr.run import ticket_source
+    from fr.run.model import RunStateError
+
+    root, *_ = start(tmp_path)
+
+    def hang(*_a: object, **_k: object) -> None:
+        raise GitUnavailableError("`git rev-parse` did not finish within 30s")
+
+    monkeypatch.setattr(ticket_source, "git_answer", hang)
+    with pytest.raises(RunStateError, match="did not finish"):
+        checkout(root)
+    result = _invoke(root, tmp_path / "shipped", ["run", "status", "r", "--json"])
+    assert result.exit_code == 2 and "did not finish" in result.output
+
+
+def test_an_input_that_is_missing_or_moved_is_said_beside_the_unit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(shipped, "grouped", GROUPED.replace("station: developer", "station: reviewer"))
+    _walk_grouped_with_plan(root, shipped)
+    _shape_env(monkeypatch, shipped)
+    fine = tickets.projected(checkout(root), "r1")
+    assert fine.unmet is None and fine.unit == tickets.project(checkout(root), "r1")
+    assert fine.shape.workflow == "grouped" and fine.state.run == "r1"
+    assert _invoke(root, shipped, ["run", "advance", "r1"]).exit_code == 0
+    (root / "code.txt").write_text("moved\n")
+    git(root, "add", "code.txt")
+    git(root, "commit", "-qm", "product code")
+    code = tickets.projected(checkout(root), "r1")
+    assert code.unmet is None and "changed product code" in code.unit["blockers"]
+    plan = next((root / ARTIFACT_ROOT / "plans").glob("*/_meta.yaml"))
+    phase = next(p for p in plan.parent.iterdir() if p.name.startswith("01"))
+    text = phase.read_text()
+    phase.write_text(text + "\n")
+    assert "moved: plan" in (tickets.projected(checkout(root), "r1").unmet or "")
+    phase.write_text(text)
+    plan.unlink()
+    assert "plan" in (tickets.projected(checkout(root), "r1").unmet or "")
+
+
 # --- the published source -------------------------------------------------------------------
 
 

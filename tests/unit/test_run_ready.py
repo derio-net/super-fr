@@ -7,8 +7,16 @@ from pathlib import Path
 
 import pytest
 from fr.isolation.types import state_path
-from fr.run import ready
-from fr.run.ready import AHEAD, BEHIND, NO_WORKSPACE, STEALTH, UNPUBLISHED, listing
+from fr.run.ready import listing
+from fr.run.ready.judge import (
+    AHEAD,
+    BEHIND,
+    NO_WORKSPACE,
+    STEALTH,
+    UNPUBLISHED,
+)
+from fr.run.ready.model import Answer, Listing, Row
+from fr.run.ready.refresh import Refreshed
 
 from tests.unit.settings_repo import feature_id_of, git
 from tests.unit.shipped_env import defaults_root
@@ -59,11 +67,11 @@ def _quiet(tmp_path: Path, monkeypatch, shape: str = SHAPE):
     return tmp_path / "work", wt, run, feature_id_of("book")
 
 
-def _list(root: Path, forge: Forge | None = None) -> ready.Listing:
-    return listing(root, forge or Forge())
+def _list(root: Path, forge: Forge | None = None, got: Refreshed | None = None) -> Listing:
+    return listing(root, forge or Forge(), got)
 
 
-def _row(found: ready.Listing, run: str) -> ready.Row:
+def _row(found: Listing, run: str) -> Row:
     (row,) = [r for r in found.rows if r.run == run]
     return row
 
@@ -77,12 +85,12 @@ def _gone(work: Path, wt: Path, branch: str = "feat/book") -> None:
 def test_a_run_with_a_workspace_here_starts_here(tmp_path: Path, monkeypatch) -> None:
     work, wt, run, rid = _quiet(tmp_path, monkeypatch)
     row = _row(_list(work), rid)
-    assert row.here == ready.Answer(True) and row.unit["step"] == "edit"
-    assert row.elsewhere == ready.Answer(False, UNPUBLISHED)
+    assert row.here == Answer(True) and row.unit["step"] == "edit"
+    assert row.elsewhere == Answer(False, UNPUBLISHED)
     assert row.withheld == ("solo staffing",) and not row.offered
     assert run("push").exit_code == 0
     pushed = _row(_list(work), rid)
-    assert pushed.here.ready and pushed.elsewhere == ready.Answer(True)
+    assert pushed.here.ready and pushed.elsewhere == Answer(True)
     assert _list(wt) == _list(work)
 
 
@@ -91,7 +99,7 @@ def test_a_published_run_without_a_workspace_starts_elsewhere(tmp_path: Path, mo
     assert run("push").exit_code == 0
     _gone(work, wt)
     row = _row(_list(work), rid)
-    assert row.here == ready.Answer(False, NO_WORKSPACE) and row.elsewhere.ready
+    assert row.here == Answer(False, NO_WORKSPACE) and row.elsewhere.ready
 
 
 def test_a_run_neither_pushed_nor_here_is_still_listed(tmp_path: Path, monkeypatch) -> None:
@@ -143,13 +151,13 @@ def test_newer_published_state_is_shown_and_this_host_is_behind(
     git(author, "push", "-q", "origin", "fr")
     git(work, "fetch", "-q", "origin")
     behind = _row(_list(work), rid)
-    assert behind.here == ready.Answer(False, BEHIND) and behind.elsewhere.ready
+    assert behind.here == Answer(False, BEHIND) and behind.elsewhere.ready
     assert behind.unit["placement_commit"] == git(work, "rev-parse", "origin/fr").strip()
     local = worktree_path(work)
     git(local, "pull", "-q", "--ff-only", "origin", "fr")
     (next(local.rglob("notes.md"))).write_text("and changed here\n")
     ahead = _row(_list(work), rid)
-    assert ahead.here.ready and ahead.elsewhere == ready.Answer(False, AHEAD)
+    assert ahead.here.ready and ahead.elsewhere == Answer(False, AHEAD)
 
 
 def test_a_delivered_run_is_named_apart_and_a_merged_one_not_at_all(
@@ -166,7 +174,7 @@ def test_a_delivered_run_is_named_apart_and_a_merged_one_not_at_all(
     git(work, "merge", "-q", "--no-ff", "-m", "Merge feat/book", "origin/feat/book")
     git(work, "push", "-q", "origin", "main")
     git(work, "fetch", "-q", "origin")
-    assert _list(work) == ready.Listing((), (), ())
+    assert _list(work) == Listing((), (), ())
 
 
 def test_a_stealth_run_starts_only_here(tmp_path: Path, monkeypatch) -> None:
@@ -174,7 +182,7 @@ def test_a_stealth_run_starts_only_here(tmp_path: Path, monkeypatch) -> None:
     _env(monkeypatch, tmp_path)
     row = _row(_list(tmp_path / "work"), feature_id_of("book"))
     assert row.placement == "stealth" and row.here.ready
-    assert row.elsewhere == ready.Answer(False, STEALTH)
+    assert row.elsewhere == Answer(False, STEALTH)
     assert _list(wt) == _list(tmp_path / "work")
 
 
@@ -211,10 +219,10 @@ def test_unreadable_runs_are_named_and_the_others_kept(tmp_path: Path, monkeypat
     text = cursor.read_text()
     cursor.write_text(text.replace("schema_version: ", "schema_version: 9", 1))
     found = _list(work)
-    assert [u.run for u in found.unreadable] == ["workspace feat/book"]
+    assert [u.run for u in found.unreadable] == [rid]
     assert "newer fr" in found.unreadable[0].reason and not found.rows
     cursor.write_text("steps: [\n")
-    assert _list(work).unreadable[0].run == "workspace feat/book"
+    assert [u.run for u in _list(work).unreadable] == [rid]
     cursor.write_text(text.replace("workflow: solo@2", "workflow: gone@2"))
     unknown = _list(work)
     assert [u.run for u in unknown.unreadable] == [rid] and "gone" in unknown.unreadable[0].reason

@@ -183,5 +183,6 @@ def test_under_repo_a_run_landed_when_the_default_holds_its_cursor(tmp_path) -> 
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "landed runs")
     git(repo, "push", "-q", "origin", "main")
-    runs = {"x": "feat/x", "y": "feat/y", "z": "feat/z", "w": "feat/w"}
-    assert landed_on_default(repo, runs) == {"x", "y"}
+    runs = [("x", "feat/x"), ("x", "feat/again"), ("y", "feat/y"), ("z", "feat/z"),
+            ("w", "feat/w")]  # fmt: skip
+    assert landed_on_default(repo, runs) == {("x", "feat/x"), ("y", "feat/y")}

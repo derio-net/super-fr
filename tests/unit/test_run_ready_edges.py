@@ -1,0 +1,456 @@
+"""The listing where hosts, branches and remotes disagree (spec 2026-12-batch-ready-tickets
+R3-R6, R8, R9): what is behind, stacked, copied, landed, unreadable or not answering."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.artifacts.layout import repo_rel
+from fr.git import GitUnavailableError
+from fr.isolation.hostworktree import HostWorktreeTarget
+from fr.isolation.types import state_path
+from fr.placement.quiet import worktree_path
+from fr.run.model import dump_run_state, parse_run_state
+from fr.run.ready.judge import BEHIND, DIVERGED, NO_WORKSPACE, STEALTH
+from fr.run.ready.model import Answer, Listing, Unreadable
+from fr.run.ready.refresh import refresh
+
+from tests.unit.settings_repo import feature_id_of, git, make_repo
+from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+from tests.unit.test_run_cli import _invoke, _repo, _walk_grouped_with_plan, _write_shape
+from tests.unit.test_run_ready import (
+    AGENT_ONLY,
+    CLI_ONLY,
+    Forge,
+    _env,
+    _gone,
+    _list,
+    _quiet,
+    _row,
+)
+from tests.unit.test_solo_publication import stealth_home, workspace
+from tests.unit.test_solo_tickets import SHAPE
+from tests.unit.test_ticket_source import GROUPED
+
+__all__ = ["stealth_home"]
+
+
+def _elsewhere(tmp_path: Path, bare: str, branch: str, change: Callable[[Path], None]) -> None:
+    """Another host commits *change* on *branch* of the repository *bare* and pushes it."""
+    clone = tmp_path / f"elsewhere-{len(list(tmp_path.glob('elsewhere-*')))}"
+    git(tmp_path, "clone", "-q", "-b", branch, str(tmp_path / bare), str(clone))
+    change(clone)
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+    git(clone, "push", "-q", "origin", f"HEAD:{branch}")
+
+
+def _cursor(change: Callable[[str], str]) -> Callable[[Path], None]:
+    def edit(clone: Path) -> None:
+        (path,) = clone.rglob("run.yaml")
+        path.write_text(change(path.read_text()))
+
+    return edit
+
+
+def _note(clone: Path) -> None:
+    (next(clone.rglob("feature.yaml")).parent / "notes.md").write_text("elsewhere\n")
+
+
+def _merge(work: Path, branch: str) -> None:
+    git(work, "fetch", "-q", "origin")
+    git(work, "merge", "-q", "--no-ff", "-m", f"Merge {branch}", f"origin/{branch}")
+    git(work, "push", "-q", "origin", "main")
+    git(work, "fetch", "-q", "origin")
+
+
+# --- which side is newer ---------------------------------------------------------------------
+
+
+def test_a_stealth_host_behind_its_code_or_its_tracking_branch_does_not_start(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, _ = workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    git(wt, "push", "-q", "origin", "HEAD:feat/book")
+    assert _row(_list(work, got=refresh(work)), feature_id_of("book")).here.ready
+    _elsewhere(tmp_path, "origin.git", "feat/book", lambda _: None)
+    code = _row(_list(work, got=refresh(work)), feature_id_of("book"))
+    assert code.here == Answer(False, BEHIND) and code.elsewhere == Answer(False, STEALTH)
+    git(wt, "fetch", "-q", "origin")
+    git(wt, "merge", "-q", "--ff-only", "origin/feat/book")
+    assert _row(_list(work), feature_id_of("book")).here.ready
+    _elsewhere(tmp_path, "track.git", "main", _cursor(
+        lambda text: dump_run_state(parse_run_state(text).model_copy(update={"paused": True}))
+    ))  # fmt: skip
+    state = _row(_list(work, got=refresh(work)), feature_id_of("book"))
+    assert state.here == Answer(False, BEHIND) and state.withheld == ("paused", "solo staffing")
+
+
+def test_both_sides_moved_starts_nowhere(tmp_path: Path, monkeypatch) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    _elsewhere(tmp_path, "origin.git", "fr", _note)
+    git(work, "fetch", "-q", "origin")
+    (next(worktree_path(work).rglob("feature.yaml")).parent / "mine.md").write_text("here\n")
+    row = _row(_list(work), rid)
+    assert row.here == row.elsewhere == Answer(False, DIVERGED)
+
+
+def test_the_row_of_a_host_behind_is_the_published_state_throughout(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    _elsewhere(tmp_path, "origin.git", "fr", _cursor(
+        lambda text: dump_run_state(parse_run_state(text).model_copy(update={"paused": True}))
+    ))  # fmt: skip
+    git(work, "fetch", "-q", "origin")
+    row = _row(_list(work), rid)
+    assert row.withheld == ("paused", "solo staffing")
+    assert row.elsewhere.reason == "it is paused until it is continued: paused"
+
+
+# --- whose run it is -------------------------------------------------------------------------
+
+
+def test_a_workspace_stacked_on_a_branch_does_not_claim_its_run(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    stacked = HostWorktreeTarget(work).up(profile=None, branch="feat/zed", base="origin/feat/book")
+    assert (Path(stacked.worktree) / repo_rel("run", "book")).is_file()
+    both = _row(_list(work), "book")
+    assert both.here.ready and both.elsewhere.ready
+    _gone(work, wt)
+    alone = _list(work)
+    row = _row(alone, "book")
+    assert row.here == Answer(False, NO_WORKSPACE) and row.elsewhere.ready
+    assert not alone.unreadable
+
+
+def _commit_cursor(tmp_path: Path, branch: str, run: str, text: str) -> None:
+    def write(clone: Path) -> None:
+        path = clone / repo_rel("run", run)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    _elsewhere(tmp_path, "origin.git", branch, write)
+
+
+def test_an_unreadable_cursor_hides_no_other_and_one_the_default_holds_is_not_named(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    _commit_cursor(tmp_path, "main", "newer", "schema_version: 99\nrun: newer\nbranch: gone\n")
+    git(wt, "fetch", "-q", "origin")
+    git(wt, "merge", "-q", "--no-edit", "origin/main")
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    found = _list(work)
+    assert _row(found, "book").here.ready and not found.unreadable
+    (wt / repo_rel("run", "mine")).write_text("schema_version: 99\nrun: mine\nbranch: feat/book\n")
+    named = _list(work)
+    assert [u.run for u in named.unreadable] == ["mine"]
+    assert "newer fr" in named.unreadable[0].reason and _row(named, "book").here.ready
+
+
+def test_two_live_runs_of_one_id_are_both_named_and_one_landing_frees_the_other(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    assert run("push").exit_code == 0
+    cursor = (wt / repo_rel("run", "book")).read_text()
+    git(work, "push", "-q", "origin", "main:refs/heads/feat/aaa")
+    _commit_cursor(tmp_path, "feat/aaa", "book", cursor.replace("feat/book", "feat/aaa"))
+    git(work, "fetch", "-q", "origin")
+    clash = _list(work)
+    assert not clash.rows and [u.run for u in clash.unreadable] == ["book", "book"]
+    assert "feat/aaa" in clash.unreadable[0].reason and "feat/book" in clash.unreadable[0].reason
+    _merge(work, "feat/book")
+    left = _list(work)
+    assert not left.unreadable and _row(left, "book").unit["branch"] == "feat/aaa"
+    assert _row(left, "book").here == Answer(False, NO_WORKSPACE)
+
+
+# --- landed, unclaimed, undecided ------------------------------------------------------------
+
+
+def test_the_cursor_of_a_merged_feature_is_never_read(tmp_path: Path, monkeypatch) -> None:
+    work, wt, run, _ = _quiet(tmp_path, monkeypatch)
+    git(wt, "commit", "-q", "--allow-empty", "-m", "feat(book): code")
+    assert run("push").exit_code == 0
+    _merge(work, "feat/book")
+    _elsewhere(tmp_path, "origin.git", "fr", _cursor(lambda _: "steps: [\n"))
+    git(work, "fetch", "-q", "origin")
+    assert _list(work) == Listing((), (), ())
+    next(worktree_path(work).rglob("run.yaml")).write_text("steps: [\n")
+    assert _list(work) == Listing((), (), ())
+
+
+def test_a_run_no_source_decides_keeps_its_station_and_what_withholds_it(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, _, rid = _quiet(tmp_path, monkeypatch, AGENT_ONLY)
+    _gone(work, wt)
+    row = _row(_list(work), rid)
+    assert row.unit["station"] == "editor" and row.withheld == ("solo staffing",)
+
+
+def test_a_finished_run_whose_code_was_never_pushed_is_delivered(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch, CLI_ONLY)
+    assert run("run", "advance", "$run").exit_code == 0
+    git(worktree_path(work), "push", "-q", "origin", "HEAD:fr")
+    git(work, "fetch", "-q", "origin")
+    _gone(work, wt)
+    found = _list(work)
+    assert not found.rows and [r.run for r in found.delivered] == [rid]
+
+
+def test_a_stealth_run_whose_pushed_feature_has_no_claim_yet_is_kept(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+
+    def unclaim(clone: Path) -> None:
+        own = next(clone.rglob("feature.yaml"))
+        own.write_text("fr_schema: 1\n")
+        next(clone.rglob("run.yaml")).unlink()
+
+    _elsewhere(tmp_path, "track.git", "main", unclaim)
+    found = _list(work, got=refresh(work))
+    row = _row(found, feature_id_of("book"))
+    assert row.here.ready and row.elsewhere == Answer(False, STEALTH) and not found.unreadable
+
+
+# --- what cannot be read ---------------------------------------------------------------------
+
+
+def test_a_missing_or_changed_input_names_the_run_and_moved_code_does_not(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root, shipped = _repo(tmp_path), tmp_path / "shipped"
+    _write_shape(shipped, "grouped", GROUPED.replace("station: developer", "station: reviewer"))
+    _walk_grouped_with_plan(root, shipped)
+    _env(monkeypatch, tmp_path)
+    assert _row(_list(root), "r1").here.ready
+    assert _invoke(root, shipped, ["run", "advance", "r1"]).exit_code == 0
+    (root / "code.txt").write_text("moved\n")
+    git(root, "add", "code.txt")
+    git(root, "commit", "-qm", "code")
+    row = _row(_list(root), "r1")
+    assert row.here.reason is not None and row.here.reason.endswith("changed product code")
+    plan = next((root / repo_rel("plan", "x")).parent.glob("*/_meta.yaml"))
+    phase = next(p for p in plan.parent.iterdir() if p.name.startswith("01"))
+    text = phase.read_text()
+    phase.write_text(text + "\n")
+    changed = _list(root)
+    assert not changed.rows and "moved: plan" in changed.unreadable[0].reason
+    phase.write_text(text)
+    plan.unlink()
+    missing = _list(root)
+    assert not missing.rows and [u.run for u in missing.unreadable] == ["r1"]
+    assert "plan" in missing.unreadable[0].reason and not missing.transient
+
+
+def test_a_forge_that_cannot_be_asked_is_not_a_repo_without_one(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.placement import merged
+    from fr.run.ready import listing
+
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    assert _row(listing(work), rid).here.ready  # a local origin names no forge
+    monkeypatch.setattr(merged, "forge_for", lambda _: (None, "not read (no login for the forge)"))
+    found = listing(work)
+    assert not found.rows and found.transient
+    assert found.unreadable[0].run == rid and "no login for the forge" in found.unreadable[0].reason
+
+
+def test_a_tracking_repo_that_does_not_answer_names_its_workspace(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    (tmp_path / "track.git").rename(tmp_path / "away.git")
+    found = _list(work, got=refresh(work))
+    assert not found.rows and found.transient
+    assert [u.run for u in found.unreadable] == ["workspace feat/book"]
+    assert "did not answer" in found.unreadable[0].reason
+
+
+def test_a_workspace_of_another_placement_is_named(tmp_path: Path, monkeypatch) -> None:
+    work = make_repo(tmp_path)
+    HostWorktreeTarget(work).up(profile=None, branch="feat/book")
+    push_quiet_switch(work, QUIET)
+    git(work, "fetch", "-q", "origin")
+    (named,) = _list(work).unreadable
+    assert named.run == "workspace feat/book" and "migrate-branch" in named.reason
+
+
+def test_a_reason_holds_no_path_of_this_host(tmp_path: Path, monkeypatch) -> None:
+    from fr.run.ready.model import Reader
+    from fr.run.ready.refresh import Refreshed
+
+    work, _, _, rid = _quiet(tmp_path, monkeypatch)
+    cursor = next(worktree_path(work).rglob("run.yaml"))
+    cursor.write_text(cursor.read_text().replace("workflow: solo@2", "workflow: gone@2"))
+    (named,) = _list(work).unreadable
+    assert named.run == rid and "gone" in named.reason
+    reader = Reader(work, work, "quiet", Refreshed(), Forge())
+    config = worktree_path(work).parent / "fr-config/.fr/workflows/gone.yaml"
+    said = reader.reason(
+        f"{config} and /opt/tools/gone.yaml; run `git update-ref -d refs/remotes/origin/a/b`, "
+        "https://forge.example/o/r"
+    )
+    assert said == (
+        "<checkout>/fr-config/.fr/workflows/gone.yaml and <path>/gone.yaml; "
+        "run `git update-ref -d refs/remotes/origin/a/b`, https://forge.example/o/r"
+    )
+    for text in (named.reason, said):
+        assert str(tmp_path) not in text and "/opt" not in text
+
+
+# --- the fetch -------------------------------------------------------------------------------
+
+
+def test_a_stale_ref_blocks_only_the_branch_it_stands_in_the_way_of(tmp_path: Path) -> None:
+    work = make_repo(tmp_path)
+    origin = tmp_path / "origin.git"
+    git(origin, "branch", "-q", "topic", "main")
+    git(work, "fetch", "-q", "origin")
+    git(origin, "branch", "-q", "-D", "topic")
+    git(origin, "branch", "-q", "topic/x", "main")
+    git(origin, "branch", "-q", "other", "main")
+    got = refresh(work)
+    assert got.branches == {"main", "other", "topic/x"} and set(got.blocked) == {"topic/x"}
+    assert git(work, "rev-parse", "origin/other") == git(work, "rev-parse", "origin/main")
+    (named,) = _list(work, got=got).unreadable
+    remedy = "git update-ref -d refs/remotes/origin/topic"
+    assert named.run == "branch topic/x" and f"`{remedy}`" in named.reason
+    assert not named.transient
+    git(work, *remedy.split()[1:])
+    assert not refresh(work).blocked and git(work, "rev-parse", "origin/topic/x")
+
+
+def test_a_refresh_forgets_what_protection_said_and_no_read_fetches_again(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.config import protection
+
+    work, wt, *_ = _quiet(tmp_path, monkeypatch)
+    key = ("forge", None, "acme/widgets", "fr-config")
+    protection._CACHE[key] = protection.Enforced("acme/widgets", "fr-config")
+    refresh(work, fetch=False)
+    assert key not in protection._CACHE
+    assert protection.by_command(wt, "refs/remotes/origin/fr-config")
+
+
+def test_a_fetch_that_never_ends_is_a_failed_fetch(tmp_path: Path, monkeypatch) -> None:
+    from fr.run.ready import refresh as module
+
+    work = make_repo(tmp_path)
+    real = module.git_answer
+
+    def slow(root: Path, *args: str, **kw: Any) -> Any:
+        if args[0] == "fetch":
+            assert kw["timeout"] > 60
+            raise GitUnavailableError("`git fetch` did not finish")
+        return real(root, *args, **kw)
+
+    monkeypatch.setattr(module, "git_answer", slow)
+    with pytest.raises(module.FetchError, match="did not finish"):
+        refresh(work)
+
+
+# --- what a listing costs --------------------------------------------------------------------
+
+PER_RUN = 13
+"""The git processes one more live run with a workspace adds: its checkout's default ref, its
+decision's own reads, and what this host has not published of it."""
+
+
+def _processes(monkeypatch: pytest.MonkeyPatch, work: Path) -> tuple[int, Listing]:
+    from fr import git_cache
+    from fr.artifacts import clean_index
+    from fr.placement import merged, refhistory
+
+    for module in (refhistory, clean_index):
+        module.clear()
+    merged._VIEWS.clear()
+    calls: list[Any] = []
+    real = subprocess.run
+
+    def run(argv: Any, *a: Any, **k: Any) -> Any:
+        if isinstance(argv, list) and argv[:1] == ["git"]:
+            calls.append(argv)
+        return real(argv, *a, **k)
+
+    with monkeypatch.context() as patch, git_cache.scope():
+        patch.setattr(subprocess, "run", run)
+        found = _list(work)
+    return len(calls), found
+
+
+def _another(tmp_path: Path, work: Path, name: str) -> Path:
+    wt = Path(HostWorktreeTarget(work).up(profile=None, branch=f"feat/{name}").worktree)
+    for argv in (["run", "start", "solo", "--branch", f"feat/{name}"], ["push"]):
+        done = _invoke(wt, tmp_path / "shipped", argv)
+        assert done.exit_code == 0, done.output
+    return wt
+
+
+def test_the_git_processes_follow_the_live_runs_never_the_merged_ones(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, run, _ = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    one, found = _processes(monkeypatch, work)
+    assert len(found.rows) == 1
+    for name in ("m1", "m2", "m3"):
+        wt = _another(tmp_path, work, name)
+        git(wt, "commit", "-q", "--allow-empty", "-m", f"feat({name}): code")
+        assert _invoke(wt, tmp_path / "shipped", ["push"]).exit_code == 0
+        _merge(work, f"feat/{name}")
+        _gone(work, wt, f"feat/{name}")
+    after, found = _processes(monkeypatch, work)
+    assert len(found.rows) == 1 and after <= one
+    for name in ("a", "b"):
+        _another(tmp_path, work, name)
+    git(work, "fetch", "-q", "origin")
+    three, found = _processes(monkeypatch, work)
+    assert len(found.rows) == 3 and three - after <= 2 * PER_RUN
+
+
+def test_a_record_no_fr_can_read_is_named_beside_the_others(tmp_path: Path, monkeypatch) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    state_path(work, "feat/other").write_text("{}")
+    found = _list(work)
+    assert _row(found, rid).here.ready
+    assert found.unreadable == (
+        Unreadable(
+            "workspace record feat__other.json",
+            "a workspace record this fr cannot read (written by a newer fr?)",
+        ),
+    )

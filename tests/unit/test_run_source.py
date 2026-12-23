@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fr.run import ready
+from fr.run.ready.refresh import refresh
 from fr.run.ticket_source import TicketSource
 from fr_dispatch.protocols import Source
 from fr_dispatch.run_source import RunSource
@@ -53,11 +54,11 @@ def _source(tmp_path: Path, monkeypatch, shape: str = SHAPE, forge: Forge | None
     wt, run = workspace(tmp_path, "quiet", shape=shape)
     _env(monkeypatch, tmp_path)
     work = tmp_path / "work"
-    return work, wt, run, RunSource(work, forge or Forge(), refresh=lambda: ready.fetch(work))
+    return work, wt, run, RunSource(work, forge or Forge(), refresh=lambda: refresh(work))
 
 
 def test_it_is_a_source() -> None:
-    source: Source = RunSource(Path("."), None)
+    source: Source = RunSource(Path("."))
     assert source.name == "runs"
 
 
@@ -141,3 +142,75 @@ def test_a_failed_read_and_a_repo_with_no_owner_raise(tmp_path: Path, monkeypatc
     git(work, "update-ref", "-d", "refs/remotes/origin/fr")
     with pytest.raises(SettingsError):
         RunSource(work, Forge()).discover()
+
+
+def _stealth(tmp_path: Path, monkeypatch) -> tuple[Path, Path, RunSource]:
+    """(the main checkout, the workspace, a source over them) of one stealth run."""
+    wt, _ = workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    return work, wt, RunSource(work, Forge(), refresh=lambda: refresh(work))
+
+
+def _clone(wt: Path) -> Path:
+    from fr.placement import stealth
+
+    found = stealth.marker_tracking(wt)
+    assert found is not None
+    return stealth.worktree_path(wt, found[0])
+
+
+def test_a_stealth_run_is_not_offered_while_its_tracking_repo_does_not_answer(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    _, _, source = _stealth(tmp_path, monkeypatch)
+    (item,) = source.discover()
+    assert item.payload["here"]["ready"] and not item.payload["elsewhere"]["ready"]
+    track = tmp_path / "track.git"
+    track.rename(tmp_path / "away.git")
+    assert source.discover() == [] and source.discover() == []
+    assert len(reads) == 3
+    (tmp_path / "away.git").rename(track)
+    assert source.discover() == [item]
+
+
+def test_the_stealth_configuration_and_a_missing_clone_are_part_of_the_digest(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    import shutil
+
+    from fr.config.space import stealth_checkout
+
+    work, wt, source = _stealth(tmp_path, monkeypatch)
+    track, clone = tmp_path / "track.git", _clone(wt)
+    config = stealth_checkout(wt, clone)
+    if not config.exists():
+        git(track, "branch", "-f", "main-config", "main")
+        git(tmp_path, "clone", "-q", "-b", "main-config", str(track), str(config))
+    assert source.discover() == source.discover() and len(reads) == 1
+    (config / "uncommitted.yaml").write_text("a: 1\n")
+    source.discover()
+    assert len(reads) == 2
+    git(config, "add", "-A")
+    git(config, "commit", "-qm", "a shape")
+    source.discover()
+    assert len(reads) == 3
+    beside = next(clone.rglob("feature.yaml")).parent / "notes.md"
+    beside.write_text("uncommitted\n")
+    source.discover()
+    assert len(reads) == 4
+    shutil.rmtree(clone)
+    assert RunSource(work, Forge()).discover() == []
+
+
+def test_a_read_asks_the_protection_again_and_fetches_nothing_itself(
+    tmp_path: Path, monkeypatch, reads: list[int]
+) -> None:
+    from fr.config import protection
+
+    work, _, _, _ = _source(tmp_path, monkeypatch)
+    key = ("forge", None, REPO, "fr-config")
+    protection._CACHE[key] = protection.Enforced(REPO, "fr-config")
+    RunSource(work, Forge()).discover()
+    assert key not in protection._CACHE
+    assert protection.by_command(work, "refs/remotes/origin/fr-config")

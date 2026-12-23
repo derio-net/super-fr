@@ -239,7 +239,7 @@ class Inputs:
                 view = ArtifactView("repo", root, branch, "")
                 tip = product
             else:
-                view = view_for(root)
+                view = source.view or view_for(root)
                 tip = view.tip()
             result["placement_commit"] = tip
             fid = view.feature_of(state.branch, commit=tip)

@@ -384,6 +384,11 @@ class ArtifactView:
             raise self._refusal(str(e)) from e
         return out.decode().strip() or None
 
+    @cached_property
+    def _known(self) -> set[str]:
+        """Full ids this view found to be commits here: `_commit` asks git once for each."""
+        return set()
+
     def tip(self) -> str:
         """The ref's commit, or `ViewUnreachable` when it names none: what a caller keys a
         memo of its reads on, since a read at a commit never changes."""
@@ -414,7 +419,10 @@ class ArtifactView:
             sha = self._tip
             if sha is None:
                 raise self._refusal("the ref names no commit here")
+            self._known.add(sha)
             return sha
+        if commit in self._known:
+            return commit
         try:
             out = _git(
                 self.repo,
@@ -425,7 +433,9 @@ class ArtifactView:
             raise self._refusal(str(e)) from e
         if not out.strip():
             raise self._refusal(f"commit {commit} is not a commit this repository has")
-        return out.decode().strip()
+        sha = out.decode().strip()
+        self._known.add(sha)
+        return sha
 
     @contextmanager
     def _reading(self) -> Iterator[None]:

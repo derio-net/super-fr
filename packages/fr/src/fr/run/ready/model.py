@@ -1,0 +1,227 @@
+"""What the listing answers, and what it knows of a run before it is judged."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Container
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
+from typing import Any
+
+from fr.artifacts import paths
+from fr.git import GitUnavailableError, git_answer
+from fr.placement.live import LiveFeatures, MergedPrs
+from fr.placement.view import PlacementView
+from fr.run import tickets
+from fr.run.model import RunState, RunStateError
+from fr.run.ready.refresh import Refreshed
+from fr.run.ticket_source import TicketSource
+from fr.settings import SettingsError
+from fr.workflow.model import WorkflowError
+
+ORIGIN = "refs/remotes/origin/"
+READ_ERRORS = (
+    OSError, ValueError, SettingsError, GitUnavailableError, RunStateError, WorkflowError,
+)  # fmt: skip
+"""What a run, a workspace or a tracking branch that cannot be read raises."""
+
+
+@dataclass(frozen=True)
+class Answer:
+    ready: bool
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Row:
+    """One live run: its next ticket (`unit`, the projected decision), whether that can
+    start on this host and elsewhere, and why the run is never offered (`withheld`)."""
+
+    run: str
+    placement: str
+    unit: dict[str, Any]
+    here: Answer
+    elsewhere: Answer
+    withheld: tuple[str, ...] = ()
+
+    @property
+    def offered(self) -> bool:
+        return not self.withheld and (self.here.ready or self.elsewhere.ready)
+
+
+@dataclass(frozen=True)
+class Unreadable:
+    """A run (or a workspace, a record, a branch) that could not be read or judged.
+    *transient*: the forge or a remote did not answer, so reading again may answer."""
+
+    run: str
+    reason: str
+    transient: bool = False
+
+
+@dataclass(frozen=True)
+class Listing:
+    rows: tuple[Row, ...]
+    delivered: tuple[Row, ...]
+    unreadable: tuple[Unreadable, ...]
+
+    @property
+    def transient(self) -> bool:
+        """Whether this read waited on something that may answer otherwise next time: a forge
+        or a remote that did not answer, or a publication of this host left unfinished."""
+        return any(u.transient for u in self.unreadable) or any(
+            r.unit.get("wake") == tickets.WAKE_PUBLICATION for r in self.rows
+        )
+
+
+@dataclass
+class Space:
+    """One placement branch outside the product's: quiet's `fr`, or a stealth tracking branch
+    of one target. *checkout*: the worktree or clone this host has of it, there or not."""
+
+    view: PlacementView
+    checkout: Path
+
+    @cached_property
+    def live(self) -> LiveFeatures:
+        return LiveFeatures(self.view)
+
+    @cached_property
+    def moved(self) -> tuple[frozenset[str], frozenset[str]]:
+        """The paths of the branch that changed since this host's checkout and the published
+        commit parted: there, and here (committed or not)."""
+        if not (self.checkout / ".git").exists():
+            return frozenset(), frozenset()
+        tip = self.view.tip()
+        base = _paths(self.checkout, "merge-base", "HEAD", tip, sep="\n")[0]
+        named = ("--name-only", "-z", "--no-renames")
+        there = _paths(self.checkout, "log", "--format=", *named, f"HEAD..{tip}")
+        here = _paths(self.checkout, "diff", *named, base)
+        here += _paths(self.checkout, "ls-files", "-z", "--others", "--exclude-standard")
+        return frozenset(there), frozenset(here)
+
+    def parted(self, feature: str) -> tuple[bool, bool]:
+        """Whether *feature*'s files changed there, and here."""
+        layout, prefix = self.view.layout(), f"{self.view.prefix}/" if self.view.prefix else ""
+        dirs = tuple(
+            f"{prefix}{layout.name_of(layout.place(part))}/" for part in layout.parts_of(feature)
+        )
+        there, here = self.moved
+        return any(p.startswith(dirs) for p in there), any(p.startswith(dirs) for p in here)
+
+
+def _paths(root: Path, *args: str, sep: str = "\0") -> list[str]:
+    done = git_answer(root, *args)
+    if done.returncode:
+        raise SettingsError(
+            f"the placement checkout {root} cannot be compared with what is published: "
+            f"{done.stderr.strip() or 'they share no history'}"
+        )
+    return [p for p in done.stdout.split(sep) if p]
+
+
+@dataclass
+class Run:
+    """What this host, and what is published, says of one run."""
+
+    id: str
+    placement: str
+    space: Space | None = None
+    feature: str | None = None
+    here: RunState | None = None
+    """Its cursor in a checkout of this host: its workspace, or the placement's."""
+    there: RunState | None = None
+    """Its published cursor."""
+    commit: str | None = None
+    """The commit its published cursor is at: of the placement branch, or its own."""
+    source: TicketSource | None = None
+    """The checkout of its workspace on this host."""
+    problem: Unreadable | None = None
+
+    @property
+    def state(self) -> RunState | None:
+        return self.here or self.there
+
+    @property
+    def branch(self) -> str | None:
+        return self.state.branch if self.state is not None else None
+
+
+Key = tuple[str, str, str]
+"""Where a run is published (a placement branch, or `repo`), its id, and what tells two runs of
+one id there apart: their feature, or under `repo` their branch."""
+
+
+@dataclass(frozen=True)
+class Workspace:
+    source: TicketSource
+    branches: tuple[str, ...]
+    """The branch its record names, then the one checked out."""
+
+
+@dataclass
+class Reader:
+    """One listing: what was read once, and what was found."""
+
+    root: Path
+    main: Path
+    placement: str
+    got: Refreshed
+    forge: MergedPrs
+    runs: dict[Key, Run] = field(default_factory=dict)
+    unreadable: list[Unreadable] = field(default_factory=list)
+    workspaces: list[Workspace] = field(default_factory=list)
+    unread_branches: set[str] = field(default_factory=set)
+    """The branches named as unreadable themselves: no run of theirs is a row."""
+
+    @cached_property
+    def refs(self) -> dict[str, str]:
+        """Every local and remote-tracking branch -> its commit."""
+        done = git_answer(
+            self.main, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", ORIGIN
+        )
+        if done.returncode:
+            raise SettingsError(f"cannot read the branches of {self.main}: {done.stderr.strip()}")
+        return {ref: sha for sha, _, ref in (r.partition(" ") for r in done.stdout.splitlines())}
+
+    def tip(self, branch: str | None) -> str | None:
+        """The commit *branch* was last fetched at from the origin."""
+        return self.refs.get(f"{ORIGIN}{branch}")
+
+    @cached_property
+    def quiet(self) -> Space:
+        from fr.placement.quiet import worktree_path
+
+        view = PlacementView(paths.QUIET, self.main, paths.MEMORY_REF, "", self.main)
+        return Space(view, worktree_path(self.main))
+
+    def reason(self, why: object) -> str:
+        """*why*, made safe (`fr.reason_text`) and with no path of this host in it."""
+        from fr.placement.quiet import worktree_path
+        from fr.reason_text import safe_reason
+
+        text = str(why)
+        for root in (self.root, self.main, worktree_path(self.main).parent):
+            for spelling in (str(root), str(root.resolve())):
+                text = text.replace(spelling, "<checkout>")
+        text = _HOST_PATH.sub(lambda m: f"<path>/{m[0].rstrip('/').rpartition('/')[2]}", text)
+        return safe_reason(text, limit=_REASON)
+
+    def refusal(self, what: str, why: object, *, transient: bool = False) -> Unreadable:
+        return Unreadable(what, self.reason(why), transient)
+
+    def refuse(self, what: str, why: object, *, transient: bool = False) -> None:
+        self.unreadable.append(self.refusal(what, why, transient=transient))
+
+    def drop(self, space: Space, features: Container[str] | None = None) -> None:
+        """Forget the runs of *space*, or those of *features* there."""
+        self.runs = {
+            key: run for key, run in self.runs.items()
+            if run.space is not space or (features is not None and run.feature not in features)
+        }  # fmt: skip
+
+
+_REASON = 400
+_HOST_PATH = re.compile(r"(?:file://|(?<![\w.<>/~-]))/[^\s/'\"`,;:()]+(?:/[^\s'\"`,;:()]*)+")
+"""An absolute path of two components or more: not `origin/fr`, a ref or a URL's own."""

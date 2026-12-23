@@ -58,7 +58,11 @@ def test_the_text_names_each_run_its_answers_and_what_is_withheld(
     assert code == 0, out
     rid = feature_id_of("book")
     assert out.splitlines() == [
-        f"{rid}  edit  station editor  here: yes  elsewhere: yes  not offered: solo staffing"
+        rid,
+        "  next             edit",
+        "  station          editor",
+        "  here, elsewhere  yes",
+        "  not offered      solo staffing",
     ]
 
 
@@ -183,6 +187,87 @@ def test_a_repo_with_no_origin_lists_its_workspaces(tmp_path: Path, monkeypatch)
     (row,) = json.loads(out)["runs"]
     assert code == 0 and row["run"] == "r" and row["here"]["ready"]
     assert not row["elsewhere"]["ready"]
+
+
+def test_no_fetch_reads_a_repos_own_workflow_without_a_fetch(tmp_path: Path, monkeypatch) -> None:
+    """A workflow of the configuration branch is read at its reviewed tip, which a read of its
+    own fetches: from the workspace, whose tip the command fetched in the main checkout."""
+    from fr.config import protection
+    from fr.config.space import quiet_checkout
+
+    work, wt, _ = _quiet(tmp_path, monkeypatch)
+    config = quiet_checkout(work)
+    if not (config / ".git").exists():
+        git(work, "worktree", "add", "-q", "-B", "fr-config", str(config), "origin/fr-config")
+    own = config / ".fr" / "workflows" / "solo.yaml"
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text(SHAPE.replace("[read, correct]", "[own]"))
+    git(config, "add", "-A")
+    git(config, "commit", "-qm", "own workflow")
+    git(config, "push", "-q", "origin", "HEAD:fr-config")
+    git(work, "fetch", "-q", "origin")
+    enforced = protection.Enforced("acme/widgets", "fr-config")
+    monkeypatch.setattr(protection, "protection_of", lambda *_a, **_k: enforced)
+    heads = [Path(git(c, "rev-parse", "--absolute-git-dir").strip()) / "FETCH_HEAD"
+             for c in (work, wt)]  # fmt: skip
+    for head in heads:
+        head.unlink(missing_ok=True)
+    for argv in (["--no-fetch", "--json"], ["--json"]):
+        code, out, err = _ready(work, *argv)
+        assert code == 0, (out, err)
+        assert json.loads(out)["runs"][0]["unit"]["skills"] == ["own"]
+        assert not [head for head in heads if head.exists()]
+
+
+def test_a_git_that_does_not_answer_exits_two(tmp_path: Path, monkeypatch) -> None:
+    from fr.git import GitUnavailableError
+    from fr.run import ready
+    from fr.run.ready import refresh
+
+    work, *_ = _quiet(tmp_path, monkeypatch)
+    real = refresh.git_answer
+
+    def hang(root: Path, *args: str, **kw: Any) -> Any:
+        if args[0] == "fetch":
+            raise GitUnavailableError("`git fetch` did not finish within 300s")
+        return real(root, *args, **kw)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(refresh, "git_answer", hang)
+        code, _, err = _ready(work)
+    assert code == 2 and "did not finish" in err and "--no-fetch" in err
+
+    def stall(*_a: Any, **_k: Any) -> None:
+        raise GitUnavailableError("`git rev-parse` did not finish within 30s")
+
+    monkeypatch.setattr(ready, "listing", stall)
+    code, _, err = _ready(work, "--no-fetch")
+    assert code == 2 and "did not finish" in err and "retry with --no-fetch" not in err
+
+
+def test_a_blocked_branch_is_named_with_its_remedy_and_exits_one(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, _, run = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    origin = tmp_path / "origin.git"
+    git(origin, "branch", "-q", "topic", "main")
+    git(work, "fetch", "-q", "origin")
+    git(origin, "branch", "-q", "-D", "topic")
+    git(origin, "branch", "-q", "topic/x", "main")
+    code, out, _ = _ready(work)
+    assert code == 1 and f"{feature_id_of('book')}\n  next " in out
+    assert "  branch topic/x: " in out
+    assert "`git update-ref -d refs/remotes/origin/topic`" in out
+
+
+def test_two_answers_with_two_reasons_have_a_line_each(tmp_path: Path, monkeypatch) -> None:
+    work, *_ = _quiet(tmp_path, monkeypatch)
+    code, out, _ = _ready(work)
+    assert code == 0 and out.splitlines()[3:5] == [
+        "  here             yes",
+        "  elsewhere        no: cursor not published",
+    ]
 
 
 @pytest.fixture(autouse=True)

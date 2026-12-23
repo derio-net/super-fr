@@ -3,7 +3,7 @@ listing of ready tickets share (spec 2026-12-batch-ready-tickets R4)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from functools import cached_property
 from pathlib import Path
 from typing import Literal, Protocol
@@ -81,7 +81,8 @@ class LiveFeatures:
         entry = self.layout.index.entries.get(fid)
         self.read([fid])
         if entry is None or not entry.file or fid not in self._claims:
-            raise SettingsError(f"{self.where}: {fid}: missing feature history")
+            why = "; ".join(entry.problems) if entry is not None else ""
+            raise SettingsError(f"{self.where}: {fid}: {why or 'missing feature history'}")
         return not entry.merged and unclaimed(entry.file)
 
     def state(self, fid: str, merged_prs: MergedPrs) -> State:
@@ -128,9 +129,9 @@ class LiveFeatures:
         return False
 
 
-def landed_on_default(root: Path, runs: Mapping[str, str]) -> set[str]:
-    """Under `repo`, the ids of *runs* (id -> branch) whose cursor the default ref holds, live
-    or archived, naming the same id and the same branch: one listing and one read."""
+def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Under `repo`, those of *runs* (id, branch) whose cursor the default ref holds, live or
+    archived, naming the same id and the same branch: one listing and one read."""
     import yaml
 
     from fr.artifacts.layout import repo_rel
@@ -140,9 +141,9 @@ def landed_on_default(root: Path, runs: Mapping[str, str]) -> set[str]:
     ref, why = default_ref(root)
     if ref is None:
         raise SettingsError(why or "no default ref")
-    wanted = {
-        rel: run for run in runs for rel in (repo_rel("run", run), repo_rel("run-archived", run))
-    }
+    asked = set(runs)
+    kinds = ("run", "run-archived")
+    wanted = {repo_rel(kind, run): run for run, _ in asked for kind in kinds}
     tops = sorted({rel.rsplit("/", 1)[0] for rel in wanted})
     listing = _git(root, ["ls-tree", "-r", "--name-only", "-z", ref, "--", *tops])
     held = [n for n in listing.decode("utf-8", "surrogateescape").split("\0") if n in wanted]
@@ -152,7 +153,6 @@ def landed_on_default(root: Path, runs: Mapping[str, str]) -> set[str]:
             data = yaml.safe_load(got[2]) if got is not None else None
         except yaml.YAMLError:
             continue
-        run = wanted[rel]
-        if isinstance(data, dict) and data.get("run") == run and data.get("branch") == runs[run]:
-            landed.add(run)
-    return landed
+        if isinstance(data, dict) and data.get("run") == wanted[rel]:
+            landed.add((wanted[rel], str(data.get("branch"))))
+    return landed & asked

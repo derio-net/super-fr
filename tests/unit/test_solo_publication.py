@@ -333,7 +333,7 @@ def test_an_unreadable_publication_names_its_cause_without_the_checkout(
     from fr.run import publication
     from fr.settings import SettingsError
 
-    def unreadable(root: Path, state: object, reading: bool = False) -> None:
+    def unreadable(root: Path, state: object, **_read: object) -> None:
         raise SettingsError(f"{root}/.fr/settings.yaml: not YAML")
 
     monkeypatch.setattr(publication, "destination", unreadable)

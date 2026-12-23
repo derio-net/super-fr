@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -18,7 +19,7 @@ from fr.run.model import (
     dump_run_state,
     workflow_schema,
 )
-from fr.run.ticket_inputs import Inputs, cause, collect, moved
+from fr.run.ticket_inputs import Drift, Inputs, cause, collect, moved
 from fr.run.ticket_inputs import digest as digest
 from fr.run.ticket_source import TicketSource, checkout
 from fr.settings import SettingsError
@@ -147,6 +148,9 @@ class Decision:
     execution: dict[str, str]
     changes: tuple[str, ...]
     terms: dict[str, Any]
+    drift: Drift
+    """How the inputs read now differ from what the held unit was issued over; with nothing
+    held, only those that cannot be read."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
 
@@ -154,6 +158,13 @@ class Decision:
     def stale(self) -> bool:
         """The held unit's inputs, contract, cursor or code moved since it was issued."""
         return bool(self.terms["wake"] == WAKE_RESTORE)
+
+    @property
+    def unmet(self) -> str | None:
+        """Why an input the unit takes is missing, unreadable or changed since its issue; None
+        when none is. Product code that moved is no input."""
+        inputs = dataclasses.replace(self.drift, product=False)
+        return inputs.reason() if inputs else None
 
     def effect(self, previous: RunState) -> Literal["gate", "command", "agent"]:
         """What an issued attempt does: clear a pending gate, run a command, or dispatch."""
@@ -286,13 +297,14 @@ def _blockers(
     attempt: Attempt | None,
     changes: tuple[str, ...],
     contract: str,
-) -> tuple[list[str], bool]:
-    """Why the unit cannot go on as it stands, in reporting order, and whether a held phase
-    fell out of the plan in force (`INELIGIBLE`)."""
+) -> tuple[list[str], Drift, bool]:
+    """Why the unit cannot go on as it stands, in reporting order, how its inputs moved, and
+    whether a held phase fell out of the plan in force (`INELIGIBLE`)."""
     record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
     root, layout = source.root, source.layout
     blockers = list(inputs.problems)
+    drift = inputs.drift(ticket) if ticket else Drift(inputs.problems, False, False, ())
     ineligible = False
     if owner.iterates:
         if (
@@ -322,12 +334,16 @@ def _blockers(
             blockers.append(f"unexpected cursor revision: {cause(error, root)}")
         if ticket.contract != contract:
             blockers.append("changed contract: " + ", ".join(changes))
-        drift = inputs.drift(ticket)
         if drift.source or drift.inputs:
             blockers.append("changed inputs")
         if drift.product:
             blockers.append("changed product code")
-    return blockers, ineligible
+    return blockers, drift, ineligible
+
+
+def finished(state: RunState, shape: WorkflowManifest) -> bool:
+    """Whether the run's last step is done: it has no next unit."""
+    return state.cursor == shape.steps[-1].id and state.steps[state.cursor].state == "done"
 
 
 def _next_action(
@@ -355,7 +371,7 @@ def _next_action(
     elif state.paused:
         blockers.append("paused")
         wake = WAKE_CONTINUE
-    elif record.state == "done" and owner.id == shape.steps[-1].id:
+    elif finished(state, shape):
         action = "complete"
     elif liveness.gate_pending(owner, record):
         blockers.append(owner.id)
@@ -383,7 +399,9 @@ def decide(
     held = liveness.hold_on(record, key, running=running)
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
-    blockers, ineligible = _blockers(source, state, owner, key, inputs, attempt, changes, contract)
+    blockers, drift, ineligible = _blockers(
+        source, state, owner, key, inputs, attempt, changes, contract
+    )
     action, executor, wake = _next_action(
         state, shape, owner, step, key, bool(held), ticket is not None, blockers
     )
@@ -450,7 +468,7 @@ def decide(
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
-    return Decision(owner, step, key, item, inputs, fields, changes, terms, ineligible)
+    return Decision(owner, step, key, item, inputs, fields, changes, terms, drift, ineligible)
 
 
 def capability(
@@ -550,29 +568,48 @@ def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str
     return decision.issue(steps.with_step(state, state.cursor, updated), state)
 
 
+@dataclass(frozen=True)
+class Projected:
+    """The exported unit, with the cursor and the shape it was decided from and why an input it
+    takes is *unmet* (`Decision.unmet`), for a caller that names those apart."""
+
+    state: RunState
+    shape: WorkflowManifest
+    unit: dict[str, Any]
+    unmet: str | None = None
+
+
 def project(source: TicketSource, run: str) -> dict[str, Any]:
-    root = source.root
+    return projected(source, run).unit
+
+
+def projected(source: TicketSource, run: str) -> Projected:
+    root, layout = source.root, source.layout
     try:
         state = source.load(run)
-        manifest = source.manifest(state)
-        state = refresh_gate(source, state, manifest)
+        shape = source.manifest(state)
+        state = refresh_gate(source, state, shape)
         try:
-            terms = decide(source, state, manifest, remote=True).terms
+            decision = decide(source, state, shape, remote=True)
         except (AdoptError, RunStateError) as error:
-            if not steps.step_by_id(manifest, state.cursor).iterates:
+            if not steps.step_by_id(shape, state.cursor).iterates:
                 raise
-            return {
+            what = "unreadable plan or phase selection"
+            unit = {
                 "version": 1,
                 "run": state.run,
                 "step": state.cursor,
                 "action": "wait",
-                "blockers": [f"unreadable plan or phase selection: {cause(error, root)}"],
+                "blockers": [f"{what}: {cause(error, root)}"],
                 "wake": WAKE_REPAIR_PLAN,
                 "remote_ready": False,
             }
+            return Projected(state, shape, unit, f"{what}: {cause(error, root, layout.root)}")
         from fr.run.publication import waiting
 
-        if not source.published and (pending := waiting(root, state)):
+        terms, unmet = decision.terms, decision.unmet
+        if not source.published and (pending := waiting(root, state, layout)):
+            unmet = None  # an interrupted write of this host explains what it left
             terms.update(
                 action="wait",
                 blockers=[pending],
@@ -581,7 +618,7 @@ def project(source: TicketSource, run: str) -> dict[str, Any]:
                 publication=pending,
                 handoff=None,
             )
-        return {k: public(v) for k, v in terms.items()}
+        return Projected(state, shape, {k: public(v) for k, v in terms.items()}, unmet)
     except (
         OSError,
         ValueError,

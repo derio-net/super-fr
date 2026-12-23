@@ -15,24 +15,26 @@ from fr_dispatch.work_item import WorkItem, run_item_id
 
 if TYPE_CHECKING:
     from fr.placement.live import MergedPrs
-    from fr.run.ready import Row
+    from fr.run.ready.model import Row
+    from fr.run.ready.refresh import Refreshed
 
 
 class RunSource:
     """The offered tickets of every live run of the repository *root* is a checkout of, read
-    through `fr.run.ready.listing`. *refresh* runs before each read (the command's fetch: it
-    returns the origin's branches, or None when it did not ask). A read is kept, and not made
-    again, until a ref, the origin's branches, a checkout's commit or uncommitted fr files, a
-    workspace record or the set of workspaces changes; a read in which the forge or a remote
-    did not answer, or a publication of this host was unfinished, is not kept."""
+    through `fr.run.ready.listing`. *forge* says which branches merged (None: the repo's own).
+    *refresh* runs before each read: the command's fetch (`fr.run.ready.refresh.refresh`), or
+    with none given that without its network. A read is kept, and not made again, until what the
+    refresh found, a ref, a checkout's commit or uncommitted fr files, a workspace record or the
+    set of workspaces changes; a read in which the forge or a remote did not answer, or a
+    publication of this host was unfinished, is not kept."""
 
     name = "runs"
 
     def __init__(
         self,
         root: Path,
-        forge: MergedPrs | None,
-        refresh: Callable[[], frozenset[str] | None] | None = None,
+        forge: MergedPrs | None = None,
+        refresh: Callable[[], Refreshed] | None = None,
     ) -> None:
         self.root = Path(root)
         self.forge = forge
@@ -41,17 +43,18 @@ class RunSource:
 
     def discover(self) -> list[WorkItem]:
         from fr import _hosts
-        from fr.run.ready import listing, main_checkout
+        from fr.run import ready
+        from fr.run.ready.refresh import main_checkout, refresh
 
-        origin = self.refresh() if self.refresh is not None else None
         main = main_checkout(self.root)
         repo = _hosts.origin_slug(main)
         if not repo:
             raise ValueError(f"{main}: the origin names no owner/name, so no run item has an id")
-        seen = _digest(main, origin)
+        got = self.refresh() if self.refresh is not None else refresh(main, fetch=False)
+        seen = _digest(main, got)
         if self._kept is not None and self._kept[0] == seen:
             return list(self._kept[1])
-        found = listing(self.root, self.forge, origin=origin)
+        found = ready.listing(self.root, self.forge, got)
         items = [_item(repo, row) for row in found.rows if row.offered]
         self._kept = None if found.transient else (seen, items)
         return items
@@ -70,53 +73,64 @@ def _item(repo: str, row: Row) -> WorkItem:
     )
 
 
-def _digest(main: Path, origin: frozenset[str] | None) -> str:
-    """One digest of everything a listing of *main* reads that can move: the refs of the
-    product clone and of each tracking clone, the origin's branches, each checkout's commit and
-    the bytes of its uncommitted fr files, and the bytes of every workspace record."""
-    from fr.git import git_answer
+def _digest(main: Path, got: Refreshed) -> str:
+    """One digest of everything a listing of *main* reads that can move: what the refresh
+    found, the refs of the product clone and of each stealth clone (tracking and configuration),
+    each checkout's commit and the bytes of its uncommitted fr files, and the bytes of every
+    workspace record."""
+    from fr.config.space import stealth_checkout
     from fr.isolation.types import list_states, state_dir
-    from fr.placement import stealth
+    from fr.placement import quiet, stealth
 
-    parts = [
-        git_answer(main, "for-each-ref", "--format=%(objectname) %(refname)").stdout,
-        git_answer(main, "worktree", "list", "--porcelain").stdout,
-        repr(sorted(origin)) if origin is not None else "not asked",
-    ]
-    checkouts = [main]
-    for line in parts[1].splitlines():
-        if line.startswith("worktree "):
-            checkouts.append(Path(line.removeprefix("worktree ")))
+    asked = None if got.branches is None else sorted(got.branches)
+    parts = [repr((asked, sorted(got.unfetched.items()), sorted(got.blocked.items())))]
+    clones = [main]
     for state in list_states(main):
         if state.tracking:
             clone = stealth.worktree_path(state.worktree, stealth.parse_ref(state.tracking))
-            checkouts.append(clone)
-            parts.append(
-                git_answer(clone, "for-each-ref", "--format=%(objectname) %(refname)").stdout
-            )
-    for checkout in dict.fromkeys(checkouts):
-        parts.append(f"{checkout}\0{_uncommitted(checkout)}")
+            clones += [clone, stealth_checkout(state.worktree, clone)]
+    checkouts: list[tuple[Path, bool]] = []  # and whether all of it is a placement's
+    placements = {quiet.worktree_path(main).resolve(), quiet.config_worktree_path(main).resolve()}
+    for clone in dict.fromkeys(clones):
+        if not (clone / ".git").exists() and clone != main:
+            parts.append(f"{clone}\0gone")
+            continue
+        parts.append(_git(clone, "for-each-ref", "--format=%(objectname) %(refname)"))
+        worktrees = _git(clone, "worktree", "list", "--porcelain")
+        parts.append(worktrees)
+        for line in worktrees.splitlines():
+            if line.startswith("worktree "):
+                here = Path(line.removeprefix("worktree "))
+                checkouts.append((here, clone != main or here.resolve() in placements))
+    for checkout, whole in checkouts:
+        parts.append(f"{checkout}\0{_uncommitted(checkout, whole=whole)}")
     records = state_dir(main)
     for record in sorted(records.glob("*.json")) if records.is_dir() else ():
         parts.append(f"{record.name}\0{record.read_bytes().hex()}")
     return hashlib.sha256("\n".join(parts).encode("utf-8", "surrogateescape")).hexdigest()
 
 
-def _uncommitted(checkout: Path) -> str:
-    """The digest of every uncommitted file of fr's in *checkout* (all of it in a placement
-    checkout, the artifact roots and `.fr/` in a product one)."""
-    from fr.artifacts import paths
+def _git(root: Path, *args: str) -> str:
     from fr.git import git_answer
+
+    return git_answer(root, *args).stdout
+
+
+def _uncommitted(checkout: Path, *, whole: bool) -> str:
+    """The digest of every uncommitted file of fr's in *checkout*: all of it when it is a
+    placement's own (*whole*), the artifact roots and `.fr/` in a product one."""
+    from fr.artifacts import paths
+    from fr.config.space import SPACE_DIR
 
     if not checkout.is_dir():
         return "gone"
-    tops = [paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, ".fr", paths.FEATURES_DIR, "repo"]
-    status = git_answer(
-        checkout, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", *tops
-    ).stdout
+    tops = [] if whole else ["--", paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, SPACE_DIR]
+    status = _git(
+        checkout, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", *tops
+    )
     digest = hashlib.sha256(status.encode("utf-8", "surrogateescape"))
     for entry in status.split("\0"):
-        path = checkout / entry[3:] if len(entry) > 3 else None
+        path = checkout / entry[3:] if len(entry) > 3 else None  # noqa: PLR2004
         if path is not None and path.is_file():
             digest.update(path.read_bytes())
     return digest.hexdigest()

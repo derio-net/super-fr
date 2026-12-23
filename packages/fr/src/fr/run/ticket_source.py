@@ -10,14 +10,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
-from fr.git import git_answer
+from fr.config.space import SPACE_DIR
+from fr.git import GitUnavailableError, git_answer
+from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Layout
+    from fr.artifacts.view import ArtifactView
+    from fr.placement.view import PlacementView
     from fr.run.model import RunState
     from fr.workflow.model import WorkflowManifest
 
-_REPO_COPIED = (paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, ".fr")
+_REPO_COPIED = (paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, SPACE_DIR)
 """What a published source copies of a `repo` branch: its artifact roots and its configuration."""
 
 
@@ -27,7 +31,8 @@ class TicketSource:
     *head* and *branch*: the product commit and the branch it stands on (an empty head is
     unreadable); *config_root*: where the workflow shape and the settings are read; *published*:
     the placement commit a published source was copied from, None for a checkout; *origin*: the
-    origin's branches, when they were asked for."""
+    origin's branches, when they were asked for; *view*: what is published of a checkout's
+    placement branch, when the caller read it already."""
 
     root: Path
     layout: Layout
@@ -36,6 +41,7 @@ class TicketSource:
     config_root: Path
     published: str | None = None
     origin: frozenset[str] | None = None
+    view: ArtifactView | None = None
 
     def load(self, run: str) -> RunState:
         from fr.run.model import load_run_state
@@ -52,15 +58,21 @@ class TicketSource:
         return None if self.origin is None else branch in self.origin
 
 
-def checkout(root: Path, *, origin: frozenset[str] | None = None) -> TicketSource:
-    """The checkout at *root* as it stands: today's reads."""
+def checkout(root: Path) -> TicketSource:
+    """The checkout at *root* as it stands: today's reads. `RunStateError` when it cannot be
+    read, as every read of a run refuses."""
     from fr.artifacts.layout import layout_for
+    from fr.run.model import RunStateError
+    from fr.run.ticket_inputs import cause
 
     root = Path(root)
-    layout = layout_for(root, read_only=True)
-    head = git_answer(root, "rev-parse", "--verify", "HEAD").stdout.strip()
-    branch = git_answer(root, "branch", "--show-current").stdout.strip()
-    return TicketSource(root, layout, head, branch, root, origin=origin)
+    try:
+        layout = layout_for(root, read_only=True)
+        head = git_answer(root, "rev-parse", "--verify", "HEAD").stdout.strip()
+        branch = git_answer(root, "branch", "--show-current").stdout.strip()
+    except (GitUnavailableError, SettingsError, OSError) as exc:
+        raise RunStateError(f"unreadable checkout or placement: {cause(exc, root)}") from exc
+    return TicketSource(root, layout, head, branch, root)
 
 
 @contextmanager
@@ -73,14 +85,17 @@ def published(
     product: str,
     feature: str | None = None,
     origin: frozenset[str] | None = None,
+    view: PlacementView | None = None,
 ) -> Iterator[TicketSource]:
     """The run as published: the placement commit *commit* (under `repo`, the branch's own,
     which is *product*) and the product commit *product* of *branch*, copied as bytes into a
     temporary directory that is gone, with all this process remembers of it, after the block.
-    Under quiet the copy is every part of *feature* and `repo/`, and the workflow is read where a
-    checkout reads it; under `repo` it is the branch's artifact roots and `.fr/`, which the
-    workflow is read from too. A link or a submodule in what is copied refuses, naming it."""
-    from fr.artifacts.layout import layout_at
+    Outside `repo` the copy is every part of *feature* and `repo/`, from *view* (quiet's own
+    when none is given), and the workflow is read where the checkout *root* reads it; under
+    `repo` it is the branch's artifact roots and `.fr/`, which the workflow is read from too. A
+    link or a submodule in what is copied refuses, naming it."""
+    from fr.artifacts.layout import layout_over
+    from fr.placement.view import PlacementView
 
     root = Path(root)
     with tempfile.TemporaryDirectory(prefix="fr-published-") as tmp:
@@ -88,48 +103,39 @@ def published(
         try:
             if placement == paths.REPO:
                 _copy(root, product, _REPO_COPIED, top)
-                layout: Layout = layout_at(top)
+                layout: Layout = layout_over(top, placement)
                 config = top
             else:
-                layout = _clean_copy(root, placement, commit, feature or "", top)
+                view = view or PlacementView(placement, root, paths.MEMORY_REF, "", root)
+                layout = _clean_copy(root, view, commit, feature or "", top)
                 config = root
             yield TicketSource(root, layout, product, branch, config, commit, origin)
         finally:
             forget(top)
 
 
-def feature_dirs(root: Path, placement: str, commit: str, feature: str) -> tuple[str, ...]:
-    """The directory of every part of *feature* at the placement commit *commit*."""
-    from fr.artifacts.clean_layout import clean_over
-    from fr.artifacts.clean_names import split_id
-    from fr.settings import SettingsError
-
-    view = root / ".fr-view"  # read from the commit: nothing is on disk there
-    parts = clean_over(view, placement, feature, product=root, pushed=(root, commit)).own_parts
-    dirs = []
-    for part in parts:
-        found = split_id(part)
-        if found is None:
-            raise SettingsError(f"{part!r} is not a feature id")
-        dirs.append(f"{paths.FEATURES_DIR}/{found[0]}/{found[1]}")
-    return tuple(dirs)
-
-
-def _clean_copy(root: Path, placement: str, commit: str, feature: str, top: Path) -> Layout:
+def _clean_copy(root: Path, view: PlacementView, commit: str, feature: str, top: Path) -> Layout:
     from fr.artifacts.clean_index import REPO_DIR
     from fr.artifacts.clean_layout import clean_over
 
-    dirs = feature_dirs(root, placement, commit, feature)
-    _copy(root, commit, (*dirs, REPO_DIR), top)
-    paths.register_source(paths.SnapshotSource(top, root, paths.MEMORY_REF, "", commit))
-    return clean_over(top, placement, feature, product=root, pushed=(root, commit))
+    there = view.layout(commit)
+    dirs = [there.name_of(there.place(part)) for part in there.parts_of(feature)]
+    _copy(view.repo, commit, (*dirs, REPO_DIR), top, view.prefix)
+    paths.register_source(paths.SnapshotSource(top, view.repo, view.ref or "", view.prefix, commit))
+    return clean_over(
+        top, view.placement, feature, product=root, pushed=(view.repo, commit),
+        pushed_base=view.prefix,
+    )  # fmt: skip
 
 
-def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path) -> None:
-    """The files below *rels* at *commit*, byte for byte, at their paths below *top*."""
+def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path, base: str = "") -> None:
+    """The files below *rels* of the directory *base* at *commit*, byte for byte, at their
+    paths below *top*."""
     from fr.artifacts.view import ViewUnreachable, _git, _objects, unsafe_path
 
-    listing = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", commit, "--", *rels])
+    prefix = f"{base}/" if base else ""
+    listing = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", commit, "--",
+                          *(prefix + rel for rel in rels)])  # fmt: skip
     blobs: dict[str, str] = {}
     for entry in listing.split(b"\0"):
         if not entry:
@@ -145,7 +151,7 @@ def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path) -> None:
     for (name, sha), got in zip(blobs.items(), found, strict=True):
         if got is None:
             raise ViewUnreachable(f"{name} at {commit[:12]} cannot be read ({sha[:12]})")
-        target = top / name
+        target = top / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(got[2])
 
