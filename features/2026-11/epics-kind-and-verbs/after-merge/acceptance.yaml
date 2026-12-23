@@ -1,0 +1,38 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-29-epics-architect
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: epic-forge-live
+    op: set-status
+    base: 2
+    status: walked
+    notes: 'Released fr 11.1.2 published #1652 with separate operator approval; online
+      check, independent GitHub body and native links, and subsequent triage collection
+      matched the chart. No child was created or reparented.'
+    walk:
+      strategy: live
+      harness: omp
+      model: openai-codex/gpt-6.3-astra
+      outcome: pass
+      at: '2026-12-23T07:07:48Z'
+      evidence: '2026-12-23 UTC, operator-supervised on omp 19.8.9 with fr 11.1.2 and
+        gh 2.101.0. Chart event-driven-a-la-carte saved 06:49:34Z (fr b87675e919ab1b476bc45cb1e7dfa109d9d6b937).
+        fr epic check event-driven-a-la-carte --offline passed. Separately approved
+        fr epic render event-driven-a-la-carte and fr epic publish event-driven-a-la-carte
+        preview, then fr epic publish event-driven-a-la-carte --yes initialized the
+        index in derio-net/super-fr#1652 (GitHub updated_at 07:07:48Z). fr epic check
+        event-driven-a-la-carte passed online. Independent gh api reads of repos/derio-net/super-fr/issues/1652
+        and its /sub_issues before and after: one managed block, original text SHA256
+        matched apart from marker spacing, parent open, eight unchanged links (#1653–#1659,
+        #1730). Driver fr triage collect at 07:10:56Z: checked facts.json, complete
+        native membership and trusted index match S1 #1653, S2 #1654 needs S1, S3 #1655
+        needs S1 and S2, S4 #1656 needs S3. Other four remain linked outside the index.'
+    why: 'Released fr 11.1.2 published #1652 with separate operator approval; online
+      check, independent GitHub body and native links, and subsequent triage collection
+      matched the chart. No child was created or reparented.'
