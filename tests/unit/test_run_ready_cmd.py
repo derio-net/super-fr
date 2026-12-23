@@ -271,6 +271,55 @@ def test_two_answers_with_two_reasons_have_a_line_each(tmp_path: Path, monkeypat
     ]
 
 
+@pytest.fixture
+def stale(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """A base clone and a workspace with a committed journal of an older schema, and the gate
+    on."""
+    from fr.artifacts.layout import repo_rel
+
+    wt, _ = workspace(tmp_path, "repo", shape=SHAPE)
+    shipped = defaults_root(tmp_path / "shipped", "workflows")
+    monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(shipped))
+    monkeypatch.delenv("FR_SKIP_MIGRATION")
+    journal = wt / repo_rel("journal-plans", "book")
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text("<!-- fr:journal-schema=5 -->\n")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "a journal of an older fr")
+    return tmp_path / "work", wt
+
+
+def test_stale_artifacts_are_listed_and_never_migrated(stale: tuple[Path, Path]) -> None:
+    work, wt = stale
+    before = _state(work, wt)
+    for root in (wt, work):
+        code, out, err = _ready(root, "--no-fetch")
+        assert code == 0 and "book\n  next             edit" in out, (out, err)
+        assert "migrat" not in err and _state(work, wt) == before
+
+
+def test_every_other_run_verb_still_meets_the_gate(stale: tuple[Path, Path], monkeypatch) -> None:
+    from fr.artifacts import trigger
+
+    _, wt = stale
+    monkeypatch.setenv("FR_REPO_ROOT", str(wt))
+    monkeypatch.setenv("FR_NON_INTERACTIVE", "1")
+    monkeypatch.chdir(wt)
+    for argv in (["status", "ready"], ["check"], ["gates", "ready"]):
+        result = CliRunner().invoke(app, ["run", *argv])
+        assert result.exit_code == 2 and trigger.STALE_REFUSAL in result.output, result.output
+
+
+def test_a_checkout_below_only_the_old_root_is_refused(stale: tuple[Path, Path]) -> None:
+    from fr.artifacts import paths
+
+    _, wt = stale
+    git(wt, "mv", paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT)
+    code, out, err = _ready(wt, "--no-fetch")
+    assert code == 2 and not out
+    assert "fr run ready: " in err and "fr migrate artifacts --yes" in err
+
+
 @pytest.fixture(autouse=True)
 def _sandbox_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)

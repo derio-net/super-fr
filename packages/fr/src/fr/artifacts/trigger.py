@@ -190,7 +190,14 @@ EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMAN
 default) has to stay a preview rather than becoming its own trigger. The rest
 are `READ_ONLY_COMMANDS`."""
 
-OLD_ROOT_READERS: Final[frozenset[str]] = frozenset({"status", "debt", "usage", "gate", "lenses"})
+READ_ONLY_VERBS: Final[frozenset[str]] = frozenset({"run ready"})
+"""The exempt verbs of a group whose other verbs are gated. `fr run ready` (spec
+2026-12-batch-ready-tickets R10) moves remote-tracking refs and writes nothing else; it names
+each workspace it cannot read, one of another placement too, so a stale one hides no run."""
+
+OLD_ROOT_READERS: Final[frozenset[str]] = frozenset(
+    {"status", "debt", "usage", "gate", "lenses", *READ_ONLY_VERBS}
+)
 """The exempt commands that READ artifacts (spec 2026-12-09-quiet-cutover R48, review
 p2-r1). The gate never migrates for them, so on a repo still below the old root they would
 read an empty new root and report nothing: `refuse_only_old_root` refuses them instead. The
@@ -205,6 +212,7 @@ EXEMPTIONS: Final[tuple[str, ...]] = (
     "--version",
     "migrate",
     *READ_ONLY_COMMANDS,
+    *sorted(READ_ONLY_VERBS),
     f"{SKIP_ENV_VAR}=1",
 )
 """The complete list, flattened, so a test can assert it is *exactly* these."""
@@ -228,6 +236,7 @@ def is_exempt(
     *,
     argv: Sequence[str] | None = None,
     invoked_subcommand: str | None = None,
+    invoked_verb: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> bool:
     """Should the gate stay out of the way entirely?
@@ -249,6 +258,8 @@ def is_exempt(
     if skip_requested(env):
         return True
     if invoked_subcommand is not None and invoked_subcommand in EXEMPT_COMMANDS:
+        return True
+    if f"{invoked_subcommand} {invoked_verb}" in READ_ONLY_VERBS:
         return True
     tokens = sys.argv[1:] if argv is None else argv
     return _asks_for_help(tokens)
@@ -583,17 +594,21 @@ def ensure_artifacts_current(
     # Placement drift (spec 2026-11-04 R28): detection ONLY, before every non-exempt
     # command and in every context (CI and FR_SKIP_MIGRATION included: it migrates
     # nothing, so there is nothing to skip). `fr placement` is its remedy, so it passes.
-    if not is_exempt(argv=argv, invoked_subcommand=invoked_subcommand, env={}):
+    named = {"invoked_subcommand": invoked_subcommand, "invoked_verb": invoked_verb}
+    if not is_exempt(argv=argv, **named, env={}):
         if invoked_subcommand == PLACEMENT_COMMAND:
             if _drifted(gate_root()):
                 return  # a drifted tree's artifacts are judged after migrate-branch
         else:
             _refuse_drift(gate_root(), emit)
 
-    if is_exempt(argv=argv, invoked_subcommand=invoked_subcommand, env=environ):
+    if is_exempt(argv=argv, **named, env=environ):
         tokens = sys.argv[1:] if argv is None else argv
+        command = f"{invoked_subcommand} {invoked_verb}"
+        if command not in READ_ONLY_VERBS:
+            command = invoked_subcommand or ""
         if (
-            invoked_subcommand in OLD_ROOT_READERS
+            command in OLD_ROOT_READERS
             and not skip_requested(environ)
             and not _asks_for_help(tokens)
         ):
@@ -601,7 +616,7 @@ def ensure_artifacts_current(
                 reader_root = gate_root()
             except Exception, SystemExit:
                 return  # no repository to read: the command says so itself
-            refuse_only_old_root(reader_root, invoked_subcommand, emit)
+            refuse_only_old_root(reader_root, command, emit)
         return
 
     root = gate_root()
