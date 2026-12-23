@@ -28,6 +28,7 @@ from fr.capacity.model import (
     CapacityError,
     Holder,
     Ledger,
+    NoSlot,
     Request,
     Sample,
     SessionRef,
@@ -292,7 +293,7 @@ class FileHostCapacity:
                 (h for h in ledger.holders if h.token == token and h.session == session), None
             )
             if found is None:
-                raise CapacityError(f"{label(session)} holds no slot under that reservation")
+                raise NoSlot(f"{label(session)} holds no slot under that reservation")
             self._write(
                 ledger.model_copy(
                     update={"holders": tuple(h for h in ledger.holders if h is not found)}

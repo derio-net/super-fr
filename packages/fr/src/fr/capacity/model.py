@@ -15,6 +15,10 @@ class CapacityError(Exception):
     """The ledger, its lock or the slot setting cannot be used: nothing is granted."""
 
 
+class NoSlot(CapacityError):  # noqa: N818 - reads as the state it names
+    """The session holds no slot under the reservation named."""
+
+
 def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 

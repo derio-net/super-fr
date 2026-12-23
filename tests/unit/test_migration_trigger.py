@@ -147,6 +147,9 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
 
     `lenses` was added by 2026-11-12 review-lenses phase 1 (R3): `fr lenses` reads
     `.fr/lenses.yaml` and the shipped lens manifests and writes nothing.
+
+    `hosts` was added by 2026-12-batch-host-capacity: `fr hosts` reads the host's
+    `hosts.yaml` and writes only the host's capacity ledger, never a repo artifact.
     """
     assert trigger.EXEMPT_OPTIONS == frozenset({"--help", "--version"})
     assert trigger.EXEMPT_COMMANDS == frozenset(
@@ -168,6 +171,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
             "settings",
             "docs",
             "lenses",
+            "hosts",
         }
     )
     assert trigger.SKIP_ENV_VAR == "FR_SKIP_MIGRATION"
@@ -191,6 +195,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
         "settings",
         "docs",
         "lenses",
+        "hosts",
         "FR_SKIP_MIGRATION=1",
     )
 

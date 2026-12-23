@@ -114,6 +114,7 @@ READ_ONLY_COMMANDS: Final[tuple[str, ...]] = (
     "settings",
     "docs",
     "lenses",
+    "hosts",
 )
 """Commands that promise not to mutate the repo's artifacts — so the gate must
 not mutate them on their behalf.
@@ -183,7 +184,10 @@ the gate would refuse.
 `fr lenses` (2026-11-12 review-lenses, R3) writes no artifact: it reads `.fr/lenses.yaml` (not a
 registered artifact kind) and the shipped lens manifests, and must run on a stale repo. Its
 `reset` (2026-12-docs-placement-accuracy R11) writes configuration only: `.fr/lenses.yaml` in
-the checkout, or a pull request to the configuration branch."""
+the checkout, or a pull request to the configuration branch.
+`fr hosts` (2026-12-batch-host-capacity) reads and writes no repo artifact: it reads the host's
+`hosts.yaml` and writes only the host's capacity ledger under `~/.cache/fr/host/`, and it must
+work from any directory, a stale checkout included."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by
