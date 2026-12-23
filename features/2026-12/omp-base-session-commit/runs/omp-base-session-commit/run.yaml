@@ -6,7 +6,52 @@ started: '2026-12-23T23:20:25+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-23T23:20:46+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-23T23:20:46+00:00'
+          ticket:
+            id: 199c84498af03be0184e94dbec18fa17ece71ae4b41833838ebb820cff5dcae1
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-omp-base-session-commit
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: a27c3a926391a7517d8d75fe56064eabfed9729f
+            code_tree: a05aee3177212fac9d2cbdc0b0af0cedf62180c7ebaf545ead7c24144071b739
+            changes: []
+            predecessor: ca96468d36509df118622677f8c3ab521e3b514df130103015b2f9a1da151557
+            revision: 90ab7a64ae38434b1c448e5de7934025be8d1ad27fe972c7492a45b716ae6d1f
+            transitions: []
+          harness: omp
+          session: 01a2a533-cb64-7227-82ef-cc9db8731683
   review:
     state: pending
   deliver:
