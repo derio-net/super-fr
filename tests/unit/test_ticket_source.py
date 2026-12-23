@@ -135,6 +135,18 @@ def test_an_input_that_is_missing_or_moved_is_said_beside_the_unit(
     assert "plan" in (tickets.projected(checkout(root), "r1").unmet or "")
 
 
+def test_neither_the_checkout_nor_its_origin_is_an_input(tmp_path: Path, monkeypatch) -> None:
+    root, shipped, run = start(tmp_path)
+    _shape_env(monkeypatch, shipped)
+    assert run("run", "advance", "r").exit_code == 0
+    git(root, "remote", "add", "origin", "https://forge.example/acme/widgets.git")
+    held = tickets.projected(checkout(root), "r")
+    assert held.unmet is None and "changed inputs" in held.unit["blockers"]
+    git(root, "checkout", "-q", "--detach")
+    detached = tickets.projected(checkout(root), "r")
+    assert detached.unmet is None and "wrong product branch" in detached.unit["blockers"]
+
+
 # --- the published source -------------------------------------------------------------------
 
 

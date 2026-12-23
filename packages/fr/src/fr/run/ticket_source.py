@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -42,6 +42,8 @@ class TicketSource:
     published: str | None = None
     origin: frozenset[str] | None = None
     view: ArtifactView | None = None
+    failed: list[Exception] = field(default_factory=list, compare=False)
+    """What kept `Inputs.publication` from an answer: the unit says it in words alone."""
 
     def load(self, run: str) -> RunState:
         from fr.run.model import load_run_state
@@ -156,10 +158,29 @@ def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path, base: str =
         target.write_bytes(got[2])
 
 
+@contextmanager
+def leaving_no_copy() -> Iterator[None]:
+    """Every copy of a placement branch that a layout read in this block makes
+    (`fr.placement.unconverted`) is gone after it, with what the process remembers of it. A copy
+    that was there before stays."""
+    from fr.placement import unconverted
+
+    made: list[Path] = []
+    token = unconverted.MADE.set(made)
+    try:
+        yield
+    finally:
+        unconverted.MADE.reset(token)
+        for top in made:
+            unconverted.forget_copy(top)
+            forget(top)
+
+
 def forget(top: Path) -> None:
     """Drop what this process remembers of the copy at *top*: where it came from, the cursors
-    read there, and the indexes read from it."""
+    read there, and what was read from its features."""
     from fr.artifacts import clean_index
+    from fr.placement import merged, own
     from fr.run import model
 
     paths._SOURCES.pop(top, None)
@@ -169,9 +190,14 @@ def forget(top: Path) -> None:
     _drop(model._OBSERVED, top)
     _drop(clean_index._WRITES, top)
     _drop(clean_index._READ, top)
+    _drop(clean_index._SHARED.get() or {}, top)
+    _drop(merged._VIEWS, top)
+    _drop(own._OWN, top)
 
 
 def _drop(cache: dict[Any, Any], top: Path) -> None:
-    """Every key of *cache* that is a path below *top*."""
-    for key in [k for k in cache if Path(str(k)).is_relative_to(top)]:
+    """Every key of *cache* that is a path below *top*, or a tuple that begins with one."""
+    for key in [
+        k for k in cache if Path(str(k[0] if isinstance(k, tuple) else k)).is_relative_to(top)
+    ]:
         del cache[key]

@@ -180,6 +180,8 @@ class Inputs:
     revisions: dict[str, str]
     files: dict[str, Input]
     problems: tuple[str, ...]
+    misplaced: tuple[str, ...] = ()
+    """Those of *problems* that are about the checkout read from, and no input."""
 
     def references(self) -> dict[str, str]:
         return {k: f"{k}:{v.name}" for k, v in self.files.items()}
@@ -260,6 +262,7 @@ class Inputs:
             if result["product_reachable"] and not self.problems:
                 result.update(remote_ready=True, publication="published")
         except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+            source.failed.append(exc)
             why = cause(exc, root, self.layout.root)
             result["publication"] = f"unreadable placement or product ref: {why}"
         return result
@@ -290,6 +293,7 @@ class Inputs:
             if not self.problems:
                 result.update(remote_ready=True, publication="published")
         except (SettingsError, GitUnavailableError, OSError, UnicodeError) as exc:
+            source.failed.append(exc)
             why = cause(exc, root, self.layout.root)
             result["publication"] = f"unreadable placement or product ref: {why}"
         return result
@@ -304,6 +308,7 @@ def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> In
             problems.append("unowned feature or cursor")
     if source.branch != state.branch:
         problems.append("wrong product branch")
+    misplaced = tuple(problems)
     if not head:
         raise RunStateError("unreadable product HEAD")
     origin = git_answer(root, "remote", "get-url", "origin")
@@ -379,4 +384,5 @@ def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> In
         revisions,
         files,
         tuple(problems),
+        misplaced,
     )

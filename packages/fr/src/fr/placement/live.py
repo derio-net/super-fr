@@ -151,7 +151,7 @@ def landed_on_default(root: Path, runs: Iterable[tuple[str, str]]) -> set[tuple[
     for rel, got in zip(held, _objects(root, [f"{ref}:{rel}" for rel in held]), strict=True):
         try:
             data = yaml.safe_load(got[2]) if got is not None else None
-        except yaml.YAMLError:
+        except yaml.YAMLError, ValueError:  # a date no calendar has is no YAMLError
             continue
         if isinstance(data, dict) and data.get("run") == wanted[rel]:
             landed.add((wanted[rel], str(data.get("branch"))))

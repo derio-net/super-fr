@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -162,8 +161,14 @@ class Decision:
     @property
     def unmet(self) -> str | None:
         """Why an input the unit takes is missing, unreadable or changed since its issue; None
-        when none is. Product code that moved is no input."""
-        inputs = dataclasses.replace(self.drift, product=False)
+        when none is. Neither product code that moved nor the checkout read from (its branch,
+        its feature, how its origin is spelled) is an input."""
+        inputs = Drift(
+            tuple(p for p in self.drift.problems if p not in self.inputs.misplaced),
+            self.terms["references"] != self.inputs.references(),
+            False,
+            self.drift.inputs,
+        )
         return inputs.reason() if inputs else None
 
     def effect(self, previous: RunState) -> Literal["gate", "command", "agent"]:
