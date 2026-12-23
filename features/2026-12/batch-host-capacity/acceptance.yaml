@@ -58,5 +58,6 @@ rows:
     - spec:2026-12-batch-host-capacity#R10
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: the scenario the plan writes
     verify: candidate
+    scenario: tests/scenarios/host-capacity.sh
