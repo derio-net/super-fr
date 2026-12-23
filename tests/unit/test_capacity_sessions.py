@@ -159,6 +159,23 @@ def test_absent_for_a_slot_reserved_outside_any_server_is_silent() -> None:
     assert got.state == "silent"
 
 
+@pytest.mark.parametrize("here", ["/run/herdr/b.sock", None])
+@pytest.mark.parametrize(
+    "runner",
+    [
+        FakeRunner(said={"a": "unknown"}),
+        FakeRunner(said={}),
+        FakeRunner(raise_in="preflight"),
+        FakeRunner(raise_in="status"),
+        RuntimeError("from_env exploded"),
+        Blind(),
+    ],
+)
+def test_a_failure_seen_from_another_server_is_elsewhere(runner: object, here: str | None) -> None:
+    got = _one(runner, _holder("a"), here=here)
+    assert got.state == "elsewhere" and HERE in got.detail
+
+
 def test_present_from_another_server_stays_present() -> None:
     got = _one(FakeRunner(said={"a": "idle"}), _holder("a"), here="/run/herdr/b.sock")
     assert got.state == "present"

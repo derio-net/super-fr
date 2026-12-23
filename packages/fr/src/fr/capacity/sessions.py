@@ -89,7 +89,10 @@ class RunnerAnswers:
             else:
                 by_runner.setdefault(holder.session.runner, []).append(holder)
         for runner, group in by_runner.items():
-            out.update(self._ask(runner, group))
+            said = self._ask(runner, group)
+            here = self.place(runner) if runner in SERVERS else None
+            for holder in group:
+                out[holder.token] = _from_here(runner, holder, said[holder.token], here)
         return out
 
     def _ask(self, runner: str, group: list[Holder]) -> dict[str, Answer]:
@@ -138,39 +141,41 @@ class RunnerAnswers:
             return out | every(
                 "silent", f"runner `{runner}` failed to report sessions: {_one_line(exc)}"
             )
-        here = self.place(runner)
         for holder in asked:
-            out[holder.token] = self._judge(runner, holder, found.get(holder.session.item), here)
+            out[holder.token] = _judge(runner, found.get(holder.session.item))
         return out
 
-    @staticmethod
-    def _judge(runner: str, holder: Holder, value: object, here: str | None) -> Answer:
-        if value in PRESENT:
-            return Answer("present", str(value))
-        if value == "absent":
-            if runner not in SERVERS:
-                return Answer("absent", "the runner holds no session for it")
-            if holder.place is None:
-                return Answer(
-                    "silent",
-                    "absent, but the slot was reserved outside any terminal server, "
-                    "so no server can say it ended",
-                )
-            if here is None:
-                return Answer(
-                    "elsewhere",
-                    f"asked outside any `{runner}` terminal server: ask from a terminal of "
-                    f"{holder.place}",
-                )
-            if here != holder.place:
-                return Answer(
-                    "elsewhere",
-                    f"asked from {here}, but the slot was reserved from {holder.place}: "
-                    "ask from a terminal of that server",
-                )
-            return Answer("absent", "its terminal server lists no session for it")
-        if value is None:
-            return Answer("silent", f"runner `{runner}` did not report it")
-        if value == "unknown":
-            return Answer("silent", f"runner `{runner}` says its state is unknown")
-        return Answer("silent", f"runner `{runner}` said {value!r}, which fr does not know")
+
+def _judge(runner: str, value: object) -> Answer:
+    if value in PRESENT:
+        return Answer("present", str(value))
+    if value == "absent":
+        return Answer("absent", f"runner `{runner}` lists no session for it")
+    if value is None:
+        return Answer("silent", f"runner `{runner}` did not report it")
+    if value == "unknown":
+        return Answer("silent", f"runner `{runner}` says its state is unknown")
+    return Answer("silent", f"runner `{runner}` said {value!r}, which fr does not know")
+
+
+def _from_here(runner: str, holder: Holder, answer: Answer, here: str | None) -> Answer:
+    """What *answer* is worth when the asker sees the terminal server *here*. Another server
+    can say a session is present; its `absent` and its failures say nothing about the slot."""
+    if runner not in SERVERS or answer.state not in ("absent", "silent"):
+        return answer
+    if holder.place is None:
+        if answer.state == "silent":
+            return answer
+        return Answer(
+            "silent",
+            "absent, but the slot was reserved outside any terminal server, "
+            "so no server can say it ended",
+        )
+    if here == holder.place:
+        return answer
+    asked = f"from {here}" if here else f"outside any `{runner}` terminal server"
+    return Answer(
+        "elsewhere",
+        f"asked {asked}, but the slot was reserved from {holder.place}: "
+        f"ask from a terminal of that server ({answer.detail})",
+    )
