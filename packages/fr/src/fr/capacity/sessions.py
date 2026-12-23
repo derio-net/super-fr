@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from fr.capacity.model import Holder
+from fr.capacity.model import Holder, Unread
 
 AnswerState = Literal["present", "absent", "silent", "elsewhere", "server-gone"]
 PRESENT = frozenset({"idle", "working", "blocked", "done"})
@@ -47,16 +47,17 @@ def server_place(runner: str, env: Mapping[str, str] = os.environ) -> str | None
     return str(Path(value).resolve()) if value else None
 
 
-def server_alive(place: str, timeout: float = ALIVE_TIMEOUT) -> bool:
-    """False only when the socket is missing or refuses: any other failure is not proof."""
+def server_alive(place: str, timeout: float = ALIVE_TIMEOUT) -> bool | Unread:
+    """False only when the socket is missing or refuses. Any other failure proves nothing, so
+    it is `Unread` with its reason."""
     probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     probe.settimeout(timeout)
     try:
         probe.connect(place)
     except FileNotFoundError, ConnectionRefusedError:
         return False
-    except OSError:
-        return True
+    except OSError as exc:
+        return Unread(reason=_one_line(exc))
     finally:
         probe.close()
     return True
@@ -76,13 +77,17 @@ class RunnerAnswers:
     item: Callable[[str], Any]
     """The runner's work item for an item id."""
     place: Callable[[str], str | None] = server_place
-    alive: Callable[[str], bool] = server_alive
+    alive: Callable[[str], bool | Unread] = server_alive
 
     def __call__(self, holders: Sequence[Holder]) -> dict[str, Answer]:
         out: dict[str, Answer] = {}
         by_runner: dict[str, list[Holder]] = {}
+        unsure: dict[str, str] = {}
         for holder in holders:
-            if holder.place is not None and not self.alive(holder.place):
+            alive = True if holder.place is None else self.alive(holder.place)
+            if isinstance(alive, Unread):
+                unsure[holder.token] = alive.reason
+            if alive is False:
                 out[holder.token] = Answer(
                     "server-gone",
                     f"the terminal server it was reserved from ({holder.place}) no longer runs",
@@ -93,7 +98,15 @@ class RunnerAnswers:
             said = self._ask(runner, group)
             here = self.place(runner) if runner in SERVERS else None
             for holder in group:
-                out[holder.token] = _from_here(runner, holder, said[holder.token], here)
+                answer = _from_here(runner, holder, said[holder.token], here)
+                if answer.state == "elsewhere" and holder.token in unsure:
+                    # "ask there" helps only when there is a server there to ask
+                    answer = Answer(
+                        "silent",
+                        f"{answer.detail}; whether that server still runs could not be checked: "
+                        f"{unsure[holder.token]}",
+                    )
+                out[holder.token] = answer
         return out
 
     def _ask(self, runner: str, group: list[Holder]) -> dict[str, Answer]:

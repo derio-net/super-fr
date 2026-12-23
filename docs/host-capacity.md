@@ -62,7 +62,8 @@ A holder's state is one of these. Where `--json` uses another word, it follows i
 - `present`: the runner lists the session.
 - `absent, kept until its launch is over` (`absent`): the caller has not said its launch ended, so absent
   means "not started yet". After 15 minutes absent ends the slot anyway.
-- `silent`: the runner failed to answer, or does not know. A runner that has no terminal server
+- `silent`: the runner failed to answer, or does not know, or fr could not check whether the
+  terminal server it would have to ask still runs. A runner that has no terminal server
   and is not installed in this fr is silent too: ask with an fr that has it before you release
   anything.
 - `cannot be asked here` (`elsewhere`): the session belongs to another terminal server, or to a server that runs
@@ -78,7 +79,8 @@ A warning shows when container sessions hold more slots than the container runti
 fr frees a slot only when the runner says the session is absent, asked from the terminal server
 the slot was reserved from. When a runner cannot say, the command proposes
 `fr hosts release <item> --yes`: at once when the terminal server is gone, and after an hour of
-silence otherwise. A caller that such a slot keeps waiting is told the same. A slot that is only
+silence otherwise. A caller kept waiting by a slot whose runner cannot say is told why at once,
+and gets the command once it is proposed. A slot that is only
 `cannot be asked here` is not stuck: ask where its line says.
 
 `fr hosts release <item>` asks the runner again and, without `--yes`, only says what it would do.

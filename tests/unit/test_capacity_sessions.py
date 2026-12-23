@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from fr.capacity.model import Holder, SessionRef
+from fr.capacity.model import Holder, SessionRef, Unread
 from fr.capacity.sessions import (
     Answer,
     RunnerAnswers,
@@ -75,7 +75,7 @@ def _answers(
     runners: dict[str, object],
     *,
     here: str | None = HERE,
-    alive: bool = True,
+    alive: bool | Unread = True,
     loads: list[str] | None = None,
 ) -> RunnerAnswers:
     def load(name: str) -> object:
@@ -180,6 +180,18 @@ def test_a_failure_seen_from_another_server_is_elsewhere(runner: object, here: s
     assert got.state == "elsewhere" and HERE in got.detail
 
 
+@pytest.mark.parametrize("runner", [FakeRunner(said={"a": "absent"}), None])
+def test_a_server_that_could_not_be_checked_is_silent_with_the_cause(runner: object) -> None:
+    unsure = Unread(reason="AF_UNIX path too long")
+    got = _one(runner, _holder("a"), here="/run/herdr/b.sock", alive=unsure)
+    assert got.state == "silent" and "path too long" in got.detail and HERE in got.detail
+
+
+def test_a_failed_server_check_does_not_overrule_the_slots_own_server() -> None:
+    unsure = Unread(reason="timed out")
+    assert _one(FakeRunner(said={"a": "absent"}), _holder("a"), alive=unsure).state == "absent"
+
+
 def test_present_from_another_server_stays_present() -> None:
     got = _one(FakeRunner(said={"a": "idle"}), _holder("a"), here="/run/herdr/b.sock")
     assert got.state == "present"
@@ -214,14 +226,16 @@ def test_server_alive() -> None:
     # a short directory: a socket path is limited to about 100 bytes
     short = Path(tempfile.mkdtemp(prefix="cap", dir="/tmp"))
     path = short / "s.sock"
-    assert not server_alive(str(path))
+    assert server_alive(str(path)) is False
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         listener.bind(str(path))
         listener.listen(1)
-        assert server_alive(str(path))
+        assert server_alive(str(path)) is True
         listener.close()
-        assert not server_alive(str(path))  # the file is left, nobody listens: refused
+        assert server_alive(str(path)) is False  # the file is left, nobody listens: refused
+        too_long = server_alive(str(short / ("s" * 200)))  # says nothing about the server
+        assert isinstance(too_long, Unread) and "too long" in too_long.reason
     finally:
         listener.close()
         shutil.rmtree(short)

@@ -100,13 +100,24 @@ class Snapshot:
         return f"fr hosts release {shlex.quote(item)}{only} --yes"
 
     def stuck_notes(self, blocking: Callable[[Holder], bool]) -> tuple[str, ...]:
-        """Why each *blocking* slot proposed for release is stuck, and how to release it."""
-        return tuple(
-            f"the slot of {label(h.session)} is stuck: {self.answers[h.token].detail}; "
-            f"if its session is gone, `{self.release_command(h)}`"
-            for h in self.holders
-            if blocking(h) and self.proposes_release(h)
-        )
+        """Why the runner of each *blocking* slot cannot answer, and, once a release is
+        proposed, the command."""
+        notes = []
+        for holder in self.holders:
+            answer = self.answers.get(holder.token)
+            if answer is None or not blocking(holder):
+                continue
+            if self.proposes_release(holder):
+                notes.append(
+                    f"the slot of {label(holder.session)} is stuck: {answer.detail}; "
+                    f"if its session is gone, `{self.release_command(holder)}`"
+                )
+            elif answer.state == "silent":
+                notes.append(
+                    f"the slot of {label(holder.session)} is kept, as its runner cannot say "
+                    f"whether the session is gone: {answer.detail}"
+                )
+        return tuple(notes)
 
 
 class HostCapacity(Protocol):

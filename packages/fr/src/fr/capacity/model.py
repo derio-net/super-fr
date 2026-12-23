@@ -121,7 +121,7 @@ WaitCause = Literal["slots", "container", "busy"]
 class Admission:
     """The answer to a request. `holder` is the slot for `reserved` and `held`; `cause`
     says what a `wait` waits for; `notes` name every sample that could not be read, and every
-    stuck slot that keeps the caller waiting."""
+    slot in the caller's way whose runner cannot answer."""
 
     state: AdmissionState
     reason: str
