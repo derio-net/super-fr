@@ -298,8 +298,12 @@ steps:
             code_tree: a05aee3177212fac9d2cbdc0b0af0cedf62180c7ebaf545ead7c24144071b739
             changes: []
             predecessor: eabe29e318833cbf2513ce3daa48068ac861289518288b9714d830dcda6a48dd
-            revision: 6c11e0de7002147e2514120cc9e87d1eb441b0b863009534a3b089588b993cfc
-            transitions: []
+            revision: 4002a543aefb5b8b2f135e182db8ba23c48a5375f40839b0886088bead4d7f14
+            transitions:
+            - predecessor: 6c11e0de7002147e2514120cc9e87d1eb441b0b863009534a3b089588b993cfc
+              event: claim
+              results: {}
+          agent: ReadyTicketsP1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
