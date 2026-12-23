@@ -16,11 +16,11 @@ from fr.run.model import (
     RunStateError,
     Ticket,
     dump_run_state,
-    load_run_state,
     workflow_schema,
 )
 from fr.run.ticket_inputs import Inputs, cause, collect, moved
 from fr.run.ticket_inputs import digest as digest
+from fr.run.ticket_source import TicketSource, checkout
 from fr.settings import SettingsError
 from fr.workflow.artifacts import IMPLIED_INPUTS_BY_UNIT
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
@@ -87,18 +87,16 @@ def sealed(state: RunState, key: str, attempt: Attempt, ticket: Ticket) -> RunSt
     return replace(state, key, attempt.model_copy(update={"ticket": signed}))
 
 
-def verify_cursor(root: Path, state: RunState, key: str, attempt: Attempt) -> Ticket:
+def verify_cursor(source: TicketSource, state: RunState, key: str, attempt: Attempt) -> Ticket:
     ticket = attempt.ticket
     if not ticket or ticket.receipt or sealed(state, key, attempt, ticket) != state:
         raise RunStateError("cursor differs from the issued revision or its validated transitions")
-    verify_disk(root, state)
+    verify_disk(source, state)
     return ticket
 
 
-def verify_disk(root: Path, state: RunState) -> None:
-    from fr.artifacts.layout import layout_for
-
-    path = layout_for(root, read_only=True).path("run", state.run)
+def verify_disk(source: TicketSource, state: RunState) -> None:
+    path = source.layout.path("run", state.run)
     if path.read_bytes() != dump_run_state(state).encode():
         raise RunStateError("cursor bytes changed outside this attempt")
 
@@ -106,15 +104,16 @@ def verify_disk(root: Path, state: RunState) -> None:
 def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispatch: bool) -> None:
     if state.missing_capability:
         raise RunStateError(f"{state.missing_capability}; retry with --available once restored")
+    source = checkout(root)
     for owner, key, active in liveness.open_attempts(state):
         if not active.ticket:
             continue
         if owner != state.cursor:
             raise RunStateError(f"reconcile {owner} before dispatch")
-        issued = verify_cursor(root, state, key, active)
+        issued = verify_cursor(source, state, key, active)
         if issued.effect == "command":
             raise RunStateError("uncertain command effect; inspect before recovery")
-        decision = decide(root, state, shape)
+        decision = decide(source, state, shape)
         if decision.key != key or decision.ineligible:
             raise RunStateError(f"{key}: {INELIGIBLE}; restore the plan or abandon")
         if not redispatch and decision.stale:
@@ -232,11 +231,12 @@ class Decision:
         )
 
 
-def next_unit(root: Path, state: RunState, owner: Step) -> tuple[Step, str, str | None]:
+def next_unit(source: TicketSource, state: RunState, owner: Step) -> tuple[Step, str, str | None]:
     if not owner.iterates:
         return owner, liveness.flat_unit_key(owner.id), None
-    phases, _ = steps.group_phases(root, state)
-    solo.check_member_stop(root, state, owner, phases, state.stop_after)
+    root, layout = source.root, source.layout
+    phases, _ = steps.group_phases(root, state, layout=layout)
+    solo.check_member_stop(root, state, owner, phases, state.stop_after, layout=layout)
     expected_keys = steps.expected_group_items(owner, phases)
     record = state.steps[owner.id]
     held = next(
@@ -278,7 +278,7 @@ def _requirements(
 
 
 def _blockers(
-    root: Path,
+    source: TicketSource,
     state: RunState,
     owner: Step,
     key: str,
@@ -291,6 +291,7 @@ def _blockers(
     fell out of the plan in force (`INELIGIBLE`)."""
     record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
+    root, layout = source.root, source.layout
     blockers = list(inputs.problems)
     ineligible = False
     if owner.iterates:
@@ -299,15 +300,15 @@ def _blockers(
             and "plan" in inputs.revisions
             and ticket.inputs.get("plan") != inputs.revisions["plan"]
         ):
-            phases, _ = steps.group_phases(root, state)
+            phases, _ = steps.group_phases(root, state, layout=layout)
             ineligible = key not in steps.expected_group_items(owner, phases)
             if ineligible:
                 blockers.append(INELIGIBLE)
-        if record.state != "running" and manual_placement_errors(root, state)[1]:
+        if record.state != "running" and manual_placement_errors(root, state, layout=layout)[1]:
             blockers.append("mis-placed manual phase")
     if state.stop_after and state.stop_after.step == state.cursor:
         try:
-            solo.require_inputs(root, state, owner)
+            solo.require_inputs(root, state, owner, layout=layout)
         except RunStateError as error:
             blockers.append(str(error))
     if state.missing_capability:
@@ -316,7 +317,7 @@ def _blockers(
         blockers.append("workflow order changed; reshape before dispatch")
     if ticket and attempt:
         try:
-            verify_cursor(root, state, key, attempt)
+            verify_cursor(source, state, key, attempt)
         except RunStateError as error:
             blockers.append(f"unexpected cursor revision: {cause(error, root)}")
         if ticket.contract != contract:
@@ -368,13 +369,13 @@ def _next_action(
 
 
 def decide(
-    root: Path, state: RunState, shape: WorkflowManifest, *, remote: bool = False
+    source: TicketSource, state: RunState, shape: WorkflowManifest, *, remote: bool = False
 ) -> Decision:
     owner = steps.step_by_id(shape, state.cursor)
     record = state.steps[owner.id]
-    step, key, item = next_unit(root, state, owner)
+    step, key, item = next_unit(source, state, owner)
     requirements, supplied = _requirements(state, shape, owner, step)
-    inputs = collect(root, state, tuple(n for n in requirements if n not in supplied))
+    inputs = collect(source, state, tuple(n for n in requirements if n not in supplied))
     fields = execution(shape)
     changes = contract_changes(state, fields)
     contract = digest(fields)
@@ -382,14 +383,14 @@ def decide(
     held = liveness.hold_on(record, key, running=running)
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
-    blockers, ineligible = _blockers(root, state, owner, key, inputs, attempt, changes, contract)
+    blockers, ineligible = _blockers(source, state, owner, key, inputs, attempt, changes, contract)
     action, executor, wake = _next_action(
         state, shape, owner, step, key, bool(held), ticket is not None, blockers
     )
     phase = steps.item_phase(item) if item else None
     tier = effective_tier(step, owner)
     if phase and not ticket:
-        tier = dispatch_tier(root, state, tier, phase)
+        tier = dispatch_tier(source.root, state, tier, phase, layout=source.layout)
     terms = {
         "version": 1,
         "space": inputs.layout.placement,
@@ -444,7 +445,7 @@ def decide(
             **ticket.terms,
         )
     if remote:
-        terms.update(inputs.publication(root, state, ticket))
+        terms.update(inputs.publication(source, state, ticket))
         if blockers or supplied:
             terms["remote_ready"] = False
         if supplied:
@@ -464,7 +465,7 @@ def capability(
         if missing or no_dispatch or not state.missing_capability:
             raise RunStateError("--available clears an existing capability hold only")
         return state.model_copy(update={"missing_capability": None})
-    decision = decide(root, state, shape)
+    decision = decide(checkout(root), state, shape)
     if decision.terms["ticket"] or state.paused:
         raise RunStateError("report missing capabilities before dispatch")
     if missing is not None:
@@ -481,6 +482,7 @@ def capability(
 def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> None:
     """Never infer completion by abandoning an uncertain command or copying stale proof."""
     contract = digest(execution(shape))
+    source = checkout(root)
     expected: dict[str, str] = {}
     for step in state.steps.values():
         for key in units.unit_keys(step):
@@ -489,7 +491,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 if not ticket or attempt.outcome in ("failed", "abandoned"):
                     continue
                 if not attempt.returned:
-                    verify_cursor(root, state, key, attempt)
+                    verify_cursor(source, state, key, attempt)
                     if ticket.effect == "command":
                         raise AdoptError("uncertain command effect; inspect before superseding")
                 if ticket.contract != contract:
@@ -497,11 +499,11 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 expected.update(ticket.expected_inputs)
                 expected.update(ticket.results or {})
                 if ticket.station == "reviewer" or ticket.effect == "gate":
-                    inputs = collect(root, state, ())
+                    inputs = collect(source, state, ())
                     if inputs.product_changed(ticket):
                         raise AdoptError("product changed since review; cannot transfer proof")
     if expected:
-        inputs = collect(root, state, tuple(expected))
+        inputs = collect(source, state, tuple(expected))
         if inputs.problems:
             raise AdoptError(
                 f"inputs cannot be read ({', '.join(inputs.problems)}); "
@@ -511,7 +513,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
             raise AdoptError(f"inputs changed ({', '.join(changed)}); cannot transfer issued proof")
 
 
-def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunState:
+def refresh_gate(source: TicketSource, state: RunState, shape: WorkflowManifest) -> RunState:
     """A CLI clearance covers exactly the approved command, inputs and code."""
     owner = steps.step_by_id(shape, state.cursor)
     record = state.steps.get(owner.id)
@@ -528,7 +530,7 @@ def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunSta
     )
     if not prior:
         return state
-    inputs = collect(root, state, owner.needs)
+    inputs = collect(source, state, owner.needs)
     if owner.gate and prior.contract == digest(execution(shape)) and not inputs.drift(prior):
         return state
     if not owner.gate:
@@ -539,7 +541,7 @@ def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunSta
 
 
 def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str) -> RunState:
-    decision = decide(root, state, shape)
+    decision = decide(checkout(root), state, shape)
     record = state.steps[state.cursor]
     if units.open_attempt(record, decision.key):
         raise RunStateError("uncertain command effect; inspect before recovery")
@@ -548,13 +550,14 @@ def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str
     return decision.issue(steps.with_step(state, state.cursor, updated), state)
 
 
-def project(root: Path, run: str) -> dict[str, Any]:
+def project(source: TicketSource, run: str) -> dict[str, Any]:
+    root = source.root
     try:
-        state = load_run_state(root, run, read_only=True)
-        manifest = steps.resolve_manifest_for_state(root, state)
-        state = refresh_gate(root, state, manifest)
+        state = source.load(run)
+        manifest = source.manifest(state)
+        state = refresh_gate(source, state, manifest)
         try:
-            terms = decide(root, state, manifest, remote=True).terms
+            terms = decide(source, state, manifest, remote=True).terms
         except (AdoptError, RunStateError) as error:
             if not steps.step_by_id(manifest, state.cursor).iterates:
                 raise
@@ -569,7 +572,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
             }
         from fr.run.publication import waiting
 
-        if pending := waiting(root, state):
+        if not source.published and (pending := waiting(root, state)):
             terms.update(
                 action="wait",
                 blockers=[pending],

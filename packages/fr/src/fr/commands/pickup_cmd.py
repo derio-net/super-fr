@@ -25,6 +25,7 @@ from fr.run.closeout import (
 )
 from fr.run.model import RunStateError, load_run_state, run_path, workflow_schema
 from fr.run.verdict import Say
+from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.record.template import RecordBrief
@@ -34,11 +35,12 @@ err_console = Console(stderr=True)
 
 
 def print_unit(root: Path, run: str) -> bool:
+    from fr.run.ticket_source import checkout
     from fr.run.tickets import WAKE_PUBLICATION, project
 
     try:
-        unit = project(root, run)
-    except RunStateError as error:
+        unit = project(checkout(root), run)
+    except (RunStateError, SettingsError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
     typer.echo(json.dumps({"unit": unit}, sort_keys=True))

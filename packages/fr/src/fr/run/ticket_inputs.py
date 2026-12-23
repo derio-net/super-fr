@@ -10,11 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from fr._hosts import redact_url
-from fr.artifacts.layout import Layout, held_here, layout_for
+from fr.artifacts.layout import Layout, held_here
 from fr.artifacts.view import ArtifactView, view_for
 from fr.git import GitUnavailableError, git_answer
 from fr.run.code_tree import code_tree
 from fr.run.model import RunState, RunStateError, Ticket, dump_run_state, workflow_schema
+from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 
@@ -203,8 +204,11 @@ class Inputs:
             moved(want, self.revisions),
         )
 
-    def publication(self, root: Path, state: RunState, ticket: Ticket | None) -> dict[str, Any]:
+    def publication(
+        self, source: TicketSource, state: RunState, ticket: Ticket | None
+    ) -> dict[str, Any]:
         """The fetched feature branch for product, not origin/HEAD. Placement is separate."""
+        root = source.root
         branch = f"refs/remotes/origin/{state.branch}"
         result: dict[str, Any] = {
             "remote_ready": False,
@@ -212,6 +216,8 @@ class Inputs:
             "product_reachable": False,
             "publication": "local only",
         }
+        if source.on_origin(state.branch) is False:
+            return {**result, "publication": "product branch not on the origin"}
         try:
             remote = git_answer(root, "rev-parse", "--verify", "--quiet", f"{branch}^{{commit}}")
             product = remote.stdout.strip() if not remote.returncode else None
@@ -257,16 +263,15 @@ class Inputs:
         return result
 
 
-def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
-    layout = layout_for(root, read_only=True)
+def collect(source: TicketSource, state: RunState, needs: tuple[str, ...]) -> Inputs:
+    root, layout, head = source.root, source.layout, source.head
     problems: list[str] = []
     if not layout.archives:
         home = layout.home_of(layout.path("run", state.run))
         if not home or home.after_merge or home.feature != layout.own:
             problems.append("unowned feature or cursor")
-    if git_answer(root, "branch", "--show-current").stdout.strip() != state.branch:
+    if source.branch != state.branch:
         problems.append("wrong product branch")
-    head = git_answer(root, "rev-parse", "--verify", "HEAD").stdout.strip()
     if not head:
         raise RunStateError("unreadable product HEAD")
     origin = git_answer(root, "remote", "get-url", "origin")
@@ -292,17 +297,17 @@ def collect(root: Path, state: RunState, needs: tuple[str, ...]) -> Inputs:
             # takes is the reviewed pin, what review itself takes is the recorded one.
             review = state.steps.get("review")
             try:
-                source = obligations(
-                    root,
+                owed = obligations(
+                    source.config_root,
                     state,
                     layout=layout,
                     reviewed=review is not None and review.state == "done",
                     tree=tree,
                 )
-                if source.source is None or source.digest is None:
+                if owed.source is None or owed.digest is None:
                     raise ValueError(f"{state.run}: no recorded followup declaration")
-                files[name] = Input(name, state.run, source.source, source.digest)
-                revisions[name] = source.digest
+                files[name] = Input(name, state.run, owed.source, owed.digest)
+                revisions[name] = owed.digest
             except (ValueError, SettingsError, OSError) as exc:  # the text names its remedy
                 problems.append(
                     f"unreadable followup or stale review: {cause(exc, root, layout.root)}"

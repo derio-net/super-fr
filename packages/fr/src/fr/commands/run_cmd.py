@@ -104,11 +104,7 @@ from fr.run.brief import (
 )
 from fr.run.cli_step import preflight, run_step
 from fr.run.debug_journal import debug_slug
-from fr.run.historical import (
-    HISTORICAL_REVIEWER,
-    historical_reviews,
-    historical_sentence,
-)
+from fr.run.historical import HISTORICAL_REVIEWER, historical_reviews, historical_sentence
 from fr.run.liveness import gate_pending as _gate_pending
 from fr.run.liveness import hold_on as _hold_on
 from fr.run.liveness import next_step_id as _next_step_id
@@ -127,6 +123,7 @@ from fr.run.model import (
     validate_run_id,
     workflow_schema,
 )
+from fr.run.ticket_source import checkout
 from fr.run.writes import RUN_WRITES as _RUN_WRITES
 from fr.run.writes import ResolveGuard, note_outputs, save_run_state_noted
 from fr.run.writes import RunWrites as _RunWrites
@@ -891,7 +888,7 @@ def _print_member_dispatch(
             harness=detect_harness(os.environ),
             repo_root=repo_root,
         )
-    brief["unit"] = tickets.project(repo_root, state.run)
+    brief["unit"] = tickets.project(checkout(repo_root), state.run)
     typer.echo(json.dumps(brief, sort_keys=True))
 
 
@@ -984,7 +981,7 @@ def _advance_group(
         with _refusals():
             manual_placement_preflight(repo_root, state, step.id)
     item, member = phase_member(step, pending)
-    decision = tickets.decide(repo_root, state, manifest)
+    decision = tickets.decide(checkout(repo_root), state, manifest)
     previous = state
     phase_n = int(item.rsplit("/", 1)[-1])
     tier = dispatch_tier(repo_root, state, effective_tier(member, step), phase_n)
@@ -2209,12 +2206,12 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         step = _step_by_id(manifest, state.cursor)
         if state.paused:
             typer.echo(solo.handoff_text(state))
-            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}))
+            typer.echo(json.dumps({"unit": tickets.project(checkout(repo_root), run_id)}))
             return "gate"
         if state.stop_after and state.stop_after.step == state.cursor:
             solo.require_inputs(repo_root, state, step)
         tickets.before_advance(repo_root, state, manifest, redispatch)
-        state = tickets.refresh_gate(repo_root, state, manifest)
+        state = tickets.refresh_gate(checkout(repo_root), state, manifest)
     except (RunStateError, WorkflowError, AdoptError) as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
@@ -2241,7 +2238,9 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
     if record.state == "done" and _next_step_id(manifest, state.cursor) is None:
         console.print(f"run {state.run} complete — cursor {state.cursor!r} is done")
         if manifest.schema_version == 2:
-            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}, sort_keys=True))
+            typer.echo(
+                json.dumps({"unit": tickets.project(checkout(repo_root), run_id)}, sort_keys=True)
+            )
         outcome = _commit_run_writes_now()
         for line in _closeout_handoff_lines(
             repo_root,
@@ -2259,7 +2258,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
             new_record = record.model_copy(update={"state": "blocked", "at": _now()})
             state = _with_step(state, state.cursor, new_record)
             if manifest.schema_version == 2:
-                decision = tickets.decide(repo_root, previous, manifest)
+                decision = tickets.decide(checkout(repo_root), previous, manifest)
                 state = open_dispatch(
                     state,
                     state.cursor,
@@ -2279,7 +2278,8 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         # claim — so the command the agent copies carries it too.
         claim = "" if notice is None else " --answered-by <operator|agent>"
         if manifest.schema_version == 2:
-            claim += f" --ticket {tickets.decide(repo_root, state, manifest).terms['ticket']}"
+            ticket = tickets.decide(checkout(repo_root), state, manifest).terms["ticket"]
+            claim += f" --ticket {ticket}"
         console.print(
             f"{step.id}: blocked on operator gate — answer it, then "
             f"`fr run resolve {state.run} --step {step.id} --state done{claim}`",
@@ -2291,10 +2291,10 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         if step.kind == "agent":
             with _refusals():
                 gate_brief = build_brief(step, state, repo_root=repo_root)
-            gate_brief["unit"] = tickets.project(repo_root, run_id)
+            gate_brief["unit"] = tickets.project(checkout(repo_root), run_id)
             typer.echo(json.dumps(gate_brief, sort_keys=True))
         elif manifest.schema_version == 2:
-            typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}))
+            typer.echo(json.dumps({"unit": tickets.project(checkout(repo_root), run_id)}))
         return "gate"
 
     if step.kind == "agent":
@@ -2314,7 +2314,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
             )
             raise typer.Exit(2)
         previous = state
-        decision = tickets.decide(repo_root, state, manifest)
+        decision = tickets.decide(checkout(repo_root), state, manifest)
         _guard_dispatch_binding(repo_root, state, step.id, key, step.tier)
         held = held_record(record, key)
         if held is not None:
@@ -2340,7 +2340,7 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
             _save_run_state(repo_root, state)
         _commit_run_writes_now()
         console.print(f"{step.id}: dispatch brief")
-        brief["unit"] = tickets.project(repo_root, run_id)
+        brief["unit"] = tickets.project(checkout(repo_root), run_id)
         typer.echo(json.dumps(brief, sort_keys=True))
         return "brief"
 
@@ -2385,7 +2385,9 @@ def _advance_step(repo_root: Path, run_id: str, *, redispatch: bool) -> AdvanceS
         return "cli-done"
     err_console.print(failure)
     if manifest.schema_version == 2:
-        typer.echo(json.dumps({"unit": tickets.project(repo_root, run_id)}, sort_keys=True))
+        typer.echo(
+            json.dumps({"unit": tickets.project(checkout(repo_root), run_id)}, sort_keys=True)
+        )
     # A return value, not `typer.Exit(1)`: only this branch knows a step ran and failed, so only
     # it may say so (review r1-1). Every `typer.Exit` raised under `_advance_step` is a refusal.
     return "cli-failed"

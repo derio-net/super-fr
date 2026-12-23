@@ -40,7 +40,7 @@ from pydantic import (
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import Layout, layout_for
 from fr.artifacts.paths import KIND_DIRS
 from fr.workflow.model import Coordinator
 
@@ -909,7 +909,9 @@ def read_run_state(path: Path) -> RunState:
     return state
 
 
-def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> RunState:
+def load_run_state(
+    repo_root: Path, run_id: str, *, read_only: bool = False, layout: Layout | None = None
+) -> RunState:
     """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
     the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
     state that calls itself another run would be saved over that run's cursor. A converted
@@ -917,7 +919,7 @@ def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> 
     from fr.run import cursors
     from fr.settings import SettingsError
 
-    layout = layout_for(repo_root, read_only=read_only)
+    layout = layout or layout_for(repo_root, read_only=read_only)
     path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")

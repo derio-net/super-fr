@@ -251,7 +251,9 @@ def unit_key(
     return flat_unit_key(step.id)
 
 
-def group_phases(repo_root: Path, state: RunState) -> tuple[list[int], list[int]]:
+def group_phases(
+    repo_root: Path, state: RunState, *, layout: Layout | None = None
+) -> tuple[list[int], list[int]]:
     """`(agentic, manual)` phase numbers, from the plan on disk — the one
     source of which phases exist.
 
@@ -278,7 +280,7 @@ def group_phases(repo_root: Path, state: RunState) -> tuple[list[int], list[int]
             "cannot dispatch per-phase members — no plan recorded yet "
             "(resolve the step that emits `plan` first)"
         )
-    tags = plan_phase_tags(repo_root, plan_rel)
+    tags = plan_phase_tags(repo_root, plan_rel, layout=layout)
     agentic = sorted(n for n, tag in tags.items() if tag != "manual")
     manual = sorted(n for n, tag in tags.items() if tag == "manual")
     return agentic, manual
@@ -329,7 +331,9 @@ def group_done_line(step_id: str, expected: list[str], manual: list[int]) -> str
     return line + ")"
 
 
-def phase_tier(repo_root: Path, state: RunState, phase_n: int) -> str | None:
+def phase_tier(
+    repo_root: Path, state: RunState, phase_n: int, *, layout: Layout | None = None
+) -> str | None:
     """The tier phase `phase_n` declares in its header on the plan this run
     recorded, or `None` when it declares none, no plan is recorded yet, or
     the plan is unparseable.
@@ -347,7 +351,7 @@ def phase_tier(repo_root: Path, state: RunState, phase_n: int) -> str | None:
     from fr.parser import PlanSchemaError, parse
 
     try:
-        plan = parse(emitted_path(repo_root, plan_rel))
+        plan = parse(emitted_path(repo_root, plan_rel, layout=layout))
     except PlanSchemaError, OSError:
         return None
     return next((p.phase.tier for p in plan.phases if p.phase.number == phase_n), None)
