@@ -57,9 +57,16 @@ rows:
     - spec:2026-12-batch-host-capacity#R6
     - spec:2026-12-batch-host-capacity#R7
     - spec:2026-12-batch-host-capacity#R8
-    levels: {}
-    status: not-implemented
-    notes: the scenario the plan writes
+    levels:
+      unit:
+      - super-fr:tests/unit/test_capacity_host.py
+      - super-fr:tests/unit/test_capacity_admission.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_capacity
+    status: ci
+    notes: 'slots:, load, memory and the container runtime are unit-tested with captured
+      answers; the scenario reads slots: 2, refuses a malformed one and limits container
+      sessions by a stub docker, then names it failing'
     verify: candidate
     scenario: tests/scenarios/host-capacity.sh
   - id: host-capacity-command
