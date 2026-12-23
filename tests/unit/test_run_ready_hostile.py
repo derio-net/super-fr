@@ -453,6 +453,15 @@ def test_a_long_number_in_base_60_is_refused_and_a_long_text_is_not(tail: str) -
     assert load_foreign(f"a: '{number}'") == {"a": number}
 
 
+@pytest.mark.parametrize("text", ["a: [" + "1," * 200_000 + "]", "#" * 1_000_001 + "\na: 1"])
+def test_a_text_of_more_nodes_or_characters_than_any_fr_writes_is_refused(text: str) -> None:
+    import yaml
+    from fr.yamlio import load_foreign
+
+    with pytest.raises(yaml.YAMLError, match="it has more than"):
+        load_foreign(text)
+
+
 def test_a_long_text_repeated_by_aliases_weighs_its_length() -> None:
     import yaml
     from fr.yamlio import load_foreign

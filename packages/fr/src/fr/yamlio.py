@@ -9,7 +9,7 @@ this change.
 
 from __future__ import annotations
 
-from itertools import chain
+from itertools import chain, count
 from typing import Any, NoReturn
 
 import yaml
@@ -28,6 +28,9 @@ over thirty times the largest YAML file on this repository's own placement branc
 on 2026-12-23), and few enough that a text of a few lines costs a reader no more than a second."""
 _LONG = 100
 """A scalar weighs one more for each so many characters: a long one repeated is no small text."""
+_CHARACTERS = 1_000_000
+"""The longest text read, nearly ten times that largest file: a push compresses a longer one to
+a few hundred bytes."""
 _NUMBER = 1_000
 """The longest base 60 number read: `1:1:1…` costs the square of its length."""
 
@@ -36,10 +39,21 @@ def load_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> 
     """*text* that somebody else wrote. YAML's own constructors raise whatever they meet (a date
     no calendar has, a bad `!!bool`, nesting deeper than the stack): all of it is a
     `yaml.YAMLError` here, so a reader of many files refuses one alone. So is a text of a few
-    lines that expands past `EXPANDED_NODES`, before anything is constructed of it; fr's own
-    dumper writes an alias for a repeated object, so an alias alone is refused nowhere."""
+    lines that expands past `EXPANDED_NODES`, before anything is constructed of it, and a longer
+    one as soon as so many nodes are read; fr's own dumper writes an alias for a repeated
+    object, so an alias alone is refused nowhere."""
+    if len(text) > _CHARACTERS:
+        raise yaml.YAMLError(f"it has more than {_CHARACTERS} characters")
     try:
         parser = loader(text)
+        compose, read = parser.compose_node, count(1)
+
+        def counted(parent: yaml.Node | None, index: Any) -> yaml.Node | None:
+            if next(read) > EXPANDED_NODES:
+                raise yaml.YAMLError(f"it has more than {EXPANDED_NODES} nodes")
+            return compose(parent, index)
+
+        parser.compose_node = counted  # type: ignore[method-assign]
         try:
             node = parser.get_single_node()
             if node is None:
