@@ -35,10 +35,12 @@ from fr.capacity.model import (
     Waiter,
 )
 from fr.capacity.sessions import Answer
-from fr.file_lock import FileLockError, FileLockHeld, exclusive_file_lock
+from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
 
 LOCK_WAIT = 10.0
 LOCK_RETRY = 0.2
+MOVE_ASIDE = "nothing is reserved until it is repaired, or moved aside once its sessions have ended"
+MOVE_CACHE = "point FR_HOST_CACHE_DIR at a local directory for every fr on this host"
 LAUNCH_WINDOW = timedelta(minutes=15)
 """An `absent` asked this long after the reservation ends it without `launch_over`."""
 SILENT_HOUR = timedelta(hours=1)
@@ -183,13 +185,18 @@ class FileHostCapacity:
                             f"for more than {LOCK_WAIT:g} s"
                         ) from None
                     self._sleep(LOCK_RETRY)
+                except FileLockUnconfirmed as exc:
+                    raise CapacityError(
+                        f"the host capacity lock {self._lock} cannot be confirmed now: {exc}; "
+                        "try again"
+                    ) from exc
                 except FileLockError as exc:
                     raise CapacityError(
-                        f"the host capacity lock {self._lock} cannot be used: {exc}"
+                        f"the host capacity lock {self._lock} cannot be used: {exc}; {MOVE_CACHE}"
                     ) from exc
                 except OSError as exc:  # its directory or file cannot be made or opened
                     raise CapacityError(
-                        f"the host capacity lock {self._lock} cannot be opened: {exc}"
+                        f"the host capacity lock {self._lock} cannot be opened: {exc}; {MOVE_CACHE}"
                     ) from exc
             yield
 
@@ -203,7 +210,7 @@ class FileHostCapacity:
         try:
             raw = json.loads(text)
         except ValueError as exc:
-            raise CapacityError(f"{self._file} is not JSON ({exc}); it is left as it is") from exc
+            raise CapacityError(f"{self._file} is not JSON ({exc}); {MOVE_ASIDE}") from exc
         version = raw.get("version") if isinstance(raw, dict) else None
         if isinstance(version, int) and version > LEDGER_VERSION:
             raise CapacityError(
@@ -215,8 +222,7 @@ class FileHostCapacity:
             first = exc.errors()[0]
             where = ".".join(str(p) for p in first["loc"]) or "the document"
             raise CapacityError(
-                f"{self._file} is not a capacity ledger ({where}: {first['msg']}); "
-                "it is left as it is"
+                f"{self._file} is not a capacity ledger ({where}: {first['msg']}); {MOVE_ASIDE}"
             ) from exc
 
     def _write(self, ledger: Ledger) -> None:

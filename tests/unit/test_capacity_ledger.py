@@ -165,7 +165,7 @@ def test_an_unusable_lock_is_refused_at_once(
 def test_a_broken_ledger_is_refused_and_left_as_it_is(root: Path, text: str) -> None:
     root.mkdir()
     (root / "capacity.json").write_text(text)
-    with pytest.raises(CapacityError, match="capacity.json"):
+    with pytest.raises(CapacityError, match=r"capacity.json.*(moved aside|upgrade fr)"):
         _cap(root, Said(), Clock()).reserve(_req("a"))
     assert (root / "capacity.json").read_text() == text
 
@@ -448,7 +448,7 @@ def test_release_refuses_a_slot_whose_launch_ended_since_it_was_read(root: Path)
 
 def test_a_directory_that_cannot_be_made_is_a_capacity_error(tmp_path: Path) -> None:
     (tmp_path / "file").write_text("")
-    with pytest.raises(CapacityError, match="capacity.lock"):
+    with pytest.raises(CapacityError, match=r"capacity.lock.*FR_HOST_CACHE_DIR"):
         _cap(tmp_path / "file" / "host", Said(), Clock()).reserve(_req("a"))
 
 

@@ -76,3 +76,14 @@ terminal of the server it names.
 `fr hosts release <item>` asks the runner again and, without `--yes`, only says what it would do.
 It refuses a session that is present and one that can only be asked from another terminal (exit
 1). Add `--runner <name>` when two runners hold the same item.
+
+## When the ledger cannot be used
+
+fr then reserves nothing and exits 2, so that a broken file never reads as an empty host.
+
+- **`capacity.json` is broken.** Repair it, or move it aside once the sessions it counts have
+  ended. The next reservation starts an empty ledger, so a session that still runs is no longer
+  counted and the host can take one too many.
+- **The lock cannot be used**, for example on a network filesystem that does not enforce it. Set
+  `FR_HOST_CACHE_DIR` to a local directory, the same one for every fr on the host: two
+  directories are two counts.
