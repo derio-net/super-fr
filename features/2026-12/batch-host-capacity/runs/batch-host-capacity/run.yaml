@@ -3,7 +3,7 @@ run: 2026-12-batch-host-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-host-capacity
 started: '2026-12-22T23:10:18+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -195,22 +195,10 @@ steps:
           reviewer: SpecPlanReview
           findings: s1,s2,s3,s4,s5
   plan-review:
-    state: running
-    at: '2026-12-23T06:33:32+00:00'
-    exit: 1
-    stdout: "[error] spec ## Verification: row `host-capacity-one-count` is walked\
-      \ by an \nagent before merge (`candidate`) but names no `scenario` — set one\
-      \ with `fr \nacceptance set-status --id host-capacity-one-count ... --scenario\
-      \ <path>`\n[error] spec ## Verification: row `host-capacity-slot-until-gone`\
-      \ is walked by \nan agent before merge (`candidate`) but names no `scenario`\
-      \ — set one with `fr \nacceptance set-status --id host-capacity-slot-until-gone\
-      \ ... --scenario <path>`\n[error] spec ## Verification: row `host-capacity-limits`\
-      \ is walked by an agent \nbefore merge (`candidate`) but names no `scenario`\
-      \ — set one with `fr acceptance\nset-status --id host-capacity-limits ... --scenario\
-      \ <path>`\n[error] spec ## Verification: row `host-capacity-command` is walked\
-      \ by an agent \nbefore merge (`candidate`) but names no `scenario` — set one\
-      \ with `fr acceptance\nset-status --id host-capacity-command ... --scenario\
-      \ <path>`\n[warn] plan label 'plan:2026-12-batch-host-capacity--batch-host-capacity'\
+    state: done
+    at: '2026-12-23T06:34:52+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-host-capacity--batch-host-capacity'\
       \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
       \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
@@ -398,6 +386,10 @@ steps:
             predecessor: 985286b13cb2033f0a65e6f384f3442402f1ffe3ee9d4e88e4a99d41fd283617
             revision: 807880a74d756ef2119356f908e0f4692ee8e3a2ab151922f87dc7f2fed8efa0
             transitions: []
+            receipt: b79b5ffd4664b88c250044224e636ab657bed331a4ad4f539d15a55e81cea48c
+            results: {}
+          returned: '2026-12-23T06:34:52+00:00'
+          outcome: done
   implement:
     state: pending
     members:
