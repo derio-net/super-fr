@@ -63,3 +63,10 @@ D4 Runs register implicitly: the cursor in the space, watched via fr_dispatch So
 Source D5 → chart D5. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D5 One Router per space, held by a lease; several Routers per host allowed.
+
+<!-- fr:journal kind=decision scope=epic id=import-d6 created=2026-12-23T06:48:00+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d6 · decision · Import D6 as D6 from the S1 architecture record
+
+Source D6 → chart D6. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D6 Stealth uses the Local Router on its tracking space.
