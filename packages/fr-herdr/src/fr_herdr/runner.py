@@ -634,9 +634,13 @@ _BUSY = frozenset({"working", "blocked"})
 
 
 def _list_tabs() -> list[dict[str, Any]]:
-    """Every tab of every workspace (`herdr tab list`, no `--workspace`)."""
-    result = _run_herdr(["tab", "list"]).get("result")
-    tabs = result.get("tabs", []) if isinstance(result, dict) else []
+    """Every tab of every workspace (`herdr tab list`, no `--workspace`). An answer that holds
+    no list is refused: read as no tabs, it would report every session absent."""
+    answer = _run_herdr(["tab", "list"])
+    result = answer.get("result")
+    tabs = result.get("tabs") if isinstance(result, dict) else None
+    if not isinstance(tabs, list):
+        raise HerdrError(f"herdr tab list returned no list of tabs: {answer!r}")
     return [t for t in tabs if isinstance(t, dict)]
 
 

@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -88,6 +89,23 @@ class Snapshot:
             answer.state == "silent"
             and holder.silent_since is not None
             and self.taken_at - holder.silent_since >= SILENT_HOUR
+        )
+
+    def release_command(self, holder: Holder) -> str:
+        """The command that releases *holder*, with `--runner` when another runner holds its
+        item."""
+        item, runner = holder.session.item, holder.session.runner
+        shared = any(h.session.item == item and h.session.runner != runner for h in self.holders)
+        only = f" --runner {shlex.quote(runner)}" if shared else ""
+        return f"fr hosts release {shlex.quote(item)}{only} --yes"
+
+    def stuck_notes(self, blocking: Callable[[Holder], bool]) -> tuple[str, ...]:
+        """Why each *blocking* slot proposed for release is stuck, and how to release it."""
+        return tuple(
+            f"the slot of {label(h.session)} is stuck: {self.answers[h.token].detail}; "
+            f"if its session is gone, `{self.release_command(h)}`"
+            for h in self.holders
+            if blocking(h) and self.proposes_release(h)
         )
 
 
@@ -244,8 +262,17 @@ class FileHostCapacity:
         admission = self._decide(request, slots, sample)
         if admission.state == "held" or admission.cause in ("slots", "container"):
             # an ended session's slot is found without another caller
-            self._settle(slots, sample)
+            snap = self._settle(slots, sample)
             admission = self._decide(request, slots, sample)
+
+            def blocks(holder: Holder) -> bool:
+                if admission.state == "held":
+                    return holder.session == request.session
+                return holder.container if admission.cause == "container" else True
+
+            if admission.state == "held" or admission.cause in ("slots", "container"):
+                notes = (*admission.notes, *snap.stuck_notes(blocks))
+                admission = replace(admission, notes=notes)
         return admission
 
     def settle(self) -> Snapshot:

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import shlex
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -117,16 +116,6 @@ def _age(delta: timedelta) -> str:
     return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
 
 
-def release_command(snap: Snapshot, holder: Holder) -> str:
-    """The command that releases *holder*, with `--runner` when another runner holds its item."""
-    shared = any(
-        h.session.item == holder.session.item and h.session.runner != holder.session.runner
-        for h in snap.holders
-    )
-    runner = f" --runner {shlex.quote(holder.session.runner)}" if shared else ""
-    return f"fr hosts release {shlex.quote(holder.session.item)}{runner} --yes"
-
-
 def _state(snap: Snapshot, holder: Holder) -> tuple[str, str]:
     answer = snap.answers.get(holder.token)
     if answer is None:
@@ -200,7 +189,7 @@ def _text(snap: Snapshot) -> list[str]:
             age = _age(snap.taken_at - holder.reserved_at)
             lines.append(f"  {holder.session.runner}  {holder.session.item}  {shown}  {age}{box}")
             if snap.proposes_release(holder):
-                lines.append(f"      release it: {release_command(snap, holder)}")
+                lines.append(f"      release it: {snap.release_command(holder)}")
     if snap.queue:
         lines += ["", "Waiting, oldest first:"]
         for n, (waiter, reason) in enumerate(snap.queue, 1):
@@ -257,7 +246,7 @@ def _json(snap: Snapshot) -> dict[str, Any]:
                 "state": _state(snap, h)[0],
                 "detail": snap.answers[h.token].detail if h.token in snap.answers else None,
                 "silent_since": _when(h.silent_since),
-                "release": release_command(snap, h) if snap.proposes_release(h) else None,
+                "release": snap.release_command(h) if snap.proposes_release(h) else None,
             }
             for h in snap.holders
         ],

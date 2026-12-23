@@ -120,7 +120,8 @@ WaitCause = Literal["slots", "container", "busy"]
 @dataclass(frozen=True)
 class Admission:
     """The answer to a request. `holder` is the slot for `reserved` and `held`; `cause`
-    says what a `wait` waits for; `notes` name every sample that could not be read."""
+    says what a `wait` waits for; `notes` name every sample that could not be read, and every
+    stuck slot that keeps the caller waiting."""
 
     state: AdmissionState
     reason: str

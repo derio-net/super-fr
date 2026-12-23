@@ -360,6 +360,27 @@ def test_reserve_takes_the_container_place_of_an_ended_session(
     assert cap.reserve(_req("b", container=True)).state == "reserved"
 
 
+@pytest.mark.parametrize("asker", ["a", "b"])
+def test_a_caller_blocked_by_a_stuck_slot_is_told_why_and_how_to_free_it(
+    root: Path, asker: str
+) -> None:
+    cap = _cap(root, Said("server-gone"), Clock())
+    assert cap.reserve(_req("a")).notes == ()
+    adm = cap.reserve(_req(asker))
+    assert adm.state == ("held" if asker == "a" else "wait")
+    (note,) = adm.notes
+    assert "herdr a is stuck: fake" in note and "fr hosts release a --yes" in note
+
+
+def test_a_caller_is_not_told_of_a_stuck_slot_that_does_not_block_it(root: Path) -> None:
+    said = Said("present")
+    cap = _cap(root, said, Clock(), slots=2)
+    cap.reserve(_req("a"))
+    cap.reserve(_req("b"))
+    said.state["a"] = "server-gone"
+    assert cap.reserve(_req("b")).notes == ()
+
+
 def test_a_retry_after_a_failed_launch_reserves_again_while_slots_are_free(root: Path) -> None:
     said, clock = Said("absent"), Clock()
     cap = _cap(root, said, clock, slots=2)

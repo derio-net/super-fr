@@ -1,7 +1,7 @@
 ---
 title: "Host capacity: one count of agent sessions per host"
 tldr: |
-  Every agent session a caller starts on a host takes a slot in one ledger, so two drivers on one host cannot each fill it.
+  One ledger per host counts the agent sessions that reserved a slot in it, so that two drivers cannot each fill the host. No driver reserves yet.
   `fr hosts capacity` shows who holds a slot, who waits and why; `fr hosts release` frees a stuck one.
 standalone_style: broadsheet
 covers:
@@ -15,7 +15,11 @@ reviewed: 2026-12-23 written with the ledger (#2187)
 
 A host has one ledger of agent sessions, `~/.cache/fr/host/capacity.json`. A caller reserves
 a slot there before it starts a session, and the slot stays taken until the session's runner
-says the session is gone. The caller that has waited longest gets the next free slot.
+says the session is gone.
+
+The caller that has waited longest gets the next free slot it can use: one that only the
+container limit holds back is passed over until a container place is free. A caller that has not
+asked again for 15 minutes has left the queue, and joins at the back when it returns.
 
 Nothing reserves in it yet: the Local Router (S4-D) and the wave driver (S4-E) will. Until then
 `fr hosts capacity` shows an empty ledger, and sessions started any other way are not counted.
@@ -59,9 +63,10 @@ A holder's state is one of:
 - `absent, kept until its launch is over`: the caller has not said its launch ended, so absent
   means "not started yet". After 15 minutes absent ends the slot anyway.
 - `silent`: the runner failed to answer, or does not know.
-- `cannot be asked here`: the session belongs to another terminal server, or this fr lacks the
-  runner. Ask from a terminal of the server it names.
+- `cannot be asked here`: the session belongs to another terminal server, or this fr lacks its
+  runner. The line says where to ask, or that an fr with the runner is needed.
 - `server gone`: the terminal server the slot was reserved from no longer runs.
+- `changed while its runner was asked`: run the command again.
 
 A warning shows when container sessions hold more slots than the container runtime takes.
 
@@ -70,12 +75,13 @@ A warning shows when container sessions hold more slots than the container runti
 fr frees a slot only when the runner says the session is absent, asked from the terminal server
 the slot was reserved from. When a runner cannot say, the command proposes
 `fr hosts release <item> --yes`: at once when the terminal server is gone, and after an hour of
-silence otherwise. A slot that is only `cannot be asked here` is not stuck: run the command from a
-terminal of the server it names.
+silence otherwise. A caller that such a slot keeps waiting is told the same. A slot that is only
+`cannot be asked here` is not stuck: ask where its line says.
 
 `fr hosts release <item>` asks the runner again and, without `--yes`, only says what it would do.
-It refuses a session that is present and one that can only be asked from another terminal (exit
-1). Add `--runner <name>` when two runners hold the same item.
+It refuses, with exit 1, a session that is present, one that cannot be asked here, one that
+changed while it was asked, and an item that holds no slot. Add `--runner <name>` when two
+runners hold the same item.
 
 ## When the ledger cannot be used
 
