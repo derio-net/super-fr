@@ -1,0 +1,9 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-11-epics-kind-and-verbs
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-23T22:56:29+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: ran
+
+Step: pre-merge — CI: unit tests for the epic model and validator (each refusal of R3), the registry entry, the paths table and the quiet and stealth refusals (R1 to R4) (row `epic-artifact-kind`).
+
+Evidence: CI run 47135782429 green on the merged head of #1820 (714249eecb): test_epic_model, test_epic_validate and test_epic_paths. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
