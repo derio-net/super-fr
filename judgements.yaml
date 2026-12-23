@@ -43659,6 +43659,34 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: suite-steadiness
+  title: Tests that fail for their own reasons
+  ids:
+  - super-fr#1579
+  - super-fr#1824
+  - super-fr#1903
+  - super-fr#1904
+  - super-fr#1980
+  - super-fr#2031
+  - super-fr#2173
+  - super-fr#2177
+  rationale: 'Owns the named tests and workflows and run/code_tree.py. Also fix, in this PR, the clone
+    race that #2196 hit: a git clone from a test origin that repacks in the background (test_straggler).
+    The sweep evidence per issue (verdict, files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/.
+    Confirm each defect on main first; one that is gone gets evidence, not code. Fix small findings in
+    this PR instead of filing them. Ask the operator only for a real product decision, in one round. The
+    other wave 37 batches own the other areas, so stay in these files. pytest -n 2 at most in the container,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 15
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
@@ -47753,6 +47781,9 @@ queues:
   - kind: train_end
     at: '2026-12-23T07:18:40.640173Z'
     detail: 'the train ends: landed release-train-finishes, config-reads-fresh-clone'
+  - kind: queue_merged
+    at: '2026-12-23T07:23:49.290473Z'
+    main: a27c3a926391a7517d8d75fe56064eabfed9729f
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
