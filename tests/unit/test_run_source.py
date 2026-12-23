@@ -81,6 +81,30 @@ def test_a_solo_run_is_never_offered(tmp_path: Path, monkeypatch, reads: list[in
     assert source.discover() == []
 
 
+def test_a_ready_run_of_a_schema_1_workflow_is_never_offered(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    shape = "workflow: solo\nschema: 1\nunit: run\nsteps:\n  - {id: edit, kind: agent}\n"
+    work, _, run, source = _source(tmp_path, monkeypatch, shape)
+    assert run("push").exit_code == 0
+    (row,) = ready.listing(work, Forge()).rows
+    assert row.here.ready and row.withheld == ("schema-1 workflow",)
+    assert source.discover() == []
+
+
+def test_a_paused_run_is_never_offered(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    from tests.unit.test_solo_stops import CLI
+
+    work, _, run, source = _source(tmp_path, monkeypatch, CLI)
+    assert run("run", "advance", "$run", "--stop-after", "edit/one").exit_code == 0
+    assert run("push").exit_code == 0
+    (row,) = ready.listing(work, Forge()).rows
+    assert row.withheld == ("paused",)
+    assert source.discover() == []
+
+
 @pytest.mark.parametrize("shape", [GATE, CLI_ONLY])
 def test_a_waiting_or_delivered_run_is_never_offered(
     tmp_path: Path, monkeypatch, stations: None, reads: list[int], shape: str

@@ -10,8 +10,10 @@
 # unknown workflow (named), a forge that fails (named, exit 1). The second clone's listing has the
 # unit `fr run status --json` gives in the run's own workspace. `RunSource`, from the
 # installed fr_dispatch, offers nothing (every run is solo) and reads again only once a ref
-# moves. A `repo` repo and a stealth workspace are listed too. Nothing but remote-tracking
-# refs moves, no temporary directory is left, and `--no-fetch` reads with the origin gone.
+# moves; were the runs staffed by stations, it would offer the ready one and still neither the
+# schema-1 nor the paused one. A `repo` repo and a stealth workspace are listed too. Nothing but
+# remote-tracking refs moves, no temporary directory is left, and `--no-fetch` reads with the
+# origin gone.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -45,6 +47,21 @@ unit: run
 steps:
   - {id: plan, kind: agent, station: architect, skill: plan, emits: [plan]}
   - {id: edit, kind: agent, station: developer, skill: edit, needs: [plan]}
+YAML
+cat > "$shapes/old.yaml" <<'YAML'
+workflow: old
+schema: 1
+unit: run
+steps:
+  - {id: edit, kind: agent}
+YAML
+cat > "$shapes/paced.yaml" <<'YAML'
+workflow: paced
+schema: 2
+unit: run
+steps:
+  - {id: check, kind: cli, station: engine, run: echo ok}
+  - {id: edit, kind: agent, station: editor, skill: read}
 YAML
 cp "$shapes/solo.yaml" "$shapes/doomed.yaml" && sed -i.bak 's/workflow: solo/workflow: doomed/' \
   "$shapes/doomed.yaml" && rm "$shapes/doomed.yaml.bak"
@@ -213,10 +230,25 @@ require_exit 1 "$READY"
   || fail "a forge failure is named: $READY"
 
 # --- ready-tickets-source: RunSource from the installed fr_dispatch -----------------------
-"$PY" - "$base" <<'PY' || fail "RunSource"
+start feat/o old
+run_fr out push
+require_exit 0 "$out"
+start feat/q paced
+run_fr out run advance "$month-q" --stop-after check
+require_exit 0 "$out"
+run_fr out push
+require_exit 0 "$out"
+cd "$base" || fail "base"
+ready_json
+[ "$(row "$READY" "$month-o" "['withheld']")" = "['schema-1 workflow', 'solo staffing']" ] \
+  || fail "a schema-1 run is withheld: $READY"
+[ "$(row "$READY" "$month-q" "['withheld']")" = "['paused', 'solo staffing']" ] \
+  || fail "a paused run is withheld: $READY"
+"$PY" - "$base" "$a" <<'PY' || fail "RunSource"
 import subprocess, sys
 from pathlib import Path
 from fr.run import ready
+from fr.run.ticket_source import TicketSource
 from fr_dispatch.run_source import RunSource
 
 reads = []
@@ -229,6 +261,12 @@ subprocess.run(["git", "-C", sys.argv[1], "update-ref", "refs/remotes/origin/mov
                check=True)
 source.discover()
 assert len(reads) == 2, f"not read again after a ref moved: {reads}"
+
+# as if every shape had station staffing, which the grammar refuses until a Router exists
+manifest = TicketSource.manifest
+TicketSource.manifest = lambda *a: manifest(*a).model_copy(update={"staffing": "stations"})
+offered = [item.payload["unit"]["run"] for item in RunSource(Path(sys.argv[1])).discover()]
+assert offered == [sys.argv[2]], f"offered beside the one ready run: {offered}"
 PY
 
 # --- ready-tickets-read-only ---------------------------------------------------------------
