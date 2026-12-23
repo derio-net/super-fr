@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: fr hosts capacity shows one count of agent sessions per host, who waits and why; fr hosts release frees a stuck slot
