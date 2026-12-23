@@ -435,6 +435,26 @@ def test_a_branch_named_like_the_folder_of_others_keeps_none_of_them_out(
     assert "`git update-ref -d refs/remotes/origin/Feat`" in why
 
 
+def test_a_merge_the_forge_gives_no_commit_of_is_named_and_offers_nothing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.placement.merged import ClientMergedPrs
+
+    class Client:
+        def list_prs_by_head(self, _repo: str, branch: str) -> list[dict[str, Any]]:
+            row = {"number": 7, "state": "MERGED", "isCrossRepository": False}
+            return [row | {"headRefName": branch}]
+
+        def pr_view(self, _repo: str, _number: int) -> dict[str, Any]:
+            return {"state": "MERGED", "merge_commit": None}
+
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    forge: Any = ClientMergedPrs(Client(), "derio-net/widgets")  # type: ignore[arg-type]
+    found = _list(work, forge, refresh(work))
+    assert not found.rows and "no merge commit" in _named(found)[rid]
+
+
 # --- pushed bytes ----------------------------------------------------------------------------
 
 
