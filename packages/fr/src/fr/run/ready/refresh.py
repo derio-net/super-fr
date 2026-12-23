@@ -7,7 +7,7 @@ import re
 import shlex
 import subprocess
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -128,21 +128,23 @@ def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
             reported[branch] = sha
     by_name = _read_by_name(main)
     held, symbolic = _held(main)
-    for name, sha in _hidden(main, held, reported).items():
+    blocked |= _like_anothers(main, reported, by_name)
+    # a name with a twin is blocked first: to put its ref back would overwrite the twin's
+    for name, sha in _hidden(main, held, reported.keys() - blocked.keys()).items():
         # a fetch compares with what git lists, so it would leave the other commit there
         git_answer(main, "update-ref", f"{_ORIGIN}{name}", held[name], sha)
-    blocked |= _blocked(held.keys(), reported) | _like_anothers(main, reported, by_name)
-    moved = [b for b in reported if b not in blocked and held.get(b) != reported[b]]
+    live = reported.keys() - blocked.keys()
+    moved = [b for b in reported if b in live and held.get(b) != reported[b]]
+    blocked |= _blocked(held.keys() - live, moved, _key(main))
     store = _common_dir(main) or main
     for branch in moved:
         if branch in symbolic or _is_symbolic(store / f"{_ORIGIN}{branch}"):
             blocked[branch] = "is not fetched: here its remote-tracking ref is a symbolic one"
     said = ""
     if wanted := [b for b in moved if b not in blocked]:
-        specs = "".join(f"{_spec(b)}\n" for b in wanted)
-        said = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True).stderr
+        said = _fetch(main, wanted)
         held, _ = _held(main)
-    held |= dict.fromkeys(_hidden(main, held, reported), "")
+    held |= dict.fromkeys(_hidden(main, held, reported.keys() - blocked.keys()), "")
     # beside `Feat/x`, a disk that ignores case keeps `feat/y` as `Feat/y`: listed so, and read
     # by its own name all the same
     unlisted = _by_name(main, [b for b in reported if b not in blocked and b not in held])
@@ -180,6 +182,17 @@ _FETCH = (
 """`--refmap=`: the refs the refspec names move, and none the clone's own configuration adds."""
 
 
+def _fetch(main: Path, branches: list[str]) -> str:
+    """Fetch *branches* and give what git said. It stops at some refs it cannot store and leaves
+    the rest: then each half is fetched alone, so one ref keeps no other out."""
+    specs = "".join(f"{_spec(b)}\n" for b in branches)
+    done = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True)
+    if done.returncode in (0, 1) or len(branches) == 1:
+        return done.stderr
+    half = len(branches) // 2
+    return _fetch(main, branches[:half]) + _fetch(main, branches[half:])
+
+
 def _spec(branch: str) -> str:
     """Forced: a rewritten branch is no failure."""
     return f"+refs/heads/{branch}:{_ORIGIN}{branch}"
@@ -188,15 +201,15 @@ def _spec(branch: str) -> str:
 def _network(
     where: Path, *args: str, stdin: str | None = None, partly: bool = False
 ) -> subprocess.CompletedProcess[str]:
-    """One network command. *partly*: exit 1, git's word for refs it could not store, is an
-    answer, and the caller looks at each."""
+    """One network command. *partly*: exit 1, or a failure that names a remote-tracking ref, is
+    git's word for refs it could not store: an answer, and the caller looks at each."""
     try:
         done = git_answer(
             where, *args, timeout=NETWORK_SECONDS, stdin=stdin, errors="surrogateescape"
         )
     except (GitUnavailableError, OSError) as exc:
         raise FetchError(f"the origin did not answer: {exc}") from exc
-    if done.returncode and not (partly and done.returncode == 1):
+    if done.returncode and not (partly and (done.returncode == 1 or _ORIGIN in done.stderr)):
         said = done.stderr.strip() or f"git exit {done.returncode}"
         raise FetchError(f"the origin did not answer: {said}")
     return done
@@ -273,38 +286,61 @@ def _is_symbolic(ref: Path) -> bool:
 
 def _like_anothers(main: Path, branches: Iterable[str], by_name: Iterable[str]) -> dict[str, str]:
     """Where the filesystem ignores case, `FR` and `fr` are one ref: each branch that would
-    stand for one of *by_name* or in its way."""
-    if git_answer(main, "config", "--type=bool", "--get", "core.ignorecase").stdout != "true\n":
+    stand for one of *by_name* or in its way, any others that are one ref, and a `Feat` in the
+    way of every `feat/x`."""
+    if _key(main) is not _folded:
         return {}
-    out = {}
+    twins: dict[str, list[str]] = {}
+    above: dict[str, str] = {}
     for branch in branches:
-        folded = _folded(branch)
-        for own in by_name:
-            alike = folded == _folded(own) or folded.startswith(f"{_folded(own)}/")
-            if alike and branch != own and not branch.startswith(f"{own}/"):
-                out[branch] = f"is never fetched: this host cannot tell its name from {own}"
-    return out
+        twins.setdefault(_folded(branch), []).append(branch)
+        above |= {_folded(up): branch for up in _above(branch)}
+    like = {}
+    for folded, names in twins.items():
+        for branch in names:
+            if branch not in by_name and len(names) > 1:
+                like[branch] = next(name for name in names if name != branch)
+            elif branch not in by_name and folded in above:
+                like[branch] = above[folded]
+            for own in by_name:
+                alike = folded == _folded(own) or folded.startswith(f"{_folded(own)}/")
+                if alike and branch != own and not branch.startswith(f"{own}/"):
+                    like[branch] = own
+    why = "is never fetched: this host cannot tell its name from"
+    return {branch: f"{why} {name}" for branch, name in like.items()}
+
+
+def _above(branch: str) -> set[str]:
+    return {branch[:i] for i, char in enumerate(branch) if char == "/"}
+
+
+def _key(main: Path) -> Callable[[str], str]:
+    """What two names of one file share on this host's filesystem."""
+    asked = git_answer(main, "config", "--type=bool", "--get", "core.ignorecase")
+    return _folded if asked.stdout == "true\n" else str
 
 
 def _folded(name: str) -> str:
     return unicodedata.normalize("NFC", name).casefold()
 
 
-def _blocked(held: Iterable[str], branches: Iterable[str]) -> dict[str, str]:
-    """git keeps no ref `topic` beside `topic/x`, and nothing is pruned here: each branch that
-    the ref of a branch gone from the origin keeps out, with the command that removes it."""
+def _blocked(
+    stale: Iterable[str], branches: Iterable[str], key: Callable[[str], str]
+) -> dict[str, str]:
+    """git keeps no ref `topic` beside `topic/x`, and nothing is pruned here: each of *branches*
+    that a *stale* ref keeps out (its branch is gone, or never fetched), with the command that
+    removes it."""
     from fr.reason_text import safe_reason
 
-    branches = set(branches)
-    stale = set(held) - branches
+    left = sorted((key(ref), ref) for ref in stale)
     out = {}
     for branch in branches:
-        above = {branch[:i] for i, char in enumerate(branch) if char == "/"}
-        if found := sorted(s for s in stale if s in above or s.startswith(f"{branch}/")):
+        above, below = _above(key(branch)), f"{key(branch)}/"
+        if found := [ref for name, ref in left if name in above or name.startswith(below)]:
             remove = " && ".join(
                 f"git update-ref -d {shlex.quote(f'{_ORIGIN}{ref}')}" for ref in found
             )
-            out[branch] = f"cannot be fetched beside {', '.join(found)}, gone from the origin"
+            out[branch] = f"cannot be fetched beside {', '.join(found)}, whose ref is left here"
             if safe_reason(remove, limit=len(remove)) == remove:  # else it names another ref
                 out[branch] += f"; remove its ref: `{remove}`"
     return out

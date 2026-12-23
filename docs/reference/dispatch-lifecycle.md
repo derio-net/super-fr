@@ -193,12 +193,15 @@ origin counts as not published. A branch that such a leftover ref keeps out (git
 ref `topic` beside `topic/x`) is named with the command that removes the ref.
 
 Anyone who can push names the origin's branches, so each ref is read only while it holds the
-commit the origin reported. One that does not (it moved meanwhile, or two names are one file
-on this host), a branch named `HEAD`, a name that is not UTF-8 and, where the filesystem
-ignores case, a name like `FR` beside `fr` are named and read from no ref. When it is `fr`,
-`fr-config` or the default branch that does not hold it, the command exits 2.
+commit the origin reported. One that does not (it moved meanwhile), a branch named `HEAD` and
+a name that is not UTF-8 are named and read from no ref. So are, where the filesystem ignores
+case, a `Feat` beside `feat/x` and two branches whose names differ in case alone; of `FR` and
+`fr` that is `FR` alone, and the same goes for `fr-config` and the default branch. When one of
+these three does not hold the reported commit, the command exits 2.
 
-`--no-fetch` reads the last fetch and starts no git network process; the forge is still asked
+`--no-fetch` reads the last fetch as git lists it and starts no git network process: where the
+filesystem ignores case, a branch git lists in another spelling (`feat/y` as `Feat/y`, beside
+`Feat/x`) then counts as not published. The forge is still asked
 which branches merged, and a run it gave no answer for is named. `--json` prints the same as
 data. Exit 0 when everything was read, 1 when a run, a workspace or a record could not be (each
 is named under `Unreadable`), 2 when the origin could not be fetched or the placement branch or

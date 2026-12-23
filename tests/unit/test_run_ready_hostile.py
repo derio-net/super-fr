@@ -180,6 +180,33 @@ def test_a_branch_stored_in_another_spelling_is_read_as_its_own(
     assert row.here.ready and row.elsewhere.ready
 
 
+@pytest.mark.parametrize("branch", ["FR", "FR-CONFIG", "Feat/Book"])
+def test_a_branch_with_a_twin_in_another_case_overwrites_no_ref(
+    tmp_path: Path, monkeypatch, branch: str
+) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    origin, own = tmp_path / "origin.git", branch.lower()
+    evil = _evil(origin)
+    _pack(origin, {f"refs/heads/{branch}".encode(): evil})
+    git(work, "config", "core.ignorecase", "true")
+    good = git(origin, "rev-parse", f"refs/heads/{own}").strip()
+    git(work, "fetch", "-q", "origin", evil)
+    git(work, "update-ref", "-d", f"refs/remotes/origin/{own}")
+    # as a clone leaves both, and a later fetch the good one
+    with (work / ".git/packed-refs").open("a") as packed:
+        packed.write(f"{evil} refs/remotes/origin/{branch}\n")
+    git(work, "update-ref", f"refs/remotes/origin/{own}", good)
+    for _ in range(3):
+        got = refresh(work)
+        assert git(work, "rev-parse", f"refs/remotes/origin/{own}").strip() == good
+        found = _list(work, got=got)
+        if branch == "Feat/Book":
+            assert set(got.blocked) == {branch, own} and rid in _named(found)
+        else:
+            assert set(got.blocked) == {branch} and _row(found, rid).elsewhere.ready
+
+
 def _moved_by_another(monkeypatch: pytest.MonkeyPatch, work: Path, branch: str) -> str:
     """After each fetch the ref of *branch* holds a commit the origin did not report."""
     from fr.run.ready import refresh as module
@@ -335,6 +362,40 @@ def test_a_branch_git_cannot_store_here_stops_no_other(tmp_path: Path) -> None:
     got = refresh(work)
     assert list(got.blocked) == ["aaa"]
     assert git(work, "rev-parse", "origin/zed") == git(origin, "rev-parse", "zed")
+
+
+def test_a_branch_git_stops_the_whole_fetch_at_stops_no_other(tmp_path: Path) -> None:
+    work, origin = make_repo(tmp_path), tmp_path / "origin.git"
+    git(work, "config", "core.logAllRefUpdates", "true")
+    names = ["aaa", "bbb", "topic/x", "zed"]
+    for name in names:
+        git(origin, "branch", "-q", name, "main")
+    logs = work / ".git/logs/refs/remotes/origin"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "topic").write_text("")
+    got = refresh(work)
+    assert list(got.blocked) == ["topic/x"] and "git could not store it" in got.blocked["topic/x"]
+    for name in ("aaa", "bbb", "zed"):
+        assert git(work, "rev-parse", f"origin/{name}") == git(origin, "rev-parse", name)
+
+
+def test_a_branch_named_like_the_folder_of_others_keeps_none_of_them_out(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Where the disk ignores case git keeps no `feat/book` beside a `Feat`."""
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "config", "core.ignorecase", "true")
+    origin = tmp_path / "origin.git"
+    _pack(origin, {b"refs/heads/Feat": _evil(origin)})
+    got = refresh(work)
+    assert list(got.blocked) == ["Feat"]
+    assert _row(_list(work, got=got), rid).elsewhere.ready
+    # a plain fetch had stored it before `feat/book` was there
+    git(work, "update-ref", "-d", "refs/remotes/origin/feat/book")
+    git(work, "update-ref", "refs/remotes/origin/Feat", "main")
+    why = refresh(work).blocked["feat/book"]
+    assert "`git update-ref -d refs/remotes/origin/Feat`" in why
 
 
 # --- pushed bytes ----------------------------------------------------------------------------

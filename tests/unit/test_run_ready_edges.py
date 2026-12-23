@@ -858,7 +858,7 @@ def test_the_remedy_for_a_stale_ref_does_what_it_says_and_no_more(
     git(origin, "branch", "-q", "-D", stale)
     git(origin, "branch", "-q", f"{stale}/x", "main")
     (reason,) = refresh(work).blocked.values()
-    assert "gone from the origin" in reason
+    assert "whose ref is left here" in reason
     assert (f"`{remedy}`" in reason) if remedy else ("update-ref" not in reason)
 
 
