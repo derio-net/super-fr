@@ -43506,6 +43506,55 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: epic-intake
+  title: An epic child is recognised at intake, and epic status always prints
+  ids:
+  - super-fr#2170
+  - super-fr#2171
+  - super-fr#2172
+  rationale: 'Owns epic/status.py, the wayfinding handoff and its guide. #2172 has a second case in its
+    body. The sweep evidence per issue (verdict, files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/.
+    Confirm each defect on main first; one that is gone gets evidence, not code. Fix small findings in
+    this PR instead of filing them. Ask the operator only for a real product decision, in one round. The
+    other wave 37 batches own the other areas, so stay in these files. pytest -n 2 at most in the container,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 9
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
+- id: triage-board-fixes
+  title: The triage board tells the truth
+  ids:
+  - super-fr#1814
+  - super-fr#1845
+  - super-fr#1847
+  - super-fr#1900
+  - super-fr#1911
+  - super-fr#1854
+  - super-fr#1855
+  - super-fr#1179
+  - super-fr#2184
+  rationale: 'Owns triage/views.py, lanes.py, kanban_render.py, history.py, path_match.py and the admit,
+    issue and kanban commands. #2184 is the import cycle between them. The sweep evidence per issue (verdict,
+    files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect
+    on main first; one that is gone gets evidence, not code. Fix small findings in this PR instead of
+    filing them. Ask the operator only for a real product decision, in one round. The other wave 37 batches
+    own the other areas, so stay in these files. pytest -n 2 at most in the container, one run at a time;
+    CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never approve or merge.'
+  order: 10
+  wave: 37
+  after:
+  - reviewed-note-conflicts
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
