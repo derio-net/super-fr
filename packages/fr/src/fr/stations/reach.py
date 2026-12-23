@@ -17,6 +17,12 @@ _PORT: Final = re.compile(r"[0-9]{1,5}")
 _FORM: Final = "`<host>:<port>` (a DNS name, an IPv4 address or `[<IPv6>]`, and a port 1-65535)"
 
 
+def shown(value: object) -> str:
+    """*value* as an error names it: a scalar as written, a container by its type alone
+    (a few nested YAML aliases can spell out to gigabytes)."""
+    return type(value).__name__ if isinstance(value, (dict, list, set, tuple)) else repr(value)
+
+
 def _host_problem(host: str) -> str | None:
     if host.startswith("["):
         if not host.endswith("]"):
@@ -43,7 +49,7 @@ def _host_problem(host: str) -> str | None:
 def entry_problem(entry: object) -> str | None:
     """Why one `reach:` entry is malformed, or None."""
     if not isinstance(entry, str):
-        return f"{entry!r} is not a string"
+        return f"{shown(entry)} is not a string"
     host, colon, port = entry.rpartition(":")
     if not colon or not host or "]" in port:
         return f"{entry!r} names no port: write {_FORM}"
@@ -51,6 +57,21 @@ def entry_problem(entry: object) -> str | None:
         return f"{entry!r}: the port must be 1-65535; write {_FORM}"
     why = _host_problem(host)
     return None if why is None else f"{entry!r}: {why}; write {_FORM}"
+
+
+def profiles_problem(profiles: object) -> str | None:
+    """Why a `profiles:` block cannot be read for its `reach:` keys, or None: absent, or a
+    mapping from a name to a mapping (or to nothing)."""
+    if profiles is None:
+        return None
+    if not isinstance(profiles, dict):
+        return f"`profiles:` must be a mapping from a name to a profile, got {shown(profiles)}"
+    bad = [
+        f"profile `{name}` must be a mapping, got {shown(entry)}"
+        for name, entry in profiles.items()
+        if entry is not None and not isinstance(entry, dict)
+    ]
+    return "; ".join(bad) or None
 
 
 def reach_problem(entry: object) -> str | None:
@@ -61,6 +82,6 @@ def reach_problem(entry: object) -> str | None:
         return None
     reach = entry["reach"]
     if not isinstance(reach, list):
-        return f"`reach:` must be a list of {_FORM}, got {reach!r}"
+        return f"`reach:` must be a list of {_FORM}, got {shown(reach)}"
     bad = [why for item in reach if (why := entry_problem(item)) is not None]
     return "; ".join(f"`reach:` entry {why}" for why in bad) or None

@@ -290,13 +290,17 @@ class ConfigSpace:
         except (OSError, UnicodeDecodeError) as exc:
             raise SettingsError(f"{rel(_below(name))} is unusable: {exc}") from exc
 
-    def require_whole_clone(self, name: str) -> None:
+    def require_whole_clone(self, name: str, *, guarded: bool = False) -> None:
         """Refuse to answer for *name* under `repo` from a clone that may lack the
         configuration branch, for a quiet repo without `origin/fr-config` looks like a `repo`
         one: a shallow clone, and one whose fetches leave that branch out (`git clone
         --single-branch`, which `git fetch --unshallow` does not widen). With no `origin` there
         is no such branch. A one-branch `git fetch origin <branch>` under a refspec that names
-        every branch cannot be told from a `repo` clone, and reads as absent."""
+        every branch cannot be told from a `repo` clone, and reads as absent.
+
+        *guarded*: the file selects access, so a clone whose remotes are all called something
+        else refuses too. fr reads the quiet switch from `origin` alone, so it would take a
+        quiet repo cloned with `git clone -o upstream` for a `repo` one."""
         from fr.git import GitUnavailableError, git_answer
         from fr.settings import SettingsError
 
@@ -316,6 +320,13 @@ class ConfigSpace:
                 )
         lines = [line.partition(" ") for line in remote.stdout.splitlines()]
         if not any(key == "remote.origin.url" for key, _, _ in lines):
+            others = git_answer(root, "remote").stdout.split() if guarded else []
+            if others and "origin" not in others:
+                raise SettingsError(
+                    f"no remote here is called `origin`, so fr cannot tell whether a reviewed "
+                    f"branch holds {what}; run `git remote rename {others[0]} origin`, then "
+                    "`git fetch origin`"
+                )
             return
         specs = [value for key, _, value in lines if key == "remote.origin.fetch"]
         head = f"refs/heads/{CONFIG_BRANCH}"

@@ -249,7 +249,8 @@ entry-point group, so adding one edits no existing package.
 `tick` is a library function, not an `fr` command, and super-fr ships nothing that calls
 it. The deployment that runs a runner supplies the scheduled process that calls
 `fr_dispatch.tick`. `fr apply --to` and `fr triage batch dispatch` call other parts of
-`fr_dispatch` (its runner registry, item graph and reachability gate).
+`fr_dispatch` (its runner registry, item graph and reachability gate). `fr hosts check` reads
+the runner registry.
 
 When a queued phase sits still, work through these, in order:
 
@@ -308,6 +309,11 @@ each session's status, and `SessionNotes` says why a session is blocked. `Sessio
 says which idle sessions still have background shells, monitors or subagents running. The
 Batches page uses it to show `waits for background`. The herdr runner implements it by
 reading the screen of each idle Claude pane; a runner without it simply reports none.
+
+[`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
+`capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,
+in fr's ids (`claude-code`). The check refuses a binding whose runner sets `capabilities`
+only when it is built.
 
 ## What does dispatch not do?
 

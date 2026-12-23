@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from fr.stations.model import StationsError, parse_host, parse_stations
-from fr.stations.reach import reach_problem
+from fr.stations.reach import profiles_problem, reach_problem
 
 STATIONS = "stations.yaml"
 HOST = "hosts.yaml"
@@ -164,8 +164,26 @@ def test_a_value_yaml_cannot_build_is_a_named_error(value: str) -> None:
     assert "not valid YAML" in _stations_error(f"schema_version: 1\nstations: {value}\n")
 
 
-def test_an_alias_inside_its_own_anchor_is_a_named_error() -> None:
-    assert "not valid YAML" in _stations_error("schema_version: 1\nstations: &a\n  x: *a\n")
+@pytest.mark.parametrize(
+    "stations", ["&a\n  x: *a", "{x: {requires: &a [*a]}}"], ids=["mapping", "list"]
+)
+def test_an_alias_inside_its_own_anchor_is_a_named_error(stations: str) -> None:
+    assert "`stations.x" in _stations_error(f"schema_version: 1\nstations: {stations}\n")
+
+
+@pytest.mark.parametrize("key", ["stations", "schema_version"])
+def test_nested_aliases_do_not_multiply_the_work(key: str) -> None:
+    """Forty levels of nine spell out to 9**40 items; read once each, they are forty lists."""
+    levels = ["a0: &a0 [x, x, x, x, x, x, x, x, x]"]
+    levels += [f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 9)}]" for n in range(1, 40)]
+    head = "" if key == "schema_version" else "schema_version: 1\n"
+    assert _stations_error(f"{head}{'\n'.join(levels)}\n{key}: *a39\n")
+
+
+def test_a_profile_block_that_hides_its_reach_is_named() -> None:
+    assert profiles_problem(None) is None and profiles_problem({"dev": None, "ops": {}}) is None
+    assert "`profiles:` must be a mapping" in (profiles_problem([{"dev": {}}]) or "")
+    assert "profile `dev` must be a mapping" in (profiles_problem({"dev": "x"}) or "")
 
 
 def test_every_problem_of_a_file_is_named_at_once() -> None:

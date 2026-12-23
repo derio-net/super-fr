@@ -148,6 +148,11 @@ method, `session_background(items)`, and returns the ids of the items whose sess
 while background work runs. A runner that raises costs the Batches page one note and no
 background reading.
 
+`fr hosts check` reads two attributes off the runner's class, without building it:
+`capabilities`, which every runner declares, and the optional `harnesses`, the fr harness ids
+it can start. Declare both on the class. The check refuses a binding whose runner has no
+`capabilities` there.
+
 ## The optional plan profile
 
 A repo can add `.fr/plan-config.yaml` to set the plan filename pattern, the required headers

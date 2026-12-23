@@ -199,6 +199,18 @@ def test_an_owner_grant_reads_the_granted_commit(
     assert _requires(root) == {"git", "browser"}
 
 
+def test_an_owner_grant_without_the_file_names_the_worktrees_copy_as_unreviewed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _quiet(tmp_path, None)
+    where = quiet_checkout(root)
+    sha = git(where, "rev-parse", "HEAD").strip()
+    (where / ".fr" / "stations.yaml").write_text(MINE)
+    monkeypatch.setattr(trust, "snapshot", lambda _s, **_k: SimpleNamespace(sha=sha))
+    assert "ops" not in load_stations(root)
+    assert "is not on the fetched tip" in capsys.readouterr().err
+
+
 def test_a_tip_without_the_file_gives_the_shipped_stations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -369,6 +381,24 @@ def test_under_repo_a_clone_that_may_lack_the_branch_refuses(
         (clone / ".fr" / "stations.yaml").write_text(MINE)
     with pytest.raises(SettingsError, match="may lack the branch"):
         load_stations(clone)
+
+
+def test_a_quiet_repo_cloned_under_another_remote_name_refuses(tmp_path: Path) -> None:
+    _quiet(tmp_path)
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", "-o", "upstream", str(tmp_path / "origin.git"), str(clone))
+    (clone / ".fr").mkdir(exist_ok=True)
+    (clone / ".fr" / "stations.yaml").write_text(MINE)
+    with pytest.raises(SettingsError, match="git remote rename upstream origin"):
+        load_stations(clone)
+
+
+def test_a_repo_with_no_remote_reads_its_own_file(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    git(root, "remote", "remove", "origin")
+    (root / ".fr").mkdir()
+    (root / ".fr" / "stations.yaml").write_text(MINE)
+    assert "ops" in load_stations(root)
 
 
 def test_under_repo_an_undecodable_file_refuses(tmp_path: Path) -> None:

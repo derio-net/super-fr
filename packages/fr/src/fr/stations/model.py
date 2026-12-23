@@ -22,6 +22,7 @@ import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from fr.capabilities import CAPABILITIES
+from fr.stations.reach import shown
 from fr.workflow.model import Station as StationName
 from fr.yamlio import StrictLoader
 
@@ -180,18 +181,24 @@ class _Loader(StrictLoader):
         raise _RepeatedKeyError(key)
 
 
-def _not_text(doc: Any, where: str = "") -> str | None:
-    """The first mapping key of *doc* that is not text (`on:` is `true` in YAML), or None."""
+def _not_text(doc: Any, where: str = "", seen: set[int] | None = None) -> str | None:
+    """The first mapping key of *doc* that is not text (`on:` is `true` in YAML), or None.
+    *seen* holds the containers already read: an alias shares one, so each is read once."""
+    seen = set() if seen is None else seen
+    if id(doc) in seen:
+        return None
+    if isinstance(doc, (dict, list)):
+        seen.add(id(doc))
     if isinstance(doc, dict):
         for key, value in doc.items():
             if not isinstance(key, str):
                 inside = f" in `{where}`" if where else ""
                 return f"key `{key!r}`{inside} is not text; quote it"
-            if (why := _not_text(value, f"{where}.{key}" if where else key)) is not None:
+            if (why := _not_text(value, f"{where}.{key}" if where else key, seen)) is not None:
                 return why
     elif isinstance(doc, list):
         for place, value in enumerate(doc, 1):
-            if (why := _not_text(value, f"{where}#{place}")) is not None:
+            if (why := _not_text(value, f"{where}#{place}", seen)) is not None:
                 return why
     return None
 
@@ -230,8 +237,7 @@ def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, sourc
     except yaml.YAMLError as exc:
         raise StationsError(f"{source}: not valid YAML: {exc}") from exc
     except (ValueError, TypeError, LookupError, AttributeError, RecursionError) as exc:
-        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`); an alias
-        # inside its own anchor recurses.
+        # PyYAML's scalar constructors leak these (a date `2026-13-45`, `!!int x`).
         raise StationsError(f"{source}: not valid YAML: a value cannot be read ({exc})") from exc
     if not isinstance(doc, dict):
         raise StationsError(f"{source}: must be a mapping with `schema_version: {SCHEMA_VERSION}`")
@@ -247,7 +253,7 @@ def _parse[M: (StationsFile, HostFile)](model: type[M], data: bytes | str, sourc
         )
     if version != SCHEMA_VERSION or isinstance(version, bool):
         raise StationsError(
-            f"{source}: `schema_version`: must be {SCHEMA_VERSION}, got {version!r}"
+            f"{source}: `schema_version`: must be {SCHEMA_VERSION}, got {shown(version)}"
         )
     try:
         return model.model_validate(doc)

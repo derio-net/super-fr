@@ -115,11 +115,13 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     from fr.settings import SettingsError
 
     if space.placement == _REPO:
-        space.require_whole_clone(name)
+        space.require_whole_clone(name, guarded=True)
         return space.text(name)
     below = _below(name)
     granted, text = _granted(space, below)
-    if granted:
+    if granted:  # the granted commit is the fetched tip
+        if text is None and space.file(name).is_file():
+            _unreviewed(space.file(name), what, space)
         return text
     if not branch_fetched(space) and _origin_lacks_branch(space):
         return None  # no configuration branch yet: the space declares nothing
@@ -129,9 +131,9 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
             on_branch = space.at_default(name) is not None
         except UnicodeDecodeError:
             on_branch = True
-        except SettingsError:  # no fetched tip here: the shipped one is used either way
+        except SettingsError as exc:  # the shipped one is used either way
             _say(
-                f"cannot tell whether {space.ref} holds {below}, and {answer.branch} on "
+                f"cannot tell whether {space.ref} holds {below} ({exc}), and {answer.branch} on "
                 f"{answer.repo} is not protected ({answer.reason}); the shipped one is used"
             )
             return None
@@ -244,7 +246,8 @@ def _origin_lacks_branch(space: ConfigSpace) -> bool:
 
         try:
             return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
-        except SettingsError:
+        except SettingsError as exc:
+            _say(f"cannot ask whether {space.ref.removeprefix('origin/')} exists: {exc}")
             return False
     branch = space.ref.removeprefix("origin/")
     probe = _default_network(repo)(

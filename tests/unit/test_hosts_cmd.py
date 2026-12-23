@@ -111,6 +111,20 @@ def test_a_malformed_repo_stations_file_exits_two(repo: Path, tmp_path: Path) ->
     (repo / ".fr" / "stations.yaml").write_text("schema_version: 1\nstations: {x: {limit: 0}}\n")
     code, out = _check()
     assert code == 2 and "`stations.x.limit`" in out
+    (tmp_path / "xdg" / "fr" / "hosts.yaml").unlink()
+    code, out = _check()
+    assert code == 2 and "`stations.x.limit`" in out, "a bad file is an error on every host"
+
+
+@pytest.mark.usefixtures("prober")
+def test_text_from_a_file_cannot_reorder_or_colour_what_is_printed(repo: Path) -> None:
+    (repo / ".fr").mkdir(exist_ok=True)
+    (repo / ".fr" / "stations.yaml").write_text(
+        'schema_version: 1\nstations: {"\\u202eevil\\u2066\\e[31m": {}}\n'
+    )
+    code, out = _check()
+    assert code == 2 and "\\u202eevil\\u2066\\x1b[31m" in out
+    assert not {"\u202e", "\u2066", "\x1b"} & set(out)
 
 
 @pytest.mark.usefixtures("prober")
@@ -122,8 +136,18 @@ def test_a_malformed_repo_stations_file_exits_two(repo: Path, tmp_path: Path) ->
         b"schema_version: [\n",
         b"schema_version: 3\ndefault: 2026-13-45\n",
         b"schema_version: 3\ndefault: " + b"[" * 3000 + b"]" * 3000,
+        b"schema_version: 3\nprofiles:\n  - dev: {reach: ['https://x']}\n",
+        b"schema_version: 3\nprofiles: {dev: x}\n",
     ],
-    ids=["not-a-mapping", "not-text", "not-yaml", "bad-date", "too-deep"],
+    ids=[
+        "not-a-mapping",
+        "not-text",
+        "not-yaml",
+        "bad-date",
+        "too-deep",
+        "profiles-a-list",
+        "profile-a-word",
+    ],
 )
 def test_unusable_profile_declarations_exit_two_naming_the_file(
     repo: Path, tmp_path: Path, text: bytes

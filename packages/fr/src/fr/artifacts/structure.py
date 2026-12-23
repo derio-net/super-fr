@@ -945,14 +945,14 @@ _PROFILES_V2_KEYS = ("schema_version", "profiles", "default", "forge", "ci", "tr
 def _reach_problems(data: dict[str, Any]) -> list[str]:
     """Every profile whose `reach:` is malformed (spec 2026-12-batch-station-bindings R8), at
     every version: an unknown profile key is tolerated by every released fr."""
-    from fr.stations.reach import reach_problem
+    from fr.stations.reach import profiles_problem, reach_problem
 
     profiles = data.get("profiles")
-    if not isinstance(profiles, dict):
-        return []
+    if (shape := profiles_problem(profiles)) is not None:
+        return [shape]
     return [
         f"profile `{name}`: {why}"
-        for name, entry in profiles.items()
+        for name, entry in (profiles or {}).items()
         if (why := reach_problem(entry)) is not None
     ]
 

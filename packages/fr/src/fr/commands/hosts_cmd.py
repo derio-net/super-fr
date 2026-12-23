@@ -16,7 +16,6 @@ from __future__ import annotations
 import functools
 import importlib.util
 import json
-import unicodedata
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
@@ -24,7 +23,9 @@ import yaml
 
 from fr.commands.common import resolve_repo_root
 from fr.config.space import rel
+from fr.forge_body import hidden
 from fr.stations.check import NO_SPACE
+from fr.stations.reach import profiles_problem
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from fr.stations.check import ModelAnswer, Report, RunnerLookup
 
 hosts_app = typer.Typer(
-    help="This host's agent sessions and the stations they staff (read-only).",
+    help="Who staffs a repo's stations on this host (read-only).",
     no_args_is_help=True,
 )
 
@@ -42,12 +43,9 @@ _NO_DISPATCH = (
 
 
 def _clean(text: str) -> str:
-    """*text* with every control character shown escaped: text from a file or a probe never
-    moves the cursor or colours the terminal."""
-    return "".join(
-        ch.encode("unicode_escape").decode() if unicodedata.category(ch) == "Cc" else ch
-        for ch in text
-    )
+    """*text* with every hidden character (`fr.forge_body.hidden`) shown escaped: text from a
+    file or a probe never moves the cursor, colours the terminal or reorders what it says."""
+    return "".join(ch.encode("unicode_escape").decode() if hidden(ch) else ch for ch in text)
 
 
 def _say(line: str = "") -> None:
@@ -111,6 +109,8 @@ def _declarations(root: Path) -> dict[str, Any]:
         raise _die(f"{rel('profiles.yaml')} cannot be read: {exc}") from exc
     if not isinstance(data, dict):
         raise _die(f"{rel('profiles.yaml')} is not a mapping")
+    if (why := profiles_problem(data.get("profiles"))) is not None:
+        raise _die(f"{rel('profiles.yaml')}: {why}")
     return data
 
 
@@ -124,11 +124,12 @@ def _gather(fresh: bool) -> tuple[Path, Report | None]:
     root = resolve_repo_root()
     path = default_host_path()
     try:
+        stations = load_stations(root)  # first: a bad file is an error on every host
         host = load_host(path)
         if host is None:
             return path, None
         repo = Repo(
-            stations=load_stations(root),
+            stations=stations,
             profiles=tuple(discover_profiles(root)),
             declarations=_declarations(root),
             space=space_name(root),
@@ -207,7 +208,7 @@ def check_cmd(
     if as_json:
         typer.echo(json.dumps(_as_data(path, report), indent=2))
     elif report is None:
-        _say(f"fr hosts: no host file at {path}; nothing to check")
+        _say(f"fr hosts: no host file at {path}, so nothing is bound here")
     else:
         _print(path, report)
     if report is not None and report.refused:

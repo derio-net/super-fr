@@ -43,7 +43,7 @@ A repo changes or adds stations in `stations.yaml` in its configuration space:
 schema_version: 1
 stations:
   developer:
-    requires: [git, tests, scm, browser]
+    requires: [git, tests, scm]
     profile: dev
     limit: 2
   ops:
@@ -57,14 +57,14 @@ Each station takes three keys, all optional:
   `scm`, `browser`, `network`, `devcontainer`.
 - `profile:` the isolation profile its sessions run in, one of the repo's
   `.devcontainer/<profile>/` directories. Without it the station uses the profile
-  `fr isolation up` would pick: the `default:` of the profile declarations when the repo has
+  `fr isolation up` would pick: the `default:` of `.fr/profiles.yaml` when the repo has
   it, else the only one. A repo with no profiles needs none.
 - `limit:` the most sessions of this station at once in one space, a whole number of at
   least 1.
 
 A repo entry replaces the shipped station of the same name whole. A new name adds a
 station. A shipped station the file does not name stays as shipped. In the example,
-`developer` now also needs `browser`, `ops` is new, and the other four are unchanged.
+`developer` now runs in `dev`, two at a time, `ops` is new, and the other four are unchanged.
 
 An unknown key, a repeated key, an unknown capability or a wrong type is an error. It names
 the file and the field.
@@ -77,7 +77,10 @@ in the `fr-config` worktree and land it by pull request.
 Under the **stealth** placement it is `<target>/.fr/stations.yaml` on the tracking repo's
 `<branch>-config` branch.
 
-Under the **repo** placement it is `.fr/stations.yaml` in the checkout.
+Under the **repo** placement it is `.fr/stations.yaml` in the checkout. fr cannot tell a
+partial clone of such a repo from one of a quiet repo, so it refuses both (see below).
+
+`.fr/profiles.yaml`, the profile declarations, is in the same place under each placement.
 
 ### It is guarded
 
@@ -97,8 +100,12 @@ configuration worktree gets the same answer, as long as the clone fetched every 
 
 A shallow clone, or one set to fetch a single branch (`git clone --single-branch`), may lack
 the branch that holds the file. When it lacks that branch, fr exits 2 and prints the commands
-that fetch the rest. That holds even when the checkout has a `.fr/stations.yaml`: in a quiet
-repo nobody reviewed that copy. In CI, check out with `fetch-depth: 0`.
+that fetch the rest. That holds under the repo placement too, and even when the checkout has a
+`.fr/stations.yaml`: if the repo is quiet, nobody reviewed that copy. In CI, check out with
+`fetch-depth: 0`.
+
+fr looks for these branches on the remote called `origin`. A clone whose only remote has
+another name is refused as well. fr prints the `git remote rename` that fixes it.
 
 fr cannot detect a full clone that is set to fetch every branch but has fetched only one
 (`git fetch origin main`). It uses the shipped stations there and says nothing. Run
@@ -174,12 +181,13 @@ The report also says:
 These two lines are information, not refusals.
 
 Exit 0 when no binding is refused, 1 when one is, 2 when a file is malformed or cannot be
-read safely. With no host file it says so, names the path, and exits 0. `--json` prints the
+read safely. With no host file it still reads the repo's stations, so a bad stations file is
+an error in CI too. Then it says that nothing is bound, names the path, and exits 0. `--json` prints the
 same report as data. The check writes no repo file and starts no session.
 
 ## reach:
 
-A profile in the profile declarations may list `reach:`, the network endpoints work in it
+A profile in `.fr/profiles.yaml` may list `reach:`, the network endpoints work in it
 needs. Each entry is `<host>:<port>`: a DNS name, an IPv4 address or a bracketed IPv6
 address, and a port from 1 to 65535. No scheme, path or wildcard. An empty list says the
 profile needs none.
