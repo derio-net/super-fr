@@ -248,6 +248,17 @@ def test_under_repo_a_run_below_the_old_root_is_named(
     assert all("fr migrate artifacts --yes" in u.reason for u in found.unreadable)
 
 
+def test_under_repo_an_uncommitted_fr_file_here_is_newer_state(tmp_path: Path, monkeypatch) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    assert run("push").exit_code == 0
+    assert _row(_list(tmp_path / "work"), "book").elsewhere.ready
+    journal = wt / repo_rel("journal-specs", "x")
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text("# Journal: x\n")
+    assert _row(_list(tmp_path / "work"), "book").elsewhere == Answer(False, AHEAD)
+
+
 def test_under_repo_a_run_renamed_here_and_not_pushed_is_its_workspaces(
     tmp_path: Path, monkeypatch
 ) -> None:

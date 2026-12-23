@@ -156,6 +156,20 @@ def test_a_read_the_forge_did_not_answer_is_not_kept(
     assert len(reads) == 2
 
 
+def test_a_read_over_an_unfinished_publication_is_not_kept(
+    tmp_path: Path, monkeypatch, reads: list[int]
+) -> None:
+    from tests.unit.test_solo_publication import reject
+    from tests.unit.test_solo_stops import CLI
+
+    _, _, run, source = _source(tmp_path, monkeypatch, CLI)
+    reject(tmp_path / "origin.git")
+    assert run("run", "advance", "$run").exit_code == 2
+    source.discover()
+    source.discover()
+    assert len(reads) == 2
+
+
 def test_a_failed_read_and_a_repo_with_no_owner_raise(tmp_path: Path, monkeypatch) -> None:
     from fr.settings import SettingsError
 
