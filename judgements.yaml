@@ -43539,6 +43539,7 @@ batches:
   ids:
   - super-fr#2094
   - super-fr#1899
+  - super-fr#2195
   rationale: Owns ops_gate_cmd.py and ops/gate.py. The sweep evidence per issue (verdict, files, effect,
     checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect on main first;
     one that is gone gets evidence, not code. Fix small findings in this PR instead of filing them. Ask
