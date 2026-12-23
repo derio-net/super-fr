@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -616,6 +617,63 @@ def test_a_forge_that_cannot_be_asked_is_not_a_repo_without_one(
     found = listing(work)
     assert not found.rows and found.transient
     assert found.unreadable[0].run == rid and "no login for the forge" in found.unreadable[0].reason
+
+
+def test_a_checkout_another_user_owns_is_not_a_repo_without_a_forge(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run.ready import listing
+
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "remote", "set-url", "origin", "https://forge.example/acme/widgets.git")
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    found = listing(work)
+    assert not found.rows and found.transient and found.unreadable[0].run == rid
+    assert "forge" in found.unreadable[0].reason
+
+
+def test_a_git_that_did_not_finish_is_named_beside_an_unusable_workspace(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Else `RunSource` keeps a read that only a slow git made empty."""
+    judge = import_module("fr.run.ready.judge")
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    _elsewhere(tmp_path, "origin.git", "feat/book", lambda _: None)
+    git(wt, "checkout", "-q", "-b", "feat/other", "origin/main")
+    got = refresh(work)
+    real = judge.git_answer
+
+    def hang(root: Path, *args: str, **kw: Any) -> Any:
+        if args[0] == "rev-list":
+            raise GitUnavailableError("`git rev-list` did not finish within 30s")
+        return real(root, *args, **kw)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(judge, "git_answer", hang)
+        found = _list(work, got=got)
+    assert found.transient and "did not finish" in str(_row(found, rid).elsewhere.reason)
+    assert not _list(work, got=got).transient
+
+
+def test_a_published_state_a_slow_git_hid_is_not_kept(tmp_path: Path, monkeypatch) -> None:
+    judge = import_module("fr.run.ready.judge")
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+
+    def broken(*_a: Any) -> None:
+        raise SettingsError("no such workflow here")
+
+    def hang(*_a: Any, **_k: Any) -> None:
+        raise GitUnavailableError("`git ls-tree` did not finish within 30s")
+
+    monkeypatch.setattr(judge, "_projected", broken)
+    assert not _list(work).transient
+    monkeypatch.setattr(judge, "_published", hang)
+    found = _list(work)
+    assert [u.run for u in found.unreadable] == [rid] and found.transient
 
 
 def test_a_tracking_repo_that_does_not_answer_names_its_workspace(

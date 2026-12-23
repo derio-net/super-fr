@@ -72,7 +72,10 @@ def judge(reader: Reader, run: Run) -> Row | Unreadable:
         compare = _compare(reader, run)
     except READ_ERRORS as exc:
         compare = _Compare(unknown=reader.reason(exc))
-        why = why or exc
+        if why is None:
+            why = exc
+        elif may_answer_later(exc):  # what is wrong here already does not keep the read
+            _name(reader, run, exc)
     found = None
     if why is None and run.source is not None and (not compare.behind or run.commit is None):
         try:
@@ -85,15 +88,14 @@ def judge(reader: Reader, run: Run) -> Row | Unreadable:
     if found is None:
         try:
             found = _published(reader, run, state)
-        except READ_ERRORS:
+        except READ_ERRORS as exc:
             if isinstance(why, Exception):  # neither side can: this host's reason is the nearer
-                return reader.refusal(run.id, why)
+                return reader.refusal(run.id, why, transient=may_answer_later(exc))
             raise
     if found is not None and found.unmet is not None:
         return reader.refusal(run.id, found.unmet)
     if isinstance(why, Exception):
-        what = run.id if run.source is None else f"workspace {run.branch}"
-        reader.refuse(what, f"{run.id}: {why}", transient=may_answer_later(why))
+        _name(reader, run, why)
     if found is not None:
         unit, shape, state = found.unit, found.shape, found.state
     else:
@@ -104,6 +106,12 @@ def judge(reader: Reader, run: Run) -> Row | Unreadable:
         run.id, run.placement, unit, _here(run, unit, compare, said),
         _elsewhere(reader, run, unit, compare), _withheld(state, shape),
     )  # fmt: skip
+
+
+def _name(reader: Reader, run: Run, why: Exception) -> None:
+    """Name what this host could not read of *run*, beside its row."""
+    what = run.id if run.source is None else f"workspace {run.branch}"
+    reader.refuse(what, f"{run.id}: {why}", transient=may_answer_later(why))
 
 
 def _projected(source: TicketSource, run_id: str) -> tickets.Projected:

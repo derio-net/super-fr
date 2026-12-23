@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from fr._hosts import slug_from_url
 from fr.artifacts import paths
 from fr.artifacts.layout import held_here, repo_rels
 from fr.artifacts.view import _cat, _objects
@@ -56,7 +57,13 @@ def forge_of(main: Path) -> MergedPrs:
     forge, why = forge_for(main)
     if isinstance(forge, ClientMergedPrs):
         return forge
-    return _NoForge() if why == NO_FORGE else _Unread(why)
+    if why != NO_FORGE:
+        return _Unread(why)
+    # `forge_for` asks a git that refuses a checkout another user owns, and says the same
+    url = git_answer(main, "remote", "get-url", "origin").stdout
+    if slug_from_url(url) is None:
+        return _NoForge()
+    return _Unread("not read (git named no origin; does another user own this checkout?)")
 
 
 # --- outside `repo` -------------------------------------------------------------------------
