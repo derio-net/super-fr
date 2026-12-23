@@ -265,11 +265,11 @@
       "truncated": false
     },
     "ready-tickets": {
-      "column": "pr-open",
-      "column_since": "2026-12-23T21:12:16.137938Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-23T22:15:50.730976Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-23T08:32:22.458850Z",
+      "wait": "you",
+      "wait_since": "2026-12-23T22:15:50.730976Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -305,6 +305,13 @@
           "wait": "agent",
           "start": "2026-12-23T08:32:22.458850Z",
           "end": "2026-12-23T21:12:16.137938Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-23T21:12:16.137938Z",
+          "end": "2026-12-23T22:15:50.730976Z",
           "first_seen": false
         }
       ],
