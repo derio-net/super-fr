@@ -185,6 +185,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `elsewhere` answer, what withholds it, and every run it cannot read, named.
     `ready/refresh.py` is the one fetch before a listing, for the command and
     `RunSource`; the listing's git processes follow the live runs, never the merged.
+    What only this host cannot read (`Reader.lose`, `Run.unread`) is named, and the run
+    is judged as published. A tip counts as fetched only inside the listing
+    (`protection.settled`), and no copy it makes outlives it (`leaving_no_copy`).
     `fr/placement/live.py` holds the one rule for live, landed and waiting that
     quiet plan discovery (`placement/dispatch.py`) shares. `fr_dispatch.run_source.
     RunSource` yields the offered tickets as run items and reads again only when

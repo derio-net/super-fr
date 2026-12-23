@@ -166,10 +166,14 @@ it is solo. Every run is solo until station staffing exists, so nothing is offer
 run items.
 
 A run that cannot be read or judged is named under `Unreadable` with the reason, and it is
-not in the list: a cursor written by a newer fr, an input (a spec, a plan) that is missing or
-changed since the ticket was issued, a workflow fr does not know, two live runs of one id, a
-workspace set up under another placement. Product code that moved is no input: that run stays
-in the list and says so.
+not in the list: a published cursor written by a newer fr, an input (a spec, a plan) that is
+missing or changed since the ticket was issued, a workflow fr does not know, two live runs of
+one id. Product code that moved is no input: that run stays in the list and says so.
+
+What only this host cannot read hides no published run. A workspace whose directory is gone,
+that has another branch or none checked out (a rebase), that was set up under another
+placement, or whose own copy of the cursor cannot be read is named under `Unreadable`, and its
+run is still listed as published: `here` is no, with that reason, and `elsewhere` may be yes.
 
 The command first fetches the origin's branches and each stealth run's tracking branch. It
 moves remote-tracking refs and nothing else, and prunes none; a branch gone from the
@@ -177,9 +181,9 @@ origin counts as not published. A branch that such a leftover ref keeps out (git
 ref `topic` beside `topic/x`) is named with the command that removes the ref. `--no-fetch`
 reads the last fetch and starts no git network process; the forge is still asked which
 branches merged, and a run it gave no answer for is named. `--json` prints the same as
-data. Exit 0 when every run was read, 1 when one could not be (each is named under
-`Unreadable`), 2 when the origin could not be fetched or the placement branch or the
-default history cannot be read.
+data. Exit 0 when everything was read, 1 when a run, a workspace or a record could not be
+(each is named under `Unreadable`), 2 when the origin could not be fetched or the placement
+branch or the default history cannot be read.
 
 ## Optional runner protocols
 
