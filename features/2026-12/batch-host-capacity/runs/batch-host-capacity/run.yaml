@@ -1317,7 +1317,63 @@ steps:
           findings: l-docs-accuracy-r1
           lenses: docs-accuracy=24:l-docs-accuracy-r1;errors=12:none
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-23T08:29:36+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-23T08:29:36+00:00'
+          ticket:
+            id: ea913d88213b3243d1037c2c27e76f80474dc0b4cfe1b425e4776ca6f3a3291e
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-host-capacity
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-host-capacity
+              plan: plan:2026-12-batch-host-capacity--batch-host-capacity
+            effect: agent
+            inputs:
+              spec: c68cf7f3dc6e568ddcba4c7953c62da65ad9b58a7bcb682afe4978bd38154100
+              plan: a79a1c844af2827f9ca266560537d9f7572608aaedf1d46c5bf0ce9e655afa0f
+            product_head: c59edf5c4ed71ae75e62bdb2e329e852e7d0993a
+            code_tree: a02a5b93b8499b294979a1c51f7ba9c5f5c1885b52f150ec2f8282295bfd6d35
+            changes: []
+            predecessor: 870eca21fbc46dd84a54066dfb776fd33c8dfd59ec1b4b0da242adeea03753df
+            revision: 5aba0453806952b7c0cbdae07261955ee85f3de1cb17d43c718330065b7e0284
+            transitions: []
+          harness: omp
+          session: a44e50ad-671d-47de-809f-6eaca16c1752
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
