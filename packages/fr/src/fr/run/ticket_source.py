@@ -98,23 +98,31 @@ def published(
             forget(top)
 
 
-def _clean_copy(root: Path, placement: str, commit: str, feature: str, top: Path) -> Layout:
-    from fr.artifacts.clean_index import REPO_DIR
+def feature_dirs(root: Path, placement: str, commit: str, feature: str) -> tuple[str, ...]:
+    """The directory of every part of *feature* at the placement commit *commit*."""
     from fr.artifacts.clean_layout import clean_over
     from fr.artifacts.clean_names import split_id
     from fr.settings import SettingsError
 
-    pushed = (root, commit)
-    parts = clean_over(top, placement, feature, product=root, pushed=pushed).own_parts
+    view = root / ".fr-view"  # read from the commit: nothing is on disk there
+    parts = clean_over(view, placement, feature, product=root, pushed=(root, commit)).own_parts
     dirs = []
     for part in parts:
         found = split_id(part)
         if found is None:
             raise SettingsError(f"{part!r} is not a feature id")
         dirs.append(f"{paths.FEATURES_DIR}/{found[0]}/{found[1]}")
+    return tuple(dirs)
+
+
+def _clean_copy(root: Path, placement: str, commit: str, feature: str, top: Path) -> Layout:
+    from fr.artifacts.clean_index import REPO_DIR
+    from fr.artifacts.clean_layout import clean_over
+
+    dirs = feature_dirs(root, placement, commit, feature)
     _copy(root, commit, (*dirs, REPO_DIR), top)
     paths.register_source(paths.SnapshotSource(top, root, paths.MEMORY_REF, "", commit))
-    return clean_over(top, placement, feature, product=root, pushed=pushed)
+    return clean_over(top, placement, feature, product=root, pushed=(root, commit))
 
 
 def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path) -> None:

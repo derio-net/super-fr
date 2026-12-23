@@ -6,13 +6,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from functools import cached_property
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 from fr.artifacts import paths
 from fr.artifacts.feature_kind import FeatureFile, FeatureFileError, parse_feature
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
-from fr.placement.merged import ClientMergedPrs, MergedView, merged_features
+from fr.placement.merged import MergedPr, MergedView, merged_features
 from fr.placement.view import PlacementView
 from fr.settings import SettingsError
 
@@ -28,6 +28,13 @@ _HISTORY_READ_FAILURES: tuple[type[Exception], ...] = (
     KeyError,
 )
 """What a failed forge merge-history read raises, on any backend."""
+
+
+class MergedPrs(Protocol):
+    """The forge read a claim's merge needs: a head branch's merged pull requests, all of them
+    (*strict*) or a refusal (`fr.placement.merged.ClientMergedPrs`)."""
+
+    def merged_prs(self, branch: str, *, strict: bool = ...) -> list[MergedPr]: ...
 
 
 class ForgeHistoryError(SettingsError):
@@ -77,7 +84,7 @@ class LiveFeatures:
             raise SettingsError(f"{self.where}: {fid}: missing feature history")
         return not entry.merged and unclaimed(entry.file)
 
-    def state(self, fid: str, merged_prs: ClientMergedPrs) -> State:
+    def state(self, fid: str, merged_prs: MergedPrs) -> State:
         """*fid* is live while a branch claims it and it has not merged, which *merged_prs*
         (the forge of the feature's own repository) also answers for a squash merge."""
         if fid not in self.graph.unmerged:
@@ -86,7 +93,7 @@ class LiveFeatures:
             return "waiting"
         return "landed" if self._landed(fid, merged_prs) else "live"
 
-    def _landed(self, fid: str, forge: ClientMergedPrs) -> bool:
+    def _landed(self, fid: str, forge: MergedPrs) -> bool:
         """Each historical claim keeps its own base. A takeover is safe only if none landed."""
         graph, where = self.graph, self.where
         branches: dict[str, set[str]] = {}
