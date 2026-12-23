@@ -3,7 +3,7 @@ run: 2026-12-batch-ready-tickets
 workflow: fr-goal-light@2
 branch: feat/batch-ready-tickets
 started: '2026-12-23T07:30:50+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -192,8 +192,12 @@ steps:
           reviewer: ReadySpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan-review:
-    state: running
-    at: '2026-12-23T08:51:01+00:00'
+    state: done
+    at: '2026-12-23T08:52:22+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-ready-tickets--batch-ready-tickets'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -238,6 +242,10 @@ steps:
             predecessor: ab2de7747cd20a07b8e20427b5ebd27090708eed32079942aaee31148a39d7cb
             revision: 37aa0608880830a267a212b6205d0eb5b4b8ad0a2ce5b23cdf55626d0b395385
             transitions: []
+            receipt: 618b097c01302631b6195db4ce931e85d77cab79dfba649d00bab7f6041b8a2f
+            results: {}
+          returned: '2026-12-23T08:52:22+00:00'
+          outcome: done
   implement:
     state: pending
     members:
