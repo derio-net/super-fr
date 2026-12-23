@@ -490,3 +490,28 @@ The key list and _say are unchanged by this branch.
 ### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: Older refusals print a remote URL or git's stderr unredacted, so a token can reach a log
 
 These messages predate the branch; the one the feature newly depends on is redacted.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r27-resolved-2 created=2026-12-23T08:58:13+00:00 phase=1 state=open resolves=p1-r27 tracked_by=https://github.com/derio-net/super-fr/issues/2202 -->
+### p1-r27-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2202] · resolves p1-r27: usable_bytes and profiles_config read product-side workflows, strategies and profiles unguarded in a partial clone of a quiet repo (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2202.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r28-resolved-2 created=2026-12-23T08:58:13+00:00 phase=1 state=open resolves=p1-r28 tracked_by=https://github.com/derio-net/super-fr/issues/2203 -->
+### p1-r28-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2203] · resolves p1-r28: fr services shows default services when the stealth configuration clone is missing (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2203.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved-2 created=2026-12-23T08:58:13+00:00 state=open resolves=l-errors-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2204 -->
+### l-errors-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2204] · resolves l-errors-r1: ops_profiles hides a failed profile read, so fr ops apply says it is not inside an ops profile
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2204.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved-2 created=2026-12-23T08:58:13+00:00 state=open resolves=l-security-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2205 -->
+### l-security-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2205] · resolves l-security-r1: read_profiles prints dropped profile keys raw, so an unprotected fr-config can send terminal escape sequences
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2205.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved-2 created=2026-12-23T08:58:13+00:00 state=open resolves=l-security-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2206 -->
+### l-security-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2206] · resolves l-security-r2: Older refusals print a remote URL or git's stderr unredacted, so a token can reach a log
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2206.
