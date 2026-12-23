@@ -18,8 +18,9 @@ rows:
     - spec:2026-12-batch-host-capacity#R4
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: the scenario the plan writes
     verify: candidate
+    scenario: tests/scenarios/host-capacity.sh
   - id: host-capacity-slot-until-gone
     capability: One count of agent sessions per host
     acceptance: A session's slot stays taken until its runner says the session is gone;
