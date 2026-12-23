@@ -10,13 +10,21 @@ from typing import Any
 import yaml
 
 from fr.artifacts import paths
-from fr.artifacts.layout import held_here, repo_rel
+from fr.artifacts.layout import held_here, repo_rels
 from fr.artifacts.view import _cat, _objects
 from fr.git import git_answer
 from fr.placement.live import MergedPrs, landed_on_default
-from fr.run.model import RunState
-from fr.run.ready.host import attach, cursor, in_fr_checkout, in_workspaces, named_in, run_of
-from fr.run.ready.model import ORIGIN, READ_ERRORS, Reader, Run, Space, Workspace
+from fr.run.model import RunState, RunStateError
+from fr.run.ready.host import (
+    OLD_ROOT,
+    attach,
+    cursor,
+    in_fr_checkout,
+    in_workspaces,
+    named_in,
+    run_of,
+)
+from fr.run.ready.model import LOCAL, ORIGIN, READ_ERRORS, Reader, Run, Space, Workspace
 from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 
@@ -187,6 +195,11 @@ class _Held:
     text: str | Exception
     """Its text, or why this host cannot read the file."""
     source: TicketSource | None = None
+    """The workspace whose file it is; None for one read from a branch."""
+    local: bool = False
+    """Whether it is from a branch of this host, not of the origin."""
+    old: bool = False
+    """Whether it is below the old artifact root."""
 
     def read(self) -> RunState | Exception:
         if isinstance(self.text, Exception):
@@ -213,8 +226,6 @@ def repo(reader: Reader) -> None:
             read[h.run, h.text] = h.read()
         state = read[h.run, h.text]
         branch = _named_branch(h.text) if isinstance(state, Exception) else state.branch
-        if h.source is not None and branch == h.source.branch:
-            h = _Held(h.run, branch, h.text, h.source)
         owned.append((h, branch or h.place))
     pairs = {(h.run, branch) for h, branch in owned}
     landed = landed_on_default(reader.main, pairs) if default and pairs else set()
@@ -238,7 +249,9 @@ def repo(reader: Reader) -> None:
 
 def _own(reader: Reader, h: _Held, branch: str, state: RunState | Exception) -> None:
     run = reader.runs.setdefault((paths.REPO, h.run, branch), Run(h.run, paths.REPO))
-    if h.source is not None:
+    if h.old:
+        state = RunStateError(OLD_ROOT)
+    if h.source is not None or h.local:
         run.source = h.source
         if isinstance(state, Exception):
             run.unread = state
@@ -263,25 +276,30 @@ def _named_branch(text: str | Exception) -> str | None:
 
 
 def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
-    """Each cursor of every remote-tracking branch, in one batched read, and of every
-    workspace, but those whose bytes the default ref holds."""
-    runs_dir = repo_rel("run", "x").rsplit("/", 1)[0]
+    """Each cursor of every remote-tracking branch and of the local branch of each workspace
+    that is not at it, in one batched read, and of every workspace, but those whose bytes the
+    default ref holds."""
     tips = {
-        ref.removeprefix(ORIGIN): sha for ref, sha in reader.refs.items()
-        if ref.startswith(ORIGIN) and ref not in (default, f"{ORIGIN}HEAD")
+        ref: sha for ref, sha in reader.refs.items()
+        if default and ref.startswith(ORIGIN) and ref not in (default, f"{ORIGIN}HEAD")
     }  # fmt: skip
-    commits = {**tips, "": default} if default else {}
-    trees = _cursor_blobs(reader.main, commits, runs_dir)
-    merged = trees.pop("", {})
-    blobs = sorted({sha for found in (merged, *trees.values()) for sha in found.values()})
+    tips |= {ref: reader.refs[ref] for b in reader.lost if (ref := f"{LOCAL}{b}") in reader.refs}
+    if default:
+        tips[""] = default
+    new, old = (_cursor_blobs(reader.main, tips, folder) for folder in repo_rels("run"))
+    merged = {**old.pop("", {}), **new.pop("", {})}
+    trees = [(ref, found, was) for was, by in ((True, old), (False, new))
+             for ref, found in by.items()]  # fmt: skip
+    blobs = sorted({*merged.values(), *(sha for _, found, _ in trees for sha in found.values())})
     texts = dict(zip(blobs, _texts(reader.main, blobs), strict=True))
     held = [
-        _Held(run_id, branch, texts[sha])
-        for branch, found in trees.items() for run_id, sha in found.items()
-        if merged.get(run_id) != sha
+        _Held(run_id, ref.removeprefix(ORIGIN).removeprefix(LOCAL), texts[sha],
+              local=ref.startswith(LOCAL), old=was)
+        for ref, found, was in trees for run_id, sha in found.items()
+        if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
     ]  # fmt: skip
     for place in _places(reader, paths.REPO):
-        branch = place.branches[0] if place.branches else ""
+        branch = place.source.branch or next(iter(place.branches), "")
         try:
             found_here = held_here(place.source.layout, "run")
         except READ_ERRORS as exc:

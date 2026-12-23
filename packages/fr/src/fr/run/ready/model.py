@@ -21,6 +21,7 @@ from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.workflow.model import WorkflowError
 
+LOCAL = "refs/heads/"
 ORIGIN = "refs/remotes/origin/"
 READ_ERRORS = (
     OSError, ValueError, SettingsError, GitUnavailableError, RunStateError, WorkflowError,
@@ -204,7 +205,7 @@ class Reader:
     def refs(self) -> dict[str, str]:
         """Every local and remote-tracking branch -> its commit."""
         done = git_answer(
-            self.main, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", ORIGIN
+            self.main, "for-each-ref", "--format=%(objectname) %(refname)", LOCAL, ORIGIN
         )
         if done.returncode:
             raise SettingsError(f"cannot read the branches of {self.main}: {done.stderr.strip()}")

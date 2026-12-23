@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts import paths
 from fr.artifacts.layout import repo_rel
 from fr.git import GitUnavailableError
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -146,6 +147,22 @@ def test_unpushed_commits_of_a_workspace_that_is_gone_are_newer_state(
     assert not row.here.ready and row.elsewhere == Answer(False, AHEAD)
 
 
+def test_unpushed_commits_of_a_branch_with_no_workspace_or_record_are_newer_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "worktree", "remove", "--force", str(wt))
+    state_path(work, "feat/book").unlink()
+    git(work, "fetch", "-q", "origin")
+    assert _row(_list(work), rid).elsewhere.ready
+    tree = git(work, "rev-parse", "origin/feat/book^{tree}").strip()
+    ahead = git(work, "commit-tree", tree, "-p", "origin/feat/book", "-m", "feat: not pushed")
+    git(work, "update-ref", "refs/heads/feat/book", ahead.strip())
+    row = _row(_list(work), rid)
+    assert row.here == Answer(False, NO_WORKSPACE) and row.elsewhere == Answer(False, AHEAD)
+
+
 def test_the_row_of_a_host_behind_is_the_published_state_throughout(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -208,6 +225,27 @@ def test_an_unreadable_cursor_hides_no_other_and_one_the_default_holds_is_not_na
     named = _list(work)
     assert [u.run for u in named.unreadable] == ["mine"]
     assert "newer fr" in named.unreadable[0].reason and _row(named, "book").here.ready
+
+
+@pytest.mark.parametrize("pushed", [True, False])
+def test_under_repo_a_run_below_the_old_root_is_named(
+    tmp_path: Path, monkeypatch, pushed: bool
+) -> None:
+    wt, _ = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "--allow-empty", "-m", "the run")
+    git(wt, "mv", paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT)
+    git(wt, "commit", "-qm", "as an older fr has it")
+    if pushed:
+        git(wt, "push", "-q", "origin", "HEAD:feat/book")
+        _gone(work, wt)
+    found = _list(work)
+    assert not found.rows
+    named = ["book"] if pushed else ["workspace feat/book", "book"]
+    assert [u.run for u in found.unreadable] == named
+    assert all("fr migrate artifacts --yes" in u.reason for u in found.unreadable)
 
 
 def test_two_live_runs_of_one_id_are_both_named_and_one_landing_frees_the_other(
@@ -334,6 +372,42 @@ def test_a_workspace_that_is_not_at_its_run_leaves_the_published_answer(
     row = _row(found, rid)
     assert row.here == Answer(False, f"{UNUSABLE}: {said}") and row.elsewhere.ready
     assert found.unreadable == (Unreadable("workspace feat/book", said),)
+
+
+@pytest.mark.parametrize("base", ["origin/main", "feat/book"])
+def test_under_repo_an_unpublished_run_whose_workspace_moved_away_is_listed(
+    tmp_path: Path, monkeypatch, base: str
+) -> None:
+    """Its cursor is read from the branch its record names, not from a copy in the workspace."""
+    wt, _ = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "--allow-empty", "-m", "the run")
+    git(wt, "checkout", "-q", "-b", "feat/other", base)
+    if base == "feat/book":
+        path = wt / repo_rel("run", "book")
+        state = parse_run_state(path.read_text()).model_copy(update={"paused": True})
+        path.write_text(dump_run_state(state))
+    said = "it has feat/other checked out"
+    found = _list(work)
+    row = _row(found, "book")
+    assert row.here == Answer(False, f"{UNUSABLE}: {said}")
+    assert row.elsewhere == Answer(False, UNPUBLISHED)
+    assert row.unit["step"] == "edit" and row.withheld == ("solo staffing",)
+    assert found.unreadable == (Unreadable("workspace feat/book", said),)
+
+
+@pytest.mark.parametrize("placement", ["repo", "quiet", "stealth"])
+def test_a_workspace_of_no_run_that_has_another_branch_is_named(
+    tmp_path: Path, monkeypatch, placement: str
+) -> None:
+    wt, _ = workspace(tmp_path, placement, shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    git(wt, "checkout", "-q", "-b", "feat/other", "origin/main")
+    git(work, "branch", "-q", "-D", "feat/book")  # its branch is gone as well
+    assert "workspace feat/book" in [u.run for u in _list(work).unreadable]
 
 
 def _linked_run(work: Path, wt: Path) -> None:

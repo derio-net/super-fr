@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.artifacts.layout import Layout, held_here, layout_for, names_run
+from fr.artifacts.root_rename import only_old_root
 from fr.git import git_answer
 from fr.run.model import RunState, RunStateError, parse_run_state
 from fr.run.ready.model import READ_ERRORS, Reader, Run, Space, Workspace
@@ -17,6 +18,12 @@ from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.isolation.types import IsolationState
+
+
+OLD_ROOT = (
+    f"its artifacts are still below {paths.OLD_ARTIFACT_ROOT}/; run `fr migrate artifacts --yes` "
+    "on its branch"
+)
 
 
 def workspaces(reader: Reader) -> None:
@@ -37,9 +44,19 @@ def workspaces(reader: Reader) -> None:
         try:
             if state is not None:
                 tracking_of(state)  # one that names no tracking branch is never fetched
-            reader.workspaces.append(_workspace(reader, worktree, branch, heads))
+            place = _workspace(reader, worktree, branch, heads)
+            reader.workspaces.append(place)
+            if state is not None and (away := moved_away(place.source.branch, branch)):
+                reader.lose(branch, away)
         except READ_ERRORS as exc:
             reader.lose(branch or worktree.name, exc)
+
+
+def moved_away(checked_out: str, branch: str | None) -> str | None:
+    """How a workspace that has *checked_out* is not at *branch*, if it is not."""
+    if not checked_out:
+        return "it has no branch checked out"
+    return f"it has {checked_out} checked out" if checked_out != branch else None
 
 
 def _heads(main: Path) -> dict[Path, tuple[str, str]]:
@@ -72,6 +89,8 @@ def _workspace(
         raise RunStateError("it is no worktree of this repository")
     head, checked_out = heads[worktree.resolve()]
     layout = layout_for(worktree, read_only=True)
+    if layout.archives and only_old_root(worktree) is not None:
+        raise RunStateError(OLD_ROOT)
     view = reader.quiet.view if layout.placement == paths.QUIET else None
     source = TicketSource(
         worktree, layout, head, checked_out, worktree, origin=reader.got.branches, view=view

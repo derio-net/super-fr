@@ -12,7 +12,9 @@ from fr.config.space import SPACE_DIR
 from fr.git import git_answer
 from fr.run import tickets
 from fr.run.model import RunState
+from fr.run.ready.host import moved_away
 from fr.run.ready.model import (
+    LOCAL,
     READ_ERRORS,
     Answer,
     Reader,
@@ -125,10 +127,8 @@ def _unusable(reader: Reader, run: Run) -> str | Exception | None:
 
 def _misplaced(run: Run, source: TicketSource) -> str | None:
     """How the checkout of the run's workspace is not at the run, if it is not."""
-    if not source.branch:
-        return "it has no branch checked out"
-    if source.branch != run.branch:
-        return f"it has {source.branch} checked out"
+    if (why := moved_away(source.branch, run.branch)) is not None:
+        return why
     if source.layout.archives or source.layout.own == run.feature:
         return None
     if source.layout.own is None:
@@ -216,18 +216,16 @@ def _elsewhere(reader: Reader, run: Run, unit: Mapping[str, Any], compare: _Comp
 
 
 def _head(reader: Reader, run: Run) -> str | None:
-    """The product commit this host's workspace has of the run's branch, checked out or not."""
+    """The product commit this host has of the run's branch, with or without a workspace."""
     if run.source is not None and run.source.branch == run.branch:
         return run.source.head
-    if run.source is not None or run.branch in reader.lost:
-        return reader.refs.get(f"refs/heads/{run.branch}")
-    return None
+    return reader.refs.get(f"{LOCAL}{run.branch}")
 
 
 def _compare(reader: Reader, run: Run) -> _Compare:
     """Whether this host is behind the published run, ahead of it, or both: its feature's files
-    in the placement branch's checkout (under `repo`, in the workspace), and its workspace's
-    product branch against the origin's, when that has one."""
+    in the placement branch's checkout (under `repo`, in the workspace), and its product
+    branch here against the origin's, when both have one."""
     behind = ahead = False
     has_it = run.here is not None or run.unread is not None or run.source is not None
     if run.space is not None and has_it and run.feature in run.space.view.layout().index.entries:

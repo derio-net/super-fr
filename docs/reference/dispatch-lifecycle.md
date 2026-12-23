@@ -174,6 +174,12 @@ What only this host cannot read hides no published run. A workspace whose direct
 that has another branch or none checked out (a rebase), that was set up under another
 placement, or whose own copy of the cursor cannot be read is named under `Unreadable`, and its
 run is still listed as published: `here` is no, with that reason, and `elsewhere` may be yes.
+A run that was never published is then listed from the local branch the workspace is for. Commits
+of a local branch that were not pushed count as newer state of this host with or without a
+workspace.
+
+The command never migrates an artifact, so one an older fr wrote is read as it is or named. A
+run below the old artifact root is named; in a checkout with that root alone the command exits 2.
 
 The command first fetches the origin's branches and each stealth run's tracking branch. It
 moves remote-tracking refs and nothing else, and prunes none; a branch gone from the
