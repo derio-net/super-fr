@@ -77,3 +77,10 @@ D6 Stealth uses the Local Router on its tracking space.
 Source D7 → chart D7. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D7 Stealth: state is pushed to the tracking repo on every write (as today); code reaches the target (fr push, fr pr create) only after explicit operator confirmation, regardless of git.push.
+
+<!-- fr:journal kind=decision scope=epic id=import-d8 created=2026-12-23T06:48:14+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d8 · decision · Import D8 as D8 from the S1 architecture record
+
+Source D8 → chart D8. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D8 cncd is not bindable to Stations; candidate for deprecation (out of scope).
