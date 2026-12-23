@@ -297,12 +297,34 @@ def test_under_stealth_a_branch_the_tracking_repo_lacks_declares_nothing(
     assert capsys.readouterr().err == ""
 
 
-def test_under_stealth_a_tracking_repo_that_cannot_answer_refuses(tmp_path: Path) -> None:
+def test_under_stealth_a_tracking_repo_that_cannot_answer_is_not_a_missing_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     found = _stealth(tmp_path)
     shutil.rmtree(found.checkout)
     shutil.rmtree(tmp_path / "track.git")
-    with pytest.raises(SettingsError, match="unreachable"):
+    assert usable_text(found, "stations", WHAT) is None
+    assert "cannot tell whether origin/main-config holds" in capsys.readouterr().err
+    monkeypatch.setattr(protection, "_target", lambda s: ("example-org/track", "main-config"))
+    monkeypatch.setattr(protection, "_default_client", lambda s: _Rules())
+    with pytest.raises(SettingsError, match="does not exist"):
         usable_text(found, "stations", WHAT)
+
+
+def test_under_stealth_a_missing_clone_is_not_a_profile_file_that_declares_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.config.degraded import read_profiles
+
+    found = _stealth(tmp_path)
+    shutil.rmtree(found.checkout)
+    cfg = found.file("profiles.yaml")
+    with pytest.raises(SettingsError, match="does not exist"):
+        read_profiles(found, cfg)
+    assert read_profiles(found, cfg, unknown_ok=True) == {}
+    assert "reading no profile declarations" in capsys.readouterr().err
+    git(tmp_path / "track.git", "update-ref", "-d", "refs/heads/main-config")
+    assert read_profiles(found, cfg) == {}
 
 
 def test_under_stealth_the_space_is_the_tracking_ref(
@@ -334,10 +356,17 @@ def test_under_repo_the_checkouts_file_is_read_and_merged_over_the_shipped(
     assert {"product-owner", "architect", "engine"} <= set(stations)
 
 
-def test_under_repo_a_clone_that_may_lack_the_branch_refuses(tmp_path: Path) -> None:
+@pytest.mark.parametrize("present", [False, True], ids=["no-file", "product-file"])
+@pytest.mark.parametrize("how", [["--single-branch"], ["--depth", "1"]], ids=["single", "shallow"])
+def test_under_repo_a_clone_that_may_lack_the_branch_refuses(
+    tmp_path: Path, how: list[str], present: bool
+) -> None:
     make_repo(tmp_path)
     clone = tmp_path / "clone"
-    git(tmp_path, "clone", "-q", "--single-branch", str(tmp_path / "origin.git"), str(clone))
+    git(tmp_path, "clone", "-q", *how, f"file://{tmp_path / 'origin.git'}", str(clone))
+    if present:
+        (clone / ".fr").mkdir()
+        (clone / ".fr" / "stations.yaml").write_text(MINE)
     with pytest.raises(SettingsError, match="may lack the branch"):
         load_stations(clone)
 

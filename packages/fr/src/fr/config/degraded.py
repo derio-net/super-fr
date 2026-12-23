@@ -100,22 +100,11 @@ def _unreviewed(path: Path, what: str, space: ConfigSpace) -> None:
     )
 
 
-def _branch_known_absent(space: ConfigSpace) -> bool:
-    """Whether *space*'s configuration branch is known not to exist. `_origin_lacks_branch`
-    reads a stealth clone that is not there as "not created yet"; a clone can also be deleted,
-    so here the tracking repo is asked then, and one that cannot answer refuses."""
-    if space.placement != "stealth" or (space.checkout / ".git").exists():
-        return _origin_lacks_branch(space)
-    from fr.placement.stealth import _remote_has, config_ref, parse_ref
-
-    assert space.tracking is not None
-    return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
-
-
 def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     """The configuration file *name* (a `SPACE_FILES` key) to use, or None: use the shipped
-    one. Under `repo`, the checkout's file (`ConfigSpace.text`, which refuses in a clone that
-    may lack the branch holding it, gh#2010). Under quiet, an owner grant's commit. Else:
+    one. Under `repo`, the checkout's file, never in a clone that may lack the configuration
+    branch (a quiet repo looks like a `repo` one there, so the file would be read unguarded):
+    that refuses, file or no file. Under quiet, an owner grant's commit. Else:
     None when the configuration branch is known not to exist; None, said once when the branch
     or the checkout has the file, when the branch is not protected; else the fetched tip's
     file (None when the tip has none, said when the checkout has one). A missing
@@ -126,12 +115,13 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
     from fr.settings import SettingsError
 
     if space.placement == _REPO:
+        space.require_whole_clone(name)
         return space.text(name)
     below = _below(name)
     granted, text = _granted(space, below)
     if granted:
         return text
-    if not branch_fetched(space) and _branch_known_absent(space):
+    if not branch_fetched(space) and _origin_lacks_branch(space):
         return None  # no configuration branch yet: the space declares nothing
     answer = _answer(space, what)
     if isinstance(answer, protection.NotEnforced):
@@ -237,14 +227,25 @@ def degrade_profiles(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
 
 
 def _origin_lacks_branch(space: ConfigSpace) -> bool:
-    """Whether *space*'s configuration branch is known to be absent: its clone does not
-    exist yet (stealth before creation), or origin answers `ls-remote` with no such branch
-    (exit 2). A failed probe is not "absent" (lens review l-errors-r7)."""
+    """Whether *space*'s configuration branch is known to be absent: origin answers
+    `ls-remote` with no such branch (exit 2). Under stealth with no configuration clone the
+    tracking repo is asked: a clone not made yet and one that was deleted look the same. A
+    failed probe is not "absent" (lens review l-errors-r7)."""
     from fr.placement.quiet import _default_network
+    from fr.settings import SettingsError
 
     repo = space.checkout if space.placement == "stealth" else space.product
-    if space.ref is None or not (repo / ".git").exists():
+    if space.ref is None:
         return True
+    if not (repo / ".git").exists():
+        if space.tracking is None:
+            return True
+        from fr.placement.stealth import _remote_has, config_ref, parse_ref
+
+        try:
+            return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
+        except SettingsError:
+            return False
     branch = space.ref.removeprefix("origin/")
     probe = _default_network(repo)(
         ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}"]

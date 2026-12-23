@@ -96,8 +96,9 @@ fr never reads a copy in the worktree that is not on the tip. A checkout with no
 configuration worktree gets the same answer, as long as the clone fetched every branch.
 
 A shallow clone, or one set to fetch a single branch (`git clone --single-branch`), may lack
-the branch that holds the file. When it lacks that branch and has no `.fr/stations.yaml`, fr
-exits 2 and prints the commands that fetch the rest. In CI, check out with `fetch-depth: 0`.
+the branch that holds the file. When it lacks that branch, fr exits 2 and prints the commands
+that fetch the rest. That holds even when the checkout has a `.fr/stations.yaml`: in a quiet
+repo nobody reviewed that copy. In CI, check out with `fetch-depth: 0`.
 
 fr cannot detect a full clone that is set to fetch every branch but has fetched only one
 (`git fetch origin main`). It uses the shipped stations there and says nothing. Run

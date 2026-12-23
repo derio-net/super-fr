@@ -285,13 +285,13 @@ class ConfigSpace:
             return self.file(name).read_text(encoding="utf-8")
         except FileNotFoundError, NotADirectoryError:
             if self.ref is None:
-                self._require_whole_clone(name)
+                self.require_whole_clone(name)
             return None
         except (OSError, UnicodeDecodeError) as exc:
             raise SettingsError(f"{rel(_below(name))} is unusable: {exc}") from exc
 
-    def _require_whole_clone(self, name: str) -> None:
-        """Refuse to read "no such file" under `repo` from a clone that may lack the
+    def require_whole_clone(self, name: str) -> None:
+        """Refuse to answer for *name* under `repo` from a clone that may lack the
         configuration branch, for a quiet repo without `origin/fr-config` looks like a `repo`
         one: a shallow clone, and one whose fetches leave that branch out (`git clone
         --single-branch`, which `git fetch --unshallow` does not widen). With no `origin` there
@@ -330,7 +330,7 @@ class ConfigSpace:
         if _commit(root, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
             return
         raise SettingsError(
-            f"no {what} in this clone, which may lack the branch that holds it (it is shallow "
+            f"this clone may lack the branch that holds {what} (it is shallow "
             "or fetches some branches only); fetch every branch with its history: "
             f"`{EVERY_BRANCH}`, then `git fetch --unshallow origin` "
             "(`git fetch origin` when it is not shallow), or `fetch-depth: 0` in CI"
