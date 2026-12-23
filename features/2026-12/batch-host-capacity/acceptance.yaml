@@ -16,9 +16,16 @@ rows:
     - spec:2026-12-batch-host-capacity#R1
     - spec:2026-12-batch-host-capacity#R2
     - spec:2026-12-batch-host-capacity#R4
-    levels: {}
-    status: not-implemented
-    notes: the scenario the plan writes
+    levels:
+      unit:
+      - super-fr:tests/unit/test_capacity_admission.py
+      - super-fr:tests/unit/test_capacity_ledger.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_capacity
+    status: ci
+    notes: a race of four processes over one slot (real spawn) and the queue rule in
+      unit tests; the candidate scenario races four installed-fr processes and serves
+      the oldest waiter next
     verify: candidate
     scenario: tests/scenarios/host-capacity.sh
   - id: host-capacity-slot-until-gone
