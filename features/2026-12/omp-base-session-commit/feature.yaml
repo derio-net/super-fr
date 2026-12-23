@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/omp-base-session-commit
+base: a27c3a926391a7517d8d75fe56064eabfed9729f
