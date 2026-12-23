@@ -35,3 +35,10 @@ Evidence: Verbs and layering: CI run 47135782429 on #1820 (714249eecb). Publicat
 Step: pre-merge — CI: each of the three closing-line writers on a parent, the close-out trust rule, `deliver`'s refusal, the port's refusal to close a parent, the member and `--issue` refusals, `fr epic close` (R16, R17, R19) (row `epic-close-invariant`).
 
 Evidence: CI run 50310295264 green on the merged head of #2101 (c163b9ae92): closing keywords, close-out and fr epic close. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-6 created=2026-12-23T22:59:19+00:00 -->
+### test-plan-step-6 · discovery · Test Plan step 6: ran
+
+Step: pre-merge — CI: facts 23 (and a file below it), judgements 15 (and an `epic` key below it), the index trust gate, the bounded sub-issue read, the three check sets, the derived feature members and the order warning on the board (R18, R20, R21) (row `epic-triage`).
+
+Evidence: CI run 50670858850 green on the merged head of #2140 (e8d5c0b73e): test_triage_epics. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
