@@ -30,8 +30,9 @@ rows:
     - spec:2026-12-batch-host-capacity#R3
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: the scenario the plan writes
     verify: candidate
+    scenario: tests/scenarios/host-capacity.sh
   - id: host-capacity-limits
     capability: One count of agent sessions per host
     acceptance: New sessions wait while the host is short of slots, processor time or
