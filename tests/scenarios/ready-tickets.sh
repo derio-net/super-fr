@@ -6,8 +6,8 @@
 # github.com and served from a local bare repo by the fake ssh, with the stateful fake `gh`
 # answering which branches merged: a run with a workspace before and after it is published,
 # one without a workspace, newer state published from a second clone, a delivered run, a
-# merged and a squash-merged run (listed nowhere), a cursor of a newer fr and an unknown
-# workflow (named), a forge that fails (named, exit 1). The second clone's listing has the
+# merged and a squash-merged run (listed nowhere), a cursor of a newer fr, a missing plan and an
+# unknown workflow (named), a forge that fails (named, exit 1). The second clone's listing has the
 # unit `fr run status --json` gives in the run's own workspace. `RunSource`, from the
 # installed fr_dispatch, offers nothing (every run is solo) and reads again only once a ref
 # moves. A `repo` repo and a stealth workspace are listed too. Nothing but remote-tracking
@@ -37,6 +37,14 @@ schema: 2
 unit: run
 steps:
   - {id: publish, kind: cli, station: engine, run: echo ok}
+YAML
+cat > "$shapes/planned.yaml" <<'YAML'
+workflow: planned
+schema: 2
+unit: run
+steps:
+  - {id: plan, kind: agent, station: architect, skill: plan, emits: [plan]}
+  - {id: edit, kind: agent, station: developer, skill: edit, needs: [plan]}
 YAML
 cp "$shapes/solo.yaml" "$shapes/doomed.yaml" && sed -i.bak 's/workflow: solo/workflow: doomed/' \
   "$shapes/doomed.yaml" && rm "$shapes/doomed.yaml.bak"
@@ -154,6 +162,38 @@ cd "$base" || fail "base"
   "schema_version: 99
 run: $month-n
 ") || fail "a cursor of a newer fr"
+start feat/p planned
+run_fr paths settings paths --shell
+require_exit 0 "$paths"
+eval "$paths"
+walk_brief "$month-p"
+cat > "$root/phases.yaml" <<'YAML'
+- number: 1
+  title: Write it
+  tag: agentic
+  tier: mechanical
+  skeleton: false
+  depends_on: []
+  files: [p.txt]
+  estimate_lines: 1
+  tasks:
+    - {number: 1, title: write it, steps: [{id: P1.T1.S1, text: Write p.txt}]}
+YAML
+run_fr out plan create --slug p --target-repo "$FAKE_REPO" --workflow planned \
+  --phases-file "$root/phases.yaml"
+require_exit 0 "$out"
+walk_resolve "$month-p" plan <<EOF
+schema_version: 14
+run: $month-p
+step: plan
+outcome: done
+emitted:
+  plan: $FR_PLANS_DIR/p
+EOF
+cd "$base" || fail "base"
+ready_json
+[ "$(row "$READY" "$month-p" "['unit']['step']")" = edit ] || fail "a run with its plan is a row: $READY"
+rm -r "$FR_PLANS_DIR/p" || fail "the plan is gone"
 start feat/u doomed
 run_fr out push
 require_exit 0 "$out"
@@ -164,6 +204,8 @@ require_exit 1 "$READY"
 unreadable="$(field "$READY" "{u['run']: u['reason'] for u in d['unreadable']}")"
 expect_grep "'$month-n': '[^']*newer fr" "$unreadable" "the newer cursor is named"
 expect_grep "'$month-u': .*doomed" "$unreadable" "the unknown workflow is named"
+expect_grep "'$month-p': '[^']*plan" "$unreadable" "the missing plan is named"
+refuse_grep "$HOME" "$unreadable" "a reason holds a path of this host"
 [ "$(row "$READY" "$a" "['run']")" = "$a" ] || fail "the others are dropped: $READY"
 FAKE_FORGE="$root/no-such-world.json" ready_json
 require_exit 1 "$READY"
@@ -180,7 +222,7 @@ from fr_dispatch.run_source import RunSource
 reads = []
 real = ready.listing
 ready.listing = lambda *a, **k: reads.append(1) or real(*a, **k)
-source = RunSource(Path(sys.argv[1]), None)
+source = RunSource(Path(sys.argv[1]))
 assert source.name == "runs" and source.discover() == [], "a solo run is offered"
 assert source.discover() == [] and len(reads) == 1, f"read again with nothing moved: {reads}"
 subprocess.run(["git", "-C", sys.argv[1], "update-ref", "refs/remotes/origin/moved", "HEAD"],
