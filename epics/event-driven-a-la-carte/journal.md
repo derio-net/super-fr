@@ -84,3 +84,10 @@ D7 Stealth: state is pushed to the tracking repo on every write (as today); code
 Source D8 → chart D8. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D8 cncd is not bindable to Stations; candidate for deprecation (out of scope).
+
+<!-- fr:journal kind=decision scope=epic id=import-d9 created=2026-12-23T06:48:21+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d9 · decision · Import D9 as D9 from the S1 architecture record
+
+Source D9 → chart D9. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D9 Station sessions are one per ticket.
