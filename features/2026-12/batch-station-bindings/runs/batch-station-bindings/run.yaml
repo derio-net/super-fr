@@ -3,7 +3,7 @@ run: 2026-12-batch-station-bindings
 workflow: fr-goal@2
 branch: feat/batch-station-bindings
 started: '2026-12-22T23:09:47+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -853,8 +853,11 @@ steps:
           visual: none
           findings: round-finding-1,round-finding-2,round-finding-3,round-finding-4,round-finding-5,round-finding-6,round-finding-7,round-finding-8,round-finding-9,round-finding-10,round-finding-11,round-finding-12,round-finding-13,round-finding-14,round-finding-15,round-finding-16,round-finding-17,round-finding-18,round-finding-19,round-finding-20,round-finding-21,round-finding-22,round-finding-24,round-finding-25,round-finding-26,round-finding-23,p1-r27,p1-r28
   journal-check:
-    state: running
-    at: '2026-12-23T07:55:36+00:00'
+    state: done
+    at: '2026-12-23T07:55:49+00:00'
+    exit: 0
+    stdout: |
+      2 out-of-scope finding(s): p1-r27, p1-r28
     units:
       step/journal-check:
         attempts:
@@ -899,6 +902,10 @@ steps:
             predecessor: 7501bffb80a05325745fe7bd1b028dc9a02d5499bc1e8c016e5d8437b777bd87
             revision: 0707b4e317d436c699b158bf26694762004bbbe53052b1e3956a4fe64088a95b
             transitions: []
+            receipt: 8ee61c0cd4079f1e049373426430e36197b4366bf049bf4945c53801db2ce001
+            results: {}
+          returned: '2026-12-23T07:55:49+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
