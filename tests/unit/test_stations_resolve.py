@@ -465,7 +465,9 @@ def test_a_relative_tracking_path_never_becomes_a_clone_option(
     """`./--x` passes `parse_ref` and loses its `./` on the way to git."""
     from fr.placement import stealth
 
-    monkeypatch.setattr(stealth, "worktree_path", lambda root, ref: tmp_path / "x" / "clone")
+    # With the repo read as an option, git takes this path for the repo, and a `:` in it (as
+    # in the real path, which holds the ref's text) is what makes it run the program.
+    monkeypatch.setattr(stealth, "worktree_path", lambda root, ref: tmp_path / "x" / "a:b")
     ran = tmp_path / "ran"
     ref = stealth.parse_ref(f"./--upload-pack=touch {ran};:@main")
     with pytest.raises(SettingsError, match="cannot clone"):
