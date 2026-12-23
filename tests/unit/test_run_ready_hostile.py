@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.artifacts.layout import repo_rel
+from fr.artifacts import paths
+from fr.artifacts.layout import repo_rel, repo_rels
 from fr.run.model import RunState, RunStateError, parse_run_state
 from fr.run.ready.model import Listing, Reader
 from fr.run.ready.refresh import Refreshed, refresh
@@ -506,7 +507,7 @@ def test_the_finished_cursors_a_branch_got_from_the_default_count_for_nothing(
     from fr.run.ready import published
 
     work, wt = _repo_run(tmp_path, monkeypatch)
-    done = work / "docs/fr/runs/done.yaml"
+    done = work / repo_rel("run", "done")
     done.parent.mkdir(parents=True, exist_ok=True)
     done.write_text("#" * (published.BRANCH_BYTES + 1) + "\n")
     for args in (
@@ -530,7 +531,9 @@ def _many(
     env = {**os.environ, **index}
     if onto:
         subprocess.run(["git", "read-tree", onto], cwd=origin, env=env, check=True)
-    entries = "".join(f"100644 {blob}\tdocs/fr/{folder}/r{n}.yaml\n" for n in range(count))
+    entries = "".join(
+        f"100644 {blob}\t{paths.ARTIFACT_ROOT}/{folder}/r{n}.yaml\n" for n in range(count)
+    )
     subprocess.run(
         ["git", "update-index", "--index-info"], cwd=origin, env=env, input=entries, text=True,
         check=True,
@@ -587,19 +590,19 @@ def test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held(
     monkeypatch.setattr(published, "_objects", lambda r, n: (read.extend(n), real(r, n))[1])
     found = _list(work, got=refresh(work))
     assert sorted(_named(found)) == ["branch many", "branch many2"]
-    assert git(origin, "rev-parse", f"{commit}:docs/fr/runs").strip() not in read
+    assert git(origin, "rev-parse", f"{commit}:{repo_rels('run')[0]}").strip() not in read
     assert [row.run for row in found.rows] == ["book"]
 
     top = tmp_path / "copy"
     monkeypatch.setattr(ticket_source, "_LISTED", 1_000)
     monkeypatch.setattr(view, "_objects", lambda *_: pytest.fail("read"))
     with pytest.raises(view.ViewUnreachable, match="is not copied"):
-        ticket_source._copy(origin, commit, ("docs/fr",), top)
+        ticket_source._copy(origin, commit, (paths.ARTIFACT_ROOT,), top)
     monkeypatch.undo()
     deep = _many(origin, _blob(origin, "x\n"), 1, "/".join("d" * 40))
     monkeypatch.setattr(ticket_source, "COPIED_FILES", 40)
     with pytest.raises(view.ViewUnreachable, match="is not copied"):
-        ticket_source._copy(origin, deep, ("docs/fr",), top)
+        ticket_source._copy(origin, deep, (paths.ARTIFACT_ROOT,), top)
     assert not top.exists()
 
 
@@ -610,7 +613,7 @@ def test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn(
 
     work, _ = _repo_run(tmp_path, monkeypatch)
     origin = tmp_path / "origin.git"
-    cursor = git(origin, "show", "feat/book:docs/fr/runs/book.yaml") + "\n"
+    cursor = git(origin, "show", f"feat/book:{repo_rel('run', 'book')}") + "\n"
     head = git(origin, "rev-parse", "feat/book").strip()
     for branch in ("feat/book", "zed"):
         text = cursor.replace("run: book", "run: r0").replace("feat/book", branch)
@@ -633,7 +636,7 @@ def test_a_branch_is_copied_once_for_all_its_runs_and_never_past_its_limit(
     made: list[str] = []
     real = ticket_source._copy
     monkeypatch.setattr(ticket_source, "_copy", lambda *a: (made.append(a[1]), real(*a))[1])
-    cursor = git(origin, "show", "feat/book:docs/fr/runs/book.yaml") + "\n"
+    cursor = git(origin, "show", f"feat/book:{repo_rel('run', 'book')}") + "\n"
     tip = git(origin, "rev-parse", "feat/book").strip()
     head = _many(origin, _blob(origin, cursor.replace("run: book", "run: r0")), 1, onto=tip)
     git(origin, "update-ref", "refs/heads/feat/book", head)

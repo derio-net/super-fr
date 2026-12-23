@@ -992,6 +992,24 @@ def _another(tmp_path: Path, work: Path, name: str) -> Path:
     return wt
 
 
+def test_two_published_runs_are_each_decided_over_their_own_feature(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    zed = _another(tmp_path, work, "zed")
+    heads = {}
+    for tree, name in ((wt, "book"), (zed, "zed")):
+        git(tree, "commit", "-q", "--allow-empty", "-m", f"feat({name}): code")
+        assert _invoke(tree, tmp_path / "shipped", ["push"]).exit_code == 0
+        heads[feature_id_of(name)] = git(tree, "rev-parse", "HEAD").strip()
+        _gone(work, tree, f"feat/{name}")
+    found = _list(work, got=refresh(work))
+    assert not found.unreadable and rid in heads
+    assert {row.run: row.unit["product_head"] for row in found.rows} == heads
+    assert all(row.elsewhere.ready for row in found.rows)
+
+
 def test_the_git_processes_follow_the_live_runs_never_the_merged_ones(
     tmp_path: Path, monkeypatch
 ) -> None:
