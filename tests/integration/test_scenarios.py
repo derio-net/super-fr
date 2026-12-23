@@ -974,6 +974,13 @@ def test_queue_trains(installed: Path, tmp_path: Path) -> None:
     _scenario("queue-trains", installed, tmp_path)
 
 
+def test_host_capacity(installed: Path, tmp_path: Path) -> None:
+    """Rows host-capacity-one-count, -slot-until-gone, -limits and -command (spec
+    2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
+    docker, its HOME, config and host cache in scratch directories."""
+    _scenario("host-capacity", installed, tmp_path)
+
+
 for _name, _fn in list(globals().items()):
     if _name.startswith("test_") and callable(_fn) and _name not in _UNMARKED:
         globals()[_name] = pytest.mark.scenario(_fn)
