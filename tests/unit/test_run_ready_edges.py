@@ -839,6 +839,45 @@ def test_a_stale_ref_blocks_only_the_branch_it_stands_in_the_way_of(tmp_path: Pa
     assert not refresh(work).blocked and git(work, "rev-parse", "origin/topic/x")
 
 
+@pytest.mark.parametrize(
+    ("stale", "remedy"),
+    [
+        (
+            "topic;echo${IFS}owned",
+            "git update-ref -d 'refs/remotes/origin/topic;echo${IFS}owned'",
+        ),
+        ("to\u202epic", None),  # printed without its mark, it would name another ref
+    ],
+)
+def test_the_remedy_for_a_stale_ref_does_what_it_says_and_no_more(
+    tmp_path: Path, stale: str, remedy: str | None
+) -> None:
+    work, origin = make_repo(tmp_path), tmp_path / "origin.git"
+    git(origin, "branch", "-q", stale, "main")
+    git(work, "fetch", "-q", "origin")
+    git(origin, "branch", "-q", "-D", stale)
+    git(origin, "branch", "-q", f"{stale}/x", "main")
+    (reason,) = refresh(work).blocked.values()
+    assert "gone from the origin" in reason
+    assert (f"`{remedy}`" in reason) if remedy else ("update-ref" not in reason)
+
+
+def test_a_ref_git_cannot_store_is_named_with_gits_own_reason(tmp_path: Path) -> None:
+    work, origin = make_repo(tmp_path), tmp_path / "origin.git"
+    tree = git(origin, "rev-parse", "main^{tree}").strip()
+    git(origin, "update-ref", "refs/heads/main",
+        git(origin, "commit-tree", tree, "-p", "main", "-m", "moved").strip())  # fmt: skip
+    lock = work / ".git" / "refs" / "remotes" / "origin" / "main.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.touch()
+    got = refresh(work)
+    assert "main.lock" in got.blocked["main"]
+    with pytest.raises(SettingsError, match="--no-fetch"):
+        _list(work, got=got)
+    lock.unlink()
+    assert not refresh(work).blocked
+
+
 def test_a_rewritten_branch_is_fetched(tmp_path: Path) -> None:
     work, origin = make_repo(tmp_path), tmp_path / "origin.git"
     git(origin, "branch", "-q", "topic", "main")

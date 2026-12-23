@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 import unicodedata
@@ -134,12 +135,33 @@ def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
             blocked[branch] = "is not fetched: here its remote-tracking ref is a symbolic one"
     if wanted := [b for b in moved if b not in blocked]:
         specs = "".join(f"{_spec(b)}\n" for b in wanted)
-        _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True)
+        done = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True)
         held, _ = _held(main)
         blocked |= {
-            b: NOT_HELD for b in reported if b not in blocked and held.get(b) != reported[b]
+            b: _unheld(main, done, f"{_ORIGIN}{b}")
+            for b in reported
+            if b not in blocked and held.get(b) != reported[b]
         }
     return reported, blocked
+
+
+def _unheld(repo: Path, done: subprocess.CompletedProcess[str], ref: str) -> str:
+    """Why *ref* of *repo* does not hold what the origin reported after the fetch *done*: a lock
+    a killed git left, which git itself does not name, else git's own words about that ref."""
+    store = _common_dir(repo) or repo
+    locks = [lock for lock in (f"{ref}.lock", "packed-refs.lock") if (store / lock).exists()]
+    named = re.compile(rf"{re.escape(ref)}(?![\w./-])")
+    said = [line.strip() for line in done.stderr.split("\n") if named.search(line)]
+    if locks:
+        why = f"its git directory holds {' and '.join(locks)}; remove it if no git runs there"
+    elif said:
+        why = f"git could not store it: {'; '.join(said)}"
+    else:
+        return NOT_HELD
+    return (
+        f"does not hold the commit the origin reported: {why}, or pass --no-fetch to read what "
+        "was last fetched"
+    )
 
 
 _FETCH = (
@@ -296,9 +318,9 @@ def _fetched(repo: Path, branch: str) -> str | None:
         if reported is None:
             return f"its tracking repo has no branch {branch}"
         if _commit(repo, ref) != reported:
-            _network(repo, *_FETCH, "origin", _spec(branch), partly=True)
+            done = _network(repo, *_FETCH, "origin", _spec(branch), partly=True)
             if _commit(repo, ref) != reported:
-                return f"origin/{branch} of its tracking clone {NOT_HELD}"
+                return f"origin/{branch} of its tracking clone {_unheld(repo, done, ref)}"
     except (FetchError, GitUnavailableError, OSError) as exc:
         return f"its tracking repo did not answer: {exc}"
     return None
