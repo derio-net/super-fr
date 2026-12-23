@@ -49,3 +49,10 @@ Evidence: CI run 50670858850 green on the merged head of #2140 (e8d5c0b73e): tes
 Step: pre-merge — CI: the skill's prose (neutrality tripwire, attribution, the hand-off sentences), the mirrors, the installer and the README table (R22 to R24) (row `epic-wayfinding-skill`).
 
 Evidence: CI run 51087128130 green on the merged head of #2165 (9aa286cb44): neutrality, mirrors, installer and README table. This step is CI only. The harness walks belong to the row epic-wayfinding-skill, which stays open. All tests passed again on the release tree of v11.1.3 (a27c3a9263), CI run 51270952324.
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-8 created=2026-12-23T23:00:19+00:00 -->
+### test-plan-step-8 · discovery · Test Plan step 8: ran
+
+Step: pre-merge — CI: `fr validate artifacts` and `fr epic check --offline` pass over this repo's own epic and its imported decisions (R25) (row `epic-forge-live`).
+
+Evidence: fr epic check event-driven-a-la-carte --offline passed with fr 11.1.3 on the fr branch after the chart was saved (b87675e919). The validate-artifacts job passed in CI run 51270952324. A local fr validate artifacts exits 1 and names only old stamps in merged, frozen features; none is in the epic.
