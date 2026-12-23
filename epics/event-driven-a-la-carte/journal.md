@@ -105,3 +105,12 @@ D10 A full host spills over to another binding of the same station when the host
 Source D11 → chart D11. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D11 The profile is the unit of access: a station names a profile; a profile declares reach; a binding lists the profiles its host can enter; a bounded reach probe runs at admission; impossible bindings/fallbacks are refused by fr hosts check.
+
+<!-- fr:journal kind=decision scope=epic id=import-d12 created=2026-12-23T06:48:43+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d12 · decision · Import D12 as D12 from the S1 architecture record
+
+Source D12 → chart D12. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D12 .fr/ holds repo configuration only and follows the space (product checkout / fr branch / tracking branch). REPO_CONFIG_KINDS, fr-profiles.yaml and .fr-isolation-allow move into it; triage working state leaves it.
+
+The branch names above are historical. The configuration space is now the product checkout under repo, fr-config under quiet and the tracking configuration branch under stealth. See also q-fr-dir-follows-space in the same journal.
