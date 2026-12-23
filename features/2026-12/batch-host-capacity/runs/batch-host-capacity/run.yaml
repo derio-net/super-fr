@@ -195,8 +195,8 @@ steps:
           reviewer: SpecPlanReview
           findings: s1,s2,s3,s4,s5
   plan-review:
-    state: running
-    at: '2026-12-23T06:28:26+00:00'
+    state: failed
+    at: '2026-12-23T06:29:37+00:00'
     exit: 1
     stdout: "[error] spec ## Verification: row `host-capacity-one-count` is walked\
       \ by an \nagent before merge (`candidate`) but names no `scenario` — set one\
@@ -351,6 +351,12 @@ steps:
             predecessor: 885dcff5878d517b6c9f04d7575587cb43bef1c044047f40474c7b6b80855790
             revision: 793118ced7d2b9dd4e848cbed941047e3560da7269f2b222d42b135a8a8f84b3
             transitions: []
+            receipt: d21ddff62948363ffb8aa41bb8b8a9a7a77f942a6e5806fd5e3d1e8e3f97a12e
+            results: {}
+            refusal: failed
+            reason: command exited 1
+          returned: '2026-12-23T06:29:37+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
