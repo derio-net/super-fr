@@ -173,9 +173,10 @@ class QuietPlans:
         from fr._hosts import origin_slug
 
         live = LiveFeatures(self.view)
+        merged = live.graph  # a shallow or unread history refuses first
         selected = self.plan(requested) if requested is not None else None
         directories = self._directories(selected)
-        pending = set(directories.values()).intersection(live.graph.unmerged)
+        pending = set(directories.values()).intersection(merged.unmerged)
         live.read(pending)
         product = origin_slug(self.repo) or repo
         self.waiting = []

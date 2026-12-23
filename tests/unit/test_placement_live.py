@@ -115,6 +115,19 @@ def test_a_shallow_clone_refuses(quiet: CleanProduct, tmp_path) -> None:
         _state(quiet, "a")
 
 
+def test_discovery_refuses_a_shallow_history_before_it_looks_for_the_plan(
+    quiet: CleanProduct,
+) -> None:
+    from pathlib import Path
+
+    from fr.placement.dispatch import QuietPlans
+
+    quiet.feature("a")
+    (quiet.root / ".git" / "shallow").write_text(git(quiet.root, "rev-parse", "main"))
+    with pytest.raises(SettingsError, match="shallow"):
+        QuietPlans(quiet.root).live(None, Path("no-such-plan"))  # type: ignore[arg-type]
+
+
 def _git_processes(monkeypatch: pytest.MonkeyPatch, product: CleanProduct, names: list) -> int:
     refhistory.clear()
     merged._VIEWS.clear()
