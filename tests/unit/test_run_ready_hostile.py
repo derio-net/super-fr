@@ -478,6 +478,28 @@ def test_a_text_that_expands_past_the_bound_is_never_constructed(text: str, monk
         load_foreign(text)
 
 
+def test_the_finished_cursors_a_branch_got_from_the_default_count_for_nothing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run.ready import published
+
+    work, wt = _repo_run(tmp_path, monkeypatch)
+    done = work / "docs/fr/runs/done.yaml"
+    done.parent.mkdir(parents=True, exist_ok=True)
+    done.write_text("#" * (published.BRANCH_CHARACTERS + 1) + "\n")
+    for args in (
+        ["add", "-f", str(done)],
+        ["commit", "-qm", "done"],
+        ["push", "-q", "origin", "main"],
+    ):
+        git(work, *args)
+    git(wt, "merge", "-q", "--no-edit", "origin/main")
+    git(wt, "push", "-q", "origin", "HEAD:feat/book")
+    found = _list(work, got=refresh(work))
+    assert not _named(found)
+    assert [(row.run, row.elsewhere.ready) for row in found.rows] == [("book", True)]
+
+
 def test_a_branch_of_a_thousand_cursors_is_named_and_none_is_parsed(
     tmp_path: Path, monkeypatch
 ) -> None:
