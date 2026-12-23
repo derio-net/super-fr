@@ -246,6 +246,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "solo-manifests",
         "solo-tickets",
+        "ready-tickets",
         "solo-debug",
         "solo-lifecycle",
         "solo-boundaries",
