@@ -67,16 +67,17 @@ def load_host(path: Path) -> HostFile | None:
 
 def space_name(root: Path) -> str | None:
     """This checkout's space as `<owner>/<repo>` (its origin), or under stealth its tracking
-    ref as `<owner>/<repo>@<branch>`. None when it has no forge name (no origin, a local
-    tracking repo)."""
-    from fr._hosts import origin_slug, slug_from_url
+    ref as `<owner>/<repo>@<branch>`. None when it has no forge name (no origin, or an
+    origin or tracking repo that is a local path)."""
+    from fr._hosts import slug_from_url
     from fr.config.space import config_space
-    from fr.placement.stealth import is_local, parse_ref
+    from fr.placement.stealth import is_local, origin_url, parse_ref
 
     space = config_space(Path(root))
     if space.tracking is None:
-        slug = origin_slug(Path(root))
-        return None if slug is None else slug.removesuffix(".git")
-    ref = parse_ref(space.tracking)
-    slug = None if is_local(ref.repo) else slug_from_url(ref.repo)
-    return None if slug is None else f"{slug.removesuffix('.git')}@{ref.branch}"
+        url, at = origin_url(Path(root)), ""
+    else:
+        ref = parse_ref(space.tracking)
+        url, at = ref.repo, f"@{ref.branch}"
+    slug = None if url is None or is_local(url) else slug_from_url(url)
+    return None if slug is None else f"{slug.removesuffix('.git')}{at}"
