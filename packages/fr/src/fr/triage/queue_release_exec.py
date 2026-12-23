@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fr.queue_slot import RELEASE_SUBJECT, TRAILER
+from fr.release_status import FINAL_TAG_RE, last_final_tag
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.gitseam import Checkout, GitError, LeaseLostError
 from fr.triage.model import QueueLandEvent, QueueReleaseTrainEvent, QueueSlotRelease
@@ -34,6 +35,7 @@ from fr.triage.queue_exec import (
     push_landing,
     slot_ref,
 )
+from fr.triage.queue_release import ReleaseInputs
 
 NOTES_TRAILERS = ("fr-commit:", TRAILER)
 """The release commit's lines that record where its inputs were read, not what it releases: a
@@ -51,6 +53,13 @@ def notes_of(message: str) -> str:
     return "\n".join(
         line for line in message.splitlines() if not line.startswith(NOTES_TRAILERS)
     ).strip()
+
+
+def _candidate_owed(inputs: ReleaseInputs) -> bool:
+    """Whether a candidate newer than the last final exists, so its final may be owed."""
+    bases = [name.partition("-rc.")[0] for name in inputs.tags if "-rc." in name]
+    final = inputs.last_final
+    return last_final_tag([*bases, *([final] if final else [])]) != final
 
 
 def _program_release(
@@ -81,6 +90,9 @@ def _program_release(
     finally:
         checkout.remove_worktree(where)
         shutil.rmtree(program, ignore_errors=True)
+    if release is None and inputs.unknown and not upto and _candidate_owed(inputs):
+        # review d-r5: a candidate's final waits on the gates alone, so unknown is not "none"
+        raise MergeStopError(f"whether a release is owed is unknown: {inputs.unknown}")
     return release, checkout.message(release.sha) if release is not None else ""
 
 
@@ -90,14 +102,17 @@ _WALK = 500  # first-parent commits looked at back to a tag; beyond it, owed is 
 def waits_for_tag(checkout: Checkout, base: str) -> str:
     """Review p10-r7: why no release can be owed for *base* now, "" when one may be. A release
     commit on *base*'s first-parent line newer than every tag waits for the release workflow
-    to tag it, so the program would only make it again; and *base* itself tagged has nothing
-    to release. Read before the program runs, so an idle pass runs it only when one may be."""
+    to tag it, so the program would only make it again; and *base* itself tagged as a final
+    has nothing to release. Tagged as a candidate it may owe its final (#2175): the program
+    says, from the gates that still wait. Read before the program runs, so an idle pass runs
+    it only when a release may be owed."""
     from fr.triage.gitseam import git
     from fr.triage.release_facts import read_tags
 
-    tagged = set(read_tags(checkout).values())
-    if base in tagged:
+    tags = read_tags(checkout)
+    if any(sha == base and FINAL_TAG_RE.match(name) for name, sha in tags.items()):
         return f"{base[:12]} is tagged: nothing to release"
+    tagged = set(tags.values())
     line = git(["rev-list", "--first-parent", f"--max-count={_WALK}", base], checkout.path)
     for sha in line.split():
         if sha in tagged:

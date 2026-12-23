@@ -50,6 +50,9 @@ class PacingState:
     # When the last planned pass planned: a close-out deadline passed since then wakes a
     # quiet pass (R7 of spec 2026-11-27-queue-followups). None: unknown, which reads.
     planned_at: datetime | None = None
+    # The repos whose release-only train the last planned pass left unfinished (#2181): read
+    # by the next pass whatever its kind, since nothing on the forge need change meanwhile.
+    releasing: tuple[str, ...] = ()
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -86,6 +89,9 @@ def _from_json(data: object) -> PacingState:
         raise ValueError("backoff: expected an integer")
     if backoff < 0:
         raise ValueError("backoff: expected a non-negative integer")
+    releasing = data.get("releasing", [])
+    if not isinstance(releasing, list) or not all(isinstance(r, str) for r in releasing):
+        raise ValueError("releasing: expected a list of repos")
     digest = data.get("judgements_digest")
     budget = data.get("budget")
     summary = data.get("summary")
@@ -106,6 +112,7 @@ def _from_json(data: object) -> PacingState:
         summary=dict(summary) if summary is not None else None,
         held_for_quota=data.get("held_for_quota") is True,
         planned_at=_parsed_or_none(data.get("planned_at")),
+        releasing=tuple(releasing),
     )
 
 

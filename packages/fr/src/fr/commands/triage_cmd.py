@@ -87,7 +87,7 @@ from fr.triage.model import (
 )
 from fr.triage.pacing import Pacer
 from fr.triage.plan_overlap import checked_report, fix_text, report_json, source_for_clones
-from fr.triage.probe import PassPlan, Prober, judgements_digest
+from fr.triage.probe import PassPlan, Prober, judgements_digest, releasing_repos
 from fr.triage.quota import is_rate_limited
 from fr.triage.render import (
     BACKLOG_GENERATED,
@@ -900,6 +900,7 @@ def plan_paced_pass(
         digest=judgements_digest(path),
         essential=essential,
         board=board,
+        releasing=releasing_repos(judgements, scope_id(scope)),
     )
 
 
