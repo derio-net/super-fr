@@ -195,8 +195,24 @@ steps:
           reviewer: SpecPlanReview
           findings: s1,s2,s3,s4,s5
   plan-review:
-    state: running
-    at: '2026-12-23T06:22:47+00:00'
+    state: failed
+    at: '2026-12-23T06:24:08+00:00'
+    exit: 1
+    stdout: "[error] spec ## Verification: row `host-capacity-one-count` is walked\
+      \ by an \nagent before merge (`candidate`) but names no `scenario` — set one\
+      \ with `fr \nacceptance set-status --id host-capacity-one-count ... --scenario\
+      \ <path>`\n[error] spec ## Verification: row `host-capacity-slot-until-gone`\
+      \ is walked by \nan agent before merge (`candidate`) but names no `scenario`\
+      \ — set one with `fr \nacceptance set-status --id host-capacity-slot-until-gone\
+      \ ... --scenario <path>`\n[error] spec ## Verification: row `host-capacity-limits`\
+      \ is walked by an agent \nbefore merge (`candidate`) but names no `scenario`\
+      \ — set one with `fr acceptance\nset-status --id host-capacity-limits ... --scenario\
+      \ <path>`\n[error] spec ## Verification: row `host-capacity-command` is walked\
+      \ by an agent \nbefore merge (`candidate`) but names no `scenario` — set one\
+      \ with `fr acceptance\nset-status --id host-capacity-command ... --scenario\
+      \ <path>`\n[warn] plan label 'plan:2026-12-batch-host-capacity--batch-host-capacity'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -241,6 +257,12 @@ steps:
             predecessor: 4ebac73c33419274768305293cdf0e67848902a4ad3edbf85fd149ffe5c22789
             revision: 13cba12d9dc613ca13171f1a094df7149dfffc79bf1f18f6264b250336723d9a
             transitions: []
+            receipt: d21ddff62948363ffb8aa41bb8b8a9a7a77f942a6e5806fd5e3d1e8e3f97a12e
+            results: {}
+            refusal: failed
+            reason: command exited 1
+          returned: '2026-12-23T06:24:08+00:00'
+          outcome: failed
   implement:
     state: pending
     members:
