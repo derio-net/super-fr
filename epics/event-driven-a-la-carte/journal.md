@@ -91,3 +91,10 @@ D8 cncd is not bindable to Stations; candidate for deprecation (out of scope).
 Source D9 → chart D9. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D9 Station sessions are one per ticket.
+
+<!-- fr:journal kind=decision scope=epic id=import-d10 created=2026-12-23T06:48:28+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d10 · decision · Import D10 as D10 from the S1 architecture record
+
+Source D10 → chart D10. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D10 A full host spills over to another binding of the same station when the host file names one and the space is pushed; otherwise the step waits and raises a Need after a set time; stealth always waits. A host-wide admission ledger (HostCapacity port: slots + sampled load) is shared by all Routers and wave drivers on a host.
