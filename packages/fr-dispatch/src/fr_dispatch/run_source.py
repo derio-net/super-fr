@@ -57,7 +57,7 @@ class RunSource:
         found = ready.listing(self.root, self.forge, got)
         items = [_item(repo, row) for row in found.rows if row.offered]
         self._kept = None if found.transient else (seen, items)
-        return items
+        return list(items)
 
 
 def _item(repo: str, row: Row) -> WorkItem:

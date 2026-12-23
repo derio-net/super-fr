@@ -31,7 +31,7 @@ from fr.run.ready.model import Answer, Listing, Unreadable
 from fr.run.ready.refresh import refresh
 from fr.settings import SettingsError
 
-from tests.unit.settings_repo import feature_id_of, git, make_repo
+from tests.unit.settings_repo import feature_id_of, git, make_repo, plant
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 from tests.unit.test_run_cli import _invoke, _repo, _walk_grouped_with_plan, _write_shape
 from tests.unit.test_run_ready import (
@@ -69,8 +69,16 @@ def _cursor(change: Callable[[str], str]) -> Callable[[Path], None]:
     return edit
 
 
+def _paused(text: str) -> str:
+    return dump_run_state(parse_run_state(text).model_copy(update={"paused": True}))
+
+
 def _note(clone: Path) -> None:
     (next(clone.rglob("feature.yaml")).parent / "notes.md").write_text("elsewhere\n")
+
+
+def _plant_zed(clone: Path) -> None:
+    plant(clone, "zed", "feat/zed")
 
 
 def _merge(work: Path, branch: str) -> None:
@@ -176,6 +184,58 @@ def test_the_row_of_a_host_behind_is_the_published_state_throughout(
     row = _row(_list(work), rid)
     assert row.withheld == ("paused", "solo staffing")
     assert row.elsewhere.reason == "it is paused until it is continued: paused"
+
+
+@pytest.mark.parametrize("placement", ["quiet", "repo"])
+def test_a_run_whose_branch_the_origin_dropped_cannot_start_elsewhere(
+    tmp_path: Path, monkeypatch, placement: str
+) -> None:
+    wt, run = workspace(tmp_path, placement, shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    rid = "book" if placement == "repo" else feature_id_of("book")
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    _gone(work, wt)
+    git(tmp_path / "origin.git", "branch", "-q", "-D", "feat/book")
+    row = _row(_list(work, got=refresh(work)), rid)
+    assert row.elsewhere == Answer(False, NO_PRODUCT) and not row.here.ready
+
+
+def test_a_newer_cursor_of_a_host_with_no_workspace_is_newer_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    work, wt, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    _gone(work, wt)
+    assert _row(_list(work), rid).elsewhere.ready
+    _cursor(_paused)(worktree_path(work))
+    assert _row(_list(work), rid).elsewhere == Answer(False, AHEAD)
+
+
+def test_under_repo_a_workspace_behind_the_origins_branch_does_not_start(
+    tmp_path: Path, monkeypatch
+) -> None:
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work = tmp_path / "work"
+    assert run("push").exit_code == 0
+    _elsewhere(tmp_path, "origin.git", "feat/book", lambda _: None)
+    code = _row(_list(work, got=refresh(work)), "book")
+    assert code.here == Answer(False, BEHIND) and code.elsewhere.ready
+    paused = _paused((wt / repo_rel("run", "book")).read_text())
+    _commit_cursor(tmp_path, "feat/book", "book", paused)
+    state = _row(_list(work, got=refresh(work)), "book")
+    assert state.here == Answer(False, BEHIND) and state.withheld == ("paused", "solo staffing")
+
+
+def test_another_features_push_leaves_a_runs_answers_alone(tmp_path: Path, monkeypatch) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    _elsewhere(tmp_path, "origin.git", "fr", _plant_zed)
+    row = _row(_list(work, got=refresh(work)), rid)
+    assert row.here.ready and row.elsewhere.ready
 
 
 # --- whose run it is -------------------------------------------------------------------------
@@ -298,6 +358,34 @@ def test_two_live_runs_of_one_id_are_both_named_and_one_landing_frees_the_other(
 
 
 # --- landed, unclaimed, undecided ------------------------------------------------------------
+
+
+def test_another_hosts_run_on_a_shared_tracking_branch_is_not_listed(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import shutil
+
+    from fr.placement import stealth
+
+    wt, _ = workspace(tmp_path, "stealth", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    work, rid = tmp_path / "work", feature_id_of("book")
+    marked = stealth.marker_tracking(wt)
+    assert marked is not None
+    text = next(stealth.worktree_path(wt, marked[0]).rglob("run.yaml")).read_text()
+
+    def another(clone: Path) -> None:
+        own = next(clone.rglob("feature.yaml")).parent
+        zed = Path(shutil.copytree(own, own.parent / "zed"))
+        claim = (zed / "feature.yaml").read_text()
+        (zed / "feature.yaml").write_text(claim.replace("feat/book", "feat/zed"))
+        (zed / "run.yaml").write_text(
+            text.replace("feat/book", "feat/zed").replace(rid, feature_id_of("zed"))
+        )
+
+    _elsewhere(tmp_path, "track.git", "main", another)
+    found = _list(work, got=refresh(work))
+    assert [r.run for r in found.rows] == [rid] and not found.unreadable
 
 
 def test_the_cursor_of_a_merged_feature_is_never_read(tmp_path: Path, monkeypatch) -> None:
@@ -749,6 +837,17 @@ def test_a_stale_ref_blocks_only_the_branch_it_stands_in_the_way_of(tmp_path: Pa
     assert not named.transient
     git(work, *remedy.split()[1:])
     assert not refresh(work).blocked and git(work, "rev-parse", "origin/topic/x")
+
+
+def test_a_rewritten_branch_is_fetched(tmp_path: Path) -> None:
+    work, origin = make_repo(tmp_path), tmp_path / "origin.git"
+    git(origin, "branch", "-q", "topic", "main")
+    refresh(work)
+    tree = git(origin, "rev-parse", "main^{tree}").strip()
+    unrelated = git(origin, "commit-tree", tree, "-m", "rewritten").strip()
+    git(origin, "update-ref", "refs/heads/topic", unrelated)
+    assert not refresh(work).blocked
+    assert git(work, "rev-parse", "origin/topic").strip() == unrelated
 
 
 def test_a_fetch_that_never_ends_is_a_failed_fetch(tmp_path: Path, monkeypatch) -> None:

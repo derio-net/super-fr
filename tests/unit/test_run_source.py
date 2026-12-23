@@ -146,6 +146,52 @@ def test_a_second_read_waits_for_something_to_move(
     assert len(reads) == 6
 
 
+def test_a_caller_that_empties_an_answer_changes_no_later_one(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    _, _, run, source = _source(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    first = source.discover()
+    (item,) = first
+    first.clear()
+    assert source.discover() == [item] and len(reads) == 1
+
+
+def _repo_source(tmp_path: Path, monkeypatch) -> tuple[Path, RunSource]:
+    """(the workspace, a source over it) of one pushed run under `repo`."""
+    wt, run = workspace(tmp_path, "repo", shape=SHAPE)
+    _env(monkeypatch, tmp_path)
+    assert run("push").exit_code == 0
+    work = tmp_path / "work"
+    return wt, RunSource(work, Forge(), refresh=lambda: refresh(work))
+
+
+def test_an_uncommitted_cursor_under_repo_is_read_again(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    from fr.artifacts.layout import repo_rel
+
+    from tests.unit.test_run_ready_edges import _paused
+
+    wt, source = _repo_source(tmp_path, monkeypatch)
+    assert len(source.discover()) == 1
+    cursor = wt / repo_rel("run", "book")
+    cursor.write_text(_paused(cursor.read_text()))
+    assert source.discover() == []
+
+
+def test_a_second_edit_of_an_uncommitted_file_is_read_again(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    wt, source = _repo_source(tmp_path, monkeypatch)
+    own = wt / ".fr" / "workflows" / "solo.yaml"
+    own.parent.mkdir(parents=True)
+    for skill in ("first", "second"):
+        own.write_text(SHAPE.replace("[read, correct]", f"[{skill}]"))
+        (item,) = source.discover()
+        assert item.payload["unit"]["skills"] == [skill]
+
+
 def test_a_read_the_forge_did_not_answer_is_not_kept(
     tmp_path: Path, monkeypatch, reads: list[int]
 ) -> None:
@@ -210,6 +256,17 @@ def test_a_stealth_run_is_not_offered_while_its_tracking_repo_does_not_answer(
     assert len(reads) == 3
     (tmp_path / "away.git").rename(track)
     assert source.discover() == [item]
+
+
+def test_a_push_to_the_tracking_branch_alone_is_read_again(
+    tmp_path: Path, monkeypatch, stations: None, reads: list[int]
+) -> None:
+    from tests.unit.test_run_ready_edges import _elsewhere, _note
+
+    _, _, source = _stealth(tmp_path, monkeypatch)
+    assert len(source.discover()) == 1
+    _elsewhere(tmp_path, "track.git", "main", _note)
+    assert source.discover() == []
 
 
 def test_the_stealth_configuration_and_a_missing_clone_are_part_of_the_digest(
