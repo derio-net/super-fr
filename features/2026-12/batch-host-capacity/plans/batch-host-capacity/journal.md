@@ -206,3 +206,123 @@ test_a_ledger_that_cannot_be_read_is_not_an_empty_one, and the advice is in the 
 ### earlier-round-11-resolved · finding [fixed] · resolves earlier-round-11: No test fails if a waiter that left keeps its old place, or if a wait drops the sample notes (phase 1)
 
 test_a_waiter_that_left_and_asks_again_joins_at_the_back, and test_a_missing_sample_limits_nothing_and_is_named checks a wait too.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-1 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-1 · finding [open] (reviewer: in scope) · A caller blocked by a slot whose runner cannot answer gets a plain held or wait
+
+reserve dropped what the runners had just said (raised by LensErrors, LensErrors5 and LensErrors6).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-2 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-2 · finding [open] (reviewer: in scope) · An empty or unreadable `herdr tab list` answer reads as absent and frees a running session's slot
+
+The listing is older code, but this change is the first to end a reservation on it (LensErrors).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-3 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-3 · finding [open] (reviewer: in scope) · A capacity.json that lost a key reads as an empty host
+
+`{}` validated, and reserve granted a slot over running sessions (LensErrors4).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-4 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-4 · finding [open] (reviewer: in scope) · A runner whose status answer is no mapping crashes every ledger command
+
+LensErrors4.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-5 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-5 · finding [open] (reviewer: in scope) · A terminal server that could not be checked is reported as running
+
+The cause was lost and release refused the slot for good (LensErrors5).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-6 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-6 · finding [open] (reviewer: in scope) · docker's own cause is lost when its CLI exits 0 without a daemon
+
+Docker CLIs from 23.0.6 to 28.0.0 print `0 0` and the error on stderr (LensErrors6, LensErrors7).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-7 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-7 · finding [open] (reviewer: in scope) · docs/host-capacity.md was wrong or incomplete in seven places
+
+The opening said sessions are counted today; the advice for a missing runner, the `changed` state, the refusals of release, the exceptions of the queue rule, the case of a runner with no terminal server and the `--json` state names were missing or wrong (LensDocs, LensDocs2, LensDocs4).
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-8 created=2026-12-23T08:29:06+00:00 state=open review_scope=in -->
+### lens-round-8 · finding [open] (reviewer: in scope) · Three pages that cover the herdr runner were not re-stamped
+
+LensDocs2.
+
+<!-- fr:journal kind=finding scope=plan id=older-doc-statements created=2026-12-23T08:29:06+00:00 state=open review_scope=out -->
+### older-doc-statements · finding [open] (reviewer: out of scope) · Older statements in five pages are out of date
+
+AGENTS.md: the fr/epic entry says every verb refuses outside `repo` and that render and publish are to come; it says judgements writers stamp 17 (18 now); it points at docs/fr/plans and docs/fr/implemented, which are on the `fr` branch. docs/herdr-control-sessions.md: judgements schema 16. .claude/rules/artifact-versioning.md and its mirror: `lenses` writes nothing (`reset` does), and `settings init` commits nothing (it pushes fr-config and fr). README.md: the path of `fr acceptance report --open` holds under `repo` only. Raised by LensDocs, LensDocs4 and LensDocs7.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-23T08:29:06+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: out of scope) · AGENTS.md says a PR checkout is still fr 9.1, that plain pytest runs the pre-9.2 side, and names an artifact-tests job
+
+AGENTS.md:884-895. fr is 11.1.2, unmarked tests already run past the gate (tests/conftest.py), and ci.yml has no such job.
+
+<!-- fr:journal kind=finding scope=plan id=omp-batched-reviewers-unseen created=2026-12-23T08:29:06+00:00 state=open review_scope=out -->
+### omp-batched-reviewers-unseen · finding [open] (reviewer: out of scope) · fr does not see reviewers that omp spawned in one batched `task` call
+
+fr.run.omp_store `_SPAWNED` matches only "Spawned agent `X`", the text of a one-item call. A call with several items prints "Spawned N background agents" and a list, so the review gate refuses each as never dispatched, although the progress entries it already reads name them.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-23T08:29:06+00:00 -->
+### lens-review-1 · review · Lens review, docs-accuracy and errors: one out-of-scope finding on the final code
+
+findings: l-docs-accuracy-r1 (out). A fix changes the code a lens ticket covers, so each fix was reviewed again by fresh reviewers. Their in-scope findings are journaled as lens-round-1 to lens-round-8, all fixed. LensDocs8 and LensErrors8 read the final code.
+
+<!-- fr:journal kind=decision scope=plan id=d-herdr-listing created=2026-12-23T08:29:06+00:00 -->
+### d-herdr-listing · decision · One function of the herdr runner is edited
+
+d-existing-files kept this change to new files and registrations. An unreadable tab listing read as absent would free a running session's slot, and only the runner can tell the two apart.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-1-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-1 -->
+### lens-round-1-resolved · finding [fixed] · resolves lens-round-1: A caller blocked by a slot whose runner cannot answer gets a plain held or wait
+
+The answer names the slot, the cause or where to ask, and the release command once it is proposed. Tests: test_a_caller_blocked_by_a_stuck_slot_is_told_why_and_how_to_free_it, test_a_caller_is_told_at_once_that_a_runner_cannot_answer.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-2-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-2 -->
+### lens-round-2-resolved · finding [fixed] · resolves lens-round-2: An empty or unreadable `herdr tab list` answer reads as absent and frees a running session's slot
+
+The herdr runner refuses an answer without a list of tabs, as the herdr-core runner does. Test: test_an_answer_without_a_list_of_tabs_is_refused_not_absent.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-3-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-3 -->
+### lens-round-3-resolved · finding [fixed] · resolves lens-round-3: A capacity.json that lost a key reads as an empty host
+
+A missing key is a broken ledger. Cases added to test_a_broken_ledger_is_refused_and_left_as_it_is.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-4-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-4 -->
+### lens-round-4-resolved · finding [fixed] · resolves lens-round-4: A runner whose status answer is no mapping crashes every ledger command
+
+It is `silent`, with the runner named.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-5-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-5 -->
+### lens-round-5-resolved · finding [fixed] · resolves lens-round-5: A terminal server that could not be checked is reported as running
+
+The answer is `silent` with the cause, so the hour runs and the operator can release. Test: test_a_server_that_could_not_be_checked_is_silent_with_the_cause.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-6-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-6 -->
+### lens-round-6-resolved · finding [fixed] · resolves lens-round-6: docker's own cause is lost when its CLI exits 0 without a daemon
+
+The reason is the last stderr line. Test: test_a_docker_that_exits_0_without_a_daemon_gives_its_own_cause.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-7-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-7 -->
+### lens-round-7-resolved · finding [fixed] · resolves lens-round-7: docs/host-capacity.md was wrong or incomplete in seven places
+
+Each is corrected on the page.
+
+<!-- fr:journal kind=finding scope=plan id=lens-round-8-resolved created=2026-12-23T08:29:06+00:00 state=fixed resolves=lens-round-8 -->
+### lens-round-8-resolved · finding [fixed] · resolves lens-round-8: Three pages that cover the herdr runner were not re-stamped
+
+Stamped; they are still true.
+
+<!-- fr:journal kind=finding scope=plan id=older-doc-statements-resolved created=2026-12-23T08:29:06+00:00 state=open resolves=older-doc-statements out_of_scope=true -->
+### older-doc-statements-resolved · finding [out-of-scope] · resolves older-doc-statements: Older statements in five pages are out of date
+
+All predate this change, which only added its own lines to these pages.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-23T08:29:06+00:00 state=open resolves=l-docs-accuracy-r1 out_of_scope=true -->
+### l-docs-accuracy-r1-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r1: AGENTS.md says a PR checkout is still fr 9.1, that plain pytest runs the pre-9.2 side, and names an artifact-tests job
+
+The paragraph predates this change.
+
+<!-- fr:journal kind=finding scope=plan id=omp-batched-reviewers-unseen-resolved created=2026-12-23T08:29:06+00:00 state=open resolves=omp-batched-reviewers-unseen out_of_scope=true -->
+### omp-batched-reviewers-unseen-resolved · finding [out-of-scope] · resolves omp-batched-reviewers-unseen: fr does not see reviewers that omp spawned in one batched `task` call
+
+The omp session reader is not part of this change. Each reviewer was dispatched again in a call of its own.

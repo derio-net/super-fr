@@ -3,7 +3,7 @@ run: 2026-12-batch-host-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-host-capacity
 started: '2026-12-22T23:10:18+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -940,8 +940,8 @@ steps:
           returned: '2026-12-23T07:46:24+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-23T07:46:38+00:00'
+    state: done
+    at: '2026-12-23T08:29:13+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1305,8 +1305,17 @@ steps:
             predecessor: 2b1bec6fa2a79bbcc8a69c0cb895cded888d78b47c2b7653c7f0458ade66dde6
             revision: 412c398856679c2732cf0aa85c3a77a322139161553cffb99398fd9aec718ab9
             transitions: []
+            receipt: 39eaae5fd21c71ba85d2d2115c209a360bfe362b650bfc05896d7433785bebcd
+            results: {}
           harness: omp
           session: a44e50ad-671d-47de-809f-6eaca16c1752
+          returned: '2026-12-23T08:29:12+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocs8,errors=LensErrors8
+          findings: l-docs-accuracy-r1
+          lenses: docs-accuracy=24:l-docs-accuracy-r1;errors=12:none
   deliver:
     state: pending
 execution:
