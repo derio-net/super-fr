@@ -3,7 +3,7 @@ run: 2026-12-batch-host-capacity
 workflow: fr-goal-light@2
 branch: feat/batch-host-capacity
 started: '2026-12-22T23:10:18+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-23T06:13:48+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-23T06:14:16+00:00'
+    state: done
+    at: '2026-12-23T06:15:54+00:00'
+    emitted:
+      plan: plans/batch-host-capacity
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 928870336010f4ce6d0dc6a01c1b7bf6ba02e1d284e55960e5308404643cce8e
+            receipt: a4a5cdc1147f82184aaa0bdb021cfae6522d9744fa147ee9cc0cda56916ab5e4
+            results:
+              spec: 928870336010f4ce6d0dc6a01c1b7bf6ba02e1d284e55960e5308404643cce8e
           harness: omp
           session: a44e50ad-671d-47de-809f-6eaca16c1752
+          returned: '2026-12-23T06:15:54+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
