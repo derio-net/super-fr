@@ -3,7 +3,7 @@ run: 2026-12-batch-ready-tickets
 workflow: fr-goal-light@2
 branch: feat/batch-ready-tickets
 started: '2026-12-23T07:30:50+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-23T08:35:05+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-23T08:35:34+00:00'
+    state: done
+    at: '2026-12-23T08:37:57+00:00'
+    emitted:
+      plan: plans/batch-ready-tickets
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 6c775a88f7934b2480cbe229d71238b4b3ee271f14696a92a1364a8d7bba77ed
+            receipt: fb32edf9938d1f1ffe47a01bc66534b04e8587b9ede5e9ed69d4bee83e017295
+            results:
+              spec: 6c775a88f7934b2480cbe229d71238b4b3ee271f14696a92a1364a8d7bba77ed
           harness: omp
           session: cbeed8be-7ac2-40be-9ae7-1dedad45dfa3
+          returned: '2026-12-23T08:37:57+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
