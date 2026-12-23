@@ -170,6 +170,14 @@ def test_a_broken_ledger_is_refused_and_left_as_it_is(root: Path, text: str) -> 
     assert (root / "capacity.json").read_text() == text
 
 
+def test_a_ledger_that_cannot_be_read_is_not_an_empty_one(root: Path) -> None:
+    root.mkdir()
+    (root / "capacity.json").write_bytes(b"\xff\xfe")
+    with pytest.raises(CapacityError, match=r"capacity.json cannot be read.*moved aside"):
+        _cap(root, Said(), Clock()).reserve(_req("a"))
+    assert (root / "capacity.json").read_bytes() == b"\xff\xfe"
+
+
 def test_a_newer_ledger_is_named_as_such(root: Path) -> None:
     root.mkdir()
     (root / "capacity.json").write_text('{"version": 2}')
@@ -267,6 +275,19 @@ def test_runners_are_asked_with_the_lock_free(root: Path) -> None:
     said.during = take_the_lock
     assert len(cap.settle().holders) == 1
     assert said.during is None
+
+
+def test_elsewhere_never_starts_the_hour(root: Path) -> None:
+    said, clock = Said("elsewhere"), Clock()
+    cap = _cap(root, said, clock)
+    cap.reserve(_req("a"))
+    clock.tick(hours=2)
+    assert cap.settle().holders[0].silent_since is None
+    clock.tick(hours=2)
+    said.default = "silent"
+    snap = cap.settle()
+    assert snap.holders[0].silent_since == clock.now
+    assert not snap.proposes_release(snap.holders[0])
 
 
 def test_silent_sets_silent_since_once_and_an_answer_clears_it(root: Path) -> None:

@@ -206,7 +206,7 @@ class FileHostCapacity:
         except FileNotFoundError:
             return Ledger()
         except (OSError, UnicodeDecodeError) as exc:
-            raise CapacityError(f"{self._file} cannot be read: {exc}") from exc
+            raise CapacityError(f"{self._file} cannot be read: {exc}; {MOVE_ASIDE}") from exc
         try:
             raw = json.loads(text)
         except ValueError as exc:

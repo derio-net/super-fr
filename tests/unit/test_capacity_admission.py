@@ -110,6 +110,14 @@ def test_a_waiter_not_renewed_for_15_minutes_has_left(minutes: int, blocks: bool
     assert any(w.session.item == "old" for w in after.waiters) is blocks
 
 
+def test_a_waiter_that_left_and_asks_again_joins_at_the_back() -> None:
+    now = T0 + timedelta(minutes=20)
+    ledger = Ledger(waiters=(_waiter("left", T0), _waiter("stayed", now - timedelta(minutes=5))))
+    adm, after = decide(ledger, _req("left"), _slots(1), CALM, now)
+    assert adm.state == "wait" and "stayed" in adm.reason
+    assert [(w.session.item, w.since) for w in after.waiters][-1] == ("left", now)
+
+
 def test_a_container_waiter_held_by_the_container_limit_does_not_block_others() -> None:
     small = Sample(load=0.2, memory=0.6, container=Container(cpus=1, memory=GIB))
     ledger = Ledger(
@@ -171,6 +179,8 @@ def test_a_missing_sample_limits_nothing_and_is_named() -> None:
     joined = " ".join(adm.notes)
     assert "no loadavg" in joined and "sysctl failed" in joined
     assert "docker is not installed" in joined
+    waits, _ = decide(Ledger(holders=(_holder("h"),)), _req("a"), _slots(1), blind, T0)
+    assert waits.state == "wait" and waits.notes == adm.notes
 
 
 @pytest.mark.parametrize(
