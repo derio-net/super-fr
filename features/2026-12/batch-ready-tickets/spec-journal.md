@@ -51,3 +51,6 @@ The listing, its source and the split of the decision's inputs are one reviewabl
 
 <!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-23T08:34:33+00:00 lens=errors step=brainstorm -->
 ### lens-errors-1 · lens · A run that cannot be read must be named, never dropped or read as merged, across many failing reads
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-ready-tickets--batch-ready-tickets-p1 created=2026-12-23T08:37:38+00:00 -->
+### tier-2026-12-batch-ready-tickets--batch-ready-tickets-p1 · decision · tier: the phase changes the decision every solo dispatch, return and pickup relies on
