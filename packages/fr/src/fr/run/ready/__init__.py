@@ -8,6 +8,7 @@ runs are live, `judge` decides one run. Engine code: no `typer`, no `rich`, no `
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from fr.artifacts import paths
@@ -22,6 +23,10 @@ from fr.run.ready.model import ORIGIN, READ_ERRORS, Listing, Reader, Row, Unread
 from fr.run.ready.refresh import Refreshed, main_checkout
 from fr.run.ticket_source import leaving_no_copy
 from fr.settings import SettingsError
+
+BRANCH_SECONDS = 60
+"""How long the runs of one branch may take to judge, near a hundred times what one needs:
+whoever can push a branch decides how much there is to parse on it."""
 
 
 def listing(root: Path, forge: MergedPrs | None = None, got: Refreshed | None = None) -> Listing:
@@ -53,16 +58,23 @@ def _listing(root: Path, forge: MergedPrs | None, got: Refreshed) -> Listing:
         published.repo(reader)
     published.stealth(reader)
     rows: list[Row] = []
+    spent: dict[str, float] = {}
     try:  # by branch: the runs of one share a copy of it (`Reader.copied`)
         for run in sorted(reader.runs.values(), key=lambda r: (r.branch or "", r.id)):
             branch = run.branch or ""
             if branch in got.blocked:
                 reader.refuse(run.id, f"its branch {branch} {got.blocked[branch]}")
                 continue
+            if spent.get(branch, 0) > BRANCH_SECONDS:
+                why = f"the other runs of {branch} took more than {BRANCH_SECONDS} seconds"
+                reader.refuse(run.id, f"it is not judged: {why}", transient=True)
+                continue
+            began = time.monotonic()
             try:
                 judged = judge(reader, run)
             except READ_ERRORS as exc:
                 judged = reader.refusal(run.id, exc)
+            spent[branch] = spent.get(branch, 0) + time.monotonic() - began
             if isinstance(judged, Unreadable):
                 reader.unreadable.append(judged)
             else:

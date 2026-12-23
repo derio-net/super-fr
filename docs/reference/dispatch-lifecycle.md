@@ -199,8 +199,9 @@ case, a `Feat` beside `feat/x` and two branches whose names differ in case alone
 `fr` that is `FR` alone, and the same goes for `fr-config` and the default branch. When one of
 these three does not hold the reported commit, the command exits 2. Under `repo`, a branch
 with more than 200 cursors, or 1,000,000 bytes of them, that the default branch does not hold is
-named and none of them is read. A run whose branch or feature has more than 20,000 artifact files,
-or 200 MB of them, is named too.
+named and none of them is read. A run whose branch or feature has more than 20,000 artifact files
+and directories, or 200 MB of them, is named too, and so are the runs of a branch left over once
+judging its others took 60 seconds.
 
 `--no-fetch` reads the last fetch as git lists it and starts no git network process: where the
 filesystem ignores case, a branch git lists in another spelling (`feat/y` as `Feat/y`, beside

@@ -22,9 +22,9 @@ def safe_load(text: str) -> object:
     return yaml.load(text, Loader=SafeLoader)  # noqa: S506 - a safe loader
 
 
-EXPANDED_NODES = 100_000
+EXPANDED_NODES = 30_000
 """What a text somebody else wrote may weigh (`_weigh`) with every alias and merge written out:
-over thirty times the largest YAML file on this repository's own placement branch (2,900 nodes
+ten times the largest YAML file on this repository's own placement branch (2,900 nodes
 on 2026-12-23), and few enough that a text of a few lines costs a reader no more than a second."""
 _LONG = 100
 """A scalar weighs one more for each so many characters: a long one repeated is no small text."""

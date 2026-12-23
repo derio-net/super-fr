@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 from datetime import date
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -565,6 +566,61 @@ def test_a_branch_of_too_many_cursors_is_named_and_none_is_read(
     assert list(_named(found)) == ["branch many"] and "cursors" in _named(found)["branch many"]
     assert [row.run for row in found.rows] == ["book"]
     assert read and blob not in read
+
+
+def test_a_tree_or_a_folder_past_what_is_read_is_named_before_it_is_held(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Two branches at one folder of names, one that is nested trees, one deep in folders."""
+    from fr.artifacts import view
+    from fr.run import ticket_source
+    from fr.run.ready import published
+
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    commit = _many(origin, _blob(origin, "branch: x\n"), 300)
+    for name in ("many", "many2"):
+        git(origin, "branch", name, commit)
+    monkeypatch.setattr(published, "_TREE_BYTES", 5_000)
+    read: list[str] = []
+    real = view._objects
+    monkeypatch.setattr(published, "_objects", lambda r, n: (read.extend(n), real(r, n))[1])
+    found = _list(work, got=refresh(work))
+    assert sorted(_named(found)) == ["branch many", "branch many2"]
+    assert git(origin, "rev-parse", f"{commit}:docs/fr/runs").strip() not in read
+    assert [row.run for row in found.rows] == ["book"]
+
+    top = tmp_path / "copy"
+    monkeypatch.setattr(ticket_source, "_LISTED", 1_000)
+    monkeypatch.setattr(view, "_objects", lambda *_: pytest.fail("read"))
+    with pytest.raises(view.ViewUnreachable, match="is not copied"):
+        ticket_source._copy(origin, commit, ("docs/fr",), top)
+    monkeypatch.undo()
+    deep = _many(origin, _blob(origin, "x\n"), 1, "/".join("d" * 40))
+    monkeypatch.setattr(ticket_source, "COPIED_FILES", 40)
+    with pytest.raises(view.ViewUnreachable, match="is not copied"):
+        ticket_source._copy(origin, deep, ("docs/fr",), top)
+    assert not top.exists()
+
+
+def test_a_branch_that_takes_too_long_to_judge_leaves_the_others_their_turn(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run import ready
+
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    cursor = git(origin, "show", "feat/book:docs/fr/runs/book.yaml") + "\n"
+    head = git(origin, "rev-parse", "feat/book").strip()
+    for branch in ("feat/book", "zed"):
+        text = cursor.replace("run: book", "run: r0").replace("feat/book", branch)
+        git(origin, "branch", "-f", branch, _many(origin, _blob(origin, text), 1, onto=head))
+    clock = count(0, 100)
+    monkeypatch.setattr(ready.time, "monotonic", lambda: next(clock))
+    found = _list(work, got=refresh(work))
+    rows = [(row.run, row.unit["branch"]) for row in found.rows]
+    assert rows == [("book", "feat/book"), ("r0", "zed")]
+    assert list(_named(found)) == ["r0"] and "is not judged" in _named(found)["r0"]
 
 
 def test_a_branch_is_copied_once_for_all_its_runs_and_never_past_its_limit(

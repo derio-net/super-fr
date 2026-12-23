@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.artifacts import paths
+from fr.artifacts.view import ViewUnreachable
 from fr.git import GitUnavailableError, git_answer
 from fr.placement.live import ForgeHistoryError, LiveFeatures, MergedPrs
 from fr.placement.view import PlacementView
@@ -202,16 +203,23 @@ class Reader:
     lost: dict[str, str] = field(default_factory=dict)
     """The branch of each workspace here that decides nothing (`lose`) -> why."""
 
-    _copy: tuple[object, TicketSource, ExitStack[bool | None]] | None = None
+    _copy: tuple[object, TicketSource | Exception, ExitStack[bool | None]] | None = None
 
     def copied(self, key: object, copy: AbstractContextManager[TicketSource]) -> TicketSource:
         """What *copy* gives, kept until another *key* is asked for: every run of one branch is
-        decided over one copy of it."""
+        decided over one copy of it, or refused with the one reason it could not be made."""
         if self._copy is None or self._copy[0] != key:
             self.close()
             with ExitStack() as stack:
-                self._copy = (key, stack.enter_context(copy), stack.pop_all())
+                made: TicketSource | Exception
+                try:
+                    made = stack.enter_context(copy)
+                except ViewUnreachable as exc:
+                    made = exc
+                self._copy = (key, made, stack.pop_all())
         assert self._copy is not None
+        if isinstance(self._copy[1], Exception):
+            raise self._copy[1]
         return self._copy[1]
 
     def close(self) -> None:

@@ -24,9 +24,13 @@ if TYPE_CHECKING:
 _REPO_COPIED = (paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, SPACE_DIR)
 """What a published source copies of a `repo` branch: its artifact roots and its configuration."""
 COPIED_FILES = 20_000
+"""Files and the directories that hold them."""
 COPIED_BYTES = 200_000_000
 """What one copy may hold: anyone may push the branch, and a few kilobytes name one blob many
 thousand times. This repository's whole placement branch has 4,300 files and 30 MB (2026-12-23)."""
+
+_LISTED = 10_000_000
+"""How many bytes the list of so many files may have: their paths are read before their count."""
 
 
 @dataclass(frozen=True)
@@ -137,12 +141,19 @@ def _clean_copy(root: Path, view: PlacementView, commit: str, feature: str, top:
 def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path, base: str = "") -> None:
     """The files below *rels* of the directory *base* at *commit*, byte for byte, at their
     paths below *top*."""
-    from fr.artifacts.view import ViewUnreachable, _git, _objects, _sizes, unsafe_path
+    from fr.artifacts.view import ViewUnreachable, _git_upto, _objects, _sizes, unsafe_path
 
     prefix = f"{base}/" if base else ""
-    listing = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", commit, "--",
-                          *(prefix + rel for rel in rels)])  # fmt: skip
+    listing = _git_upto(repo, ["ls-tree", "-r", "-z", "--end-of-options", commit, "--",
+                               *(prefix + rel for rel in rels)], _LISTED)  # fmt: skip
+    past = ViewUnreachable(
+        f"what {commit[:12]} holds is not copied: it is more than {COPIED_FILES} files and "
+        f"directories or {COPIED_BYTES} bytes"
+    )
+    if listing is None or listing.count(b"\0") > COPIED_FILES:
+        raise past
     blobs: dict[str, str] = {}
+    folders: set[str] = set()
     for entry in listing.split(b"\0"):
         if not entry:
             continue
@@ -153,12 +164,15 @@ def _copy(repo: Path, commit: str, rels: tuple[str, ...], top: Path, base: str =
             what = "a submodule" if kind == "commit" else "a link" if mode == "120000" else kind
             raise ViewUnreachable(f"{name} at {commit[:12]} is {what}, not a file")
         blobs[name] = sha
+        while name := name.rpartition("/")[0]:
+            if name in folders:
+                break
+            folders.add(name)
+            if len(folders) + len(blobs) > COPIED_FILES:
+                raise past
     sizes = _sizes(repo, sorted(set(blobs.values())))
-    if len(blobs) > COPIED_FILES or sum(sizes.get(b, 0) for b in blobs.values()) > COPIED_BYTES:
-        raise ViewUnreachable(
-            f"what {commit[:12]} holds is not copied: it is more than {COPIED_FILES} files or "
-            f"{COPIED_BYTES} bytes"
-        )
+    if sum(sizes.get(sha, 0) for sha in blobs.values()) > COPIED_BYTES:
+        raise past
     found = _objects(repo, list(blobs.values()))
     for (name, sha), got in zip(blobs.items(), found, strict=True):
         if got is None:

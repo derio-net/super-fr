@@ -23,11 +23,13 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from threading import Timer
 
 from fr.artifacts import paths
 from fr.artifacts.layout import repo_rels
@@ -349,13 +351,51 @@ def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | No
     return found
 
 
+def _headers(repo: Path, names: list[str]) -> list[tuple[str, str, int] | None]:
+    """`(id, type, size)` of the object each of *names* (no newline in any) names, in one
+    `git cat-file --batch-check`, None for one git does not hold: asked before a reader of what
+    anyone may push takes them into memory."""
+    query = "".join(f"{name}\n" for name in names).encode()
+    out = _git(repo, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+               stdin=query)  # fmt: skip
+    rows = (line.rsplit(" ", 2) for line in out.decode().split("\n") if line)
+    return [(row[0], row[1], int(row[2])) if row[-1].isdecimal() else None for row in rows]
+
+
 def _sizes(repo: Path, blobs: list[str]) -> dict[str, int]:
-    """The size of each of *blobs* git holds, by its id, in one `git cat-file --batch-check`:
-    asked before a reader of what anyone may push takes them into memory."""
-    query = "".join(f"{sha}\n" for sha in blobs).encode()
-    out = _git(repo, ["cat-file", "--batch-check=%(objectname) %(objectsize)"], stdin=query)
-    rows = (line.split() for line in out.decode().split("\n") if line)
-    return {sha: int(size) for sha, size in rows if size.isdecimal()}
+    return {got[0]: got[2] for got in _headers(repo, blobs) if got is not None}
+
+
+def _git_upto(repo: Path, args: list[str], limit: int) -> bytes | None:
+    """`_git`, stopped once it has said more than *limit* bytes: then None."""
+    from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv, git_env
+
+    what = f"`git {' '.join(args[:2])}`"
+    try:
+        with tempfile.TemporaryFile() as said, subprocess.Popen(
+            git_argv(repo, *args), cwd=repo, stdout=subprocess.PIPE, stderr=said,
+            stdin=subprocess.DEVNULL, env=git_env(_GIT_ENV, None),
+        ) as git:  # fmt: skip
+            late = Timer(GIT_TIMEOUT_SECONDS, git.kill)
+            late.start()
+            try:
+                assert git.stdout is not None
+                out = git.stdout.read(limit + 1)
+                if len(out) > limit:
+                    git.kill()
+                    return None
+                code = git.wait()
+            finally:
+                late.cancel()
+            said.seek(0)
+            why = said.read().decode("utf-8", "replace").strip()
+    except OSError as e:
+        raise ViewUnreachable(f"cannot run {what} in {repo}: {e}") from e
+    if code < 0:
+        raise ViewUnreachable(f"{what} did not finish within {GIT_TIMEOUT_SECONDS:g}s in {repo}")
+    if code:
+        raise ViewUnreachable(f"{what} failed in {repo}: {why}")
+    return out
 
 
 def _first_wins(per_prefix: list[dict[str, str]]) -> dict[str, str]:

@@ -12,7 +12,7 @@ import yaml
 from fr._hosts import slug_from_url
 from fr.artifacts import paths
 from fr.artifacts.layout import held_here, repo_rels
-from fr.artifacts.view import _cat, _objects, _sizes
+from fr.artifacts.view import _cat, _headers, _objects, _sizes
 from fr.git import git_answer
 from fr.placement.live import MergedPrs, landed_on_default
 from fr.run.model import RunState, RunStateError
@@ -35,6 +35,9 @@ BRANCH_CURSORS = 200
 """How many cursors the default ref has not one branch may hold, and of what size together
 (fr's longest was 65,000 bytes on 2026-12-23): a push of a few kilobytes names one blob a
 thousand times, or nearly the same one."""
+_TREE_BYTES = 1_000_000
+"""The largest folder of cursors read, some thirteen thousand of them: past it there is no
+need to look which ones the default ref has."""
 UNCLAIMED = "its cursor is published, but no branch claims its feature"
 
 
@@ -306,20 +309,28 @@ def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
     tips |= {ref: reader.refs[ref] for b in reader.lost if (ref := f"{LOCAL}{b}") in reader.refs}
     if default:
         tips[""] = default
-    new, old = (_cursor_blobs(reader.main, tips, folder) for folder in repo_rels("run"))
+    over: set[str] = set()
+    new, old = (_cursor_blobs(reader.main, tips, folder, over) for folder in repo_rels("run"))
     merged = {**old.pop("", {}), **new.pop("", {})}
     found: dict[str, list[tuple[str, str, bool]]] = {}
-    for was, by in ((True, old), (False, new)):
-        for ref, cursors in by.items():
-            found.setdefault(ref, []).extend(
-                (run_id, sha, was) for run_id, sha in cursors.items()
-                if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
-            )  # fmt: skip
+    same: dict[tuple[int, int], list[tuple[str, str, bool]]] = {}
+    none: dict[str, str] = {}
+    for ref in [ref for ref in tips if (ref in old or ref in new) and ref not in over]:
+        was, now = old.get(ref, none), new.get(ref, none)  # many branches may name one folder
+        if (own := same.get((id(was), id(now)))) is None:
+            own = [(r, sha, True) for r, sha in was.items() if r not in now]
+            own += [(r, sha, False) for r, sha in now.items()]
+            own = [row for row in own if merged.get(row[0]) != row[1]]
+            same[id(was), id(now)] = own
+        if len(own) > BRANCH_CURSORS:
+            over.add(ref)
+        else:
+            found[ref] = own
     sizes = _sizes(reader.main, sorted({sha for own in found.values() for _, sha, _ in own}))
-    for ref, own in list(found.items()):
-        size = sum(sizes.get(sha, 0) for _, sha, _ in own)
-        if len(own) > BRANCH_CURSORS or size > BRANCH_BYTES:
-            del found[ref]
+    for ref in tips:
+        size = sum(sizes.get(sha, 0) for _, sha, _ in found.get(ref, ()))
+        if ref in over or size > BRANCH_BYTES:
+            found.pop(ref, None)
             reader.refuse(f"branch {ref.removeprefix(ORIGIN)}", (
                 f"it holds more than {BRANCH_CURSORS} cursors, or {BRANCH_BYTES} bytes of them, "
                 "that the default branch does not; none of them is read"
@@ -349,21 +360,31 @@ def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
     return held
 
 
-def _cursor_blobs(root: Path, tips: Mapping[str, str], runs_dir: str) -> dict[str, dict[str, str]]:
-    """Branch -> run id -> blob of each cursor directly in *runs_dir* at each tip: one git
-    process for all of them."""
-    names = list(tips)
-    found = _objects(root, [f"{tips[n]}:{runs_dir}" for n in names])
-    out: dict[str, dict[str, str]] = {}
-    for name, got in zip(names, found, strict=True):
-        if got is None or got[1] != b"tree":
+def _cursor_blobs(
+    root: Path, tips: Mapping[str, str], runs_dir: str, over: set[str]
+) -> dict[str, dict[str, str]]:
+    """Branch -> run id -> blob of each cursor directly in *runs_dir* at each tip, in two git
+    processes for all of them; branches with one tree there share the answer. A branch (not the
+    default ref) whose tree is past `_TREE_BYTES` is put in *over* and not read."""
+    trees: dict[str, str] = {}
+    for name, got in zip(tips, _headers(root, [f"{t}:{runs_dir}" for t in tips.values()]),
+                         strict=True):  # fmt: skip
+        if got is None or got[1] != "tree":
             continue
-        out[name] = {
-            entry.removesuffix(".yaml"): sha
-            for entry, sha in _tree_entries(got[2])
+        if name and got[2] > _TREE_BYTES:
+            over.add(name)
+        else:
+            trees[name] = got[0]
+    shas = sorted(set(trees.values()))
+    held = {
+        sha: {
+            entry.removesuffix(".yaml"): blob
+            for entry, blob in _tree_entries(got[2])
             if entry.endswith(".yaml")
         }
-    return out
+        for sha, got in zip(shas, _objects(root, shas), strict=True) if got is not None
+    }  # fmt: skip
+    return {name: held[sha] for name, sha in trees.items() if sha in held}
 
 
 def _tree_entries(raw: bytes) -> Iterator[tuple[str, str]]:
