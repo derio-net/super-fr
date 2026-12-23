@@ -98,3 +98,10 @@ D9 Station sessions are one per ticket.
 Source D10 → chart D10. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
 
 D10 A full host spills over to another binding of the same station when the host file names one and the space is pushed; otherwise the step waits and raises a Need after a set time; stealth always waits. A host-wide admission ledger (HostCapacity port: slots + sampled load) is shared by all Routers and wave drivers on a host.
+
+<!-- fr:journal kind=decision scope=epic id=import-d11 created=2026-12-23T06:48:36+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d11 · decision · Import D11 as D11 from the S1 architecture record
+
+Source D11 → chart D11. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D11 The profile is the unit of access: a station names a profile; a profile declares reach; a binding lists the profiles its host can enter; a bounded reach probe runs at admission; impossible bindings/fallbacks are refused by fr hosts check.
