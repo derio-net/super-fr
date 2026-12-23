@@ -195,8 +195,8 @@ steps:
           reviewer: SpecPlanReview
           findings: s1,s2,s3,s4,s5
   plan-review:
-    state: failed
-    at: '2026-12-23T06:27:29+00:00'
+    state: running
+    at: '2026-12-23T06:28:26+00:00'
     exit: 1
     stdout: "[error] spec ## Verification: row `host-capacity-one-count` is walked\
       \ by an \nagent before merge (`candidate`) but names no `scenario` — set one\
@@ -310,6 +310,47 @@ steps:
             reason: command exited 1
           returned: '2026-12-23T06:27:29+00:00'
           outcome: failed
+        - dispatched: '2026-12-23T06:28:26+00:00'
+          ticket:
+            id: c139f3dafc7381c0fb4936116f588f611afc377566e90dfb0e00314ce853c433
+            number: 3
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-host-capacity
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-host-capacity
+              plan: plan:2026-12-batch-host-capacity--batch-host-capacity
+            effect: command
+            inputs:
+              spec: c68cf7f3dc6e568ddcba4c7953c62da65ad9b58a7bcb682afe4978bd38154100
+              plan: 6ecde2297ddfee95900c73489266a88400fe740ff3e8961f4a59f904645505ba
+            product_head: 7e1b27b28a5e18e237d498855cef611d5ef98510
+            code_tree: f964b8e7814da755c1977ec1d670cee8771163bb486dc5a816cc60fb0d62776e
+            changes: []
+            predecessor: 885dcff5878d517b6c9f04d7575587cb43bef1c044047f40474c7b6b80855790
+            revision: 793118ced7d2b9dd4e848cbed941047e3560da7269f2b222d42b135a8a8f84b3
+            transitions: []
   implement:
     state: pending
     members:
