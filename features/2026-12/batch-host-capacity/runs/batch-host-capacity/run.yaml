@@ -887,7 +887,52 @@ steps:
           visual: none
           findings: earlier-round-1,earlier-round-2,earlier-round-3,earlier-round-4,earlier-round-5,earlier-round-6,earlier-round-7,earlier-round-8,earlier-round-9,earlier-round-10,earlier-round-11
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-23T07:46:03+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-23T07:46:03+00:00'
+          ticket:
+            id: 5f096c3727e97c3ec581f1a09ec17631b0ded6aa4080b46485c2f37887f0e7fd
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-host-capacity
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-host-capacity--batch-host-capacity
+              journal:plan: journal:plan:2026-12-batch-host-capacity--batch-host-capacity
+            effect: command
+            inputs:
+              plan: a79a1c844af2827f9ca266560537d9f7572608aaedf1d46c5bf0ce9e655afa0f
+              journal:plan: 93155ac4e8fc0f2dc34f149bff57dfebf4730b0ac7724630a0f5a5c132f73bc2
+            product_head: 842610f5723d57aa35c1a7e2305271e14962c249
+            code_tree: f5077b47a98ebb21c483dac159f13342659e9e483b1b3d1b1bdc18fd91390599
+            changes: []
+            predecessor: f909e1ec714d4fca556020045ddd67e4083fa89096c57375c08f19c387b5015f
+            revision: ad4dc2164deb83d23f606025cb2ad3aa4f7a63f43535687772fe695d39177ee8
+            transitions: []
   lens-review:
     state: pending
   deliver:
