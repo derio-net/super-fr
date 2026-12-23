@@ -3,7 +3,7 @@ run: 2026-12-batch-station-bindings
 workflow: fr-goal@2
 branch: feat/batch-station-bindings
 started: '2026-12-22T23:09:47+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -907,8 +907,8 @@ steps:
           returned: '2026-12-23T07:55:49+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-23T07:56:01+00:00'
+    state: done
+    at: '2026-12-23T08:57:12+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1272,8 +1272,17 @@ steps:
             predecessor: 1fa0a82528f978f6b8c96cb02896c3749c518a4e94f8af8f3c8b54c7d843909a
             revision: b8920100820db65749b2068c26cb94209b01e5d42573c634404ed471b41d0550
             transitions: []
+            receipt: 303fc991f3009d233b77d7c92ca46681e4951e7589a8a5e8e7c047228d11f3e3
+            results: {}
           harness: omp
           session: a903149e-ddab-47df-a8a5-ddcd32d8943e
+          returned: '2026-12-23T08:57:11+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-stations
+          reviewer: docs-accuracy=LensDocsStations7,errors=LensErrorsStations7,security=LensSecurityStations7
+          findings: l-errors-r1,l-security-r1,l-security-r2
+          lenses: docs-accuracy=27:none;errors=14:l-errors-r1;security=28:l-security-r1,l-security-r2
   deliver:
     state: pending
 execution:

@@ -327,3 +327,166 @@ Both reads predate this branch and R3 covers the stations file only. A fix makes
 ### p1-r28-resolved · finding [out-of-scope] · resolves p1-r28: fr services shows default services when the stealth configuration clone is missing (phase 1)
 
 fr/services is not touched here and hid the missing clone before this change too.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-docs-1 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-docs-1 · finding [open] (reviewer: in scope) · docs/stations.md said things the code does not do
+
+Across rounds 1 to 5: the page's stations and host examples refused each other; exit 2 without a host file was missing; the shallow-clone, partial-clone and remote-name sentences did not name their placement; the missing stealth clone and what fr validate artifacts reads were stated wrongly; the fr hosts help text and the runner contract on two pages were behind the code.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-1 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-errors-1 · finding [open] (reviewer: in scope) · A profiles: that is not a mapping hid a malformed reach:
+
+The check read no declarations and said nothing.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-2 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-errors-2 · finding [open] (reviewer: in scope) · Failures lost their cause or their remedy
+
+A missing stealth clone named no command, two refusals dropped the exception text, a failed git remote or git remote get-url read as no remote, and a file ignored under an owner's grant was not mentioned.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-3 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-errors-3 · finding [open] (reviewer: in scope) · A repeated key or an unreadable value was refused without its line
+
+With several bindings the bare key does not locate the mistake.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-4 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-errors-4 · finding [open] (reviewer: in scope) · The missing-clone hint printed a masked tracking URL that names another clone
+
+Following it failed for ssh://git@ and could lead to moving a healthy clone away.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-1 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-security-1 · finding [open] (reviewer: in scope) · A clone whose remote is not called origin skipped the refusal
+
+Under repo the unreviewed checkout copy was then used; a global remote.origin.* setting did the same.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-2 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-security-2 · finding [open] (reviewer: in scope) · A YAML alias bomb hung the check
+
+The walk for keys that are not text visited every alias again.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-3 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-security-3 · finding [open] (reviewer: in scope) · The report printed bidirectional control characters
+
+Only C0 and C1 characters were escaped.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-4 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-security-4 · finding [open] (reviewer: in scope) · A tracking ref in a checkout's .fr-isolation could run a command through git
+
+--upload-pack=<cmd> as the repo reached git ls-remote, which this change newly calls when the stealth clone is missing; ./--upload-pack= reached git clone.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-5 created=2026-12-23T08:57:06+00:00 state=open review_scope=in -->
+### lens-finding-security-5 · finding [open] (reviewer: in scope) · A refusal printed the token of the tracking URL
+
+The URL and git's own error text were printed raw in _remote_has.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-23T08:57:06+00:00 state=open review_scope=out -->
+### l-errors-r1 · finding [open] (reviewer: out of scope) · ops_profiles hides a failed profile read, so fr ops apply says it is not inside an ops profile
+
+packages/fr/src/fr/ops/profile.py:25 catches every exception and answers []. In a real ops container with an unreadable profiles.yaml or a failed protection read, _require_ops_profile sends the operator to build the workspace they are in, and fr ops gate says no profile is declared ops: true. Fix: let the read error reach _require_ops_profile and _profile, which refuse with the cause as _ops_profiles in ops_gate_cmd.py already does; fr ops status warns with it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-23T08:57:06+00:00 state=open review_scope=out -->
+### l-security-r1 · finding [open] (reviewer: out of scope) · read_profiles prints dropped profile keys raw, so an unprotected fr-config can send terminal escape sequences
+
+packages/fr/src/fr/config/degraded.py: _say prints the key names collected by degrade_profiles unescaped. validate_profiles puts profile names into its messages raw too. Fix: escape fr.forge_body.hidden characters inside _say and where fr validate artifacts prints, as hosts_cmd._clean does.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-23T08:57:06+00:00 state=open review_scope=out -->
+### l-security-r2 · finding [open] (reviewer: out of scope) · Older refusals print a remote URL or git's stderr unredacted, so a token can reach a log
+
+packages/fr/src/fr/config/protection.py _fetch and _check_origin, and packages/fr/src/fr/placement/stealth.py check_reachable and the fetch and clone refusals. Fix: redact_url on the URL and fr.debt.render.redact on git's text, as _remote_has now does, and a redacted display form of StealthRef.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-stations created=2026-12-23T08:57:06+00:00 -->
+### lens-review-stations · review · Lens review: docs-accuracy, errors and security over the whole diff
+
+Seven rounds, each by three fresh reviewers on the tree the last fixes left. Rounds 1 to 5 raised the lens-finding-* entries, all fixed; rounds 6 and 7 raised nothing in scope. Round 7 repeated round 6 on the same commit, because fr could not observe reviewers that one omp call started together.
+
+```review-lens
+lens: docs-accuracy
+examined: docs/stations.md, docs/merge-protection.md, docs/reference/dispatch-lifecycle.md, docs/reference/cli.md, docs/explainers/fr-dispatch.md, docs/explainers/fr-isolation.md, docs/herdr-control-sessions.md, README.md, AGENTS.md, .claude/rules/artifact-versioning.md, plugins/super-fr/defaults/stations/stations.yaml, packages/fr/src/fr/defaults/README.md, packages/fr/src/fr/stations/model.py, packages/fr/src/fr/stations/reach.py, packages/fr/src/fr/stations/resolve.py, packages/fr/src/fr/stations/check.py, packages/fr/src/fr/commands/hosts_cmd.py, packages/fr/src/fr/config/degraded.py, packages/fr/src/fr/config/space.py, packages/fr/src/fr/config/protection.py, packages/fr/src/fr/config/migrate.py, packages/fr/src/fr/artifacts/structure.py, packages/fr-dispatch/src/fr_dispatch/registry.py, packages/fr-dispatch/src/fr_dispatch/protocols.py, packages/fr-herdr/src/fr_herdr/runner.py, packages/fr-herdr/src/fr_herdr/hc_runner.py, packages/fr-claude-cloud/src/fr_claude_cloud/runner.py
+```
+
+```review-findings
+none
+```
+
+```review-lens
+lens: errors
+examined: packages/fr/src/fr/commands/hosts_cmd.py, packages/fr/src/fr/stations/check.py, packages/fr/src/fr/stations/model.py, packages/fr/src/fr/stations/reach.py, packages/fr/src/fr/stations/resolve.py, packages/fr/src/fr/config/degraded.py, packages/fr/src/fr/config/protection.py, packages/fr/src/fr/config/space.py, packages/fr/src/fr/placement/stealth.py, packages/fr/src/fr/artifacts/structure.py, packages/fr-dispatch/src/fr_dispatch/registry.py, docs/stations.md, tests/scenarios/stations-guarded.sh, tests/unit/test_stations_resolve.py
+```
+
+```review-findings
+l-errors-r1 | out | ops_profiles (packages/fr/src/fr/ops/profile.py:25-28) turns every failed profile read into [], so fr ops apply in a real ops container says "not inside an ops profile" and hides the cause; the catch-all predates this change
+```
+
+```review-lens
+lens: security
+examined: packages/fr/src/fr/config/degraded.py, packages/fr/src/fr/config/space.py, packages/fr/src/fr/config/protection.py, packages/fr/src/fr/config/migrate.py, packages/fr/src/fr/placement/stealth.py, packages/fr/src/fr/placement/modes.py, packages/fr/src/fr/stations/model.py, packages/fr/src/fr/stations/reach.py, packages/fr/src/fr/stations/resolve.py, packages/fr/src/fr/stations/check.py, packages/fr/src/fr/commands/hosts_cmd.py, packages/fr/src/fr/_shipped.py, packages/fr/src/fr/artifacts/structure.py, packages/fr/src/fr/artifacts/trigger.py, packages/fr/src/fr/cli.py, packages/fr/src/fr/defaults/stations/stations.yaml, packages/fr-dispatch/src/fr_dispatch/registry.py, packages/fr-dispatch/src/fr_dispatch/protocols.py, packages/fr-herdr/src/fr_herdr/runner.py, packages/fr-herdr/src/fr_herdr/hc_runner.py, packages/fr-claude-cloud/src/fr_claude_cloud/runner.py, plugins/super-fr/defaults/stations/stations.yaml, scripts/sync-defaults-data.py, docs/stations.md, docs/merge-protection.md, docs/explainers/fr-isolation.md, tests/scenarios/hosts-check.sh, tests/scenarios/stations-guarded.sh
+```
+
+```review-findings
+l-security-r1 | out | read_profiles prints dropped profile keys raw (config/degraded.py:335), so an unprotected fr-config can send terminal escape sequences; escape hidden characters in _say
+l-security-r2 | out | _fetch and _check_origin (config/protection.py:558, :528) and check_reachable (placement/stealth.py:203) print git's stderr or the remote URL unredacted, so a token in a remote URL reaches the log; apply redact and redact_url as _remote_has does
+```
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-docs-1-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-docs-1 -->
+### lens-finding-docs-1-resolved · finding [fixed] · resolves lens-finding-docs-1: docs/stations.md said things the code does not do
+
+Each sentence corrected against the code; the last docs round returned none.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-1-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-errors-1 -->
+### lens-finding-errors-1-resolved · finding [fixed] · resolves lens-finding-errors-1: A profiles: that is not a mapping hid a malformed reach:
+
+The check exits 2 and names .fr/profiles.yaml.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-2-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-errors-2 -->
+### lens-finding-errors-2-resolved · finding [fixed] · resolves lens-finding-errors-2: Failures lost their cause or their remedy
+
+Every one says why; a git failure refuses. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-3-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-errors-3 -->
+### lens-finding-errors-3-resolved · finding [fixed] · resolves lens-finding-errors-3: A repeated key or an unreadable value was refused without its line
+
+The parser keeps the YAML mark and prints the line. Three inputs tested.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-errors-4-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-errors-4 -->
+### lens-finding-errors-4-resolved · finding [fixed] · resolves lens-finding-errors-4: The missing-clone hint printed a masked tracking URL that names another clone
+
+The hint names tracking.ref in the workspace's .fr-isolation.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-1-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-security-1 -->
+### lens-finding-security-1-resolved · finding [fixed] · resolves lens-finding-security-1: A clone whose remote is not called origin skipped the refusal
+
+require_whole_clone decides by remotes that have a URL and refuses when git cannot say. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-2-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-security-2 -->
+### lens-finding-security-2-resolved · finding [fixed] · resolves lens-finding-security-2: A YAML alias bomb hung the check
+
+Each container is read once. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-3-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-security-3 -->
+### lens-finding-security-3-resolved · finding [fixed] · resolves lens-finding-security-3: The report printed bidirectional control characters
+
+The report uses fr's one definition of hidden characters.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-4-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-security-4 -->
+### lens-finding-security-4-resolved · finding [fixed] · resolves lens-finding-security-4: A tracking ref in a checkout's .fr-isolation could run a command through git
+
+parse_ref refuses a leading dash and every ls-remote and the clone pass --. Two tests, each seen to fail without its fix.
+
+<!-- fr:journal kind=finding scope=plan id=lens-finding-security-5-resolved created=2026-12-23T08:57:06+00:00 state=fixed resolves=lens-finding-security-5 -->
+### lens-finding-security-5-resolved · finding [fixed] · resolves lens-finding-security-5: A refusal printed the token of the tracking URL
+
+Both are redacted. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-23T08:57:06+00:00 state=open resolves=l-errors-r1 out_of_scope=true -->
+### l-errors-r1-resolved · finding [out-of-scope] · resolves l-errors-r1: ops_profiles hides a failed profile read, so fr ops apply says it is not inside an ops profile
+
+The catch-all is identical at the base commit and fr/ops is not touched here.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-23T08:57:06+00:00 state=open resolves=l-security-r1 out_of_scope=true -->
+### l-security-r1-resolved · finding [out-of-scope] · resolves l-security-r1: read_profiles prints dropped profile keys raw, so an unprotected fr-config can send terminal escape sequences
+
+The key list and _say are unchanged by this branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-23T08:57:06+00:00 state=open resolves=l-security-r2 out_of_scope=true -->
+### l-security-r2-resolved · finding [out-of-scope] · resolves l-security-r2: Older refusals print a remote URL or git's stderr unredacted, so a token can reach a log
+
+These messages predate the branch; the one the feature newly depends on is redacted.
