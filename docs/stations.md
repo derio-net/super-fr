@@ -1,0 +1,191 @@
+---
+title: "Stations and host bindings: who staffs a repo's work on this host"
+tldr: |
+  Every step of a workflow names a station. A repo says which stations it has and which
+  access each needs. A file on your host says which runner, harness and model staff them.
+  `fr hosts check` names every binding that cannot work, before any session starts.
+standalone_style: broadsheet
+covers:
+  - packages/fr/src/fr/stations/**
+  - packages/fr/src/fr/commands/hosts_cmd.py
+  - plugins/super-fr/defaults/stations/**
+reviewed: 2026-12-23 new page (batch-station-bindings)
+---
+
+## What a station is
+
+Each step of a shipped workflow names a station: `product-owner`, `architect`, `developer`,
+`reviewer` or `engine`. A station is a role. It says what the work needs, not who does it.
+
+Two files describe stations, and one command checks them against each other:
+
+- the repo's stations file says which stations the repo has and which access each needs;
+- the host file says who staffs those stations on one machine;
+- `fr hosts check` reads both and names every binding that cannot work.
+
+Nothing is dispatched from these files yet. They declare. A later change routes work by them.
+
+## The repo's stations
+
+fr ships the five stations its workflows use. Their needs are:
+
+| Station | `requires:` |
+|---|---|
+| `product-owner` | `git` |
+| `architect` | `git` |
+| `developer` | `git`, `tests`, `scm` |
+| `reviewer` | `git`, `tests` |
+| `engine` | `git`, `tests` |
+
+A repo changes or adds stations in `stations.yaml` in its configuration space:
+
+```yaml
+schema_version: 1
+stations:
+  developer:
+    requires: [git, tests, scm, browser]
+    profile: dev
+    limit: 2
+  ops:
+    requires: [network]
+    profile: admin
+```
+
+Each station takes three keys, all optional:
+
+- `requires:` the capabilities the work needs. They come from a closed set: `git`, `tests`,
+  `scm`, `browser`, `network`, `devcontainer`.
+- `profile:` the isolation profile its sessions run in, one of the repo's
+  `.devcontainer/<profile>/` directories. Without it the station uses the profile
+  `fr isolation up` would pick: the `default:` of the profile declarations when the repo has
+  it, else the only one. A repo with no profiles needs none.
+- `limit:` the most sessions of this station at once in one space, a whole number of at
+  least 1.
+
+A repo entry replaces the shipped station of the same name whole. A new name adds a
+station. A shipped station the file does not name stays as shipped. In the example,
+`developer` now also needs `browser`, `ops` is new, and the other four are unchanged.
+
+An unknown key, a repeated key, an unknown capability or a wrong type is an error. It names
+the file and the field.
+
+### Where the file lives
+
+Under the **quiet** placement it is `.fr/stations.yaml` on the `fr-config` branch. Edit it
+in the `fr-config` worktree and land it by pull request.
+
+Under the **stealth** placement it is `<target>/.fr/stations.yaml` on the tracking repo's
+`<branch>-config` branch.
+
+Under the **repo** placement it is `.fr/stations.yaml` in the checkout.
+
+`fr settings paths` prints where it lives for your checkout.
+
+### It is guarded
+
+The stations file decides which access a session gets. So under quiet and stealth fr reads
+it only from the fetched tip of the configuration branch, and only while the forge enforces
+the pull-request rule on that branch. An owner's grant for one commit counts too
+(`fr settings trust`).
+
+On a branch that is not protected, fr uses the shipped stations. It says once, on stderr,
+that it ignored the file and why. When fr cannot tell, it refuses: a tip it cannot fetch and
+protection it cannot read are errors, never "no file". A configuration branch that does not
+exist yet declares nothing, so the shipped stations apply.
+
+fr never reads a copy in the worktree that is not on the tip. A checkout with no
+configuration worktree, such as a fresh clone or CI, gets the same answer.
+
+## The host file
+
+The host file is `hosts.yaml` beside fr's other host files: `$XDG_CONFIG_HOME/fr/hosts.yaml`,
+else `~/.config/fr/hosts.yaml`. It is never in a repo.
+
+```yaml
+schema_version: 1
+spaces: [example-org/demo, example-org/track@main]
+profiles: [dev]
+slots: 4
+bindings:
+  developer:
+    - {runner: herdr, harness: claude-code, model: claude-sonnet-5}
+    - runner: herdr-core
+      harness: opencode
+      model: prov/std
+      provides: [git, tests, scm]
+      spaces: [example-org/demo]
+  reviewer:
+    - {runner: herdr, harness: opencode, model: prov/std}
+```
+
+- `bindings:` maps a station to a list. The first binding is used. The rest are its
+  fallbacks, in order.
+- A binding names a `runner:` (an installed `fr.runners` entry point), a `harness:` (an fr
+  harness id, so `claude-code`) and a `model:` for the station's own session.
+- `provides:` lists what the binding provides. Without it, the runner's declared
+  capabilities count.
+- `spaces:` on a binding limits it to some of the host's spaces. In another repo the check
+  skips it and says so.
+- `profiles:` lists the profiles this host can enter.
+- `slots:` is the most agent sessions on the host at once.
+- `spaces:` lists the spaces the host serves: `<owner>/<repo>`, or `<owner>/<repo>@<branch>`
+  for a stealth tracking branch.
+
+`model:` is the model of the station's session. `fr models` still picks the model of each
+agent that session starts. Neither file overrides the other.
+
+## fr hosts check
+
+`fr hosts check` prints one line per binding with its verdict. It checks the first binding
+and every fallback the same way. It refuses a binding when:
+
+- the repo has no such station;
+- the station is `engine`, whose steps fr runs itself;
+- the runner is not installed or cannot be loaded;
+- the runner cannot message its sessions (it has no `SessionMessenger`);
+- the runner says it cannot start the harness;
+- the binding does not provide a capability the station requires;
+- the station's profile is not one the repo has, the host does not list it, the default
+  profile cannot be told, or the profile's `reach:` is malformed;
+- the model's provider no longer serves it.
+
+Each refusal names the station, the binding's place in the list, and what to change. Every
+problem of every binding is reported in one run.
+
+Each model is probed through `fr models`' probe and its cache. `--fresh` bypasses the cache.
+A model that could not be probed is `unprobed`, with the reason. That happens when the harness
+has no probe, as for Claude Code, or when the probe gave no verdict. `unprobed` is never ok,
+and it is not by itself a refusal.
+
+The report also says:
+
+- which stations nobody staffs on this host (never `engine`). Another host may staff them.
+- whether this repo's space is one the host serves. Under stealth the space is the tracking
+  ref.
+
+These two lines are information, not refusals.
+
+Exit 0 when no binding is refused, 1 when one is, 2 when a file is malformed or cannot be
+read safely. With no host file it says so, names the path, and exits 0. `--json` prints the
+same report as data. The check writes no repo file and starts no session.
+
+## reach:
+
+A profile in the profile declarations may list `reach:`, the network endpoints work in it
+needs. Each entry is `<host>:<port>`: a DNS name, an IPv4 address or a bracketed IPv6
+address, and a port from 1 to 65535. No scheme, path or wildcard. An empty list says the
+profile needs none.
+
+```yaml
+profiles:
+  dev:
+    purpose: day-to-day work
+    reach: [api.example.com:443, "[2001:db8::1]:22"]
+```
+
+`fr validate artifacts` reports a malformed entry, naming the profile and the entry.
+`fr hosts check` refuses the bindings of a station whose profile has one. Nothing connects to
+these endpoints yet.
+
+On an unprotected configuration branch the profile reader drops `reach:` with the other
+guarded keys and says so. There only `fr validate artifacts` sees it.

@@ -609,6 +609,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `.fr/lenses.yaml` in the checkout under `repo`, or, under quiet and stealth, a
     configuration-change pull request built from the fetched configuration branch
     (`fr.config.migrate.writer_for`). Operator page: `docs/review-lenses.md`.
+  - **`fr/stations`** (2026-12 spec, `batch-station-bindings`) — who staffs a repo's stations
+    on a host. `model.py` (closed-world `StationsFile`, `HostFile`, `RunnerFacts`), `reach.py`
+    (a profile's `reach:` form), `resolve.py` (the shipped five with `.fr/stations.yaml` over
+    them, read through `fr.config.degraded.usable_text`; `~/.config/fr/hosts.yaml`) and
+    `check.py` (pure). CLI: `fr hosts check` (`commands/hosts_cmd.py`, the fourth `fr_dispatch`
+    soft point). Operator page: `docs/stations.md`.
   - **Cloud triage** (2026-10-07 spec, `cloud-triage`) — the wave driver and its
     workers in Claude Code cloud sessions. `fr.forgeapi` resolves the one host
     setting `forge.api: rest | graphql` (`FR_FORGE_API`, else `~/.config/fr/forge.yaml`,
@@ -955,13 +961,13 @@ tripwire will catch drift anyway:
   fail if a shipped file isn't wired in.
 - **Shipped defaults are a separate, NOT-mirrored category, with one home**
   (spec `2026-11-19-event-driven-a-la-carte` R15, R16). `plugins/super-fr/defaults/`
-  holds `workflows/`, `verifications/` and `lenses/`; none has an OpenCode/Hermes
+  holds `workflows/`, `verifications/`, `lenses/` and `stations/`; none has an OpenCode/Hermes
   copy (`fr run`, `fr verification` and `fr lenses` are CLI surfaces every harness
   drives identically). The wheel copy is `packages/fr/src/fr/defaults/<kind>/`,
   written by `scripts/sync-defaults-data.py` (no flag writes and deletes stale
   copies; `--check` exits 1 on drift) — never hand-edit it.
   `tests/unit/test_tripwire_shipped_defaults.py` is the one guard: the tree holds
-  exactly the three kinds, the copy is byte-equal and importlib-reachable, every
+  exactly the four kinds, the copy is byte-equal and importlib-reachable, every
   workflow passes `check_workflow`, the four strategies keep their `when`/`driver`,
   the five lenses exist. `fr._shipped` is the one resolver order for every kind:
   repo `.fr/<kind>/<name>.yaml` (workflows and verifications only; under quiet/stealth
