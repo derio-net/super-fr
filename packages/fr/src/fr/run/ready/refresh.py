@@ -126,32 +126,38 @@ def _origin(main: Path) -> tuple[dict[str, str] | None, dict[str, str]]:
             blocked[branch] = why
         else:
             reported[branch] = sha
+    by_name = _read_by_name(main)
     held, symbolic = _held(main)
-    blocked |= _blocked(held.keys(), reported) | _like_anothers(main, reported)
+    for name, sha in _hidden(main, held, by_name).items():
+        # a fetch compares with what git lists, so it would leave the other commit there
+        git_answer(main, "update-ref", f"{_ORIGIN}{name}", held[name], sha)
+    blocked |= _blocked(held.keys(), reported) | _like_anothers(main, reported, by_name)
     moved = [b for b in reported if b not in blocked and held.get(b) != reported[b]]
     store = _common_dir(main) or main
     for branch in moved:
         if branch in symbolic or _is_symbolic(store / f"{_ORIGIN}{branch}"):
             blocked[branch] = "is not fetched: here its remote-tracking ref is a symbolic one"
+    said = ""
     if wanted := [b for b in moved if b not in blocked]:
         specs = "".join(f"{_spec(b)}\n" for b in wanted)
-        done = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True)
+        said = _network(main, *_FETCH, "--stdin", "origin", stdin=specs, partly=True).stderr
         held, _ = _held(main)
-        blocked |= {
-            b: _unheld(main, done, f"{_ORIGIN}{b}")
-            for b in reported
-            if b not in blocked and held.get(b) != reported[b]
-        }
+    held |= dict.fromkeys(_hidden(main, held, by_name), "")
+    blocked |= {
+        b: _unheld(main, said, f"{_ORIGIN}{b}")
+        for b in reported
+        if b not in blocked and held.get(b) != reported[b]
+    }
     return reported, blocked
 
 
-def _unheld(repo: Path, done: subprocess.CompletedProcess[str], ref: str) -> str:
-    """Why *ref* of *repo* does not hold what the origin reported after the fetch *done*: a lock
+def _unheld(repo: Path, fetch: str, ref: str) -> str:
+    """Why *ref* of *repo* does not hold what the origin reported after a fetch said *fetch*: a lock
     a killed git left, which git itself does not name, else git's own words about that ref."""
     store = _common_dir(repo) or repo
     locks = [lock for lock in (f"{ref}.lock", "packed-refs.lock") if (store / lock).exists()]
     named = re.compile(rf"{re.escape(ref)}(?![\w./-])")
-    said = [line.strip() for line in done.stderr.split("\n") if named.search(line)]
+    said = [line.strip() for line in fetch.split("\n") if named.search(line)]
     if locks:
         why = f"its git directory holds {' and '.join(locks)}; remove it if no git runs there"
     elif said:
@@ -192,6 +198,16 @@ def _network(
     return done
 
 
+def _read_by_name(main: Path) -> tuple[str, ...]:
+    """The branches of the origin the listing reads by their names: `fr`, `fr-config` and the
+    default one. Of any other it reads the commit git listed (`Reader.refs`)."""
+    from fr.config.space import CONFIG_BRANCH
+    from fr.placement.merged import default_ref
+
+    default = (default_ref(main)[0] or "").removeprefix(_ORIGIN)
+    return tuple(filter(None, ("fr", CONFIG_BRANCH, default)))
+
+
 def _held(repo: Path) -> tuple[dict[str, str], set[str]]:
     """Each remote-tracking branch of *repo* -> its commit, and the names of the symbolic ones,
     which are no branches."""
@@ -210,6 +226,20 @@ def _held(repo: Path) -> tuple[dict[str, str], set[str]]:
         else:
             held[name] = sha
     return held, symbolic
+
+
+def _hidden(repo: Path, held: Mapping[str, str], by_name: Iterable[str]) -> dict[str, str]:
+    """Each of *by_name* whose name reads as another commit than git lists for it (*held*) ->
+    what it reads as: where the filesystem ignores case, the file of `FR` hides a packed `fr`."""
+    asked = [name for name in by_name if name in held]
+    read = git_answer(
+        repo, "cat-file", "--batch-check=%(objectname)", errors="surrogateescape",
+        stdin="".join(f"{_ORIGIN}{name}\n" for name in asked),
+    )  # fmt: skip
+    if read.returncode:
+        raise SettingsError(f"cannot read the refs of {repo}: {read.stderr.strip()}")
+    found = zip(asked, read.stdout.split("\n"), strict=False)
+    return {name: sha for name, sha in found if sha != held[name]}
 
 
 def _no_branch(name: str) -> str | None:
@@ -232,19 +262,15 @@ def _is_symbolic(ref: Path) -> bool:
         return False
 
 
-def _like_anothers(main: Path, branches: Iterable[str]) -> dict[str, str]:
+def _like_anothers(main: Path, branches: Iterable[str], by_name: Iterable[str]) -> dict[str, str]:
     """Where the filesystem ignores case, `FR` and `fr` are one ref: each branch that would
-    stand for one fr reads from (`fr`, `fr-config`, the default branch) or in its way."""
-    from fr.config.space import CONFIG_BRANCH
-    from fr.placement.merged import default_ref
-
+    stand for one of *by_name* or in its way."""
     if git_answer(main, "config", "--type=bool", "--get", "core.ignorecase").stdout != "true\n":
         return {}
-    default = (default_ref(main)[0] or "").removeprefix(_ORIGIN)
     out = {}
     for branch in branches:
         folded = _folded(branch)
-        for own in filter(None, ("fr", CONFIG_BRANCH, default)):
+        for own in by_name:
             alike = folded == _folded(own) or folded.startswith(f"{_folded(own)}/")
             if alike and branch != own and not branch.startswith(f"{own}/"):
                 out[branch] = f"is never fetched: this host cannot tell its name from {own}"
@@ -320,7 +346,7 @@ def _fetched(repo: Path, branch: str) -> str | None:
         if _commit(repo, ref) != reported:
             done = _network(repo, *_FETCH, "origin", _spec(branch), partly=True)
             if _commit(repo, ref) != reported:
-                return f"origin/{branch} of its tracking clone {_unheld(repo, done, ref)}"
+                return f"origin/{branch} of its tracking clone {_unheld(repo, done.stderr, ref)}"
     except (FetchError, GitUnavailableError, OSError) as exc:
         return f"its tracking repo did not answer: {exc}"
     return None

@@ -190,6 +190,59 @@ def test_a_ref_fr_reads_from_that_is_not_what_the_origin_reported_refuses(
         _list(work, got=got)
 
 
+def _shadow(monkeypatch: pytest.MonkeyPatch, work: Path, branch: str, *, again: bool) -> None:
+    """On a disk that ignores case, what plain `git fetch` of a pushed branch named *branch* in
+    capitals does to a packed ref: git lists the packed commit, and a read by name opens the
+    file. On any other disk the listing is made to say so. *again*: so it is after each write."""
+    from fr.run.ready import refresh as module
+
+    git(work, "pack-refs", "--all")
+    ref = f"refs/remotes/origin/{branch}"
+    good, evil = git(work, "rev-parse", ref).strip(), _evil(work)
+    loose = work / ".git/refs/remotes/origin"
+    loose.mkdir(parents=True, exist_ok=True)
+
+    def shadow() -> None:
+        (loose / branch.upper()).write_text(f"{evil}\n")
+        if git(work, "rev-parse", ref).strip() == good:
+            git(work, "update-ref", ref, evil)
+
+    shadow()
+    real = module.git_answer
+
+    def answer(root: Path, *args: str, **kw: Any) -> Any:
+        done = real(root, *args, **kw)
+        if args[0] == "for-each-ref":
+            done.stdout = done.stdout.replace(f"{evil} {ref} ", f"{good} {ref} ")
+        if args[0] in ("fetch", "update-ref") and again:
+            shadow()
+        return done
+
+    monkeypatch.setattr(module, "git_answer", answer)
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["once", "always"])
+@pytest.mark.parametrize("branch", ["fr-config", "fr", "main"])
+def test_a_ref_read_by_name_is_held_only_as_its_name_reads(
+    tmp_path: Path, monkeypatch, branch: str, again: bool
+) -> None:
+    work, _, run, rid = _quiet(tmp_path, monkeypatch)
+    assert run("push").exit_code == 0
+    git(work, "fetch", "-q", "origin")
+    git(work, "config", "core.ignorecase", "true")
+    _shadow(monkeypatch, work, branch, again=again)
+    got = refresh(work)
+    if again:
+        assert list(got.blocked) == [branch]
+        with pytest.raises(SettingsError, match=f"origin/{branch} does not hold"):
+            _list(work, got=got)
+        return
+    assert not got.blocked
+    held = git(tmp_path / "origin.git", "rev-parse", branch)
+    assert git(work, "rev-parse", f"refs/remotes/origin/{branch}") == held
+    assert _row(_list(work, got=got), rid).elsewhere.ready
+
+
 def test_a_product_ref_that_is_not_what_the_origin_reported_is_named(
     tmp_path: Path, monkeypatch
 ) -> None:
