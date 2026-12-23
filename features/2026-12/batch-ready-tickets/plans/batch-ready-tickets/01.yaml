@@ -1,0 +1,172 @@
+schema_version: 2
+phase:
+  number: 1
+  title: List the ready tickets of every live run (R1-R11)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - ready-tickets-listed
+  - ready-tickets-one-decision
+  - ready-tickets-unreadable-named
+  - ready-tickets-source
+  - ready-tickets-read-only
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/ticket_source.py
+  - packages/fr/src/fr/run/ticket_inputs.py
+  - packages/fr/src/fr/run/tickets.py
+  - packages/fr/src/fr/run/ready.py
+  - packages/fr/src/fr/run/steps.py
+  - packages/fr/src/fr/run/adopt.py
+  - packages/fr/src/fr/run/brief.py
+  - packages/fr/src/fr/run/solo.py
+  - packages/fr/src/fr/run/returns.py
+  - packages/fr/src/fr/run/plan_table.py
+  - packages/fr/src/fr/placement/live.py
+  - packages/fr/src/fr/placement/dispatch.py
+  - packages/fr/src/fr/placement/modes.py
+  - packages/fr/src/fr/commands/run_ready_cmd.py
+  - packages/fr/src/fr/commands/run_cmd.py
+  - packages/fr/src/fr/commands/push_cmd.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr-dispatch/src/fr_dispatch/run_source.py
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - tests/unit/**
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/ready-tickets.sh
+  - tests/scenarios/fixtures/**
+  - README.md
+  - AGENTS.md
+  - docs/**
+  estimate_lines: 2000
+tasks:
+- number: 1
+  title: One decision over a source (R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_ticket_source.py. With the SHAPE/start/status helpers of test_solo_tickets.py: `tickets.decide(checkout(root), state, shape)` returns terms equal to `tickets.project(checkout(root), run)` before `public`, and a source whose layout is handed in is the only layout read (monkeypatch `fr.artifacts.layout.layout_for` to raise after the source is built; decide on a flat step, on a phase member with a plan, and with an issued ticket must still answer). FAIL: no module fr.run.ticket_source.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: run/ticket_source.py: frozen `TicketSource(root, layout, head, branch, config_root, published)` and `checkout(root)`. Change `ticket_inputs.collect(source, state, needs)`, `tickets.{decide,next_unit,_blockers,refresh_gate,verify_cursor,verify_disk,project,before_advance,start_command,capability,check_supersession}` to use it; the functions that mutate keep taking `root` and build `checkout(root)` once. Give `steps.group_phases`, `steps.phase_tier`, `adopt.plan_phase_tags`, `brief.dispatch_tier`, `brief.manual_placement_errors`, `solo.require_inputs`, `solo.require_owned`, `solo.check_member_stop` an optional keyword `layout`, default as today. Migrate every caller (`push_cmd`, `run_cmd`, `returns`, `plan_table`, `boundary`), no alias left behind. Run test_ticket_source.py and every tests/unit/test_solo_*.py, test_ops_run_source.py, test_triage_planless_debug.py with -n 2: green with no assertion changed. Commit.
+- number: 2
+  title: The published source (R2, R3, R10)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: in test_ticket_source.py, a quiet fixture (tests/unit placement fixtures) with a run pushed to a bare origin and a second clone holding only the refs. `published(...)` in the clone gives, through `project`, the same unit as `project(checkout(workspace))` for: an unissued flat step, an operator gate, a held attempt, a phase member with plan and journals, a debug run with a followup. The same under `repo` with the cursor on a remote feature branch, and with a workflow of that branch's own `.fr/workflows`. Remote answers: product branch absent on the origin, an issued ticket's product head not in the product branch, a cursor whose branch is not the feature's. A symlink or a submodule in place of the plan or the cursor refuses, naming it. The temporary directory is gone after the block, also when the body raises, and `artifacts.paths._SOURCES` holds nothing of it. FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `published(...)` in ticket_source.py, a context manager over one placement commit and one product commit. Quiet: the feature directory's files at the clean commit through `PlacementView.dispatch_files` (plan, spec, journals, runs, debug, feature.yaml), written with `view.write_below` into a `TemporaryDirectory`, laid out by `clean_over(tmp, placement, fid, product=root, pushed=(repo, clean), pushed_base=...)`. `repo`: the branch's artifact roots and `.fr/` at its commit, with the same mode check, laid out by `layout_at(tmp)`, `config_root=tmp`. `publication` for a published source checks claimed branch, product branch and the issued head's reachability; `publication.waiting` runs for a checkout only. Green. Commit.
+- number: 3
+  title: One rule for live, landed and waiting (R4, R5)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_placement_live.py. `LiveFeatures(...).state(fid)` is live for an unmerged claim, landed for a merge commit, a squash merge only the forge knows and an earlier claim that landed, waiting for a feature with no claim; it raises SettingsError for a fork claim, a claim with no base, a merge commit absent from the default ref and a shallow clone, and ForgeHistoryError when the forge read fails. One feature's error leaves the others answerable. The claims of N features are read with a number of git processes that does not grow with N (count them as tests/unit/test_fold_git_calls.py does). Under stealth a tracking view is judged against the target's default ref. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: placement/live.py takes `_landed`, `_unclaimed`, `_graph` and the judging half of `_waits` out of placement/dispatch.py; `QuietPlans.live` asks it and keeps its order, messages and all-or-nothing refusal. `landed_on_default(root, runs)` beside it for `repo`: the ids of cursors the default ref holds, live or archived, in one listing. Run test_placement_live.py, test_dispatch_pin.py, test_vk_bridge_discover.py, test_placement_quiet_edges.py, test_reachability.py: green, no assertion of the existing ones changed. Commit.
+- number: 4
+  title: The listing (R1, R3, R5, R6, R9)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_run_ready.py over `fr.run.ready.listing(root, forge)`. From the base clone under quiet: a run with a workspace here (here yes; elsewhere yes when pushed, else no with "cursor not published"), one without (here "no workspace on this host"), one neither pushed nor with a workspace, an operator gate, a held unit, a finished cli prerequisite. A cursor published from another clone after this host's last commit: the published ticket is shown and here says this checkout is behind; a local commit on top of the published one: the local ticket is shown. Two runs of one feature are two rows. A delivered unmerged run is in `delivered`, a merged one nowhere. Withheld reasons for schema 1, paused and solo, several at once included. Stealth: listed only through its workspace, elsewhere always no, saying stealth. `repo`: a cursor carried by a branch other than its own is ignored. The placement is the main checkout's when called from a stealth workspace; an `acts_for` workspace is skipped. Unreadable, each named with the other rows intact: a newer stamp, YAML that does not parse, a missing plan, an unknown workflow, a run id that does not name its file, a forge failure, a workspace with a sticky placement refusal, a workspace directory that is gone, an unreachable tracking clone. A placement ref that cannot be read raises. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: run/ready.py: frozen `Answer(ready, reason)`, `Row(run, placement, unit, here, elsewhere, withheld)`, `Unreadable(run, reason, transient)`, `Listing(rows, delivered, unreadable)`. Workspaces from `isolation.types.list_states` and the current checkout; the main checkout from the git common dir. Reasons in words from `wake` and `blockers`, sanitized through `ticket_inputs.cause`. "Behind" is decided from the last published commit that touched the cursor not being an ancestor of this host's placement HEAD. No typer, rich or fr.commands import (test_run_writes_layering.py holds it). Green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: remove what `listing` and `placement/live.py` or `run/cursors.py` say twice (run id check, cursor parsing); one place maps a wake to its words. Green. Commit.
+- number: 5
+  title: The command and the Source (R1, R5, R7, R8, R9, R10)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_run_ready_cmd.py through CliRunner. Text: one row per run with run, step and phase, station, here, elsewhere and the reasons, the withheld words, the unreadable runs under their own heading, one closing line that counts and names delivered runs, "no live runs" for none. `--json`: `version: 1`, `fetched`, `runs`, `delivered`, `unreadable`. Exit 0, 1 with an unreadable run, 2 for a failed origin fetch (naming --no-fetch) or an unreadable placement branch. The fetch moves refs/remotes/origin only, makes no tag, no FETCH_HEAD and prunes nothing; a tracking ref whose branch is gone from the origin counts as not published. `--no-fetch` starts no network process and says it reads the last fetch; a repo with no origin lists its workspaces. Refs, worktrees and `git status` of every checkout are equal before and after, and no temporary directory is left. FAIL.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: commands/run_ready_cmd.py registers `ready` on `run_app` (run_cmd.py stays inside its line budget); add "run ready" to placement/modes.py READS and to any pinned command list a failing test names. Green. Commit.
+  - id: P1.T5.S3
+    text: |-
+      RED then GREEN: tests/unit/test_run_source.py and fr_dispatch/run_source.py. `RunSource(root, forge, refresh=None)`, `name = "runs"`, assignable to `Source` under mypy. With a shape copied to `staffing: stations`: one WorkItem per offered ticket that can start here or elsewhere, id `run_item_id(repo, run)`, unit `run`, workflow without its schema suffix, payload with the unit and both answers; none for solo, schema 1, paused, waiting or delivered runs. The second `discover()` calls no `listing` while nothing moved; it reads again after a remote ref, a workspace HEAD, the placement HEAD, a tracking clone's ref or the set of workspaces changed; a listing with a transient failure is not kept, one with a permanent unreadable run is. A failed read and a repo with no owner/name raise. `tick` still imports nothing of it (test_tripwire_tick_source_neutral.py). Update the `Source` docstring that calls the run-state watcher future. Commit.
+- number: 6
+  title: Scenario, pages and tables (R1-R11)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      Write tests/scenarios/ready-tickets.sh against the installed fr, HOME and every remote below one scratch directory, a stub `gh` whose merge answers a file selects. It covers the spec's five Verification lines, `RunSource` through candidate_python, and ends with `ok: ready-tickets`. Register it in tests/integration/test_scenarios.py and run it alone with -m "" -k ready_tickets. Set the five rows' levels and status with their evidence. Commit.
+  - id: P1.T6.S2
+    text: |-
+      Docs: a short section in docs/reference/dispatch-lifecycle.md (the listing, the two answers, the three withheld reasons, exit codes, that nothing is offered until station staffing exists), one AGENTS.md bullet for run/ready.py, ticket_source.py, placement/live.py and RunSource, scripts/sync-readme.py for the generated tables. `uv run fr docs check`; fix what it names with minimal stamps. Change fragment: `uv run fr change add --bump minor --summary "fr run ready lists every live run's next ticket, where it can start and why it cannot"`. Commit.
+  - id: P1.T6.S3
+    text: |-
+      ruff check, ruff format and mypy over the packages, then the brief's fast tier last with -n 2, one pytest at a time; report its pass/fail line.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

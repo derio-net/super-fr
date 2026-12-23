@@ -105,8 +105,12 @@ steps:
             code_tree: a05aee3177212fac9d2cbdc0b0af0cedf62180c7ebaf545ead7c24144071b739
             changes: []
             predecessor: 953587f490a3a84ebb18e1f63c42d1e0d61fddae596a2d4710b3b13463f0a88d
-            revision: f726f4b36087c6960d4037457b7cbd4d927385ca7fbb724fcf692439d8e8acec
-            transitions: []
+            revision: 1da38c82c8312529ff590f2d106ae43663f72d89a1969bcb1935a864f1bd5d99
+            transitions:
+            - predecessor: f726f4b36087c6960d4037457b7cbd4d927385ca7fbb724fcf692439d8e8acec
+              event: plan-table
+              results:
+                spec: 6c775a88f7934b2480cbe229d71238b4b3ee271f14696a92a1364a8d7bba77ed
           harness: omp
           session: cbeed8be-7ac2-40be-9ae7-1dedad45dfa3
   spec-plan-review:
