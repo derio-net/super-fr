@@ -1,0 +1,157 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The host capacity ledger and its two commands (R1-R11)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - host-capacity-one-count
+  - host-capacity-slot-until-gone
+  - host-capacity-limits
+  - host-capacity-command
+  tier: standard
+  files:
+  - packages/fr/src/fr/capacity/**
+  - packages/fr/src/fr/commands/hosts_cmd.py
+  - packages/fr/src/fr/commands/hosts_capacity_cmd.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/placement/modes.py
+  - .claude/rules/artifact-versioning.md
+  - .opencode/instructions/**
+  - tests/conftest.py
+  - tests/unit/test_capacity_*.py
+  - tests/unit/test_hosts_capacity_cmd.py
+  - tests/unit/test_import_direction.py
+  - tests/unit/test_artifact_*.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/host-capacity.sh
+  - tests/scenarios/fixtures/host-capacity.py
+  - README.md
+  - AGENTS.md
+  - docs/**
+  estimate_lines: 2000
+tasks:
+- number: 1
+  title: Model and admission rule (R2, R4, R5-R8)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_capacity_admission.py over fr.capacity.model and fr.capacity.admission, pure, the clock passed in. One free slot and one request: reserved, and the next ledger holds it with a fresh token. The same session again: held, ledger unchanged. No free slot: wait, and the waiter keeps its first `since` when it asks again. Two waiters and one free slot: the younger asker waits, naming the older one; the older is reserved and leaves the queue. Two free slots: both are served whoever asks first. A waiter not renewed for 15 minutes no longer counts, one renewed at 14 does. A container waiter held back by the container limit does not block a non-container request; once a container place frees it is ahead of younger ones. Load exactly 1.5 per CPU admits and above waits; 15% memory available admits and below waits; busy lets nobody through, whatever is free. A missing sample limits nothing and is named in the notes. Container limit: (2 CPUs, 2055487488 bytes) is 1, (8, 16 GiB) is 8, (1, 512 MiB) is 1. Run: FAIL, no module.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: packages/fr/src/fr/capacity/{__init__,model,admission}.py. Frozen pydantic models with extra="forbid": SessionRef(runner, item), Request(session, container, owner, place), Holder(session, container, owner, place, token, reserved_at, launched_at, silent_since, silent_reason), Waiter(session, container, owner, since, renewed_at), Ledger(version=1, holders, waiters), CapacityError. `decide(ledger, request, limits, sample, now) -> (Admission, Ledger)` and `queue(ledger, limits, sample, now)` share one walk over the waiters, so the command and a caller never disagree. Every timestamp is timezone-aware UTC. Tests green. Commit.
+- number: 2
+  title: What the host says (R5, R6, R7, R8)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_capacity_host.py. host_slots: no file and no key give half the CPUs (12 -> 6, 1 -> 1, unknown -> 1) and name that source; `slots: 3` gives 3 with other keys of S4-A's file (bindings, profiles, spaces) tolerated; `slots: 0`, `true`, `"3"`, `2.5`, a repeated key, a non-mapping document, invalid YAML and an unreadable file each raise CapacityError naming the file; $XDG_CONFIG_HOME is honoured. Samples through injected readers: a captured /proc/meminfo text, the two sysctl answers, load from os.getloadavg()[1]; each of a missing tool, a non-zero exit, a timeout, output that does not parse and zero CPUs becomes an unreadable sample with its reason, never an exception. The container sample parses `2 2055487488`. FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: capacity/host.py, reading YAML through fr.yamlio's strict loader and the config home through fr.models.xdg_config_home. One bounded process runner for sysctl (3 s) and docker (10 s), LC_ALL=C. Green. Commit.
+- number: 3
+  title: What a runner says about a holder (R3, R10)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_capacity_sessions.py with fake runners. idle, working, blocked and done are present; absent is absent; unknown, an id missing from the result, a value fr does not know, a preflight refusal, a preflight or status call that raises, a runner that cannot be loaded, and a runner without session_statuses are silent with a reason; the last two of a runner not installed and without session_statuses say it can never answer. An absent from another place than the holder's is silent and names both places' difference, a present from another place stays present. Each runner is loaded and asked once for all its holders, and one runner's failure leaves another's answers standing. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: capacity/sessions.py: Answer(state, detail, never), RunnerAnswers(load, item, place) and server_place(runner, env) over {"herdr": HERDR_SOCKET_PATH, "herdr-core": HC_TERMINAL_SOCKET}. The module imports no runner package: `load` and `item` are passed in. Green. Commit.
+- number: 4
+  title: The port and its file adapter (R1, R2, R3, R10)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_capacity_ledger.py. With real processes (multiprocessing spawn, 4 callers released together by a barrier, one slot): exactly one `reserved`, the others `wait`, and the file holds one holder. A held lock is retried and then raises CapacityError naming it; FileLockError and FileLockUnconfirmed raise CapacityError at once; none grants anything. A ledger that is not JSON, has an unknown field or `version: 2` raises, and its bytes are unchanged. The file is 0600. settle: absent before launch_over keeps a slot, 15 minutes after the reservation it frees it; after launch_over it frees it; an answer asked before launch_over ran, or for a token that was released and reserved again meanwhile, frees nothing (drive both interleavings from inside the fake runner's session_statuses); silent keeps it and sets silent_since once, an answer clears it. Runners are asked with the lock free (the fake takes the lock itself). reserve on a full ledger settles and takes the slot of an ended session in one call. release drops one holder by its token, and an unknown session raises. launch_over for a session without a slot raises. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: capacity/ledger.py: HostCapacity (Protocol: reserve, launch_over, settle, release), FileHostCapacity(root, slots, sample, answers, clock, sleep), Snapshot, ledger_dir() (`FR_HOST_CACHE_DIR`, else ~/.cache/fr/host). Lock wait 10 s, retry every 0.2 s, over fr.file_lock.exclusive_file_lock on capacity.lock; write through write_text_atomic(mode=0o600). tests/conftest.py gains the autouse FR_HOST_CACHE_DIR sandbox beside FR_SESSIONS_DIR. Green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: tests/unit/test_capacity_layering.py: fr.capacity imports no typer, no rich, no fr.commands, no fr.triage and no runner package, in the shape of test_epic_layering.py. Remove any duplicate between decide and queue. Green. Commit.
+- number: 5
+  title: fr hosts capacity and fr hosts release (R9, R10)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_hosts_capacity_cmd.py through CliRunner with a fake runner and sampler. `capacity` prints the slot number and its source, load, memory and container lines with their limits, holders with runner, state and age, waiters in order with age and reason, the line that only reserved sessions count, and the overcommitted-container warning when container holders exceed the limit; an unreadable sample prints its reason; an absent holder is freed and reported as freed; an empty ledger prints zero of N. A slot whose runner is not installed prints the reason and `fr hosts release <item> --yes` at once; one that merely failed prints the reason without the command before an hour and with it after. --json carries the same values. `release` without --yes changes nothing and exits 0; with --yes frees a silent or absent one; refuses a present one, exit 1; an item held by two runners needs --runner, exit 1 naming both; an unknown session exits 1; a broken ledger, a busy lock and a bad hosts.yaml exit 2 with one line and no traceback. FAIL.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: commands/hosts_capacity_cmd.py (both commands; load_runner and WorkItem imported from fr_dispatch inside a function, behind find_spec, with the install message the other soft points use) and commands/hosts_cmd.py (the group). Register in cli.py, artifacts/trigger.py READ_ONLY_COMMANDS with its reason, placement/modes.py, the soft-point list of tests/unit/test_import_direction.py, and any pinned command list a failing test names. The printed release command shell-quotes the item id. Green. Commit.
+- number: 6
+  title: Scenario, page and generated tables (R1-R11)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      Write tests/scenarios/host-capacity.sh with fixtures/host-capacity.py, run by candidate_python against the installed fr, HOME, XDG_CONFIG_HOME and FR_HOST_CACHE_DIR in a scratch directory, stub `herdr` and `docker` on PATH whose answers a file selects. It covers the spec's four Verification lines: several processes race for the last slot and one wins, then the oldest waiter gets the next; the slot survives a failing herdr and another server's empty list and ends when its own server no longer lists the tab; `slots: 2`, a malformed file (exit 2) and a 2-CPU, 2 GiB container runtime, then a failing docker that is named; `fr hosts capacity` and `--json`, and `fr hosts release` with and without --yes. It ends with `ok: host-capacity`. Register it in tests/integration/test_scenarios.py and set `scenario` on the four acceptance rows with their unit and int refs. Run it: green. Commit.
+  - id: P1.T6.S2
+    text: |-
+      Write docs/host-capacity.md: what the ledger counts and that nothing reserves in it until S4-D and S4-E, the four limits with their numbers, how to set `slots:`, reading the command, and what to do about a stuck slot. Regenerate with scripts/sync-readme.py (and scripts/sync-opencode.py and sync-hermes.py if a rule changed), add one AGENTS.md paragraph for fr/capacity, run `uv run fr docs check` and fix what it names with minimal stamps. Add the change fragment: `uv run fr change add --bump minor --summary "fr hosts capacity shows one count of agent sessions per host, who waits and why; fr hosts release frees a stuck slot"`. Commit.
+  - id: P1.T6.S3
+    text: |-
+      Run ruff check, ruff format and mypy over the packages, then the fast tier last with `-n 2`, one pytest at a time, and report its pass/fail line.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
