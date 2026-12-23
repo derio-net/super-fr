@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
+import fr.git as fr_git
 import pytest
 from fr.config import degraded, protection, space, trust
 from fr.config.degraded import usable_text
@@ -383,14 +384,82 @@ def test_under_repo_a_clone_that_may_lack_the_branch_refuses(
         load_stations(clone)
 
 
-def test_a_quiet_repo_cloned_under_another_remote_name_refuses(tmp_path: Path) -> None:
+@pytest.mark.parametrize("setting", [None, "prune", "fetch"])
+def test_a_quiet_repo_cloned_under_another_remote_name_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str | None
+) -> None:
+    """A user-level `remote.origin.*` setting makes `git remote` list an origin with no URL."""
     _quiet(tmp_path)
+    if setting is not None:
+        value = {"prune": "true", "fetch": "+refs/pull/*/head:refs/remotes/origin/pr/*"}[setting]
+        config = tmp_path / "gitconfig"
+        config.write_text(f'[remote "origin"]\n\t{setting} = {value}\n')
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     clone = tmp_path / "clone"
     git(tmp_path, "clone", "-q", "-o", "upstream", str(tmp_path / "origin.git"), str(clone))
     (clone / ".fr").mkdir(exist_ok=True)
     (clone / ".fr" / "stations.yaml").write_text(MINE)
     with pytest.raises(SettingsError, match="git remote rename upstream origin"):
         load_stations(clone)
+
+
+def test_with_several_remotes_the_fix_names_none_of_them_as_the_one(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    git(root, "remote", "rename", "origin", "upstream")
+    git(root, "remote", "add", "fork", str(tmp_path / "fork.git"))
+    with pytest.raises(SettingsError, match="there is fork, upstream") as err:
+        load_stations(root)
+    assert "rename <the remote that holds this repo> origin" in str(err.value)
+
+
+def _failing_git(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
+    """`git <args> …` exits 128; every other call is git's own."""
+    from subprocess import CompletedProcess
+
+    real = fr_git.git_answer
+
+    def answer(root: Path, *asked: str, **kw: object) -> CompletedProcess[str]:
+        if asked[: len(args)] == args:
+            return CompletedProcess(asked, 128, "", "fatal: bad config line 3")
+        return real(root, *asked, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fr_git, "git_answer", answer)
+
+
+def test_a_remote_list_git_cannot_read_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    _failing_git(monkeypatch, "config", "--get-regexp")
+    with pytest.raises(SettingsError, match="cannot say whether this clone may lack"):
+        load_stations(root)
+
+
+def test_an_origin_git_cannot_read_is_not_a_repo_without_a_forge_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    _failing_git(monkeypatch, "remote", "get-url")
+    with pytest.raises(StationsError, match="cannot read this repo's origin.*bad config line"):
+        space_name(root)
+    monkeypatch.undo()
+    git(root, "remote", "remove", "origin")
+    assert space_name(root) is None
+
+
+def test_no_message_prints_the_tracking_repos_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = ConfigSpace(
+        "stealth", tmp_path / "gone" / ".fr", tmp_path / "gone", tmp_path, "origin/main-config",
+        ".fr", "https://me:ghp_FAKE@127.0.0.1:9/me/track.git@main",
+    )  # fmt: skip
+    monkeypatch.setattr(protection, "protection_of", lambda _s, *_a: object())
+    with pytest.raises(SettingsError) as err:
+        usable_text(found, "stations", WHAT)
+    said = str(err.value) + capsys.readouterr().err
+    assert "--stealth https://127.0.0.1:9/me/track.git@main" in said and "unreachable" in said
+    assert "ghp_FAKE" not in said
 
 
 def test_a_repo_with_no_remote_reads_its_own_file(tmp_path: Path) -> None:

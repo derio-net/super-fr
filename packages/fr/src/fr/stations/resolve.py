@@ -66,14 +66,19 @@ def load_host(path: Path) -> HostFile | None:
 
 
 def _origin(root: Path) -> str | None:
-    """The origin's URL as git uses it (`insteadOf` applied), or None: none, or no git."""
+    """The origin's URL as git uses it (`insteadOf` applied), or None: there is no such
+    remote. Raises `StationsError` when git cannot say."""
     from fr.git import GitUnavailableError, git_answer
 
     try:
         done = git_answer(root, "remote", "get-url", "origin")
-    except GitUnavailableError:
+    except GitUnavailableError as exc:
+        raise StationsError(f"cannot read this repo's origin: {exc}") from exc
+    if done.returncode == 2:  # git: no such remote
         return None
-    return done.stdout.strip() or None if done.returncode == 0 else None
+    if done.returncode != 0:
+        raise StationsError(f"cannot read this repo's origin: {done.stderr.strip()}")
+    return done.stdout.strip() or None
 
 
 def space_name(root: Path) -> str | None:

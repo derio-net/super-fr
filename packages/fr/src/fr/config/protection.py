@@ -473,14 +473,18 @@ def fetch_tip(
     if (str(repo), ref) in _FETCHED:
         return
     if not (repo / ".git").exists():
-        raise UncheckedTipError(
-            f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read"
-            + (
-                "; `fr isolation up --branch <branch> --stealth "
-                f"{space.tracking}` makes that clone again"
-                if space.tracking is not None
-                else ""
+        again = ""
+        if space.tracking is not None:
+            from fr._hosts import redact_url
+            from fr.placement.stealth import parse_ref
+
+            track = parse_ref(space.tracking)
+            shown = f"{redact_url(track.repo)}@{track.branch}"
+            again = (
+                f"; `fr isolation up --branch <branch> --stealth {shown}` makes that clone again"
             )
+        raise UncheckedTipError(
+            f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read{again}"
         )
     _check_origin(space, repo, what)
     if no_fetch:

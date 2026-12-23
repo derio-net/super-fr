@@ -95,8 +95,8 @@ protection it cannot read are errors, never "no file". A configuration branch th
 exist yet declares nothing, so the shipped stations apply. Under stealth, a missing local
 clone does not count as that: fr asks the tracking repo.
 
-fr never reads a copy in the worktree that is not on the tip. A checkout with no
-configuration worktree gets the same answer, as long as the clone fetched every branch.
+Under quiet and stealth fr never reads a copy in a worktree that is not on the tip. A checkout
+with no configuration worktree gets the same answer, as long as the clone fetched every branch.
 
 A shallow clone, or one set to fetch a single branch (`git clone --single-branch`), may lack
 the branch that holds the file. When it lacks that branch, fr exits 2 and prints the commands
@@ -104,12 +104,13 @@ that fetch the rest. That holds under the repo placement too, and even when the 
 `.fr/stations.yaml`: if the repo is quiet, nobody reviewed that copy. In CI, check out with
 `fetch-depth: 0`.
 
-fr looks for these branches on the remote called `origin`. A clone whose only remote has
-another name is refused as well. fr prints the `git remote rename` that fixes it.
+fr looks for these branches on the remote called `origin`. A clone that has remotes but none
+of that name is refused as well. fr prints the `git remote rename` that fixes it.
 
 fr cannot detect a full clone that is set to fetch every branch but has fetched only one
-(`git fetch origin main`). It uses the shipped stations there and says nothing. Run
-`git fetch origin` first.
+(`git fetch origin main`). It takes a quiet repo for a `repo` one there. So it uses the
+checkout's `.fr/stations.yaml` when there is one, reviewed or not, else the shipped stations,
+and says nothing. Run `git fetch origin` first.
 
 ## The host file
 
@@ -182,7 +183,9 @@ These two lines are information, not refusals.
 
 Exit 0 when no binding is refused, 1 when one is, 2 when a file is malformed or cannot be
 read safely. With no host file it still reads the repo's stations, so a bad stations file is
-an error in CI too. Then it says that nothing is bound, names the path, and exits 0. `--json` prints the
+an error in CI too, when fr uses that file. On an unprotected configuration branch fr ignores
+it, says so, and does not check it. Then it says that nothing is bound, names the path, and
+exits 0. `--json` prints the
 same report as data. The check writes no repo file and starts no session.
 
 ## reach:

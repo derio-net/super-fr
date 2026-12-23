@@ -310,7 +310,7 @@ class ConfigSpace:
             return  # no repository, so no branch to miss
         try:
             shallow = git_answer(root, "rev-parse", "--is-shallow-repository")
-            remote = git_answer(root, "config", "--get-regexp", r"^remote\.origin\.(url|fetch)$")
+            remote = git_answer(root, "config", "--get-regexp", r"^remote\..*\.(url|fetch)$")
         except GitUnavailableError as exc:
             raise SettingsError(str(exc)) from exc
         for done in (shallow, remote):
@@ -320,12 +320,19 @@ class ConfigSpace:
                 )
         lines = [line.partition(" ") for line in remote.stdout.splitlines()]
         if not any(key == "remote.origin.url" for key, _, _ in lines):
-            others = git_answer(root, "remote").stdout.split() if guarded else []
-            if others and "origin" not in others:
+            others = sorted(
+                {
+                    k.removeprefix("remote.").removesuffix(".url")
+                    for k, _, _ in lines
+                    if k[-4:] == ".url"
+                }
+            )
+            if guarded and others:
+                which = others[0] if len(others) == 1 else "<the remote that holds this repo>"
                 raise SettingsError(
-                    f"no remote here is called `origin`, so fr cannot tell whether a reviewed "
-                    f"branch holds {what}; run `git remote rename {others[0]} origin`, then "
-                    "`git fetch origin`"
+                    f"no remote here is called `origin` (there is {', '.join(others)}), so fr "
+                    f"cannot tell whether a reviewed branch holds {what}; run `git remote rename "
+                    f"{which} origin`, then `git fetch origin`"
                 )
             return
         specs = [value for key, _, value in lines if key == "remote.origin.fetch"]

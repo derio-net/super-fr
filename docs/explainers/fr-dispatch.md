@@ -313,7 +313,8 @@ reading the screen of each idle Claude pane; a runner without it simply reports 
 [`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
 `capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,
 in fr's ids (`claude-code`). The check refuses a binding whose runner sets `capabilities`
-only when it is built.
+only when it is built. It also refuses a runner without `SessionMessenger`, the protocol that
+sends text to a session (`message(item, text)`), so `cncd` cannot staff a station.
 
 ## What does dispatch not do?
 

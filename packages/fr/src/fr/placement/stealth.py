@@ -705,9 +705,11 @@ def _remote_has(ref: StealthRef, cwd: Path) -> bool:
     )
     if probe.returncode in (0, 2):
         return probe.returncode == 0
+    from fr._hosts import redact_url
+
     why = (probe.stderr or probe.stdout or "git ls-remote failed").strip()
     raise SettingsError(
-        f"placement stealth: the tracking repo {ref.repo} is unreachable ({why}); fr "
+        f"placement stealth: the tracking repo {redact_url(ref.repo)} is unreachable ({why}); fr "
         "refuses before writing anything (R24 fail-fast)"
     )
 
