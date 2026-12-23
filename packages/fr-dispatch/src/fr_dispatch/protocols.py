@@ -359,10 +359,10 @@ class Source(Protocol):
 
     `discover_plans` (this module) is `Source`'s first intended
     implementation, once (b) extracts it into a `PlansSource`. A Jira
-    query becomes another; a run-state watcher (watching branches, or
-    being handed runs explicitly) becomes a third — see spec §4.H for why
-    that third one is where the "in-flight runs not on main" cost noted in
-    §4.B eventually gets paid.
+    query becomes another. The run-state watcher is `fr_dispatch.run_source.
+    RunSource`: the offered tickets of every live run, read from the refs and
+    the workspaces, which is where the "in-flight runs not on main" cost
+    noted in §4.B is paid (spec 2026-12-batch-ready-tickets R7).
 
     The one standing obligation this Protocol's existence creates: `tick`
     must never acquire a new coupling to `discover_plans` specifically —
