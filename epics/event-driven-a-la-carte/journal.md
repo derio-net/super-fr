@@ -114,3 +114,10 @@ Source D12 → chart D12. The original journal calls these operator decisions fr
 D12 .fr/ holds repo configuration only and follows the space (product checkout / fr branch / tracking branch). REPO_CONFIG_KINDS, fr-profiles.yaml and .fr-isolation-allow move into it; triage working state leaves it.
 
 The branch names above are historical. The configuration space is now the product checkout under repo, fr-config under quiet and the tracking configuration branch under stealth. See also q-fr-dir-follows-space in the same journal.
+
+<!-- fr:journal kind=decision scope=epic id=import-d13 created=2026-12-23T06:48:50+00:00 imported=spec:2026-11-19-event-driven-a-la-carte#operator-decisions-r1 -->
+### import-d13 · decision · Import D13 as D13 from the S1 architecture record
+
+Source D13 → chart D13. The original journal calls these operator decisions from rounds 1–8; it has no per-answer decided_by stamp.
+
+D13 super-fr's shipped defaults (workflows, verifications, lenses, later stations) get one home and one wheel copy, one sync, one resolver.
