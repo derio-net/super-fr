@@ -77,8 +77,14 @@ rows:
     origin:
     - spec:2026-12-batch-host-capacity#R9
     - spec:2026-12-batch-host-capacity#R10
-    levels: {}
-    status: not-implemented
-    notes: the scenario the plan writes
+    levels:
+      unit:
+      - super-fr:tests/unit/test_hosts_capacity_cmd.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_host_capacity
+    status: ci
+    notes: the command's text, --json, release proposals and exit codes are unit-tested
+      through CliRunner; the scenario reads it with a present, an elsewhere and a gone-server
+      holder and releases with and without --yes
     verify: candidate
     scenario: tests/scenarios/host-capacity.sh
