@@ -129,7 +129,54 @@ steps:
           reviewer: SpecReviewStations
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13
   plan:
-    state: pending
+    state: running
+    at: '2026-12-23T05:46:14+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-23T05:46:14+00:00'
+          ticket:
+            id: a3036d8ea0d7e87e7cffd5ee6bfaedade9fd24e4836dbd18d58ab9a303445221
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-station-bindings
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-station-bindings
+            effect: agent
+            inputs:
+              spec: 3debc42def5441f712a24c790202fdc1debe5f0c571a8da8bb05bf07c2145040
+            product_head: 22a52adf8d42729892ad9a55392bc025c3578765
+            code_tree: f964b8e7814da755c1977ec1d670cee8771163bb486dc5a816cc60fb0d62776e
+            changes: []
+            predecessor: eb53b747a6fde029bb9863734da1d1ae3636e7aa155c08f968349a93a365d329
+            revision: 180b014ce86e3d5bbea6a112197963434d3161fb17f88d9f7162ffccfc279b3d
+            transitions: []
+          harness: omp
+          session: a903149e-ddab-47df-a8a5-ddcd32d8943e
   plan-review:
     state: pending
   implement:
