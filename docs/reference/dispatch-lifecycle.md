@@ -197,7 +197,8 @@ commit the origin reported. One that does not (it moved meanwhile), a branch nam
 a name that is not UTF-8 are named and read from no ref. So are, where the filesystem ignores
 case, a `Feat` beside `feat/x` and two branches whose names differ in case alone; of `FR` and
 `fr` that is `FR` alone, and the same goes for `fr-config` and the default branch. When one of
-these three does not hold the reported commit, the command exits 2.
+these three does not hold the reported commit, the command exits 2. Under `repo`, a branch
+whose own cursors hold more than 1,000,000 characters is named and none of them is read.
 
 `--no-fetch` reads the last fetch as git lists it and starts no git network process: where the
 filesystem ignores case, a branch git lists in another spelling (`feat/y` as `Feat/y`, beside

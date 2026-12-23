@@ -159,6 +159,25 @@ def test_a_branch_that_differs_from_one_of_frs_in_case_alone_is_never_fetched(
     assert (work, "refs/remotes/origin/fr-config") in got.tips
 
 
+def _listed_as(monkeypatch: pytest.MonkeyPatch, branch: str, spelling: str) -> None:
+    """On any disk git lists the ref of *branch* so, and reads it by its own name."""
+    from fr.run.ready import model
+    from fr.run.ready import refresh as module
+
+    real = module.git_answer
+
+    def answer(root: Path, *args: str, **kw: Any) -> Any:
+        done = real(root, *args, **kw)
+        own, listed = (f" refs/remotes/origin/{name} " for name in (branch, spelling))
+        if args[0] == "for-each-ref" and own in done.stdout:
+            rows = [r for r in done.stdout.split("\n") if listed not in r]
+            done.stdout = "\n".join(rows).replace(own, listed)
+        return done
+
+    for each in (module, model):
+        monkeypatch.setattr(each, "git_answer", answer)
+
+
 @pytest.mark.parametrize("branch", ["feat/book", "fr"])
 def test_a_branch_stored_in_another_spelling_is_read_as_its_own(
     tmp_path: Path, monkeypatch, branch: str
@@ -171,6 +190,7 @@ def test_a_branch_stored_in_another_spelling_is_read_as_its_own(
     first = "Feat/other" if branch == "feat/book" else "FR"
     git(work, "update-ref", "-d", f"refs/remotes/origin/{branch}")
     git(work, "update-ref", f"refs/remotes/origin/{first}", _evil(work))
+    _listed_as(monkeypatch, branch, "Feat/book" if branch == "feat/book" else "FR")
     got = refresh(work)
     assert not got.blocked
     assert git(work, "rev-parse", f"refs/remotes/origin/{branch}") == git(
@@ -197,8 +217,21 @@ def test_a_branch_with_a_twin_in_another_case_overwrites_no_ref(
     with (work / ".git/packed-refs").open("a") as packed:
         packed.write(f"{evil} refs/remotes/origin/{branch}\n")
     git(work, "update-ref", f"refs/remotes/origin/{own}", good)
+    from fr.run.ready import refresh as module
+
+    real, moved = module.git_answer, []
+
+    def answer(root: Path, *args: str, **kw: Any) -> Any:
+        done = real(root, *args, **kw)
+        if args[0] == "cat-file":  # on any disk the twin's name opens the good one's file
+            done.stdout = done.stdout.replace(evil, good)
+        moved.extend(args[1:2] if args[0] == "update-ref" else ())
+        return done
+
+    monkeypatch.setattr(module, "git_answer", answer)
     for _ in range(3):
         got = refresh(work)
+        assert not moved
         assert git(work, "rev-parse", f"refs/remotes/origin/{own}").strip() == good
         found = _list(work, got=got)
         if branch == "Feat/Book":
@@ -387,7 +420,10 @@ def test_a_branch_named_like_the_folder_of_others_keeps_none_of_them_out(
     assert run("push").exit_code == 0
     git(work, "config", "core.ignorecase", "true")
     origin = tmp_path / "origin.git"
+    git(work, "fetch", "-q", "origin")
     _pack(origin, {b"refs/heads/Feat": _evil(origin)})
+    # as a clone leaves them both
+    _pack(work, {b"refs/remotes/origin/Feat": git(work, "rev-parse", "main").strip()})
     got = refresh(work)
     assert list(got.blocked) == ["Feat"]
     assert _row(_list(work, got=got), rid).elsewhere.ready
@@ -440,6 +476,35 @@ def test_a_text_that_expands_past_the_bound_is_never_constructed(text: str, monk
     monkeypatch.setattr(yaml.SafeLoader, "construct_document", construct)
     with pytest.raises(yaml.YAMLError, match="expands"):
         load_foreign(text)
+
+
+def test_a_branch_of_a_thousand_cursors_is_named_and_none_is_parsed(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.run.ready import host
+
+    work, _ = _repo_run(tmp_path, monkeypatch)
+    origin = tmp_path / "origin.git"
+    text = tmp_path / "one.yaml"
+    text.write_text("a: [" + "1," * 10_000 + "]\n")
+    blob = git(origin, "hash-object", "-w", str(text)).strip()
+    entries = "".join(f"100644 blob {blob}\tr{n}.yaml\n" for n in range(1_000))
+    for name in ("runs", "fr", "docs", ""):
+        listing = tmp_path / "listing"
+        listing.write_text(entries)
+        with listing.open() as stdin:
+            tree = subprocess.check_output(["git", "mktree"], cwd=origin, stdin=stdin, text=True)
+        entries = f"040000 tree {tree.strip()}\t{name}\n"
+    commit = git(origin, "commit-tree", tree.strip(), "-m", "many").strip()
+    git(origin, "branch", "many", commit)
+    parsed: list[str] = []
+    real = host.parse_run_state
+    monkeypatch.setattr(host, "parse_run_state", lambda t: (parsed.append(t), real(t))[1])
+    found = _list(work, got=refresh(work))
+    assert list(_named(found)) == ["branch many"]
+    assert "characters" in _named(found)["branch many"]
+    assert [row.run for row in found.rows] == ["book"]
+    assert not any("1,1" in text for text in parsed)
 
 
 @pytest.mark.parametrize("tail", ["", ".5"], ids=["int", "float"])

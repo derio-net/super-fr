@@ -30,6 +30,9 @@ from fr.run.ticket_source import TicketSource
 from fr.settings import SettingsError
 from fr.yamlio import load_foreign
 
+BRANCH_CHARACTERS = 1_000_000
+"""How much text the live cursors of one branch may hold, fifteen times fr's longest on
+2026-12-23: a push of a few kilobytes names one blob a thousand times, or nearly the same one."""
 UNCLAIMED = "its cursor is published, but no branch claims its feature"
 
 
@@ -293,7 +296,7 @@ def _named_branch(text: str | Exception) -> str | None:
 def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
     """Each cursor of every remote-tracking branch and of the local branch of each workspace
     that is not at it, in one batched read, and of every workspace, but those whose bytes the
-    default ref holds."""
+    default ref holds. A branch that holds too much of them is named and none of it is read."""
     tips = {
         ref: sha for ref, sha in reader.refs.items()
         if default and ref.startswith(ORIGIN) and ref not in (default, f"{ORIGIN}HEAD")
@@ -307,12 +310,21 @@ def _every_cursor(reader: Reader, default: str | None) -> list[_Held]:
              for ref, found in by.items()]  # fmt: skip
     blobs = sorted({*merged.values(), *(sha for _, found, _ in trees for sha in found.values())})
     texts = dict(zip(blobs, _texts(reader.main, blobs), strict=True))
-    held = [
-        _Held(run_id, ref.removeprefix(ORIGIN).removeprefix(LOCAL), texts[sha],
-              local=ref.startswith(LOCAL), old=was)
-        for ref, found, was in trees for run_id, sha in found.items()
-        if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
-    ]  # fmt: skip
+    by_ref: dict[str, list[_Held]] = {}
+    for ref, found, was in trees:
+        name, local = ref.removeprefix(ORIGIN).removeprefix(LOCAL), ref.startswith(LOCAL)
+        by_ref.setdefault(ref, []).extend(
+            _Held(run_id, name, texts[sha], local=local, old=was) for run_id, sha in found.items()
+            if merged.get(run_id) != sha and not (was and run_id in new.get(ref, {}))
+        )  # fmt: skip
+    held: list[_Held] = []
+    for ref, own in by_ref.items():
+        if sum(len(h.text) for h in own if isinstance(h.text, str)) <= BRANCH_CHARACTERS:
+            held += own
+        else:
+            reader.refuse(f"branch {ref.removeprefix(ORIGIN)}", (
+                f"its cursors hold more than {BRANCH_CHARACTERS} characters; none of them is read"
+            ))  # fmt: skip
     for place in _places(reader, paths.REPO):
         branch = place.source.branch or next(iter(place.branches), "")
         try:
