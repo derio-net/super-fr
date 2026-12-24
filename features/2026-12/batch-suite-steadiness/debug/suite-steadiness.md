@@ -40,3 +40,8 @@ _out keeps all of git's stdout in memory, then splits and joins it.
 ### rc-tests · root-cause · #1824 #1903 #1904 #1579 #2173 #2031: independent test and workflow gaps
 
 acceptance-report.yml and pinned-clis.yml have no draft check (the fr-config half of #1824 is gone: that branch holds no workflow). The scenario never waits for the detached gc. Tests run bare bash on PATH=/usr/bin:/bin. _Advance lacks a CLI Result's other fields. No test compares the runtime cache's skills. .test_durations has 220 unpriced test files and 12 that are gone.
+
+<!-- fr:journal kind=ruled-out scope=debug id=h-2177-worktree created=2026-12-24T21:02:41+00:00 -->
+### h-2177-worktree · ruled-out · #2177: a race creating the shared fr worktree
+
+fr models apply creates no worktree; 5 concurrent runs passed.
