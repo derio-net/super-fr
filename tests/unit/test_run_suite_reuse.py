@@ -9,12 +9,15 @@ and `deliver` never reads as a code change.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.git import GitUnavailableError
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run import units
 from fr.run.code_tree import (
@@ -126,6 +129,80 @@ def test_code_tree_ignores_uncommitted_changes(tmp_path: Path) -> None:
     (repo / "src" / "x.py").write_text("x = 3\n")
 
     assert code_tree(repo) == before
+
+
+def _tree_of(repo: Path, entries: bytes) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "mktree", "-z"], input=entries, capture_output=True, check=True
+    )
+    return done.stdout.decode().strip()
+
+
+def _wide_commit(repo: Path, depth: int) -> str:
+    """A commit whose listing is 10 ** *depth* paths over a handful of objects."""
+    blob = _git(repo, "rev-parse", "HEAD:src/x.py").strip()
+    tree = _tree_of(
+        repo, b"".join(b"100644 blob %s\tf%d\0" % (blob.encode(), i) for i in range(10))
+    )
+    for _ in range(depth - 1):
+        tree = _tree_of(
+            repo, b"".join(b"040000 tree %s\td%d\0" % (tree.encode(), i) for i in range(10))
+        )
+    return _git(repo, "commit-tree", tree, "-m", "wide").strip()
+
+
+def test_code_tree_hashes_a_wide_listing_without_holding_it(tmp_path: Path) -> None:
+    """gh#2210: a pushed branch chooses how long its listing is (10^7 paths took 4 GB)."""
+    import tracemalloc
+
+    repo = _plain_repo(tmp_path)
+    wide = _wide_commit(repo, 5)
+    listing = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "-z", "--full-tree", wide],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    code_tree(repo)  # the lazy imports are not what is measured
+
+    tracemalloc.start()
+    try:
+        got = code_tree(repo, wide)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+    assert got == hashlib.sha256(listing.rstrip(b"\0")).hexdigest()
+    assert len(listing) > 5_000_000
+    assert peak < 1_000_000
+
+
+def test_code_tree_refuses_a_listing_over_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _plain_repo(tmp_path)
+    monkeypatch.setattr("fr.run.code_tree.MAX_LISTING", 10_000)
+    assert len(code_tree(repo)) == 64
+
+    with pytest.raises(GitUnavailableError, match="10000 bytes"):
+        code_tree(repo, _wide_commit(repo, 3))
+
+
+def test_code_tree_refuses_an_unknown_revision_in_gits_words(tmp_path: Path) -> None:
+    repo = _plain_repo(tmp_path)
+    with pytest.raises(GitUnavailableError, match="ls-tree.*Not a valid object name"):
+        code_tree(repo, "no-such-rev")
+
+
+def test_code_tree_reads_a_carriage_return_as_it_always_did(tmp_path: Path) -> None:
+    """Recorded stamps hold this hash, so a listing read as bytes must give the same one."""
+    repo = _plain_repo(tmp_path)
+    blob = _git(repo, "rev-parse", "HEAD:src/x.py").strip().encode()
+    entries = [b"100644 blob %s\ta\rb" % blob, b"100644 blob %s\ta\r\nc" % blob]
+    rev = _git(repo, "commit-tree", _tree_of(repo, b"\0".join(entries) + b"\0"), "-m", "cr").strip()
+    as_text = [e.decode().replace("\r\n", "\n").replace("\r", "\n") for e in sorted(entries)]
+
+    assert code_tree(repo, rev) in {
+        hashlib.sha256("\0".join(order).encode()).hexdigest() for order in (as_text, as_text[::-1])
+    }
 
 
 def test_the_isolation_marker_is_never_code(tmp_path: Path) -> None:
@@ -306,6 +383,12 @@ def _fresh(repo: Path, base: str | None, log: Path) -> bool:
     return newest is None or newest[0] <= log.stat().st_mtime
 
 
+def _next_second(repo: Path) -> float:
+    """The whole second after HEAD's last move: a reflog keeps whole seconds, so a log
+    written within the same one cannot be told from it."""
+    return int(_git(repo, "log", "-1", "--format=%ct")) + 1.0
+
+
 def _after_log(log: Path) -> None:
     """Wait until the clock is past the whole second after the log's mtime, so what
     follows is later even on a filesystem that keeps whole seconds (review d-r4)."""
@@ -435,6 +518,60 @@ def test_a_deletion_a_merge_made_in_a_directory_holding_ignored_files_is_seen(
     _git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
     _git(repo, "rm", "-q", ".codegraph/keep.cfg")
     _git(repo, "commit", "-qm", "merge side, dropping keep.cfg")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_ignored_churn_beside_a_deletion_committed_before_the_log_is_not_a_code_change(
+    tmp_path: Path,
+) -> None:
+    """gh#1980: the suite ran without the file, so what an ignored cache does later in the
+    directory it left says nothing about code."""
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "commit", "-qm", "delete it")
+    log = _write_log(repo)
+    _set_mtime(log, _next_second(repo))
+    _after_log(log)
+    (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
+
+    assert _fresh(repo, base, log)
+
+
+def test_a_fast_forward_that_deletes_a_file_after_the_log_is_seen(tmp_path: Path) -> None:
+    """The deleting commit is older than the log, but this checkout took it in later: when
+    HEAD moved here is what counts, never when the commit was made."""
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    held = _git(repo, "rev-parse", "HEAD").strip()
+    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "commit", "-qm", "delete it")
+    _git(repo, "branch", "-q", "ahead")
+    _git(repo, "reset", "-q", "--hard", held)
+    log = _write_log(repo)
+    _set_mtime(log, _next_second(repo))
+    _after_log(log)
+    _git(repo, "merge", "-q", "--ff-only", "ahead")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_a_deletion_with_no_reflog_counts_its_directory(tmp_path: Path) -> None:
+    """Nothing says when HEAD moved here: stricter, never looser."""
+    repo, base = _cache_repo(tmp_path)
+    _git(repo, "config", "core.logAllRefUpdates", "false")
+    (repo / ".git" / "logs" / "HEAD").unlink()
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "commit", "-qm", "delete it")
+    log = _write_log(repo)
+    _set_mtime(log, _next_second(repo))
+    _after_log(log)
+    (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
 
     assert not _fresh(repo, base, log)
 

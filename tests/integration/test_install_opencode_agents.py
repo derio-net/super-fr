@@ -259,6 +259,15 @@ def _seed_bindings(home: Path, models: dict[str, str]) -> None:
     path.write_text(yaml.safe_dump({"opencode": models}, sort_keys=True))
 
 
+def _install_with_bindings(home: Path) -> None:
+    """Install, and say what the installer said when the bindings were not applied: it only
+    warns, so a test that dropped its output hid why a `model:` was missing (gh#2177)."""
+    result = _run_install(home)
+    assert "tier models not applied" not in result.stderr, (
+        f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    )
+
+
 def test_a_resolved_binding_lands_as_model_on_each_tier_file_only(
     home_with_opencode_config: Path,
 ) -> None:
@@ -270,7 +279,7 @@ def test_a_resolved_binding_lands_as_model_on_each_tier_file_only(
     _real_fr(home_with_opencode_config)
     _seed_bindings(home_with_opencode_config, models)
 
-    _run_install(home_with_opencode_config)
+    _install_with_bindings(home_with_opencode_config)
 
     agent_dir = home_with_opencode_config / ".config" / "opencode" / "agent"
 
@@ -306,7 +315,7 @@ def test_install_delivers_models_through_one_fr_models_apply_call(
     log = _real_fr(home_with_opencode_config)
     _seed_bindings(home_with_opencode_config, {"standard": "provider/mid-model"})
 
-    _run_install(home_with_opencode_config)
+    _install_with_bindings(home_with_opencode_config)
 
     calls = log.read_text().splitlines()
     applies = [line for line in calls if line.startswith("models apply")]
@@ -326,7 +335,7 @@ def test_an_unbound_tier_inherits_rather_than_pinning_an_empty_model(
     _real_fr(home_with_opencode_config)
     _seed_bindings(home_with_opencode_config, {"hard": "provider/big-model"})
 
-    _run_install(home_with_opencode_config)
+    _install_with_bindings(home_with_opencode_config)
 
     agent_dir = home_with_opencode_config / ".config" / "opencode" / "agent"
     assert "model: provider/big-model" in (agent_dir / "fr-phase-executor-hard.md").read_text()
