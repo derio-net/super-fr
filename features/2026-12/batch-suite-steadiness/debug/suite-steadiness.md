@@ -195,3 +195,8 @@ Not caused by this change: the reviewer saw the same answers on main. These path
 ### d-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2229] · resolves d-r10: in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2229.
+
+<!-- fr:journal kind=discovery scope=debug id=fragment-placement created=2026-12-24T23:02:32+00:00 -->
+### fragment-placement · discovery · The change fragment was in the product tree; under quiet it belongs on the fr branch
+
+CI run 51680061579 failed on it twice (change-fragment, and test_repo_invariants in shard 3); every other shard passed. Moved with `fr change add`; 30c1054bce removes the product copy and nothing else.

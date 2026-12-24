@@ -3,11 +3,11 @@ run: 2026-12-batch-suite-steadiness
 workflow: fr-debugging@2
 branch: fix/batch-suite-steadiness
 started: '2026-12-24T20:38:31+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T23:02:08+00:00'
+    state: done
+    at: '2026-12-24T23:02:34+00:00'
     emitted:
       debug: debug/suite-steadiness.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: ebc9aa04b3371cc8e09198b1390cd36d1c82696b7fda26479a248c2ae8efbea8
             revision: 4fe5a5b72c9b9083bd9c40957ad241d26f48ac742ded2ba7f492637ff335dc8b
             transitions: []
+            receipt: c3b7e2a71539dd9f241355071a70df793c17bc566a51f8bc588f1f5f8b0ef307
+            results: {}
           harness: omp
           session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+          returned: '2026-12-24T23:02:34+00:00'
+          outcome: done
+        evidence:
+          followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
   review:
     state: pending
   deliver:
