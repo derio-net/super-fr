@@ -1095,10 +1095,11 @@ the facts for it (tags, the PRs landed since the last final with their labels an
 runs' published obligations still owe, the `fr` commit; `fr.triage.release_facts`). Which PRs
 landed is one rule, held by it and by the checker's `release_forge.landed_prs`: per first-parent
 commit after the tag, the PRs the forge says it merged into `main`, else the one its subject
-names; no commit is dropped by its author, subject or date. The driver takes back only the
-files the program left and makes the commit itself. This is no OS sandbox: the program keeps
-the user, the filesystem and the network. A merge-ref proof never counts for a slot with a
-release commit.
+names; no commit is dropped by its author, subject or date. The checker, which also reads the
+forge's merged list, counts a PR merged off the first-parent line too (one whose commits came in
+through another PR), and refuses the release then. The driver takes back only the files the
+program left and makes the commit itself. This is no OS sandbox: the program keeps the user, the
+filesystem and the network. A merge-ref proof never counts for a slot with a release commit.
 A red slot that carried a release is built again without it (R53, `QueueBuiltEvent.retest_of`):
 red again hands the PR back, green ends the train with `release_fault` after landing the slots
 before it; two faults in a row are a `release_blocked` event, after which trains carry no

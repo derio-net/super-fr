@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,31 @@ def test_a_landing_whose_commit_names_no_pr_is_the_pr_the_forge_names(tmp_path: 
     assert _landed(clone, client) == ([42, 43], None)
 
 
+def test_a_pr_with_no_base_branch_makes_the_gate_state_unknown(tmp_path: Path) -> None:
+    """Never "not landed here": the unnumbered squash would be missed again."""
+    clone = _clone(tmp_path)
+    client = FakeClient({42: _view(["gate:tester"])})
+    client.by_commit = {_commit(clone, "a", "feat: no number"): [42]}
+    client.bases = {42: None}
+    landed, unknown = _landed(clone, client)
+    assert landed == [] and unknown is not None and "no base branch" in unknown
+
+
+def test_a_forks_fragment_is_counted_under_its_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The release check reads the owner; without it the driver finds no fragment for the PR
+    and makes a lower number than the check expects."""
+    from fr.triage.queue_release import slot_facts
+
+    client = FakeClient({7: {**_view([]), "head_repo": "alice/r"}, 8: _view([])})
+    client.by_head = [{"number": 3, "mergedAt": "2026-11-01T00:00:00Z", "headRefName": "feat/x",
+                       "isCrossRepository": True,
+                       "headRepositoryOwner": {"login": "alice"}}]  # fmt: skip
+    facts = slot_facts(_inputs(monkeypatch, client, placement="quiet"), [], datetime.now(UTC))
+    heads = [(p["isCrossRepository"], p["headRepositoryOwner"]["login"]) for p in facts["prs"]]
+    assert heads == [(True, "alice"), (False, "o")]
+    assert facts["earlier"]["feat/x"][0]["headRepositoryOwner"] == {"login": "alice"}
+
+
 def test_the_forges_pr_wins_over_another_number_in_the_subject(tmp_path: Path) -> None:
     clone = _clone(tmp_path)
     sha = _commit(clone, "a", "fix: follow-up to (#7)")
@@ -132,7 +158,7 @@ class FakeClient:
         self.views = views
         self.by_head: list[dict[str, object]] = []
         self.by_commit: dict[str, list[int]] = {}
-        self.bases: dict[int, str] = {}
+        self.bases: dict[int, str | None] = {}
         self.commit_error: Exception | None = None
         self.comments: list[dict[str, object]] | Exception = []
 
@@ -288,8 +314,6 @@ class TrustClient(FakeClient):
 def _waiting(
     monkeypatch: pytest.MonkeyPatch, client: FakeClient, entries: Sequence[EntryInput] = ()
 ) -> object:
-    from datetime import UTC, datetime
-
     from fr.triage.queue_release import slot_facts
 
     got = _inputs(monkeypatch, client, entries=entries)

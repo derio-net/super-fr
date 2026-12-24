@@ -798,7 +798,8 @@ def commit_pr_record(p: dict[str, object]) -> dict[str, object]:
 
 def list_prs_by_head(*, repo: str, branch: str, limit: int = 100) -> list[dict[str, object]]:
     """Every PR (any state) whose head is *branch*: `PR_LIST_FIELDS` plus `headRefOid`
-    and `files` (the wave driver attributes a merged archive PR by them)."""
+    and `files` (the wave driver attributes a merged archive PR by them), and
+    `headRepositoryOwner` (a fork's change fragment is filed under it)."""
     import json
 
     if (rest := _rest()) is not None:
@@ -816,7 +817,7 @@ def list_prs_by_head(*, repo: str, branch: str, limit: int = 100) -> list[dict[s
             "--limit",
             str(limit),
             "--json",
-            PR_LIST_FIELDS + ",headRefOid,files",
+            PR_LIST_FIELDS + ",headRefOid,headRepositoryOwner,files",
         ]
     )
     try:

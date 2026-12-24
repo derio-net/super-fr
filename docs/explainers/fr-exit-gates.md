@@ -207,7 +207,9 @@ configuration cannot be read, fix it rather than passing the gate again.
 ## What gets released while a gate waits?
 
 A release train considers every pull request merged since the last **final** tag,
-including those in the train. If a gate still holds the final, or its state cannot
+including those in the train. Which ones those are is read per commit after that tag:
+the pull requests the forge says it merged with the commit, or, when it names none, the
+number in the commit's title. If a gate still holds the final, or its state cannot
 be established, the train can make a **release candidate**, `vX.Y.Z-rc.N`, only
 when something installable changed since the newest release tag the tree contains,
 final or candidate. A candidate leaves change fragments pending.

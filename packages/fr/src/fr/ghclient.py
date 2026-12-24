@@ -524,7 +524,8 @@ class GhClient(Protocol):
 
     def list_prs_by_head(self, repo: str, branch: str) -> list[dict[str, Any]]:
         """Every PR (any state) whose head branch is *branch*, as `gh pr list`
-        records with `fr.gh.PR_LIST_FIELDS` plus `headRefOid` and `files`."""
+        records with `fr.gh.PR_LIST_FIELDS` plus `headRefOid`, `headRepositoryOwner` and
+        `files`."""
         ...
 
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, Any]]:

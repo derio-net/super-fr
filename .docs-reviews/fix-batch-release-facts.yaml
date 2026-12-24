@@ -1,0 +1,6 @@
+reviewed: 2026-12-24
+pages:
+  docs/exit-gates-release-walk.md: "still true after #2085 and #2109: the walk's steps and commands did not change, only how the release scripts read which PRs landed and what environment their git reads get"
+  docs/explainers/fr-triage.md: "still true after #2085: the page says what a train does, not how the driver reads the PRs landed since the last final"
+  docs/explainers/index.md: "still true after #2085: the index names the pages, and none was added or moved"
+  docs/fr-writer-trust.md: "still true after #2109: fragments are read at the same fr commit by the same rule, now with no forge token in git's environment"

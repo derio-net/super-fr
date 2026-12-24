@@ -1046,6 +1046,9 @@ class RealGhRestClient:
             if not complete:
                 raise GhError(f"{repo}: incomplete merge evidence for {branch}")
             record = _pr_record(repo, p, self._web_host)
+            record["headRepositoryOwner"] = (
+                {"login": head_repo["full_name"].partition("/")[0]} if head_repo else None
+            )
             record["files"] = self._files(repo, p["number"])
             out.append(record)
         return out

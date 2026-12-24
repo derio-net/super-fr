@@ -88,6 +88,8 @@ def landings(checkout: Checkout, since_sha: str | None, default: str) -> list[La
 
 
 def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
+    """PR *number* as the release program reads it. A fork's fragment is filed under its
+    owner (`<owner>:<branch>`), so the record names the owner as the check's does."""
     labels = view.get("labels")
     head_repo = str(view.get("head_repo") or "")
     return {
@@ -95,6 +97,7 @@ def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
         "labels": None if labels is None else [str(x) for x in labels],
         "headRefName": str(view.get("head_ref") or ""),
         "isCrossRepository": head_repo.lower() != repo.lower(),
+        "headRepositoryOwner": {"login": head_repo.partition("/")[0]},
     }
 
 
@@ -140,9 +143,11 @@ def release_inputs(
     dates: dict[int, str] = {}  # newest first: a PR of several commits keeps its last one's
     for commit in landings(checkout, tags.get(last) if last else None, default):
         try:
-            brought = [int(p["number"]) for p in client.prs_for_commit(repo, commit.sha)
-                       if p.get("merged") and p.get("base") == default]  # fmt: skip
-        except FORGE_ERRORS as exc:
+            merges = [p for p in client.prs_for_commit(repo, commit.sha) if p.get("merged")]
+            if any(not p.get("base") for p in merges):
+                raise TriageError("the forge named no base branch for its PR")
+            brought = [int(p["number"]) for p in merges if p["base"] == default]
+        except _ERRORS as exc:
             unknown = unknown or (
                 f"the PR of commit {commit.sha[:12]} could not be read ({safe_reason(exc)})"
             )
