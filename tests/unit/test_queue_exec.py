@@ -1002,6 +1002,7 @@ def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
         now=lambda: clock[0], sleep=lambda s: None,
     )  # fmt: skip
     monkeypatch.setattr(queue_exec, "landings_from", lambda *a, **k: [SimpleNamespace()])
+    monkeypatch.setattr(QueueExecutor, "_trees_unproven", lambda *a: "")  # proven
     waiting = LandResult("wait", detail="main requires a check that has not reported yet")
     monkeypatch.setattr(queue_exec, "land_push", lambda *a, **k: waiting)
     action = QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40)
@@ -1287,7 +1288,7 @@ def test_a_planted_release_halts_the_queue_and_lands_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Security review (phase 10): a recorded release that main's program does not make is a
-    named halt; nothing is pushed."""
+    named halt; nothing is pushed. Its train ends, so a retry never halts on it again."""
     from fr.triage.queue_release_exec import ReleaseTamperedError
 
     ex, events = _recording()
@@ -1299,7 +1300,8 @@ def test_a_planted_release_halts_the_queue_and_lands_nothing(
     monkeypatch.setattr(type(ex), "_land", lambda *a: pytest.fail("must not land"))
     land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
     lines = ex.execute(_plan(land), QueueRecord(repo=REPO, scope="s", base="b0"))
-    assert [e.kind for e in events] == ["queue_halt"] and "another tree" in events[0].detail
+    assert [e.kind for e in events] == ["queue_halt", "train_end"]
+    assert "another tree" in events[0].detail
     assert "held" in lines[0]
 
 

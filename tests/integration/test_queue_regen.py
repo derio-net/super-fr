@@ -80,6 +80,28 @@ def test_a_whole_generated_conflict_is_regenerated_by_the_mirrors(
     assert _show(w, two.sha, "src/one.txt") == "A" and _show(w, two.sha, "src/two.txt") == "B"
 
 
+def test_the_landing_proof_runs_the_mirrors_and_a_failing_one_accuses_nothing(
+    tmp_path: Path,
+) -> None:
+    """super-fr#2081: a regenerated combination proves equal when made again; a mirror that
+    fails then says nothing about its tree, so it is no tampering."""
+    from fr.triage.queue_exec import landings_of
+    from fr.triage.queue_tree_proof import ProofUnreadError, prove_trees
+
+    w = _generated_world(tmp_path)
+    built = _build(w, "merge", Regen(mirrors=MIRRORS, generated=("gen/*",)))
+    entries = [w.entry(1), w.entry(2)]
+
+    def prove(mirrors: tuple[tuple[str, ...], ...]) -> None:
+        prove_trees(w.checkout, w.main(), landings_of(built), entries, None,
+                    Regen(mirrors=mirrors, generated=("gen/*",)), scope=SCOPE,
+                    scratch=w.scratch)  # fmt: skip
+
+    prove(MIRRORS)
+    with pytest.raises(ProofUnreadError, match="sys.exit"):
+        prove(((PY, "-c", "import sys; sys.exit(1)"),))
+
+
 def _block_world(tmp_path: Path) -> World:
     w = world(tmp_path)
     w.move_main({"scripts/regen.py": REGEN, **_outputs("a", "b")})

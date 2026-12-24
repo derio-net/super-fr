@@ -951,7 +951,8 @@ def land_push(
     `queue_land` after a successful landing. *lease* is read just before the push
     (gates-and-queue R34a). *release* (R35a) is the train's release commit on the last entry's
     commit: `main` moves to it, and it must be exactly one commit whose only parent is that
-    commit; any other shape is held with no push."""
+    commit; any other shape is held with no push. The parents checked here say nothing of a
+    commit's tree: the caller proves it first (`QueueExecutor._trees_unproven`)."""
     if not landings:
         return LandResult("stopped", detail="nothing to land")
     tip = landings[-1].commit
@@ -2095,7 +2096,7 @@ class QueueExecutor:
         landed: str | None = None
         failed_tip: str | None = None
         opened: str | None = None  # the base of a train this pass closed (R35b)
-        rebuilt = False  # R53a: the landing slot's release changed, so its train ended
+        rebuilt = False  # the landing ended its own train (R53a's changed release, a halt)
         for action in plan.actions:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
@@ -2117,7 +2118,7 @@ class QueueExecutor:
                 opened = action.base
                 lines.append(f"{line}: closed")
             elif action.kind == "queue-train-end":
-                if rebuilt:  # R53a: ended already, to be built again
+                if rebuilt:  # ended already, to be built again
                     continue
                 if failed_tip is not None:  # its landing did not land: the train goes on
                     lines.append(f"{line}: not ended, its landing did not land")
@@ -2149,11 +2150,24 @@ class QueueExecutor:
                 lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
                 try:
-                    changed = self._release_changed(action, record)
-                except MergeStopError as exc:  # a planted release: halt, land nothing
+                    unproven = self._trees_unproven(action, record)
+                    changed = "" if unproven else self._release_changed(action, record)
+                except MergeStopError as exc:  # a planted commit: halt, land nothing
                     self._halt("held", f"not landed: {exc}", replay(record).base)
-                    failed_tip = action.sha
+                    # the train ends too: a retry that kept its commits would halt on them again
+                    self.ports.record(QueueTrainEndEvent(
+                        kind="train_end", at=self.ports.now(),
+                        detail=f"not landed: {exc}"))  # fmt: skip
+                    failed_tip, rebuilt = action.sha, True
                     lines.append(f"{line}: held: {exc}")
+                    continue
+                if unproven:
+                    failed_tip = action.sha
+                    lines.append(
+                        f"{line}: not landed, the combination could not be made again to check "
+                        f"its tree ({unproven}); tried again next pass"
+                    )
+                    self.quiet.add(lines[-1])
                     continue
                 if changed:  # R53a
                     self.ports.record(QueueTrainEndEvent(
@@ -2411,6 +2425,33 @@ class QueueExecutor:
                                           version=action.version, reason=reason),
                  base=action.base)  # fmt: skip
         return f"refused: the asked release {action.version}: {reason}"
+
+    def _trees_unproven(self, action: QueueAction, record: QueueRecord) -> str:
+        """super-fr#2081: "" once every combination *action* would push has the tree that
+        merging its entries makes now (`fr.triage.queue_tree_proof`), or why that could not be
+        told this pass. A combination with another tree raises `CombinationTamperedError`.
+        Asked only of a merge landed by push: `land_push` refuses any other method, the forge's
+        merges are compared with the tested tree after them (R11), and a release-only train
+        lands no combination."""
+        from fr.triage.queue_tree_proof import ProofUnreadError, prove_trees
+
+        p = self.ports
+        if p.config.land != "push" or p.method != "merge" or action.reason == "release":
+            return ""
+        landings = landings_from(record, action.sha, p.pr_of)
+        found = [p.entry_of(x.key) for x in landings]
+        entries = [replace(e, head=x.head) for e, x in zip(found, landings, strict=True) if e]
+        if not landings or len(entries) < len(landings):
+            return "an entry's PR is not readable now"
+        try:
+            prove_trees(
+                p.checkout, replay(record).base, landings, entries, p.version,
+                Regen(mirrors=p.mirrors, generated=p.generated), scope=p.scope,
+                scratch=p.scratch,
+            )  # fmt: skip
+        except (GitError, OSError, ProofUnreadError) as exc:
+            return str(exc)
+        return ""
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how
