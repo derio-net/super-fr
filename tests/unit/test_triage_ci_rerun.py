@@ -76,6 +76,8 @@ def test_attempt_two_running_waits() -> None:
 def test_an_unfinished_run_at_attempt_one_is_red_not_rerun() -> None:
     checks = [*CANCELLED_ONLY, check("slow", "", status="in_progress")]
     assert rerun_verdict(checks, GATES).kind == "red"
+    going = [{**c, "run_status": "in_progress"} for c in checks]  # as the forge says it (d-r12)
+    assert rerun_verdict(going, GATES).kind == "red"
 
 
 def test_no_cancelled_sibling_is_red() -> None:

@@ -91,13 +91,14 @@ def rerun_verdict(
     failing_gates = [c for c in failing if c.get("name") in gates]
     if not failing_gates or len(failing_gates) != len(failing):
         return RED  # a real failure beside the gate, or no gate to answer
-    if any(_run_going(c) for c in failing_gates):
-        # super-fr#1816 (review d-r10): between a re-run's last job and its new gate every check
-        # reads finished and the gate shown is still the first attempt's
-        return RerunVerdict("wait")
     busy = {_run_of(c) for c in every if not _finished(c)}
     if any(_attempt(c) > 1 and _run_of(c) in busy for c in failing_gates):
         return RerunVerdict("wait")  # R13: the re-run is still going
+    if any(_run_going(c) and _run_of(c) not in busy for c in failing_gates):
+        # super-fr#1816 (review d-r10): every check reads finished and the run does not: a
+        # re-run between its last job and its new gate, or a first attempt about to close. A
+        # first attempt with a job still to finish is red at once (review d-r12).
+        return RerunVerdict("wait")
     runs: set[int] = set()
     for gate in failing_gates:
         run = _run_of(gate)

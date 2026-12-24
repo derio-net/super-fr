@@ -443,7 +443,7 @@ is true now, not from what it remembers. In order, a pass:
     this once for each head. While that re-run goes, the driver says once that it waits and
     hands nothing back. If the forge still does not show the re-run after 30 minutes, the
     driver hands the pull request back. If the re-run fails again, or the forge refuses to read or to re-run, the
-    driver hands the pull request back as before and says so once. The merge queue's own builds are not changed.
+    driver hands the pull request back as before and says so once. The merge queue follows the same rule for its own builds.
     The driver never approves, and it never waits for CI inside a pass.
 
     **When you upgrade:** the old driver merged a ready pull request in any repo. The queue
