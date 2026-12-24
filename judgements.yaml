@@ -33521,6 +33521,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T23:21:01.867581Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45079,6 +45086,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T23:21:07.609317Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -46836,6 +46850,17 @@ batches:
     pr: 2227
     head: da268f0519535f157708fd5ed47157cd91d91902
     patch_id: ab2c6d9317504357b8d30c93f57d2f4df8a46007
+  - kind: closeout
+    at: '2026-12-24T23:21:33.594683Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-release-facts
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-24T23:24:28.356466Z'
+    keys:
+    - super-fr#2085
+    - super-fr#2088
+    - super-fr#2109
 - id: queue-landing
   title: The queue proves the tree it lands
   ids:
@@ -46899,6 +46924,17 @@ batches:
     pr: 2226
     head: 68465fe03c01aaa4e5046f83f4156bf45bf9e108
     patch_id: 64f35c0562ad4b8e63c56f12960b03500ca9e047
+  - kind: closeout
+    at: '2026-12-24T23:22:07.304007Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-ops-replay
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-24T23:24:28.356466Z'
+    keys:
+    - super-fr#1959
+    - super-fr#2012
+    - super-fr#2035
 - id: write-containment
   title: Artifact and evidence writes stay inside their folder
   ids:
@@ -46924,6 +46960,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T23:22:21.350961Z'
+    runner: herdr-core
+    handle: t1m4
+    branch: fix/batch-write-containment
 - id: isolation-reaping
   title: gc never removes a workspace still in use
   ids:
@@ -46947,6 +46989,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T23:23:36.010334Z'
+    runner: herdr-core
+    handle: t1m5
+    branch: fix/batch-isolation-reaping
 - id: session-isolation-target
   title: A dispatched session knows its isolation target
   ids:
@@ -51589,6 +51637,9 @@ queues:
   - kind: train_end
     at: '2026-12-24T23:14:16.418216Z'
     detail: 'the train ends: landed release-facts, ops-replay'
+  - kind: queue_merged
+    at: '2026-12-24T23:20:21.062411Z'
+    main: 0b7a364c9ffc83c1652f5239282e5d18a1875135
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
