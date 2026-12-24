@@ -182,6 +182,8 @@ steps:
                 pr: https://github.com/derio-net/super-fr/pull/2215
           harness: omp
           session: 01a2a533-cb64-7227-82ef-cc9db8731683
+          returned: '2026-12-24T08:13:27+00:00'
+          outcome: abandoned
 reshape_history:
 - workflow: fr-debugging@2
   cursor: review
