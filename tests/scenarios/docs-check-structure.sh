@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Row docs-check-structure: a dead `covers` glob, a page with no `reviewed`
-# stamp and a `must_cover` file no page covers each fail by name; a repo with
-# no `.fr/docs.yaml` passes; `fr docs status` lists the pages (and `--json`).
+# Row docs-check-structure: a dead `covers` glob, a malformed `reviewed` line, a malformed
+# stamp file and a `must_cover` file no page covers each fail by name; a page with no
+# stamp passes; a repo with no `.fr/docs.yaml` passes; `fr docs status` lists the pages
+# and their latest stamp (and `--json`).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_docs_fixture.sh"
@@ -30,14 +31,33 @@ expect_grep 'dead-glob' "$out" "a dead glob is flagged"
 expect_grep 'gone/\*\*' "$out" "the dead glob is named"
 printf '%s' "$PAGE_BODY" > docs/a.md
 
-# A missing stamp.
+# No stamp at all is no finding; status says so.
 printf '%s' "$PAGE_BODY" | grep -v '^reviewed:' > docs/a.md
 run_fr out docs check
+require_exit 0 "$out"
+run_fr out docs status
+expect_grep 'reviewed: \(none\)' "$out" "status says a page has no stamp"
+run_fr out docs status --json
+expect_grep '"reviewed": null' "$out" "status --json gives null"
+
+# A malformed `reviewed` line.
+printf '%s' "$PAGE_BODY" | sed 's/^reviewed: .*/reviewed: yesterday/' > docs/a.md
+run_fr out docs check
 require_exit 1 "$out"
-expect_grep 'bad-page' "$out" "a missing stamp is flagged"
+expect_grep 'bad-page' "$out" "a malformed line is flagged"
 expect_grep 'docs/a\.md' "$out" "the page is named"
-expect_grep 'reviewed' "$out" "the missing key is named"
+expect_grep 'reviewed' "$out" "the key is named"
 printf '%s' "$PAGE_BODY" > docs/a.md
+
+# A malformed stamp file, tracked.
+mkdir -p .docs-reviews
+printf 'reviewed: 2026-12-24\npages: {}\n' > .docs-reviews/bad.yaml
+git add .docs-reviews/bad.yaml
+run_fr out docs check
+require_exit 1 "$out"
+expect_grep 'bad-stamp: \.docs-reviews/bad\.yaml' "$out" "a malformed stamp file is flagged"
+expect_grep 'pages' "$out" "the field is named"
+git rm -q -f .docs-reviews/bad.yaml
 
 # An uncovered must_cover file.
 printf 'pages:\n  - docs/*.md\nmust_cover:\n  - lib/*.py\n' > .fr/docs.yaml
