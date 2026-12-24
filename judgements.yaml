@@ -46316,6 +46316,7 @@ batches:
   - super-fr#2031
   - super-fr#2173
   - super-fr#2177
+  - super-fr#2210
   rationale: 'Owns the named tests and workflows and run/code_tree.py. Also fix, in this PR, the clone
     race that #2196 hit: a git clone from a test origin that repacks in the background (test_straggler).
     The sweep evidence per issue (verdict, files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/.
@@ -46324,7 +46325,7 @@ batches:
     other wave 37 batches own the other areas, so stay in these files. pytest -n 2 at most in the container,
     one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
     approve or merge.'
-  order: 15
+  order: 2
   wave: 37
   after:
   - reviewed-note-conflicts
