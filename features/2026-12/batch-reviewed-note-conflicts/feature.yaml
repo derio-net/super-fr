@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-reviewed-note-conflicts
 base: f385d006e70dbe3cd2683f61acd256333de903f2
+heads:
+- c6d2d1e15829d326078b7d229a9b237f1ed15d28
