@@ -46820,6 +46820,7 @@ batches:
   - super-fr#2214
   - super-fr#2216
   - super-fr#2207
+  - super-fr#2223
   rationale: 'Owns commands/gate_cmd.py, fr/spec.py (the Test Plan reader) and run/omp_store.py. High:
     #2214 made live results of seven other features read as not done. A gate pass after the close-out
     must write to the existing feature, and a record that names no feature must never be written. #2216:
