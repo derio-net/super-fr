@@ -39,6 +39,7 @@ READS: Final = frozenset(
         "epic check", "epic render", "epic status",
         "gate backfill",
         "harness parity", "hermes install", "hermes uninstall",
+        "hosts check",
         "init agents", "init scaffold", "init validator-wrapper",
         "journal check", "journal handoff", "journal render",
         "lenses check", "lenses list", "lenses show", "lenses status",

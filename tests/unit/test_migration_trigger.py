@@ -148,6 +148,9 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
     `lenses` was added by 2026-11-12 review-lenses phase 1 (R3): `fr lenses` reads
     `.fr/lenses.yaml` and the shipped lens manifests and writes nothing.
 
+    `hosts` was added by 2026-12-batch-station-bindings (R9): `fr hosts check` reads the
+    stations, the profile declarations and the host file, and writes only the probe cache.
+
     `run ready` was added by 2026-12 batch-ready-tickets (R10), as one verb: it lists what
     other verbs of `run` write, moves remote-tracking refs and writes nothing else.
     """
@@ -171,6 +174,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
             "settings",
             "docs",
             "lenses",
+            "hosts",
         }
     )
     assert trigger.READ_ONLY_VERBS == frozenset({"run ready"})
@@ -195,6 +199,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
         "settings",
         "docs",
         "lenses",
+        "hosts",
         "run ready",
         "FR_SKIP_MIGRATION=1",
     )
@@ -1657,7 +1662,14 @@ def test_the_refuse_context_refuses_over_the_old_root_naming_the_migration(
 
 
 @pytest.mark.parametrize(
-    "argv", [["migrate", "artifacts"], ["validate", "artifacts"], ["status"], ["lenses", "list"]]
+    "argv",
+    [
+        ["migrate", "artifacts"],
+        ["validate", "artifacts"],
+        ["status"],
+        ["lenses", "list"],
+        ["hosts", "check"],
+    ],
 )
 def test_the_exempt_commands_still_run_over_the_old_root(tmp_path: Path, argv: list[str]) -> None:
     _old_root_plan(tmp_path)
