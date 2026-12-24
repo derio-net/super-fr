@@ -169,6 +169,43 @@ def test_stage_3s_rebase_never_replays_a_squashed_pr_after_main_was_merged_in(
     assert git(repo, "log", "--format=%s", "main..ops").split("\n")[:-1] == ["trust", "evidence"]
 
 
+def test_stage_3s_rebase_never_brings_back_a_commit_main_reverted(tmp_path: Path) -> None:
+    """gh#2012: after a squash merge the cut is not on main, and a hand merge of main puts
+    main's own commits after the cut. Main then reverts one: replaying it would put the
+    reverted change back in the ops PR."""
+    from fr.triage.gitseam import Worktree
+
+    repo = make_repo(tmp_path)
+
+    def commit(text: str, subject: str, name: str = "f") -> str:
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", subject)
+        return git(repo, "rev-parse", "HEAD").strip()
+
+    commit("1\n", "base")
+    git(repo, "checkout", "-q", "-b", "feat")
+    cut = commit("2\n", "feature")
+    git(repo, "checkout", "-q", "-b", "ops")
+    commit("e\n", "evidence", "ev")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--squash", "feat")
+    git(repo, "commit", "-qm", "squash")
+    bad = commit("bad\n", "bad", "bad")
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "merge", "-q", "-m", "main in", "main")
+    commit("e\nt\n", "trust", "ev")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "revert", "--no-edit", bad)
+    git(repo, "checkout", "-q", "ops")
+    tree = Worktree(repo)
+    for _ in range(2):  # a stage 3 that stopped later runs its rebase again (gh#1978)
+        tree.rebase_onto("main", cut)
+        assert git(repo, "log", "--format=%s", "main..ops").splitlines() == ["trust", "evidence"]
+        assert not (repo / "bad").exists()
+        assert (repo / "ev").read_text() == "e\nt\n"
+
+
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
 def test_records_are_never_staged_while_a_merge_is_in_progress(
     ops_root: Path,  # noqa: F811

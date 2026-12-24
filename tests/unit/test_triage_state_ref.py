@@ -705,3 +705,77 @@ def test_push_ref_cas_tells_a_stale_lease_from_a_refusal(tmp_path: Path, origin:
     _refuse_pushes(origin)
     with pytest.raises(gitseam.PushRefusedError, match="refused by policy"):
         gitseam.push_ref_cas(a, str(origin), head, f"{ref}-2", expected_old=None)
+
+
+# ------------------------------------- a failed connection is not a refusal (gh#1959)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "fatal: unable to access 'https://h/r/': Could not resolve host: h",
+        "ssh: connect to host h port 22: Connection refused\n"
+        "fatal: Could not read from remote repository.",
+        "`git push` timed out after 300s in /w",
+    ],
+)
+def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    head = _git(a, "rev-parse", "HEAD").strip()
+
+    def dead(args: list[str], cwd: Path) -> str:
+        raise gitseam.GitError(words)
+
+    monkeypatch.setattr(gitseam, "git", dead)
+    with pytest.raises(gitseam.TransientPushError):
+        gitseam.push_ref_cas(a, str(origin), head, ref_name(SCOPE_ID), expected_old=None)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403\n"
+        "send-pack: unexpected disconnect while reading sideband packet\n"
+        "fatal: the remote end hung up unexpectedly",
+        "git@h: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+        "ERROR: Repository not found.\nfatal: Could not read from remote repository.",
+        "remote: Invalid username or token.\nfatal: Authentication failed for 'https://h/r/'",
+        "! [remote rejected] x -> y (pre-receive hook declined)",
+    ],
+)
+def test_push_ref_cas_still_reads_a_denied_push_as_a_refusal(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    """git ends a denied push with a hang-up or "could not read" too: the denial decides."""
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    head = _git(a, "rev-parse", "HEAD").strip()
+
+    def denied(args: list[str], cwd: Path) -> str:
+        raise gitseam.GitError(words)
+
+    monkeypatch.setattr(gitseam, "git", denied)
+    with pytest.raises(gitseam.PushRefusedError):
+        gitseam.push_ref_cas(a, str(origin), head, ref_name(SCOPE_ID), expected_old=None)
+
+
+# ----------------------------------------------------- odd file names (gh#2035)
+
+
+def test_commit_tree_from_paths_keeps_every_name_exactly(tmp_path: Path, origin: Path) -> None:
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    root = tmp_path / "files"
+    root.mkdir()
+    names = ["a\nb", "a\tb", '"q"', "end\r", " lead", "plain", "é"]
+    for n in names:
+        (root / n).write_bytes(n.encode())
+    sha = gitseam.commit_tree_from_paths(a, root, names, parent=None, message="m")
+    held = {rel: gitseam.blob_bytes(a, blob) for _m, blob, rel in gitseam.tree_files(a, sha)}
+    assert held == {n: n.encode() for n in names}
