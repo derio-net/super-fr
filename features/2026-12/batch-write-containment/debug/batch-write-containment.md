@@ -45,3 +45,35 @@ Three causes. (A) A path taken from artifact or repo content is used without a r
 ### scope-all-five · decision · Fix all five members, three causes, in this one PR; no manual follow-up
 
 Asked after the five findings were on record. The operator chose all-five and followup none.
+
+<!-- fr:journal kind=root-cause scope=debug id=three-causes created=2026-12-24T23:52:48+00:00 -->
+### three-causes · root-cause · Three causes: unguarded paths from content, a lookup in one directory only, and unstripped text
+
+A. registry._on_the_placement globbed through links and own_feature answered yes for a target outside the placement; ops.placement.plan_dir joined the cursor's plan unchecked; ops.trust.referenced_files dropped a path that a link took out.
+B. old_journal_rels never looked in moved__<spec>, where the move filed a spec no run named.
+C. ops.trust.describe did not call strip_control.
+
+<!-- fr:journal kind=finding scope=debug id=wc-2027-nested-links-resolved created=2026-12-24T23:52:48+00:00 state=fixed resolves=wc-2027-nested-links -->
+### wc-2027-nested-links-resolved · finding [fixed] · resolves wc-2027-nested-links: #2027: migration writes through a nested link on the placement branch
+
+Migration skips anything behind a link on the placement branch and fails for a link in its own feature; validation names every link there, from a detached checkout's commit too. The old layout's op journal is not written through a link. Tests: test_placement_quiet_migrate, test_validate_in_flight_newer, test_clean_layout_hostile (final write targets and merge records).
+
+<!-- fr:journal kind=finding scope=debug id=wc-1829-plan-path-resolved created=2026-12-24T23:52:48+00:00 state=fixed resolves=wc-1829-plan-path -->
+### wc-1829-plan-path-resolved · finding [fixed] · resolves wc-1829-plan-path: #1829: the run cursor's plan path is joined unchecked under repo
+
+GateTarget.plan refuses a path that is not inside the checkout; plan_dir refuses one a link takes out; load_probes refuses a linked probes.yaml. Tests: test_ops_gate_plan_dir_quiet, test_probes_kind.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1828-dropped-link-resolved created=2026-12-24T23:52:48+00:00 state=fixed resolves=wc-1828-dropped-link -->
+### wc-1828-dropped-link-resolved · finding [fixed] · resolves wc-1828-dropped-link: #1828: a probe file linked out of the workspace is left out of the trust fingerprint
+
+referenced_files raises EscapingLinkError; fr ops and the tester walk refuse the grant with it. Refused, not hashed: a grant made on the host would hash another file than the ops container runs. Tests: test_ops_trust, test_tester_trust.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1995-moved-journal-resolved created=2026-12-24T23:52:48+00:00 state=fixed resolves=wc-1995-moved-journal -->
+### wc-1995-moved-journal-resolved · finding [fixed] · resolves wc-1995-moved-journal: #1995: the pin's exclusions miss a spec journal kept in moved__<spec>
+
+old_journal_rels also reads moved__<spec>, live and recorded after the merge. Test: test_ops_gate_artifact_pin, before and after the conversion.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1832-control-chars-resolved created=2026-12-24T23:52:48+00:00 state=fixed resolves=wc-1832-control-chars -->
+### wc-1832-control-chars-resolved · finding [fixed] · resolves wc-1832-control-chars: #1832: the ops trust prompt prints control characters
+
+describe and the changed-since line strip control characters. Test: test_ops_trust.

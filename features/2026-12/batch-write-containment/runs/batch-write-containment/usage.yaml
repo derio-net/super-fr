@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-write-containment
+captures:
+- host: h-2ad6633d
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T23:52:51+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 408bca9d-0a38-45b3-9869-f8c390c22604
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 18030
+        cache_write: 318917
+        cache_read: 8009836
+        output: 45696
+        usd: 5.139343199999997
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 2.937673445572403
+        turns: 20
+      other:
+        usd: 1.3130795652646046
+        turns: 21
+      paperwork:
+        usd: 0.888590189162991
+        turns: 11
+    steps:
+      (outside run):
+        usd: 0.5597059582279432
+        turns: 4
+        input: 863
+        cache_write: 72479
+        cache_read: 261415
+        output: 2316
+      debug:
+        usd: 4.579637241772055
+        turns: 39
+        input: 17167
+        cache_write: 246438
+        cache_read: 7748421
+        output: 43380
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.5597059582279432
+          turns: 4
+          input: 863
+          cache_write: 72479
+          cache_read: 261415
+          output: 2316
+        debug:
+          usd: 4.579637241772055
+          turns: 39
+          input: 17167
+          cache_write: 246438
+          cache_read: 7748421
+          output: 43380
+    units:
+      step/debug:
+        orchestrator:
+          usd: 3.3603270707027875
+          turns: 32
+          input: 17153
+          cache_write: 123335
+          cache_read: 6553478
+          output: 36554

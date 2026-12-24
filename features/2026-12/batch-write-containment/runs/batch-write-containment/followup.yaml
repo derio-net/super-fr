@@ -1,0 +1,3 @@
+schema_version: 1
+none: 'Local CLI code only: no environment, configuration or data changes; automated
+  tests cover each case. The operator chose this.'
