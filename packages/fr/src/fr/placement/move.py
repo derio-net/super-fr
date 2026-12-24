@@ -876,13 +876,13 @@ def _push_stealth(ctx: Ctx, place: move_write.Place, sha: str) -> None:
     """The copy on the tracking branch, compare-and-swap. The privacy guard is held here, at the
     push: the push itself asks nothing."""
     from fr.placement import stealth
-    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+    from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
     stealth.check_privacy(ctx.tracking, stealth.origin_url(ctx.root), target_root=ctx.root)
     try:
         landed = push_ref_cas(place.repo, "origin", sha, place.ref, expected_old=place.tip or None)
-    except (PushRefusedError, GitError) as e:
-        raise MoveError(f"fr placement move: {place.name} refused the copy: {str(e).strip()}"
+    except GitError as e:
+        raise MoveError(f"fr placement move: {place.name} {push_verb(e)} the copy: {str(e).strip()}"
                         ) from e  # fmt: skip
     if not landed:
         raise _SourceMovedError(f"{place.name} moved since the copy: copying again")

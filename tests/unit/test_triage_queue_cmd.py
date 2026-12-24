@@ -358,6 +358,28 @@ def test_a_refused_push_restores_the_file_and_exits_2(monkeypatch: Any, tmp_path
     assert (tmp_path / "judgements.yaml").read_bytes() == before
 
 
+def test_a_push_over_a_dead_connection_is_not_called_refused(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """gh#1959: the event may be on the ref, so the operator looks before repeating it."""
+    from fr.triage.state_ref import StateRefPushFailed
+
+    _state(tmp_path)
+    before = (tmp_path / "judgements.yaml").read_bytes()
+
+    def dead(*a: Any, **k: Any) -> None:
+        raise StateRefPushFailed("the push did not complete")
+
+    monkeypatch.setattr(triage_queue_cmd, "push_now", dead)
+
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")
+
+    said = " ".join(out.split())
+    assert code == 2 and "fr triage state fetch" in said, out
+    assert "refused the write" not in said and "nothing changed" not in said
+    assert (tmp_path / "judgements.yaml").read_bytes() == before
+
+
 def test_an_unreadable_default_branch_refuses(monkeypatch: Any, tmp_path: Path) -> None:
     _state(tmp_path)
     client = FakeClient()

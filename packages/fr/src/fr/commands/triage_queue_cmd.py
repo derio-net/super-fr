@@ -133,7 +133,10 @@ def _write(
     target: Path, judgements: Judgements, event: QueueAddEvent | QueueRemoveEvent, scope: Scope
 ) -> None:
     """Append *event* through the one writer and push the state ref now. A refusal of either
-    restores the file byte for byte and exits 2 (R11)."""
+    restores the file byte for byte and exits 2 (R11); so does a failed connection, which may
+    have left the event on the ref (gh#1959)."""
+    from fr.triage.state_ref import StateRefPushFailed, StateRefPushRefused
+
     path = target / "judgements.yaml"
     before = path.read_bytes()
     read = list(judgements.queue_requests)
@@ -145,6 +148,11 @@ def _write(
         push_now(scope, target)
     except TriageError as exc:
         path.write_bytes(before)
+        if isinstance(exc, StateRefPushFailed) and not isinstance(exc, StateRefPushRefused):
+            fail(
+                f"{exc}; the local file is as it was. Run `fr triage state fetch`, then look at "
+                "`fr triage queue list` before you run the command again"
+            )
         fail(f"the state ref refused the write: {exc}{AGAIN}")
 
 

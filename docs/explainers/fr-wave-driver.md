@@ -714,7 +714,9 @@ one commit that removes only `lease.yaml` from the state ref. It builds that com
 state it last fetched or pushed, and pushes it only if the ref has not moved and its lease is
 this driver's. The release reads no state file except the lease and the file that names the
 state repo, so a state file that a newer fr wrote cannot block it. If it cannot push, the stop
-says that the remote lease was left to expire, and why. A refusal keeps its lease, as above.
+says that the remote lease was left to expire, and why. If the connection fails during the
+push, the stop says that the remote lease may be there until it expires. A refusal keeps its
+lease, as above.
 On every stop, a refusal too, the driver checks whether the state directory holds changes its
 last push did not carry. If it does, or if it cannot tell, the stop says so and names
 `fr triage state push`.

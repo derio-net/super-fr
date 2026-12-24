@@ -316,8 +316,9 @@ def _push_if_changed(
 ) -> None:
     """The wrapper's second half: push *target* to the scope's ref when its ref files are
     not what they were when the command started. Exit 2 on a conflict (the
-    fetch-and-retry line included) or the privacy guard; a push the remote refuses
-    (`StateRefPushRefused`) is a warning naming the ref, and the command still exits 0
+    fetch-and-retry line included) or the privacy guard; a push the remote refuses or a
+    failed connection (`StateRefPushFailed`) is a warning naming the ref, and the command
+    still exits 0
     (debug 2026-10-08-cloud-state-ref-proxy). A state-write lock that cannot be taken is
     exit 2 that says the command's own work is done and the state stays local until
     `fr triage state push` sends it."""
@@ -327,6 +328,7 @@ def _push_if_changed(
         StateLockUnenforced,
     )
     from fr.triage.state_ref import (
+        StateRefPushFailed,
         StateRefPushRefused,
         local_tree,
         read_base,
@@ -347,9 +349,10 @@ def _push_if_changed(
             return  # pushed already, mid-command (`push_now`: the drive's every pass)
         with _state_hold(target, locked, "state push"):
             sha = push_now(scope, target, clone=clone)
-    except StateRefPushRefused as exc:
+    except StateRefPushFailed as exc:
+        what = "was not pushed" if isinstance(exc, StateRefPushRefused) else "may not be pushed"
         err_console.print(
-            f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} was not pushed; "
+            f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} {what}; "
             f"the state stays local until a push succeeds (the next command that changes "
             f"it, or `fr triage state push`). {escape(str(exc))}",
             soft_wrap=True,
@@ -384,7 +387,7 @@ def push_now(scope: Scope, target: Path, *, clone: Path | None = None) -> str | 
     last fetched from or pushed to (R5): the drive renews its lease and saves each pass
     through this, not only when the command ends (cloud-triage §B, §D). The new sha; None
     when the scope has no state repo or *target* is in no clone (nowhere to push). Raises
-    `TriageError` (`StateRefConflict`, `StateRefPushRefused`, `PrivacyError` included); the
+    `TriageError` (`StateRefConflict`, `StateRefPushFailed`, `PrivacyError` included); the
     caller decides."""
     from fr.triage.state_ref import push_state, read_base, ref_name
 
@@ -407,11 +410,11 @@ def push_now(scope: Scope, target: Path, *, clone: Path | None = None) -> str | 
 
 def release_now(scope: Scope, target: Path, identity: str) -> tuple[str, str]:
     """Remove *identity*'s lease from the scope's state ref NOW, pushing nothing else (spec
-    2026-11-30-batch-driver-resilience R7, R8): `(outcome, reason)`, the outcome `pushed`,
-    `nothing` or `lost` (`state_ref.release_lease_ref`), or `local` for a scope with no state
-    repo or clone, which has no remote lease to release. It reads `scope-durable.yaml` (to
-    find the state repo) and no other state file; a config it cannot read is `nothing` with
-    the reason, the caller having removed the local lease already."""
+    2026-11-30-batch-driver-resilience R7, R8): `(outcome, reason)`, the outcome one of
+    `state_ref.release_lease_ref`'s, or `local` for a scope with no state repo or clone,
+    which has no remote lease to release. It reads `scope-durable.yaml` (to find the state
+    repo) and no other state file; a config it cannot read is `nothing` with the reason, the
+    caller having removed the local lease already."""
     from fr.triage.state_ref import read_base, ref_name, release_lease_ref
 
     try:

@@ -375,6 +375,7 @@ def test_a_base_missing_from_the_clone_is_not_unpushed_state(tmp_path: Path, ori
         ("pushed", "the local base record was not updated: disk", "was released; the local base"),
         ("lost", "moved", "left to expire (moved)"),
         ("nothing", "unreadable", "left to expire (unreadable)"),
+        ("unconfirmed", "no answer", "may be there until it expires (no answer)"),
     ],
 )
 def test_the_release_line_is_worded_per_outcome(

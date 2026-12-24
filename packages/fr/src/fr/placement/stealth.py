@@ -748,16 +748,16 @@ def _create_branch(
     made with plumbing in the tracking clone *wt* and pushed create-only. A branch another
     host created meanwhile stands (the lease is lost, nothing is forced)."""
     from fr.placement.quiet import _orphan_commit
-    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+    from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
     check_privacy(ref, origin_url(root), target_root=root)
     commit = _orphan_commit(wt, files, message, executable=executable)
     try:
         landed = push_ref_cas(wt, "origin", commit, f"refs/heads/{ref.branch}", expected_old=None)
-    except (PushRefusedError, GitError) as e:
+    except GitError as e:
         raise SettingsError(
-            f"placement stealth: the tracking repo {ref.repo} refused the new branch "
-            f"{ref.branch!r} ({str(e).strip()}); nothing was written (R24)"
+            f"placement stealth: the tracking repo {ref.repo} {push_verb(e)} the new branch "
+            f"{ref.branch!r} ({str(e).strip()}); nothing was written here (R24)"
         ) from e
     if not landed:
         from fr.settings import BranchRaceError
@@ -1137,7 +1137,7 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
     lost race fetch, replay this commit on the new tip (features' paths are disjoint)
     and retry, bounded. Any other failure raises `StealthPushError`."""
     from fr.artifacts.commit import StealthPushError
-    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+    from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
     for _ in range(_PUSH_ATTEMPTS):
         old = _git(wt, "rev-parse", "--verify", "--quiet", _remote_ref(ref)).stdout.strip()
@@ -1161,10 +1161,10 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
             landed = push_ref_cas(
                 wt, "origin", head, f"refs/heads/{ref.branch}", expected_old=old or None
             )
-        except (PushRefusedError, GitError) as e:
+        except GitError as e:
             raise StealthPushError(
-                f"placement stealth: the tracking repo {ref.repo} refused the state push "
-                f"({str(e).strip()}); the step is NOT recorded and nothing moved (R24)"
+                f"placement stealth: the tracking repo {ref.repo} {push_verb(e)} the state push "
+                f"({str(e).strip()}); the step is NOT recorded here (R24)"
             ) from e
         if landed:
             _git(wt, "update-ref", _remote_ref(ref), head)
