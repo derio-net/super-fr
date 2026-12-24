@@ -863,8 +863,10 @@ def _ledger_home(
     that the PR merged, or the one that holds `--run` when the operator names it. None where
     nothing is recorded: another placement, no checkout of *repo*, or, said aloud, a PR that is
     no feature's. Asked of the fetched branch before any write, and refused (exit 2) when the
-    feature cannot be told (gh#2214)."""
+    feature cannot be told (gh#2214) and a run can name it: with no run of any candidate the
+    gate could never pass, so the PR alone records it then."""
     from fr.artifacts import paths
+    from fr.placement.claim import take_up
     from fr.placement.ledger import FeatureUntold, feature_of_pr
     from fr.placement.quiet import fetch_switch
     from fr.settings import SettingsError
@@ -875,6 +877,7 @@ def _ledger_home(
     try:
         if fetch_switch(root, command="fr gate pass") != paths.QUIET:
             return None  # the repo left quiet since this clone last fetched
+        take_up(root)
         if run is not None:
             holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
             if len(holders) == 1:
@@ -885,10 +888,13 @@ def _ledger_home(
         feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas, fork=fork)
     except FeatureUntold as exc:
         runs = [run_id for fid, run_id, _ in every_cursor(root) if fid in exc.features]
-        _refuse(
-            f"{exc}. Nothing was written: name the run whose feature it is with --run <id>"
-            + (f" (theirs: {', '.join(runs)})" if runs else "")
-        )
+        if runs:
+            _refuse(
+                f"{exc}. Nothing was written: name the run whose feature it is with --run <id> "
+                f"(theirs: {', '.join(runs)})"
+            )
+        typer.echo(f"{exc}, and none has a run to name, so the pass is recorded on the PR alone")
+        return None
     except SettingsError as exc:
         _refuse(f"{exc}. Nothing was written")
     if feature is None:

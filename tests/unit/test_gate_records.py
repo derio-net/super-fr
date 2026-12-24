@@ -15,12 +15,14 @@ from fr.artifacts.paths import space_for
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.spec import test_plan_refusal
 
+from tests.unit.clean_product import clean_stealthy
+from tests.unit.placement_product import _home
 from tests.unit.settings_repo import feature_id_of, git, make_repo
 from tests.unit.test_gate_cmd import REPO, _pass, _writes, forge
 from tests.unit.test_placement_clean_tree import BRANCH, SHAPE, SPEC, Walk, walk
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
-__all__ = ["forge", "walk"]
+__all__ = ["_home", "clean_stealthy", "forge", "walk"]
 
 TICKETED = SHAPE.replace("schema: 1", "schema: 2").replace(
     "kind: agent", "kind: agent\n    station: developer\n    skill: craft"
@@ -116,6 +118,7 @@ def test_the_live_head_of_a_branch_used_again_is_no_evidence(
 ) -> None:
     """Review d-r1: with the branch still there, git finds its head for every feature of it."""
     base = git(merged_repo, "rev-parse", "main").strip()
+    _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
     for month in ("2026-02", "2026-03"):
         head, merge = _merge_x(merged_repo, month)
         if month == "2026-03" and not is_feature:
@@ -193,6 +196,7 @@ def test_a_converted_record_of_a_branch_used_again_is_no_match(
     """Review d-r11: it names this PR's merge, which was the default branch's commit then."""
     merge = pr.prs[(REPO, 5)]["merge_commit"]
     _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {merge}\n  head: {merge}\n")
+    _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
     _file(merged_repo, "features/2026-03/x/feature.yaml", "fr_schema: 1\nbranch: feat/x\n")
     if later:
         _file(merged_repo, "features/2026-03/x/after-merge/merged.yaml",
@@ -299,6 +303,7 @@ def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
     pr: Any, merged_repo: Path, why: str
 ) -> None:
     """Refused before the label moves, with no directory made; `--run` names the feature."""
+    _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
     if why == "another merge":
         pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
     else:
@@ -316,8 +321,7 @@ def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
     assert git(space_for(merged_repo).root, "rev-parse", "HEAD") == before
     assert git(space_for(merged_repo).root, "status", "--porcelain") == ""
 
-    _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
-    assert "theirs: 2026-02-x)" in " ".join(_pass("--gate", "tester", "--yes").output.split())
+    assert "theirs: 2026-02-x)" in " ".join(result.output.split())
     named = _pass("--gate", "tester", "--run", "2026-02-x", "--yes")
     assert named.exit_code == 0, named.output
     assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
@@ -336,6 +340,68 @@ def test_a_branch_used_again_is_told_apart_by_the_merge(
     assert result.exit_code == 0, result.output
     month = "2026-03" if later else "2026-02"
     assert _on_fr(merged_repo) == [f"features/{month}/x/after-merge/gate-passes.yaml"]
+
+
+def _push_from_elsewhere(repo: Path, tmp_path: Path, files: dict[str, str]) -> None:
+    """Another host pushes *files* to `fr` while this clone has a commit of its own there."""
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr", str(tmp_path / "q/origin.git"), str(other))
+    for rel, text in files.items():
+        (other / rel).parent.mkdir(parents=True, exist_ok=True)
+        (other / rel).write_text(text)
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "chore(fr): elsewhere")
+    git(other, "push", "-q", "origin", "fr")
+    top = space_for(repo).root
+    (top / "features/2026-01/mine").mkdir(parents=True)
+    (top / "features/2026-01/mine/feature.yaml").write_text("fr_schema: 1\nbranch: feat/mine\n")
+    git(top, "add", "-A", ".")
+    git(top, "commit", "-qm", "chore(fr): start 2026-01-mine for feat/mine")
+
+
+@pytest.mark.parametrize("branch", ["feat/y", "feat/x"], ids=["a new feature", "used again"])
+def test_what_others_pushed_counts_beside_unpushed_commits_here(
+    pr: Any, merged_repo: Path, tmp_path: Path, branch: str
+) -> None:
+    """Review d-r15."""
+    files = {"features/2026-03/y/feature.yaml": f"fr_schema: 1\nbranch: {branch}\n"}
+    if branch == "feat/x":  # here the first feature has no merge record yet
+        git(space_for(merged_repo).root, "rm", "-q", f"{OLD_X}/after-merge/merged.yaml")
+        git(space_for(merged_repo).root, "commit", "-qm", "chore(fr): not recorded")
+        git(space_for(merged_repo).root, "push", "-q", "origin", "fr")
+        files[f"{OLD_X}/after-merge/merged.yaml"] = (
+            f"- merged: {'e' * 40}\n  head: {HEAD_X}\n  pr: 4\n"
+        )
+    _push_from_elsewhere(merged_repo, tmp_path, files)
+    pr.prs[(REPO, 5)] |= {"head_ref": branch, "merge_commit": "a" * 40}
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == ["features/2026-03/y/after-merge/gate-passes.yaml"]
+
+
+def test_with_no_run_to_name_the_pass_stands_on_the_pr_alone(pr: Any, merged_repo: Path) -> None:
+    """Review d-r16: a refusal would ask for a run that cannot exist, and hold the gate for good."""
+    pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "recorded on the PR alone" in " ".join(result.output.split())
+    assert "edit_pr_labels" in _writes(pr) and _on_fr(merged_repo) == []
+
+
+def test_an_order_skip_is_found_under_stealth(clean_stealthy: Any) -> None:
+    """Review d-r17: the tracking clone, asked for its own layout, has the `repo` one."""
+    from fr.ops.placement import ArtifactCheckout
+    from fr.ops.placement_writes import _gate_passes
+
+    clean_stealthy.feature("a")
+    here = clean_stealthy.feature_root("a")
+    rel = here.relative_to(clean_stealthy.wt).as_posix()
+    co = ArtifactCheckout(clean_stealthy.wt, rel, "stealth", clean_stealthy.root, "feat/a")
+    assert _gate_passes(co) == here / "after-merge/gate-passes.yaml"
 
 
 def test_an_order_skip_is_recorded_in_the_stages_own_feature(merged_repo: Path) -> None:

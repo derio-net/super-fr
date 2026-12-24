@@ -422,7 +422,7 @@ def _gate_passes(co: ArtifactCheckout) -> Path | None:
     from fr.artifacts.layout import GATE_PASSES
 
     found = feature_at(co.toplevel / co.feature_rel)
-    return None if found is None else layout_for(co.toplevel).after_merge(found[1], GATE_PASSES)
+    return None if found is None else co.layout.after_merge(found[1], GATE_PASSES)
 
 
 def recorded_order_skips(gate: Gate, instance: str) -> set[int]:
