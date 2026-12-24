@@ -186,6 +186,20 @@ def test_code_tree_refuses_a_listing_over_the_limit(
         code_tree(repo, _wide_commit(repo, 3))
 
 
+def test_code_tree_names_the_signal_that_ended_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _plain_repo(tmp_path)
+    monkeypatch.setattr("fr.run.code_tree._artifact_prefixes", lambda _: ())
+    monkeypatch.setattr("fr.run.code_tree.git_argv", lambda *_: ["sh", "-c", "kill -9 $$"])
+    with pytest.raises(GitUnavailableError, match="signal 9"):
+        code_tree(repo)
+    monkeypatch.setattr("fr.run.code_tree.git_argv", lambda *_: ["sleep", "30"])
+    monkeypatch.setattr("fr.run.code_tree.GIT_TIMEOUT_SECONDS", 0.2)
+    with pytest.raises(GitUnavailableError, match="did not finish within 0.2s"):
+        code_tree(repo)
+
+
 def test_code_tree_refuses_an_unknown_revision_in_gits_words(tmp_path: Path) -> None:
     repo = _plain_repo(tmp_path)
     with pytest.raises(GitUnavailableError, match="ls-tree.*Not a valid object name"):
@@ -383,12 +397,6 @@ def _fresh(repo: Path, base: str | None, log: Path) -> bool:
     return newest is None or newest[0] <= log.stat().st_mtime
 
 
-def _next_second(repo: Path) -> float:
-    """The whole second after HEAD's last move: a reflog keeps whole seconds, so a log
-    written within the same one cannot be told from it."""
-    return int(_git(repo, "log", "-1", "--format=%ct")) + 1.0
-
-
 def _after_log(log: Path) -> None:
     """Wait until the clock is past the whole second after the log's mtime, so what
     follows is later even on a filesystem that keeps whole seconds (review d-r4)."""
@@ -533,7 +541,6 @@ def test_ignored_churn_beside_a_deletion_committed_before_the_log_is_not_a_code_
     _git(repo, "rm", "-q", ".codegraph/keep.cfg")
     _git(repo, "commit", "-qm", "delete it")
     log = _write_log(repo)
-    _set_mtime(log, _next_second(repo))
     _after_log(log)
     (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
 
@@ -541,8 +548,7 @@ def test_ignored_churn_beside_a_deletion_committed_before_the_log_is_not_a_code_
 
 
 def test_a_fast_forward_that_deletes_a_file_after_the_log_is_seen(tmp_path: Path) -> None:
-    """The deleting commit is older than the log, but this checkout took it in later: when
-    HEAD moved here is what counts, never when the commit was made."""
+    """The deleting commit is older than the log, but this checkout took it in later."""
     repo, base = _cache_repo(tmp_path)
     (repo / ".codegraph" / "keep.cfg").write_text("k\n")
     _commit_all(repo, "a file the base lacks")
@@ -552,26 +558,41 @@ def test_a_fast_forward_that_deletes_a_file_after_the_log_is_seen(tmp_path: Path
     _git(repo, "branch", "-q", "ahead")
     _git(repo, "reset", "-q", "--hard", held)
     log = _write_log(repo)
-    _set_mtime(log, _next_second(repo))
     _after_log(log)
     _git(repo, "merge", "-q", "--ff-only", "ahead")
 
     assert not _fresh(repo, base, log)
 
 
-def test_a_deletion_with_no_reflog_counts_its_directory(tmp_path: Path) -> None:
-    """Nothing says when HEAD moved here: stricter, never looser."""
+@pytest.mark.parametrize(
+    ("restore", "drop"),
+    [
+        (["revert", "--no-commit", "HEAD"], ["reset", "-q", "--hard"]),
+        (["checkout", "-q", "HEAD~", "--", "FILE"], ["rm", "-qf", "FILE"]),
+        (["checkout", "-q", "HEAD~", "--", "FILE"], ["stash", "-q"]),
+        (["checkout", "-q", "HEAD~", "--", "FILE"], None),
+    ],
+    ids=["revert-reset", "checkout-rm", "checkout-stash", "checkout-unlink"],
+)
+def test_a_deleted_file_restored_for_the_suite_and_dropped_after_it_is_seen(
+    tmp_path: Path, restore: list[str], drop: list[str] | None
+) -> None:
+    """Review d-r1: HEAD lacks the file all along, yet the suite ran with it on disk."""
     repo, base = _cache_repo(tmp_path)
-    _git(repo, "config", "core.logAllRefUpdates", "false")
-    (repo / ".git" / "logs" / "HEAD").unlink()
-    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    rel = ".codegraph/keep.cfg"
+    (repo / rel).write_text("k\n")
     _commit_all(repo, "a file the base lacks")
-    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "rm", "-q", rel)
     _git(repo, "commit", "-qm", "delete it")
+    _git(repo, *[rel if a == "FILE" else a for a in restore])
+    assert (repo / rel).exists()
     log = _write_log(repo)
-    _set_mtime(log, _next_second(repo))
     _after_log(log)
-    (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
+    if drop is None:
+        (repo / rel).unlink()
+    else:
+        _git(repo, *[rel if a == "FILE" else a for a in drop])
+    assert not (repo / rel).exists()
 
     assert not _fresh(repo, base, log)
 

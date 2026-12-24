@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from threading import Timer
+from threading import Event, Timer
 from typing import IO, Final
 
 from fr.artifacts.paths import KIND_DIRS, OLD_ARTIFACT_ROOT
@@ -127,7 +127,13 @@ def _tree_entries(repo: Path, rev: str) -> Iterator[bytes]:
                 env=git_env(_GIT_ENV),
             ) as git,
         ):
-            late = Timer(GIT_TIMEOUT_SECONDS, git.kill)
+            overran = Event()
+
+            def stop() -> None:
+                overran.set()
+                git.kill()
+
+            late = Timer(GIT_TIMEOUT_SECONDS, stop)
             late.start()
             try:
                 assert git.stdout is not None
@@ -136,8 +142,10 @@ def _tree_entries(repo: Path, rev: str) -> Iterator[bytes]:
             finally:
                 late.cancel()
                 git.kill()  # a reader that stopped early leaves nothing running
-            if code < 0:
+            if overran.is_set():
                 raise GitUnavailableError(f"{what} did not finish within {GIT_TIMEOUT_SECONDS:g}s")
+            if code < 0:
+                raise GitUnavailableError(f"{what} was ended by signal {-code}")
             if code:
                 said.seek(0)
                 why = said.read().decode("utf-8", "replace").strip()
@@ -203,18 +211,15 @@ def changed_code_paths(repo: Path, since: str | None) -> list[str]:
     return sorted({p for p in committed if is_code_path(p, prefixes)} | set(dirty_code_paths(repo)))
 
 
-def _deleted_code_paths(repo: Path, since: str | None) -> dict[str, bool]:
-    """Code paths deleted or renamed away -> whether HEAD lacks them too (the deletion is
-    committed): present at `since` (HEAD when `None`) or at HEAD and absent from the
-    working tree now, or deleted by a commit in `since..HEAD` — a file the branch added
-    and later deleted is in neither the base nor HEAD, and only the branch's history
-    names it."""
+def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:
+    """Code paths deleted or renamed away, committed or not: present at `since` (HEAD
+    when `None`) or at HEAD and absent from the working tree now, or deleted by a
+    commit in `since..HEAD` — a file the branch added and later deleted is in neither
+    the base nor HEAD, and only the branch's history names it."""
     found: set[str] = set()
-    held: set[str] = set()
     for rev in dict.fromkeys([since or "HEAD", "HEAD"]):
         raw = _out(repo, "diff", "-z", "--no-renames", "--name-only", "--diff-filter=D", rev)
-        held = set(_nul_split(raw))  # HEAD's own, asked last: gone from disk, not from HEAD
-        found |= held
+        found.update(_nul_split(raw))
     if since is not None:
         raw = _out(
             repo,
@@ -230,64 +235,22 @@ def _deleted_code_paths(repo: Path, since: str | None) -> dict[str, bool]:
         )
         found.update(_nul_split(raw))
     prefixes = _artifact_prefixes(repo)
-    return {
-        p: p not in held
-        for p in sorted(found)
-        if is_code_path(p, prefixes) and not (repo / p).exists()
-    }
+    return sorted(p for p in found if is_code_path(p, prefixes) and not (repo / p).exists())
 
 
-_REFLOG_ENTRIES: Final = 1000
-"""How many of HEAD's last moves `_left_head_by` reads."""
-
-
-def _left_head_by(repo: Path, paths: Iterable[str]) -> dict[str, float]:
-    """For each of *paths*, none of them at HEAD: a time by which this checkout's HEAD had
-    left the last commit that held it, from HEAD's reflog (which says when a commit, merge,
-    fast-forward, reset or switch took effect HERE, where a commit's own date does not). A
-    path no move of a wholly read reflog held left before its first one. A path whose time
-    cannot be told is left out."""
-    asked = [p for p in paths if "\n" not in p]
-    # Without a reflog of its own, `log -g HEAD` answers from the branch's, which another
-    # worktree or a push may have moved.
-    if not asked or git_answer(repo, "reflog", "exists", "HEAD").returncode != 0:
-        return {}
-    log = git_answer(
-        repo,
-        "log",
-        "-g",
-        f"--max-count={_REFLOG_ENTRIES}",
-        "--date=unix",
-        "--format=%H %gd",
-        "HEAD",
-    )
-    moves = []
-    for line in log.stdout.splitlines() if log.returncode == 0 else ():
-        sha, _, at = line.partition(" ")
-        when = at.rpartition("@{")[2].rstrip("}")
-        if not when.isdigit():
-            return {}
-        moves.append((sha, float(when) + 1))  # a reflog keeps whole seconds
-    if not moves:
-        return {}
-    shas = list(dict.fromkeys(sha for sha, _ in moves))
-    query = "".join(f"{sha}:{path}\n" for sha in shas for path in asked)
-    res = git_answer(repo, "cat-file", "--batch-check=%(objecttype)", stdin=query)
-    answers = res.stdout.split("\n")
-    if res.returncode != 0 or len(answers) != len(shas) * len(asked) + 1:
-        return {}
-    out: dict[str, float] = {}
-    for column, path in enumerate(asked):
-        holds = {
-            sha: not answers[row * len(asked) + column].endswith(" missing")
-            for row, sha in enumerate(shas)
-        }
-        left = next((i for i, (sha, _) in enumerate(moves) if holds[sha]), None)
-        if left is None and len(moves) < _REFLOG_ENTRIES:
-            out[path] = moves[-1][1]
-        elif left:  # the move after the last one that held it
-            out[path] = moves[left - 1][1]
-    return out
+def _index_written(repo: Path) -> float | None:
+    """When this checkout's index was last written, or None when nothing says so. Git
+    writes it whenever it takes a tracked path out of the checkout (a commit, merge,
+    fast-forward, reset, switch, stash, `git rm`), so a path the index lacks left the disk
+    by then, or was untracked when it did."""
+    res = git_answer(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    if res.returncode != 0:
+        return None
+    try:
+        st = os.stat(res.stdout.rstrip("\n"))
+    except OSError:
+        return None
+    return max(st.st_mtime, st.st_ctime)
 
 
 def _dirs_holding_ignored(repo: Path) -> set[Path]:
@@ -330,10 +293,11 @@ def newest_code_mtime(
     each untracked, not-ignored file in it counts by the later of its mtime
     and ctime (a rename, a recreate and a backdating `utime` all move the
     ctime, which no process can set back), and a code path deleted from it is
-    counted through its deletion, above: an uncommitted one by the directory's mtime, a
-    committed one by the earlier of that and the time HEAD left the path in this checkout
-    (`_left_head_by`), since the directory may have moved for a cache ever since (gh#1980).
-    Every untracked, not-ignored code
+    counted through its deletion, above: by the directory's mtime while the index still
+    holds the path, else by the earlier of that and the index's last write
+    (`_index_written`), since the directory may have moved for a cache ever since
+    (gh#1980). A git command that writes the index after the log leaves the directory's
+    mtime to decide: stricter, never looser. Every untracked, not-ignored code
     file then counts the same way, wherever it sits, since a new directory
     below an ambiguous one holds nothing tracked. Without a base the branch's
     deletions cannot all be named, so every such directory counts by its
@@ -341,10 +305,9 @@ def newest_code_mtime(
 
     THE STATED LIMITS of that exception: an untracked file deleted from an
     ambiguous directory after the log leaves nothing to stat (it was never
-    part of the code being delivered), and a change that moves only a file's
-    ctime (`chmod`, an extended attribute) reads as a change there. HEAD's reflog takes
-    its times from git, so a `GIT_COMMITTER_DATE` set back when the deletion was committed
-    sets that time back too.
+    part of the code being delivered; so one that `git rm --cached` had taken out
+    of the index before the log), and a change that moves only a file's
+    ctime (`chmod`, an extended attribute) reads as a change there.
 
     `git ls-files` (tracked, then ignored and untracked), `git diff` and
     `git log` over the branch, then stats: O(tracked files). fr's artifact
@@ -366,7 +329,9 @@ def newest_code_mtime(
         if parent not in ambiguous:
             candidates.setdefault(parent, (_dir_label(root, parent), False))
 
-    for rel in _nul_split(_out(repo, "ls-files", "-z")):
+    listed = _nul_split(_out(repo, "ls-files", "-z"))
+    indexed = set(listed)
+    for rel in listed:
         if is_code_path(rel, prefixes):
             _file(rel)
     if ambiguous:
@@ -379,23 +344,23 @@ def newest_code_mtime(
                 path = root / rel
                 if path not in skipped:
                     candidates[path] = (rel, True)
-    deleted: dict[str, Path] = {}  # by a commit, out of a directory whose mtime says little
-    for rel, committed in _deleted_code_paths(repo, base).items():
+    left: set[Path] = set()  # what the index lost, out of a directory whose mtime says little
+    for rel in _deleted_code_paths(repo, base):
         parent = (root / rel).parent
         while parent != root and not parent.is_dir():
             parent = parent.parent
-        if committed and parent in ambiguous:
-            deleted[rel] = parent
+        if parent in ambiguous and rel not in indexed:
+            left.add(parent)
         else:
             candidates[parent] = (_dir_label(root, parent), False)
     newest: tuple[float, str] | None = None
-    left = _left_head_by(repo, deleted)
-    for rel, parent in deleted.items():
+    written = _index_written(repo) if left else None
+    for parent in left:
         try:
-            moved = parent.lstat().st_mtime
+            moved = os.lstat(parent).st_mtime
         except OSError:
             continue
-        at = min(moved, left.get(rel, moved))
+        at = moved if written is None else min(moved, written)
         if newest is None or at > newest[0]:
             newest = (at, _dir_label(root, parent))
     for path, (label, with_ctime) in candidates.items():

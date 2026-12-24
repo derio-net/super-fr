@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fr.artifacts import root_rename
-from fr.artifacts.paths import one_reading
+from fr.artifacts.paths import one_reader_layout
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     PRE_FRAMEWORK_VERSION,
@@ -406,7 +406,7 @@ def plan_migrations(
     """
     reg = registry if registry is not None else MIGRATIONS
     actions: list[PlannedAction] = list(_rename_actions(root_rename.plan(repo_root)))
-    with one_reading():
+    with one_reader_layout():
         owned = own_feature(repo_root)
         for name, kind in _ordered_kinds(reg):
             for path in filter(owned, iter_paths_of(repo_root, kind)):
@@ -453,7 +453,7 @@ def is_stale(repo_root: Path, *, registry: MigrationRegistry | None = None) -> b
     reg = registry if registry is not None else MIGRATIONS
     if root_rename.is_pending(repo_root):
         return True  # R48: a tree still below the old root is stale, whatever its stamps
-    with one_reading():
+    with one_reader_layout():
         owned = own_feature(repo_root)
         for name, kind in _ordered_kinds(reg):
             for path in filter(owned, iter_paths_of(repo_root, kind)):
@@ -479,7 +479,7 @@ def inspection_failures(
     """
     reg = registry if registry is not None else MIGRATIONS
     failures: list[FailedAction] = []
-    with one_reading():
+    with one_reader_layout():
         owned = own_feature(repo_root)
         for name, kind in _ordered_kinds(reg):
             # Live paths only: an extra-locator (archived) path never makes the
@@ -738,7 +738,7 @@ def run_migrations(
     planned: list[tuple[str, ArtifactKind, Path, list[PlannedAction]]] = []
     failed: list[FailedAction] = []
     elsewhere: list[Path] = []
-    with one_reading() as read_again:
+    with one_reader_layout() as read_again:
         owned_given = owned
         # *owned* replaces this checkout's own artifacts with another set: the shared epic
         # root, which `fr migrate artifacts` migrates through its own writer (spec

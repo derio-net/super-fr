@@ -737,31 +737,33 @@ def snapshot_source(path: Path) -> SnapshotSource | None:
     return None
 
 
-_ONE_READING: ContextVar[dict[Any, Any] | None] = ContextVar("fr_one_reading", default=None)
-"""What `fr.placement.unconverted.reader_layout` answered in the open `one_reading`."""
+_ONE_READER_LAYOUT: ContextVar[dict[Any, Any] | None] = ContextVar(
+    "fr_one_reader_layout", default=None
+)
+"""What `fr.placement.unconverted.reader_layout` answered in the open `one_reader_layout`."""
 
 
 @contextmanager
-def one_reading() -> Iterator[Callable[[], None]]:
+def one_reader_layout() -> Iterator[Callable[[], None]]:
     """Every reader's layout asked for in this block is the first one's (gh#2177). A check that
     asks for it several times compares paths of one answer with paths of another; where a
     reader takes the branch from its ref, a fetch by another session between the two gives two
     copies, and every path of the second lies outside the first. Yields what forgets the
     answers so far, for a caller that has itself written below the root it reads."""
-    if (held := _ONE_READING.get()) is not None:
+    if (held := _ONE_READER_LAYOUT.get()) is not None:
         yield held.clear
         return
     answers: dict[Any, Any] = {}
-    token = _ONE_READING.set(answers)
+    token = _ONE_READER_LAYOUT.set(answers)
     try:
         yield answers.clear
     finally:
-        _ONE_READING.reset(token)
+        _ONE_READER_LAYOUT.reset(token)
 
 
-def held_reading() -> dict[Any, Any] | None:
-    """The answers of the open `one_reading`, or None outside one."""
-    return _ONE_READING.get()
+def held_reader_layouts() -> dict[Any, Any] | None:
+    """The answers of the open `one_reader_layout`, or None outside one."""
+    return _ONE_READER_LAYOUT.get()
 
 
 def read_space(repo_root: Path) -> ArtifactSpace:

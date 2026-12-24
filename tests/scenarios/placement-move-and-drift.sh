@@ -40,7 +40,8 @@ enter() {
 wait_for_gc() {
   local running i
   for ((i = 0; i < 600; i++)); do
-    running="$(ps -A -o args=)" || fail "cannot list processes"
+    # -ww: Linux cuts a line at $COLUMNS, into a pipe too
+    running="$(ps -A -ww -o args=)" || fail "cannot list processes"
     case "$running" in *"isolation gc --repo $(cd "$base" && pwd -P)"*) sleep 0.2 ;; *) return 0 ;; esac
   done
   fail "the background gc is still running after 120 s"

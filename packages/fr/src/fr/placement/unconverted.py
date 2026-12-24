@@ -445,8 +445,8 @@ def _is_clean(root: Path, placement: str) -> bool:
 
 
 def reader_layout(product: Path, placement: str, root: Path | None = None) -> CleanLayout:
-    """`_reader_layout`, asked once in a `paths.one_reading`."""
-    held = paths.held_reading()
+    """`_reader_layout`, asked once in a `paths.one_reader_layout`."""
+    held = paths.held_reader_layouts()
     if held is None:
         return _reader_layout(product, placement, root)
     key = (Path(product), placement, root)
