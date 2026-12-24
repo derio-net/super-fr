@@ -1,0 +1,3 @@
+schema_version: 1
+none: 'The operator said no step is needed before merge or after landing: CI and the
+  merge queue run every changed test and workflow.'

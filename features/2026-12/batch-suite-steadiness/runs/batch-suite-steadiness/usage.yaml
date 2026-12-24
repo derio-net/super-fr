@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-suite-steadiness
+captures:
+- host: h-a25fec68
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T21:43:16+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 30659
+        cache_write: 454559
+        cache_read: 17507419
+        output: 90255
+        usd: 9.065691799999996
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 2.8081395560885087
+        turns: 30
+      other:
+        usd: 4.777055214384248
+        turns: 62
+      paperwork:
+        usd: 1.4804970295272353
+        turns: 15
+    steps:
+      (outside run):
+        usd: 0.5327046393941114
+        turns: 5
+        input: 865
+        cache_write: 69341
+        cache_read: 351214
+        output: 1989
+      debug:
+        usd: 8.532987160605883
+        turns: 70
+        input: 29794
+        cache_write: 385218
+        cache_read: 17156205
+        output: 88266
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.5327046393941115
+          turns: 5
+          input: 865
+          cache_write: 69341
+          cache_read: 351214
+          output: 1989
+        debug:
+          usd: 8.532987160605884
+          turns: 70
+          input: 29794
+          cache_write: 385218
+          cache_read: 17156205
+          output: 88266
+    units:
+      step/debug:
+        orchestrator:
+          usd: 5.409011164129916
+          turns: 44
+          input: 16962
+          cache_write: 162872
+          cache_read: 12515186
+          output: 56063

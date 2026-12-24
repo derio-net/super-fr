@@ -50,3 +50,28 @@ fr models apply creates no worktree; 5 concurrent runs passed.
 ### d-scope · decision · Fix all ten causes in this one PR; #2177 in the gate and in the tests; no pre-merge or post-landing step
 
 The operator chose this in the session's one question round (answered about 20:53Z on 2026-12-24). It carries no answered_by: fr's check looks only after the journal's last entry, and the root causes were journaled between the answer and this record.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-2177 created=2026-12-24T21:43:13+00:00 state=fixed -->
+### fixed-2177 · finding [fixed] · #2177: one check reads the placement branch once
+
+paths.one_reading holds the first layout a reader is given for the whole check; is_stale, plan_migrations, inspection_failures and run_migrations open one. Pinned by tests/unit/test_gate_reads_the_branch_once.py (3 of its 5 tests failed before). The installer tests also run in the fake home, not in the checkout under test, and show the installer's output when the bindings were not applied.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-clone created=2026-12-24T21:43:13+00:00 state=fixed -->
+### fixed-clone · finding [fixed] · Clone race: git's automatic maintenance is off in the suite's sandbox git config
+
+Pinned by test_no_git_of_a_test_starts_maintenance_in_the_background, which saw 9 maintenance lines in a trace before.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-1980 created=2026-12-24T21:43:13+00:00 state=fixed -->
+### fixed-1980 · finding [fixed] · #1980: a committed deletion counts by when HEAD left the file in this checkout
+
+From HEAD's own reflog, not the commit's date, so a fast-forward that brings an old deletion in after the log is still seen. No reflog: the directory's mtime, as before. Limit, stated in the docstring: a GIT_COMMITTER_DATE set back when the deletion was committed sets that time back too.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-2210 created=2026-12-24T21:43:13+00:00 state=fixed -->
+### fixed-2210 · finding [fixed] · #2210: code_tree hashes the listing as a stream and refuses one over 256 MiB
+
+The hash is unchanged. 10^5 paths traced 26 MB before; the test holds the peak under 1 MB.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-rest created=2026-12-24T21:43:13+00:00 state=fixed -->
+### fixed-rest · finding [fixed] · #1824 #1903 #1904 #1579 #2173 #2031 and inherited colour settings
+
+#1824: both workflows skip a draft without ci:run and run on ready_for_review. #1903: the scenario waits for the sweep's process (never observed failing, so no failing test). #1904: with a PATH that holds no bash, 61 of 93 tests failed before and none does now. #1579: the template advance carries a Result's fields. #2173: an install and an upgrade over a stale runtime cache are compared with the source for both plugins; the installer already did this right, so the test is a guard. #2031: .test_durations merged from the shards of the green v11.5.0 queue run 51658602655. Found on the way: an exported NO_COLOR failed 78 tests; conftest drops it.
