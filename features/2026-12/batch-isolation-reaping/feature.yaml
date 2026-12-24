@@ -1,0 +1,3 @@
+fr_schema: 1
+branch: fix/batch-isolation-reaping
+base: 0b7a364c9ffc83c1652f5239282e5d18a1875135
