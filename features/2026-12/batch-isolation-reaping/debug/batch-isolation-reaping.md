@@ -15,3 +15,8 @@ GcSweeper._merged_by_content accepts tip_made_on_branch for any reflog entry, ho
 ### rc-2023 · root-cause · #2023: a busy gc lock is returned as an empty list
 
 GcSweeper.gc maps BlockingIOError to [], the same value as a host with no workspaces; report is never called, so text and JSON output both read as empty.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2060 created=2026-12-24T23:31:23+00:00 -->
+### rc-2060 · root-cause · #2060: down matches sentinels against the caller's cwd
+
+down passes _resolve_repo(cwd) to clear_workspace_sentinels, and down --all to clear_repo_sentinels. A sentinel names the base clone, so from inside the worktree nothing matches.
