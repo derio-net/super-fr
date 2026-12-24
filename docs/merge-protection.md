@@ -447,7 +447,8 @@ tested, pushed by the same identity as every landing, and nothing needs the app'
 
 On a queue push, `docs-check` checks the whole combination against `main`. It checks the
 parent of a marked release only after verifying that the release changed nothing except
-the generated version values. A dependency edit in the same manifest still needs its page.
+the generated version values. A dependency edit in the same manifest
+still needs its page edited or stamped.
 The release commit names `github-actions[bot]` as author and committer for the tag check;
 that metadata grants no permission and does not change who pushes.
 

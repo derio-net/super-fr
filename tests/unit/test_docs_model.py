@@ -58,6 +58,7 @@ def test_empty_covers_is_legal() -> None:
         ("---\ncovers: []\nreviewed: yesterday something\n---\n", "reviewed"),
         ("---\ncovers: []\nreviewed: 2026-11-11\n---\n", "reviewed"),
         ("---\ncovers: []\nreviewed: 3\n---\n", "reviewed"),
+        ("---\ncovers: []\nreviewed:\n---\n", "reviewed"),
         ("---\ncovers: a.py\nreviewed: 2026-11-11 x\n---\n", "covers"),
         ("---\n- a\n- b\n---\n", "front matter"),
     ],

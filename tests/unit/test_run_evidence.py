@@ -897,12 +897,31 @@ def test_deliver_refuses_a_branch_that_deletes_a_stamp_and_adds_one(tmp_path: Pa
 def test_the_docs_digest_holds_the_note_of_a_new_stamp(tmp_path: Path) -> None:
     from fr.run.evidence.derived import docs_witness
 
-    repo, _ = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main=_DOCS_ON_MAIN)
+    # A later-dated stamp on main is the page's latest, so the listing never shows the new one.
+    later = "reviewed: 2099-01-01\npages:\n  docs/guide.md: the latest\n"
+    on_main = {**_DOCS_ON_MAIN, ".docs-reviews/later.yaml": later}
+    repo, _ = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main=on_main)
     witnesses = []
     for note in ("still true after feature.py was added", "still true, feature.py is new"):
         _stamp(repo, "feature", note)
         _git(repo, "add", "-A")
         _git(repo, "commit", "-qm", note)
+        witnesses.append(docs_witness("docs", repo, announce=False).witness)
+    assert None not in witnesses and witnesses[0] != witnesses[1]
+
+
+def test_the_docs_digest_holds_the_listing_when_no_stamp_is_new(tmp_path: Path) -> None:
+    from fr.run.evidence.derived import docs_witness
+
+    old = ".docs-reviews/old.yaml"
+    text = "reviewed: 2026-12-01\npages:\n  docs/guide.md: an old note\n"
+    repo, _ = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main={**_DOCS_ON_MAIN, old: text})
+    page = repo / "docs" / "guide.md"
+    page.write_text(page.read_text() + "Edited.\n")
+    witnesses = []
+    for note in ("an old note", "an old note, reworded"):
+        (repo / old).write_text(text.replace("an old note", note))
+        _git(repo, "commit", "-qam", note)
         witnesses.append(docs_witness("docs", repo, announce=False).witness)
     assert None not in witnesses and witnesses[0] != witnesses[1]
 

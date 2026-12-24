@@ -8,6 +8,7 @@ Never `remote set-head`, never a fetch (R8). Anything git cannot answer is a
 
 from __future__ import annotations
 
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +20,14 @@ from fr.config.space import config_space, rel
 from fr.docs.globs import match
 from fr.docs.model import DocsConfig, Page, PageError, parse_page
 from fr.docs.pins import pins_only
-from fr.docs.stamps import STAMPS_DIR, is_stamp_file
+from fr.docs.stamps import (
+    MAX_BYTES,
+    STAMPS_DIR,
+    StampError,
+    is_stamp_file,
+    no_file,
+    too_large,
+)
 
 CONFIG_PATH = rel("docs")
 
@@ -93,51 +101,63 @@ def load_pages(
     return pages, errors
 
 
-def checkout_stamps(root: Path, tracked: list[str]) -> dict[str, str | None]:
-    """The tracked stamp files as the checkout holds them, path -> text; None for one that is
-    no readable regular file (a link, a submodule, a file deleted but not staged)."""
-    out: dict[str, str | None] = {}
+def checkout_stamps(root: Path, tracked: list[str]) -> dict[str, str | StampError]:
+    """The tracked stamp files as the checkout holds them, path -> text, or why one is not
+    read: it is no readable regular file (a link, a submodule, a file deleted but not
+    staged), or it is too large."""
+    out: dict[str, str | StampError] = {}
     for path in filter(is_stamp_file, tracked):
         file = root / path
         try:
-            regular = file.is_file() and not file.is_symlink()
-            raw = file.read_bytes() if regular else None
+            info = file.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                out[path] = no_file(path)
+            elif info.st_size > MAX_BYTES:
+                out[path] = too_large(path)
+            else:
+                out[path] = file.read_bytes().decode("utf-8", "surrogateescape")
         except OSError:
-            raw = None
-        out[path] = None if raw is None else raw.decode("utf-8", "surrogateescape")
+            out[path] = no_file(path)
     return out
 
 
-def stamps_at(root: Path, commits: list[str]) -> list[dict[str, str | None]]:
-    """The stamp files at each of `commits`, path -> text, None for an entry that is no
-    regular file (a link, a submodule): one `git ls-tree` per commit and one
-    `git cat-file --batch` for all, however many files there are."""
-    from fr.artifacts.view import ViewUnreachable, _cat_each
+def stamps_at(root: Path, commits: list[str]) -> list[dict[str, str | StampError]]:
+    """The stamp files at each of `commits`, path -> text, or why one is not read (a link, a
+    submodule, too large): one `git ls-tree` per commit, one `git cat-file` for the sizes
+    and one for the texts, however many files there are. Anyone may push a stamp file, so
+    its size is asked first and a blob under many names is read once."""
+    from fr.artifacts.view import ViewUnreachable, _objects, _sizes
 
     listed = [_stamp_entries(root, c) for c in commits]
-    wants = [
-        (c, p)
-        for c, modes in zip(commits, listed, strict=True)
-        for p, mode in modes.items()
-        if mode in _REGULAR
-    ]
+    blobs = list(dict.fromkeys(b for entries in listed for b in entries.values() if b))
     try:
-        texts = _cat_each(root, wants)
+        sizes = _sizes(root, blobs) if blobs else {}
+        fit = [b for b in blobs if b in sizes and sizes[b] <= MAX_BYTES]
+        texts = {
+            blob: got[2].decode("utf-8", "surrogateescape")
+            for blob, got in zip(fit, _objects(root, fit), strict=True)
+            if got is not None
+        }
     except ViewUnreachable as e:
         raise DocsEnvError(f"cannot read the stamp files: {e}") from e
-    return [{p: texts.get((c, p)) for p in modes} for c, modes in zip(commits, listed, strict=True)]
+
+    def read(path: str, blob: str | None) -> str | StampError:
+        if blob in texts:
+            return texts[blob]
+        return too_large(path) if blob in sizes else no_file(path)
+
+    return [{p: read(p, blob) for p, blob in entries.items()} for entries in listed]
 
 
-_REGULAR = ("100644", "100755")
-
-
-def _stamp_entries(root: Path, commit: str) -> dict[str, str]:
-    """Each stamp file entry at `commit`, path -> git mode; a directory is none."""
-    out: dict[str, str] = {}
+def _stamp_entries(root: Path, commit: str) -> dict[str, str | None]:
+    """Each stamp file entry at `commit`, path -> its blob, None for a link or a submodule; a
+    directory is no entry."""
+    out: dict[str, str | None] = {}
     for entry in _git(root, "ls-tree", "-z", commit, "--", f"{STAMPS_DIR}/").split("\0"):
         head, _, path = entry.partition("\t")
         if is_stamp_file(path) and not head.startswith("040000"):
-            out[path] = head.split(" ", 1)[0]
+            mode, _, blob = head.split(" ")
+            out[path] = blob if mode in ("100644", "100755") else None
     return out
 
 

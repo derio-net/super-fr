@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from fr.docs.stamps import Stamp, StampError, is_stamp_file, mixed, parse_stamps, review
+from fr.docs import stamps
+from fr.docs.stamps import Stamp, StampError, is_stamp_file, mixed, no_file, parse_stamps, review
 
 F = ".docs-reviews/feat-a.yaml"
 GOOD = "reviewed: 2026-12-24\npages:\n  docs/a.md: still true after the cache fix\n"
@@ -114,7 +115,8 @@ def test_control_characters_and_surrogates_are_an_error_that_prints(
 
 
 def test_an_entry_that_is_no_regular_file_is_an_error_and_holds_nothing() -> None:
-    got = review({A: None, B: FRESH}, {A: None})
+    odd = no_file(A)
+    got = review({A: odd, B: FRESH}, {A: odd})
     assert [e.path for e in got.errors] == [A] and [s.file for s in got.new] == [B]
 
 
@@ -198,6 +200,38 @@ def test_a_stamp_written_into_a_file_already_there_is_not_new(after: dict[str, s
 def test_a_stamp_already_held_by_another_file_is_not_new() -> None:
     got = review({A: OLD, B: OLD}, {A: OLD})
     assert got.new == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [stamp_text("docs/a.md", "old note", "2026-12-25"), stamp_text("docs/b.md", "old note")],
+    ids=["another-day", "another-page"],
+)
+def test_an_old_note_on_another_day_or_page_is_new(text: str) -> None:
+    got = review({A: OLD, B: text}, {A: OLD})
+    assert [s.file for s in got.new] == [B] and got.void == ()
+
+
+def test_a_copy_of_any_old_stamp_is_not_new() -> None:
+    second = stamp_text("docs/a.md", "another old note")
+    before = {A: OLD, B: second}
+    got = review({**before, ".docs-reviews/c.yaml": second}, before)
+    assert got.new == ()
+    ((_, why),) = got.void
+    assert f"in {B}" in why
+
+
+def test_an_alias_does_not_scan_its_anchors_blank_tail_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[object] = []
+    real = stamps._comment_column
+    monkeypatch.setattr(stamps, "_comment_column", lambda n: seen.append(n) or real(n))
+    text = "reviewed: 2026-12-24\npages:\n  docs/a.md: &x same note" + "\n" * 50
+    text += "".join(f"  docs/{i}.md: *x\n" for i in range(40))
+    got = parse_stamps(F, text)
+    assert isinstance(got, list) and len(got) == 41
+    assert len(seen) < 10
 
 
 def test_without_a_base_only_the_files_themselves_are_judged() -> None:

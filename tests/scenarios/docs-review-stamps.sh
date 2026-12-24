@@ -5,7 +5,8 @@
 # merge without a conflict in either order, and the merged tree passes. A branch with no
 # stamp fails; one that only renames or copies an old stamp fails; one that deletes an old
 # stamp and adds a new one fails with `mixed-stamps` when it is judged alone (`--base`);
-# one that only deletes an old stamp passes. Fresh `git init` fixture, bare local origin.
+# one that only deletes an old stamp passes. One that edits the page passes, and one with a
+# malformed stamp file fails, naming the file. Fresh `git init` fixture, bare local origin.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_docs_fixture.sh"
@@ -59,6 +60,22 @@ run_fr out docs check --base origin/main
 require_exit 1 "$out"
 expect_grep 'stale: docs/a\.md' "$out" "a covered change with no stamp is stale"
 expect_grep '\.docs-reviews/<branch-slug>\.yaml' "$out" "the stamp fix names the file"
+
+branch edited
+printf 'x = 3\n' > src/x.py
+printf '\nMore.\n' >> docs/a.md
+git add -A && git_ci commit -qm edited || fail "commit edited"
+run_fr out docs check --base origin/main
+require_exit 0 "$out"
+
+branch malformed
+printf 'x = 3\n' > src/x.py
+stamp malformed "still true after #12 changed x"
+git add -A && git_ci commit -qm malformed || fail "commit malformed"
+run_fr out docs check --base origin/main
+require_exit 1 "$out"
+expect_grep 'bad-stamp: \.docs-reviews/malformed\.yaml' "$out" "the malformed file is named"
+expect_grep 'double quotes' "$out" "the fix for a cut note is named"
 
 # An old stamp on main, merged by an earlier pull request.
 git checkout -q main || fail "main"

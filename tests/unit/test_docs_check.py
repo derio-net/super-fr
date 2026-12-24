@@ -153,7 +153,8 @@ def test_the_stale_text_names_both_fixes_and_a_stamp_file_that_parses() -> None:
     text = render.findings_text([stale])
     assert "edit the page" in text
     assert ".docs-reviews/<branch-slug>.yaml" in text
-    assert "does not hold yet" in text and "-2" in text
+    assert "does not hold yet" in text and "suffix (-2)" in text
+    assert "commit the file" in text
     stamps = parse_stamps(".docs-reviews/feat-a.yaml", stamp_example(text))
     assert isinstance(stamps, list), stamps
     ((only),) = stamps
@@ -166,6 +167,25 @@ def test_the_example_parses_for_any_page_path(path: str) -> None:
     text = render.findings_text([Finding("stale", path, ("src/x.py",), "")])
     stamps = parse_stamps(".docs-reviews/feat-a.yaml", stamp_example(text))
     assert isinstance(stamps, list) and stamps[0].page == path
+
+
+def test_a_stale_page_is_told_only_about_its_own_stamps() -> None:
+    other = Page("docs/b.md", ("src/*.py",), "2026-12-01 its own line")
+    stamps = Review(void=((NEW, "why a does not count"),))
+    got = check([PAGE, other], [], TRACKED, CHANGE, [], stamps=stamps)
+    assert {f.page: f.notes for f in got} == {
+        "docs/a.md": ("why a does not count",),
+        "docs/b.md": (),
+    }
+
+
+def test_a_mix_escapes_file_names_that_would_forge_a_line() -> None:
+    forged = ".docs-reviews/a\n::error::forged\x1b[31m.yaml"
+    stamps = Review(mixed=((".docs-reviews/old.yaml",), (forged,)))
+    text = render.findings_text(check([PAGE], [], TRACKED, ["other.txt"], [], stamps=stamps,
+                                      one_change=True))  # fmt: skip
+    assert text.startswith("mixed-stamps: ")
+    assert "\x1b" not in text and "\n::error" not in text
 
 
 def test_a_page_with_only_old_stamps_names_the_latest_one() -> None:

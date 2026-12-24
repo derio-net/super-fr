@@ -9,6 +9,7 @@ so it is read as a foreign text (`fr.yamlio.load_foreign`).
 from __future__ import annotations
 
 import datetime
+import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
@@ -37,18 +38,28 @@ class _StampLoader(StrictLoader):
     the text would go on."""
 
     def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
+        columns: dict[int, float] = {}  # by node: an alias shares its anchor's
         for key, value in node.value:
-            if not (isinstance(value, yaml.ScalarNode) and value.style is None):
-                continue
-            end = value.end_mark
-            buffer = end.buffer or ""
-            found = _COMMENT.match(buffer, end.pointer)
-            if found is None or not value.tag.endswith(":str"):
-                continue
-            line = buffer.rfind("\n", end.pointer, found.end())
-            if line < 0 or found.end() - line - 2 > key.start_mark.column:
-                raise yaml.constructor.ConstructorError(None, None, _CUT, end)
+            if id(value) not in columns:
+                columns[id(value)] = _comment_column(value)
+            if columns[id(value)] > key.start_mark.column:
+                raise yaml.constructor.ConstructorError(None, None, _CUT, value.end_mark)
         return super().construct_mapping(node, deep=deep)
+
+
+def _comment_column(node: Any) -> float:
+    """Where the comment after unquoted text *node* starts: its column on a line of its own,
+    infinity on the text's line, -1 with none and for any other node."""
+    if not (isinstance(node, yaml.ScalarNode) and node.style is None):
+        return -1
+    if not node.tag.endswith(":str"):
+        return -1
+    buffer, pointer = node.end_mark.buffer or "", node.end_mark.pointer
+    found = _COMMENT.match(buffer, pointer)
+    if found is None:
+        return -1
+    line = buffer.rfind("\n", pointer, found.end())
+    return math.inf if line < 0 else found.end() - line - 2
 
 
 @dataclass(frozen=True)
@@ -69,8 +80,19 @@ class StampError:
     message: str
 
 
-Files = Mapping[str, str | None]
-"""Stamp file path -> its text, None for an entry that is no readable regular file."""
+Files = Mapping[str, str | StampError]
+"""Stamp file path -> its text, or why its reader took none of it."""
+MAX_BYTES = 256 * 1024
+"""The largest stamp file fr reads: thousands of pages, asked before its content is."""
+
+
+def no_file(path: str) -> StampError:
+    return StampError(path, "is no readable regular file")
+
+
+def too_large(path: str) -> StampError:
+    return StampError(path, f"is larger than {MAX_BYTES // 1024} KiB")
+
 
 Mix = tuple[tuple[str, ...], tuple[str, ...]]
 """Stamp files a change deleted or renamed away, and stamp files it added."""
@@ -138,12 +160,10 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
     return stamps
 
 
-def _read(path: str, text: str | None) -> list[Stamp] | StampError:
+def _read(path: str, text: str | StampError) -> list[Stamp] | StampError:
     if _unprintable(path):
         return StampError(ascii(path), "the file name holds a control character")
-    if text is None:
-        return StampError(path, "is no readable regular file")
-    return parse_stamps(path, text)
+    return text if isinstance(text, StampError) else parse_stamps(path, text)
 
 
 def review(after: Files, before: Files | None = None) -> Review:
@@ -238,12 +258,13 @@ def _unprintable(text: str) -> bool:
     return any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in text)
 
 
-def _shown(text: str) -> str:
+def shown(text: str) -> str:
+    """`text`, escaped when it would break the line or move the terminal it is printed on."""
     return ascii(text) if _unprintable(text) else text
 
 
 def _key_shown(key: object) -> str:
-    return f"`{_shown(key)}`" if isinstance(key, str) else f"that is no text ({type(key).__name__})"
+    return f"`{shown(key)}`" if isinstance(key, str) else f"that is no text ({type(key).__name__})"
 
 
 _SYNTAX = (yaml.scanner.ScannerError, yaml.parser.ParserError)
@@ -254,6 +275,6 @@ def _reason(error: yaml.YAMLError) -> str:
         mark = error.problem_mark
         line = f" (line {mark.line + 1})" if mark is not None else ""
         helps = error.problem == _CUT or isinstance(error, _SYNTAX)
-        return f"{_shown(error.problem)}{line}" + (f"; {_QUOTE}" if helps else "")
+        return f"{shown(error.problem)}{line}" + (f"; {_QUOTE}" if helps else "")
     lines = str(error).strip().splitlines()
-    return _shown(lines[0]) if lines else type(error).__name__
+    return shown(lines[0]) if lines else type(error).__name__

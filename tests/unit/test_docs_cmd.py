@@ -425,6 +425,51 @@ def test_a_page_renamed_by_one_branch_and_stamped_by_another_passes_combined(
     assert r.exit_code == 0, r.output
 
 
+def test_a_stamp_merged_to_main_after_the_branch_was_cut_changes_nothing(repo: Path) -> None:
+    """R2, R5: the change is judged from the merge base, not from the base's tip."""
+    change_code(repo)
+    stamp(repo, "feature", "still true after x became 2")
+    commit(repo)
+    git(repo, "checkout", "-q", "main")
+    stamp(repo, "other", "still true after another change")
+    commit(repo, "another pull request")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "checkout", "-q", "feature")
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 0, r.output
+
+
+def test_an_executable_stamp_with_a_non_ascii_name_counts(repo: Path) -> None:
+    change_code(repo)
+    rel = stamp(repo, "café", "still true after x became 2")
+    (repo / rel).chmod(0o755)
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 0, r.output
+    assert "still true after x became 2" in runner.invoke(app, ["docs", "status"]).output
+
+
+@pytest.mark.parametrize(
+    ("raw", "why"),
+    [
+        (OLD_TEXT.replace("note", "caf\xe9").encode("latin-1"), "unreadable"),
+        (OLD_TEXT.encode() + b"\n" * (256 * 1024), "larger than 256 KiB"),
+    ],
+    ids=["latin-1", "too-large"],
+)
+def test_a_stamp_file_that_cannot_be_read_is_named_in_every_mode(
+    repo: Path, raw: bytes, why: str
+) -> None:
+    (repo / ".docs-reviews").mkdir()
+    (repo / OLD).write_bytes(raw)
+    commit(repo)
+    for args in (["docs", "check", "--base", "origin/main"], ["docs", "status"]):
+        r = runner.invoke(app, args)
+        assert r.exit_code == (1 if "check" in args else 0), r.output
+        assert OLD in r.output and why in r.output, r.output
+
+
 def test_the_git_calls_do_not_grow_with_the_stamp_files(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

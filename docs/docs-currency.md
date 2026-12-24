@@ -54,7 +54,8 @@ Then:
 1. Write `.fr/docs.yaml` with a `pages` list (next section), where your placement keeps it.
 2. Give one page front matter with `covers` (the section after).
 3. Commit the page on the product branch with `git add`. The check reads tracked files only.
-   A new page or covered file does not exist for it until you add it. Under `repo`, add
+   A new page or covered file does not exist for it until you add it, and with a base it
+   compares commits, so commit before you run it. Under `repo`, add
    `.fr/docs.yaml` in the same commit. Under quiet and stealth, it reaches the configuration
    branch by its own pull request (above).
 4. Run `fr docs check --base origin/<default branch>`, as CI does on a pull request; fix what
@@ -211,6 +212,8 @@ pages:
   speaks about a product page, and the reviewer must see it in the pull request's diff.
 - Name it for your branch: `feat/split-module` gives `feat-split-module.yaml`. Use a name that
   `.docs-reviews/` does not hold yet. If the file exists, add a suffix: `feat-split-module-2.yaml`.
+- Commit the file, then run the check. With a base the check reads the commit at `HEAD`, so a
+  stamp that is only staged does not count yet, though `fr docs status` already shows it.
 - It has exactly two keys. `reviewed` is an ISO date. `pages` maps each page's repo-relative path
   to a one-line note. One file can stamp several pages.
 - Name the change in the note, and put the note in double quotes, as above. Without quotes YAML
@@ -398,8 +401,8 @@ up to 860 px wide, or up to 1079 px inside an article page. Only a page with a f
 
 ## Limits
 
-- The check proves that a page was *touched*, not that it is *right*. It makes a stale page visible
-  in the diff. A human must still judge the prose.
+- The check proves that someone edited the page or stamped it as still true, not that it is
+  *right*. It puts the edit or the stamp in the diff. A human must still judge the prose.
 - Coverage is only as good as the `covers` globs. A page that covers too little goes stale quietly;
   one that covers too much trains people to stamp a page that they did not read.
 - Cover the code and the schema a page describes, never a data file that changes in routine work

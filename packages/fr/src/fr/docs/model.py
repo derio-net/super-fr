@@ -58,9 +58,9 @@ def parse_page(path: str, text: str) -> Page | PageError:
         return PageError(path, "front matter lacks `covers`")
     if not isinstance(covers, list) or not all(isinstance(c, str) and c for c in covers):
         return PageError(path, "`covers` must be a list of path globs")
-    reviewed = data.get("reviewed")
-    if reviewed is None:
+    if "reviewed" not in data:
         return Page(path, tuple(covers), None, text)
+    reviewed = data["reviewed"]
     if not isinstance(reviewed, str) or _REVIEWED.fullmatch(reviewed.strip()) is None:
         return PageError(path, "`reviewed` must be `<ISO date> <one-line note>`")
     return Page(path, tuple(covers), reviewed.strip(), text)

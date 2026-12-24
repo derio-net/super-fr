@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from fr.docs.globs import match
 from fr.docs.model import Page, PageError
-from fr.docs.stamps import Review, latest
+from fr.docs.stamps import Review, latest, shown
 
 
 @dataclass(frozen=True)
@@ -112,7 +112,9 @@ def check(
         ]
         if stamps.mixed is not None:
             gone, added = stamps.mixed
-            message = MIXED.format(gone=", ".join(gone), added=", ".join(added))
+            message = MIXED.format(
+                gone=", ".join(map(shown, gone)), added=", ".join(map(shown, added))
+            )
             out.append(Finding("mixed-stamps", "", gone + added, message))
     return out
 

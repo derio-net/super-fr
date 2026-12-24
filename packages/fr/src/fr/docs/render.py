@@ -21,6 +21,7 @@ _FIXES = (
     "        reviewed: {today}\n"
     "        pages:\n"
     '          {page}: "still true after <name what this change did>"\n'
+    "    commit the file before you run the check again: the check reads commits.\n"
     "    a file of its own and a note that names the change keep two pull requests from\n"
     "    writing the same file or the same stamp, so they never conflict."
 )
