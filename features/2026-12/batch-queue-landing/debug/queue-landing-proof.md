@@ -218,3 +218,8 @@ QueueLandingMergedReview found no defect in the branch's change and no semantic 
 ### d-r14-resolved · finding [out-of-scope] · resolves d-r14: gitseam._DENIED (from main) also searches the echoed push command, so a PR branch named with "unauthorized" turns a dead connection into a queue halt instead of a transient retry
 
 True, but main's commit f41d57085e brought it and this branch does not change gitseam.py.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved-2 created=2026-12-24T23:31:51+00:00 state=open resolves=d-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2233 -->
+### d-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2233] · resolves d-r14: gitseam._DENIED (from main) also searches the echoed push command, so a PR branch named with "unauthorized" turns a dead connection into a queue halt instead of a transient retry
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2233.
