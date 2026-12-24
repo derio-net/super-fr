@@ -1,0 +1,12 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-batch-write-containment--batch-write-containment
+
+<!-- fr:journal kind=repro scope=debug id=repro-all-five created=2026-12-24T23:27:34+00:00 -->
+### repro-all-five · repro · All five defects reproduce on main 0b7a364c9 (fr 11.5.1)
+
+Scratch tests, 7 of 8 cases failed.
+- #2027: under quiet, with the own feature's plans (or plans/a) a committed link to a directory outside the checkout, run_migrations(dry_run=False) restamped the outside journal.md 5 -> 6 and validate_repo reported it only as stale. A link at the file itself is replaced by a regular file, the target is unchanged, and validation does not name the link either.
+- #1829: under repo, plan_dir with a cursor plan of ../o, or an absolute path, loaded probes.yaml from outside the workspace.
+- #1828: for 'bash probe.sh' with probe.sh linking outside the workspace, referenced_files returned [].
+- #1832: describe returned raw ESC and CR from an op's summary and commands; the Op model accepts them.
+- #1995: with the spec journal in moved__<spec> and the pin in the old layout, exclusions().entries_spec is empty, both before the conversion and after it.
