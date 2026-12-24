@@ -3,7 +3,7 @@ run: 2026-12-batch-killed-suite-evidence
 workflow: fr-debugging@2
 branch: fix/batch-killed-suite-evidence
 started: '2026-12-22T22:27:23+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
   review:
-    state: running
-    at: '2026-12-24T10:40:57+00:00'
+    state: done
+    at: '2026-12-24T10:46:16+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: eac7965385c3666e91a9577f8e8f88d3f3bfa72092e2db2862829175b5caa5df
             revision: ad877e80ea3a698656b3293f58eec16171c2b3e78c7ac34600112c675d71679f
             transitions: []
+            receipt: b879c1c8abc528071dc84c47a496d5570e17f1dae84eaaa9f21a1a525066c986
+            results:
+              debug: d0756cf8a92c3822aca57ee7f3d9d278cdfaa2b64d61488b37f1742b234897b1
           harness: omp
           session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
+          returned: '2026-12-24T10:46:16+00:00'
+          outcome: done
+        evidence:
+          review: final-review
+          reviewer: KilledSuiteReviewSix
+          findings: fix-1,rev1-1,rev1-2,rev1-3,rev1-4,rev1-5,rev1-6,rev1-7,exec-leak,rev2-1,rev2-2,rev2-3,rev2-4,rev2-5,rev3-1,rev3-2,rev3-3,rev3-4,require-exit,rev4-1,exec-leak-here,rev5-1,rev5-2,rev5-3
   deliver:
     state: pending
 reshape_history:

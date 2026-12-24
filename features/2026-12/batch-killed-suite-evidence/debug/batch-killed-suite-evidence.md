@@ -295,3 +295,18 @@ Both characters are known, and a closing line of dashes is still no progress. Pi
 ### rev5-3-resolved · finding [fixed] · resolves rev5-3: fr says nothing when it could not end the command in the container
 
 One stderr line says that the command may still be running, and the docs name the two cases. Pinned by test_a_signal_is_passed_to_the_marked_command; seen live with sudo.
+
+<!-- fr:journal kind=review scope=debug id=final-review created=2026-12-24T10:46:13+00:00 -->
+### final-review · review · Sixth independent review of the whole change: no findings
+
+The reviewer agent KilledSuiteReviewSix read the final code, re-ran the signal script on Alpine and on the workspace image, timed the log patterns and ran seven test files. rev5-1 to rev5-3 are fixed; verdict correct.
+
+<!-- fr:journal kind=finding scope=debug id=exec-leak-resolved-3 created=2026-12-24T10:46:13+00:00 state=fixed resolves=exec-leak answered_by=operator -->
+### exec-leak-resolved-3 · finding [fixed] · resolves exec-leak: Ending `fr isolation exec` leaves its command running in the container
+
+Asked whether to file it as its own issue or fix it here, the operator chose: Fix it in this PR. Done as exec-leak-here.
+
+<!-- fr:journal kind=finding scope=debug id=require-exit-resolved-2 created=2026-12-24T10:46:13+00:00 state=open resolves=require-exit out_of_scope=true answered_by=operator -->
+### require-exit-resolved-2 · finding [out-of-scope] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
+
+Fix these four now, and file an issue proposing the stricter rule for a later release
