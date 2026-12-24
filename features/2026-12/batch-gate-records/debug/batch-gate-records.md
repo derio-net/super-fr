@@ -16,3 +16,8 @@
 - #2216: the accepted declaration is one prefix (Nothing to walk) and no check before delivery refuses other prose.
 - #2207: OmpFile.dispatches finds children by the text of a one-child result; omp words several children differently. The children are also in details.progress, equal to the text in all 363 results of this host's sessions.
 - #2223: _resolve_with_record checks the resolved path and then passes the path as typed; boundary.prepare compares it with relative_to.
+
+<!-- fr:journal kind=decision scope=debug id=scope-answers created=2026-12-24T20:44:05+00:00 decided_by=operator -->
+### scope-answers · decision · Fix all five in one PR; refuse a None Test Plan before delivery; no follow-up steps
+
+Asked at the batch's stop for more than one root cause. The operator chose: all four issues in this one PR plus the unpushed-amendment defect from the comment on #2214, if it reproduces; #2216 as the issue proposes (refused before delivery with the accepted form printed, merged specs keep --na); nothing to change or check before merge or after landing.
