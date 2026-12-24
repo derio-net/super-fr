@@ -6,7 +6,6 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-22 still true, `fr gate backfill` refuses an unusable `.fr/debt.yaml` with exit 2 and no traceback (config-reads-fresh-clone); 2026-12-21 under quiet and stealth a merged feature's plan is frozen, so its `--tick` line is refused and a `plan:` key is discharged only through its owed journal entry, while `closeout outcome` and `set-status` record in `after-merge/` and push at once (review p3-r1); stealth keeps the artifacts in the tracking repo, not on `fr`; the repo-file commands and the clean-tree condition for closes say which placement they mean; a pass reads a quiet repo's settings on `fr-config`; `.fr/profiles.yaml` is in the configuration space (docs-placement-accuracy); 2026-12-20 still true; fr gate pass binds a schema-2 run's pass to its run and obligations, which a backfill of older work does not touch; 2026-12-19 evidence reads leave the checkout index untouched; last-gate advice no longer points to a workflow that makes releases; tracker closure is unchanged
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes

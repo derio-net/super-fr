@@ -8,7 +8,6 @@ covers:
   - packages/fr-opencode-plugin/package.json
   - packages/fr-harness-core/package.json
   - plugins/*/.claude-plugin/plugin.json
-reviewed: 2026-12-21 `.fr/profiles.yaml` is named in its configuration space, and `fr init scaffold` writes the services under `repo` only (docs-placement-accuracy); 2026-12-16 herdr-core-runner, fr-herdr also registers the herdr-core runner; 2026-12-15 the OpenCode plugin's shared gate code moves to a new package, fr-harness-core (omp-harness phase 2); 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 Python 3.14 is the floor, and uv downloads it when the host has none (ci-single-python). 2026-11-19 still true; the plugin lock overrides glob and minimatch, no component changes (batch hook-hardening). 2026-11-14 VK support removed; the fr-vk package and its MCP requirement are gone
 ---
 
 # Components and requirements

@@ -5,8 +5,10 @@ renderer output (or hand-authored), so a PR that edited the prose and not the
 page left the published article stale. Now `.github/workflows/pages.yml` renders
 every page from its Markdown source at deploy time (`scripts/build-site.py`), and
 `fr docs check` is the currency gate. What stays checkable here: no rendered
-explainer is tracked, and every configured page parses with `fr.docs`, so a page
-cannot be published without the `covers` and `reviewed` front matter the gate reads.
+explainer is tracked; every configured page parses with `fr.docs`, so a page cannot be
+published without the `covers` front matter the gate reads; and no page carries a
+`reviewed` line, since this repo stamps pages in `.docs-reviews/` (spec
+2026-12-batch-reviewed-note-conflicts R8).
 """
 
 from __future__ import annotations
@@ -49,6 +51,12 @@ def test_every_configured_page_parses_with_fr_docs(own_config_root: Path) -> Non
     assert loaded is not None, ".fr/docs.yaml is missing"
     pages, errors = load.load_pages(REPO_ROOT, loaded.config, _tracked())
     assert not errors, [f"{e.path}: {e.message}" for e in errors]
+    carrying = sorted(p.path for p in pages if p.reviewed is not None)
+    assert not carrying, (
+        f"these pages carry `reviewed:` in their front matter: {carrying}. This repo stamps "
+        "a page that is still true in a file of its own under .docs-reviews/ "
+        "(docs/docs-currency.md); delete the line."
+    )
     paths = {p.path for p in pages}
     assert {
         "docs/explainers/index.md",
