@@ -186,7 +186,8 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
     _git(tmp_path, "commit", "--allow-empty", "-qm", "release: vnext documentation (#10)")
 
     closed = {"state": "CLOSED", "number": 9, "labels": ["gate:tester"]}
-    answers = {"list": [], "9": closed, "10": {"state": "OPEN", "number": 10}}
+    answers = {"list": [], "/commits/": [], "/comments": [[]], "9": closed,
+               "10": {"state": "OPEN", "number": 10}}  # fmt: skip
     with pytest.raises(release_forge.GateStateUnknownError, match=r"misses #10 \(state OPEN\)"):
         release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
     answers["10"] = {"state": "CLOSED", "number": 10, "labels": []}
@@ -195,6 +196,62 @@ def test_the_forge_read_counts_only_landed_prs_including_a_closed_landing(
     )
     assert [p["number"] for p in prs] == [9, 10]
     assert prs[0]["mergedAt"] == _git(tmp_path, "log", "-1", "--format=%cI", "HEAD^").strip()
+
+
+def _merged(number: int, commit: str, at: str) -> dict[str, object]:
+    return {"number": number, "mergedAt": at, "headRefOid": "9" * 40, "labels": [],
+            "mergeCommit": {"oid": commit}}  # fmt: skip
+
+
+def _pulls(*numbers: int, base: str = "main") -> list[dict[str, object]]:
+    return [{"number": n, "merged_at": "2026-12-20T00:00:00Z", "base": {"ref": base}}
+            for n in numbers]  # fmt: skip
+
+
+def test_a_pr_the_last_final_shipped_is_not_counted_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2217: a train's release commit is dated at its build, before the forge marks its PRs
+    merged, so `merged:>=` lists them again and v11.2.1 was refused as 11.3.0."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "Merge pull request #7 from a")
+    shipped = _git(tmp_path, "rev-parse", "HEAD").strip()
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "release: v4.23.0")
+    _git(tmp_path, "tag", "v4.23.0")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "Merge pull request #8 from b")
+    landed = _git(tmp_path, "rev-parse", "HEAD").strip()
+    late = "2099-01-01T00:00:00Z"
+    answers = {"list": [_merged(7, shipped, late), _merged(8, landed, late)],
+               f"/commits/{landed}/pulls": _pulls(8), "/comments": [[]]}  # fmt: skip
+    _, _, prs = release_forge.merged_facts(
+        tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
+    )
+    assert [p["number"] for p in prs] == [8]
+
+
+@pytest.mark.parametrize("subject, author", [
+    ("feat: the number was edited away", "dev"),
+    ("release: v4.24.0", "github-actions[bot]"),  # #2088: never dropped by author or subject
+    ("fix: follow-up to (#5)", "dev"),
+])  # fmt: skip
+def test_a_landing_is_the_pr_the_forge_names_for_its_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, subject: str, author: str
+) -> None:
+    """#2085: a landing whose merged-PR read lags is missed by name, whatever its commit says;
+    a PR merged into another branch did not land on main."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    _git(tmp_path, "tag", "v4.23.0")
+    _git(tmp_path, "-c", f"user.name={author}", "commit", "--allow-empty", "-qm", subject)
+    answers = {"list": [], "/pulls": [*_pulls(42), *_pulls(43, base="feat/base")],
+               "42": {"state": "MERGED", "number": 42}}  # fmt: skip
+    with pytest.raises(release_forge.GateStateUnknownError, match=r"misses #42 \(state MERGED\)"):
+        release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
+    del answers["/pulls"]
+    with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+        release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
 
 
 def test_an_unpassed_typed_ops_pre_waits_whatever_the_labels(

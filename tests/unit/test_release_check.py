@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -70,6 +71,7 @@ class Forge:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "derio-net/example")
     origin, clone = tmp_path / "origin.git", tmp_path / "clone"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     clone.mkdir()
@@ -128,6 +130,33 @@ def _cmds(forge: Forge, waiting: Callable[[], list[dict[str, object]]] | None = 
 
 def _tag_of(repo: Path, tag: str) -> str:
     return _git(repo, "rev-parse", f"{tag}^{{commit}}").strip()
+
+
+def test_the_checkers_git_reads_carry_no_forge_credential(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2109: only the tag push authenticates, through gh's credential helper."""
+    _release(repo, "4.23.1")
+    _git(repo, "tag", "-a", "v4.23.1", "-m", "v4.23.1")
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    seen: list[tuple[str, bool]] = []
+    real = subprocess.run
+
+    def spy(cmd: list[str], **kw: Any) -> Any:
+        env = kw.get("env")
+        seen.append((cmd[0], "GH_TOKEN" in (os.environ if env is None else env)))
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    assert rc.read_mode(repo) == ("none", 24)
+    assert rc.judge(repo, lambda: []).tagged
+    assert rc.queue_branch(repo, "origin/main") == 0
+    assert rc.owed(repo, _cmds(Forge()), 24) == 0
+    assert rc.floor_mismatches(repo, "4.23.1") == []
+    _git(repo, "tag", "-d", "v4.23.1")
+    seen.clear()
+    assert rc.judge(repo, lambda: []).version == "4.23.1"  # reads the fragments of its inputs
+    assert seen and set(seen) == {("git", False)}
 
 
 def test_a_release_tip_that_changes_only_the_version_is_tagged_with_no_suite(repo: Path) -> None:
