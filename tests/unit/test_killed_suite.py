@@ -191,7 +191,8 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         "Fatal Python error: Aborted\n\nCurrent thread 0x01 (most recent call first):\n",
         ".......+++++++++++ Timeout +++++++++++\n~~~~ Stack of MainThread (1) ~~~~\n",
         ".......Traceback (most recent call last):\nsubprocess.TimeoutExpired: timed out\n",
-        "uuu.exit=137\n",
+        "u-y.exit=137\n",
+        ".-y.\n",
     ],
     ids=[
         "failed",
@@ -220,6 +221,7 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         "pytest-timeout",
         "timeout-wrapper-traceback",
         "subtests",
+        "subtests-cut-off",
     ],
 )
 def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str) -> None:
@@ -249,7 +251,8 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         f"{HEADER}\ntest_a.py . [100%]\n==== 1 passed in 0.01s ====\n",
         "..Traceback (most recent call last):\nValueError: expected\n..\n"
         "------\nRan 4 tests in 0.001s\n\nOK\n",
-        f"{DOTS} [ 88%]\n........u. [100%]\n\nexit=0\n",
+        f"{DOTS} [ 88%]\n.....-y.u. [100%]\n\nexit=0\n",
+        "all tests are fine\n----------\n",
         "." * 200_000 + "\n200000 passed in 90.00s\n",  # hours, if a pattern turns quadratic
     ],
     ids=[
@@ -266,6 +269,7 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "collected-first",
         "unittest-with-a-traceback",
         "subtests",
+        "closing-rule",
         "one-long-line",
     ],
 )

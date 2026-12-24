@@ -14,8 +14,8 @@ KILLED_PREFIX = "fr-suite: killed by "
 (`tests/killed_session.py`)."""
 
 _COLOUR = re.compile(rb"\x1b\[[0-9;]*m")
-_DOTS = rb"[.,FEsxXpPuR]"
-"""A result character of pytest's quiet progress; `u` and `,` are subtests, `R` a rerun. A
+_DOTS = rb"[.,FEsxXpPuyR-]"
+"""A result character of pytest's quiet progress; `u`, `y`, `-` and `,` are subtests, `R` a rerun. A
 killed run leaves its last line of them without a newline, so whatever is written next stands
 on that same line."""
 _EXIT = re.compile(rb"(?m)^" + _DOTS + rb"*exit=(-?\d+)[ \t\r]*$")
@@ -40,7 +40,7 @@ _MARK = re.compile(
     rb"xfailed|xpassed|warnings?)\b.*"
     rb"|(?:no tests|\d+(?:/\d+)? tests?) collected\b.*|Ran \d+ tests?) in \d[\d.]*s\b)"
     rb"|(?:" + _DOTS + rb"+ *|(?>\S+\.py)\S* .*?|\[gw\d+\] *)\[ *(?P<percent>\d+)%\]"
-    rb"|(?P<progress>bringing up nodes\.\.\.|" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5}\S+[ \t\r\n]*\Z"
+    rb"|(?P<progress>bringing up nodes\.\.\.|(?!-+\s*\Z)" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5}\S+[ \t\r\n]*\Z"
     rb"|" + _DOTS + rb"*(?:Fatal Python error: |\++ Timeout \++)"
     rb"|" + _DOTS + rb"+Traceback \(most recent call last\):)"
     rb")"

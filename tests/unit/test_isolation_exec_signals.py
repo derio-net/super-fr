@@ -21,7 +21,7 @@ def _sends(argv: list[str]) -> bool:
 
 @pytest.mark.parametrize("reached", [True, False], ids=["reached", "not-running"])
 def test_a_signal_is_passed_to_the_marked_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reached: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], reached: bool
 ) -> None:
     _, _, _, st = _upped(tmp_path, monkeypatch)
     fake = FakeRunner(stdout={"docker": "cid1 running"})
@@ -43,6 +43,7 @@ def test_a_signal_is_passed_to_the_marked_command(
 
     assert signal.getsignal(signal.SIGTERM) is before
     assert bool(ended_itself) is reached
+    assert ("may still be running" in capsys.readouterr().err) is not reached
     (call,) = [c for c in calls if c[:2] == ["devcontainer", "exec"] and not _sends(c)]
     assert call[-2:] == ["sleep", "9"]
     mark = next(a for a in call if a.startswith("--remote-env=")).removeprefix("--remote-env=")

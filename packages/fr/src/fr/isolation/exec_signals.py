@@ -9,6 +9,7 @@ SIGKILL cannot be passed on: nothing on the host is left to do it.
 from __future__ import annotations
 
 import signal
+import sys
 from collections.abc import Callable
 from types import FrameType
 
@@ -18,11 +19,14 @@ EXEC_ID = "FR_EXEC_ID"
 _SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 
 # The command `docker exec` started has no parent in the container (PPid 0) and leads its own
-# process group. What it started inherits the id, so the parent tells the two apart.
+# process group. What it started inherits the id, so the parent tells the two apart. Written
+# for BusyBox as well: its grep has no `-z`, and its `kill` reports `--` as an error.
 _SIGNAL_GROUP = f"""
-for env in $(grep -lsz "^{EXEC_ID}=$1\\$" /proc/[0-9]*/environ); do
+for env in /proc/[0-9]*/environ; do
   proc=${{env%/environ}}
-  grep -qs '^PPid:[[:space:]]*0$' "$proc/status" && kill -s "$2" -- "-${{proc#/proc/}}" && sent=1
+  grep -qs '^PPid:[[:space:]]*0$' "$proc/status" || continue
+  {{ tr '\\0' '\\n' < "$env"; }} 2>/dev/null | grep -qx "{EXEC_ID}=$1" || continue
+  kill "-$2" "-${{proc#/proc/}}" && sent=1
 done
 [ -n "$sent" ]
 """
@@ -45,7 +49,7 @@ def run_passing_signals(run: Callable[[], int], send: Callable[[str], bool]) -> 
 
     The signal goes to the command through `send(name)`, and `run` goes on until the command
     has ended, so its last output still arrives. When no command got it, or on a second
-    signal, `run` is given up."""
+    signal, `run` is given up, and stderr says so if the command may run on."""
     ended = 0
 
     def on_signal(signum: int, _frame: FrameType | None) -> None:
@@ -62,7 +66,13 @@ def run_passing_signals(run: Callable[[], int], send: Callable[[str], bool]) -> 
     except _EndedError:
         for signum in previous:
             signal.signal(signum, signal.SIG_IGN)
-        send(_name(ended))  # it may have started since, or the first try was cut short
+        # It may have started since, or the first try was cut short.
+        if not send(_name(ended)):
+            print(
+                "isolation: could not confirm that the command ended in the container; "
+                "it may still be running there",
+                file=sys.stderr,
+            )
     finally:
         for signum, handler in previous.items():
             signal.signal(signum, handler)
