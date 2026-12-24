@@ -32738,6 +32738,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:13:15.220155Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -43666,6 +43673,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:13:21.345280Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -45256,6 +45270,13 @@ batches:
     at: '2026-12-24T00:24:42.257447Z'
     keys:
     - super-fr#2185
+  - kind: closeout_hold
+    at: '2026-12-24T10:13:42.108103Z'
+    item: feat__batch-station-bindings
+    reason: 'refused: the close-out of 2026-12-batch-station-bindings did not land (placement quiet: another
+      fr command holds /Users/idermitzakis/Docs/projects/super-fr/.git/worktrees/fr/fr-worktree.lock (it
+      is committing or pushing on the shared `fr` worktree); retry when it is done); nothing of it is
+      recorded on `fr`, so run it again'
 - id: host-capacity
   title: 'S4-C: one capacity ledger per host'
   ids:
