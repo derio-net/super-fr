@@ -10,3 +10,8 @@ Real-git tests, 7 failures, one per shape. #2022: commit, land, down, up, gc => 
 ### rc-2022 · root-cause · #2022: the content check never asks when the landed work was made
 
 GcSweeper._merged_by_content accepts tip_made_on_branch for any reflog entry, however old. The branch and its reflog outlive 'down', so the evidence of finished work belongs to the previous workspace. The PR path already compares with created_at (_merged_before, gh#844) and then falls through to this check, which does not.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2023 created=2026-12-24T23:30:42+00:00 -->
+### rc-2023 · root-cause · #2023: a busy gc lock is returned as an empty list
+
+GcSweeper.gc maps BlockingIOError to [], the same value as a host with no workspaces; report is never called, so text and JSON output both read as empty.
