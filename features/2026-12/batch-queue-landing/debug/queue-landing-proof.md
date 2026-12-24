@@ -30,3 +30,12 @@ rules/branches/main holds deletion, non_fast_forward and required_status_checks 
 ### five-causes-answered · decision · Fix all five causes in this PR; rebuild-and-halt for #2081; one re-run for #1816; no follow-up
 
 Asked in one form after the investigation found five causes; the answers came back at 20:45:48Z: scope all-five, tree rebuild-halt, cancelled rerun-once, followup none. Recorded without answered-by: the form was opened while the entries above were still being written, so fr's transcript check, which counts only a question asked after the last entry, refuses the claim.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-causes created=2026-12-24T21:13:28+00:00 -->
+### root-causes · root-cause · Five separate causes, one per member
+
+- #2081: landing evidence is the recorded commit's parents (queue_exec.land_push), because the tree was only ever computed at build and never again; the record naming the commit is on the unreviewed state branch.
+- #1816: slot_check judges a required check by its own conclusion; the cancelled-only rule (ci_rerun.rerun_verdict) admitted pull_request runs alone and no queue reader called it.
+- #1861: queue_trust pins time on the premise that main only moves forward, and merge_ref_trust_allowed read required checks but never the rule that makes the premise true.
+- #1894: pr_branches and _known_pr predate Facts.collected_prs, and the R12 tripwire scans fr/triage only.
+- #1913: queue add's client factory closes over one client and drops its repo argument.
