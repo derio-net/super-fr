@@ -3,7 +3,7 @@ run: 2026-12-omp-base-session-commit
 workflow: fr-debugging@2
 branch: fix/omp-base-session-commit
 started: '2026-12-23T23:20:25+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: a8aadc277ee6ecce478e62578ad1827caee926f2f3fe282b055849b51e3dfa39
   review:
-    state: running
-    at: '2026-12-24T07:58:34+00:00'
+    state: done
+    at: '2026-12-24T08:00:35+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 28293a55df77250a4d4ffa2c3c11b146e3622cf08b976ae6c1eafbc9126fd12b
             revision: a2b89187cc75a95efdfdb62e42692659757113bc8706b4208926a67da87c7268
             transitions: []
+            receipt: b2922e859328c6af556edeff99ff5da0fe1ebc794f4e01e2a0f14e3f825b8245
+            results:
+              debug: 140cc20828400eaca81492d3d023de48b23e547abd2450c76ac00b80db75dd2b
           harness: omp
           session: 01a2a533-cb64-7227-82ef-cc9db8731683
+          returned: '2026-12-24T08:00:35+00:00'
+          outcome: done
+        evidence:
+          review: final-handoff-review
+          reviewer: OmpFinalReview
+          findings: handoff
   deliver:
     state: pending
 reshape_history:
