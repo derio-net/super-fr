@@ -7,7 +7,6 @@ covers:
   - packages/fr/src/fr/cli.py
   - packages/fr/src/fr/commands/*.py
   - scripts/sync-readme.py
-reviewed: 2026-12-23 adds `fr hosts capacity` and `release` (#2187); 2026-12-23 `fr run ready` is in the command table (#2186); 2026-12-23 still true, no command or option changed; the wave driver waits for a release-only train it built (#2181), and lens and debt configuration is read on a fresh clone (#2010); 2026-12-22 still true, no option changed; the DevOps host reads whether a review covers a head (#2174); 2026-12-22 still true on the merged tree, the `fr init scaffold` refusal and the `fr ops gate` profile hint change no one-line entry (gh#2147); 2026-12-22 the long help changes for `fr validate plans` (gh#2071) and the quiet and stealth refusal in `fr init scaffold` (gh#2147) leave both one-line entries unchanged; 2026-12-22 fr skills now lists fr-wayfinding and its epic and journal verbs; 2026-12-21 still true, no help line changed, the inventory reader only answers retained slot claims (gh#2158); 2026-12-21 the report, init scaffold and validator-wrapper help lines say where each placement puts the file or refuses (review p5-r1..r3); 2026-12-21 the `fr archive` row and the help lines of archive, acceptance init, init scaffold and agents, journal add, run cost, usage backfill and debt archive-pr say which placement they describe; `settings init --stealth` names the `<branch>-config` destination (docs-placement-accuracy); 2026-12-21 the tree gains `fr lenses reset`, and the `lenses` group says it writes configuration (docs-placement-accuracy R11, R13); 2026-12-20 `fr docs check` also fails a page that gives the `repo` layout unqualified in a quiet or stealth repo (its help and the row above say so; docs-placement-accuracy); 2026-12-20 triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-20 fr ops trust, status, apply, attest and prove take --run; fr gate pass binds a schema-2 run's pass (spec 2026-12-batch-workflow-solo §D); triage check adds parent and epic diagnostics without changing commands or flags (#2083); isolation verify-merge and down report superseded paths without changing commands or flags (#2123); 2026-12-19 acceptance reads no longer trigger automatic migrations, with no command or flag changes (#2121); settings init defaults to quiet on a fresh origin; release status no longer judges queue holds; the move’s PR hint under git.pr ask (p4-r15)
 ---
 
 # The fr command line
@@ -38,7 +37,7 @@ This is not verified delivery, even if the feature was already archived.
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
 | `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |
-| `fr docs check` | Fail when code a page covers changed and the page did not, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
+| `fr docs check` | Fail when code a page covers changed and the page was neither edited nor stamped as still true in a new `.docs-reviews/` file, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
 | `fr archive` | Under `repo`, move finished plans and their specs under `implemented/`. Under quiet and stealth nothing moves: `fr archive --branch <b>` records that a branch merged. |
 
 Some commands write to the forge or rewrite many files at once (`fr apply`, `fr repair`,
@@ -274,8 +273,8 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr placement convert`: Convert the placement branch from the old layout to the clean one.
   - `fr placement migrate-branch`: Move this workspace branch's artifacts to the repo's current placement.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
-  - `fr docs check`: Fail when a covered path changed and its page did not, or on placement advice (exit 1).
-  - `fr docs status`: List every page with its covered globs and its `reviewed` stamp.
+  - `fr docs check`: Fail when a covered path changed and its page was neither edited nor stamped (exit 1).
+  - `fr docs status`: List every page with its covered globs and its latest review stamp.
 - `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration).
   - `fr lenses list`: Print the effective lenses and where each comes from.
   - `fr lenses show`: Print one lens's instruction text.

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""The digest a committed TypeScript bundle names on its first line (spec 2026-12-15-omp-harness §C).
+"""The digest a committed TypeScript bundle names on its first line.
+
+Spec 2026-12-15-omp-harness §C.
 
 One function, two targets. A target's inputs are the source files (every file under `src/`)
 of the core and of the target's own package, each package's `bun.lock`, `tsconfig.json` and

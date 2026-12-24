@@ -154,7 +154,8 @@ steps:
     needs: [spec, plan]
     emits: [pr, acceptance]
     # `tests` may be `reuse` (2026-09-29 spec §D) on an unchanged code tree.
-    # `docs` (2026-11-11-docs-currency R9) is derived: `fr docs check`, refused on findings.
+    # `docs` (2026-11-11-docs-currency R9) is derived: `fr docs check`, refused on findings:
+    # a page covering a changed path is edited or given a new stamp in `.docs-reviews/`.
     # `walk` (2026-10-06-verification-strategies §C): the log `fr verification walk`
     # wrote on this code tree; owed only when the spec asks for a pre-merge walk.
     # `settle` (2026-11-23-pr-readiness-wait R8) is derived, last: exit 75 while pending.

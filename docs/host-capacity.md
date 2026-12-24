@@ -8,7 +8,6 @@ covers:
   - packages/fr/src/fr/capacity/**
   - packages/fr/src/fr/commands/hosts_capacity_cmd.py
   - packages/fr/src/fr/commands/hosts_cmd.py
-reviewed: 2026-12-23 written with the ledger (#2187)
 ---
 
 # Host capacity

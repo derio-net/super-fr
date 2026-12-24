@@ -9,7 +9,6 @@ covers:
   - .hermes/config.snippet.yaml
   - plugins/super-fr/hooks/hermes/**
   - HERMES.md
-reviewed: 2026-11-28 `fr hermes install` writes a `VERSION` file beside the hook tree, and from fr 9.2 the hooks no longer read the old allowlist or the old switch (S1 follow-ups R7); 2026-11-25 the allowlist is `.fr/isolation-allow`, and the hook reads the switch on `fr-config` first (S1 R5, R8); 2026-11-19 still true; the push guard runs the resolved gh, no registration changes (batch hook-hardening). 2026-11-14 VK support removed; HERMES.md drops fr-vk from its package list and mypy line, which this page does not repeat
 ---
 
 # Run super-fr under Hermes Agent

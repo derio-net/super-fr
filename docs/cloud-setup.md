@@ -6,7 +6,6 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/cloud.py
   - packages/fr/src/fr/commands/cloud_cmd.py
-reviewed: 2026-12-21 `.fr/triage.yaml` is named as a file of the configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-11-26 landing-method, the doctor's merge_method check fails a squash or rebase method when the repo's queue lands by push, and the merge-method row says so (R5, R8); 2026-11-25 the driver's state lives in the cache repository `~/.cache/fr/triage/<scope>/`, which syncs with no product clone (S1 R17); 2026-11-24 the setup script installs the newest release through bootstrap.sh, never main (fix/install-stable-by-default). 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-17 the doctor's fr check now compares release candidates and fails a version it cannot read (batch release-truth)
 ---
 
 # fr in a Claude Code cloud session

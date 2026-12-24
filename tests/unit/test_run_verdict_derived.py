@@ -116,11 +116,12 @@ def _docs(mp: pytest.MonkeyPatch, *, env_error: str | None = None, findings: int
 
     found = [object()] * findings
     mp.setattr(fr.docs.load, "load_config", load_config)
-    mp.setattr(fr.docs.load, "merge_base_of", lambda _root, _base: "abc123")
     mp.setattr(
         fr.docs.gate,
         "evaluate",
-        lambda _root, _config, _base, _placement: SimpleNamespace(findings=found, pages=[]),
+        lambda _root, _config, _base, _placement, *, one_change: SimpleNamespace(
+            findings=found, pages=[], merge_base="abc123"
+        ),
     )
     mp.setattr(
         fr.docs.render,
@@ -290,7 +291,9 @@ def _report_crashes(mp: pytest.MonkeyPatch) -> None:
 def _evaluate_crashes(mp: pytest.MonkeyPatch) -> None:
     import fr.docs.gate
 
-    def crash(_root: Path, _config: object, _base: str, _placement: str) -> object:
+    def crash(
+        _root: Path, _config: object, _base: str, _placement: str, *, one_change: bool
+    ) -> object:
         raise RuntimeError("docs gate exploded")
 
     mp.setattr(fr.docs.gate, "evaluate", crash)

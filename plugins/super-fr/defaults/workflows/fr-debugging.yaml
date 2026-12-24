@@ -15,8 +15,9 @@
 #
 # `review` owes a dispatched reviewer's `kind: review` entry in the debug
 # journal and, DERIVED, no open `d-r<k>` finding there. `deliver` owes the
-# suite log, the docs-currency witness and the PR-settle witness: nothing that
-# needs a plan (no `proportionality`).
+# suite log, the docs-currency witness (a covered page edited or given a new
+# stamp in `.docs-reviews/`) and the PR-settle witness: nothing that needs a
+# plan (no `proportionality`).
 workflow: fr-debugging
 schema: 2
 continuation: delivery

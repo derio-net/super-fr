@@ -170,10 +170,17 @@ def test_smoke_always_runs_and_scenario_never_does() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["docs/explainers/x.md", ".fr/ci.yaml", ".changes/feat-x.yaml", "AGENTS.md", ".test_durations"],
+    [
+        "docs/explainers/x.md",
+        ".fr/ci.yaml",
+        ".changes/feat-x.yaml",
+        ".docs-reviews/feat-x.yaml",
+        "AGENTS.md",
+        ".test_durations",
+    ],
 )
 def test_a_change_to_the_checkouts_own_files_keeps_own_artifacts_tests(path: str) -> None:
-    """R19: a changed path under docs/, .fr/ or .changes/, a root *.md or
+    """R19: a changed path under docs/, .fr/, .changes/ or .docs-reviews/, a root *.md or
     .test_durations keeps every own_artifacts test, whatever its imports reach."""
     assert touches_own_artifacts({"packages/fr/src/fr/a.py", path})
     assert keep_item("tests/unit/test_x.py", ["own_artifacts"], set(), own_artifacts=True)

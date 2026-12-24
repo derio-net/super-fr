@@ -16,7 +16,6 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-21 the inventory's fixed unreadable codes, GitHub's plan notice on branch rules and classic protection, unrelated histories, proven emptiness, and the release slots a completed train leaves (gh#2158, gh#2159); issue intake's `pr_authors` file is located on `fr-config` under quiet (review p3-r6); the driver serves only a quiet or stealth repo; `.fr/triage.yaml` is on `fr-config` under quiet; fr's progress commits reach a draft only under `repo`, and the merge tree holds fr's records only there (docs-placement-accuracy); 2026-12-19 configuration proposals still use their own index even from a hook; fresh quiet initialization reports the missing branch rule and the optional app separately (R39); train-only releases, no release app or bypass, and no retired queue hold (R35); the standalone move's PR hint under git.pr ask (p4-r15)
 ---
 
 # Merge protection for `main`
@@ -448,7 +447,8 @@ tested, pushed by the same identity as every landing, and nothing needs the app'
 
 On a queue push, `docs-check` checks the whole combination against `main`. It checks the
 parent of a marked release only after verifying that the release changed nothing except
-the generated version values. A dependency edit in the same manifest still needs its page.
+the generated version values. A dependency edit in the same manifest
+still needs its page edited or stamped.
 The release commit names `github-actions[bot]` as author and committer for the tag check;
 that metadata grants no permission and does not change who pushes.
 

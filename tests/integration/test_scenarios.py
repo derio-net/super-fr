@@ -358,6 +358,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "review-lenses-shown-on-pr",
         "docs-check-default-base-readonly",
         "docs-check-placement-advice",
+        "docs-review-stamps",
         "lenses-reset-shipped",
         "acceptance-effective-matrix-fold",
         "acceptance-matrix-migration",
@@ -887,6 +888,12 @@ def test_docs_check_default_base_readonly(installed: Path, tmp_path: Path) -> No
 def test_docs_check_placement_advice(installed: Path, tmp_path: Path) -> None:
     """Row docs-check-placement-advice (spec 2026-12-docs-placement-accuracy R5, R8, R9)."""
     _scenario("docs-check-placement-advice", installed, tmp_path)
+
+
+def test_docs_review_stamps(installed: Path, tmp_path: Path) -> None:
+    """Rows docs-stamps-merge-clean and docs-stamp-must-be-new (spec
+    2026-12-batch-reviewed-note-conflicts R2, R4, R5, R7)."""
+    _scenario("docs-review-stamps", installed, tmp_path)
 
 
 def test_lenses_reset_shipped(installed: Path, tmp_path: Path) -> None:

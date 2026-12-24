@@ -607,9 +607,19 @@ uv workspace monorepo, version lockstepped across every manifest (see
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,
     `docs/*.md`, `docs/reference/*.md`) and `must_cover:` (every skill needs a page);
-    each page's front matter carries `covers:` globs and `reviewed: <ISO date> <note>`.
-    `load.py` (config, tracked files, base resolution), `model.py` (`parse_page`),
-    `globs.py`, `check.py` (a covered path changed and its page did not), `gate.py`
+    each page's front matter carries `covers:` globs (a page's own `reviewed: <ISO date>
+    <note>` line is optional, and this repo's pages carry none, tripwire
+    `test_tripwire_explainers_fresh.py`). A page that is still true is stamped in a file of
+    the PR's own, `.docs-reviews/<branch-slug>.yaml` (a name the directory does not hold yet;
+    keys `reviewed` and `pages`; product content under every placement, not installable),
+    spec `2026-12-batch-reviewed-note-conflicts`. `stamps.py` (the strict file shape, which
+    stamps a change adds, a mix of deleted and added files, a page's latest stamp),
+    `load.py` (config, tracked files, base resolution, the stamp files at the merge base
+    and HEAD in one `ls-tree` each, then one `cat-file` for all sizes and one for all texts;
+    a file over 256 KiB is a `bad-stamp`, never read), `model.py` (`parse_page`),
+    `globs.py`, `check.py` (a covered path changed and its page was neither edited nor
+    newly stamped; `bad-stamp`, and with `one_change` a new stamp for no page and
+    `mixed-stamps`), `gate.py`
     (`evaluate`, the one evaluation shared by `fr docs check|status`
     (`commands/docs_cmd.py`, read-only, so `docs` is in `READ_ONLY_COMMANDS`) and
     `deliver`'s derived `docs` witness) and `render.py`. Pages are Markdown sources only;
@@ -796,7 +806,7 @@ non-Python file's name (an agent, a skill, YAML, a script), and the `smoke` set
 (`tests/unit/test_smoke_cli.py`, one CLI round trip per top-level command); never the
 `scenario` tier. Every `own_artifacts` test (one that reads this checkout's own files;
 `tests/unit/test_tripwire_own_artifacts.py` keeps the mark on every module that resolves the
-root) is selected too when a changed path lies under `docs/`, `.fr/` or `.changes/`, or is a
+root) is selected too when a changed path lies under `docs/`, `.fr/`, `.changes/` or `.docs-reviews/`, or is a
 root-level `*.md` or `.test_durations`. It is not sound: a test that starts `fr` as a subprocess is invisible
 to the import graph. Any session that is not the whole configured suite (`--fr-scope`,
 a non-empty `-m` or `-k`, explicit paths or a run from a subdirectory, `--lf`, `--sw`,
@@ -1040,7 +1050,7 @@ A fragment is required if the PR changes any of: `plugins/*/skills/**`,
 `scripts/install.sh` / `scripts/validate-plans.sh` (skill validation itself is
 `tests/unit/test_skill_validation.py`, not a script — don't look for
 `validate-skills.sh`, it was deleted). None is needed for `docs/**`,
-`tests/**`, `.github/**`, or `README.md`/`CLAUDE.md`/`AGENTS.md` alone. Mixed
+`tests/**`, `.github/**`, `.docs-reviews/**`, or `README.md`/`CLAUDE.md`/`AGENTS.md` alone. Mixed
 PRs need one.
 
 The fragment is one file, `.changes/<branch-slug>.yaml` (`feat/foo` →

@@ -12,7 +12,6 @@ covers:
   - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/move_write.py
   - scripts/changes.py
-reviewed: 2026-12-19 unchanged trust rules; the preflight reads the intended checkout without refreshing its index
 ---
 
 # Protecting quiet history without blocking writers

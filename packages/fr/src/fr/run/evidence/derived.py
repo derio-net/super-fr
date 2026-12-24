@@ -100,7 +100,7 @@ def docs_witness(
     """
     from fr.docs import render
     from fr.docs.gate import evaluate
-    from fr.docs.load import DocsEnvError, load_config, merge_base_of
+    from fr.docs.load import DocsEnvError, load_config
 
     warnings: list[Say] = []
     try:
@@ -111,8 +111,7 @@ def docs_witness(
             key, repo_root, "docs", announce=announce, warn=warnings.append, state=state
         )
         with noted_on_crash(warnings):
-            outcome = evaluate(repo_root, loaded.config, base, loaded.placement)
-            merge_base = merge_base_of(repo_root, base)
+            outcome = evaluate(repo_root, loaded.config, base, loaded.placement, one_change=True)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code, warnings=tuple(warnings))
     except DocsEnvError as e:
@@ -127,9 +126,10 @@ def docs_witness(
             ],
         )
         return Verdict(None, refusal=lines, warnings=tuple(warnings))
-    current = render.status_json(outcome.pages, [])
+    listing = render.status_json(outcome.pages, [], outcome.stamps.stamps)
+    current = listing + render.stamps_json(outcome.stamps.new)
     digest = hashlib.sha256(current.encode()).hexdigest()
-    return Verdict(f"{merge_base}:{digest}", warnings=tuple(warnings))
+    return Verdict(f"{outcome.merge_base}:{digest}", warnings=tuple(warnings))
 
 
 def witness_base(

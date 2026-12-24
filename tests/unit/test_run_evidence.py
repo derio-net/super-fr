@@ -824,13 +824,25 @@ def test_deliver_resolves_once_the_stale_page_is_touched(tmp_path: Path) -> None
     _git(repo, "commit", "-qam", "stamp")
     stale = _deliver(repo, shipped, "tests=suite.log")
     assert stale.exit_code == 2 and "issued product code changed" in stale.output
+
+    result = _redelivered(repo, shipped)
+
+    assert result.exit_code == 0, result.output
+    stored = units.evidence_of(load_run_state(repo, "r1").steps["deliver"], "step/deliver")
+    merge_base = _git(repo, "merge-base", "HEAD", "origin/main")
+    assert stored["docs"] != "none"
+    assert stored["docs"].startswith(merge_base + ":")
+
+
+def _redelivered(repo: Path, shipped: Path):
+    """`deliver` redispatched after a commit made once it opened, then resolved done."""
     from tests.unit.test_run_cli import _brief_of
 
     fresh = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
     assert fresh.exit_code == 0, fresh.output
     token = _brief_of(fresh.output)["unit"]["ticket"]
     (repo / "suite.log").write_text("1 passed\n")
-    result = _invoke(
+    return _invoke(
         repo,
         shipped,
         [
@@ -848,11 +860,70 @@ def test_deliver_resolves_once_the_stale_page_is_touched(tmp_path: Path) -> None
         ],
     )
 
+
+def _stamp(repo: Path, name: str, note: str) -> None:
+    (repo / ".docs-reviews").mkdir(exist_ok=True)
+    text = f"reviewed: 2026-12-24\npages:\n  docs/guide.md: {note}\n"
+    (repo / ".docs-reviews" / f"{name}.yaml").write_text(text)
+
+
+def test_deliver_resolves_with_a_new_stamp(tmp_path: Path) -> None:
+    repo, shipped = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main=_DOCS_ON_MAIN)
+    _stamp(repo, "feature", "still true after feature.py was added")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "stamp")
+
+    result = _redelivered(repo, shipped)
+
     assert result.exit_code == 0, result.output
-    stored = units.evidence_of(load_run_state(repo, "r1").steps["deliver"], "step/deliver")
-    merge_base = _git(repo, "merge-base", "HEAD", "origin/main")
-    assert stored["docs"] != "none"
-    assert stored["docs"].startswith(merge_base + ":")
+
+
+def test_deliver_refuses_a_branch_that_deletes_a_stamp_and_adds_one(tmp_path: Path) -> None:
+    old = "reviewed: 2026-12-01\npages:\n  docs/guide.md: an old note\n"
+    on_main = {**_DOCS_ON_MAIN, ".docs-reviews/old.yaml": old}
+    repo, shipped = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main=on_main)
+    _git(repo, "rm", "-q", ".docs-reviews/old.yaml")
+    _stamp(repo, "feature", "still true after feature.py was added")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "stamp")
+
+    result = _redelivered(repo, shipped)
+
+    assert result.exit_code == 2, result.output
+    assert "mixed-stamps" in _squash(result.output)
+    assert load_run_state(repo, "r1").steps["deliver"].state != "done"
+
+
+def test_the_docs_digest_holds_the_note_of_a_new_stamp(tmp_path: Path) -> None:
+    from fr.run.evidence.derived import docs_witness
+
+    # A later-dated stamp on main is the page's latest, so the listing never shows the new one.
+    later = "reviewed: 2099-01-01\npages:\n  docs/guide.md: the latest\n"
+    on_main = {**_DOCS_ON_MAIN, ".docs-reviews/later.yaml": later}
+    repo, _ = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main=on_main)
+    witnesses = []
+    for note in ("still true after feature.py was added", "still true, feature.py is new"):
+        _stamp(repo, "feature", note)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", note)
+        witnesses.append(docs_witness("docs", repo, announce=False).witness)
+    assert None not in witnesses and witnesses[0] != witnesses[1]
+
+
+def test_the_docs_digest_holds_the_listing_when_no_stamp_is_new(tmp_path: Path) -> None:
+    from fr.run.evidence.derived import docs_witness
+
+    old = ".docs-reviews/old.yaml"
+    text = "reviewed: 2026-12-01\npages:\n  docs/guide.md: an old note\n"
+    repo, _ = _at_deliver(tmp_path, shape=_DOCS_SHAPE, on_main={**_DOCS_ON_MAIN, old: text})
+    page = repo / "docs" / "guide.md"
+    page.write_text(page.read_text() + "Edited.\n")
+    witnesses = []
+    for note in ("an old note", "an old note, reworded"):
+        (repo / old).write_text(text.replace("an old note", note))
+        _git(repo, "commit", "-qam", note)
+        witnesses.append(docs_witness("docs", repo, announce=False).witness)
+    assert None not in witnesses and witnesses[0] != witnesses[1]
 
 
 def test_deliver_in_a_repo_without_docs_config_stores_none(tmp_path: Path) -> None:
