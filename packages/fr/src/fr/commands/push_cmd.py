@@ -201,10 +201,11 @@ def _delivery_ticket(root: Path, state: RunState) -> Ticket:
     from fr.git_policy.push import PushRefusedError
     from fr.run import steps, tickets, units
     from fr.run.publication import waiting
+    from fr.run.ticket_source import checkout
 
     if reason := waiting(root, state):
         raise PushRefusedError(reason)
-    decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+    decision = tickets.decide(checkout(root), state, steps.resolve_manifest_for_state(root, state))
     attempt = units.open_attempt(state.steps[state.cursor], decision.key)
     ticket = attempt.ticket if attempt else None
     if (

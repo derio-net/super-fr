@@ -66,11 +66,12 @@ def prepare(
 ) -> Receipt:
     from fr.run.evidence.suite import TREE_SEP
     from fr.run.publication import before_commit
+    from fr.run.ticket_source import checkout
     from fr.run.tickets import verify_disk
     from fr.run.units import evidence_of
 
     ticket, owner_step, unit = returning
-    verify_disk(root, state)
+    verify_disk(checkout(root), state)
     clean(root, state.branch)
     destination = before_commit(root, state, paths, originals)
     product = head(root)

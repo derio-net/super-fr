@@ -150,6 +150,9 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
 
     `hosts` was added by 2026-12-batch-station-bindings (R9): `fr hosts check` reads the
     stations, the profile declarations and the host file, and writes only the probe cache.
+
+    `run ready` was added by 2026-12 batch-ready-tickets (R10), as one verb: it lists what
+    other verbs of `run` write, moves remote-tracking refs and writes nothing else.
     """
     assert trigger.EXEMPT_OPTIONS == frozenset({"--help", "--version"})
     assert trigger.EXEMPT_COMMANDS == frozenset(
@@ -174,6 +177,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
             "hosts",
         }
     )
+    assert trigger.READ_ONLY_VERBS == frozenset({"run ready"})
     assert trigger.SKIP_ENV_VAR == "FR_SKIP_MIGRATION"
     assert trigger.EXEMPTIONS == (
         "--help",
@@ -196,6 +200,7 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
         "docs",
         "lenses",
         "hosts",
+        "run ready",
         "FR_SKIP_MIGRATION=1",
     )
 
@@ -212,10 +217,12 @@ def test_the_rule_prose_names_every_read_only_command() -> None:
     text = rule.read_text()
     start = text.index("**Exempt commands**")
     paragraph = text[start : text.index("\n\n", start)]
-    missing = [name for name in trigger.READ_ONLY_COMMANDS if f"`{name}`" not in paragraph]
+    names = (*trigger.READ_ONLY_COMMANDS, *trigger.READ_ONLY_VERBS)
+    missing = [name for name in names if f"`{name}`" not in paragraph]
     assert not missing, (
         f"{rule.name}'s Exempt commands paragraph does not name {missing}; "
-        "it must name every member of fr.artifacts.trigger.READ_ONLY_COMMANDS"
+        "it must name every member of fr.artifacts.trigger.READ_ONLY_COMMANDS and "
+        "READ_ONLY_VERBS"
     )
 
 

@@ -40,9 +40,10 @@ from pydantic import (
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import Layout, layout_for
 from fr.artifacts.paths import KIND_DIRS
 from fr.workflow.model import Coordinator
+from fr.yamlio import load_foreign
 
 StepState = Literal["pending", "running", "done", "failed", "blocked"]
 """A step's lifecycle in run state — distinct from `fr.item_state.ItemState`
@@ -728,7 +729,7 @@ def parse_run_state(text: str) -> RunState:
     an unrecognised step `state`).
     """
     try:
-        raw = yaml.safe_load(text)
+        raw = load_foreign(text)
     except yaml.YAMLError as e:
         raise RunStateError(f"invalid YAML: {e}") from e
 
@@ -746,7 +747,7 @@ def parse_run_state(text: str) -> RunState:
         raise RunStateError(f"invalid run state: {e}") from e
 
 
-_EMITTED_PATHS: Final = ("spec", "plan", "debug")
+EMITTED_PATHS: Final = ("spec", "plan", "debug")
 
 
 def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
@@ -773,7 +774,7 @@ def _each_emitted(raw: dict[str, Any], change: Callable[[str, str], str]) -> Non
         emitted = record.get("emitted") if isinstance(record, dict) else None
         if not isinstance(emitted, dict):
             continue
-        for key in _EMITTED_PATHS:
+        for key in EMITTED_PATHS:
             value = emitted.get(key)
             if isinstance(value, str):
                 emitted[key] = change(key, value)
@@ -909,7 +910,9 @@ def read_run_state(path: Path) -> RunState:
     return state
 
 
-def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> RunState:
+def load_run_state(
+    repo_root: Path, run_id: str, *, read_only: bool = False, layout: Layout | None = None
+) -> RunState:
     """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
     the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
     state that calls itself another run would be saved over that run's cursor. A converted
@@ -917,7 +920,7 @@ def load_run_state(repo_root: Path, run_id: str, *, read_only: bool = False) -> 
     from fr.run import cursors
     from fr.settings import SettingsError
 
-    layout = layout_for(repo_root, read_only=read_only)
+    layout = layout or layout_for(repo_root, read_only=read_only)
     path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")

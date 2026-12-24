@@ -15,6 +15,7 @@ from fr.run.model import (
     save_run_state,
 )
 from fr.run.ticket_inputs import revision
+from fr.run.ticket_source import checkout
 from fr.spec_table import SPEC_TABLE_HEADER_RE, ensure_section_text, with_plan_row
 
 
@@ -37,7 +38,7 @@ class PlanTable:
         after = revision(self.spec, {self.spec: expected})
         if revision(self.spec) != after:
             raise RunStateError("spec changed outside the plan table; restore before returning")
-        tickets.verify_cursor(root, self.state, self.key, self.attempt)
+        tickets.verify_cursor(checkout(root), self.state, self.key, self.attempt)
         transition = Transition(
             event="plan-table", predecessor=self.ticket.revision, results={"spec": after}
         )
@@ -80,7 +81,7 @@ def before_create(
     ticket = returns.current(root, state, state.cursor, key, token)
     assert ticket is not None
     returns.require_revision(state, ticket, token, predecessor)
-    decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+    decision = tickets.decide(checkout(root), state, steps.resolve_manifest_for_state(root, state))
     entry = decision.inputs.files.get("spec")
     named = (root / spec).resolve()
     if not named.is_file():

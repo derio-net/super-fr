@@ -6,6 +6,7 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts.commit import StealthPushError, on_default_branch
 from fr.artifacts.paths import QUIET, STEALTH, ArtifactSpace, is_snapshot, read_space, space_for
@@ -20,6 +21,9 @@ from fr.run.code_tree import code_tree
 from fr.run.model import RunState, RunStateError, dump_run_state, workflow_schema
 from fr.run.ticket_inputs import digest
 from fr.settings import SettingsError, load_settings
+
+if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
 
 # The CLI supplies the existing live PR guard and conditional CI request. No
 # command-layer import in the engine, and no second implementation of either.
@@ -52,8 +56,14 @@ class Destination:
         return boundaries.outgoing(self.space.checkout, self.ref)
 
 
-def destination(root: Path, state: RunState, *, reading: bool = False) -> Destination:
-    space = read_space(root) if reading else space_for(root)
+def destination(
+    root: Path, state: RunState, *, reading: bool = False, layout: Layout | None = None
+) -> Destination:
+    """*layout*: the reader's own, when it has read the placement already."""
+    if layout is not None and not layout.archives:
+        space = ArtifactSpace(layout.placement, layout.root, layout.own)
+    else:
+        space = read_space(root) if reading else space_for(root)
     if space.placement == STEALTH:
         found = stealth.marker_tracking(root)
         if not found:
@@ -152,11 +162,11 @@ def _uncommitted(dest: Destination, state: RunState) -> str | None:
     return None
 
 
-def waiting(root: Path, state: RunState) -> str | None:
+def waiting(root: Path, state: RunState, layout: Layout | None = None) -> str | None:
     if workflow_schema(state) != 2:
         return None
     try:
-        dest = destination(root, state, reading=True)
+        dest = destination(root, state, reading=True, layout=layout)
         if is_snapshot(dest.space):
             # A temporary copy of the pushed branch (a detached checkout reads one): no write
             # of this checkout can be interrupted there, and none waits to publish from it.
