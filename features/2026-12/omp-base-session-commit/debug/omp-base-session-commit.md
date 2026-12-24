@@ -25,3 +25,8 @@ The reported failing walk retained the base directory on resume. The extension n
 ### final-handoff-review · review · Independent review of the corrected head and no-operations declaration
 
 The original review found that adding a second closing link broke the landing-page guarantee parser (d-r1). Fixed in 5e75fbb7c4 by moving the omp link into the explanation. The real landing page and links test passed, with 159 targeted pytest passes, 128 skipped, 75 Bun passes and clean docs and bundle checks. Renewed independent review found no issues. It confirmed the strict base-session refusal, consistent recovery instructions, preservation of pending chart edits, verified decisions and operator gates, and the operator's declaration that no additional steps are required.
+
+<!-- fr:journal kind=review scope=debug id=reviewed-ci-correction created=2026-12-24T08:16:52+00:00 -->
+### reviewed-ci-correction · review · Independent review of the final wording and operator declaration
+
+No findings on 05ed94fb06. The reviewer confirmed strict base-session refusal, consistent guidance for the same workspace, preserved edits and verified decisions, session-bound operator gates and no extra follow-up. CI had flagged multiple instructions in one step. The revised guide gives each handoff step one instruction. The site-build job passed on the new head, along with local docs checks and 13 targeted documentation tests (one skipped).
