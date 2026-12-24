@@ -25,3 +25,8 @@ scripts/release.py is gone; `logged_pr_dates` moved to scripts/release_forge.py.
 ### root-cause · root-cause · Release membership is read from commit titles and dates, not from the commits
 
 The driver (`release_facts.logged_prs`) and the release check (`release_forge.merged_facts`) each decide which PRs landed since the last final from a proxy: a `(#N)` in the subject, and `merged:>=<release commit date>`. An unnumbered landing is missed (#2085), and a PR the last final shipped is counted again when the forge dates its merge after the release commit (#2217). The forge's commit-to-PR record over the commits after the final tag answers both.
+
+<!-- fr:journal kind=finding scope=debug id=f-env created=2026-12-24T20:47:50+00:00 state=open -->
+### f-env · finding [open] · Git reads in release_check.py, changes.py and check-change-fragment.py inherit the forge token (#2109)
+
+They call subprocess.run without env=, in jobs that set GH_TOKEN.
