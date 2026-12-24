@@ -257,6 +257,24 @@ def test_a_pr_that_is_no_features_passes_with_nothing_recorded(pr: Any, merged_r
     assert _on_fr(merged_repo) == []
 
 
+def test_a_repo_that_left_quiet_since_the_last_fetch_records_nothing(
+    pr: Any, merged_repo: Path, tmp_path: Path
+) -> None:
+    """Review d-r13."""
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr-config", str(tmp_path / "q/origin.git"), str(other))
+    switch = other / ".fr/settings.yaml"
+    switch.write_text(switch.read_text().replace("placement: quiet", "placement: repo"))
+    git(other, "commit", "-qam", "chore(fr): placement repo")
+    git(other, "push", "-q", "origin", "fr-config")
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "edit_pr_labels" in _writes(pr)
+    assert _on_fr(merged_repo) == []
+
+
 def test_a_feature_pushed_from_elsewhere_is_fetched_first(
     pr: Any, merged_repo: Path, tmp_path: Path
 ) -> None:

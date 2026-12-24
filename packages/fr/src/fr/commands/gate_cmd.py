@@ -873,7 +873,8 @@ def _ledger_home(
     if root is None or paths.outside_repo(root) != paths.QUIET:
         return None
     try:
-        fetch_switch(root, command="fr gate pass")
+        if fetch_switch(root, command="fr gate pass") != paths.QUIET:
+            return None  # the repo left quiet since this clone last fetched
         if run is not None:
             holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
             if len(holders) == 1:
