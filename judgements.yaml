@@ -51122,6 +51122,10 @@ queues:
   - kind: queue_merged
     at: '2026-12-24T14:41:10.638814Z'
     main: f385d006e70dbe3cd2683f61acd256333de903f2
+  - kind: release_retry
+    at: '2026-12-24T20:03:24.442288Z'
+    version: 11.5.0
+    by: operator
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
