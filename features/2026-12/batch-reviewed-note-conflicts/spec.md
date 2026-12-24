@@ -18,16 +18,17 @@ asks for as much as before.
 | ID | Requirement |
 |----|-------------|
 | R1 | A pull request says that pages are still true in one file, `.docs-reviews/<name>.yaml` in the product repo, `<name>` being the branch's slug by convention (`feat/foo` gives `feat-foo`). It has exactly two keys: `reviewed`, an ISO date, and `pages`, a non-empty mapping from a page's repo-relative path to a one-line, non-empty note. The path is the same under every placement, and `.fr/docs.yaml` gains no key. |
-| R2 | A covered change without a change of the page is satisfied by a new stamp for that page, and by nothing less. A stamp (page, date, note) is new when a stamp file that the diff added or changed holds it at HEAD and no stamp file held it at the merge base. So a stamp that was already there never counts, whether it is untouched, or its file was renamed or copied. The `stale` finding says so when that is the only reason a page is stale. |
+| R2 | A covered change without a change of the page is satisfied by a new stamp for that page, and by nothing less. A stamp (page, date, note) is new when a stamp file that is absent at the merge base holds it at HEAD, and no stamp file held it at the merge base. So a stamp that was already there never counts, whether it is untouched, its file was renamed or copied, or only its YAML spelling changed. A stamp written into a file that was already there does not count either: two pull requests that edit one old file would conflict again. The `stale` finding says which of these it is when that is the only reason a page is stale. |
 | R3 | Any change of the page file still satisfies the check, as before. |
 | R4 | Two branches that each change a path one page covers, and each only stamp that page, merge without a conflict, in either order, and the combination passes the check. |
-| R5 | A pull request that deletes or renames a stamp file that was there at the merge base and also adds one is refused, with a `mixed-stamps` finding that names the files and says to delete old stamps in a pull request of their own. Two such pull requests can conflict, because git reads the pair as a rename. The finding judges one pull request's diff: `fr docs check --base <ref>` and `deliver`. Without `--base` it is not reported, because that is how the check runs on a merge queue's combination, where one pull request may delete and another add. |
-| R6 | A tracked `.docs-reviews/*.yaml` that is unreadable or breaks R1's shape is a `bad-stamp` finding in every mode, naming the file and the field. A new stamp whose path is not a page of the config is a `bad-stamp` finding too. A stamp already there for a page that has since moved or gone is not reported. |
+| R5 | A pull request that deletes or renames a stamp file that was there at the merge base and also adds one is refused, with a `mixed-stamps` finding that names the files and says to delete old stamps in a pull request of their own. Two such pull requests can conflict, because git reads the pair as a rename. The finding judges one pull request's diff: `fr docs check --base <ref>` and `deliver`. Without `--base` it is not reported, because that is how the check runs on a merge queue's combination, where one pull request may delete and another add. Every text that tells an author to run the check before a pull request gives the `--base` form. |
+| R6 | A tracked `.docs-reviews/*.yaml` that is unreadable or breaks R1's shape is a `bad-stamp` finding in every mode, naming the file and the field. A new stamp whose path is not a page of the config is a `bad-stamp` finding too, in the runs that judge one pull request (R5): in a combination, another pull request may have moved the page. A stamp already there for a page that has since moved or gone is not reported. |
 | R7 | `reviewed:` in a page's front matter is optional. A page that has it is read as before, and a malformed one is still a `bad-page`, so a repo that uses it migrates nothing. |
 | R8 | No page of this repo carries `reviewed:`, and a test fails one that does. The old notes stay in git history only. |
-| R9 | `fr docs status` prints for each page its latest stamp, by date, from the stamp files and the page's own line, and `(none)` (JSON `null`) for a page that has neither. |
+| R9 | `fr docs status` prints for each page its latest stamp, by date, from the stamp files and the page's own line, and `(none)` (JSON `null`) for a page that has neither. Of two on one date the later file name wins, and a file wins over the page's line, so the answer is the same on every machine. `deliver`'s `docs` evidence hashes this listing together with the stamps the change adds. |
 | R10 | `fr docs` stays read-only, and nothing deletes old stamp files automatically. The guide says that a merged stamp is inert and how to delete old ones. |
-| R11 | The texts that tell an author how to stamp a page name the stamp file: the check's own output, the docs-currency guide and shipped rule, the explainers-currency rule, the fr-goal and fr-debugging skills, their generated mirrors, `AGENTS.md`, and any page that describes the stamp. |
+| R11 | The texts that tell an author how to stamp a page name the stamp file: the check's own output, the docs-currency guide and shipped rule, the explainers-currency rule, the fr-goal and fr-debugging skills, their generated mirrors, `AGENTS.md`, and any page that describes the stamp. The check's output and the guide tell the author to name the change in the note, so that two pull requests do not write the same one. The texts that say a covered change always needs a changed page (the `docs` entry of a run's derived evidence and the workflow comments) say a page edit or a new stamp. |
+| R12 | A pull request that touches only stamp files changes nothing installable: it takes the light CI lane and owes no release. |
 
 ## Design
 
@@ -37,7 +38,13 @@ A new pure module `packages/fr/src/fr/docs/stamps.py` holds `STAMPS_DIR` (`.docs
 `Stamp` (page, date, note, file), `StampError` and `parse_stamps(path, text)`, strict and with
 the message style of `parse_page`. A repeated key is an error, through `fr.yamlio.StrictLoader`,
 because a repeated page would otherwise lose a note in silence. Only files directly in the
-directory that end in `.yaml` are stamp files.
+directory that end in `.yaml` are stamp files. Dates and notes are compared as parsed and
+stripped, so quoting changes nothing.
+
+Under quiet and stealth fr keeps its own records off the product branch. A stamp is not one of
+them: it is a statement about a product page, it takes the place of a line of that page, and the
+reviewer must see it in the pull request's diff. So it is product content under every placement,
+like the page.
 
 `fr.docs.load` gains the git half. The stamp files at HEAD and at the merge base are read from
 those commits, with one `git ls-tree` and one `git cat-file --batch` per commit however many files
@@ -46,19 +53,25 @@ there are: files accumulate, so a `git show` each would not do. Structure-only r
 
 ### What is new (R2, R5)
 
-`new = stamps(files at HEAD whose blob differs from the merge base's) - stamps(merge base)`,
+`new = stamps(files at HEAD that are absent at the merge base) - stamps(merge base)`,
 comparing page, date and note. No rename detection is involved, so its threshold decides nothing.
 Two pull requests that write the same note for the same page on the same day are the one case that
-refuses an honest stamp: after the first lands and the second merges `main`, the second's is not
-new. Today's line behaves the same, since it would leave the page unchanged. The finding names the
-file that already holds the stamp, and any other note fixes it.
+refuses an honest stamp: after the first lands and the second merges `main`, the second's is not new. Today's line behaves the same, since it would leave the page unchanged. The finding names the
+file that already holds the stamp, and any other note fixes it. A note that names its change, as the
+texts advise, does not repeat.
 
 `mixed-stamps`: a stamp path at the merge base is absent at HEAD, and a stamp path at HEAD was
 absent at the merge base.
 
 `check()` stays pure: it takes the new stamps and skips a stale page that has one. `evaluate`
 takes `one_change: bool`, which `deliver` sets and `fr docs check` sets when `--base` was given.
-CI's pull request job passes `--base` and its queue push does not, so `ci.yml` needs no edit.
+CI's pull request job passes `--base`; its queue push and `merge_group` runs do not, so `ci.yml`
+needs no edit.
+
+### CI and releases (R12)
+
+`scripts/installable.py` counts a path nobody named as installable. `.docs-reviews/` joins its
+`NOT_INSTALLED_DIRS`, and `OWN_ARTIFACT_DIRS` in `tests/fr_scope.py`, as `.changes/` is in both.
 
 ### Pages (R7, R8)
 
@@ -86,9 +99,12 @@ which `AGENTS.md` already requires there. CI runs `uv run fr` and is not affecte
 ~   gate.py         # evaluate(..., one_change)
 ~   render.py       # the fix text names the stamp file; status shows the latest stamp
 ~ packages/fr/src/fr/commands/docs_cmd.py        # one_change = --base was given
-~ packages/fr/src/fr/run/evidence/derived.py     # deliver judges one change
+~ packages/fr/src/fr/run/evidence/{derived,target}.py  # deliver judges one change; the rule's text
+~ plugins/super-fr/defaults/workflows/*.yaml     # their `docs` comment, and the wheel copy
+~ scripts/installable.py, tests/fr_scope.py      # .docs-reviews/ is not installable
 ~ docs/**/*.md                                   # every page loses `reviewed:`
 ~ plugins/super-fr/{rules,skills}, .claude/rules # and the generated mirrors
+~ AGENTS.md
 + tests/scenarios/docs-review-stamps.sh
 ```
 
