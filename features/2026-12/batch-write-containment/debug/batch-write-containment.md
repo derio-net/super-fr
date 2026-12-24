@@ -30,3 +30,8 @@ ops.trust.referenced_files drops it silently, so its target can change while the
 ### wc-1995-moved-journal · finding [open] · #1995: the pin's exclusions miss a spec journal kept in moved__<spec>
 
 old_journal_rels looks only in the run's own old feature directory. Cause B.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1832-control-chars created=2026-12-24T23:29:36+00:00 state=open -->
+### wc-1832-control-chars · finding [open] · #1832: the ops trust prompt prints control characters
+
+ops.trust.describe never calls strip_control; the tester's describe does. Cause C.
