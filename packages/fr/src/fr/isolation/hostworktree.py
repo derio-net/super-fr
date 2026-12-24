@@ -47,6 +47,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)
+        new_worktree = not worktree.exists()
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)
 
         state = carried_state(
@@ -59,6 +60,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
             placement=placement,
             tracking=stealth.text if stealth is not None else None,
             acts_for=acts_for,
+            new_worktree=new_worktree,
         )
         save_state(state)
         self._write_isolation_marker(

@@ -748,10 +748,16 @@ def _landing_fork(run: Runner, repo_root: Path, merge_base: str, branch: str, ba
         fork, upper = earlier, f"{landing}^1"
 
 
-def _earlier_landing(
-    run: Runner, repo_root: Path, fork: str, branch: str, start: str | None, made_on: str
-) -> dict[str, str]:
-    """{path: fork} for the changes of `branch` that landed before `fork` (#1818).
+def _undone_earlier_landing(
+    run: Runner,
+    repo_root: Path,
+    base_ref: str,
+    fork: str,
+    start: str | None,
+    made_on: str,
+) -> list[str]:
+    """The paths the branch `made_on` landed before `fork` and that the base has since undone
+    (#1818).
 
     The landing walk ends where the branch left the base before the landings it can see.
     When the branch landed, took the base in again (or simply went on) and landed once
@@ -760,72 +766,82 @@ def _earlier_landing(
 
     The graph cannot tell that shape from a branch that was fast-forwarded or rebased onto
     a newer base before its first commit; `made_on`'s reflog can: a commit made on the
-    branch, after `start` and already in `fork`, had landed. The newest one bounds the
-    earlier work. Only the paths that work touched are added, so what the base changed
-    elsewhere is never taken for the branch's. No `start` or no reflog is no evidence, and
-    adds nothing. A failed git call raises, as in `_fork_point`."""
-    if not start or not _at_or_below(run, repo_root, start, fork):
-        return {}
+    branch, after `start` and already in `fork`, had landed. Each path is judged between
+    the first and the last such commit that touched it, never by the tip, whose content
+    also holds what the base did since. Merge commits are left out: what they bring in is
+    not the branch's.
+
+    This only ever adds a missing path. No recorded `start`, one this repo no longer has,
+    or no reflog is no evidence, and adds nothing."""
+    if not start:
+        return []
+    older = run(["git", "merge-base", "--is-ancestor", start, fork], cwd=repo_root)
+    if older.returncode != 0:
+        return []
     held = set(
         _git_out(
             run,
             repo_root,
-            ["rev-list", f"{start}..{fork}"],
+            ["rev-list", "--no-merges", f"{start}..{fork}"],
             f"git rev-list {start[:12]}..{fork[:12]}",
         ).split()
     )
     if not held:
-        return {}
-    landed = next(
-        (sha for sha, _at in _made_on_branch(run, repo_root, made_on) if sha in held), None
+        return []
+    spans: dict[str, tuple[str, str]] = {}  # path: (before its first commit, its last commit)
+    for sha, _at in reversed(_made_on_branch(run, repo_root, made_on)):
+        if sha in held:
+            for path in _diff_names(run, repo_root, [f"{sha}^", sha]):
+                spans[path] = (spans[path][0] if path in spans else f"{sha}^", sha)
+    return [
+        path
+        for path, (before, last) in spans.items()
+        if _undone(run, repo_root, before, last, base_ref, path)
+    ]
+
+
+def _undone(run: Runner, root: Path, before: str, last: str, base_ref: str, path: str) -> bool:
+    """Is the landed change `before..last` of `path` gone from `base_ref`?"""
+
+    def blob(rev: str) -> str | None:
+        found = run(["git", "rev-parse", "--verify", "--quiet", f"{rev}:{path}"], cwd=root)
+        return found.stdout.strip() if found.returncode == 0 else None
+
+    was, landed, now = blob(before), blob(last), blob(base_ref)
+    if landed in (was, now):  # no net change, or still there
+        return False
+    if landed is None:  # a deletion is undone by the old file, not by a new one of its name
+        return now == was
+    return (
+        _branch_change_present_in_file(run, root, before, last, base_ref, path, None) == "missing"
     )
-    if landed is None:
-        return {}
-    earlier = _past_base_merges(run, repo_root, start, landed, fork)
-    touched = set(_diff_names(run, repo_root, [earlier, landed]))
-    # A path whose net change is gone from the tip was undone by the branch itself.
-    return {p: earlier for p in _diff_names(run, repo_root, [earlier, branch]) if p in touched}
 
 
 def _branch_fork_and_changes(
-    run: Runner,
-    repo_root: Path,
-    branch: str,
-    base_ref: str,
-    start: str | None = None,
-    made_on: str | None = None,
-) -> tuple[str, dict[str, str]]:
-    """(fork point, {changed path: the fork it is judged from}) — the one
-    merge-base/fork computation path shared by `branch_changed_paths` and
-    `branch_changes_present`, so the two can never drift (#696/#727/#716 all
-    hardened this diff). `made_on` names the branch whose reflog to read when
-    `branch` is a commit or a remote ref."""
+    run: Runner, repo_root: Path, branch: str, base_ref: str, start: str | None = None
+) -> tuple[str, list[str]]:
+    """(fork point, changed names) — the one merge-base/fork computation path
+    shared by `branch_changed_paths` and `branch_changes_present`, so the two
+    can never drift (#696/#727/#716 all hardened this diff)."""
     mb = run(["git", "merge-base", base_ref, branch], cwd=repo_root)
     if mb.returncode != 0:
         raise IsolationError(
             f"no merge-base for {base_ref} and {branch} — unrelated histories? "
             f"If {base_ref!r} is the wrong base, pass --default-branch <branch>."
         )
-    fork = _fork_point(run, repo_root, mb.stdout.strip(), branch, base_ref, start)
-    changed = {p: fork for p in _diff_names(run, repo_root, [fork, branch])}
-    earlier = _earlier_landing(run, repo_root, fork, branch, start, made_on or branch)
-    return fork, {**earlier, **changed}
+    merge_base = _fork_point(run, repo_root, mb.stdout.strip(), branch, base_ref, start)
+    changed = _diff_names(run, repo_root, [merge_base, branch])
+    return merge_base, changed
 
 
 def branch_changed_paths(
-    run: Runner,
-    repo_root: Path,
-    branch: str,
-    base_ref: str,
-    start: str | None = None,
-    *,
-    made_on: str | None = None,
+    run: Runner, repo_root: Path, branch: str, base_ref: str, start: str | None = None
 ) -> list[str]:
     """The paths `branch` added, modified or deleted since its fork from
     `base_ref` — the same `changed` list `branch_changes_present` diffs
     (§A, 2026-09-28-closeout-always spec). The first half of that function,
     lifted out for close-out's "what did the branch touch"."""
-    return list(_branch_fork_and_changes(run, repo_root, branch, base_ref, start, made_on)[1])
+    return _branch_fork_and_changes(run, repo_root, branch, base_ref, start)[1]
 
 
 def branch_changes_present(
@@ -862,15 +878,37 @@ def branch_changes_present(
     (`IsolationState.base_sha`) — the only evidence of where a fast-forwarded
     branch began (`_fork_point`, #757). `made_on` is the local branch whose reflog says
     what was made on it (default: `landing`'s branch, else `branch`), which finds work
-    that landed before the fork (`_earlier_landing`, #1818).
+    that landed before the fork and was undone since (`_undone_earlier_landing`, #1818).
 
     Conservative: anything it cannot positively confirm reads as missing (a safe
     "STOP and check", never a false "verified").
     """
-    merge_base, forks = _branch_fork_and_changes(
-        run, repo_root, branch, base_ref, start, made_on or (landing.branch if landing else None)
+    merge_base, changed = _branch_fork_and_changes(run, repo_root, branch, base_ref, start)
+    result = _changes_since_fork(run, repo_root, branch, base_ref, merge_base, changed, landing)
+    log_of = made_on or (landing.branch if landing else branch)
+    # A path the branch changed again since the fork is judged above, by its newer content.
+    undone = [
+        p
+        for p in _undone_earlier_landing(run, repo_root, base_ref, merge_base, start, log_of)
+        if p not in changed
+    ]
+    if not undone:
+        return result
+    return MergeVerification(
+        result.changed + undone, result.missing + undone, False, result.superseded
     )
-    changed = list(forks)
+
+
+def _changes_since_fork(
+    run: Runner,
+    repo_root: Path,
+    branch: str,
+    base_ref: str,
+    merge_base: str,
+    changed: list[str],
+    landing: Landing | None,
+) -> MergeVerification:
+    """`branch_changes_present` for `merge_base..branch`, whose paths are `changed`."""
     proof = _Proof(run, repo_root, merge_base, branch, base_ref, landing) if landing else None
     if not changed:
         # A post-squash commit can restore the fork tree. Relative to the
@@ -887,17 +925,8 @@ def branch_changes_present(
     missing = []
     superseded = []
     for path in differing:
-        # `proof` is about the landing of the tip; an earlier landing is another one,
-        # judged by the base's own history of the path.
-        fork = forks[path]
         result = _branch_change_present_in_file(
-            run,
-            repo_root,
-            fork,
-            branch,
-            base_ref,
-            path,
-            proof if fork == merge_base else None,
+            run, repo_root, merge_base, branch, base_ref, path, proof
         )
         if result == "missing":
             missing.append(path)

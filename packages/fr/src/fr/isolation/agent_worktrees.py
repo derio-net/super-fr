@@ -224,29 +224,30 @@ def sweep_agent_worktrees(
     """Classify and (unless `dry_run`) reap finished subagent worktrees. Never
     raises for one worktree: each failure is that worktree's `reap-failed`."""
     t = time.time() if now is None else now
-    lock = _sweep_lock()
-    if lock is None:
+    try:
+        lock = _sweep_lock()
+    except BlockingIOError:
         return [sweep_running(agent_cache_root())]  # the next dispatch or gc re-runs it
+    except OSError as e:
+        why = f"cannot take the sweep lock: {e}"
+        return [GcAction(str(agent_cache_root()), None, VERDICT, "reap-failed", why)]
     try:
         return _sweep(repo_root, dry_run, t, pid_alive)
     finally:
         lock.close()
 
 
-def _sweep_lock() -> IO[str] | None:
+def _sweep_lock() -> IO[str]:
     """Non-blocking flock: every agent dispatch fires a sweep, so concurrent
-    ones are routine; the loser simply returns."""
+    ones are routine. `BlockingIOError` when another holds it."""
     path = agent_cache_root() / ".sweep.lock"
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fh = open(path, "w")  # noqa: SIM115 — held for the sweep, closed by the caller
-    except OSError:
-        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(path, "w")  # noqa: SIM115 — held for the sweep, closed by the caller
     try:
         fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         fh.close()
-        return None
+        raise
     return fh
 
 

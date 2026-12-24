@@ -161,6 +161,46 @@ def test_gc_keeps_a_workspace_reopened_after_its_pr_merged(
     assert wt.is_dir()
 
 
+def test_gc_keeps_a_workspace_reopened_after_its_worktree_was_removed_outside_fr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r6: no `down` ran, so the first workspace's record is still there."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = up(BRANCH)
+    old = load_state(repo, BRANCH)
+    assert old is not None
+    save_state(old.model_copy(update={"created_at": _ago(2)}))
+    with monkeypatch.context() as past:
+        past.setenv("GIT_COMMITTER_DATE", _ago(1))
+        _commit_in_worktree(wt, "mine.txt")
+    _land_on_origin_main(repo, "mine.txt", "payload\n")
+    _git(repo, "worktree", "remove", "--force", str(wt))
+    assert up(BRANCH) == wt
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize("move", ["merge", "empty-commit"])
+def test_gc_keeps_a_workspace_that_took_main_in_after_landing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move: str
+) -> None:
+    """d-r2: the session goes on from the newer main; nothing since then has landed."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = up(BRANCH)
+    _commit_in_worktree(wt, "mine.txt")
+    _git(repo, "merge", "-q", "--ff-only", BRANCH)
+    _land_on_origin_main(repo, "other.txt", "another PR\n")
+    if move == "merge":
+        _git(wt, "merge", "-q", "--no-ff", "-m", "take main in", "origin/main")
+    else:
+        _git(wt, "merge", "-q", "--ff-only", "origin/main")
+        _git(wt, "commit", "-q", "--allow-empty", "-m", "start the next step")
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
 def test_gc_reaps_a_reopened_workspace_once_its_new_work_landed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

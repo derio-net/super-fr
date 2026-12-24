@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.isolation.landing import branch_changed_paths, branch_changes_present
+from fr.isolation.landing import Landing, branch_changed_paths, branch_changes_present
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
 from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationError, IsolationState
@@ -491,3 +491,82 @@ def test_a_branch_moved_to_a_newer_base_before_its_work_has_no_earlier_landing(
     _commit(repo, "R: release", _project("final"))
     assert _verdict(repo, "feature", s) == []
     assert branch_changed_paths(subprocess_runner, repo, "feature", "main", s) == ["a.txt"]
+
+
+def test_an_earlier_landing_never_hides_an_unlanded_commit(tmp_path: Path) -> None:
+    """d-r1: C landed by squash, then the branch took it back and that never landed. The
+    net diff since the fork is empty; only the PR's head says there is work."""
+    repo, s, landed = _relanded(tmp_path, "--ff-only", "--squash")
+    _git(repo, "checkout", "-q", "feature")
+    (repo / "b.txt").unlink()
+    _commit(repo, "take C back", {})
+    pr = {"state": "MERGED", "headRefOid": landed}
+    res = branch_changes_present(
+        subprocess_runner, repo, "feature", "main", s, landing=Landing("feature", "main", pr, None)
+    )
+    assert res.missing == ["b.txt"]
+
+
+def test_another_prs_revert_in_a_shared_file_is_not_the_branchs(tmp_path: Path) -> None:
+    """d-r3: the earlier landing is judged by what it landed, not by the later tip."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A", _project("rc7", "new"))
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "another PR", _project("rc8", "new"))
+    _merge(repo, "feature", "main", "M1")
+    _commit(repo, "C", {"b.txt": "more\n"})
+    _merge(repo, "main", "feature", "L2")
+    _commit(repo, "revert the other PR", _project("rc7", "new"))
+    assert _verdict(repo, "feature", s) == []
+    _commit(repo, "revert A", _project("rc7"))
+    assert _verdict(repo, "feature", s) == ["project.txt"]
+
+
+def test_a_base_commit_landed_through_the_branch_stays_the_bases(tmp_path: Path) -> None:
+    """d-r4: the base fast-forwards to the branch's merge of B1, which takes B1 off the
+    base's first-parent line."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A", {"a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "B1", {"x.txt": "base\n"})
+    _merge(repo, "feature", "main", "M1")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "B2", {"other.txt": "other\n"})
+    _git(repo, "checkout", "-q", "feature")
+    _commit(repo, "C", {"b.txt": "more\n"})
+    _merge(repo, "main", "feature", "L2")
+    _commit(repo, "revert B1", {"x.txt": "orig\n"})
+    assert _verdict(repo, "feature", s) == []
+
+
+@pytest.mark.parametrize(("content", "missing"), [("new\n", []), ("orig\n", ["x.txt"])])
+def test_an_earlier_landed_deletion_is_undone_only_by_the_old_file(
+    tmp_path: Path, content: str, missing: list[str]
+) -> None:
+    """d-r5."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "x.txt").unlink()
+    _commit(repo, "A: delete", {})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _commit(repo, "B", {"other.txt": "other\n"})
+    _merge(repo, "feature", "main", "M1")
+    _commit(repo, "C", {"b.txt": "more\n"})
+    _merge(repo, "main", "feature", "L2")
+    _commit(repo, "the file is back", {"x.txt": content})
+    assert _verdict(repo, "feature", s) == missing
+
+
+def test_a_start_this_repo_does_not_have_is_no_evidence(tmp_path: Path) -> None:
+    """d-r7."""
+    repo, _s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A", {"a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "squash", {"a.txt": "mine\n"})
+    assert _verdict(repo, "feature", "1" * 40) == []

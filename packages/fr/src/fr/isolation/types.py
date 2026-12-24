@@ -230,6 +230,7 @@ def carried_state(
     tracking: str | None = None,
     acts_for: str | None = None,
     artifact_checkout: Path | None = None,
+    new_worktree: bool = False,
 ) -> IsolationState:
     """The record `up` saves, for every target (spec 2026-09-23 §3.C).
 
@@ -241,7 +242,10 @@ def carried_state(
     `up`: it is replaced by a fresh one, with a warning. `target` is the mode
     of the target saving it (gh#569) — always the caller's, never carried.
     `base_sha` is the commit this call cut a new branch from; a resume creates
-    nothing, so it carries the prior record's instead (gh#768)."""
+    nothing, so it carries the prior record's instead (gh#768). `new_worktree`
+    says this call made the worktree: a record left by one removed outside fr
+    keeps its bindings, but `created_at` is this workspace's own, because gc
+    judges the work made since (gh#2022)."""
     prior: IsolationState | None = None
     try:
         prior = load_state(repo_root, branch)
@@ -275,7 +279,9 @@ def carried_state(
         worktree=worktree,
         profile=profile,
         target=target,
-        created_at=prior.created_at if prior else datetime.now(UTC).isoformat(),
+        created_at=prior.created_at
+        if prior and not new_worktree
+        else datetime.now(UTC).isoformat(),
         sessions=list(prior.sessions) if prior else [],
         base_sha=base_sha or (prior.base_sha if prior else None),
         placement=placement or (prior.placement if prior else None),

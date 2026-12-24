@@ -224,12 +224,7 @@ def _archive_branch(repo_root: Path, branch: str, *, no_spec_sweep: bool) -> Non
                 p
                 for ref in refs
                 for p in branch_changed_paths(
-                    subprocess_runner,
-                    repo_root,
-                    ref,
-                    base_ref,
-                    recorded_start(repo_root, branch),
-                    made_on=branch,
+                    subprocess_runner, repo_root, ref, base_ref, recorded_start(repo_root, branch)
                 )
             }
         )

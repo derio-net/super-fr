@@ -270,7 +270,6 @@ def test_a_sweep_that_finds_the_lock_held_says_so(repo: Path) -> None:
     wt = _cached(repo, "agent-behind-lock")
     args = ["isolation", "gc", "--agent-worktrees", "--repo", str(repo)]
     held = _sweep_lock()
-    assert held is not None
     with held:
         result = CliRunner().invoke(app, args)
         as_json = CliRunner().invoke(app, [*args, "--format", "json"])
@@ -278,3 +277,11 @@ def test_a_sweep_that_finds_the_lock_held_says_so(repo: Path) -> None:
     assert "sweep-running → skipped (another sweep is running; nothing was swept)" in result.output
     assert '"verdict": "sweep-running"' in as_json.output
     assert wt.is_dir()
+
+
+def test_a_lock_that_cannot_be_opened_is_a_failure_not_another_sweep(repo: Path) -> None:
+    lock = agent_cache_root() / ".sweep.lock"
+    lock.mkdir(parents=True)  # opening a directory for writing fails for root too
+    (action,) = _sweep(repo)
+    assert (action.verdict, action.action) == ("agent-worktree", "reap-failed")
+    assert "cannot take the sweep lock" in action.detail
