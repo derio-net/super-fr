@@ -380,6 +380,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "fr-branch-convert-real-copy",
         "fr-branch-unconverted",
         "run-found-anywhere",
+        "host-capacity",
     }
     assert on_disk == here
 
@@ -987,6 +988,13 @@ def test_queue_trains(installed: Path, tmp_path: Path) -> None:
     a red PR shown `red at <sha>` and handed back, and on the installed CLI `queue add`'s
     red and conflicting-head notes and `queue list` printing two added, unbuilt PRs."""
     _scenario("queue-trains", installed, tmp_path)
+
+
+def test_host_capacity(installed: Path, tmp_path: Path) -> None:
+    """Rows host-capacity-one-count, -slot-until-gone, -limits and -command (spec
+    2026-12-batch-host-capacity R1-R10): the installed fr's ledger against a stub herdr and
+    docker, its HOME, config and host cache in scratch directories."""
+    _scenario("host-capacity", installed, tmp_path)
 
 
 for _name, _fn in list(globals().items()):

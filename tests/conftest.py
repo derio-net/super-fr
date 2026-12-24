@@ -826,6 +826,15 @@ def _sessions_dir_off_the_operators_machine(
 
 
 @pytest.fixture(autouse=True)
+def _host_capacity_off_the_operators_machine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keep the host capacity ledger (`~/.cache/fr/host/`) out of the operator's cache: a test
+    that reserved a slot there would hold it against the real sessions of this host."""
+    monkeypatch.setenv("FR_HOST_CACHE_DIR", str(tmp_path / "host-cache-sandbox"))
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_session(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear the operator's live `CLAUDE_CODE_SESSION_ID` for the whole suite.
 

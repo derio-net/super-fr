@@ -118,7 +118,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr placement` | Move fr's artifacts between placements, and convert the placement branch. |
 | `fr docs` | Docs currency: pages must keep up with the code they cover (read-only). |
 | `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration). |
-| `fr hosts` | Who staffs a repo's stations on this host (read-only). |
+| `fr hosts` | This host: who staffs a repo's stations, and its count of agent sessions. |
 | `fr change` | Change fragments: the bump and release note of a feature. |
 | `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
@@ -166,8 +166,8 @@ The site: **https://derio-net.github.io/super-fr/**
 ## Viewing the acceptance report
 
 The report is derived from the acceptance fragments and never committed. Render it on your
-machine with `fr acceptance report --open` (it writes the git-ignored
-`docs/acceptance/report.html`; `--format md` writes Markdown). CI shows it on every pull
+machine with `fr acceptance report --open`, which prints the path of the file it writes
+(`--format md` writes Markdown). CI shows it on every pull
 request as a job summary, and the published copy is at
 **https://derio-net.github.io/super-fr/acceptance/**.
 

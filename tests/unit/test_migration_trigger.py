@@ -150,6 +150,8 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
 
     `hosts` was added by 2026-12-batch-station-bindings (R9): `fr hosts check` reads the
     stations, the profile declarations and the host file, and writes only the probe cache.
+    2026-12-batch-host-capacity added `capacity` and `release`, which write only the host's
+    capacity ledger.
 
     `run ready` was added by 2026-12 batch-ready-tickets (R10), as one verb: it lists what
     other verbs of `run` write, moves remote-tracking refs and writes nothing else.

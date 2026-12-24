@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/stations/**
   - packages/fr/src/fr/commands/hosts_cmd.py
   - plugins/super-fr/defaults/stations/**
-reviewed: 2026-12-23 new page (batch-station-bindings)
+reviewed: 2026-12-23 `slots:` links to the page of the ledger that reads it (#2187); 2026-12-23 new page (batch-station-bindings)
 ---
 
 ## What a station is
@@ -151,7 +151,8 @@ bindings:
 - `spaces:` on a binding limits it to some of the host's spaces. In another repo the check
   skips it and says so.
 - `profiles:` lists the profiles this host can enter.
-- `slots:` is the most agent sessions on the host at once.
+- `slots:` is the most agent sessions on the host at once
+  ([Host capacity](host-capacity.md)).
 - `spaces:` lists the spaces the host serves: `<owner>/<repo>`, or `<owner>/<repo>@<branch>`
   for a stealth tracking branch.
 

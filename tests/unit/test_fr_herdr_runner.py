@@ -841,6 +841,15 @@ def test_an_item_with_no_tab_is_absent(herdr: _Herdr) -> None:
     assert HerdrRunner.from_env().session_statuses([item]) == {item.id: "absent"}
 
 
+@pytest.mark.parametrize("answer", [{}, {"raw": "starting"}, {"result": {"type": "tab_list"}}])
+def test_an_answer_without_a_list_of_tabs_is_refused_not_absent(
+    monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(herdr_runner, "_run_herdr", lambda args: answer)
+    with pytest.raises(herdr_runner.HerdrError, match="no list of tabs"):
+        HerdrRunner.from_env().session_statuses([_item()])
+
+
 def test_an_unrecognised_agent_status_is_unknown(herdr: _Herdr) -> None:
     item = _item()
     herdr.listing = _tabs_of((item.id, "weird", "w9:t1", "w9"))

@@ -56,14 +56,29 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
     `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
     spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
-    group (`create`, `check`, `status`, `close`; `render` and `publish` come with the forge
-    plan) and adapts the forge client to `IssueStates`; every verb refuses outside the
-    `repo` placement first (R1), and `close --yes` reads `default_branch_answer`, where
+    group (`create`, `check`, `status`, `render`, `publish`, `close`, `edit`, `save`) and
+    adapts the forge client to `IssueStates`. Under quiet and stealth every epic is in the
+    shared epic root on the placement branch, written through `fr.epic.root` (spec
+    `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone). Under `repo`,
+    `close --yes` reads `default_branch_answer`, where
     "cannot tell" refuses. `epic` is a logical reference kind
     (`fr.acceptance.logical`, `epic:<slug>#D<n>|#S<n>`, the anchor checked, R8). Pure:
     `fr.epic` imports no `typer`, no `rich.console`, no `fr.commands`
     (`tests/unit/test_epic_layering.py`). Not in `READ_ONLY_COMMANDS`: the artifact
     trigger gates it. Author doc: `docs/epics.md`.
+  - **`fr/capacity`** (spec `2026-12-batch-host-capacity`) — one ledger of agent sessions per
+    host, `~/.cache/fr/host/capacity.json` (`FR_HOST_CACHE_DIR` moves it; `tests/conftest.py`
+    sandboxes it for every test). `model.py` (frozen, `extra="forbid"`, `version: 1`),
+    `admission.py` (pure: `decide` and `queue` share one walk, oldest waiter first),
+    `host.py` (`slots:` through `fr.stations.resolve.load_host`, load, memory, `docker info`; an unread
+    sample is a reason, never an exception), `sessions.py` (`RunnerAnswers`: present, absent,
+    silent, elsewhere, server-gone; an `absent` counts only from the terminal server the slot
+    was reserved from) and `ledger.py` (the `HostCapacity` port, `FileHostCapacity` under
+    `fr.file_lock`; runners are asked outside the lock, so an answer applies only to the same
+    token and `launched_at` it was asked about). It imports no runner, no `fr.triage` and no
+    console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is a
+    `fr_dispatch` soft point of its own. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
+    `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
     subagent dispatch; `PhaseHeader.tier` is the harness-neutral hint.
@@ -311,7 +326,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 17 (read 1–17): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
+     writers stamp 18 (read 1–18): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
      kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
      housekeeping entries through the frozen `fr.triage.legacy.QueueRecordV16` as `legacy`
      entries (`was` names the old kind) that are never planned, and (R34, R57) drops a queue
@@ -890,18 +905,14 @@ gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
 fail-loud.
 
-**CI tests the side of S1's gate the release ships.** Every release from `main` is fr 9.2
-or later, past S1's transition gate, while fr in a PR checkout is still 9.1. So every CI
-pytest that runs tests (the shards, `scoped-tests`, `artifact-tests`,
-`opencode-plugin-test`) and `.fr/ci.yaml`'s `fast_tier` pass `--fr-ended`
-(`tests/conftest.py` `_s1_transition_side`); `test_ci_lanes_workflow.py` pins it. Before
-that, PRs ran green at 9.1 and the release went red at 9.2.0-rc.1 for a day and a half,
-while a nightly `S1 ended` run that nobody read had been red for days; it is gone. A
-plain local `uv run pytest` still runs the open side: add `--fr-ended` to see what CI
-sees. A fixture writes the new paths (`.fr/workflows/`, `.fr/profiles.yaml` at
+**Tests run past S1's transition gate.** fr is past 9.2, so an unmarked test runs on the
+ended side with or without `--fr-ended`. Every CI pytest that runs tests (the shards,
+`scoped-tests`, `opencode-plugin-test`) and `.fr/ci.yaml`'s `fast_tier` still pass the flag
+(`tests/conftest.py` `_s1_transition_side`); `test_ci_lanes_workflow.py` pins it.
+A fixture writes the new paths (`.fr/workflows/`, `.fr/profiles.yaml` at
 `schema_version: 3`, `fr-config:.fr/settings.yaml`, a stealth `<branch>-config`); only a
 test of the transition itself writes an old one, marked `s1_open` (or
-`s1_open_subprocess`). The flag is redundant once fr is 9.2 (gh#1796 removes it).
+`s1_open_subprocess`). The flag is redundant now (gh#1796 removes it).
 
 Inside an fr-isolation worktree, always `uv run fr ...`, never bare `fr` —
 the PATH `fr` is whatever was last installed globally (the base clone's
@@ -999,9 +1010,8 @@ tripwire will catch drift anyway:
 ## This repo dogfoods fr-isolation on itself
 
 super-fr is itself fr-enabled — `.devcontainer/dev` + `.devcontainer/admin`
-profiles exist, and `docs/fr/plans/` holds its live plans.
-Any one qualifies it (so does a plan archive, `docs/fr/implemented/plans/` or the legacy
-`archived-plans/`). Both the Claude Code PreToolUse hook and
+profiles exist, and it is on the quiet placement: its plans are on the `fr` branch, under
+`features/<YYYY-MM>/<name>/plans/`. Either one qualifies it. Both the Claude Code PreToolUse hook and
 the OpenCode 2 plugin (`.opencode/plugins/fr-isolation-required.ts`, thin
 re-export of `packages/fr-opencode-plugin`) block file-writing tools
 outside a valid `.fr-isolation` workspace — editing this repo's own source is
@@ -1134,7 +1144,7 @@ id, all dangling once no repo owns the name). Retiring beat awarding it to a
 winner: no repo owns an org-level namespace, so the same trap is closed for
 `optionality-fr` and any future derio-net plugin, and `<org>--<repo>` makes
 the 1:1 rule self-documenting. Root cause in
-`docs/fr/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md`.
+`features/2026-07/marketplace-config-clobber/debug/` on the `fr` branch.
 
 Invariants for any installer touching `~/.claude/plugins`, pinned by
 `tests/integration/test_install_marketplace_namespace.py`:
@@ -1227,8 +1237,8 @@ exists and how it's checked, not a restatement:
   plan and spec are merged to `origin/HEAD` (the runner works from its own
   checkout of main). See
   the spec `2026-05-17-dispatch-reachability-gate`.
-- `docs/fr/implemented/{specs,plans,audits}/` is a real archive, not
-  a dead folder — grep it before assuming there's no prior art for a design
+- `features/` and `repo/audits/` on the `fr` branch are a real archive, not
+  a dead folder — grep them before assuming there's no prior art for a design
   question; specs in particular tend to record the *rationale* a diff alone
   won't show.
 

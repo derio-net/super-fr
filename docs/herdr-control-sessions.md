@@ -8,7 +8,7 @@ covers:
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
-reviewed: 2026-12-23 still true; both herdr runners name the harnesses they start, with no launch change (batch-station-bindings); 2026-12-22 still true, the driver waits for a release-only train it built (#2181); 2026-12-22 still true, a debug batch's red and conflict briefs also say to renew the review (#2174); 2026-12-21 `.fr/triage.yaml` is named as a file of the configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged; 2026-12-20 the driver's typed lifecycle reads change no session handling; dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions; the session controls are unchanged; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions
+reviewed: 2026-12-23 still true, the herdr runner only refuses a tab listing it cannot read (#2187); 2026-12-23 still true; both herdr runners name the harnesses they start, with no launch change (batch-station-bindings); 2026-12-22 still true, the driver waits for a release-only train it built (#2181); 2026-12-22 still true, a debug batch's red and conflict briefs also say to renew the review (#2174); 2026-12-21 `.fr/triage.yaml` is named as a file of the configuration space, on `fr-config` under quiet (docs-placement-accuracy); 2026-12-20 dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged; 2026-12-20 the driver's typed lifecycle reads change no session handling; dispatch checks quiet configuration and rejects malformed model bindings before runner startup; session controls are unchanged; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions; the session controls are unchanged; 2026-12-19 a repo with retired workflow release mode cannot start or replace sessions
 ---
 
 # Herdr control sessions
@@ -318,7 +318,7 @@ reconstructs durable state, never the source transcript or initial goal.
 Scope ownership comes before shared server/pane ownership. On contention, the command
 stops without input. Both OS locks are independently verified. Use reliable local
 `FR_TRIAGE_LOCK_DIR` and `FR_HERDR_CACHE_DIR` when shared storage cannot enforce locks.
-Judgements writers stamp schema 16 (read 1–16); engine-owned replacement
+Judgements writers stamp schema 18 (read 1–18); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 
 A hand-back goes to the pane of the one agent in the batch's labelled tab
