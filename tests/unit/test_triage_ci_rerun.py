@@ -309,3 +309,17 @@ def test_an_already_running_refusal_waits_instead_of_handing_back() -> None:
     verdict = read_verdict(client, "o/r", action.head, lambda: GATES, memo, said.append)
     assert verdict == RerunVerdict("wait")
     assert any("already re-running" in line for line in said)
+
+
+# --- a queue combination's run (super-fr#1816) ------------------------------------------
+
+
+def _pushed() -> list[dict[str, Any]]:
+    """`ci.yml` on a push to `fr-queue/**`: its gate failed only because a job was cancelled."""
+    return [check("ci-ok", "failure", event="push"), check("test", "cancelled", event="push")]
+
+
+def test_a_push_run_is_rerun_only_for_a_caller_that_asks_for_push_runs() -> None:
+    assert rerun_verdict(_pushed(), GATES).kind == "red"
+    assert rerun_verdict(_pushed(), GATES, event="push") == RerunVerdict("rerun", (1,))
+    assert rerun_verdict(CANCELLED_ONLY, GATES, event="push").kind == "red"

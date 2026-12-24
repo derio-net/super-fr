@@ -1,5 +1,6 @@
 """R12 (spec 2026-12-01-restart-fresh-sessions): a collected PR is read through
-`Facts.collected_prs` / `Facts.find_pr`, never one list at a time.
+`Facts.collected_prs` / `Facts.find_pr`, never one list at a time, in `fr.triage` and in the
+command modules (super-fr#1894).
 
 A raw `.prs`, `.batch_prs`, `.judged_prs` or `.gated_prs` on any expression whose last name
 is `facts` (`facts.prs`, `self.facts.prs`), or an `.prs` read on `facts.issues[<n>]`, on the
@@ -18,6 +19,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import fr.commands
 import fr.triage
 
 _LISTS = {"prs", "batch_prs", "judged_prs", "gated_prs"}
@@ -126,10 +128,11 @@ def _matches(key: tuple[str, str, str], hit: Hit) -> bool:
 
 
 def _hits() -> set[Hit]:
-    root = Path(fr.triage.__file__).parent
     found: set[Hit] = set()
-    for path in sorted(root.rglob("*.py")):
-        found |= _scan(path.read_text(), path.relative_to(root).as_posix())
+    for package, prefix in ((fr.triage, ""), (fr.commands, "commands/")):
+        root = Path(package.__file__).parent
+        for path in sorted(root.rglob("*.py")):
+            found |= _scan(path.read_text(), prefix + path.relative_to(root).as_posix())
     return found
 
 

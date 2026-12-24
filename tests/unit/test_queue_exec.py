@@ -1435,3 +1435,66 @@ def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue(
                                    wait_minutes=60)  # fmt: skip
         assert out["rt"].verdict == "pending" and len(needs) == said
     assert "report" in needs[0] and " rt within 60 min" in needs[0]
+
+
+# ------------------------- a combination whose gate failed only on a cancelled job (#1816)
+
+
+def _cancelled_slot(
+    client: Any, rerun: Any, *, wait_minutes: int = 60
+) -> tuple[Any, list[str]]:  # fmt: skip
+    from fr.triage.queue_exec import read_slots
+
+    built = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1,
+             "sha": "c" * 40, "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+             "base": "m" * 40}  # fmt: skip
+    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built)
+    out, needs, _ = read_slots(client, REPO, record, ["ci-ok"], now=NOW,
+                               wait_minutes=wait_minutes, rerun=rerun)  # fmt: skip
+    return out["c" * 40], needs
+
+
+def _ci(name: str, conclusion: str, attempt: int = 1) -> dict[str, Any]:
+    return {**_check(name, conclusion=conclusion), "workflow": "CI", "run_id": 7,
+            "run_attempt": attempt, "run_event": "push",
+            "run_path": ".github/workflows/ci.yml"}  # fmt: skip
+
+
+def _asking(client: Any) -> Any:
+    from fr.triage.ci_rerun import RerunMemo, read_verdict
+
+    return lambda sha: read_verdict(client, REPO, sha, lambda: ["ci-ok"], RerunMemo(), print,
+                                    event="push")  # fmt: skip
+
+
+def test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again() -> None:
+    client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
+    check, needs = _cancelled_slot(client, _asking(client))
+    assert (check.verdict, check.rerun, needs) == ("pending", (7,), [])
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        [_ci("ci-ok", "failure", 2), _ci("test (3)", "cancelled", 2)],  # re-ran once already
+        [_ci("ci-ok", "failure"), _ci("test (3)", "cancelled"), _ci("lint", "failure")],
+        [_ci("ci-ok", "failure"), _ci("test (3)", "success")],
+    ],
+)
+def test_a_combination_that_failed_for_another_reason_is_failing(
+    checks: list[dict[str, Any]],
+) -> None:
+    client = _ChecksOf(checks)
+    check, _ = _cancelled_slot(client, _asking(client))
+    assert (check.verdict, check.failing, check.rerun) == ("failing", ("ci-ok",), ())
+
+
+def test_the_executor_reruns_through_its_port_and_says_when_nothing_started() -> None:
+    ex, events = _recording()
+    asked: list[QueueAction] = []
+    action = QueueAction("queue-rerun", REPO, "re-run", sha="c" * 40, runs=(7,))
+    for started, said in ((True, "re-ran"), (False, "not re-run")):
+        ex.ports = replace(ex.ports, rerun=lambda a, s=started: asked.append(a) or s)
+        (line,) = ex.execute(_plan(action), QueueRecord(repo=REPO, scope="s", base="b0"))
+        assert said in line and (line in ex.quiet) is not started
+    assert asked == [action, action] and events == []
