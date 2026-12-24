@@ -3,7 +3,7 @@ run: 2026-12-batch-ops-replay
 workflow: fr-debugging@2
 branch: fix/batch-ops-replay
 started: '2026-12-24T20:40:23+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: ff736e96fa5ae49e3bb5c8216ab823a922b154418bcc5dcc7c0c585380999f06
   review:
-    state: running
-    at: '2026-12-24T20:59:15+00:00'
+    state: done
+    at: '2026-12-24T21:22:07+00:00'
     units:
       step/review:
         attempts:
@@ -266,8 +266,17 @@ steps:
             predecessor: c4e0eec67ab3c053544baa0e773c77bb90588393b577e9d3ef8adf088e568220
             revision: 9b567e7cd017e583b8e9a5acbeeca34b7e2f29f6490654f0a656709fbe973ca2
             transitions: []
+            receipt: 94034d58dded44368814ab9461c996f870a92dcdbe3b6cdb80007a3e219d8c58
+            results:
+              debug: daaa24e352b5b66e55b83de2ccecdd38051fb16db8733185750fef18ab1ec2ed
           harness: omp
           session: 819a8b38-a0c2-42f0-a2ba-a7734d04ee02
+          returned: '2026-12-24T21:22:07+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: OpsReplayReview3
+          findings: fix-three-causes,earlier-review-1,earlier-review-2,earlier-review-3,earlier-review-4,earlier-review-5,earlier-review-6,d-r7,earlier-review-8
   deliver:
     state: pending
 execution:
