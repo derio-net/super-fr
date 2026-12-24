@@ -20,3 +20,8 @@ scripts/release.py is gone; `logged_pr_dates` moved to scripts/release_forge.py.
 ### hyp-landing-record · hypothesis · The queue's own rebase landings need a landing record: false under train
 
 `queue.release: train` needs `queue.land: push`, and `landing_refusal`/`land_push` allow only merge commits there, whose subject names the PR (queue_slot.py). A squash or rebase therefore comes only from the forge, whose commit-to-PR record is the landing record.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause created=2026-12-24T20:47:27+00:00 -->
+### root-cause · root-cause · Release membership is read from commit titles and dates, not from the commits
+
+The driver (`release_facts.logged_prs`) and the release check (`release_forge.merged_facts`) each decide which PRs landed since the last final from a proxy: a `(#N)` in the subject, and `merged:>=<release commit date>`. An unnumbered landing is missed (#2085), and a PR the last final shipped is counted again when the forge dates its merge after the release commit (#2217). The forge's commit-to-PR record over the commits after the final tag answers both.
