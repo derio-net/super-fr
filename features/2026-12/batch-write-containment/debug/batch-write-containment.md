@@ -40,3 +40,8 @@ ops.trust.describe never calls strip_control; the tester's describe does. Cause 
 ### one-shared-cause · ruled-out · The five members do not share one root cause
 
 Three causes. (A) A path taken from artifact or repo content is used without a refusal when it leaves its root: wc-2027-nested-links, wc-1829-plan-path, wc-1828-dropped-link. One pattern, three separate sites. (B) A lookup in the wrong directory, no path escapes: wc-1995-moved-journal. (C) Text printed without strip_control, no path involved: wc-1832-control-chars.
+
+<!-- fr:journal kind=decision scope=debug id=scope-all-five created=2026-12-24T23:38:09+00:00 decided_by=operator -->
+### scope-all-five · decision · Fix all five members, three causes, in this one PR; no manual follow-up
+
+Asked after the five findings were on record. The operator chose all-five and followup none.
