@@ -25,3 +25,8 @@ Only #2081, #1816 and #1861 touch the landing proof, and each fails at a differe
 ### live-exposure · discovery · On this repo main forbids force-push and requires ci-ok, so #1861 is not reachable here
 
 rules/branches/main holds deletion, non_fast_forward and required_status_checks (ci-ok). Under land: push merge_ref_trust_allowed is already off. #1861 matters for a consumer repo with trust_merge_ref on.
+
+<!-- fr:journal kind=decision scope=debug id=five-causes-answered created=2026-12-24T20:48:43+00:00 -->
+### five-causes-answered · decision · Fix all five causes in this PR; rebuild-and-halt for #2081; one re-run for #1816; no follow-up
+
+Asked in one form after the investigation found five causes; the answers came back at 20:45:48Z: scope all-five, tree rebuild-halt, cancelled rerun-once, followup none. Recorded without answered-by: the form was opened while the entries above were still being written, so fr's transcript check, which counts only a question asked after the last entry, refuses the claim.
