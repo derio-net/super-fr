@@ -25,3 +25,8 @@ own_feature and iter_paths_of each materialise origin/fr. When a fetch moves the
 ### rc-clone · root-cause · Clone race: background git maintenance rewrites a test origin while it is cloned
 
 CI run 51193593234 attempt 1: 'fatal: hardlink different from source at .../objects/info/packs' in test_straggler. Same cause as CI 49976100485, which was fixed for one scenario only.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1980 created=2026-12-24T21:01:11+00:00 -->
+### rc-1980 · root-cause · #1980: a committed deletion counts its parent directory's mtime even where that mtime is ambiguous
+
+Reproduced: a file deleted by a branch commit, then the log, then an ignored *.db written beside it: newest_code_mtime names src/ as newer than the log.
