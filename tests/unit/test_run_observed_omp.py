@@ -637,3 +637,34 @@ def test_l_security_r4_a_child_with_no_progress_entry_is_unlabelled(tmp_path: Pa
     found = file.dispatches()
 
     assert len(found) == 1 and found[0].agent is None
+
+
+def test_children_started_together_by_one_task_call_are_all_observed(tmp_path: Path) -> None:
+    """gh#2207: omp words the result of a call that starts more than one child differently."""
+    names = ["LensDocs", "LensErrors", "LensSecurity"]
+    tasks = [{"agent": "reviewer", "task": f"lens {n}"} for n in names]
+    progress = [
+        {"index": i, "id": n, "agent": "reviewer", "status": "completed"}
+        for i, n in enumerate(names)
+    ]
+    together = _batch(tasks, names, progress)
+
+    def edit(records: list[dict]) -> None:
+        together(records)
+        for record in records:
+            message = record.get("message") or {}
+            if message.get("role") == "toolResult" and message.get("toolName") == "task":
+                message["content"][0]["text"] = (
+                    "Spawned 3 background agents using reviewer.\n"
+                    + "\n".join(f"- `{n}` (job `{n}`)" for n in names)
+                    + '\n3 of them share one wave (`wake: "all"`): results that land close '
+                    "together deliver as one batch.\n3 siblings run together. Overlapping "
+                    "files? Give each file one owner via `write agent://<id>`."
+                )
+
+    file = omp.load(lay_out(tmp_path, edit_main=edit).main)
+    assert file is not None
+
+    assert [(d.child, d.agent, d.prompt, d.finished) for d in file.dispatches()] == [
+        (n, "reviewer", f"lens {n}", True) for n in names
+    ]
