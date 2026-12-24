@@ -125,7 +125,59 @@ steps:
           reviewer: KilledSuiteReviewNine
           findings: fix-1,rev1-1,rev1-2,rev1-3,rev1-4,rev1-5,rev1-6,rev1-7,exec-leak,rev2-1,rev2-2,rev2-3,rev2-4,rev2-5,rev3-1,rev3-2,rev3-3,rev3-4,require-exit,rev4-1,exec-leak-here,rev5-1,rev5-2,rev5-3,rev8-1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-24T11:41:00+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-24T11:41:00+00:00'
+          ticket:
+            id: a58693b827190ac59dcc2c07d0a37b474cedf64d7871c80f9610f95c6c96171a
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-killed-suite-evidence
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-killed-suite-evidence--batch-killed-suite-evidence
+              followup: followup:2026-12-batch-killed-suite-evidence
+            effect: agent
+            inputs:
+              debug: ba114b99e3324bdb02dcd919c32f3bc499a14764aacec83cdb5c11ec868fe3c9
+              followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
+            product_head: c3d3648483fca60641b0bd980d752ea43803351e
+            code_tree: 9805b33f74ceca9e8e8e26b1d4aac51a3c767f32a223353f4e35a831354a817f
+            changes: []
+            predecessor: 4491d93b57ff6ad6b48ac291fe30173fc16afbe89b6c59ae40ea51380916a232
+            revision: ae0cf7446867f44d1029683caa7a95040f1a6cf2bbf0e3664b80368f3c5d4865
+            transitions: []
+          harness: omp
+          session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
 reshape_history:
 - workflow: fr-debugging@2
   cursor: review
