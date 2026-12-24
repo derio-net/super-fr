@@ -21,3 +21,28 @@
 ### scope-answers · decision · Fix all five in one PR; refuse a None Test Plan before delivery; no follow-up steps
 
 Asked at the batch's stop for more than one root cause. The operator chose: all four issues in this one PR plus the unpushed-amendment defect from the comment on #2214, if it reproduces; #2216 as the issue proposes (refused before delivery with the accepted form printed, merged specs keep --na); nothing to change or check before merge or after landing.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2214 created=2026-12-24T21:19:57+00:00 state=fixed -->
+### fix-2214 · finding [fixed] · A gate pass is recorded in the feature whose merge the PR is
+
+fr.placement.ledger.feature_of_pr matches the PR's number, merge commit or head against each feature of the branch; fr gate pass asks before any write and refuses, naming --run. The gate walker's order skip uses the stage's own directory. A directory of records alone is named by fr validate artifacts and withholds no row (CleanLayout.records_alone), unless it ever held anything else. Tests: tests/unit/test_gate_records.py, tests/unit/test_clean_gate_facts.py. Checked read-only on this repo's fr branch: PR #1820 gives 2026-11-epics-kind-and-verbs.
+
+<!-- fr:journal kind=finding scope=debug id=fix-unpushed-base created=2026-12-24T21:19:57+00:00 state=fixed -->
+### fix-unpushed-base · finding [fixed] · An amendment committed and never pushed counts in the next base
+
+fr.placement.ledger.with_unpushed adds what only this checkout holds to the pushed fragment, and the writer folds that. Reproduced first: the row read contested. Test: test_an_amendment_committed_and_never_pushed_counts_in_the_next_base.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2216 created=2026-12-24T21:19:57+00:00 state=fixed -->
+### fix-2216 · finding [fixed] · A Test Plan that is neither steps nor the declaration is refused before delivery
+
+fr.spec.test_plan_refusal, asked at brainstorm, spec-review, deliver and by fr plan self-review; it prints the accepted form. The close-out rule did not change, so a merged spec keeps --na. Both skills show the form.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2207 created=2026-12-24T21:19:57+00:00 state=fixed -->
+### fix-2207 · finding [fixed] · Children of one omp task call are read from its progress entries
+
+OmpFile.dispatches; the wording for one child is still read when there is no progress. Test: test_children_started_together_by_one_task_call_are_all_observed.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2223 created=2026-12-24T21:19:57+00:00 state=fixed -->
+### fix-2223 · finding [fixed] · The record path is normalised once
+
+fr.record.model.own_record; a link or an outside path is a one-line refusal. Tests: tests/unit/test_gate_records.py.

@@ -1,0 +1,3 @@
+schema_version: 1
+none: CI tests cover every change, and no environment, data or setting changes; the
+  operator confirmed it (decision scope-answers)

@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-gate-records
+captures:
+- host: h-12b98750
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T21:20:01+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+    unavailable: reader failed
