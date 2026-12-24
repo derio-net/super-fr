@@ -159,7 +159,7 @@ R11 has no row: `fr docs check` in CI and at `deliver`, and the generated-table 
 
 ## Test Plan
 
-None: every requirement is proven by CI and the candidate walk before merge; no row needs a released build.
+Nothing to walk: every requirement is proven by CI and the candidate walk before merge; no row needs a released build.
 
 ## Implementation Plans
 
