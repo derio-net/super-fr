@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from forge_env import credential_free_env  # noqa: E402
 from versions import BUMPS, Version  # noqa: E402
 
 KEYS = ("bump", "summary")
@@ -244,8 +245,9 @@ def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str:
     import subprocess
 
     done = subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=False, input=stdin
-    )
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=False, input=stdin,
+        env=credential_free_env(),
+    )  # fmt: skip
     if done.returncode != 0:
         raise GitReadError(f"`git {' '.join(args[:2])}` failed: {done.stderr.strip()}")
     return done.stdout
@@ -270,6 +272,7 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
             input="".join(f"{b}\n" for b in todo).encode(),
             capture_output=True,
             check=False,
+            env=credential_free_env(),
         )
         if done.returncode != 0:
             said = done.stderr.decode("utf-8", "replace").strip()
@@ -384,7 +387,7 @@ def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
 
     done = subprocess.run(
         ["git", "log", "-1", "--format=%cI", ref, "--", rel],
-        cwd=repo, capture_output=True, text=True, check=False,
+        cwd=repo, capture_output=True, text=True, check=False, env=credential_free_env(),
     )  # fmt: skip
     return _when(done.stdout.strip()) if done.returncode == 0 else None
 
@@ -417,8 +420,9 @@ def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
     import subprocess
 
     done = subprocess.run(
-        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True, check=False
-    )
+        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True, check=False,
+        env=credential_free_env(),
+    )  # fmt: skip
     return done.stdout if done.returncode == 0 else None
 
 
@@ -446,7 +450,7 @@ def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
 
     got = subprocess.run(
         ["git", "rev-list", "-1", "--first-parent", f"--before={merged_at}", fr_sha],
-        cwd=repo, capture_output=True, text=True, check=False,
+        cwd=repo, capture_output=True, text=True, check=False, env=credential_free_env(),
     )  # fmt: skip
     out = got.stdout.strip()
     return out if got.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", out) else None

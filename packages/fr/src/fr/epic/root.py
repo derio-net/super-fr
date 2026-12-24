@@ -225,17 +225,17 @@ def _commit(h: Home, files: Sequence[Path], message: str) -> str | None:
 
 def _push(h: Home, head: str, base: str) -> bool:
     """Push *head* to the placement branch only while the remote still holds *base*;
-    whether it landed (False: the remote moved). Any other refusal raises."""
-    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+    whether it landed (False: the remote moved). A refusal or a failed connection raises."""
+    from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
     try:
         landed = push_ref_cas(
             h.worktree, "origin", head, f"refs/heads/{h.branch}", expected_old=base
         )
-    except (PushRefusedError, GitError) as e:
+    except GitError as e:
         raise EpicRootRefused(
-            f"origin refused the push of the epic root's change to `{h.branch}` "
-            f"({str(e).strip()}); nothing was written"
+            f"origin {push_verb(e)} the push of the epic root's change to `{h.branch}` "
+            f"({str(e).strip()}); nothing was written here"
         ) from e
     if landed:
         _git(h.worktree, "update-ref", h.tracking, head)

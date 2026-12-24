@@ -174,6 +174,20 @@ def test_an_unwritable_remote_refuses_at_once(kind: str, tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize("kind", KINDS)
+def test_a_dead_connection_is_not_called_a_refusal(kind: str, tmp_path: Path) -> None:
+    """gh#1959: nobody refused the push, so the operator retries instead of looking for a
+    permission. The fetch URL still answers; port 1 of this host takes no connection."""
+    fixture = placed(kind, tmp_path)
+    paths.space_for(fixture.root)
+    tip = fixture.tip()
+    git(_worktree(fixture), "config", "remote.origin.pushurl", "http://127.0.0.1:1/r.git")
+    with pytest.raises(EpicRootRefused, match="did not confirm the push") as caught:
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert "refused the push" not in str(caught.value)
+    assert fixture.tip() == tip and _local_ahead(fixture) == "0"
+
+
+@pytest.mark.parametrize("kind", KINDS)
 def test_a_refusing_build_leaves_the_epic_root_as_it_was(kind: str, tmp_path: Path) -> None:
     fixture = placed(kind, tmp_path)
     before = fixture.tip()

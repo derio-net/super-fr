@@ -705,3 +705,129 @@ def test_push_ref_cas_tells_a_stale_lease_from_a_refusal(tmp_path: Path, origin:
     _refuse_pushes(origin)
     with pytest.raises(gitseam.PushRefusedError, match="refused by policy"):
         gitseam.push_ref_cas(a, str(origin), head, f"{ref}-2", expected_old=None)
+
+
+# ------------------------------------- a failed connection is not a refusal (gh#1959)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "fatal: unable to access 'https://h/r/': Could not resolve host: h",
+        "ssh: connect to host h port 22: Connection refused\n"
+        "fatal: Could not read from remote repository.",
+        "`git push` timed out after 300s in /w",
+        "fatal: unable to access 'https://h/r/': OpenSSL SSL_connect: SSL_ERROR_SYSCALL",
+        "fatal: unable to access 'https://h/r/': The requested URL returned error: 503",
+        "fatal: unable to access 'https://h/r/': Could not resolve proxy: p",
+        "fatal: unable to access 'https://h/r/': Empty reply from server",
+        "fatal: unable to access 'https://h/r/': CONNECT tunnel failed, response 502",
+        "fatal: unable to access 'https://h/r/': gnutls_handshake() failed: Error in the pull",
+        "fatal: unable to access 'https://h/r/': GnuTLS recv error (-110)",
+        "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly",
+        "Connection to h closed by remote host.\nfatal: Could not read from remote repository.",
+        "Timeout, server h not responding.\nfatal: Could not read from remote repository.",
+        "ssh: connect to host h port 22: Host is down\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: Internal server error\nfatal: Could not read from remote repository.",
+        "fatal: unable to access 'https://h/r/': Proxy CONNECT aborted",
+        "fatal: unable to access 'https://h/r/': Error in the HTTP2 framing layer",
+        "fatal: unable to access 'https://h/r/': Received HTTP code 502 from proxy after CONNECT",
+    ],
+)
+def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    head = _git(a, "rev-parse", "HEAD").strip()
+
+    def dead(args: list[str], cwd: Path) -> str:
+        raise gitseam.GitError(words)
+
+    monkeypatch.setattr(gitseam, "git", dead)
+    with pytest.raises(gitseam.TransientPushError):
+        gitseam.push_ref_cas(a, str(origin), head, ref_name(SCOPE_ID), expected_old=None)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403\n"
+        "send-pack: unexpected disconnect while reading sideband packet\n"
+        "fatal: the remote end hung up unexpectedly",
+        "git@h: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+        "ERROR: Repository not found.\nfatal: Could not read from remote repository.",
+        "ERROR: The key you are authenticating with has been marked as read only.\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: This repository was archived so it is read-only.\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: You are not allowed to push code to this project.\n"
+        "fatal: Could not read from remote repository.",
+        "fatal: unable to access 'https://h/r/': CONNECT tunnel failed, response 403",
+        "fatal: unable to access 'https://h/r/': Received HTTP code 407 from proxy after CONNECT",
+        "Host key verification failed.\nfatal: Could not read from remote repository.",
+        "Received disconnect from h port 22:2: Too many authentication failures\n"
+        "fatal: Could not read from remote repository.",
+        "remote: Invalid username or token.\nfatal: Authentication failed for 'https://h/r/'",
+        "! [remote rejected] x -> y (pre-receive hook declined)",
+        "fatal: unable to access 'https://h/openssl/': The requested URL returned error: 403",
+        "`git push https://h/openssl x` failed in /w: error: failed to push some refs",
+    ],
+)
+def test_push_ref_cas_still_reads_a_denied_push_as_a_refusal(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, words: str
+) -> None:
+    """git ends a denied push with a hang-up or "could not read" too: the denial decides."""
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    head = _git(a, "rev-parse", "HEAD").strip()
+
+    def denied(args: list[str], cwd: Path) -> str:
+        raise gitseam.GitError(words)
+
+    monkeypatch.setattr(gitseam, "git", denied)
+    with pytest.raises(gitseam.PushRefusedError):
+        gitseam.push_ref_cas(a, str(origin), head, ref_name(SCOPE_ID), expected_old=None)
+
+
+def test_a_state_push_over_a_dead_connection_is_neither_a_refusal_nor_a_conflict(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import gitseam
+    from fr.triage.state_ref import StateRefPushFailed
+
+    a = _clone(tmp_path, "a", origin)
+    state = _state(a)
+    _fill(state, {"judgements.yaml": b"a\n"})
+    real = gitseam.git
+
+    def dead(args: list[str], cwd: Path) -> str:
+        if args[0] in ("push", "ls-remote"):
+            raise gitseam.GitError("fatal: Could not resolve host: h")
+        return real(args, cwd)
+
+    monkeypatch.setattr(gitseam, "git", dead)
+    with pytest.raises(StateRefPushFailed, match="whether the push landed is not known") as caught:
+        push_state(state, str(origin), SCOPE_ID, expected_old=None, **PRIVATE)
+    assert not isinstance(caught.value, StateRefPushRefused)
+    assert read_base(state) is None
+
+
+# ----------------------------------------------------- odd file names (gh#2035)
+
+
+def test_commit_tree_from_paths_keeps_every_name_exactly(tmp_path: Path, origin: Path) -> None:
+    from fr.triage import gitseam
+
+    a = _clone(tmp_path, "a", origin)
+    root = tmp_path / "files"
+    root.mkdir()
+    names = ["a\nb", "a\tb", '"q"', "end\r", " lead", "plain", "é"]
+    for n in names:
+        (root / n).write_bytes(n.encode())
+    sha = gitseam.commit_tree_from_paths(a, root, names, parent=None, message="m")
+    held = {rel: gitseam.blob_bytes(a, blob) for _m, blob, rel in gitseam.tree_files(a, sha)}
+    assert held == {n: n.encode() for n in names}

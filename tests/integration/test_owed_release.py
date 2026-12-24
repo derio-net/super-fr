@@ -41,7 +41,8 @@ def _candidate(tmp_path: Path) -> tuple[World, Path]:
     w = world(tmp_path)
     files = tmp_path / "surfaces"
     _seed(files)
-    scripts = ("release_program", "changes", "installable", "version_surfaces", "versions")
+    scripts = ("release_program", "changes", "forge_env", "installable", "version_surfaces",
+               "versions")  # fmt: skip
     base = w.move_main({
         **{p.relative_to(files).as_posix(): p.read_text() for p in files.rglob("*")
            if p.is_file()},

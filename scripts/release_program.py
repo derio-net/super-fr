@@ -57,7 +57,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -70,6 +69,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changes  # noqa: E402
 import installable  # noqa: E402
 import version_surfaces as vs  # noqa: E402
+from forge_env import credential_free_env  # noqa: E402
 from versions import FINAL_TAG_RE, RC_TAG_RE, Version  # noqa: E402
 
 FACTS_SCHEMA = 1
@@ -107,14 +107,6 @@ ARTIFACT_TREES = (
 none of them (spec 2026-12-09-quiet-cutover R27): a PR that moves an artifact's version
 migrates its own artifacts, and a read across features migrates in memory."""
 
-_AUTH_ENV_VARS = (
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-    "FR_RELEASE_STATUS_TOKEN",  # release.yml's workflow token for the merged-PR read
-)
-
 
 class ReleaseError(Exception):
     """A refusal: nothing is released, and the message says why."""
@@ -122,11 +114,6 @@ class ReleaseError(Exception):
     def __init__(self, message: str, code: int = EXIT_REFUSED) -> None:
         super().__init__(message)
         self.code = code
-
-
-def credential_free_env() -> dict[str, str]:
-    """The environment minus every forge credential: the release reads none."""
-    return {k: v for k, v in os.environ.items() if k not in _AUTH_ENV_VARS}
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:

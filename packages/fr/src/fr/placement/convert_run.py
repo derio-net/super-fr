@@ -181,12 +181,14 @@ def _push(place: Place, sha: str, tip: str) -> bool:
     clone never pushed."""
     if place.placement == paths.STEALTH:
         _refuse_visible(place)
-        from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+        from fr.triage.gitseam import GitError, push_ref_cas, push_verb
 
         try:
             return push_ref_cas(place.repo, REMOTE, sha, place.ref, expected_old=tip)
-        except (PushRefusedError, GitError) as e:
-            raise ConvertError(f"{place.name} refused the conversion: {str(e).strip()}") from e
+        except GitError as e:
+            raise ConvertError(
+                f"{place.name} {push_verb(e)} the conversion: {str(e).strip()}"
+            ) from e
     done = run_git(place.repo, ["push", REMOTE, f"{sha}:{place.ref}"])
     if done.returncode == 0:
         return True

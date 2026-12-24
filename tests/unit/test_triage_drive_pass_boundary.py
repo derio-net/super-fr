@@ -25,7 +25,7 @@ from fr.triage.errors import ConfigError, TriageError
 from fr.triage.gitseam import GitError
 from fr.triage.lease import Lease, LeaseExpired, LeaseHeld
 from fr.triage.privacy import PrivacyError
-from fr.triage.state_ref import StateRefConflict, StateRefPushRefused
+from fr.triage.state_ref import StateRefConflict, StateRefPushFailed, StateRefPushRefused
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     _sandbox,
@@ -72,6 +72,7 @@ def test_classify_an_expired_lease_resumes_with_lease_take() -> None:
     ("exc", "cause"),
     [
         (StateRefPushRefused("the remote refused the push"), "push-refused"),
+        (StateRefPushFailed("the connection failed"), "push-failed"),
         (GitError("`git fetch origin` failed in /x: Could not resolve host"), "git:fetch"),
         (GitError("`git -C /x -c a=b push origin HEAD` failed in /x: no"), "git:push"),
         (GitError("cannot run git: no such file"), "git:run"),
