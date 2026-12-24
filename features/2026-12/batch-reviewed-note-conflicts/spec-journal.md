@@ -362,3 +362,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-reviewed-note-conflicts-3969bfc3fc00-a6033d9f created=2026-12-24T17:39:36+00:00 decided_by=operator -->
 ### leftovers-feat-batch-reviewed-note-conflicts-3969bfc3fc00-a6033d9f · decision · Grow leftovers-feat-batch-reviewed-note-conflicts-3969bfc3fc00-a6033d9f
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-reviewed-note-conflicts-3969bfc3fc00-a6033d9f-2 created=2026-12-24T18:17:47+00:00 decided_by=operator -->
+### leftovers-feat-batch-reviewed-note-conflicts-3969bfc3fc00-a6033d9f-2 · decision · Grow
