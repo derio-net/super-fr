@@ -342,3 +342,8 @@ Operator: fix in this PR. AGENTS.md, README.md, docs/herdr-control-sessions.md a
 ### l-docs-accuracy-r1-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r1: AGENTS.md says a PR checkout is still fr 9.1, that plain pytest runs the pre-9.2 side, and names an artifact-tests job
 
 Covered by the operator's answer to fix the older statements in AGENTS.md in this PR: the paragraph now says that tests run past S1's gate with or without the flag, and names no artifact-tests job.
+
+<!-- fr:journal kind=review scope=plan id=merge-main-11-2-0 created=2026-12-24T10:25:29+00:00 -->
+### merge-main-11-2-0 · review · Review of the merge with main 11.2.0
+
+MergeReview1 read the merge, host_slots on load_host, and the corrected statements. findings: merge-r1, merge-r2, merge-r3 (in), merge-r4 (out, same class as older-doc-statements, corrected with it).
