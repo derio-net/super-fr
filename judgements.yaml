@@ -32731,6 +32731,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:08:07.275219Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -43652,6 +43659,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:08:13.655948Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -49819,6 +49833,34 @@ queues:
   - kind: queue_merged
     at: '2026-12-24T00:23:55.936304Z'
     main: 2d2aa2f127c5e845660cd9aac19dbfa780a52b0a
+  - kind: approval
+    at: '2026-12-24T10:06:25.145436Z'
+    entry:
+      pr: 2215
+      kind: operator
+    head: 05ed94fb06b89af16955bdac86534fa345775144
+    patch_id: fcd4b3050711cb83b0d6d61a9648181c2b9aec25
+  - kind: train_open
+    at: '2026-12-24T10:07:00.723363Z'
+    base: 2d2aa2f127c5e845660cd9aac19dbfa780a52b0a
+    members:
+    - pr: 2215
+      kind: operator
+  - kind: queue_built
+    at: '2026-12-24T10:07:52.998606Z'
+    slot: 1
+    sha: b5e686fc7c30feadbd10b4860895dbefcbd4e78c
+    entry:
+      pr: 2215
+      kind: operator
+    head: 05ed94fb06b89af16955bdac86534fa345775144
+    patch_id: fcd4b3050711cb83b0d6d61a9648181c2b9aec25
+    base: 2d2aa2f127c5e845660cd9aac19dbfa780a52b0a
+    parent: 2d2aa2f127c5e845660cd9aac19dbfa780a52b0a
+    release:
+      sha: 51b9e70baec0baf7ef448da3ea801a9663a9bfa5
+      kind: final
+      version: 11.2.1
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
