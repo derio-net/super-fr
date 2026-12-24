@@ -203,3 +203,18 @@ QueueLandingFinalHead confirmed that no product code changed since QueueLandingC
 ### main-merged · discovery · Main moved to v11.5.1 after the green CI run, so it was merged in
 
 deliver takes CI only against the base as it stands. The merge had no conflict. It brings batches ops-replay and release-facts, which change gitseam and the release facts the queue reads.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-24T23:30:49+00:00 state=open review_scope=out -->
+### d-r14 · finding [open] (reviewer: out of scope) · gitseam._DENIED (from main) also searches the echoed push command, so a PR branch named with "unauthorized" turns a dead connection into a queue halt instead of a transient retry
+
+packages/fr/src/fr/triage/gitseam.py, is_transport_failure, reached from push_leased. A GitError message holds the whole git push command line, so every PR branch name in it. Commit f41d57085e added the word unauthorized to the denial pattern, which is checked before the transport pattern. With branch fix/unauthorized-retry a DNS failure gives held and refused, which halts the queue until an operator retries; with fix/x it gives transient. Nothing wrong lands. Fix: keep git's own output on GitError as a field of its own and classify that.
+
+<!-- fr:journal kind=review scope=debug id=review-merged-head created=2026-12-24T23:30:49+00:00 -->
+### review-merged-head · review · Independent review of the merged head 6a2bdd73a5: one out-of-scope finding
+
+QueueLandingMergedReview found no defect in the branch's change and no semantic conflict with v11.5.1, judged the follow-up declaration of none right, and raised d-r14, which came with main.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-24T23:30:49+00:00 state=open resolves=d-r14 out_of_scope=true -->
+### d-r14-resolved · finding [out-of-scope] · resolves d-r14: gitseam._DENIED (from main) also searches the echoed push command, so a PR branch named with "unauthorized" turns a dead connection into a queue halt instead of a transient retry
+
+True, but main's commit f41d57085e brought it and this branch does not change gitseam.py.
