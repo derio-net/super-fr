@@ -315,3 +315,8 @@ Fix these four now, and file an issue proposing the stricter rule for a later re
 ### require-exit-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2218] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2218.
+
+<!-- fr:journal kind=discovery scope=debug id=ci-round-1 created=2026-12-24T11:28:11+00:00 -->
+### ci-round-1 · discovery · First CI run: three checks failed, none in the fix's code
+
+A scenario pinned the agents version 12, a docs sentence was too long for the writing standard, and the change fragment lay in .changes instead of on the fr branch. All three are corrected, and main was merged in twice (only the reviewed: stamps of two docs pages conflicted; both notes are kept). CI run 51572521832 is green on 0e9d774d3a.
