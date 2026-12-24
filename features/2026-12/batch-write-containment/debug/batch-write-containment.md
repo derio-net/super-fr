@@ -20,3 +20,8 @@ registry._on_the_placement globs without clean_layout.unlinked, and own_feature 
 ### wc-1829-plan-path · finding [open] · #1829: the run cursor's plan path is joined unchecked under repo
 
 ops.placement.plan_dir accepts ../ and absolute paths, so ops and probes load from outside the workspace. Cause A.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1828-dropped-link created=2026-12-24T23:28:57+00:00 state=open -->
+### wc-1828-dropped-link · finding [open] · #1828: a probe file linked out of the workspace is left out of the trust fingerprint
+
+ops.trust.referenced_files drops it silently, so its target can change while the grant holds. Shared by tester/trust.py. Cause A.
