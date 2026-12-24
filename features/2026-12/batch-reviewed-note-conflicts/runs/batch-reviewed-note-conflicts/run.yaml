@@ -3,7 +3,7 @@ run: 2026-12-batch-reviewed-note-conflicts
 workflow: fr-goal-light@2
 branch: feat/batch-reviewed-note-conflicts
 started: '2026-12-24T14:58:23+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-24T16:22:22+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-24T16:22:58+00:00'
+    state: done
+    at: '2026-12-24T16:24:22+00:00'
+    emitted:
+      plan: plans/reviewed-note-conflicts
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: e2df1b6531a7ac8a1f8b2106cd7d53ecfd02edeb31aead2565bb315791341717
+            receipt: a5171085745255118e9268721f4c2d0f24f75343da7c2a01ba26a5760ff8305d
+            results:
+              spec: e2df1b6531a7ac8a1f8b2106cd7d53ecfd02edeb31aead2565bb315791341717
           harness: omp
           session: e31bfbf9-4767-4fda-b18c-b262436c65d3
+          returned: '2026-12-24T16:24:22+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
