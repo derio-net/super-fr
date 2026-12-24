@@ -180,8 +180,8 @@
       "truncated": false
     },
     "reviewed-note-conflicts": {
-      "column": "running",
-      "column_since": "2026-12-24T14:57:02.450598Z",
+      "column": "pr-open",
+      "column_since": "2026-12-24T16:30:34.345433Z",
       "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-24T16:21:44.168162Z",
@@ -206,6 +206,13 @@
           "wait": "you",
           "start": "2026-12-24T15:04:56.153977Z",
           "end": "2026-12-24T16:21:44.168162Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-24T16:21:44.168162Z",
+          "end": "2026-12-24T16:30:34.345433Z",
           "first_seen": false
         }
       ],
