@@ -14,6 +14,33 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2221":
+    tier: 3
+    theme: docs
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "The docs check prints file names from a pull request without escaping them, so a name can hold terminal control codes."
+    note: "Wave 37, docs-and-validator."
+  "super-fr#2222":
+    tier: 3
+    theme: docs
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "The docs guide says a push that changes the docs settings deploys the site. Under quiet it does not."
+    note: "Wave 37, docs-and-validator."
+  "super-fr#2223":
+    tier: 3
+    theme: evidence
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "fr run resolve ends in a traceback when the record path holds two dots, though it names the right file."
+    note: "Wave 37, gate-records."
   "super-fr#2214":
     tier: 2
     theme: gates
