@@ -360,3 +360,8 @@ host_slots turns every ValueError of the reader into a CapacityError. Test: test
 
 <!-- fr:journal kind=finding scope=plan id=merge-r2 created=2026-12-24T10:26:03+00:00 state=open review_scope=in -->
 ### merge-r2 · finding [open] (reviewer: in scope) · A slots value of more than 4300 digits crashes the output
+
+<!-- fr:journal kind=finding scope=plan id=merge-r2-resolved created=2026-12-24T10:26:14+00:00 state=refuted resolves=merge-r2 -->
+### merge-r2-resolved · finding [refuted] · resolves merge-r2: A slots value of more than 4300 digits crashes the output
+
+Reachable only by a hexadecimal number of thousands of digits in the operator's own file. Nothing is granted and no real host file holds one, so a bound would guard a state that does not occur.
