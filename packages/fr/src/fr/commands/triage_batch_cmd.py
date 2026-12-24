@@ -386,10 +386,8 @@ def make_checkout(path: Path | None) -> Checkout:
 
 
 def pr_branches(facts: Facts, repo: str) -> dict[int, str]:
-    """Each of *repo*'s PRs in *facts*, by number, with its head branch: the batch PRs, the
-    unlinked ones and every PR an issue links (where collect files a batch's own PR)."""
-    linked = (p for i in facts.issues for p in i.prs)
-    return {p.number: p.head_ref for p in (*facts.batch_prs, *facts.prs, *linked) if p.repo == repo}
+    """Each of *repo*'s PRs in *facts*, by number, with its head branch."""
+    return {p.number: p.head_ref for p in facts.collected_prs(repo)}
 
 
 def patch_id_reader(checkout: Checkout, branches: Mapping[int, str]) -> PatchIdOf:
