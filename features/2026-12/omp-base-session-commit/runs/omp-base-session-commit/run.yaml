@@ -3,11 +3,11 @@ run: 2026-12-omp-base-session-commit
 workflow: fr-debugging@2
 branch: fix/omp-base-session-commit
 started: '2026-12-23T23:20:25+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T07:57:42+00:00'
+    state: done
+    at: '2026-12-24T07:58:18+00:00'
     emitted:
       debug: debug/omp-base-session-commit.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 65d4dff8c3180830004e09ba4b9e03836ae446ca23a99df2345b5a4ba32dd601
             revision: 9354e71cc966a1b51504d782f0a063134cdf705fd578c3ab884194f3fb06d54d
             transitions: []
+            receipt: e476894f9a334319b5bf1bf3798c8fb31c07b54dd4972b6bb23e5ec5f790aa61
+            results: {}
           harness: omp
           session: 01a2a533-cb64-7227-82ef-cc9db8731683
+          returned: '2026-12-24T07:58:18+00:00'
+          outcome: done
+        evidence:
+          followup: a8aadc277ee6ecce478e62578ad1827caee926f2f3fe282b055849b51e3dfa39
   review:
     state: pending
   deliver:
