@@ -1,2 +1,0 @@
-bump: patch
-summary: "A killed or cut-off test run no longer reads as a pass: the long-command form keeps the suite's exit status and a separate record, and fr refuses the log of a run that did not finish; ending `fr isolation exec` ends its command in the container"
