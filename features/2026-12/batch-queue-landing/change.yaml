@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: the merge queue checks the files of what it lands, re-runs a combination's cancelled CI once, and trusts a merge ref only where force-push is blocked
