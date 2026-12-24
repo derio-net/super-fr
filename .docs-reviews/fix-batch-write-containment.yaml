@@ -1,0 +1,4 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-devops-gate.md: "#1829: the stage now refuses a run whose plan path leaves the checkout; the stages the page describes are unchanged"
+  docs/reference/cli.md: "#1828, #1832: fr ops trust refuses a linked-out probe file and strips control characters; no command, option or help line changed"
