@@ -125,8 +125,10 @@ steps:
           reviewer: KilledSuiteReviewNine
           findings: fix-1,rev1-1,rev1-2,rev1-3,rev1-4,rev1-5,rev1-6,rev1-7,exec-leak,rev2-1,rev2-2,rev2-3,rev2-4,rev2-5,rev3-1,rev3-2,rev3-3,rev3-4,require-exit,rev4-1,exec-leak-here,rev5-1,rev5-2,rev5-3,rev8-1
   deliver:
-    state: running
-    at: '2026-12-24T11:41:00+00:00'
+    state: done
+    at: '2026-12-24T12:05:28+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2219
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 4491d93b57ff6ad6b48ac291fe30173fc16afbe89b6c59ae40ea51380916a232
             revision: ae0cf7446867f44d1029683caa7a95040f1a6cf2bbf0e3664b80368f3c5d4865
             transitions: []
+            receipt: 94cbfddf2bae85a9f525eeae3ee7fbed82e8db1a74476e9d08ca63c39797bfda
+            results: {}
           harness: omp
           session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
+          returned: '2026-12-24T12:04:27+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c3d3648483fca60641b0bd980d752ea43803351e+026eff5a28f54aa50837cd88575852ceab54a327;proof=9c104d062cbaabba1dfedf8cefb69de4dd486868.e9384ee99d172905b3711a635be5816e0b8b2f4aa4893442983a1b2c004ec95f;tree=9805b33f74ceca9e8e8e26b1d4aac51a3c767f32a223353f4e35a831354a817f
+          docs: 026eff5a28f54aa50837cd88575852ceab54a327:31c327b374aeb5d980c025d121a10414f0091dd2306fa1dc7dc514b153f966ac
+          tester-pre: none:7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: review
