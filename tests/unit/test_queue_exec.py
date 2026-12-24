@@ -1300,8 +1300,9 @@ def test_a_planted_release_halts_the_queue_and_lands_nothing(
     monkeypatch.setattr(type(ex), "_land", lambda *a: pytest.fail("must not land"))
     land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
     lines = ex.execute(_plan(land), QueueRecord(repo=REPO, scope="s", base="b0"))
-    assert [e.kind for e in events] == ["queue_halt", "train_end"]
-    assert "another tree" in events[0].detail
+    # the train ends first: a driver killed between the two never keeps the planted commit
+    assert [e.kind for e in events] == ["train_end", "queue_halt"]
+    assert "another tree" in events[1].detail
     assert "held" in lines[0]
 
 
@@ -1471,7 +1472,8 @@ def _asking(client: Any) -> Any:
 
 def test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again() -> None:
     client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
-    check, needs = _cancelled_slot(client, _asking(client))
+    since_build = int((NOW - datetime(2026, 11, 20, 10, tzinfo=UTC)).total_seconds() // 60)
+    check, needs = _cancelled_slot(client, _asking(client), wait_minutes=since_build + 1)
     assert (check.verdict, check.rerun, needs) == ("pending", (7,), [])
 
 
@@ -1489,6 +1491,21 @@ def test_a_combination_that_failed_for_another_reason_is_failing(
     client = _ChecksOf(checks)
     check, _ = _cancelled_slot(client, _asking(client))
     assert (check.verdict, check.failing, check.rerun) == ("failing", ("ci-ok",), ())
+
+
+def test_a_rerun_the_forge_keeps_refusing_ends_as_failing_without_any_memory() -> None:
+    """Review d-r1: a driver that runs one process per pass forgets the refusal, so the wait
+    since the build bounds it."""
+    client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
+    check, _ = _cancelled_slot(client, _asking(client), wait_minutes=1)  # built hours ago
+    assert (check.verdict, check.rerun) == ("failing", ())
+
+
+def test_a_rerun_under_way_is_waited_for_however_long_ago_the_build_was() -> None:
+    client = _ChecksOf([_ci("ci-ok", "failure", 2),
+                        {**_ci("test (3)", "", 2), "status": "in_progress"}])  # fmt: skip
+    check, _ = _cancelled_slot(client, _asking(client), wait_minutes=1)
+    assert (check.verdict, check.rerun) == ("pending", ())
 
 
 def test_the_executor_reruns_through_its_port_and_says_when_nothing_started() -> None:

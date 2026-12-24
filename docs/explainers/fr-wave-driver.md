@@ -215,7 +215,8 @@ is true now, not from what it remembers. In order, a pass:
     under `mirrors:` or `version:` changed since the build, or does not write the same output
     each time. `fr triage queue retry` then builds and tests the train again. When a merge
     cannot be made for another reason, such as a failed git command, nothing lands in that pass
-    and the next one tries again.
+    and the next one tries again. After `queue.check_wait_minutes` of such tries the queue halts
+    and names the cause.
 
     When no pull request is ready and no release is blocked, the driver asks the program
     whether a release is owed for the base branch as it stands, for example after
@@ -282,7 +283,9 @@ is true now, not from what it remembers. In order, a pass:
     check shows under **Needs you now**, the same as a check that never reported. When the
     required check of a combination failed only because a job of its `ci.yml` run was
     cancelled, for example because it ran out of time, the driver starts the failed jobs
-    again, once. If the check fails again, the combination counts as failed. Some
+    again, once. If the check fails again, the combination counts as failed. It also counts as
+    failed when the jobs have not been started again within `queue.check_wait_minutes` of the
+    build. Some
     conflicts are not real, and the queue settles them itself. Two pages that both moved
     their `reviewed:` date keep the later date. A generated file, or a generated block in a
     page, is written again by the commands the repo lists as `mirrors:` in

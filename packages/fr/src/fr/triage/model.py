@@ -1786,9 +1786,10 @@ class QueueTrialEvent(_Strict):
 
 class QueueWaitEvent(_Strict):
     """The landing push of *sha* first waited, at `at`, on a check the default branch
-    requires and that has not reported on it yet (gh#1905); after `queue.check_wait_minutes`
-    the queue is held. Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends
-    every wait. Needs judgements schema 17. Written by the engine only."""
+    requires and that has not reported on it yet (gh#1905), or on a proof of its tree that
+    could not be made (super-fr#2081); after `queue.check_wait_minutes` the queue is held.
+    Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends every wait. Needs
+    judgements schema 17. Written by the engine only."""
 
     kind: Literal["queue_wait"]
     at: AwareDatetime

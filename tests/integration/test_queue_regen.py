@@ -94,8 +94,7 @@ def test_the_landing_proof_runs_the_mirrors_and_a_failing_one_accuses_nothing(
 
     def prove(mirrors: tuple[tuple[str, ...], ...]) -> None:
         prove_trees(w.checkout, w.main(), landings_of(built), entries, None,
-                    Regen(mirrors=mirrors, generated=("gen/*",)), scope=SCOPE,
-                    scratch=w.scratch)  # fmt: skip
+                    Regen(mirrors=mirrors, generated=("gen/*",)))  # fmt: skip
 
     prove(MIRRORS)
     with pytest.raises(ProofUnreadError, match="sys.exit"):

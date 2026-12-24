@@ -64,8 +64,8 @@ def tried(records: Sequence[QueueRecord]) -> set[tuple[str, str]]:
 
 def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
     """Landing tip sha -> when its push first waited on a check the default branch requires
-    (gh#1905). A landing or a halt ends every wait: a later wait on the same sha starts its
-    clock again."""
+    (gh#1905) or on a proof of its tree (super-fr#2081). A landing or a halt ends every wait:
+    a later wait on the same sha starts its clock again."""
     out: dict[str, datetime] = {}
     for event in _events(records):
         if isinstance(event, QueueWaitEvent):

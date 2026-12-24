@@ -791,7 +791,8 @@ class LandResult:
     `stopped` (a forge merge refused or left an untested tree, R11) or `transient` (the push
     failed in transport and the remote holds none of it: a skipped pass, no halt) or `wait`
     (the default branch refused it only because a check it requires has not reported on the
-    pushed commit yet: no halt, tried again next pass, gh#1905)."""
+    pushed commit yet, gh#1905, or its tree could not be proven, super-fr#2081: tried again
+    each pass, held after `queue.check_wait_minutes`)."""
 
     outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
@@ -1431,7 +1432,10 @@ def read_slots(
 
     A failing combination is asked of *rerun* (super-fr#1816), by the commit CI tested: when
     its gate failed only on cancelled jobs it is pending, with the runs to start again, or
-    with none while a re-run is under way. Any other answer leaves it failing."""
+    with none while a re-run is under way. Any other answer leaves it failing, and so does a
+    run still to be started *wait_minutes* after the build: a driver that runs one process per
+    pass keeps no memory of a re-run the forge refused, and would ask for it without end
+    (review d-r1)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1450,7 +1454,9 @@ def read_slots(
         )  # fmt: skip
         if verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
-            if asked is not None and asked.kind != "red":
+            overdue = now - built_at.get(tested, now) >= timedelta(minutes=wait_minutes)
+            if asked is not None and (asked.kind == "wait" or
+                                      (asked.kind == "rerun" and not overdue)):  # fmt: skip
                 verdict, late = SlotCheck("pending", rerun=asked.runs), ()
         # R35a: the merge-ref trust proves only a slot that carries no release commit
         if verdict.verdict == "pending" and prove is not None and not combo.release:
@@ -2096,7 +2102,7 @@ class QueueExecutor:
         landed: str | None = None
         failed_tip: str | None = None
         opened: str | None = None  # the base of a train this pass closed (R35b)
-        rebuilt = False  # the landing ended its own train (R53a's changed release, a halt)
+        rebuilt = False  # R53a: the landing slot's release changed, so its train ended
         for action in plan.actions:
             line = f"{action.kind} {action.repo}: {action.detail}"
             if action.kind in ("queue-held", "queue-need", "queue-warn"):
@@ -2118,7 +2124,7 @@ class QueueExecutor:
                 opened = action.base
                 lines.append(f"{line}: closed")
             elif action.kind == "queue-train-end":
-                if rebuilt:  # ended already, to be built again
+                if rebuilt:  # R53a: ended already, to be built again
                     continue
                 if failed_tip is not None:  # its landing did not land: the train goes on
                     lines.append(f"{line}: not ended, its landing did not land")
@@ -2153,22 +2159,22 @@ class QueueExecutor:
                     unproven = self._trees_unproven(action, record)
                     changed = "" if unproven else self._release_changed(action, record)
                 except MergeStopError as exc:  # a planted commit: halt, land nothing
-                    self._halt("held", f"not landed: {exc}", replay(record).base)
-                    # the train ends too: a retry that kept its commits would halt on them again
+                    # The train ends too, and first: a retry that kept its commits would halt
+                    # on them again. The rest of the plan judged slots built on them (d-r5).
                     self.ports.record(QueueTrainEndEvent(
                         kind="train_end", at=self.ports.now(),
                         detail=f"not landed: {exc}"))  # fmt: skip
-                    failed_tip, rebuilt = action.sha, True
+                    self._halt("held", f"not landed: {exc}", replay(record).base)
                     lines.append(f"{line}: held: {exc}")
-                    continue
-                if unproven:
-                    failed_tip = action.sha
-                    lines.append(
-                        f"{line}: not landed, the combination could not be made again to check "
-                        f"its tree ({unproven}); tried again next pass"
-                    )
-                    self.quiet.add(lines[-1])
-                    continue
+                    break
+                if unproven:  # nor is anything behind it judged until its tree is
+                    result = LandResult("wait", detail="the combination could not be made again "
+                                        f"to check its tree ({unproven})")  # fmt: skip
+                    said = self._landed_said(action, result, [])
+                    lines.append(f"{line}: {said}")
+                    if said.startswith("waiting"):
+                        self.quiet.add(lines[-1])
+                    break
                 if changed:  # R53a
                     self.ports.record(QueueTrainEndEvent(
                         kind="train_end", at=self.ports.now(),
@@ -2344,10 +2350,7 @@ class QueueExecutor:
                 return f"waiting: {result.detail}; tried again next pass"
             # review d-r2: a check that never reports on the pushed commit is the operator's
             self._waits.clear()
-            detail = (
-                f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
-                f"the check {p.default} requires never reported on the commit the queue pushes"
-            )
+            detail = f"{result.detail}, after {limit} minutes of tries (`queue.check_wait_minutes`)"
             self._halt("held", detail)
             return f"held: {detail}"
         if result.outcome in ("landed", "held", "stopped"):
@@ -2446,8 +2449,7 @@ class QueueExecutor:
         try:
             prove_trees(
                 p.checkout, replay(record).base, landings, entries, p.version,
-                Regen(mirrors=p.mirrors, generated=p.generated), scope=p.scope,
-                scratch=p.scratch,
+                Regen(mirrors=p.mirrors, generated=p.generated),
             )  # fmt: skip
         except (GitError, OSError, ProofUnreadError) as exc:
             return str(exc)

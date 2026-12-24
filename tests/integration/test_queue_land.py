@@ -13,7 +13,7 @@ import os
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +43,10 @@ from fr.triage.queue_exec import (
     read_back,
     slot_ref,
 )
-from fr.triage.wave_queue import QueueConfig, replay
+from fr.triage.wave_queue import QueueAction, QueueConfig, QueuePlan, replay
 
 from tests.integration.queue_git import (
+    REPO,
     SCOPE,
     FakeForge,
     World,
@@ -708,7 +709,7 @@ def test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothin
     real = Checkout.add_worktree
 
     def broken(self: Checkout, path: Path, rev: str) -> Any:
-        if path.name.startswith("prove-"):
+        if path.name == "prove":
             raise GitError("disk full")
         return real(self, path, rev)
 
@@ -717,9 +718,64 @@ def test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothin
     assert d.w.main() == base and d.events(QueueHaltEvent) == []
     assert d.events(QueueTrainEndEvent) == []
     assert any("disk full" in line and "next pass" in line for line in lines)
+    assert set(lines) <= d.executor.quiet  # review d-r4: such a pass has not acted
     monkeypatch.setattr(Checkout, "add_worktree", real)
     d.one_pass()
     assert len(d.events(QueueLandEvent)) == 1
+
+
+def test_a_proof_that_keeps_failing_halts_naming_its_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r3: tried again without end, a proof that can never be made held every PR
+    behind it and told no one. The halt keeps the tested train, so a retry lands it."""
+    from fr.triage.gitseam import GitError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    real = Checkout.add_worktree
+
+    def broken(self: Checkout, path: Path, rev: str) -> Any:
+        if path.name == "prove":
+            raise GitError("uv: not found")
+        return real(self, path, rev)
+
+    monkeypatch.setattr(Checkout, "add_worktree", broken)
+    d.one_pass()
+    d.clock += timedelta(minutes=d.config.check_wait_minutes)
+    d.one_pass()
+    (halt,) = d.events(QueueHaltEvent)
+    assert "uv: not found" in halt.detail and "check_wait_minutes" in halt.detail
+    monkeypatch.setattr(Checkout, "add_worktree", real)
+    built = len(d.events(QueueBuiltEvent))
+    d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+    d.one_pass()
+    assert len(d.events(QueueLandEvent)) == 1 and len(d.events(QueueBuiltEvent)) == built
+
+
+def test_a_pr_red_on_a_planted_combination_is_not_handed_back(tmp_path: Path) -> None:
+    """Review d-r5: b2 failed on top of a commit the queue then refuses, which says nothing
+    about b2, so the halt ends the pass."""
+    d, evil = _planted(tmp_path, 1)
+    (second,) = [e for e in d.events(QueueBuiltEvent) if e.slot == 2]
+    on_evil = git(d.w.clone, "commit-tree", d.w.checkout.tree_of(second.sha), "-p", evil,
+                  "-p", second.head, "-m", "b2 on the planted commit")  # fmt: skip
+    git(d.w.clone, "push", "--quiet", "--force", "origin", f"{on_evil}:{slot_ref(SCOPE, 2)}")
+    d.records[-1] = d.records[-1].model_copy(update={"events": [
+        e.model_copy(update={"sha": on_evil, "parent": evil}) if e is second else e
+        for e in d.records[-1].events
+    ]})  # fmt: skip
+    record = d.records[-1]
+    plan = QueuePlan(REPO, (
+        QueueAction("queue-land", REPO, "land b1", entries=("b1",), sha=evil),
+        QueueAction("queue-eject", REPO, "eject b2", entries=("b2",), reason="red", batch="b2"),
+        QueueAction("queue-train-end", REPO, "the train ends"),
+    ))  # fmt: skip
+    d.executor.execute(plan, record, d.records)
+    after = d.records[-1].events[len(record.events) :]
+    assert [e.kind for e in after] == ["train_end", "queue_halt"]
 
 
 def test_the_proof_applies_the_version_slot_the_build_applied(tmp_path: Path) -> None:
@@ -732,11 +788,10 @@ def test_the_proof_applies_the_version_slot_the_build_applied(tmp_path: Path) ->
     entries = [w.entry(1, bump="minor"), w.entry(2, bump="patch")]
     built = build(w.checkout, w.main(), entries, "merge", version_block(),
                   scope=SCOPE, slots=(1, 2), scratch=w.scratch)  # fmt: skip
-    prove_trees(w.checkout, w.main(), landings_of(built), entries, version_block(), Regen(),
-                scope=SCOPE, scratch=w.scratch)  # fmt: skip
+    prove_trees(w.checkout, w.main(), landings_of(built), entries, version_block(), Regen())
     with pytest.raises(MergeStopError, match="tree"):  # the bump is part of the tree
         prove_trees(w.checkout, w.main(), landings_of(built), [w.entry(1), w.entry(2)],
-                    version_block(), Regen(), scope=SCOPE, scratch=w.scratch)  # fmt: skip
+                    version_block(), Regen())  # fmt: skip
 
 
 def test_a_recorded_combination_whose_entries_conflict_is_refused(tmp_path: Path) -> None:
@@ -754,4 +809,4 @@ def test_a_recorded_combination_whose_entries_conflict_is_refused(tmp_path: Path
     two = replace(one, sha=fake, parent=one.sha, entry=w.entry(2))
     with pytest.raises(MergeStopError, match="a.txt"):
         prove_trees(w.checkout, w.main(), landings_of([one, two]), [w.entry(1), w.entry(2)],
-                    None, Regen(), scope=SCOPE, scratch=w.scratch)  # fmt: skip
+                    None, Regen())  # fmt: skip
