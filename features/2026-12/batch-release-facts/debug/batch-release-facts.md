@@ -5,3 +5,8 @@
 ### repro-2085 · repro · A squash merged by the forge without (#N) is absent from the driver's release facts
 
 `logged_prs` (packages/fr/src/fr/triage/release_facts.py) keeps a first-parent commit only when its subject matches `(#N)` or `Merge pull request #N`; any other commit is skipped and sets no `unknown`. GitHub's `commits/<sha>/pulls` names the PR for each of 14 recent first-parent commits checked, and none for release commits.
+
+<!-- fr:journal kind=repro scope=debug id=repro-2217 created=2026-12-24T20:40:46+00:00 -->
+### repro-2217 · repro · The release check refused v11.2.1 on 2026-12-24 (issue #2217)
+
+"its recorded inputs give 11.3.0, not 11.2.1". `merged_facts` (scripts/release_forge.py) lists PRs with `merged:>=<commit date of the last final>`. Release v11.2.0's commit is dated 23:50:17Z, before its train landed; PR #2199, shipped in v11.2.0, reads mergedAt 00:18:50Z. So its minor fragment was counted again. The driver counts by commit range and gave 11.2.1.
