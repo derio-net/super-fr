@@ -39,3 +39,12 @@ Asked in one form after the investigation found five causes; the answers came ba
 - #1861: queue_trust pins time on the premise that main only moves forward, and merge_ref_trust_allowed read required checks but never the rule that makes the premise true.
 - #1894: pr_branches and _known_pr predate Facts.collected_prs, and the R12 tripwire scans fr/triage only.
 - #1913: queue add's client factory closes over one client and drops its repo argument.
+
+<!-- fr:journal kind=finding scope=debug id=fixed-five created=2026-12-24T21:13:52+00:00 state=fixed -->
+### fixed-five · finding [fixed] · Fixed, one commit per cause, each pinned by a test that failed first
+
+27 tests failed before the fixes (plus one file that could not load) and pass after.
+- #2081: queue_tree_proof.prove_trees merges the entries again before the push; another tree halts. test_queue_land.py, test_queue_regen.py.
+- #1816: read_slots asks read_verdict with event push; the queue-rerun action starts the failed jobs once. test_queue_exec.py, test_wave_queue_trains.py, test_triage_batch_drive_cmd.py.
+- #1861: trust is off unless a ruleset blocks force-pushes, under both land modes. test_queue_trust_rules.py.
+- #1894 and #1913: the accessors, the repo argument, and the tripwire over fr/commands. test_triage_queue_cmd.py, test_tripwire_collected_prs.py.
