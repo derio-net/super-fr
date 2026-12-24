@@ -6,7 +6,8 @@ time, a runner lost), and the driver used to read that as a red PR and hand it b
 A head is *cancelled-only* when every failing check on it is a gate check, each in a
 finished `pull_request` run of `ci.yml` at attempt 1 that holds a cancelled check and no
 other failure: the driver then re-runs those runs' failed jobs, once (the re-run is attempt
-2, which this rule never admits again) instead of handing the PR back.
+2, which this rule never admits again) instead of handing the PR back. A merge queue
+combination is judged by the same rule over its `push` run (super-fr#1816).
 
 `rerun_verdict` is pure over `commit_checks` records. `read_verdict` reads one head and
 keeps what it learned in a `RerunMemo`; `execute` makes the re-run. A forge failure in the
@@ -25,7 +26,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.checkstate import verdict_of
-from fr.ci_request import _FORGE_FAILURES, _attempt, _finished, _rerunnable, gate_names
+from fr.ci_request import (
+    _FORGE_FAILURES,
+    RERUN_EVENT,
+    _attempt,
+    _finished,
+    _rerunnable,
+    gate_names,
+)
 from fr.ghclient import UnsupportedForgeOperation
 from fr.run.ci_evidence import CiEvidenceRefused
 from fr.triage.batch_drive_types import RerunVerdict
@@ -73,8 +81,11 @@ def _run_of(check: dict[str, Any]) -> int:
     return int(check.get("run_id") or 0)
 
 
-def rerun_verdict(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> RerunVerdict:
-    """R11, R13 over *checks* (`commit_checks` records: latest per workflow and name)."""
+def rerun_verdict(
+    checks: Sequence[dict[str, Any]], gates: Sequence[str], *, event: str = RERUN_EVENT
+) -> RerunVerdict:
+    """R11, R13 over *checks* (`commit_checks` records: latest per workflow and name), whose
+    gates ran on *event*."""
     every = list(checks)
     failing = [c for c in every if _finished(c) and verdict_of(str(c.get("conclusion"))) == "fail"]
     failing_gates = [c for c in failing if c.get("name") in gates]
@@ -90,7 +101,7 @@ def rerun_verdict(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> Rer
         cancelled = any(
             _finished(c) and str(c.get("conclusion") or "").lower() == "cancelled" for c in mine
         )
-        if not (run > 0 and _rerunnable(gate) and _attempt(gate) == 1 and run not in busy
+        if not (run > 0 and _rerunnable(gate, event) and _attempt(gate) == 1 and run not in busy
                 and cancelled):  # fmt: skip
             return RED
         runs.add(run)
@@ -120,6 +131,7 @@ def read_verdict(
     say: Callable[[str], None],
     *,
     handed: bool = False,
+    event: str = RERUN_EVENT,
     clock: Callable[[], float] = time.monotonic,
 ) -> RerunVerdict | None:
     """The verdict for failing *head* of *repo*, or None to hand it back as today (R14).
@@ -131,7 +143,7 @@ def read_verdict(
         return RED
     try:
         checks, names = client.commit_checks(repo, head), list(gates())
-        verdict = rerun_verdict(checks, names)
+        verdict = rerun_verdict(checks, names, event=event)
     except REFUSED as exc:
         memo.once(
             f"read\0{repo}\0{head}", say,
@@ -162,31 +174,46 @@ def execute(
     memo: RerunMemo,
     clock: Callable[[], float] = time.monotonic,
 ) -> bool:
-    """Re-run the failed jobs of each of *action*'s runs (R12): True when any started.
-    A refusal is said once and the head is final `red`, so the next pass hands it back."""
+    """Re-run the failed jobs of each of *action*'s runs (R12): True when any started."""
+    return rerun(client, repo, action.head, action.runs, f"PR #{action.pr}", say, memo, clock)
+
+
+def rerun(
+    client: Any,
+    repo: str,
+    head: str,
+    runs: Iterable[int],
+    who: str,
+    say: Callable[[str], None],
+    memo: RerunMemo,
+    clock: Callable[[], float] = time.monotonic,
+) -> bool:
+    """Re-run the failed jobs of each of *runs* at *head*, named *who* in what is said: True
+    when any started. A refusal is said once and the head is final `red`, so the next pass
+    reads it as failing."""
     did = False
-    for run in action.runs:
+    for run in runs:
         try:
             client.rerun_failed_jobs(repo, run)
         except REFUSED as exc:
             if _ALREADY_RUNNING in str(exc).lower():  # a restart lost the memo (p3-r2): wait
-                memo.done.setdefault((repo, action.head, run), clock())
+                memo.done.setdefault((repo, head, run), clock())
                 memo.once(
-                    f"running\0{repo}\0{action.head}", say,
-                    f"PR #{action.pr}: run {run} at {action.head[:12]} is already re-running",
+                    f"running\0{repo}\0{head}", say,
+                    f"{who}: run {run} at {head[:12]} is already re-running",
                 )  # fmt: skip
                 did = True  # a re-run is going, as if this one had started it
                 continue
-            memo.red.add((repo, action.head))
+            memo.red.add((repo, head))
             memo.once(
-                f"rerun\0{repo}\0{action.head}", say,
-                f"PR #{action.pr}: could not re-run run {run} at {action.head[:12]}, handing "
+                f"rerun\0{repo}\0{head}", say,
+                f"{who}: could not re-run run {run} at {head[:12]}, handing "
                 f"back as failing: {exc}",
             )  # fmt: skip
             return did
-        memo.done[(repo, action.head, run)] = clock()
+        memo.done[(repo, head, run)] = clock()
         did = True
-        say(f"PR #{action.pr}: re-ran the failed jobs of run {run} at {action.head[:12]} "
+        say(f"{who}: re-ran the failed jobs of run {run} at {head[:12]} "
             "(its gate failed only on cancelled jobs)")  # fmt: skip
     return did
 

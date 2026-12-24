@@ -98,6 +98,7 @@ from fr.triage.wave_queue import (
 )
 
 if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
+    from fr.triage.batch_drive_types import RerunVerdict
     from fr.triage.queue_trust import Proof
 
 Method = Literal["merge", "squash", "rebase"]
@@ -1399,6 +1400,10 @@ def required_names(client: ChecksForge, checkout: Checkout, repo: str, default: 
     return declared if declared is not None else list(client.required_check_names(repo, default))
 
 
+RerunRead = Callable[[str], "RerunVerdict | None"]
+"""`fr.triage.ci_rerun.read_verdict` for a combination's commit: what its failing CI asks."""
+
+
 def read_slots(
     client: ChecksForge,
     repo: str,
@@ -1408,6 +1413,7 @@ def read_slots(
     now: datetime,
     wait_minutes: int,
     prove: Callable[[Combo], Proof | None] | None = None,
+    rerun: RerunRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
@@ -1420,7 +1426,11 @@ def read_slots(
     back beside the verdicts, keyed by sha, for the caller to record once. Its own checks
     failing still read failing; *prove* returning None, or no *prove*, leaves it pending. A
     slot read green that way does not wait on its own checks, so it raises no late-check Need
-    (review p3-r5)."""
+    (review p3-r5).
+
+    A failing combination is asked of *rerun* (super-fr#1816), by the commit CI tested: when
+    its gate failed only on cancelled jobs it is pending, with the runs to start again, or
+    with none while a re-run is under way. Any other answer leaves it failing."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1437,6 +1447,10 @@ def read_slots(
             checks, required,
             built_at=built_at.get(tested, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
+        if verdict.verdict == "failing" and rerun is not None:
+            asked = rerun(combo.tip)
+            if asked is not None and asked.kind != "red":
+                verdict, late = SlotCheck("pending", rerun=asked.runs), ()
         # R35a: the merge-ref trust proves only a slot that carries no release commit
         if verdict.verdict == "pending" and prove is not None and not combo.release:
             if (proof := prove(combo)) is not None:
@@ -1686,15 +1700,17 @@ def read_proven_slots(
     wait_minutes: int,
     trust_merge_ref: bool,
     report: Callable[[str, str], Any] | None = None,
+    rerun: RerunRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
-    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9) when the
-    repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the verdicts, the
-    Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    """`read_slots` of *record* with *rerun*, and with `merge_ref_prover` as its *prove* (R8,
+    R9) when the repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the
+    verdicts, the Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
     prove = merge_ref_prover(client, checkout, repo, record, required,
                              default_now=default_now, default_branch=default_branch,
                              pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
     read, needs, proofs = read_slots(client, repo, record, required, now=now,
-                                     wait_minutes=wait_minutes, prove=prove)  # fmt: skip
+                                     wait_minutes=wait_minutes, prove=prove,
+                                     rerun=rerun)  # fmt: skip
     return read, needs, trust_events(record, proofs, now)
 
 
@@ -1800,6 +1816,9 @@ class QueuePorts:
     # gates-and-queue R35a, R56: under `queue.release: train`, how each slot gets its release
     # commit; None: the queue makes no release
     release: ReleaseRun | None = None
+    # super-fr#1816: starts a `queue-rerun`'s failed jobs again; whether any started. What it
+    # keeps across passes is the driver's `RerunMemo`, as for a batch PR's re-run
+    rerun: Callable[[QueueAction], bool] | None = None
 
 
 class QueueExecutor:
@@ -2152,6 +2171,11 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")
+            elif action.kind == "queue-rerun":  # super-fr#1816
+                started = self.ports.rerun is not None and self.ports.rerun(action)
+                lines.append(f"{line}: {'re-ran' if started else 'not re-run'}")
+                if not started:
+                    self.quiet.add(lines[-1])
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
                 if said := self._trial(action):
                     lines.append(f"{line}: {said}")

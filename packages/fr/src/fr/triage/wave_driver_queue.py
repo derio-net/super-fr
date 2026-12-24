@@ -7,12 +7,13 @@ through `self.ports`. This module imports no command module, no `fr_dispatch` an
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, replace
 from functools import partial
 from typing import Any
 
 from fr.labels import PRE_PASS_LABELS
+from fr.triage import ci_rerun
 from fr.triage.approval import (
     marker_writer,
     read_lifecycle_markers,
@@ -24,7 +25,7 @@ from fr.triage.batch import (
     claim_authors,
 )
 from fr.triage.batch_drive import Pass, Summary, settle
-from fr.triage.batch_drive_types import Action, LivePr
+from fr.triage.batch_drive_types import Action, LivePr, RerunVerdict
 from fr.triage.batch_merge import MergeConflictError
 from fr.triage.drive_errors import (
     DriverRefusal,
@@ -114,6 +115,9 @@ class QueueMixin(DriverState):
             if self.adapter.kind == "host" else None,  # R34: its result is durable (p2-r3)
             warned=self._queue_warned.setdefault(repo, set()), lease=self.lease_check,
             release=self._release_run(block, ctx.client, repo),
+            rerun=lambda action: ci_rerun.rerun(
+                ctx.client, repo, action.sha, action.runs, f"{repo}'s merge queue",
+                self.ports.say, self._rerun_memo),
         )  # fmt: skip
         return QueueExecutor(ports)
 
@@ -500,7 +504,8 @@ class QueueMixin(DriverState):
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
                 trust_merge_ref=block.trust_merge_ref and merge_ref_trust_allowed(
                     client, repo, default, queues[repo].land, self._report_once),
-                report=self._report_once)  # fmt: skip
+                report=self._report_once,
+                rerun=partial(self._slot_rerun, client, repo, required))  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
             trusted += [(repo, e) for e in events]
@@ -522,6 +527,15 @@ class QueueMixin(DriverState):
             "bases": bases,
             "queue_defaults": defaults,
         }
+
+    def _slot_rerun(
+        self, client: Any, repo: str, required: Sequence[str], sha: str
+    ) -> RerunVerdict | None:
+        """super-fr#1816: what the failing CI of combination *sha* asks, by the rule a batch
+        PR's failing head is judged by, over the run its push to `fr-queue/**` started."""
+        return ci_rerun.read_verdict(
+            client, repo, sha, lambda: required, self._rerun_memo, self.ports.say, event="push"
+        )
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
         """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
