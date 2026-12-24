@@ -15,3 +15,8 @@
 ### ruled-2088 · ruled-out · #2088 as filed no longer hides a numbered PR
 
 scripts/release.py is gone; `logged_pr_dates` moved to scripts/release_forge.py. Its skip now needs the bot name AND `release_subject_version`, a full match of `release: vX.Y.Z`, which no subject with `(#N)` passes. The skip is dead for numbered landings, but it would hide an unnumbered PR landing named like a release.
+
+<!-- fr:journal kind=hypothesis scope=debug id=hyp-landing-record created=2026-12-24T20:41:17+00:00 -->
+### hyp-landing-record · hypothesis · The queue's own rebase landings need a landing record: false under train
+
+`queue.release: train` needs `queue.land: push`, and `landing_refusal`/`land_push` allow only merge commits there, whose subject names the PR (queue_slot.py). A squash or rebase therefore comes only from the forge, whose commit-to-PR record is the landing record.
