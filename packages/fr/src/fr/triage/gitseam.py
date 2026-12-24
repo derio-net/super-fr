@@ -381,14 +381,20 @@ def file_mode(path: Path) -> str:
 
 def hash_paths(cwd: Path, root: Path, paths: list[str], *, write: bool = False) -> list[str]:
     """The blob sha of each of *paths* (POSIX, relative to *root*), in order, as `git
-    hash-object` names its current bytes; with *write*, the blobs are stored too."""
-    if not paths:
-        return []
-    argv = ["git", "hash-object", *(["-w"] if write else []), "--no-filters", "--stdin-paths"]
-    out: str = _run(
-        argv, cwd, stdin="".join(f"{root / p}\n" for p in paths), timeout=GIT_TIMEOUT_SECONDS
-    )
-    return out.split()
+    hash-object` names its current bytes; with *write*, the blobs are stored too. Each path
+    is an argument of its own: `--stdin-paths` reads lines, has no `-z`, and splits a name at
+    its newline (gh#2035)."""
+    argv = ["git", "hash-object", *(["-w"] if write else []), "--no-filters", "--"]
+    shas: list[str] = []
+    for at in range(0, len(paths), _HASH_BATCH):
+        batch = [str(root / p) for p in paths[at : at + _HASH_BATCH]]
+        out: str = _run([*argv, *batch], cwd, timeout=GIT_TIMEOUT_SECONDS)
+        shas += out.split()
+    return shas
+
+
+_HASH_BATCH: Final = 200
+"""How many paths one `git hash-object` takes: far below any host's argument limit."""
 
 
 def commit_tree_from_paths(
@@ -403,12 +409,16 @@ def commit_tree_from_paths(
     blobs = hash_paths(cwd, root, paths, write=True)
     with tempfile.TemporaryDirectory(prefix="fr-state-ref-") as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        info = "".join(
-            f"{file_mode(root / p)} {sha}\t{p}\n" for sha, p in zip(blobs, paths, strict=True)
+        # NUL-ended records: without `-z` git ends a name at its newline and unquotes one
+        # that starts with `"` (gh#2035)
+        info = b"".join(
+            f"{file_mode(root / p)} {sha}\t".encode() + os.fsencode(p) + b"\0"
+            for sha, p in zip(blobs, paths, strict=True)
         )
         _run(
-            ["git", "update-index", "--add", "--index-info"],
+            ["git", "update-index", "--add", "-z", "--index-info"],
             cwd,
+            text=False,
             env=env,
             stdin=info,
             timeout=GIT_TIMEOUT_SECONDS,
@@ -455,15 +465,15 @@ def commit_tree_without(cwd: Path, *, parent: str, path: str, message: str) -> s
 
 class PushRefusedError(GitError):  # noqa: N818 - beside StateRefConflict, a refusal
     """The remote refused a push for a reason that is not a stale lease: a permission
-    (HTTP 403 through a proxy), a hook that declined it, a connection the remote hung up.
-    The remote's ref did not move, and nobody else moved it either."""
+    (HTTP 403 through a proxy) or a hook that declined it. The remote's ref did not move,
+    and nobody else moved it either."""
 
 
 _STALE_LEASE = "(stale info)"
 """git's own words when `--force-with-lease` finds the remote's ref is not the expected
 one: `! [rejected] <sha> -> <ref> (stale info)`. A remote that refuses the push says
-`! [remote rejected] ... (pre-receive hook declined)`, `RPC failed; HTTP 403` or `the
-remote end hung up unexpectedly` instead; git exits 1 for all of them."""
+`! [remote rejected] ... (pre-receive hook declined)` or `RPC failed; HTTP 403` instead;
+git fails the same way for all of them."""
 
 
 def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: str | None) -> bool:
@@ -472,10 +482,10 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
     it landed: False when the lease was stale, i.e. the remote's ref is not
     *expected_old* any more.
 
-    Any other failure is the remote refusing the push (`PushRefusedError`, git's words
-    carried): git exits 1 both ways, so the lease is told apart by git's `(stale info)`
-    or, failing that, by reading the remote's ref again: a ref that is not *expected_old*
-    is a lost race, one that still is (or that cannot even be read) was refused."""
+    The lease is told apart by git's `(stale info)` or, failing that, by reading the
+    remote's ref again: a ref that is not *expected_old* is a lost race. One that still is,
+    or that cannot be read, is a failed connection (`TransientPushError`) or the remote's
+    refusal (`PushRefusedError`), as git's words say (gh#1959); both carry them."""
     lease = f"--force-with-lease={ref}:{expected_old or ''}"
     try:
         git(["push", "--quiet", "--no-verify", lease, remote, f"{sha}:{ref}"], cwd)
@@ -485,12 +495,12 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
         try:
             now = remote_ref(cwd, remote, ref)
         except GitError:
-            raise PushRefusedError(str(exc)) from exc
+            raise _push_failure(str(exc), read=False) from exc
         if now == sha:
             return True  # the push landed, but its acknowledgement was lost
         if now != expected_old:
             return False
-        raise PushRefusedError(str(exc)) from exc
+        raise _push_failure(str(exc)) from exc
     return True
 
 
@@ -501,21 +511,50 @@ class LeaseLostError(GitError):  # noqa: N818 - a lost race, beside PushRefusedE
 
 class TransientPushError(GitError):  # noqa: N818 - beside PushRefusedError, a non-refusal
     """A push that failed in transport (a timeout, a hang-up, DNS, a server 5xx) and whose
-    refs the remote does not hold: nobody refused it, so nothing is held for it; the
-    caller tries again next pass (l-errors-r1)."""
+    refs the remote does not hold, or could not be asked about (the words then say so):
+    nobody refused it, so nothing is held for it; the caller tries again next pass
+    (l-errors-r1)."""
 
 
 _TRANSPORT = re.compile(
     r"timed out|hung up|could not resolve host|could not read from remote|failed to connect|"
     r"connection (?:reset|refused|timed out|closed)|network is unreachable|early eof|"
-    r"temporary failure|ssl|HTTP 5\d\d|unexpected disconnect|broken pipe",
+    r"temporary failure|(?-i:\bSSL[ _])|(?:HTTP|returned error:) (?:408|429|5\d\d)|"
+    r"unexpected disconnect|broken pipe",
     re.I,
 )
+
+_DENIED = re.compile(
+    r"remote rejected|(?:HTTP|returned error:) 4(?!08|29)\d\d|permission denied|"
+    r"permission to \S+ denied|access denied|authentication failed|"
+    r"could not read (?:username|password)|repository not found|"
+    r"host key verification failed",
+    re.I,
+)
+"""A denial in git's words. git ends many of them as it ends a dead connection (`HTTP 403`
+with `the remote end hung up`, `Permission denied (publickey)` with `Could not read from
+remote repository`), so a denial is looked for first."""
 
 
 def is_transport_failure(words: str) -> bool:
     """Whether git's words read as a failed connection rather than a remote's refusal."""
-    return "remote rejected" not in words and _TRANSPORT.search(words) is not None
+    return _DENIED.search(words) is None and _TRANSPORT.search(words) is not None
+
+
+def _push_failure(words: str, *, read: bool = True) -> PushRefusedError | TransientPushError:
+    """The error a push that failed with git's *words* is. *read* is False when the remote's
+    refs could not be read afterwards: a dead connection then leaves the push unknown."""
+    if not is_transport_failure(words):
+        return PushRefusedError(words)
+    if not read:
+        words += "; the remote could not be read again, so whether the push landed is not known"
+    return TransientPushError(words)
+
+
+def push_verb(exc: GitError) -> str:
+    """What the remote did with a push that raised *exc*, for a message: `refused` it, or
+    `did not confirm` it when the connection failed (gh#1959)."""
+    return "did not confirm" if isinstance(exc, TransientPushError) else "refused"
 
 
 class AtomicUnsupportedError(GitError):  # noqa: N818 - a refusal of the server's
@@ -1321,14 +1360,10 @@ class Checkout:
             try:
                 held = {ref: remote_ref(self.path, "origin", ref) for _sha, ref in refspecs}
             except GitError:
-                if is_transport_failure(words):
-                    raise TransientPushError(words) from exc
-                raise PushRefusedError(words) from exc
+                raise _push_failure(words, read=False) from exc
             if all(held[ref] == sha for sha, ref in refspecs):
                 return  # the push landed and the connection died on the way back
-            if is_transport_failure(words):
-                raise TransientPushError(words) from exc
-            raise PushRefusedError(words) from exc
+            raise _push_failure(words) from exc
 
     def remote_sha(self, ref: str) -> str | None:
         """The sha origin holds at the fully qualified *ref* now, None when none."""
@@ -1729,27 +1764,29 @@ class Worktree:
         git(["clean", "-fdq"], self.path)
 
     def rebase_onto(self, new_base: str, upstream: str) -> None:
-        """Replay only the commits after *upstream* onto *new_base* (`git rebase --onto`):
-        the DevOps stage's ops branch, cut from a PR head that was then squash-merged,
-        keeps only its own evidence commits (spec 2026-10-22-fr-ops R15). A conflict
-        aborts the rebase and raises, leaving the branch where it was.
+        """Replay onto *new_base* only the commits that neither *upstream* nor *new_base*
+        holds: the DevOps stage's ops branch, cut from the PR head *upstream*, keeps only its
+        own evidence commits (spec 2026-10-22-fr-ops R15). A conflict aborts the rebase and
+        raises, leaving the branch where it was.
 
-        Run again after it succeeded once (a stage that stopped later, gh#1978), the branch
-        sits on *new_base*'s own commits, which *upstream* does not hold: replaying one that
-        *new_base* has since changed conflicts. So once *upstream* no longer bounds the
-        branch's own commits (the branch left it behind, or *new_base* holds it too), they are
-        those after the merge base with *new_base*. While the branch still sits on an
-        *upstream* that *new_base* does not hold (a squash merge), *upstream* stays the bound,
-        also when *new_base* was merged into the branch: else the PR's own commits replay
-        (review d-r2)."""
+        Neither history bounds them alone. After a squash merge *new_base* does not hold the
+        PR's commits (review d-r2), and *upstream* does not hold *new_base*'s own, which the
+        branch has after a hand merge or an earlier run of this rebase (gh#1978): replayed,
+        one that *new_base* has since reverted would come back (gh#2012). `git rebase` takes
+        one bound, so it gets a commit whose parents are both. It also skips a commit whose
+        patch *new_base* already has, so a cherry-pick of a reverted one stays out too."""
 
-        def holds(sha: str, of: str) -> bool:
-            return git_ok(["merge-base", "--is-ancestor", "--end-of-options", sha, of], self.path)
+        def commit(rev: str) -> str:
+            spec = f"{rev}^{{commit}}"
+            return git(["rev-parse", "--verify", "--end-of-options", spec], self.path).strip()
 
-        fork = ["merge-base", "--end-of-options", new_base, "HEAD"]
-        if git_ok(fork, self.path) and (not holds(upstream, "HEAD") or holds(upstream, new_base)):
-            upstream = git(fork, self.path).strip()
-        argv = ["rebase", f"--onto={new_base}", "--end-of-options", upstream]
+        base, cut = commit(new_base), commit(upstream)
+        bound = git(
+            ["-c", "user.name=fr", "-c", "user.email=fr@example.invalid", "commit-tree",
+             "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
+            self.path,
+        ).strip()  # fmt: skip
+        argv = ["rebase", "--no-reapply-cherry-picks", f"--onto={base}", "--end-of-options", bound]
         if git_ok(argv, self.path):
             return
         git_ok(["rebase", "--abort"], self.path)

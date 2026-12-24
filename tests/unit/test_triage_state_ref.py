@@ -717,6 +717,8 @@ def test_push_ref_cas_tells_a_stale_lease_from_a_refusal(tmp_path: Path, origin:
         "ssh: connect to host h port 22: Connection refused\n"
         "fatal: Could not read from remote repository.",
         "`git push` timed out after 300s in /w",
+        "fatal: unable to access 'https://h/r/': OpenSSL SSL_connect: SSL_ERROR_SYSCALL",
+        "fatal: unable to access 'https://h/r/': The requested URL returned error: 503",
     ],
 )
 def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
@@ -745,6 +747,8 @@ def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
         "ERROR: Repository not found.\nfatal: Could not read from remote repository.",
         "remote: Invalid username or token.\nfatal: Authentication failed for 'https://h/r/'",
         "! [remote rejected] x -> y (pre-receive hook declined)",
+        "fatal: unable to access 'https://h/openssl/': The requested URL returned error: 403",
+        "`git push https://h/openssl x` failed in /w: error: failed to push some refs",
     ],
 )
 def test_push_ref_cas_still_reads_a_denied_push_as_a_refusal(
@@ -762,6 +766,29 @@ def test_push_ref_cas_still_reads_a_denied_push_as_a_refusal(
     monkeypatch.setattr(gitseam, "git", denied)
     with pytest.raises(gitseam.PushRefusedError):
         gitseam.push_ref_cas(a, str(origin), head, ref_name(SCOPE_ID), expected_old=None)
+
+
+def test_a_state_push_over_a_dead_connection_is_neither_a_refusal_nor_a_conflict(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import gitseam
+    from fr.triage.state_ref import StateRefPushFailed
+
+    a = _clone(tmp_path, "a", origin)
+    state = _state(a)
+    _fill(state, {"judgements.yaml": b"a\n"})
+    real = gitseam.git
+
+    def dead(args: list[str], cwd: Path) -> str:
+        if args[0] in ("push", "ls-remote"):
+            raise gitseam.GitError("fatal: Could not resolve host: h")
+        return real(args, cwd)
+
+    monkeypatch.setattr(gitseam, "git", dead)
+    with pytest.raises(StateRefPushFailed, match="whether the push landed is not known") as caught:
+        push_state(state, str(origin), SCOPE_ID, expected_old=None, **PRIVATE)
+    assert not isinstance(caught.value, StateRefPushRefused)
+    assert read_base(state) is None
 
 
 # ----------------------------------------------------- odd file names (gh#2035)

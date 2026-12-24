@@ -316,8 +316,9 @@ def _push_if_changed(
 ) -> None:
     """The wrapper's second half: push *target* to the scope's ref when its ref files are
     not what they were when the command started. Exit 2 on a conflict (the
-    fetch-and-retry line included) or the privacy guard; a push the remote refuses
-    (`StateRefPushRefused`) is a warning naming the ref, and the command still exits 0
+    fetch-and-retry line included) or the privacy guard; a push the remote refuses or a
+    failed connection (`StateRefPushFailed`) is a warning naming the ref, and the command
+    still exits 0
     (debug 2026-10-08-cloud-state-ref-proxy). A state-write lock that cannot be taken is
     exit 2 that says the command's own work is done and the state stays local until
     `fr triage state push` sends it."""
@@ -327,7 +328,7 @@ def _push_if_changed(
         StateLockUnenforced,
     )
     from fr.triage.state_ref import (
-        StateRefPushRefused,
+        StateRefPushFailed,
         local_tree,
         read_base,
         ref_name,
@@ -347,7 +348,7 @@ def _push_if_changed(
             return  # pushed already, mid-command (`push_now`: the drive's every pass)
         with _state_hold(target, locked, "state push"):
             sha = push_now(scope, target, clone=clone)
-    except StateRefPushRefused as exc:
+    except StateRefPushFailed as exc:
         err_console.print(
             f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} was not pushed; "
             f"the state stays local until a push succeeds (the next command that changes "
@@ -384,7 +385,7 @@ def push_now(scope: Scope, target: Path, *, clone: Path | None = None) -> str | 
     last fetched from or pushed to (R5): the drive renews its lease and saves each pass
     through this, not only when the command ends (cloud-triage §B, §D). The new sha; None
     when the scope has no state repo or *target* is in no clone (nowhere to push). Raises
-    `TriageError` (`StateRefConflict`, `StateRefPushRefused`, `PrivacyError` included); the
+    `TriageError` (`StateRefConflict`, `StateRefPushFailed`, `PrivacyError` included); the
     caller decides."""
     from fr.triage.state_ref import push_state, read_base, ref_name
 

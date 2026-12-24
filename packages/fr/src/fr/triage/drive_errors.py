@@ -28,7 +28,7 @@ from fr.triage.errors import ConfigError, NewerStateSchema, TriageError
 from fr.triage.gitseam import GitError
 from fr.triage.lease import LeaseExpired, LeaseHeld
 from fr.triage.privacy import PrivacyError, VisibilityUnreadable
-from fr.triage.state_ref import StateRefConflict, StateRefPushRefused
+from fr.triage.state_ref import StateRefConflict, StateRefPushFailed, StateRefPushRefused
 
 RESUME = "fix it, then run `fr triage batch drive --yes` again"
 """The resume line of a refusal whose fix is the operator's own."""
@@ -110,6 +110,7 @@ REFUSALS: tuple[tuple[type[BaseException], str | None, str], ...] = (
 # Transient classes with a cause of their own, checked before the general rules.
 TRANSIENTS: tuple[tuple[type[BaseException], str], ...] = (
     (StateRefPushRefused, "push-refused"),
+    (StateRefPushFailed, "push-failed"),
     (VisibilityUnreadable, "visibility-unreadable"),
 )
 
