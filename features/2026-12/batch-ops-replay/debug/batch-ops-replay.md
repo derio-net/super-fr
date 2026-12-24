@@ -123,3 +123,8 @@ Stealth, close-out, the triage warning and the driver's lease line no longer sta
 ### earlier-review-8-resolved · finding [fixed] · resolves earlier-review-8: (d-r8 of an earlier review) Some dead SSH connections read as a refusal and would halt the merge queue
 
 'Could not read from remote repository' counts as transport again, behind the denials; both cases are tests.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved-2 created=2026-12-24T21:23:00+00:00 state=open resolves=d-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2225 -->
+### d-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2225] · resolves d-r7: Evidence that exists only in a hand merge commit is silently lost by the stage-3 rebase
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2225.
