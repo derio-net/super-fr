@@ -33374,6 +33374,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T20:33:20.562778Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -44785,6 +44792,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T20:33:25.625289Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -46531,6 +46545,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T20:34:32.368533Z'
+    runner: herdr-core
+    handle: t1kz
+    branch: fix/batch-release-facts
 - id: queue-landing
   title: The queue proves the tree it lands
   ids:
@@ -46555,6 +46575,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T20:37:05.164527Z'
+    runner: herdr-core
+    handle: t1m1
+    branch: fix/batch-queue-landing
 - id: ops-replay
   title: The ops gate never brings back a reverted commit
   ids:
@@ -46577,6 +46603,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T20:38:08.610586Z'
+    runner: herdr-core
+    handle: t1m2
+    branch: fix/batch-ops-replay
 - id: write-containment
   title: Artifact and evidence writes stay inside their folder
   ids:
@@ -46859,6 +46891,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T20:35:25.729948Z'
+    runner: herdr-core
+    handle: t1m0
+    branch: fix/batch-suite-steadiness
 - id: quiet-leftovers
   title: 'Quiet: settings on a fresh clone and branches from before the switch'
   ids:
@@ -46906,6 +46944,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-24T20:33:34.995576Z'
+    runner: herdr-core
+    handle: t1ky
+    branch: fix/batch-gate-records
 features:
 - rank: 2
   title: "S4: stations and the Router"
@@ -51209,6 +51253,9 @@ queues:
   - kind: train_end
     at: '2026-12-24T20:26:22.394787Z'
     detail: 'the train ends: landed release 11.5.0'
+  - kind: queue_merged
+    at: '2026-12-24T20:32:55.422339Z'
+    main: e28aeaaeb8830a1f0c06b92437b154d173b1d166
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
