@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: When omp refuses a selective commit at base, it now explains how to continue in a new session in the existing worktree without losing chart decisions.
