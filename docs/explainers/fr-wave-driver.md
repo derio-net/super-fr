@@ -208,6 +208,15 @@ is true now, not from what it remembers. In order, a pass:
     train is built again. When the commit it makes differs from the one recorded, the queue
     halts and lands nothing, because the record could have been written by someone else.
 
+    Before any landing push, the driver also merges the pull requests of the train again and
+    compares the files with each tested combination. The parents of a commit do not say what
+    files it holds, so a commit with the right parents could still carry something else. When
+    the files differ, the queue halts and lands nothing. That can also happen when a command
+    under `mirrors:` or `version:` changed since the build, or does not write the same output
+    each time. `fr triage queue retry` then builds and tests the train again. When a merge
+    cannot be made for another reason, such as a failed git command, nothing lands in that pass
+    and the next one tries again.
+
     When no pull request is ready and no release is blocked, the driver asks the program
     whether a release is owed for the base branch as it stands, for example after
     `fr gate pass` passed the last gate. If one is, it forms a train that holds only the
@@ -248,7 +257,11 @@ is true now, not from what it remembers. In order, a pass:
     first. It still pushes and lands it the same way. When the queue lands by push and a
     rule on the base branch requires a check, the driver does not use this shortcut. That
     rule checks the exact commit pushed, so the combination waits for its own checks. A
-    green run on the merge does not count there. With `--yes` it records this once as a
+    green run on the merge does not count there. The shortcut is also off unless a ruleset
+    blocks force-pushes to the base branch: if the branch could move back, it could read as
+    unmoved although a run tested the pull request on another commit. The driver cannot see
+    who may bypass the ruleset, and it does not read classic branch protection for this. With
+    `--yes` it records this once as a
     `queue_trusted` event, a record only: the driver checks the proof again on every pass
     and never takes the event as proof by itself. If any read fails, the combination waits
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
@@ -266,7 +279,10 @@ is true now, not from what it remembers. In order, a pass:
     after those two hand-backs, the pull request shows under **Needs you now**. A cancelled
     check does not count as failed. CI cancels a run when a newer run replaces it, so the
     driver waits for the new run. If no new run comes within `queue.check_wait_minutes`, the
-    check shows under **Needs you now**, the same as a check that never reported. Some
+    check shows under **Needs you now**, the same as a check that never reported. When the
+    required check of a combination failed only because a job of its `ci.yml` run was
+    cancelled, for example because it ran out of time, the driver starts the failed jobs
+    again, once. If the check fails again, the combination counts as failed. Some
     conflicts are not real, and the queue settles them itself. Two pages that both moved
     their `reviewed:` date keep the later date. A generated file, or a generated block in a
     page, is written again by the commands the repo lists as `mirrors:` in
