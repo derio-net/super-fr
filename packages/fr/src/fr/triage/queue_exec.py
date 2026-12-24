@@ -1596,6 +1596,13 @@ def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
     )
 
 
+_RULE_FAILURES: tuple[type[Exception], ...] = (
+    UnsupportedForgeOperation,
+    *FORGE_ERRORS,
+    ValueError,  # a reply that is not JSON
+)
+
+
 def merge_ref_trust_allowed(
     client: Any,
     repo: str,
@@ -1603,19 +1610,51 @@ def merge_ref_trust_allowed(
     land: str,
     report: Callable[[str, str], Any] | None = None,
 ) -> bool:
-    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks (gh#1905). Under
-    `queue.land: merge` the forge judges the PR's head, so yes. Under `queue.land: push` the
-    default branch's rules judge the pushed commit itself: when they require any check
-    (`required_check_names`: classic protection and rulesets), a combination proven only by its
-    PR's merge ref is refused until its own run of that check reports, so the shortcut is off
-    and the slot waits for its own checks. A read that fails turns it off too (fail closed),
-    said once through *report*."""
-    if land != "push":
-        return True
-    failures: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks. Two rules of
+    the default branch decide, and a read of either that fails turns the shortcut off (fail
+    closed), said once through *report*:
+
+    - gh#1905: under `queue.land: push` the branch's rules judge the pushed commit itself: when
+      they require any check (`required_check_names`: classic protection and rulesets), a
+      combination proven only by its PR's merge ref is refused until its own run of that check
+      reports, so the slot waits for its own checks. Under `queue.land: merge` the forge judges
+      the PR's head.
+    - super-fr#1861: the witness assumes the branch only moves forward
+      (`fr.triage.queue_trust`), so a ruleset must block force-pushes."""
+    if land == "push" and _requires_a_check(client, repo, default, report):
+        return False
+    return _only_moves_forward(client, repo, default, report)
+
+
+def _only_moves_forward(
+    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+) -> bool:
+    """Whether a ruleset blocks force-pushes to *default*; False when unread."""
+    from fr.config.protection import blocks_force_push
+
+    try:
+        why = "" if blocks_force_push(client.branch_rules(repo, default)) else (
+            f"no ruleset blocks force-pushes to {default}, and the witness holds only while "
+            f"{default} never moves back"
+        )  # fmt: skip
+    except _RULE_FAILURES as exc:
+        cause = " ".join(str(exc).split()) or type(exc).__name__
+        why = f"{default}'s force-push rule could not be read ({cause})"
+    if why and report is not None:
+        report(
+            f"merge-ref-force-push\0{repo}\0{why}",
+            f"{repo}: merge-ref trust is off: {why}; each slot waits for its own checks",
+        )
+    return not why
+
+
+def _requires_a_check(
+    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+) -> bool:
+    """Whether *default* requires a check on the commit pushed to it; True when unread."""
     try:
         names = client.required_check_names(repo, default)
-    except failures as exc:
+    except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
         if report is not None:
             report(
@@ -1623,14 +1662,14 @@ def merge_ref_trust_allowed(
                 f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
                 f"not be read ({cause}); each slot waits for its own checks",
             )
-        return False
+        return True
     if names and report is not None:
         report(
             f"merge-ref-required\0{repo}",
             f"{repo}: merge-ref trust is off: {default} requires {', '.join(sorted(names))} on "
             "the pushed commit under `queue.land: push`, so each slot waits for its own checks",
         )
-    return not names
+    return bool(names)
 
 
 def read_proven_slots(
