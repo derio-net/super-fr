@@ -1006,7 +1006,63 @@ steps:
           findings: l-security-r1,l-docs-accuracy-r1
           lenses: docs-accuracy=17:l-docs-accuracy-r1;security=17:l-security-r1;tests=27:none
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-24T19:25:18+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-24T19:25:18+00:00'
+          ticket:
+            id: 0ff3d184f93b9cc36747c40e9b8fc4fe62ab9f39904501f5e8c0b49c4676baef
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-reviewed-note-conflicts
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-reviewed-note-conflicts
+              plan: plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+            effect: agent
+            inputs:
+              spec: cf9987b9d43817d305e05c53a4191f070a9469437d574d18d9aa8697409cb6d7
+              plan: 3a0f2cf19ed4c50a570062561a7aaaa751bd97d264006075ea96e6f26515b85a
+            product_head: a033d12983dc3e7bb239923ce855c4a40953184a
+            code_tree: cdcc4cd539b53810e13271d800006c38eea1719c6cc6a8f97f48761199d65c85
+            changes: []
+            predecessor: db76eb802ac5c511155652551c824185054218570b3b47dff469e699589e1812
+            revision: 5ea553e2fe4c4f64584a128f72a137d868a3d66c746baae2998f93af61cceebf
+            transitions: []
+          harness: omp
+          session: e31bfbf9-4767-4fda-b18c-b262436c65d3
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
