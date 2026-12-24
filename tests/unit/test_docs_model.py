@@ -38,6 +38,11 @@ def test_unknown_front_matter_keys_are_ignored() -> None:
     assert isinstance(parse_page("p.md", text), Page)
 
 
+def test_reviewed_is_optional() -> None:
+    page = parse_page("p.md", "---\ncovers:\n  - a/*.py\n---\n# Body\n")
+    assert isinstance(page, Page) and page.reviewed is None
+
+
 def test_empty_covers_is_legal() -> None:
     text = "---\ncovers: []\nreviewed: 2026-11-11 index\n---\n"
     page = parse_page("p.md", text)
@@ -50,9 +55,9 @@ def test_empty_covers_is_legal() -> None:
         ("# no front matter\n", "front matter"),
         ("---\ncovers: [unclosed\n---\n", "unreadable"),
         ("---\nreviewed: 2026-11-11 x\n---\n", "covers"),
-        ("---\ncovers: []\n---\n", "reviewed"),
         ("---\ncovers: []\nreviewed: yesterday something\n---\n", "reviewed"),
         ("---\ncovers: []\nreviewed: 2026-11-11\n---\n", "reviewed"),
+        ("---\ncovers: []\nreviewed: 3\n---\n", "reviewed"),
         ("---\ncovers: a.py\nreviewed: 2026-11-11 x\n---\n", "covers"),
         ("---\n- a\n- b\n---\n", "front matter"),
     ],

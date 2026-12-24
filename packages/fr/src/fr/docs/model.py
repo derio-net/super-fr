@@ -23,13 +23,14 @@ class DocsConfig(BaseModel):
 
 @dataclass(frozen=True)
 class Page:
-    """A page: its path, the globs it covers and its `reviewed` stamp. `text` is the page
-    as read, for the placement finding (spec 2026-12-docs-placement-accuracy R8); equality
-    and every output leave it out."""
+    """A page: its path, the globs it covers and its own `reviewed` line, None without one
+    (stamps live in their own files, `fr.docs.stamps`). `text` is the page as read, for the
+    placement finding (spec 2026-12-docs-placement-accuracy R8); equality and every output
+    leave it out."""
 
     path: str
     covers: tuple[str, ...]
-    reviewed: str
+    reviewed: str | None
     text: str = field(default="", compare=False, repr=False)
 
 
@@ -59,7 +60,7 @@ def parse_page(path: str, text: str) -> Page | PageError:
         return PageError(path, "`covers` must be a list of path globs")
     reviewed = data.get("reviewed")
     if reviewed is None:
-        return PageError(path, "front matter lacks `reviewed`")
+        return Page(path, tuple(covers), None, text)
     if not isinstance(reviewed, str) or _REVIEWED.fullmatch(reviewed.strip()) is None:
         return PageError(path, "`reviewed` must be `<ISO date> <one-line note>`")
     return Page(path, tuple(covers), reviewed.strip(), text)
