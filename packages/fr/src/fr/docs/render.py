@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from fr.docs.check import Finding
 from fr.docs.model import Page, PageError
+from fr.docs.stamps import Stamp
 
 _FIXES = (
     "  fix it one of two ways:\n"
@@ -23,6 +24,7 @@ def findings_text(findings: Sequence[Finding]) -> str:
         if f.kind == "stale":
             lines = [f"stale: {f.page} covers paths this change touched:"]
             lines += [f"    {p}" for p in f.paths]
+            lines += [f"  {why}" for why in f.notes]
             lines.append(_FIXES)
             blocks.append("\n".join(lines))
         elif f.kind == "uncovered":
@@ -40,6 +42,10 @@ def status_text(pages: Sequence[Page], errors: Sequence[PageError]) -> str:
         lines.append(f"  reviewed: {p.reviewed}")
     lines += [f"{e.path}: {e.message}" for e in errors]
     return "\n".join(lines) if lines else "no pages"
+
+
+def stamps_json(stamps: Sequence[Stamp]) -> str:
+    return json.dumps([[s.page, s.date, s.note, s.file] for s in stamps])
 
 
 def status_json(pages: Sequence[Page], errors: Sequence[PageError]) -> str:

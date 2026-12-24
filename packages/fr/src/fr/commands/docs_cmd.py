@@ -56,7 +56,11 @@ def check_cmd(
         default = resolve_base(root, base)
         structure_only = base is None and on_default_branch(root, default)
         outcome = evaluate(
-            root, loaded.config, None if structure_only else default, loaded.placement
+            root,
+            loaded.config,
+            None if structure_only else default,
+            loaded.placement,
+            one_change=base is not None,
         )
     except DocsEnvError as e:
         raise _die(str(e)) from e

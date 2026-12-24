@@ -192,3 +192,195 @@ def test_the_commands_write_nothing(repo: Path) -> None:
         runner.invoke(app, args)
     assert porcelain(repo) == before
     assert git(repo, "for-each-ref") == heads
+
+
+# --- review stamps over real commits (spec 2026-12-batch-reviewed-note-conflicts R2-R6) ---
+
+
+def stamp(root: Path, name: str, note: str, page: str = "docs/a.md") -> str:
+    rel = f".docs-reviews/{name}.yaml"
+    (root / ".docs-reviews").mkdir(exist_ok=True)
+    (root / rel).write_text(f"reviewed: 2026-12-24\npages:\n  {page}: {note}\n")
+    return rel
+
+
+def on_main(root: Path, *paths: str) -> None:
+    """Commit what the callback wrote on `main`, push it, and branch `feature` from it again."""
+    git(root, "checkout", "-q", "main")
+    for rel, text in zip(paths[::2], paths[1::2], strict=True):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    commit(root, "on main")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "fetch", "-q", "origin")
+    git(root, "checkout", "-q", "-B", "feature")
+
+
+OLD = ".docs-reviews/old.yaml"
+OLD_TEXT = "reviewed: 2026-12-01\npages:\n  docs/a.md: an old note\n"
+
+
+def change_code(root: Path, text: str = "x = 2\n", rel: str = "src/x.py") -> None:
+    (root / rel).write_text(text)
+
+
+def test_adding_a_stamp_file_passes(repo: Path) -> None:
+    change_code(repo)
+    stamp(repo, "feature", "still true after x became 2")
+    commit(repo)
+    for args in (["docs", "check"], ["docs", "check", "--base", "origin/main"]):
+        r = runner.invoke(app, args)
+        assert r.exit_code == 0, r.output
+
+
+def test_a_stamp_file_on_the_merge_base_does_not_count(repo: Path) -> None:
+    on_main(repo, OLD, OLD_TEXT)
+    change_code(repo)
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 1 and "stale: docs/a.md" in r.output, r.output
+
+
+@pytest.mark.parametrize("copy", [False, True], ids=["git-mv", "copy"])
+def test_renaming_or_copying_an_old_stamp_does_not_count(repo: Path, copy: bool) -> None:
+    on_main(repo, OLD, OLD_TEXT)
+    change_code(repo)
+    if copy:
+        (repo / ".docs-reviews" / "feature.yaml").write_text(OLD_TEXT)
+    else:
+        git(repo, "mv", OLD, ".docs-reviews/feature.yaml")
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 1, r.output
+    assert "stale: docs/a.md" in r.output and OLD in r.output
+    assert "mixed-stamps" not in r.output
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 1, r.output
+    assert ("mixed-stamps" in r.output) is not copy
+
+
+def test_deleting_an_old_stamp_and_adding_one_is_a_mix_only_with_base(repo: Path) -> None:
+    on_main(repo, OLD, OLD_TEXT)
+    change_code(repo)
+    git(repo, "rm", "-q", OLD)
+    stamp(repo, "feature", "still true after x became 2")
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 0, r.output
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 1 and "mixed-stamps" in r.output, r.output
+    assert OLD in r.output and ".docs-reviews/feature.yaml" in r.output
+
+
+def test_a_revert_that_restores_the_deleted_stamp_passes(repo: Path) -> None:
+    """R5: a revert of a merged stamp-only pull request deletes its stamp. Restoring the
+    file and adding the revert's own stamp passes; the bare revert is refused."""
+    git(repo, "checkout", "-q", "main")
+    stamp(repo, "merged", "still true after x became 2")
+    change_code(repo)
+    commit(repo, "merged pull request")
+    merged = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "checkout", "-q", "-B", "feature")
+    git(repo, "revert", "--no-edit", merged)
+    stamp(repo, "revert-merged", "still true once the revert puts x back")
+    commit(repo, "revert's stamp")
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 1 and "mixed-stamps" in r.output, r.output
+    assert "restore" in r.output
+    git(repo, "checkout", merged, "--", ".docs-reviews/merged.yaml")
+    commit(repo, "restore the merged stamp")
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 0, r.output
+
+
+def test_an_entry_written_into_an_old_file_does_not_count(repo: Path) -> None:
+    on_main(repo, OLD, OLD_TEXT)
+    change_code(repo)
+    (repo / OLD).write_text(OLD_TEXT.replace("an old note", "still true after x became 2"))
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 1, r.output
+    assert OLD in r.output and "does not hold yet" in r.output
+
+
+def test_a_malformed_stamp_file_is_bad_on_the_default_branch_too(repo: Path) -> None:
+    on_main(repo, ".docs-reviews/bad.yaml", "reviewed: 2026-02-30\npages:\n  docs/a.md: x\n")
+    git(repo, "checkout", "-q", "main")
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 1, r.output
+    assert "bad-stamp: .docs-reviews/bad.yaml" in r.output
+
+
+def test_a_stamp_file_only_in_the_working_tree_does_not_count(repo: Path) -> None:
+    change_code(repo)
+    commit(repo)
+    stamp(repo, "feature", "still true after x became 2")
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 1 and "stale: docs/a.md" in r.output, r.output
+
+
+def test_a_new_stamp_for_no_page_is_bad_with_base(repo: Path) -> None:
+    stamp(repo, "feature", "a page that never was", page="docs/nope.md")
+    commit(repo)
+    r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+    assert r.exit_code == 1 and "bad-stamp" in r.output and "docs/nope.md" in r.output
+    assert runner.invoke(app, ["docs", "check"]).exit_code == 0
+
+
+@pytest.mark.parametrize("first", ["one", "two"])
+def test_two_branches_that_each_stamp_merge_and_pass(repo: Path, first: str) -> None:
+    for name, rel in (("one", "src/x.py"), ("two", "src/y.py")):
+        git(repo, "checkout", "-q", "-B", name, "origin/main")
+        change_code(repo, f"# {name}\n", rel)
+        stamp(repo, name, f"still true after {rel} changed")
+        commit(repo, name)
+        r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+        assert r.exit_code == 0, r.output
+    second = "two" if first == "one" else "one"
+    git(repo, "checkout", "-q", first)
+    git(repo, "merge", "-q", "--no-edit", second)
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 0, r.output
+
+
+def test_a_page_renamed_by_one_branch_and_stamped_by_another_passes_combined(
+    repo: Path,
+) -> None:
+    git(repo, "checkout", "-q", "-B", "rename", "origin/main")
+    git(repo, "mv", "docs/a.md", "docs/b.md")
+    commit(repo, "rename")
+    git(repo, "checkout", "-q", "-B", "stamp", "origin/main")
+    change_code(repo)
+    stamp(repo, "stamp", "still true after x became 2")
+    commit(repo, "stamp")
+    git(repo, "merge", "-q", "--no-edit", "rename")
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 0, r.output
+
+
+def test_the_git_calls_do_not_grow_with_the_stamp_files(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counts: list[int] = []
+    for many in (1, 50):
+        git(repo, "checkout", "-q", "-B", f"n{many}", "origin/main")
+        change_code(repo)
+        for i in range(many):
+            stamp(repo, f"s{i}", f"still true after change {i}")
+        commit(repo)
+        spawned: list[object] = []
+        real = subprocess.Popen
+
+        class Counted(real):  # type: ignore[misc, valid-type]
+            def __init__(self, args: object, *rest: object, **kw: object) -> None:
+                spawned.append(args)
+                super().__init__(args, *rest, **kw)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(subprocess, "Popen", Counted)
+        r = runner.invoke(app, ["docs", "check", "--base", "origin/main"])
+        monkeypatch.setattr(subprocess, "Popen", real)
+        assert r.exit_code == 0, r.output
+        counts.append(len(spawned))
+    assert counts[0] == counts[1]

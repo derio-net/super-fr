@@ -1,7 +1,8 @@
-"""Reading the config, the pages and the changed paths (spec 2026-11-11-docs-currency R1, R6, R8).
+"""Reading the config, the pages, the stamp files and the changed paths (spec
+2026-11-11-docs-currency R1, R6, R8; spec 2026-12-batch-reviewed-note-conflicts R1).
 
-Read-only git only: `ls-files`, `merge-base`, `rev-parse`, `diff`. Never
-`remote set-head`, never a fetch (R8). Anything git cannot answer is a
+Read-only git only: `ls-files`, `merge-base`, `rev-parse`, `diff`, `ls-tree`, `cat-file`.
+Never `remote set-head`, never a fetch (R8). Anything git cannot answer is a
 `DocsEnvError` (exit 2), never a silent pass.
 """
 
@@ -18,6 +19,7 @@ from fr.config.space import config_space, rel
 from fr.docs.globs import match
 from fr.docs.model import DocsConfig, Page, PageError, parse_page
 from fr.docs.pins import pins_only
+from fr.docs.stamps import STAMPS_DIR, is_stamp_file
 
 CONFIG_PATH = rel("docs")
 
@@ -89,6 +91,37 @@ def load_pages(
         parsed = parse_page(path, text)
         (pages if isinstance(parsed, Page) else errors).append(parsed)  # type: ignore[arg-type]
     return pages, errors
+
+
+def checkout_stamps(root: Path, tracked: list[str]) -> dict[str, str]:
+    """The tracked stamp files as the checkout holds them, path -> text."""
+    out: dict[str, str] = {}
+    for path in filter(is_stamp_file, tracked):
+        try:
+            out[path] = (root / path).read_bytes().decode("utf-8", "surrogateescape")
+        except OSError as e:
+            raise DocsEnvError(f"cannot read the tracked stamp file {path}: {e}") from e
+    return out
+
+
+def stamps_at(root: Path, commits: list[str]) -> list[dict[str, str]]:
+    """The stamp files at each of `commits`, path -> text: one `git ls-tree` per commit and
+    one `git cat-file --batch` for all, however many files there are."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each, _ls
+
+    try:
+        listed = [
+            [p for p in _ls(root, c, STAMPS_DIR, recursive=False) if is_stamp_file(p)]
+            for c in commits
+        ]
+        wants = [(c, p) for c, paths in zip(commits, listed, strict=True) for p in paths]
+        texts = _cat_each(root, wants)
+    except ViewUnreachable as e:
+        raise DocsEnvError(f"cannot read the stamp files: {e}") from e
+    return [
+        {p: texts[c, p] for p in paths if (c, p) in texts}
+        for c, paths in zip(commits, listed, strict=True)
+    ]
 
 
 def resolve_base(root: Path, base: str | None) -> str:

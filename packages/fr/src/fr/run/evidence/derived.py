@@ -111,7 +111,7 @@ def docs_witness(
             key, repo_root, "docs", announce=announce, warn=warnings.append, state=state
         )
         with noted_on_crash(warnings):
-            outcome = evaluate(repo_root, loaded.config, base, loaded.placement)
+            outcome = evaluate(repo_root, loaded.config, base, loaded.placement, one_change=True)
             merge_base = merge_base_of(repo_root, base)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code, warnings=tuple(warnings))
@@ -127,7 +127,7 @@ def docs_witness(
             ],
         )
         return Verdict(None, refusal=lines, warnings=tuple(warnings))
-    current = render.status_json(outcome.pages, [])
+    current = render.status_json(outcome.pages, []) + render.stamps_json(outcome.stamps.new)
     digest = hashlib.sha256(current.encode()).hexdigest()
     return Verdict(f"{merge_base}:{digest}", warnings=tuple(warnings))
 

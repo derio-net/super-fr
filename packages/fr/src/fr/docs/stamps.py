@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import yaml
@@ -37,6 +38,26 @@ class StampError:
 
     path: str
     message: str
+
+
+Mix = tuple[tuple[str, ...], tuple[str, ...]]
+"""Stamp files a change deleted or renamed away, and stamp files it added."""
+
+
+@dataclass(frozen=True)
+class Review:
+    """What the stamp files say, and what a change did to them.
+
+    `errors`: the files at HEAD that break the shape. `stamps`: every stamp at HEAD. With a
+    merge base: `new`, the stamps this change adds (R2); `void`, the stamps it wrote that do
+    not count, each with why; `mixed`, the files it deleted and the files it added when it
+    did both (R5)."""
+
+    errors: tuple[StampError, ...] = ()
+    stamps: tuple[Stamp, ...] = ()
+    new: tuple[Stamp, ...] = ()
+    void: tuple[tuple[Stamp, str], ...] = ()
+    mixed: Mix | None = None
 
 
 def is_stamp_file(path: str) -> bool:
@@ -75,6 +96,59 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
             return StampError(path, f"the note of `{page}` must be one line of text")
         stamps.append(Stamp(page, date, note.strip(), path))
     return stamps
+
+
+def review(after: Mapping[str, str], before: Mapping[str, str] | None = None) -> Review:
+    """Judge the stamp files at HEAD (`after`, path -> text) against those at the merge base
+    (`before`; None judges the files alone). A stamp is new when a file the merge base lacks
+    holds it and no file there held its page, date and note, so an old stamp renamed,
+    copied or spelled again never counts, nor one written into a file already there."""
+    parsed = {path: parse_stamps(path, text) for path, text in sorted(after.items())}
+    errors = tuple(p for p in parsed.values() if isinstance(p, StampError))
+    stamps = tuple(s for p in parsed.values() if not isinstance(p, StampError) for s in p)
+    if before is None:
+        return Review(errors, stamps)
+    held: dict[tuple[str, str, str], str] = {}
+    for path, text in sorted(before.items()):
+        got = parsed[path] if after.get(path) == text else parse_stamps(path, text)
+        if not isinstance(got, StampError):
+            for s in got:
+                held.setdefault(_key(s), path)
+    new: list[Stamp] = []
+    void: list[tuple[Stamp, str]] = []
+    for path, got in parsed.items():
+        if isinstance(got, StampError) or after[path] == before.get(path):
+            continue
+        for s in got:
+            if (old := held.get(_key(s))) is not None:
+                void.append((s, _ALREADY.format(page=s.page, file=path, old=old)))
+            elif path in before:
+                void.append((s, _WRITTEN.format(page=s.page, file=path)))
+            else:
+                new.append(s)
+    return Review(errors, stamps, tuple(new), tuple(void), mixed(before, after))
+
+
+_ALREADY = (
+    "the stamp for {page} in {file} was already there at the merge base, in {old}: "
+    "a stamp counts only when it is new, so give it a note that names this change"
+)
+_WRITTEN = (
+    "the stamp for {page} is written into {file}, which was already there at the merge base: "
+    "put it in a file .docs-reviews/ does not hold yet (the branch slug, with a suffix such "
+    "as -2 when that file exists)"
+)
+
+
+def mixed(before: Mapping[str, str], after: Mapping[str, str]) -> Mix | None:
+    """The stamp files a change deleted or renamed and those it added, when it did both."""
+    gone = tuple(sorted(set(before) - set(after)))
+    added = tuple(sorted(set(after) - set(before)))
+    return (gone, added) if gone and added else None
+
+
+def _key(stamp: Stamp) -> tuple[str, str, str]:
+    return stamp.page, stamp.date, stamp.note
 
 
 def _date(value: object) -> str | None:

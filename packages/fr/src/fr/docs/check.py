@@ -1,7 +1,9 @@
-"""The pure docs-currency check (spec 2026-11-11-docs-currency R3, R4, R5).
+"""The pure docs-currency check (spec 2026-11-11-docs-currency R3, R4, R5), with review
+stamps in their own files (spec 2026-12-batch-reviewed-note-conflicts R2, R5, R6).
 
-No git and no filesystem: pages, tracked files and changed paths come in,
-findings go out. `changed=None` runs only the structural checks (R4, R5).
+No git and no filesystem: pages, tracked files, changed paths and the stamp review
+(`fr.docs.stamps.review`) come in, findings go out. `changed=None` runs only the
+structural checks (R4, R5).
 """
 
 from __future__ import annotations
@@ -11,18 +13,30 @@ from dataclasses import dataclass
 
 from fr.docs.globs import match
 from fr.docs.model import Page, PageError
+from fr.docs.stamps import Review
 
 
 @dataclass(frozen=True)
 class Finding:
-    """One thing wrong: `kind` is stale | dead-glob | bad-page | uncovered | placement (a
-    page that gives the `repo` layout unqualified in a quiet or stealth repo,
-    `fr.docs.placement`; `message` starts with `<page>:<line>:`)."""
+    """One thing wrong: `kind` is stale | dead-glob | bad-page | uncovered | bad-stamp |
+    mixed-stamps | placement (a page that gives the `repo` layout unqualified in a quiet or
+    stealth repo, `fr.docs.placement`; `message` starts with `<page>:<line>:`). A stale
+    page's `notes` say why a stamp this change wrote for it does not count."""
 
     kind: str
     page: str
     paths: tuple[str, ...]
     message: str
+    notes: tuple[str, ...] = ()
+
+
+MIXED = (
+    "this change deletes or renames stamp files that were there at the merge base ({gone}) "
+    "and adds others ({added}): delete old stamps in a pull request of their own, since two "
+    "pull requests that each do both can conflict. A revert of a merged pull request deletes "
+    "that one's stamp: restore the deleted file and add a stamp of the revert's own, or edit "
+    "the page"
+)
 
 
 def check(
@@ -31,11 +45,18 @@ def check(
     tracked: Sequence[str],
     changed: Sequence[str] | None,
     must_cover: Sequence[str],
+    *,
+    stamps: Review = Review(),  # noqa: B008 - frozen, so one shared empty review is safe
+    one_change: bool = False,
 ) -> list[Finding]:
-    """Findings for `pages` against the tracked tree and the changed paths."""
+    """Findings for `pages` against the tracked tree, the changed paths and the stamps.
+    `one_change`: the run judges one pull request's diff, so a mix of deleted and added
+    stamp files and a new stamp for no page are findings (R5, R6); a merge queue's
+    combination is not judged so."""
     out: list[Finding] = [
         Finding("bad-page", e.path, (), f"{e.path}: {e.message}") for e in page_errors
     ]
+    out += [Finding("bad-stamp", e.path, (), f"{e.path}: {e.message}") for e in stamps.errors]
     for page in pages:
         for glob in page.covers:
             if not any(match(glob, t) for t in tracked):
@@ -59,23 +80,36 @@ def check(
                     )
                 )
     out = _dedupe_uncovered(out)
-    if changed is not None:
-        changed_set = set(changed)
-        for page in pages:
-            if page.path in changed_set:
-                continue
-            hit = tuple(
-                c for c in changed if c != page.path and any(match(g, c) for g in page.covers)
-            )
-            if hit:
-                out.append(
-                    Finding(
-                        "stale",
-                        page.path,
-                        hit,
-                        f"{page.path} covers changed paths but was not changed: " + ", ".join(hit),
-                    )
+    if changed is None:
+        return out
+    current = set(changed) | {s.page for s in stamps.new}
+    for page in pages:
+        if page.path in current:
+            continue
+        hit = tuple(c for c in changed if c != page.path and any(match(g, c) for g in page.covers))
+        if hit:
+            out.append(
+                Finding(
+                    "stale",
+                    page.path,
+                    hit,
+                    f"{page.path} covers changed paths but was not changed: " + ", ".join(hit),
+                    tuple(why for s, why in stamps.void if s.page == page.path),
                 )
+            )
+    if one_change:
+        known = {p.path for p in pages} | {e.path for e in page_errors}
+        out += [
+            Finding(
+                "bad-stamp", s.file, (s.page,), f"{s.file}: `{s.page}` is no page of the config"
+            )
+            for s in stamps.new
+            if s.page not in known
+        ]
+        if stamps.mixed is not None:
+            gone, added = stamps.mixed
+            message = MIXED.format(gone=", ".join(gone), added=", ".join(added))
+            out.append(Finding("mixed-stamps", "", gone + added, message))
     return out
 
 

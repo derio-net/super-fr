@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from fr.docs.stamps import Stamp, StampError, is_stamp_file, parse_stamps
+from fr.docs.stamps import Stamp, StampError, is_stamp_file, mixed, parse_stamps, review
 
 F = ".docs-reviews/feat-a.yaml"
 GOOD = "reviewed: 2026-12-24\npages:\n  docs/a.md: still true after the cache fix\n"
@@ -72,3 +72,90 @@ def test_a_yaml_file_directly_in_the_directory_is_a_stamp_file(path: str) -> Non
 )
 def test_anything_else_is_no_stamp_file(path: str) -> None:
     assert not is_stamp_file(path)
+
+
+# --- which stamps a change adds (R2) and a mix of deletes and adds (R5) ---
+
+A = ".docs-reviews/a.yaml"
+B = ".docs-reviews/b.yaml"
+
+
+def stamp_text(page: str, note: str, date: str = "2026-12-24") -> str:
+    return f"reviewed: {date}\npages:\n  {page}: {note}\n"
+
+
+OLD = stamp_text("docs/a.md", "old note")
+FRESH = stamp_text("docs/a.md", "still true after the cache fix")
+
+
+def test_a_stamp_in_a_file_the_merge_base_lacks_is_new() -> None:
+    got = review({A: OLD, B: FRESH}, {A: OLD})
+    assert got.new == (Stamp("docs/a.md", "2026-12-24", "still true after the cache fix", B),)
+    assert got.void == ()
+
+
+def test_an_untouched_file_holds_nothing_new() -> None:
+    got = review({A: OLD}, {A: OLD})
+    assert got.new == () and got.void == ()
+    assert got.stamps == (Stamp("docs/a.md", "2026-12-24", "old note", A),)
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        {B: OLD},
+        {A: OLD, B: OLD},
+        {B: "reviewed: '2026-12-24'\npages:\n  docs/a.md: ' old note '\n"},
+        {B: 'pages:\n  docs/a.md: "old note"\nreviewed:   2026-12-24\n'},
+    ],
+    ids=["renamed", "copied", "requoted", "reordered"],
+)
+def test_an_old_stamp_under_a_new_file_name_is_not_new(after: dict[str, str]) -> None:
+    got = review(after, {A: OLD})
+    assert got.new == ()
+    ((stamp, why),) = got.void
+    assert stamp.file == B and A in why and "already there" in why
+
+
+@pytest.mark.parametrize(
+    "after",
+    [{A: OLD + "  docs/b.md: still true\n"}, {A: OLD.replace("old note", "a new note")}],
+    ids=["added-entry", "changed-entry"],
+)
+def test_a_stamp_written_into_a_file_already_there_is_not_new(after: dict[str, str]) -> None:
+    got = review(after, {A: OLD})
+    assert got.new == ()
+    written = [why for stamp, why in got.void if stamp.note != "old note"]
+    assert written and all(A in why and "does not hold yet" in why for why in written)
+
+
+def test_a_stamp_already_held_by_another_file_is_not_new() -> None:
+    got = review({A: OLD, B: OLD}, {A: OLD})
+    assert got.new == ()
+
+
+def test_without_a_base_only_the_files_themselves_are_judged() -> None:
+    got = review({A: OLD, B: "- a\n"})
+    assert got.new == () and got.void == () and got.mixed is None
+    assert got.stamps == (Stamp("docs/a.md", "2026-12-24", "old note", A),)
+    assert [e.path for e in got.errors] == [B]
+
+
+def test_a_bad_file_at_the_merge_base_hides_nothing_new() -> None:
+    assert review({B: FRESH}, {A: "- a\n"}).new == (
+        Stamp("docs/a.md", "2026-12-24", "still true after the cache fix", B),
+    )
+
+
+def test_a_file_gone_and_another_added_is_a_mix() -> None:
+    assert mixed({A: OLD}, {B: FRESH}) == ((A,), (B,))
+
+
+@pytest.mark.parametrize(
+    "after",
+    [{A: OLD, B: FRESH}, {}, {A: FRESH}],
+    ids=["only-additions", "only-deletions", "edit-in-place"],
+)
+def test_anything_else_is_no_mix(after: dict[str, str]) -> None:
+    assert mixed({A: OLD}, after) is None
+    assert review(after, {A: OLD}).mixed is None
