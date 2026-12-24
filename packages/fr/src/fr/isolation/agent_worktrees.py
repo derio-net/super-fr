@@ -43,7 +43,7 @@ from typing import IO
 
 from fr.git import git_env
 
-from .reap import GcAction
+from .reap import GcAction, sweep_running
 from .runner import _home
 
 AGENT_MIN_AGE_SECONDS = 24 * 3600
@@ -226,7 +226,7 @@ def sweep_agent_worktrees(
     t = time.time() if now is None else now
     lock = _sweep_lock()
     if lock is None:
-        return []  # another sweep is running; the next dispatch or gc re-runs it
+        return [sweep_running(agent_cache_root())]  # the next dispatch or gc re-runs it
     try:
         return _sweep(repo_root, dry_run, t, pid_alive)
     finally:

@@ -178,11 +178,12 @@ def test_without_a_reflog_nothing_says_the_tip_is_the_branchs_own(
     _repo, _origin, _runner, _target, up = _gc_env_origin(tmp_path, monkeypatch)
     wt = up(BRANCH)
     _commit_in_worktree(wt, "mine.txt")
-    assert tip_made_on_branch(_run, wt, BRANCH)
+    assert tip_made_on_branch(_run, wt, BRANCH, since=_ago(1))
+    assert not tip_made_on_branch(_run, wt, BRANCH, since="t")
 
     _git(wt, "reflog", "expire", "--expire=all", BRANCH)
 
-    assert not tip_made_on_branch(_run, wt, BRANCH)
+    assert not tip_made_on_branch(_run, wt, BRANCH, since=_ago(1))
 
 
 # --- a feature root on the placement branch ------------------------------------------------

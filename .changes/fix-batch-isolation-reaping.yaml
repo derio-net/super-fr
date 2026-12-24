@@ -1,0 +1,2 @@
+bump: patch
+summary: "fr isolation: gc keeps a workspace reopened on a branch that already landed and says when it was skipped by a running sweep; verify-merge sees a revert of an earlier landing; down from inside a workspace clears its sentinel"

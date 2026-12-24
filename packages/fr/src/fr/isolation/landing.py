@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
@@ -747,31 +748,84 @@ def _landing_fork(run: Runner, repo_root: Path, merge_base: str, branch: str, ba
         fork, upper = earlier, f"{landing}^1"
 
 
+def _earlier_landing(
+    run: Runner, repo_root: Path, fork: str, branch: str, start: str | None, made_on: str
+) -> dict[str, str]:
+    """{path: fork} for the changes of `branch` that landed before `fork` (#1818).
+
+    The landing walk ends where the branch left the base before the landings it can see.
+    When the branch landed, took the base in again (or simply went on) and landed once
+    more by a direct merge or a squash, that commit already holds the first landing, so
+    `fork..branch` does not show its changes and nobody judged their revert.
+
+    The graph cannot tell that shape from a branch that was fast-forwarded or rebased onto
+    a newer base before its first commit; `made_on`'s reflog can: a commit made on the
+    branch, after `start` and already in `fork`, had landed. The newest one bounds the
+    earlier work. Only the paths that work touched are added, so what the base changed
+    elsewhere is never taken for the branch's. No `start` or no reflog is no evidence, and
+    adds nothing. A failed git call raises, as in `_fork_point`."""
+    if not start or not _at_or_below(run, repo_root, start, fork):
+        return {}
+    held = set(
+        _git_out(
+            run,
+            repo_root,
+            ["rev-list", f"{start}..{fork}"],
+            f"git rev-list {start[:12]}..{fork[:12]}",
+        ).split()
+    )
+    if not held:
+        return {}
+    landed = next(
+        (sha for sha, _at in _made_on_branch(run, repo_root, made_on) if sha in held), None
+    )
+    if landed is None:
+        return {}
+    earlier = _past_base_merges(run, repo_root, start, landed, fork)
+    touched = set(_diff_names(run, repo_root, [earlier, landed]))
+    # A path whose net change is gone from the tip was undone by the branch itself.
+    return {p: earlier for p in _diff_names(run, repo_root, [earlier, branch]) if p in touched}
+
+
 def _branch_fork_and_changes(
-    run: Runner, repo_root: Path, branch: str, base_ref: str, start: str | None = None
-) -> tuple[str, list[str]]:
-    """(fork point, changed names) — the one merge-base/fork computation path
-    shared by `branch_changed_paths` and `branch_changes_present`, so the two
-    can never drift (#696/#727/#716 all hardened this diff)."""
+    run: Runner,
+    repo_root: Path,
+    branch: str,
+    base_ref: str,
+    start: str | None = None,
+    made_on: str | None = None,
+) -> tuple[str, dict[str, str]]:
+    """(fork point, {changed path: the fork it is judged from}) — the one
+    merge-base/fork computation path shared by `branch_changed_paths` and
+    `branch_changes_present`, so the two can never drift (#696/#727/#716 all
+    hardened this diff). `made_on` names the branch whose reflog to read when
+    `branch` is a commit or a remote ref."""
     mb = run(["git", "merge-base", base_ref, branch], cwd=repo_root)
     if mb.returncode != 0:
         raise IsolationError(
             f"no merge-base for {base_ref} and {branch} — unrelated histories? "
             f"If {base_ref!r} is the wrong base, pass --default-branch <branch>."
         )
-    merge_base = _fork_point(run, repo_root, mb.stdout.strip(), branch, base_ref, start)
-    changed = _diff_names(run, repo_root, [merge_base, branch])
-    return merge_base, changed
+    fork = _fork_point(run, repo_root, mb.stdout.strip(), branch, base_ref, start)
+    changed = {p: fork for p in _diff_names(run, repo_root, [fork, branch])}
+    earlier = _earlier_landing(run, repo_root, fork, branch, start, made_on or branch)
+    return fork, {**earlier, **changed}
 
 
 def branch_changed_paths(
-    run: Runner, repo_root: Path, branch: str, base_ref: str, start: str | None = None
+    run: Runner,
+    repo_root: Path,
+    branch: str,
+    base_ref: str,
+    start: str | None = None,
+    *,
+    made_on: str | None = None,
 ) -> list[str]:
     """The paths `branch` added, modified or deleted since its fork from
     `base_ref` — the same `changed` list `branch_changes_present` diffs
     (§A, 2026-09-28-closeout-always spec). The first half of that function,
     lifted out for close-out's "what did the branch touch"."""
-    return _branch_fork_and_changes(run, repo_root, branch, base_ref, start)[1]
+    return list(_branch_fork_and_changes(run, repo_root, branch, base_ref, start, made_on)[1])
 
 
 def branch_changes_present(
@@ -782,6 +836,7 @@ def branch_changes_present(
     start: str | None = None,
     *,
     landing: Landing | None = None,
+    made_on: str | None = None,
 ) -> MergeVerification:
     """Are the branch's changes present on `base_ref` (e.g. origin/main)?
 
@@ -805,12 +860,17 @@ def branch_changes_present(
 
     `start` is the commit the branch was cut from, when fr recorded one
     (`IsolationState.base_sha`) — the only evidence of where a fast-forwarded
-    branch began (`_fork_point`, #757).
+    branch began (`_fork_point`, #757). `made_on` is the local branch whose reflog says
+    what was made on it (default: `landing`'s branch, else `branch`), which finds work
+    that landed before the fork (`_earlier_landing`, #1818).
 
     Conservative: anything it cannot positively confirm reads as missing (a safe
     "STOP and check", never a false "verified").
     """
-    merge_base, changed = _branch_fork_and_changes(run, repo_root, branch, base_ref, start)
+    merge_base, forks = _branch_fork_and_changes(
+        run, repo_root, branch, base_ref, start, made_on or (landing.branch if landing else None)
+    )
+    changed = list(forks)
     proof = _Proof(run, repo_root, merge_base, branch, base_ref, landing) if landing else None
     if not changed:
         # A post-squash commit can restore the fork tree. Relative to the
@@ -827,8 +887,17 @@ def branch_changes_present(
     missing = []
     superseded = []
     for path in differing:
+        # `proof` is about the landing of the tip; an earlier landing is another one,
+        # judged by the base's own history of the path.
+        fork = forks[path]
         result = _branch_change_present_in_file(
-            run, repo_root, merge_base, branch, base_ref, path, proof
+            run,
+            repo_root,
+            fork,
+            branch,
+            base_ref,
+            path,
+            proof if fork == merge_base else None,
         )
         if result == "missing":
             missing.append(path)
@@ -843,37 +912,68 @@ _OWN_COMMIT = re.compile(
 )
 """The reflog actions that put a commit made on the branch at its tip."""
 
+_REFLOG_ENTRY = re.compile(r"([0-9a-f]{40,64}) \S*@\{(\d+)\} (.*)")
+
 _REBASED_ONTO = re.compile(r".*\(finish\): \S+ onto ([0-9a-f]{40,64})$")
 
 
-def tip_made_on_branch(run: Runner, repo_root: Path, branch: str) -> bool:
-    """Was `branch`'s tip commit made on the branch, rather than reached by moving it?
+def _made_on_branch(run: Runner, repo_root: Path, branch: str) -> list[tuple[str, int]]:
+    """(commit, unix time) of each tip `branch`'s reflog says was made on it, newest first;
+    empty without a reflog."""
+    log = run(
+        [
+            "git",
+            "reflog",
+            "show",
+            "--no-color",
+            "--date=unix",
+            "--format=%H %gd %gs",
+            f"refs/heads/{branch}",
+            "--",
+        ],
+        cwd=repo_root,
+    )
+    made: list[tuple[str, int]] = []
+    for line in log.stdout.splitlines() if log.returncode == 0 else []:
+        entry = _REFLOG_ENTRY.match(line)
+        if entry is None:
+            continue
+        sha, at, action = entry.groups()
+        rebased = _REBASED_ONTO.match(action)
+        if _OWN_COMMIT.match(action) or (rebased is not None and rebased.group(1) != sha):
+            made.append((sha, int(at)))
+    return made
+
+
+def tip_made_on_branch(run: Runner, repo_root: Path, branch: str, *, since: str) -> bool:
+    """Was `branch`'s tip commit made on the branch at or after `since`, rather than
+    reached by moving it?
 
     A branch with no commits that was fast-forwarded to the base and a branch the base was
     fast-forwarded to end at the same commit, so the graph and `start` cannot tell them
     apart (gh#2018). The branch's reflog can: `commit: ...` against `merge origin/main:
     Fast-forward`. A finished rebase counts when it replayed something, i.e. did not stop at
     the commit it rebased onto. No reflog (disabled, expired, a branch fetched from another
-    host) or a failed git call is no evidence, and answers False.
+    host), a failed git call or an unreadable `since` is no evidence, and answers False.
+
+    `since` is when the workspace was created. The branch and its reflog outlive a
+    workspace, so an older commit is an earlier workspace's work (gh#2022). A reflog holds
+    whole seconds, so `since` is cut to its second.
 
     Limit: a commit of the base rewritten here (amended, reworded, cherry-picked, squashed)
     is a commit made on the branch. Its content is on the base, so a reap loses nothing."""
-    tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=repo_root)
-    log = run(
-        ["git", "reflog", "show", "--no-color", "--format=%H %gs", f"refs/heads/{branch}", "--"],
-        cwd=repo_root,
-    )
-    sha = tip.stdout.strip()
-    if tip.returncode != 0 or log.returncode != 0 or not sha:
+    try:
+        created = datetime.fromisoformat(since)
+    except ValueError:
         return False
-    for line in log.stdout.splitlines():
-        at, _, action = line.partition(" ")
-        if at != sha:
-            continue
-        rebased = _REBASED_ONTO.match(action)
-        if _OWN_COMMIT.match(action) or (rebased is not None and rebased.group(1) != sha):
-            return True
-    return False
+    if created.tzinfo is None:
+        return False
+    tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=repo_root)
+    sha = tip.stdout.strip()
+    if tip.returncode != 0 or not sha:
+        return False
+    floor = int(created.timestamp())
+    return any(made == sha and at >= floor for made, at in _made_on_branch(run, repo_root, branch))
 
 
 def recorded_start(repo_root: Path, branch: str) -> str | None:

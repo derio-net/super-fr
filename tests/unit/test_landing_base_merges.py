@@ -420,28 +420,74 @@ def test_a_fast_forward_after_a_base_merge_then_reverted_reads_missing(tmp_path:
     assert _verdict(t.repo, t.tip, t.start) == ["a.txt"]
 
 
-@pytest.mark.parametrize("first", ["--ff-only", "--no-ff"])
-def test_a_direct_relanding_after_a_base_merge_still_judges_the_first_landing(
-    tmp_path: Path, first: str
-) -> None:
-    """#1818: the branch lands, merges its base (which holds that landing), and lands
-    again by a direct `--no-ff` merge of its tip.
+def _relanded(
+    tmp_path: Path, first: str, again: str, base_merge: bool = True
+) -> tuple[Path, str, str]:
+    """#1818: the branch lands, takes its base in (which holds that landing), goes on, and
+    lands again directly. (repo, start, tip), with main checked out.
 
-    base:    S ── A (landed) ── B ──────── L2 ── revert A
+    base:    S ── A (landed) ── B ──────── L2
               \\  /               \\        /
     branch:    A ──────────────── M1 ── C=T
 
-    The walk from T finds L2 and stops at B, which already holds A's change, so
-    `B..T` is C's change alone and a revert of A was judged by nobody."""
+    The walk from T finds L2 and stops at B, which already holds A's change, so `B..T` is
+    C's change alone and nobody judged a revert of A."""
     repo, s = _init(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feature")
     _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
     _git(repo, "checkout", "-q", "main")
     _git(repo, "merge", "-q", first, "-m", "L1", "feature")
-    _commit(repo, "B: base moves", {"other.txt": "other\n"})
-    _merge(repo, "feature", "main", "M1: merge main into feature")
+    _commit(repo, "B: base moves", _project("rc8"))
+    _git(repo, "checkout", "-q", "feature")
+    if base_merge:
+        _git(repo, "merge", "-q", "--no-ff", "-m", "M1: merge main into feature", "main")
     tip = _commit(repo, "C: more of the branch", {"b.txt": "more\n"})
-    _merge(repo, "main", "feature", "L2: the second landing")
-    assert _verdict(repo, tip, s) == []
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", again, "-m", "L2", "feature")
+    if again == "--squash":
+        _git(repo, "commit", "-qm", "L2")
+    return repo, s, tip
+
+
+@pytest.mark.parametrize("base_merge", [True, False], ids=["base-merged", "went-on"])
+@pytest.mark.parametrize("again", ["--no-ff", "--squash"])
+@pytest.mark.parametrize("first", ["--ff-only", "--no-ff"])
+def test_a_direct_relanding_still_judges_the_first_landing(
+    tmp_path: Path, first: str, again: str, base_merge: bool
+) -> None:
+    repo, s, tip = _relanded(tmp_path, first, again, base_merge)
+    # The base's own release rewrites a line B wrote: never the branch's change.
+    _commit(repo, "R: release", _project("final"))
+    assert _verdict(repo, "feature", s) == []
+
     _commit(repo, "revert the first landing", {"a.txt": "orig\n"})
-    assert _verdict(repo, tip, s) == ["a.txt"]
+
+    assert _verdict(repo, "feature", s) == ["a.txt"]
+    # A caller that judges a commit names the branch whose reflog to read.
+    by_sha = branch_changes_present(subprocess_runner, repo, tip, "main", s, made_on="feature")
+    assert by_sha.missing == ["a.txt"]
+
+
+def test_an_undone_first_landing_is_the_branchs_own_choice(tmp_path: Path) -> None:
+    repo, s, _tip = _relanded(tmp_path, "--ff-only", "--no-ff")
+    _git(repo, "checkout", "-q", "feature")
+    _commit(repo, "the branch takes A back", {"a.txt": "orig\n"})
+    _merge(repo, "main", "feature", "L3")
+    assert _verdict(repo, "feature", s) == []
+
+
+def test_a_branch_moved_to_a_newer_base_before_its_work_has_no_earlier_landing(
+    tmp_path: Path,
+) -> None:
+    """The same graph as a fast-forward landing; only the reflog tells them apart. Taking
+    B1 for the branch's own would read its rewritten version line as missing."""
+    repo, s = _init(tmp_path)
+    _git(repo, "branch", "feature")
+    _commit(repo, "B1", _project("rc8"))
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "merge", "-q", "--ff-only", "main")
+    _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
+    _merge(repo, "main", "feature", "L")
+    _commit(repo, "R: release", _project("final"))
+    assert _verdict(repo, "feature", s) == []
+    assert branch_changed_paths(subprocess_runner, repo, "feature", "main", s) == ["a.txt"]
