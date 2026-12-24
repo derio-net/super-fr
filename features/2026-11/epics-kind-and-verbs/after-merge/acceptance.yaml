@@ -162,3 +162,14 @@ amendments:
       the redirect and the question worked, then Q1 stayed open and both readiness checks
       refused, which is the behaviour the reworded row asks for. The operator accepted
       that limit on 2026-12-24 (#2213).
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 12
+    status: walked
+    notes: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering;
+      delivery of the first sub-feature was a fixture. On Hermes Agent 0.22.4_1 on 2026-12-24
+      the redirect and the question worked, then Q1 stayed open and both readiness checks
+      refused, as the reworded row asks. The operator accepted that limit on 2026-12-24
+      (#2213).
+    why: 'Same status, based on the reworded revision: the previous entry was written
+      before the reword was pushed and named the same base.'
