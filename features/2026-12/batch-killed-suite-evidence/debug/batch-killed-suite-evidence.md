@@ -260,3 +260,38 @@ fr.isolation.exec_signals marks each exec's command and passes SIGHUP, SIGINT an
 ### exec-leak-resolved-2 · finding [fixed] · resolves exec-leak: Ending `fr isolation exec` leaves its command running in the container
 
 Fixed here as exec-leak-here, by the operator's answer.
+
+<!-- fr:journal kind=discovery scope=debug id=review-5 created=2026-12-24T10:40:42+00:00 -->
+### review-5 · discovery · Fifth independent review: three findings, kept as rev5-1 to rev5-3
+
+The reviewer agent KilledSuiteReviewFive returned them as d-r18 to d-r20; its dispatch was closed because the fixes changed the reviewed code. Afterwards main was merged in (v11.2.1).
+
+<!-- fr:journal kind=finding scope=debug id=rev5-1 created=2026-12-24T10:40:42+00:00 state=open review_scope=in -->
+### rev5-1 · finding [open] (reviewer: in scope) · The exec signal never reaches the command on a BusyBox image
+
+BusyBox grep has no -z, and its kill reports -- as an error.
+
+<!-- fr:journal kind=finding scope=debug id=rev5-2 created=2026-12-24T10:40:42+00:00 state=open review_scope=in -->
+### rev5-2 · finding [open] (reviewer: in scope) · Two of pytest 9's subtest characters are unknown to the gate
+
+- for a skipped and y for an xfailed subtest.
+
+<!-- fr:journal kind=finding scope=debug id=rev5-3 created=2026-12-24T10:40:42+00:00 state=open review_scope=in -->
+### rev5-3 · finding [open] (reviewer: in scope) · fr says nothing when it could not end the command in the container
+
+Seen with a sudo command, which the exec user may not signal.
+
+<!-- fr:journal kind=finding scope=debug id=rev5-1-resolved created=2026-12-24T10:40:42+00:00 state=fixed resolves=rev5-1 -->
+### rev5-1-resolved · finding [fixed] · resolves rev5-1: The exec signal never reaches the command on a BusyBox image
+
+The script uses only what BusyBox and dash share. Seen live on alpine and on the workspace's Ubuntu image with TERM, HUP and INT; a second exec with another id lived on.
+
+<!-- fr:journal kind=finding scope=debug id=rev5-2-resolved created=2026-12-24T10:40:42+00:00 state=fixed resolves=rev5-2 -->
+### rev5-2-resolved · finding [fixed] · resolves rev5-2: Two of pytest 9's subtest characters are unknown to the gate
+
+Both characters are known, and a closing line of dashes is still no progress. Pinned by the subtests, subtests-cut-off and closing-rule cases.
+
+<!-- fr:journal kind=finding scope=debug id=rev5-3-resolved created=2026-12-24T10:40:42+00:00 state=fixed resolves=rev5-3 -->
+### rev5-3-resolved · finding [fixed] · resolves rev5-3: fr says nothing when it could not end the command in the container
+
+One stderr line says that the command may still be running, and the docs name the two cases. Pinned by test_a_signal_is_passed_to_the_marked_command; seen live with sudo.
