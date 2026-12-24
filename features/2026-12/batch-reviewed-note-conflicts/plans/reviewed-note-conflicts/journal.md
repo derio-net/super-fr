@@ -440,3 +440,13 @@ The merge base prints the same raw names; this change escapes the names it intro
 ### l-docs-accuracy-r1-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r1: docs/docs-currency.md says a push that touches the docs config deploys the site
 
 The sentence and the workflow are the same at the merge base.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved-2 created=2026-12-24T19:29:20+00:00 state=open resolves=l-security-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2221 -->
+### l-security-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2221] · resolves l-security-r1: `stale` and `uncovered` findings of fr docs check print changed file names unescaped
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2221.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved-2 created=2026-12-24T19:29:20+00:00 state=open resolves=l-docs-accuracy-r1 tracked_by=https://github.com/derio-net/super-fr/issues/2222 -->
+### l-docs-accuracy-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2222] · resolves l-docs-accuracy-r1: docs/docs-currency.md says a push that touches the docs config deploys the site
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2222.
