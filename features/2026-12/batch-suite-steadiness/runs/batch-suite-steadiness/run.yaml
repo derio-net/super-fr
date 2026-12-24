@@ -125,8 +125,10 @@ steps:
           reviewer: SteadinessReview7
           findings: fixed-2177,fixed-clone,fixed-1980,fixed-2210,fixed-rest,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11
   deliver:
-    state: running
-    at: '2026-12-24T23:26:33+00:00'
+    state: done
+    at: '2026-12-24T23:37:38+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2230
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 981fa4acfe0260d1ed767334b44d044fd559c3a2500b33a27de2bdcecc00841b
             revision: 5e544b7b04462216cd402de41bab09605e0bf27b1e7939e6f58317d9db2fcba7
             transitions: []
+            receipt: 05cbd00e645ec1ccf980d390c3ca82072bdea272a317c4743806119733d8945a
+            results: {}
           harness: omp
           session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+          returned: '2026-12-24T23:36:27+00:00'
+          outcome: done
+        evidence:
+          tests: ci:2064fe94c8889cedcf866c1ba5df9455ce17f1f5+0b7a364c9ffc83c1652f5239282e5d18a1875135;proof=8911d1fa6c7650f8c27e2bcd08ffd250f9ef1ac3.72479519f25c585e75c631dd963d58f425dbee5dd0c8cc82d25ecb568ac9abee;tree=470202e381693e6614fbbaf64edceea38343f5dad4d66f1a142420929fd143d1
+          docs: 0b7a364c9ffc83c1652f5239282e5d18a1875135:246044750604b2446501370916970d3a4dc057dcb083de2943e4846263facca4
+          tester-pre: none:a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
