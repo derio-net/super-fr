@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: The ops gate's rebase no longer brings back a commit main reverted; a lost connection during a push is no longer reported as a refusal; triage state files with odd names are committed under their exact name.
