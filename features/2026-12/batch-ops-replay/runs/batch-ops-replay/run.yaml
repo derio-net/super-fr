@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: ff736e96fa5ae49e3bb5c8216ab823a922b154418bcc5dcc7c0c585380999f06
   review:
-    state: pending
+    state: running
+    at: '2026-12-24T20:59:15+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-24T20:59:15+00:00'
+          ticket:
+            id: aa832ae6cd04f424361ed2c7d4eb3fba5fee02dedd87eb6ad9058e04f97a989e
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-ops-replay
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-ops-replay--batch-ops-replay
+              followup: followup:2026-12-batch-ops-replay
+            effect: agent
+            inputs:
+              debug: 7fac3d67588940a8b508de5369a08f22533a26c7f3a0bd5a3f6f97f37f1d81f4
+              followup: ff736e96fa5ae49e3bb5c8216ab823a922b154418bcc5dcc7c0c585380999f06
+            product_head: 3f2a2c340e6a46ad511201223fecdca50f5b17e6
+            code_tree: ada58258459ca235077d5735877e16486dfa18018debf6894443a9c67480f15f
+            changes: []
+            predecessor: 8578dbb5bae8bf478e9fecfd3a546924c952d97234e3e8618967893ab7975a23
+            revision: a1fcb962036c3cc9b2b159b35f984297d773c3bae55e3ea4dd83702948a792d9
+            transitions: []
+          harness: omp
+          session: 819a8b38-a0c2-42f0-a2ba-a7734d04ee02
   deliver:
     state: pending
 execution:
