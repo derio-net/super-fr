@@ -155,6 +155,29 @@ most are these.
   The nudge names that workspace, so the model runs the next command there. A session with no
   binding is not asked, and it stops. A session that starts in a workspace is bound at its start.
 
+### Selective commits from a base session
+
+During a pipeline, the extension refuses `eval` in the base checkout before the cell runs.
+Neither `commit.draft(repo=…)` nor a shell `cd` changes the session directory.
+
+Keep the worktree, pending files and journal. An answer to an open operator gate does not
+transfer between sessions. Finish that gate in the original session first. If you cannot,
+stop and report it.
+
+1. Find the branch's worktree with `fr isolation status --branch <branch>`.
+2. On the host, start a **new** session with `omp --cwd <worktree>` and the absolute path.
+3. Confirm that the session directory and branch match the workspace.
+
+Do not add `--resume`. On omp 19.8.12 the same session id restored the base directory.
+
+For an epic, read the chart, `fr epic status <slug> --offline` and
+`fr journal render --scope epic --slug <slug>`. Keep verified decisions without another
+question. Under quiet or stealth, continue with `fr epic save`, not a product commit.
+
+Under `repo`, `d = await commit.draft()` may leave the untracked chart out of the selection.
+Review the chart with `await d.show(path)`. Select just the reviewed units with
+`await d.take(path, "1a")` (use the actual unit id). Check `await d.diff()` before you commit.
+
 ### A nested `ast_edit`
 
 An `ast_edit` call can sit inside a `bash` command. A relative path in it then means the

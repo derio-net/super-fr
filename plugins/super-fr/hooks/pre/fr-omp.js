@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:a0f1bc37694447eb7838de2ceb2c7be5a24f5546f44c04c4fe1e23e5bdc80c77 body:72fddca99d2d4399dcbf7c3e5489d4649f861c5ac072b2f1a2e3265a66761a6e
+// fr-omp-extension sha256:df85f46e73d54994e9f7f7734d22f8dfcea9b57f0b8aa780506289fa86bbe2b3 body:89a82df6538bf8db9eba445b6a462b807399b21b376fd16b99c5d1d903e8f353
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -2071,6 +2071,9 @@ function codeRefusal(tool, cwd, gateID, decide2) {
   const refusal = decide2(tool, cwd, gateID, SHELL_OPTIONS);
   if (!refusal)
     return;
+  if (tool === "eval" && refusal.startsWith("fr pipeline active")) {
+    return "fr pipeline active \u2014 `eval` is refused in the base checkout. fr cannot verify its writes, " + "even with `commit.draft(repo=\u2026)`. For a selective commit, find the existing worktree with " + "`fr isolation status --branch <branch>`. Keep it and start a new omp session there " + "(`omp --cwd <worktree>`, not `--resume`, which can restore the base directory). " + "Review prior edits and select only the intended changes. Keep recorded decisions; " + "settle open operator gates in their original session before switching. See fr-isolation.";
+  }
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
 }
 function shellCwd(cwd, input) {
