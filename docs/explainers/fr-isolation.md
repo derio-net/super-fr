@@ -412,9 +412,9 @@ fr isolation down --branch feat/rate-limit               # after the PR merges
 ```
 
 Ending `fr isolation exec` with Ctrl-C, SIGTERM or a hangup ends its command in the container
-too, and its last output still arrives. Two things it cannot end, and they run on in the
-container: a command after a SIGKILL, and one that runs as another user (`sudo`). fr says so
-when it could not confirm the end.
+too, and its last output still arrives. Two cases leave the command running in the container:
+a SIGKILL, which fr cannot pass on, and a command that runs as another user (`sudo`), which fr
+may not signal. In the second case fr says that it could not confirm the end.
 
 The container is disposable; the worktree is the work. So the verbs that touch only the
 container (`restart`, `stop`, `rebuild`) never touch your uncommitted files or the run's

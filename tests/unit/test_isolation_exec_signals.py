@@ -21,7 +21,10 @@ def _sends(argv: list[str]) -> bool:
 
 @pytest.mark.parametrize("reached", [True, False], ids=["reached", "not-running"])
 def test_a_signal_is_passed_to_the_marked_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], reached: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reached: bool,
 ) -> None:
     _, _, _, st = _upped(tmp_path, monkeypatch)
     fake = FakeRunner(stdout={"docker": "cid1 running"})

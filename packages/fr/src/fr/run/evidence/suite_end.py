@@ -40,7 +40,9 @@ _MARK = re.compile(
     rb"xfailed|xpassed|warnings?)\b.*"
     rb"|(?:no tests|\d+(?:/\d+)? tests?) collected\b.*|Ran \d+ tests?) in \d[\d.]*s\b)"
     rb"|(?:" + _DOTS + rb"+ *|(?>\S+\.py)\S* .*?|\[gw\d+\] *)\[ *(?P<percent>\d+)%\]"
-    rb"|(?P<progress>bringing up nodes\.\.\.|(?!-+\s*\Z)" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5}\S+[ \t\r\n]*\Z"
+    rb"|(?P<progress>bringing up nodes\.\.\.|(?!-+\s*\Z)"
+    + _DOTS
+    + rb"+[ \t\r\n]*\Z|\.{5}\S+[ \t\r\n]*\Z"
     rb"|" + _DOTS + rb"*(?:Fatal Python error: |\++ Timeout \++)"
     rb"|" + _DOTS + rb"+Traceback \(most recent call last\):)"
     rb")"
