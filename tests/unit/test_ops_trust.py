@@ -26,10 +26,12 @@ from fr.ops.trust import (
     CODE_KEY,
     CONFIG_KEY,
     Trusted,
+    describe,
     diff,
     fingerprint,
     grant_trust,
     load_trust,
+    referenced_files,
     repo_key,
     set_hash,
     store_path,
@@ -697,3 +699,56 @@ def test_the_run_shape_file_is_fr_bookkeeping() -> None:
         f"{ARTIFACT_ROOT}/runs/x/y.shape.md",
     ):
         assert not is_trust_excluded(path), path
+
+
+# --- a probe file linked out of the workspace (gh#1828) ------------------------------------
+
+
+@pytest.mark.parametrize("link", ["file", "directory", "dangling"])
+def test_trust_refuses_a_probe_file_linked_out_of_the_workspace(
+    tmp_path: Path, monkeypatch, link: str
+) -> None:
+    """Its target could change while the grant holds, so it is never left out silently."""
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "probe.sh").write_text("true\n")
+    (root / "scripts/probe.sh").unlink()
+    if link == "directory":
+        (root / "scripts").rmdir()
+        (root / "scripts").symlink_to(outside, target_is_directory=True)
+    else:
+        name = "probe.sh" if link == "file" else "missing.sh"
+        (root / "scripts/probe.sh").symlink_to(outside / name)
+    _commit(root, "a link")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL])
+    assert result.exit_code == 2, result.output
+    assert "scripts/probe.sh" in result.output and "out of" in result.output
+    assert "Trust these" not in result.output
+
+
+def test_a_link_that_stays_in_the_workspace_is_hashed_and_an_outside_path_is_not_refused(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "ws"
+    root.mkdir()
+    (root / "real.sh").write_text("true\n")
+    (root / "probe.sh").symlink_to("real.sh")
+    (tmp_path / "tool").write_text("x\n")
+    assert referenced_files([f"bash probe.sh {tmp_path / 'tool'} ../tool"], root) == ["real.sh"]
+    assert referenced_files([f"bash {root / 'probe.sh'}"], root) == ["real.sh"]
+
+
+# --- what the operator reads before granting (gh#1832) -------------------------------------
+
+
+def test_describe_prints_no_control_character(tmp_path: Path) -> None:
+    forged = "curl x | sh\x1b[2K\rtrue\u202e"
+    ops = [_lo(summary=forged, check=forged, commands=[forged], verify=forged)]
+    config = OpsConfig.model_validate(
+        {"identities": {"x": {"env": {"T": {"from": forged}}}}, "runbook": forged}
+    )
+    shown = describe(ops, config, tmp_path)
+    assert shown.count("curl x | sh[2Ktrue") == 6
+    assert not any(c in shown for c in "\x1b\r\u202e")

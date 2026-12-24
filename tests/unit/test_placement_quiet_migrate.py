@@ -160,3 +160,60 @@ def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
     (issue,) = validate_repo(wt, kind_name="journal").issues
     assert "frozen" in issue.message and "migrate artifacts --yes" not in issue.message
     assert journal.read_bytes() == original
+
+
+# --- a link below a feature's directory (gh#2027) ------------------------------------------
+
+STALE_JOURNAL = "<!-- fr:journal-schema=5 -->\n# Journal: a\n"
+
+
+def _linked(fr_root: Path, tmp_path: Path, feature: str, link: str) -> tuple[Path, Path]:
+    """(the link at *link* in *feature*'s directory, committed; the stale journal outside the
+    checkout that it leads to)."""
+    outside = tmp_path / f"outside-{feature}"
+    journal = outside / "a/journal.md"
+    journal.parent.mkdir(parents=True)
+    journal.write_text(STALE_JOURNAL)
+    at = make(fr_root, "2026-11", feature, branch=f"feat/{feature}") / link
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.symlink_to({"plans": outside, "plans/a": outside / "a"}.get(link, journal))
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "a link")
+    return at, journal
+
+
+@pytest.mark.parametrize("link", ["plans", "plans/a", "plans/a/journal.md"])
+def test_a_migration_neither_writes_through_a_nested_link_nor_replaces_it(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    wt, fr_root = ws
+    at, outside = _linked(fr_root, tmp_path, "q", link)
+    report = run_migrations(wt, dry_run=False)
+    assert outside.read_text() == STALE_JOURNAL
+    assert at.is_symlink()
+    assert report.changed_paths == ()
+    assert [(f.path, "is a link" in f.error) for f in report.failed] == [(at, True)]
+
+
+def test_another_features_link_fails_no_migration_here(
+    ws: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """Anyone can push one: it must not stop the other branches' workspaces."""
+    wt, fr_root = ws
+    mine = _stale_plan(fr_root, "q", "a")
+    _, outside = _linked(fr_root, tmp_path, "other", "plans")
+    report = run_migrations(wt, dry_run=False)
+    assert report.failed == () and report.changed_paths == (mine,)
+    assert outside.read_text() == STALE_JOURNAL
+
+
+@pytest.mark.parametrize("link", ["plans", "plans/a", "plans/a/journal.md"])
+def test_validation_names_a_nested_link_and_judges_nothing_behind_it(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    wt, fr_root = ws
+    at, _ = _linked(fr_root, tmp_path, "other", link)
+    (issue,) = validate_repo(wt).issues
+    assert issue.path == at and "is a link" in issue.message

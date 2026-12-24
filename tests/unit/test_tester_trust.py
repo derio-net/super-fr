@@ -246,3 +246,17 @@ def test_describe_prints_no_control_character() -> None:
     lines = trust.describe([forged], Path("."))
     assert "    run: curl x | sh[2K[1Gecho ok" in lines
     assert not any("\x1b" in line for line in lines)
+
+
+def test_a_probe_file_linked_out_of_the_workspace_gets_no_grant(repo: Path, tmp_path: Path) -> None:
+    """gh#1828: its target can change while a grant holds, before the grant and after it."""
+    assert _ensure(repo, Asker(True))
+    (tmp_path / "outside.sh").write_text("echo ok\n")
+    (repo / "scripts/check.sh").unlink()
+    (repo / "scripts/check.sh").symlink_to(tmp_path / "outside.sh")
+    _git(repo, "commit", "-qam", "a link")
+    assert "scripts/check.sh leads out of" in (_problem(repo) or "")
+    asker = Asker(True)
+    assert _ensure(repo, asker) is False
+    assert asker.asked == []
+    assert any("scripts/check.sh leads out of" in s for s in asker.said)

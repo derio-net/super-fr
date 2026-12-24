@@ -1,0 +1,2 @@
+bump: patch
+summary: "fr stays inside its folders: no migration through a link on the placement branch, no plan or probe file from outside the workspace, no control characters at the ops trust prompt"
