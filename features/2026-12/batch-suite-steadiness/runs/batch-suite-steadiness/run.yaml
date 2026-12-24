@@ -6,9 +6,54 @@ started: '2026-12-24T20:38:31+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-24T23:02:08+00:00'
     emitted:
       debug: debug/suite-steadiness.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-24T23:02:08+00:00'
+          ticket:
+            id: b715597614cdd71093d800863eadeb39eaf858c09e87e7532104eecced2a64c8
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-suite-steadiness
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 30c1054bce0b9d2ac3f8ecd197803a74a0a592e7
+            code_tree: 91b0c355d42c8a38a1c67080484a67db64e6992a9aa4ae9f5aa521da310ba619
+            changes: []
+            predecessor: ebc9aa04b3371cc8e09198b1390cd36d1c82696b7fda26479a248c2ae8efbea8
+            revision: 4fe5a5b72c9b9083bd9c40957ad241d26f48ac742ded2ba7f492637ff335dc8b
+            transitions: []
+          harness: omp
+          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
   review:
     state: pending
   deliver:
