@@ -195,3 +195,8 @@ phase file digest: sha256:9f86921ca8ac6fca980887d82586d71a65b2f08a707af64d172703
 ### ruff-ts-bundle-digest-reopen-1 · finding [open] · resolves ruff-ts-bundle-digest: `ruff check .` fails on scripts/ts_bundle_digest.py line 2 (E501), on origin/main too (phase 2)
 
 Reopened: carried to the leftovers phase 2, which fixes it.
+
+<!-- fr:journal kind=finding scope=plan id=ruff-ts-bundle-digest-resolved-2 created=2026-12-24T18:21:40+00:00 phase=2 state=fixed resolves=ruff-ts-bundle-digest -->
+### ruff-ts-bundle-digest-resolved-2 · finding [fixed] · resolves ruff-ts-bundle-digest: `ruff check .` fails on scripts/ts_bundle_digest.py line 2 (E501), on origin/main too (phase 2)
+
+Wrapped the 101-character first docstring line of scripts/ts_bundle_digest.py: the summary line keeps its sentence and the spec reference (2026-12-15-omp-harness §C) moves to its own paragraph; nothing else in the file changed (commit 4063d02e6b). RED was `uv run ruff check scripts/ts_bundle_digest.py` failing with E501; GREEN is that command passing (and ruff format --check). The check itself is the pin: a line-length rule needs no test of its own, so no test file was added and CI's lint scope is unchanged. Nothing hashes this script's text (`git grep -n ts_bundle_digest`: build-ts.sh calls it, the two bundle tripwires import it; the digest covers package sources, not scripts/), and tests/unit/test_tripwire_{omp,opencode}_bundle.py pass (14).
