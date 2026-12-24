@@ -25,3 +25,8 @@ down passes _resolve_repo(cwd) to clear_workspace_sentinels, and down --all to c
 ### rc-1818 · root-cause · #1818: _landing_fork stops at a merged base commit that already holds an earlier landing
 
 The walk's fork B came into the branch by a merge and contains the first landing (ff or --no-ff). _fork_point consults start only when the walk ends at the tip, so B..T omits the first landing's changes and their revert is judged by nobody.
+
+<!-- fr:journal kind=decision scope=debug id=four-causes created=2026-12-24T23:37:56+00:00 decided_by=operator -->
+### four-causes · decision · Fix all four causes in this one PR; no follow-up work
+
+Investigation found four independent root causes, not one. The operator chose: fix all four in one PR; nothing to change or check before merge or after landing.
