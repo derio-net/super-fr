@@ -270,7 +270,59 @@ steps:
           reviewer: ReleaseFactsReview3
           findings: f-env,f-typed,f-membership,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r8,d-r4,d-r9
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-24T21:33:00+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-24T21:33:00+00:00'
+          ticket:
+            id: 397754e6600eb6469807b18c05dbfd9875642d162f34a7383d40367fd7da0a7f
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-release-facts
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-release-facts--batch-release-facts
+              followup: followup:2026-12-batch-release-facts
+            effect: agent
+            inputs:
+              debug: f52e60659e6ea24a2214910c6526568962cfd610a0a9e186f5bebcf33efdf0e1
+              followup: af90e2c8b183fc37573121a268a0b71812fab24c383495a0ca132e499fd6e4de
+            product_head: da268f0519535f157708fd5ed47157cd91d91902
+            code_tree: b16d81a436dca8d12637461539ea00f2614bd81dbf19f28ff2289b1a0c949ced
+            changes: []
+            predecessor: fc51105c312dce303e27d1dec7ca19159be966c1dc271bab565566bffef2efeb
+            revision: 5e64b90dc9aacb78dae233273a7efbd442b10f92fdcd2ba5b1cc92c56c6b3563
+            transitions: []
+          harness: omp
+          session: 482eee55-0923-4bac-b40a-f8d74305e9f5
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
