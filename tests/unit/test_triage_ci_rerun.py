@@ -120,6 +120,26 @@ def test_one_run_not_cancelled_only_makes_the_head_red() -> None:
     assert rerun_verdict(checks, ["ci-ok", "other-gate"]).kind == "red"
 
 
+def test_a_gate_whose_run_is_still_going_waits_though_every_check_finished() -> None:
+    """Review d-r10: a re-run's last job is done and its new gate has not started, so the
+    commit still shows the first attempt's gate, under the run's own status."""
+    checks = [
+        {**check("ci-ok", "failure", attempt=2), "run_status": "in_progress"},
+        {**check("test", "success", attempt=2), "run_status": "in_progress"},
+    ]
+    assert rerun_verdict(checks, GATES) == RerunVerdict("wait")
+    ended = [{**c, "run_status": "completed"} for c in checks]
+    assert rerun_verdict(ended, GATES).kind == "red"
+
+
+def test_a_red_read_while_the_run_goes_on_is_not_kept_as_final() -> None:
+    going = [{**c, "run_status": "in_progress"} for c in CANCELLED_ONLY]
+    client, memo, said = Client([*going, check("lint", "failure")]), RerunMemo(), []
+    assert _read(client, memo, said) == RerunVerdict("red")
+    _read(client, memo, said)
+    assert client.reads == ["h1", "h1"]
+
+
 # --- the read (R14) ---------------------------------------------------------------------
 
 

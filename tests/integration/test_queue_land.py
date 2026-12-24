@@ -834,6 +834,25 @@ def test_the_proof_applies_the_version_slot_the_build_applied(tmp_path: Path) ->
                     version_block(), Regen())  # fmt: skip
 
 
+@pytest.mark.parametrize("source", [{"key": "project.nope"}, {"file": "gone.toml"}])
+def test_a_version_that_cannot_be_read_accuses_nothing(
+    tmp_path: Path, source: dict[str, str]
+) -> None:
+    """Review d-r11: the configuration may change after the build; that is no other tree, and
+    no error to end the driver's pass with."""
+    from fr.triage.queue_tree_proof import ProofUnreadError, prove_trees
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.fetch()
+    entries, block = [w.entry(1, bump="minor")], version_block()
+    built = build(w.checkout, w.main(), entries, "merge", block,
+                  scope=SCOPE, slots=(1,), scratch=w.scratch)  # fmt: skip
+    moved = block.model_copy(update={"source": block.source.model_copy(update=source)})
+    with pytest.raises(ProofUnreadError, match=next(iter(source.values()))):
+        prove_trees(w.checkout, w.main(), landings_of(built), entries, moved, Regen())
+
+
 def test_a_recorded_combination_whose_entries_conflict_is_refused(tmp_path: Path) -> None:
     """Entries that do not merge cannot have been the tested combination."""
     from fr.triage.queue_tree_proof import prove_trees

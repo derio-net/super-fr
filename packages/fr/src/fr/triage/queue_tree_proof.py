@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fr.triage.batch_merge import MergeConflictError, MergeStopError
 from fr.triage.errors import TriageError
-from fr.triage.gitseam import Checkout, Worktree
+from fr.triage.gitseam import Checkout, GitError, Worktree
 from fr.triage.model import VersionBlock
 from fr.triage.queue_exec import EntryInput, Landing, MirrorFailedError, Regen, _combine
 
@@ -41,8 +41,8 @@ def prove_trees(
     """Return when each of *landings*, front first on *base*, has the tree that merging its
     entry (*entries*, in the same order, at the head the combination was built from) on the
     commit before it makes. Raises `CombinationTamperedError` when one has another tree, and
-    `ProofUnreadError` when a `mirrors:` or `version:` command failed, which says nothing about
-    the tree; a `GitError` is the caller's.
+    `ProofUnreadError` when a `mirrors:` or `version:` command failed or the version could not
+    be read, which says nothing about the tree; a `GitError` is the caller's.
 
     Each proof merges in a directory of its own, so a merge a killed driver left half made
     never blocks a later one (review d-r2)."""
@@ -85,4 +85,8 @@ def _merged(
         raise CombinationTamperedError(
             f"the recorded combination {x.commit[:12]} is not a merge of its entries: {exc}"
         ) from exc
+    except GitError:
+        raise
+    except TriageError as exc:  # review d-r11: a version source with no such file or key
+        raise ProofUnreadError(str(exc)) from exc
     return tree

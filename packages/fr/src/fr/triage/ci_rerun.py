@@ -35,7 +35,7 @@ from fr.ci_request import (
     gate_names,
 )
 from fr.ghclient import UnsupportedForgeOperation
-from fr.run.ci_evidence import CiEvidenceRefused
+from fr.run.ci_evidence import CiEvidenceRefused, _run_going
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.model import RedHandbackEvent
 
@@ -91,6 +91,10 @@ def rerun_verdict(
     failing_gates = [c for c in failing if c.get("name") in gates]
     if not failing_gates or len(failing_gates) != len(failing):
         return RED  # a real failure beside the gate, or no gate to answer
+    if any(_run_going(c) for c in failing_gates):
+        # super-fr#1816 (review d-r10): between a re-run's last job and its new gate every check
+        # reads finished and the gate shown is still the first attempt's
+        return RerunVerdict("wait")
     busy = {_run_of(c) for c in every if not _finished(c)}
     if any(_attempt(c) > 1 and _run_of(c) in busy for c in failing_gates):
         return RerunVerdict("wait")  # R13: the re-run is still going
@@ -109,8 +113,8 @@ def rerun_verdict(
 
 
 def settled(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> bool:
-    """Whether a `red` over *checks* is final (R14, p3-r1): a gate failed, and every check
-    of each failing gate's run has finished. A read with no failing gate (the collected
+    """Whether a `red` over *checks* is final (R14, p3-r1): a gate failed, and each failing
+    gate's run and every check of it have finished. A read with no failing gate (the collected
     facts and the live checks disagree) or a run still going may yet turn cancelled-only."""
     every = list(checks)
     failing = [
@@ -119,7 +123,9 @@ def settled(checks: Sequence[dict[str, Any]], gates: Sequence[str]) -> bool:
         and verdict_of(str(c.get("conclusion"))) == "fail"
     ]  # fmt: skip
     runs = {_run_of(c) for c in failing}
-    return bool(failing) and all(_finished(c) for c in every if _run_of(c) in runs)
+    return bool(failing) and all(
+        _finished(c) and not _run_going(c) for c in every if _run_of(c) in runs
+    )
 
 
 def read_verdict(
