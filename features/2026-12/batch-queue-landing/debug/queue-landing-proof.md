@@ -198,3 +198,8 @@ The tripwire over readers of declared mirror commands did not know the landing p
 ### review-final-head · review · Independent review of the final head a91ec75298: no findings
 
 QueueLandingFinalHead confirmed that no product code changed since QueueLandingCloseReview read the whole diff at 4df6ce7ecd with no findings, that the tripwire allowance is justified, and that the change fragment and the follow-up declaration of none are right.
+
+<!-- fr:journal kind=discovery scope=debug id=main-merged created=2026-12-24T23:27:45+00:00 -->
+### main-merged · discovery · Main moved to v11.5.1 after the green CI run, so it was merged in
+
+deliver takes CI only against the base as it stands. The merge had no conflict. It brings batches ops-replay and release-facts, which change gitseam and the release facts the queue reads.
