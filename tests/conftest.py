@@ -583,11 +583,11 @@ def _home_off_the_operators_machine(
     the operator's real `forge.yaml`. Its own dir, not `tmp_path`, so a test that lists
     `tmp_path` sees nothing new. A test that sets `HOME` itself still wins.
 
-    git's global config is the sandbox's own `<home>/.gitconfig`, holding only the
-    operator's identity (`OPERATOR_GIT_IDENTITY`): the real file is never lent, so a test's
-    `git config --global` cannot write it (p4-o1). What a real home lends the toolchain
-    rather than fr is kept pointing at the operator's: uv's cache and managed Pythons, so
-    a `uv run` child neither re-downloads nor loses its interpreter.
+    git's global config is the sandbox's own `<home>/.gitconfig`, holding the operator's
+    identity (`OPERATOR_GIT_IDENTITY`) and git's automatic maintenance off: the real file is
+    never lent, so a test's `git config --global` cannot write it (p4-o1). What a real home
+    lends the toolchain rather than fr is kept pointing at the operator's: uv's cache and
+    managed Pythons, so a `uv run` child neither re-downloads nor loses its interpreter.
     Pinned by `tests/unit/test_suite_home_sandbox.py`."""
     home = tmp_path_factory.mktemp("home")
     for key, value in home_sandbox(home, OPERATOR_GIT_IDENTITY, OPERATOR_HOME).items():
