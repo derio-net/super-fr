@@ -680,7 +680,52 @@ steps:
           visual: none
           findings: plan/2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts/ruff-ts-bundle-digest
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-24T18:23:11+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-24T18:23:11+00:00'
+          ticket:
+            id: fca98812a489fb495364c4a8eb53925b30ce72ad935a11b06d0f507c87322c98
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-reviewed-note-conflicts
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+              journal:plan: journal:plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+            effect: command
+            inputs:
+              plan: 3a0f2cf19ed4c50a570062561a7aaaa751bd97d264006075ea96e6f26515b85a
+              journal:plan: ac0b9aef1ced0602824f233d490fe374f0e410bb1e85b228e35393d024d7bc1a
+            product_head: 4063d02e6bf6ac67e93b8a13f6bd394127a0a822
+            code_tree: a05f357bf40056c14c80973cc71f38170a9bd8d6b5bdb75fc85b6e40659b4dc8
+            changes: []
+            predecessor: 7f4bc8ce09cea87d0f154fbf328c189cf3af75823fb6a2deedcd1db8cc6978f0
+            revision: b68d7153b5912c03eaae6e3e7e9a0dcb50e0cf2bd4c075c0834b88e3186ecb03
+            transitions: []
   lens-review:
     state: pending
   deliver:
