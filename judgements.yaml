@@ -32752,6 +32752,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:25:30.581011Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -43694,6 +43701,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T10:25:36.898440Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -45296,6 +45310,10 @@ batches:
     runner: hand
     handle: fr closeout feature 2026-12-batch-station-bindings
     archived: 0
+  - kind: claims_released
+    at: '2026-12-24T10:25:43.006370Z'
+    keys:
+    - super-fr#2185
 - id: host-capacity
   title: 'S4-C: one capacity ledger per host'
   ids:
@@ -49906,6 +49924,15 @@ queues:
       sha: 51b9e70baec0baf7ef448da3ea801a9663a9bfa5
       kind: final
       version: 11.2.1
+  - kind: queue_land
+    at: '2026-12-24T10:25:13.137999Z'
+    main: 51b9e70baec0baf7ef448da3ea801a9663a9bfa5
+    entries:
+    - pr: 2215
+      kind: operator
+  - kind: train_end
+    at: '2026-12-24T10:25:18.845860Z'
+    detail: 'the train ends: landed operator#2215'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
