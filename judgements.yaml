@@ -32948,6 +32948,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T14:07:39.300610Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -44086,6 +44093,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T14:07:45.331506Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -45576,6 +45590,11 @@ batches:
     runner: herdr-core
     handle: t1jt
     branch: fix/batch-killed-suite-evidence
+  - kind: approval
+    at: '2026-12-24T14:04:33.411513Z'
+    pr: 2219
+    head: c3d3648483fca60641b0bd980d752ea43803351e
+    patch_id: 1791385604e6607960373938cba480b861e0f165
 - id: epic-index-refresh
   title: Refresh a published epic index after a saved chart edit
   ids:
@@ -45713,6 +45732,11 @@ batches:
     runner: herdr-core
     handle: t1jy
     branch: feat/batch-host-capacity
+  - kind: approval
+    at: '2026-12-24T14:04:33.411513Z'
+    pr: 2200
+    head: 0726282d9e8931cdfe98d3f6349b4db712fab97e
+    patch_id: 72685cb7314d5bd180efff9604a41c0fec97adb2
 - id: ready-tickets
   title: 'S4-B: list ready tickets from any placement'
   ids:
@@ -50366,6 +50390,40 @@ queues:
   - kind: queue_merged
     at: '2026-12-24T10:57:08.940683Z'
     main: 026eff5a28f54aa50837cd88575852ceab54a327
+  - kind: train_open
+    at: '2026-12-24T14:05:58.468314Z'
+    base: 026eff5a28f54aa50837cd88575852ceab54a327
+    members:
+    - batch: killed-suite-evidence
+    - batch: host-capacity
+  - kind: queue_built
+    at: '2026-12-24T14:06:47.409169Z'
+    slot: 1
+    sha: 829ecc90c0a250d8dd9de138f08e93f3b1b651ef
+    entry:
+      batch: killed-suite-evidence
+    head: c3d3648483fca60641b0bd980d752ea43803351e
+    patch_id: 1791385604e6607960373938cba480b861e0f165
+    base: 026eff5a28f54aa50837cd88575852ceab54a327
+    parent: 026eff5a28f54aa50837cd88575852ceab54a327
+    release:
+      sha: 9242d60b228f4814d2c8f2703d0c70a83a711803
+      kind: final
+      version: 11.3.1
+  - kind: queue_built
+    at: '2026-12-24T14:07:25.088681Z'
+    slot: 2
+    sha: 19148088028b8bccde010892c3ffc145c2bbc7ac
+    entry:
+      batch: host-capacity
+    head: 0726282d9e8931cdfe98d3f6349b4db712fab97e
+    patch_id: 72685cb7314d5bd180efff9604a41c0fec97adb2
+    base: 026eff5a28f54aa50837cd88575852ceab54a327
+    parent: 829ecc90c0a250d8dd9de138f08e93f3b1b651ef
+    release:
+      sha: f385d006e70dbe3cd2683f61acd256333de903f2
+      kind: final
+      version: 11.4.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
