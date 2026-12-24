@@ -185,6 +185,12 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         f"{HEADER}\ntest_b.py . [100%]\n==== 1 passed in 0.1s ====\nexit=0\n",
         "....\n! _pytest.outcomes.Exit: the staging database is not there !\n1 passed in 0.13s\n",
         "[gw0] [ 50%] PASSED test_a.py::test_a\n",
+        "......INTERNALERROR> Traceback (most recent call last):\n"
+        "INTERNALERROR> OSError: No space left on device\n\n6 passed in 0.01s\n",
+        '........Fatal Python error: Segmentation fault\n\n  File "test_a.py", line 4\n',
+        "Fatal Python error: Aborted\n\nCurrent thread 0x01 (most recent call first):\n",
+        ".......+++++++++++ Timeout +++++++++++\n~~~~ Stack of MainThread (1) ~~~~\n",
+        ".......Traceback (most recent call last):\nsubprocess.TimeoutExpired: timed out\n",
     ],
     ids=[
         "failed",
@@ -207,6 +213,11 @@ SUMMARY = "8500 passed, 105 skipped in 510.05s (0:08:30)\n"
         "cut-off-before-a-finished-run",
         "long-banner",
         "verbose-xdist",
+        "internal-error",
+        "segfault-on-the-dots-line",
+        "abort-before-any-test",
+        "pytest-timeout",
+        "timeout-wrapper-traceback",
     ],
 )
 def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str) -> None:
@@ -232,6 +243,11 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "[ 50%] Building CXX object\n[100%] Built target tests\n",
         f"{HEADER}\n==== 1 passed in 0.1s ====\n{HEADER}\n==== 70 passed, 1 xfailed in 3.1s ====\n",
         "PASSED test_x - asserted 'replacing crashed worker gw1'\n72 passed in 1.02s\n",
+        f"{HEADER}\n==== 1/2 tests collected (1 deselected) in 0.01s ====\n"
+        f"{HEADER}\ntest_a.py . [100%]\n==== 1 passed in 0.01s ====\n",
+        "..Traceback (most recent call last):\nValueError: expected\n..\n"
+        "------\nRan 4 tests in 0.001s\n\nOK\n",
+        "." * 200_000 + "\n200000 passed in 90.00s\n",  # hours, if a pattern turns quadratic
     ],
     ids=[
         "summary",
@@ -244,6 +260,9 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "cmake",
         "two-runs",
         "quoted",
+        "collected-first",
+        "unittest-with-a-traceback",
+        "one-long-line",
     ],
 )
 def test_a_finished_log_is_read(tmp_path: Path, text: str) -> None:

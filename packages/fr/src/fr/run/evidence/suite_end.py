@@ -23,6 +23,8 @@ _KILLED = re.compile(rb"(?m)^" + re.escape(KILLED_PREFIX.encode()) + rb".*$")
 _LOST_WORKER = re.compile(
     rb"(?m)^(?:replacing crashed worker \w+|" + _DOTS + rb"*\[gw\d+\] node down: .*)$"
 )
+_INTERNAL_ERROR = re.compile(rb"(?m)^" + _DOTS + rb"*INTERNALERROR> .*$")
+"""pytest itself broke. It still prints a summary, green for the tests that ran before."""
 _INTERRUPTED = re.compile(
     rb"(?m)^(?:!{3,} .+ !{3,}[ \t\r]*$"
     rb"|!+ (?:KeyboardInterrupt\b|(?:[\w.]+\.)?(?:Interrupted|Exit):).*)"
@@ -34,13 +36,17 @@ _MARK = re.compile(
     rb"(?P<start>=+ test session starts =+)"
     rb"|(?P<report>=+ (?:PASSES|FAILURES|ERRORS) =+)"
     rb"|(?P<summary>(?:=+ )?(?:no tests ran|\d+ (?:passed|failed|errors?|skipped|deselected|"
-    rb"xfailed|xpassed|warnings?)\b.*) in \d[\d.]*s\b)"
-    rb"|(?:" + _DOTS + rb"+|\S+\.py\S* .*?|\[gw\d+\]) *\[ *(?P<percent>\d+)%\]"
-    rb"|(?P<progress>bringing up nodes\.\.\.|" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5,}\S+[ \t\r\n]*\Z)"
+    rb"xfailed|xpassed|warnings?)\b.*"
+    rb"|(?:no tests|\d+(?:/\d+)? tests?) collected\b.*|Ran \d+ tests?) in \d[\d.]*s\b)"
+    rb"|(?:" + _DOTS + rb"+ *|(?>\S+\.py)\S* .*?|\[gw\d+\] *)\[ *(?P<percent>\d+)%\]"
+    rb"|(?P<progress>bringing up nodes\.\.\.|" + _DOTS + rb"+[ \t\r\n]*\Z|\.{5}\S+[ \t\r\n]*\Z"
+    rb"|" + _DOTS + rb"*(?:Fatal Python error: |\++ Timeout \++)"
+    rb"|" + _DOTS + rb"+Traceback \(most recent call last\):)"
     rb")"
 )
 """What a pytest log shows of its runs, in order. A quiet line has no percentage until it is
-full, so a line of dots alone counts only where the log stops at it."""
+full, so a line of dots alone counts only where the log stops at it, or where a crash or a
+timeout writes on it. A summary may be a collection's, or unittest's."""
 _FAILURES = re.compile(rb"\b\d+ (?:failed|errors?)\b")
 
 _CUT_OFF = (
@@ -58,12 +64,13 @@ def unfinished(data: bytes) -> str | None:
     """Why the log `data` is no finished, successful run, or `None`.
 
     Any runner: a recorded `exit=` other than 0. pytest only, by lines nothing else prints:
-    the killed line, an xdist worker that died, the banner of an interrupted session, a last
-    summary that counts failures, and a run with no summary of its own.
+    the killed line, an xdist worker that died, an internal error, the banner of an interrupted
+    session, a last summary that counts failures, and a run with no summary of its own.
 
     Not seen, because the log does not show it: a `-q` run killed before another `-q` run in
-    the same log, and a few dots followed by an `exit=0` that is not the suite's own (a
-    pipeline's). The documented command forms record the suite's own status for that reason."""
+    the same log, and a few dots followed by other text than the marks above, or by an
+    `exit=0` that is not the suite's own (a pipeline's). The documented command forms record
+    the suite's own status for that reason."""
     data = _COLOUR.sub(b"", data)
     for match in _EXIT.finditer(data):
         if match[1] != b"0":
@@ -71,6 +78,7 @@ def unfinished(data: bytes) -> str | None:
     for mark, why in (
         (_KILLED, "the run was killed"),
         (_LOST_WORKER, "a test worker died"),
+        (_INTERNAL_ERROR, "pytest itself failed"),
         (_INTERRUPTED, "the run was interrupted"),
     ):
         if found := mark.search(data):
