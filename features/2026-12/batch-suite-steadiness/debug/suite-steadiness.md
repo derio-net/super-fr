@@ -190,3 +190,8 @@ Both files and docs/explainers/fr-acceptance.md now say a draft is gated only on
 ### d-r10-resolved · finding [out-of-scope] · resolves d-r10: in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
 
 Not caused by this change: the reviewer saw the same answers on main. These paths are in neither the base, HEAD nor the branch's first-parent history, so nothing names them. To be filed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved-2 created=2026-12-24T22:39:59+00:00 state=open resolves=d-r10 tracked_by=https://github.com/derio-net/super-fr/issues/2229 -->
+### d-r10-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2229] · resolves d-r10: in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2229.
