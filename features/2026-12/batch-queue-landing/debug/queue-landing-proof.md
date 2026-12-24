@@ -188,3 +188,8 @@ A first attempt with a job still to finish is red at once. Test: test_an_unfinis
 ### rework-13-resolved · finding [fixed] · resolves rework-13: The wave driver explainer still says the merge queue's own builds are not changed by the cancelled-job re-run, which #1816 makes false
 
 The page now says the merge queue follows the same rule for its own builds.
+
+<!-- fr:journal kind=discovery scope=debug id=ci-first-run created=2026-12-24T23:11:21+00:00 -->
+### ci-first-run · discovery · The first CI run named two repo rules the targeted tests did not cover
+
+The tripwire over readers of declared mirror commands did not know the landing proof, and the change fragment sat on the product branch, which the quiet placement keeps on the fr branch. Commit a91ec75298 names the proof and removes the file; fr change add wrote the fragment. No product code changed. CI is green at that head.
