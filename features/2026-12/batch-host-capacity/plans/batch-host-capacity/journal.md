@@ -337,3 +337,8 @@ Operator: fix in this PR. AGENTS.md, README.md, docs/herdr-control-sessions.md a
 
 <!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-reopen-1 created=2026-12-24T10:24:58+00:00 state=open resolves=l-docs-accuracy-r1 answered_by=operator -->
 ### l-docs-accuracy-r1-reopen-1 · finding [open] · reopen l-docs-accuracy-r1: the operator asked for the fix in this PR
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved-2 created=2026-12-24T10:25:10+00:00 state=fixed resolves=l-docs-accuracy-r1 answered_by=operator -->
+### l-docs-accuracy-r1-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r1: AGENTS.md says a PR checkout is still fr 9.1, that plain pytest runs the pre-9.2 side, and names an artifact-tests job
+
+Covered by the operator's answer to fix the older statements in AGENTS.md in this PR: the paragraph now says that tests run past S1's gate with or without the flag, and names no artifact-tests job.
