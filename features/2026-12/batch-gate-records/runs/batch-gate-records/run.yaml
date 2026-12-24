@@ -3,11 +3,11 @@ run: 2026-12-batch-gate-records
 workflow: fr-debugging@2
 branch: fix/batch-gate-records
 started: '2026-12-24T20:36:50+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T23:44:44+00:00'
+    state: done
+    at: '2026-12-24T23:45:26+00:00'
     emitted:
       debug: debug/batch-gate-records.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 6801aad04b5e17f32e76d1c4306a9220fa896b8e6ee1e55faa060988c1307d26
             revision: f638bbbc5e4a661f6fbe1bf493eb8b127c24c5e516109b01b13eddef2586e08c
             transitions: []
+            receipt: 334bce2a33ede0fa5ae711c075bba1e616484b5fac2d7cfde58effa6e133fb58
+            results: {}
           harness: omp
           session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+          returned: '2026-12-24T23:45:26+00:00'
+          outcome: done
+        evidence:
+          followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
   review:
     state: pending
   deliver:

@@ -256,3 +256,8 @@ A preview reads the pushed branch only where the checkout lacks something of it,
 ### earlier-17-resolved-2 · finding [fixed] · resolves earlier-17: under stealth _gate_passes resolves the tracking clone as the repo layout, so landing-order skips cannot be read or recorded
 
 The checkout's own layout is asked: test_an_order_skip_is_found_under_stealth. The operator chose to keep the fix in this PR.
+
+<!-- fr:journal kind=discovery scope=debug id=fragment-on-fr created=2026-12-24T23:45:23+00:00 -->
+### fragment-on-fr · discovery · CI refused the change fragment on the product branch
+
+Under quiet it lives on the fr branch: fr change add wrote it there, and .changes/fix-batch-gate-records.yaml is removed. origin/main (v11.5.1) is merged in, with no conflict. That is all that changed since the last review.
