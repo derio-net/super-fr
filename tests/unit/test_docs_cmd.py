@@ -378,10 +378,13 @@ def test_a_malformed_stamp_file_is_bad_on_the_default_branch_too(repo: Path) -> 
     assert "bad-stamp: .docs-reviews/bad.yaml" in r.output
 
 
-def test_a_stamp_file_only_in_the_working_tree_does_not_count(repo: Path) -> None:
+@pytest.mark.parametrize("staged", [False, True], ids=["untracked", "staged"])
+def test_a_stamp_file_that_is_not_committed_does_not_count(repo: Path, staged: bool) -> None:
     change_code(repo)
     commit(repo)
     stamp(repo, "feature", "still true after x became 2")
+    if staged:
+        git(repo, "add", "-A")
     r = runner.invoke(app, ["docs", "check"])
     assert r.exit_code == 1 and "stale: docs/a.md" in r.output, r.output
 

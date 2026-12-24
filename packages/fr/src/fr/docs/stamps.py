@@ -37,8 +37,12 @@ class _StampLoader(StrictLoader):
     line of its own cuts a text only when it is indented deeper than the text's key, where
     the text would go on."""
 
+    def __init__(self, stream: Any) -> None:
+        super().__init__(stream)
+        self._columns: dict[int, float] = {}  # by node, for the file: aliases share theirs
+
     def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
-        columns: dict[int, float] = {}  # by node: an alias shares its anchor's
+        columns = self._columns
         for key, value in node.value:
             if id(value) not in columns:
                 columns[id(value)] = _comment_column(value)

@@ -232,6 +232,16 @@ def test_an_alias_does_not_scan_its_anchors_blank_tail_again(
     got = parse_stamps(F, text)
     assert isinstance(got, list) and len(got) == 41
     assert len(seen) < 10
+    seen.clear()
+    assert isinstance(parse_stamps(F, "a: &x t\nb:\n" + "- {a: *x}\n" * 40), StampError)
+    assert len(seen) < 10
+
+
+@pytest.mark.parametrize("text", [GOOD, "- a\n"], ids=["good", "malformed"])
+def test_a_file_name_with_a_control_character_is_an_error_on_one_line(text: str) -> None:
+    got = review({".docs-reviews/a\n::error::forged\x1b[31m.yaml": text}, {})
+    (error,) = got.errors
+    assert error.path.isprintable() and got.new == ()
 
 
 def test_without_a_base_only_the_files_themselves_are_judged() -> None:

@@ -615,7 +615,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     spec `2026-12-batch-reviewed-note-conflicts`. `stamps.py` (the strict file shape, which
     stamps a change adds, a mix of deleted and added files, a page's latest stamp),
     `load.py` (config, tracked files, base resolution, the stamp files at the merge base
-    and HEAD in one `ls-tree` and one `cat-file --batch` each), `model.py` (`parse_page`),
+    and HEAD in one `ls-tree` each, then one `cat-file` for all sizes and one for all texts;
+    a file over 256 KiB is a `bad-stamp`, never read), `model.py` (`parse_page`),
     `globs.py`, `check.py` (a covered path changed and its page was neither edited nor
     newly stamped; `bad-stamp`, and with `one_change` a new stamp for no page and
     `mixed-stamps`), `gate.py`
