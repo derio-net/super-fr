@@ -9,7 +9,7 @@ import { pinPrefix } from "@derio-net/fr-harness-core/src/pin";
 import { createExtension, type ExtensionOptions } from "../src/index";
 import type { OmpContext } from "../src/omp";
 import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
-import { arm, makeRepos, type Repos } from "./repos";
+import { arm, bindSession, makeRepos, type Repos } from "./repos";
 
 let repos: Repos;
 
@@ -307,6 +307,27 @@ describe("eval and user_python: code the gate cannot read for writes (omp-f1)", 
     expect(answer?.block).toBe(true);
     expect(answer?.reason).toMatch(/eval/);
     expect(answer?.reason).toMatch(/fr pipeline active/);
+  });
+
+  test("a bound base session needs a new worktree session for a selective commit", async () => {
+    const base = load();
+    const ctx = ctxFor(repos.base);
+    await base.dispatch("tool_call", { toolName: "read", input: { path: "skill://fr-brainstorming" } }, ctx);
+    bindSession(repos, "sid-main");
+    const call = {
+      ...toolCall("eval-writes-a-file.json"),
+      input: { language: "py", code: `d = await commit.draft(repo=${JSON.stringify(repos.workspace)})` },
+    };
+    const refusal = (await base.answer("tool_call", call, ctx)) as { block: boolean; reason: string };
+    expect(refusal.block).toBe(true);
+    expect(refusal.reason).toContain("fr isolation status");
+    expect(refusal.reason).toContain("new omp session");
+    expect(refusal.reason).toContain("omp --cwd <worktree>");
+    expect(refusal.reason).toContain("not `--resume`");
+    expect(refusal.reason).not.toContain("isolation down");
+
+    arm(repos, "sid-new", repos.workspace);
+    expect(await load().answer("tool_call", call, ctxFor(repos.workspace, "sid-new"))).toBeUndefined();
   });
 
   test("eval runs with no armed sentinel, and in a workspace while armed", async () => {
