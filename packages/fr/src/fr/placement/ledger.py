@@ -122,32 +122,38 @@ class FeatureUntold(LedgerRefused):  # noqa: N818 - reads as the state it names
         )
 
 
-def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) -> str | None:
-    """The id of the feature that the merged PR *pr* of *branch* delivered (gh#2214), or None
-    when no feature is that PR's. `FeatureUntold` when it cannot be told: a record is never
-    filed under a guess, nor under a new directory.
+def feature_of_pr(
+    repo_root: Path, pr: int, branch: str, shas: Iterable[str], *, fork: str | None = None
+) -> str | None:
+    """The id of the feature that the merged PR *pr* of *branch* (of the fork of the owner
+    *fork*, when it is one's) delivered (gh#2214), or None when no feature is that PR's.
+    `FeatureUntold` when it cannot be told: a record is never filed under a guess, nor under a
+    new directory.
 
     Only the features of *branch* are asked. It is the one whose merge record names the PR: its
     number, or a commit of *shas* (the PR's merge commit and its merged head). Else it is the
-    only one whose record names no other PR. A record whose head is its merge names none: a
-    conversion or a late close-out wrote the default branch's commit of that moment. No other
-    commit is evidence: a feature's first head may be another PR's merge, and every feature of
-    a branch used again has what the branch points at now. An invalid `feature.yaml` that may be
-    the branch's is refused, naming the file."""
+    only one whose record names no other PR. A record whose head is its merge names none, neither
+    this PR nor another: a conversion or a late close-out wrote the default branch's commit of
+    that moment. No other commit is evidence: a feature's first head may be another PR's merge,
+    and every feature of a branch used again has what the branch points at now. An invalid
+    `feature.yaml` that may be the branch's is refused, naming the file."""
+    from fr.artifacts.clean_layout import CleanLayout
     from fr.placement.merged import parse_cache
 
     layout = layout_for(repo_root)
+    assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout a writer has there
     asked = {s for s in shas if s}
-    layout.feature_of_branch(branch)
+    layout.refuse_doubtful(branch, fork)
     mine, matched, open_ = [], [], []
     for feature in layout.features():
-        if not branch or feature.branch != branch:
+        if not branch or (feature.branch, feature.fork) != (branch, fork):
             continue
         mine.append(feature.id)
         records, _ = parse_cache(feature.records or "")
-        if any(r.pr == pr or {r.merged, r.head} & asked for r in records):
+        real = [r for r in records if r.pr is not None or r.head not in (None, r.merged)]
+        if any(r.pr == pr or {r.merged, r.head} & asked for r in real):
             matched.append(feature.id)
-        elif all(r.pr is None and r.head in (None, r.merged) for r in records):
+        elif not real:
             open_.append(feature.id)
     if not mine:
         return None

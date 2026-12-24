@@ -879,7 +879,9 @@ def _ledger_home(
             if len(holders) == 1:
                 return root, holders.pop()
         shas = (str(view.get(k) or "") for k in ("merge_commit", "head_oid"))
-        feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas)
+        source = str(view.get("head_repo", repo))  # "" for a fork that is gone: nobody's feature
+        fork = None if source.lower() == repo.lower() else source.partition("/")[0]
+        feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas, fork=fork)
     except FeatureUntold as exc:
         runs = [run_id for fid, run_id, _ in every_cursor(root) if fid in exc.features]
         _refuse(

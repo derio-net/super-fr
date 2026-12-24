@@ -1291,17 +1291,22 @@ class CleanLayout:
         ]  # fmt: skip
         pool = [e for e in every if not e.merged]
         if not pool:
-            doubtful = [
-                e for e in self.index.entries.values()
-                if not (unmerged and e.merged) and _may_hold(e, branch, fork)
-            ]  # fmt: skip
-            if doubtful:
-                _refuse(
-                    f"which feature {branch!r} has cannot be told: "
-                    + "; ".join(p for e in doubtful for p in e.problems)
-                )
+            self.refuse_doubtful(branch, fork, unmerged=unmerged)
             pool = [] if unmerged else every
         return max(pool, key=_age) if pool else None
+
+    def refuse_doubtful(self, branch: str, fork: str | None, *, unmerged: bool = False) -> None:
+        """Refuse, naming the file, when a feature whose `feature.yaml` is not valid may be
+        *branch*'s; of those that have not merged alone, with *unmerged*."""
+        doubtful = [
+            e for e in self.index.entries.values()
+            if not (unmerged and e.merged) and _may_hold(e, branch, fork)
+        ]  # fmt: skip
+        if doubtful:
+            _refuse(
+                f"which feature {branch!r} has cannot be told: "
+                + "; ".join(p for e in doubtful for p in e.problems)
+            )
 
     def feature_of_branch(self, branch: str, *, fork: str | None = None) -> str | None:
         found = self._lookup(branch, fork, unmerged=False)

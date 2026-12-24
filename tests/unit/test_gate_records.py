@@ -170,6 +170,61 @@ def test_an_invalid_feature_file_of_the_branch_is_refused_by_name(
     assert _writes(pr) == [] and _on_fr(merged_repo) == []
 
 
+@pytest.mark.parametrize("broken", ["the recorded one", "the later one"])
+def test_an_invalid_file_is_refused_beside_a_valid_one_of_the_branch(
+    pr: Any, merged_repo: Path, broken: str
+) -> None:
+    """Review d-r10: the valid one is only what is left, not the PR's."""
+    good, bad = "fr_schema: 1\nbranch: feat/x\n", "fr_schema: 1\nbranch: feat/x\nunknown: 1\n"
+    first = broken == "the recorded one"
+    _file(merged_repo, f"{OLD_X}/feature.yaml", bad if first else good + "base: " + "d" * 40 + "\n")
+    _file(merged_repo, "features/2026-03/x/feature.yaml", good if first else bad)
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert _writes(pr) == [] and _on_fr(merged_repo) == []
+
+
+@pytest.mark.parametrize("later", ["", "pr: 5"], ids=["not recorded", "recorded"])
+def test_a_converted_record_of_a_branch_used_again_is_no_match(
+    pr: Any, merged_repo: Path, later: str
+) -> None:
+    """Review d-r11: it names this PR's merge, which was the default branch's commit then."""
+    merge = pr.prs[(REPO, 5)]["merge_commit"]
+    _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {merge}\n  head: {merge}\n")
+    _file(merged_repo, "features/2026-03/x/feature.yaml", "fr_schema: 1\nbranch: feat/x\n")
+    if later:
+        _file(merged_repo, "features/2026-03/x/after-merge/merged.yaml",
+              f"- merged: {merge}\n  head: {HEAD_X}\n  {later}\n")  # fmt: skip
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == (0 if later else 2), result.output
+    named = ["features/2026-03/x/after-merge/gate-passes.yaml"]
+    assert _on_fr(merged_repo) == (named if later else [])
+
+
+@pytest.mark.parametrize(
+    ("source", "month"),
+    [("alice/super-fr", "2026-03"), ("Derio-Net/super-fr", "2026-02"), ("bob/super-fr", None),
+     ("", None)],
+)  # fmt: skip
+def test_a_branch_of_a_fork_is_not_this_repos_branch_of_that_name(
+    pr: Any, merged_repo: Path, source: str, month: str | None
+) -> None:
+    """Review d-r12."""
+    _file(merged_repo, "features/2026-03/x/feature.yaml",
+          "fr_schema: 1\nbranch: feat/x\nfork: alice\n")  # fmt: skip
+    pr.prs[(REPO, 5)]["head_repo"] = source
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    named = [f"features/{month}/x/after-merge/gate-passes.yaml"] if month else []
+    assert _on_fr(merged_repo) == named
+
+
 @pytest.mark.parametrize("has_own", [True, False], ids=["its own feature", "no feature"])
 def test_a_record_a_conversion_wrote_claims_no_other_pull_request(
     pr: Any, merged_repo: Path, has_own: bool
