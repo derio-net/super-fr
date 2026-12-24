@@ -9,11 +9,14 @@
 the `derio-net/blog-craft` renderer pinned in `.github/blog-craft.ref`.
 
 **A PR that changes behaviour a page describes updates that page in the same PR**,
-or bumps its `reviewed` stamp with a note saying it is still true. The gate is
-`fr docs check` (CI job `docs-check`; `fr docs status` shows what is covered): each
-page's front matter names the paths it `covers`, and the PR fails when a covered path
-changed and the page did not. The shipped rule `docs-currency` lists the triggers; a skill's pipeline, a CLI verb an
-explainer names, a shipped default and a minor or major bump are the usual ones.
+or adds a stamp file of its own, `.docs-reviews/<branch-slug>.yaml` (a name the
+directory does not hold yet), whose note names the change and says the page is still true.
+Pages here carry no `reviewed:` line. The gate is `fr docs check --base origin/main` (CI
+job `docs-check`; `fr docs status` shows what is covered): each page's front matter names
+the paths it `covers`, and the PR fails when a covered path changed and the page was
+neither edited nor stamped. `docs/docs-currency.md` describes the stamp file. The shipped
+rule `docs-currency` lists the triggers; a skill's pipeline, a CLI verb an explainer names,
+a shipped default and a minor or major bump are the usual ones.
 This repo is on the quiet placement, so the same gate also fails a page that gives fr's
 `repo` layout (a path below the artifact root, or a `git add` of a `.fr/` file) without
 saying which placement it means: the `placement` finding, described in
@@ -28,7 +31,7 @@ would now be misled.
 For page text, edit only the `.md`. There is no HTML to regenerate or commit:
 `docs/explainers/*.html` is git-ignored and `tests/unit/test_tripwire_explainers_fresh.py`
 fails if one is tracked. A page needs front matter with `title`, `tldr`,
-`standalone_style: broadsheet`, `covers` and `reviewed`. Every built page, the front page included, carries a top bar
+`standalone_style: broadsheet` and `covers`. Every built page, the front page included, carries a top bar
 (`scripts/site/bar.css`): the site name, links to the front page's Explainers, Guides and
 Reference lists, and GitHub. `why-fr.md` is the long essay on why fr is trustworthy.
 

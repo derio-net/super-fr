@@ -79,7 +79,8 @@ DERIVED_FROM = {
     "proportionality": "by running `fr plan proportionality` on the run's plan and "
     "hashing the report at its merge-base",
     "docs": "by running `fr docs check` against the same base as `proportionality`: every "
-    "page covering a path the branch changed must change too",
+    "page covering a path the branch changed is edited, or stamped as still true in a new "
+    "`.docs-reviews/` file",
     "visual": "from the step record's `visual:` section — every owed row's screenshots "
     "cover its named states and interactions, and the witness transcript shows each "
     "one opened since the unit opened",

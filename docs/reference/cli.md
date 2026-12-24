@@ -37,7 +37,7 @@ This is not verified delivery, even if the feature was already archived.
 | `fr acceptance status` | The open acceptance debt in one screen. See [the acceptance matrix](acceptance-matrix.md). |
 | `fr debt issue` | Preview the Technical debt issue. In a quiet checkout on the default branch, fr checks the merged acceptance fragments against `origin` without creating a feature. |
 | `fr run status <run-id>` | Where a workflow run's cursor is. See [workflow shapes](workflow-shapes.md). |
-| `fr docs check` | Fail when code a page covers changed and the page did not, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
+| `fr docs check` | Fail when code a page covers changed and the page was neither edited nor stamped as still true in a new `.docs-reviews/` file, or, in a quiet or stealth repo, when a page gives the `repo` layout without saying which placement it means. See [docs currency](../docs-currency.md). |
 | `fr archive` | Under `repo`, move finished plans and their specs under `implemented/`. Under quiet and stealth nothing moves: `fr archive --branch <b>` records that a branch merged. |
 
 Some commands write to the forge or rewrite many files at once (`fr apply`, `fr repair`,

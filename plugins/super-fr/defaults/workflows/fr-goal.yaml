@@ -279,7 +279,8 @@ steps:
     # nothing but its own witness.
     # `docs` (2026-11-11-docs-currency R9) is DERIVED too: resolve runs the
     # `fr docs check` gate against proportionality's base and refuses while a
-    # page covering a changed path is unchanged; `none` with no `.fr/docs.yaml`.
+    # page covering a changed path is neither edited nor given a new stamp in
+    # `.docs-reviews/`; `none` with no `.fr/docs.yaml`.
     # `visual` (spec 2026-09-28-ui-visual-evidence §C): for the rows citing the
     # run's spec, screenshots captured and opened by the orchestrator itself
     # during delivery, on the delivered branch.

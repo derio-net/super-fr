@@ -200,9 +200,9 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
 
 1. **Verify first.** The new test passes, and nothing else broke.
 2. **Docs check.** In a repo with `.fr/docs.yaml` (in its configuration space: on
-   `fr-config` under quiet), run `fr docs check` before you open
-   the PR. A page that covers a path the fix changed needs an edit. If the page is still
-   true, update its `reviewed` stamp instead. See
+   `fr-config` under quiet), run `fr docs check --base origin/<default branch>` before you
+   open the PR. A page that covers a path the fix changed needs an edit. If the page is
+   still true, add a stamp file of the fix's own in `.docs-reviews/` instead. See
    [the docs-currency guide](../docs-currency.md).
 3. **One PR, through fr.** The skill pushes with `fr push` and opens the draft with
    `fr pr create`, never `git push` or the forge's CLI. Both commands apply the repo's

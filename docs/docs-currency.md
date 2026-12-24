@@ -2,9 +2,9 @@
 title: "Docs currency: keep pages true to the code"
 tldr: |
   A page names the paths it describes, and a check fails any pull request that changes
-  one of those paths without touching the page. This guide covers the config, the
-  front matter, the stamp, the placement finding, wiring the check into CI, and how this
-  repo turns its pages into a website.
+  one of those paths without editing the page or stamping it as still true. This guide
+  covers the config, the front matter, the stamp file, the placement finding, wiring the
+  check into CI, and how this repo turns its pages into a website.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/docs/**
@@ -24,8 +24,8 @@ reviewer cannot find this in the diff, because the page is not in it.
 
 `fr docs check` closes that gap mechanically. Each page declares the paths it describes. When a
 pull request changes one of those paths and does not change the page, the check fails and names
-both. You then either update the page, or, when it is still true, update its `reviewed` stamp
-to say you looked. Either way the page appears in the diff, so a reviewer sees it.
+both. You then either update the page, or, when it is still true, add a stamp file that says
+you looked. Either way the diff shows it, so a reviewer sees it.
 
 A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. A shallow
 or one-branch clone may lack `origin/fr-config`. There the check cannot tell whether the file is
@@ -52,13 +52,13 @@ depends on the repo's placement (`fr settings show` names it):
 Then:
 
 1. Write `.fr/docs.yaml` with a `pages` list (next section), where your placement keeps it.
-2. Give one page front matter with `covers` and `reviewed` (the section after).
+2. Give one page front matter with `covers` (the section after).
 3. Commit the page on the product branch with `git add`. The check reads tracked files only.
    A new page or covered file does not exist for it until you add it. Under `repo`, add
    `.fr/docs.yaml` in the same commit. Under quiet and stealth, it reaches the configuration
    branch by its own pull request (above).
-4. Run `fr docs check`. On a feature branch it compares with the default branch; fix what it
-   names.
+4. Run `fr docs check --base origin/<default branch>`, as CI does on a pull request; fix what
+   it names.
 5. Add the CI job from "Where it runs", so the check runs on every pull request.
 
 ## The config
@@ -99,32 +99,39 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-isolation/SKILL.md
   - packages/fr/src/fr/isolation/**
-reviewed: 2026-11-11 checked against the rule after the HEAD-drift change
 ---
 ```
 
 - **`covers`** is a list of globs that name the skill and the code the page describes. Choose them as
   a reader would: if a change here could make the page wrong, it belongs. A glob that matches no
   tracked file fails the check (a `dead-glob`), which is how a renamed directory gets noticed.
-- **`reviewed`** is an ISO date and a one-line note. It is your stamp.
+- **`reviewed`** is optional: an ISO date and a one-line note, the page's own stamp. A page
+  that has it is read as before, but a stamp file (below) is the stamp that never conflicts.
 
-A page with no front matter, unreadable YAML, or no `covers` or `reviewed` is a `bad-page` finding.
+A page with no front matter, unreadable YAML, no `covers`, or a `reviewed` line that is not
+`<ISO date> <note>` is a `bad-page` finding.
 
 ## What the check reports
 
 ```bash
 fr docs check                              # against the remote's default branch
-fr docs check --base origin/main           # against a ref you name
-fr docs status [--json]                    # every page, what it covers, its stamp
+fr docs check --base origin/main           # against a ref you name: one pull request's diff
+fr docs status [--json]                    # every page, what it covers, its latest stamp
 ```
+
+`fr docs status` takes each page's latest stamp by date, from the stamp files and the page's own
+line, and prints `(none)` (JSON `null`) for a page with neither. On one date the later file name
+wins, and a file wins over the line.
 
 Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writes. The findings:
 
 | Finding | Meaning |
 |---|---|
-| `stale` | a covered path changed in the diff and the page did not |
+| `stale` | a covered path changed in the diff, and the page was neither edited nor given a new stamp |
 | `dead-glob` | a `covers` glob matches no tracked file |
 | `bad-page` | the front matter is missing or unusable |
+| `bad-stamp` | a stamp file is unreadable or breaks its shape; or, with `--base`, a new stamp names a path that is no page |
+| `mixed-stamps` | with `--base`, the change deletes or renames a stamp file that was at the merge base and also adds one (see the stamp section) |
 | `uncovered` | a `must_cover` file that no page covers |
 | `placement` | in a quiet or stealth repo, a page gives the `repo` layout without saying which placement it means (next section) |
 
@@ -140,7 +147,8 @@ is none, it reads the default branch that the CI names for this checkout, when t
 exists as `origin/<name>`. Else it reads the first of `origin/main`, `master`, `trunk` or
 `develop` that exists. Sometimes there is no diff to
 judge: with no `--base` on the default branch itself, or when HEAD is the merge base. Then
-only the structural checks (`bad-page`, `dead-glob`, `uncovered`, and `placement`) run.
+only the structural checks (`bad-page`, `bad-stamp`, `dead-glob`, `uncovered`, and
+`placement`) run.
 
 ## Placement advice in a quiet or stealth repo
 
@@ -191,15 +199,62 @@ once after upgrading and fix what it names.
 ## The stamp: when the page is still true
 
 Say you refactor a module a page covers and nothing the page says has changed. Do not invent an edit.
-Update the stamp:
+Add a stamp file of your own to the pull request, `.docs-reviews/feat-split-module.yaml`:
 
 ```yaml
-reviewed: 2026-11-12 module split into two files; the page's description still holds
+reviewed: 2026-11-12
+pages:
+  docs/explainers/fr-isolation.md: module split into two files; the page's description still holds
 ```
 
-Any change to the page file satisfies the check, so the note is the part that matters. The next
-person reads it to know that someone checked. A stamp written by someone who did not read the page
-is the one way to defeat this gate, and no tool can stop it.
+- The file sits in `.docs-reviews/` at the root of the product repo, under every placement. It
+  speaks about a product page, and the reviewer must see it in the pull request's diff.
+- Name it for your branch: `feat/split-module` gives `feat-split-module.yaml`. Use a name that
+  `.docs-reviews/` does not hold yet. If the file exists, add a suffix: `feat-split-module-2.yaml`.
+- It has exactly two keys. `reviewed` is an ISO date. `pages` maps each page's repo-relative path
+  to a one-line note. One file can stamp several pages.
+- Name the change in the note, as above.
+
+**Why a file of its own.** A page's own `reviewed:` line is one line that every pull request
+writes. So two open pull requests that touch what one page covers conflict on it, and resolving
+the conflict voids both approvals. Two pull requests that add two different files never conflict.
+
+**What counts.** Only a stamp this pull request adds counts. It is in a file that is not at the
+merge base, and no stamp file there held the same page, date and note. So:
+
+- an old stamp never counts, whether it is untouched, its file is renamed or copied, or only its
+  YAML quoting changed;
+- a stamp written into a file that was already there does not count, since two pull requests
+  that edit one old file would conflict again;
+- the same note for the same page on the same day as a merged stamp does not count. A note that
+  names its change does not repeat.
+
+The `stale` finding says which of these applies and names the file that already holds the stamp.
+Any edit of the page file still counts, its own `reviewed:` line included.
+
+**Old stamps.** A merged stamp is inert: it never satisfies a later change. Nothing deletes old
+stamp files for you, and `fr docs` writes nothing. To clear them, delete old files in a pull
+request of their own. A pull request that both deletes or renames a stamp file that was at the
+merge base and adds one fails with `mixed-stamps`. Git reads the pair as a rename, so two such
+pull requests can conflict. The finding judges one pull request: `fr docs check --base <ref>` and
+`deliver`. Without `--base` it is not reported. That is how the check runs on a merge queue's
+combination, where one pull request may delete files and another add one.
+
+**A revert.** A revert of a merged pull request deletes that one's stamp file. If the revert
+needs a stamp, it is a mix. Restore the deleted file
+(`git checkout <merged commit> -- .docs-reviews/<name>.yaml`) and add a stamp of the revert's
+own, or edit the page.
+
+The note is the part that matters. The next person reads it to know that someone checked. A stamp
+written by someone who did not read the page is the one way to defeat this gate, and no tool can
+stop it.
+
+**After an upgrade.** Before this change every page needed its `reviewed:` line. Now it is
+optional, so a repo that uses it migrates nothing: fr reads it as before, `fr docs status` shows
+it, and a change to it is a page edit. To move to stamp files, delete the line from every page in
+one pull request (that edits every page, so it passes), then stamp in `.docs-reviews/`. An fr
+older than this change reports a page without the line as `bad-page` and does not know stamp
+files, so upgrade the fr that CI and every author run first.
 
 <!-- site:illustration night-scan -->
 
@@ -218,7 +273,7 @@ is the one way to defeat this gate, and no tool can stop it.
               with:
                 fetch-depth: 0          # the diff needs the merge base
             # install fr however your repo does, then:
-            - name: Pages covering a changed path changed too
+            - name: Pages covering a changed path edited or stamped
               if: github.event_name == 'pull_request'
               run: fr docs check --base "origin/${{ github.base_ref }}"
             - name: Pages are well formed and cover what they claim
