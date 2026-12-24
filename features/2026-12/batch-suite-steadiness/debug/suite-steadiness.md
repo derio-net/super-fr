@@ -10,3 +10,8 @@ In a fresh clone with every ref still, fr models apply exits 0. With origin/fr m
 ### h-2177-tip · ruled-out · #2177: the content of one origin/fr or origin/fr-config tip
 
 The two failing release commits pass with every candidate tip of both branches around the failure times.
+
+<!-- fr:journal kind=ruled-out scope=debug id=h-2177-repack created=2026-12-24T21:00:22+00:00 -->
+### h-2177-repack · ruled-out · #2177: git repack or pack-refs in the checkout
+
+With ref values constant, 7 runs under repack and 5 under pack-refs passed. Few runs: this does not exclude a rare race.
