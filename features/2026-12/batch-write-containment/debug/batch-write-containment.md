@@ -10,3 +10,8 @@ Scratch tests, 7 of 8 cases failed.
 - #1828: for 'bash probe.sh' with probe.sh linking outside the workspace, referenced_files returned [].
 - #1832: describe returned raw ESC and CR from an op's summary and commands; the Op model accepts them.
 - #1995: with the spec journal in moved__<spec> and the pin in the old layout, exclusions().entries_spec is empty, both before the conversion and after it.
+
+<!-- fr:journal kind=finding scope=debug id=wc-2027-nested-links created=2026-12-24T23:28:22+00:00 state=open -->
+### wc-2027-nested-links · finding [open] · #2027: migration writes through a nested link on the placement branch
+
+registry._on_the_placement globs without clean_layout.unlinked, and own_feature answers yes for a target outside the placement. Validation does not name the link. Cause A.
