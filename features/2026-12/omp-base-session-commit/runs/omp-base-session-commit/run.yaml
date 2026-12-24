@@ -125,8 +125,10 @@ steps:
           reviewer: OmpCiReview
           findings: handoff
   deliver:
-    state: running
-    at: '2026-12-24T08:17:08+00:00'
+    state: done
+    at: '2026-12-24T08:31:08+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2215
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 637f6b8a4a9595927e2bc3800a8420cf3c77e305affa8e6d2ebaf383f92e71fb
             revision: 4b1f2371ffdcfab7ea2a63bce3ac03a0e6927c8d3fe246a10af7a86b765746b7
             transitions: []
+            receipt: e47ee8562e2d7369a650d447988f3b89761b3b4dfd150e59a54c8ea0f7be17d5
+            results: {}
           harness: omp
           session: 01a2a533-cb64-7227-82ef-cc9db8731683
+          returned: '2026-12-24T08:29:49+00:00'
+          outcome: done
+        evidence:
+          tests: ci:05ed94fb06b89af16955bdac86534fa345775144+2d2aa2f127c5e845660cd9aac19dbfa780a52b0a;proof=ce7deda90e6a8ea5b902de7af9cca7711be6b040.7c617a41903a784bca3d30e3561cce71909f7e2d171d6cb08082cb04e1ef5ba4;tree=99552beb16a2da15a5369b49e54c275483899e69f254acde08d7a7a3c7e6e75f
+          docs: a27c3a926391a7517d8d75fe56064eabfed9729f:0f503d067520d21ff724a23cf1d6374b6f1459ee567c98d5eeec317f2f4ec305
+          tester-pre: none:a8aadc277ee6ecce478e62578ad1827caee926f2f3fe282b055849b51e3dfa39
+          settle: fix/fix:clean/green@05ed94fb06b89af16955bdac86534fa345775144
 reshape_history:
 - workflow: fr-debugging@2
   cursor: review
