@@ -3,11 +3,13 @@ run: 2026-12-batch-queue-landing
 workflow: fr-debugging@2
 branch: fix/batch-queue-landing
 started: '2026-12-24T20:39:43+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T20:40:57+00:00'
+    state: done
+    at: '2026-12-24T21:14:42+00:00'
+    emitted:
+      debug: debug/queue-landing-proof.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: e89c8502d3c565ab3c29aa841272d89627a689768d4c052c1233be6134c2ddbc
             revision: ea08547aed397464a4195d720b5fd89c865ecbf88a24a9135fb51b696c6a1b75
             transitions: []
+            receipt: 31545772fee5a3a09f0774b5b2f0e434cdf552d8799b2abb4eca435da12a0f0f
+            results: {}
           harness: omp
           session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+          returned: '2026-12-24T21:14:42+00:00'
+          outcome: done
+        evidence:
+          followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
   review:
     state: pending
   deliver:
