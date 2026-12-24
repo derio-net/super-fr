@@ -210,3 +210,8 @@ SteadinessReview6 read the whole change at this head and found nothing new; Stea
 ### base-moved · discovery · main moved to v11.5.1 while CI ran; merged it without a conflict
 
 CI run 51682874615 was green on 30c1054bce, but against the older base. deliver proves the current one.
+
+<!-- fr:journal kind=review scope=debug id=review-3 created=2026-12-24T23:26:12+00:00 -->
+### review-3 · review · Review of the merged head 2064fe94c8: no new finding
+
+SteadinessReview7 confirmed that the merge of main (v11.5.1) lost and added nothing, that no file changed on both sides, and that nothing main brought depends on what this branch changes. It ran 19 affected test files from both sides.
