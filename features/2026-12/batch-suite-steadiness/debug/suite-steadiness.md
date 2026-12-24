@@ -200,3 +200,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2229.
 ### fragment-placement · discovery · The change fragment was in the product tree; under quiet it belongs on the fr branch
 
 CI run 51680061579 failed on it twice (change-fragment, and test_repo_invariants in shard 3); every other shard passed. Moved with `fr change add`; 30c1054bce removes the product copy and nothing else.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-24T23:06:15+00:00 -->
+### review-2 · review · Review of the final head 30c1054bce: no new finding
+
+SteadinessReview6 read the whole change at this head and found nothing new; SteadinessReview5, dispatched moments before the step opened, confirmed that 30c1054bce only removes the product copy of the change fragment, that the fragment on origin/fr is valid and true, and read the whole change once more. d-r1 to d-r11 stand as recorded under review-1.

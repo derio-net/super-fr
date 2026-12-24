@@ -3,7 +3,7 @@ run: 2026-12-batch-suite-steadiness
 workflow: fr-debugging@2
 branch: fix/batch-suite-steadiness
 started: '2026-12-24T20:38:31+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
   review:
-    state: running
-    at: '2026-12-24T23:02:50+00:00'
+    state: done
+    at: '2026-12-24T23:06:19+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 14343e7754e07fc1a1182cc64fe62d65cb24f8f7de0956ac021ded0e2e12b45b
             revision: f40713b4ab9f9434bc1bb670ee13360b678606abd269301cf7eb2687da871799
             transitions: []
+            receipt: 296b45c290356726bd5bcc4cbaeecf024f04056266625a34b960ec6617920ced
+            results:
+              debug: c53913ae84bd1552a85e1aa7ec49757e695700dadbe4bd991a68a071fb0a2300
           harness: omp
           session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+          returned: '2026-12-24T23:06:18+00:00'
+          outcome: done
+        evidence:
+          review: review-2
+          reviewer: SteadinessReview6
+          findings: fixed-2177,fixed-clone,fixed-1980,fixed-2210,fixed-rest,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11
   deliver:
     state: pending
 reshape_history:
