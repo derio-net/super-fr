@@ -35,3 +35,8 @@ old_journal_rels looks only in the run's own old feature directory. Cause B.
 ### wc-1832-control-chars · finding [open] · #1832: the ops trust prompt prints control characters
 
 ops.trust.describe never calls strip_control; the tester's describe does. Cause C.
+
+<!-- fr:journal kind=ruled-out scope=debug id=one-shared-cause created=2026-12-24T23:29:59+00:00 -->
+### one-shared-cause · ruled-out · The five members do not share one root cause
+
+Three causes. (A) A path taken from artifact or repo content is used without a refusal when it leaves its root: wc-2027-nested-links, wc-1829-plan-path, wc-1828-dropped-link. One pattern, three separate sites. (B) A lookup in the wrong directory, no path escapes: wc-1995-moved-journal. (C) Text printed without strip_control, no path involved: wc-1832-control-chars.
