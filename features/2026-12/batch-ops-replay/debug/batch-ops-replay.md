@@ -20,3 +20,8 @@ Ruled out. They share the file triage/gitseam.py and nothing else: rebase_onto, 
 - #2012: Worktree.rebase_onto bounds the replay by one commit. After a squash merge the cut stays the bound because main does not hold it, so main's own commits, brought in by the hand merge, lie after the bound and are replayed. The right set is HEAD minus the cut minus the new base.
 - #1959: push_ref_cas maps every failure that is not a stale lease to PushRefusedError. push_leased already tells TransientPushError apart. is_transport_failure as it stands also reads an HTTP 403 or an SSH permission denial as transport, because git ends those with 'hung up' or 'Could not read from remote'.
 - #2035: hash_paths writes one path per line to --stdin-paths, and commit_tree_from_paths writes newline records to --index-info without -z, where a leading quote also reads as C-quoting.
+
+<!-- fr:journal kind=decision scope=debug id=scope-three-causes created=2026-12-24T20:47:54+00:00 -->
+### scope-three-causes · decision · Fix all three independent causes in this one PR; no follow-up steps
+
+Asked once at cause confirmation, as the batch rules require when there is more than one cause. Answer given in the session: all three in one PR, and no pre-merge or post-landing step. fr could not match the answer to this session's transcript, so the entry carries no answered_by claim.
