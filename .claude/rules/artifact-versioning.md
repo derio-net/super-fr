@@ -164,7 +164,7 @@ ref; `init` writes that file, which is no artifact kind, and under quiet creates
 `fr-config` and `fr` branches).
 `docs` writes nothing (it reads `.fr/docs.yaml`, page files and read-only git, none a registered artifact) and runs in CI on a tree the gate would refuse.
 `lenses` writes no registered artifact (it reads `.fr/lenses.yaml` and the shipped lens manifests; `reset` writes `.fr/lenses.yaml` alone, which is configuration) and must work on a repo with stale artifacts.
-`hosts` reads and writes no repo artifact (it reads the host's `hosts.yaml` and writes only the host's capacity ledger under `~/.cache/fr/host/`).
+`hosts` writes no repo file and must work on a repo with stale artifacts. `check` reads the stations, the profile declarations and the host's `hosts.yaml`, and writes only the model probe cache; `capacity` and `release` read `hosts.yaml` and write only the host's capacity ledger under `~/.cache/fr/host/`.
 Two of those
 matter beyond tidiness: `fr status` is
 registered as never mutating and must not mutate by proxy, and `fr validate

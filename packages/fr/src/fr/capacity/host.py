@@ -13,11 +13,9 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-import yaml
-
 from fr.capacity.model import CapacityError, Container, Sample, Slots, Unread
-from fr.models import xdg_config_home
-from fr.yamlio import StrictLoader
+from fr.stations.model import StationsError
+from fr.stations.resolve import default_host_path, load_host
 
 SYSCTL_TIMEOUT = 3.0
 DOCKER_TIMEOUT = 10.0
@@ -31,34 +29,18 @@ class SampleFailed(Exception):  # noqa: N818 - reads as what happened to the sam
     """A sampling command could not answer; the message is the reason shown."""
 
 
-def hosts_path() -> Path:
-    """`hosts.yaml` beside `models.yaml`, under `$XDG_CONFIG_HOME` when set."""
-    return xdg_config_home() / "fr" / "hosts.yaml"
-
-
 def host_slots(path: Path | None = None, cpus: CpuCount = os.cpu_count) -> Slots:
-    """`slots:` of `hosts.yaml`, else half the host's CPUs, at least 1."""
-    path = path or hosts_path()
+    """`slots:` of the host file, else half the host's CPUs, at least 1."""
+    path = path or default_host_path()
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+        host = load_host(path)
+    except StationsError as exc:
+        raise CapacityError(str(exc)) from exc
+    if host is None:
         return _half(cpus(), f"no {path}")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise CapacityError(f"{path} cannot be read: {exc}") from exc
-    try:
-        doc = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
-    except (yaml.YAMLError, ValueError) as exc:  # ValueError: an impossible date
-        raise CapacityError(f"{path} is not valid YAML: {' '.join(str(exc).split())}") from exc
-    if doc is None:
-        doc = {}
-    if not isinstance(doc, dict):
-        raise CapacityError(f"{path} must be a mapping, not {type(doc).__name__}")
-    if "slots" not in doc:
+    if host.slots is None:
         return _half(cpus(), f"no `slots:` in {path}")
-    value = doc["slots"]
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise CapacityError(f"{path}: `slots:` must be a whole number of at least 1, not {value!r}")
-    return Slots(count=value, source=f"`slots:` in {path}")
+    return Slots(count=host.slots, source=f"`slots:` in {path}")
 
 
 def _half(count: int | None, why: str) -> Slots:

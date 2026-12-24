@@ -34,12 +34,13 @@ def _imports_of(package_dir: Path) -> dict[Path, set[str]]:
 
 
 # The sanctioned soft points (spec §Architecture; 2026-09-25-triage-batches
-# §3.C): `fr apply --to` and `fr triage batch dispatch` import fr_dispatch
+# §3.C): `fr apply --to`, `fr triage batch dispatch` and `fr hosts check` import fr_dispatch
 # behind an importlib.util.find_spec guard. No other fr module may.
 _SOFT_POINTS = (
     "apply_cmd.py",
     "triage_batch_cmd.py",
     "triage_kanban_cmd.py",
+    "hosts_cmd.py",
     "hosts_capacity_cmd.py",
 )
 _SOFT_TARGET = "fr_dispatch"

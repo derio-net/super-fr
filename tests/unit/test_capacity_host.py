@@ -10,7 +10,6 @@ import pytest
 from fr.capacity.host import (
     SampleFailed,
     host_slots,
-    hosts_path,
     read_container,
     read_load,
     read_memory,
@@ -39,14 +38,14 @@ def test_without_the_file_half_the_cpus(tmp_path: Path, cpus: int | None, slots:
 
 def test_without_the_key_half_the_cpus(tmp_path: Path) -> None:
     path = tmp_path / "hosts.yaml"
-    path.write_text("bindings: {}\n")
+    path.write_text("schema_version: 1\nbindings: {}\n")
     got = host_slots(path, _cpus(12))
     assert got.count == 6 and str(path) in got.source
 
 
 def test_slots_with_other_keys_of_the_file(tmp_path: Path) -> None:
     path = tmp_path / "hosts.yaml"
-    path.write_text("slots: 3\nbindings: {a: b}\nprofiles: []\nspaces: {}\n")
+    path.write_text("schema_version: 1\nslots: 3\nprofiles: [dev]\nspaces: [example-org/demo]\n")
     got = host_slots(path, _cpus(12))
     assert got.count == 3 and str(path) in got.source
 
@@ -62,11 +61,12 @@ def test_slots_with_other_keys_of_the_file(tmp_path: Path) -> None:
         "- slots\n",
         "slots: [\n",
         "slots: 2\nseen: 2026-13-45\n",
+        "slots: 2\nslot: 3\n",
     ],
 )
 def test_a_wrong_value_raises_naming_the_file(tmp_path: Path, text: str) -> None:
     path = tmp_path / "hosts.yaml"
-    path.write_text(text)
+    path.write_text(f"schema_version: 1\n{text}")
     with pytest.raises(CapacityError, match=str(path)):
         host_slots(path, _cpus(12))
 
@@ -80,9 +80,8 @@ def test_an_unreadable_file_raises_naming_it(tmp_path: Path) -> None:
 
 def test_xdg_config_home_is_honoured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    assert hosts_path() == tmp_path / "fr" / "hosts.yaml"
     (tmp_path / "fr").mkdir()
-    (tmp_path / "fr" / "hosts.yaml").write_text("slots: 4\n")
+    (tmp_path / "fr" / "hosts.yaml").write_text("schema_version: 1\nslots: 4\n")
     assert host_slots(cpus=_cpus(12)).count == 4
 
 

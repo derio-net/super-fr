@@ -16,7 +16,7 @@ covers:
   - packages/fr-cncd/src/**
   - packages/fr-herdr/src/fr_herdr/runner.py
   - packages/fr-claude-cloud/src/**
-reviewed: 2026-12-23 still true, the herdr runner only refuses a tab listing it cannot read (#2187); 2026-12-21 the worked example names the plan by its id under quiet first and by its folder under `repo`; the tracking writeback, the archive hint, the settings file and "needs the plan and spec merged first" say which placement they mean (docs-placement-accuracy); 2026-12-19 a first assignment must open with the header naming the pinned commit; the pin also binds each phase's tracker and the runner for the whole plan; quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
+reviewed: 2026-12-23 still true, the herdr runner only refuses a tab listing it cannot read (#2187); 2026-12-23 still true; runners may declare the harnesses they start, read off the class by `fr hosts check` (batch-station-bindings); 2026-12-21 the worked example names the plan by its id under quiet first and by its folder under `repo`; the tracking writeback, the archive hint, the settings file and "needs the plan and spec merged first" say which placement they mean (docs-placement-accuracy); 2026-12-19 a first assignment must open with the header naming the pinned commit; the pin also binds each phase's tracker and the runner for the whole plan; quiet dispatch is pinned (D28); apply proposes a dispatch pin on fr-config, discovery and every tick verify it afresh, runners get the pinned bytes; 2026-12-16 herdr-core-runner, a fourth adapter, herdr-core, starts whole-run sessions in hc terminals; 2026-12-15 still true after omp readers (validate_model accepts omp provider/id; the dispatch flow is unchanged); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-08 still true; the dispatch skill names the archive by the command that resolves it, not by a path (metadata-off-product-branch R19); 2026-12-01 still true after restart-fresh-sessions phase 1 (the restart summary gains two defaulted fields, lost names and unreadable ages; the runner protocol is otherwise unchanged); 2026-11-30 still true after herdr-restart-truth (a restart failure reason names its recovery; the runner protocol is unchanged); 2026-11-30 still true after batch-driver-truth phase 3 (herdr messages the agent pane and a restart restores the name; the runner protocol is unchanged); 2026-11-27 board-session-state adds the optional SessionActivity protocol, described above; 2026-11-27 still true, import-only change (plan_ops split); 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-22 gate names, runner status and timestamp refactors preserve this interface. 2026-11-19 the dedup failure reason (#1499) and the cncd symlink refusal (#1501); 2026-11-15 no shipped tick caller; preflight reasons; issues stranded on the removed VK runner
 ---
 
 <!-- site:illustration up-robots -->
@@ -249,7 +249,8 @@ entry-point group, so adding one edits no existing package.
 `tick` is a library function, not an `fr` command, and super-fr ships nothing that calls
 it. The deployment that runs a runner supplies the scheduled process that calls
 `fr_dispatch.tick`. `fr apply --to` and `fr triage batch dispatch` call other parts of
-`fr_dispatch` (its runner registry, item graph and reachability gate).
+`fr_dispatch` (its runner registry, item graph and reachability gate). `fr hosts check` reads
+the runner registry.
 
 When a queued phase sits still, work through these, in order:
 
@@ -308,6 +309,12 @@ each session's status, and `SessionNotes` says why a session is blocked. `Sessio
 says which idle sessions still have background shells, monitors or subagents running. The
 Batches page uses it to show `waits for background`. The herdr runner implements it by
 reading the screen of each idle Claude pane; a runner without it simply reports none.
+
+[`fr hosts check`](../stations.md) reads a runner without starting it. So a runner declares
+`capabilities` on its class, and may declare `harnesses` there: the harnesses it can start,
+in fr's ids (`claude-code`). The check refuses a binding whose runner sets `capabilities`
+only when it is built. It also refuses a runner without `SessionMessenger`, the protocol that
+sends text to a session (`message(item, text)`), so `cncd` cannot staff a station.
 
 ## What does dispatch not do?
 

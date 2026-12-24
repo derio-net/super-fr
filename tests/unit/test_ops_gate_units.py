@@ -157,6 +157,26 @@ def test_the_profiles_validator_names_a_bad_gates_list(tmp_path: Path) -> None:
     assert not any("profile `fine`" in p for p in problems)
 
 
+@pytest.mark.parametrize(
+    "head",
+    ["schema_version: 3\nforge: {type: github, host: github.com}\n", "schema_version: 1\n"],
+    ids=["version-2", "version-1"],
+)
+def test_the_profiles_validator_names_a_malformed_reach_at_every_version(
+    tmp_path: Path, head: str
+) -> None:
+    from fr.artifacts.structure import validate_profiles
+
+    path = tmp_path / "profiles.yaml"
+    path.write_text(
+        head + "profiles:\n  far: {reach: ['https://api.example.com:443']}\n"
+        "  near: {reach: ['api.example.com:443']}\n  none: {reach: []}\n"
+    )
+    problems = validate_profiles(path)
+    assert any("profile `far`" in p and "https://api.example.com:443" in p for p in problems)
+    assert not any("profile `near`" in p or "profile `none`" in p for p in problems), problems
+
+
 # -- landing order (R29d) -------------------------------------------------------------------
 
 

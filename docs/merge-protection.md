@@ -120,7 +120,8 @@ different account or new default invalidates the grant. If a read fails, check
 inspect again and review the new tree before renewing. `--no-fetch` for placement
 does not make stale configuration executable. Configuration changes still use
 pull requests. This grant covers executable profiles, workflows, strategies,
-candidate install, ops configuration, guarded CI settings and guarded triage
+candidate install, ops configuration, the [stations file](stations.md) that
+selects access, guarded CI settings and guarded triage
 values. It does **not** replace ops trust, authorize dispatch pins, select
 `triage.state_repo`, or allow fr to write a CI request label. Those last three
 still require enforcement under quiet. The [shared `fr` history](fr-writer-trust.md)

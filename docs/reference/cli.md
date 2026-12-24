@@ -281,9 +281,10 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
   - `fr lenses reset`: Drop the repo's own definition of a shipped lens, so the shipped text applies.
-- `fr hosts`: This host: its sessions' capacity.
+- `fr hosts`: This host: who staffs a repo's stations, and its count of agent sessions.
   - `fr hosts capacity`: Ask the runners, free the slots of absent sessions, then show slots, load, memory, the container runtime, holders and waiters.
   - `fr hosts release`: Release a stuck slot after asking its runner again.
+  - `fr hosts check`: Name every binding and fallback on this host that cannot staff its station (exit 1).
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
 - `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save).

@@ -942,6 +942,21 @@ _PROFILES_LEGACY_KEYS = ("backend", "host")
 _PROFILES_V2_KEYS = ("schema_version", "profiles", "default", "forge", "ci", "tracking")
 
 
+def _reach_problems(data: dict[str, Any]) -> list[str]:
+    """Every profile whose `reach:` is malformed (spec 2026-12-batch-station-bindings R8), at
+    every version: an unknown profile key is tolerated by every released fr."""
+    from fr.stations.reach import profiles_problem, reach_problem
+
+    profiles = data.get("profiles")
+    if (shape := profiles_problem(profiles)) is not None:
+        return [shape]
+    return [
+        f"profile `{name}`: {why}"
+        for name, entry in (profiles or {}).items()
+        if (why := reach_problem(entry)) is not None
+    ]
+
+
 def validate_profiles(path: Path) -> list[str]:
     """`.devcontainer/fr-profiles.yaml` (spec
     `2026-09-28-fr-profiles-services-design.md` §3.D.4).
@@ -974,7 +989,7 @@ def validate_profiles(path: Path) -> list[str]:
     if problems or data is None:
         return problems
     if not is_version_two(data):
-        return _model_problems(ProfilesV1, data)
+        return _model_problems(ProfilesV1, data) + _reach_problems(data)
 
     problems = [
         f"top-level `{key}:` is a version-1 key; at version 2 the forge is declared as "
@@ -991,6 +1006,7 @@ def validate_profiles(path: Path) -> list[str]:
             for name, entry in profiles.items()
             if (why := gates_problem(entry)) is not None
         ]
+    problems += _reach_problems(data)
     problems += [
         f"unknown top-level key `{key}:` (expected one of "
         f"{', '.join(_PROFILES_V2_KEYS)}) — a misspelt service falls back to its default"

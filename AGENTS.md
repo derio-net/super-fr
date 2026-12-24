@@ -70,14 +70,14 @@ uv workspace monorepo, version lockstepped across every manifest (see
     host, `~/.cache/fr/host/capacity.json` (`FR_HOST_CACHE_DIR` moves it; `tests/conftest.py`
     sandboxes it for every test). `model.py` (frozen, `extra="forbid"`, `version: 1`),
     `admission.py` (pure: `decide` and `queue` share one walk, oldest waiter first),
-    `host.py` (`slots:` of `~/.config/fr/hosts.yaml`, load, memory, `docker info`; an unread
+    `host.py` (`slots:` through `fr.stations.resolve.load_host`, load, memory, `docker info`; an unread
     sample is a reason, never an exception), `sessions.py` (`RunnerAnswers`: present, absent,
     silent, elsewhere, server-gone; an `absent` counts only from the terminal server the slot
     was reserved from) and `ledger.py` (the `HostCapacity` port, `FileHostCapacity` under
     `fr.file_lock`; runners are asked outside the lock, so an answer applies only to the same
     token and `launched_at` it was asked about). It imports no runner, no `fr.triage` and no
-    console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is the
-    `fr_dispatch` soft point. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
+    console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is a
+    `fr_dispatch` soft point of its own. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
     `docs/host-capacity.md`.
   - **`fr models`** (`fr/models.py`, `commands/models_cmd.py`) — `tier → model`
     bindings (`~/.config/fr/models.yaml`, repo override > user) for fr-goal
@@ -624,6 +624,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `.fr/lenses.yaml` in the checkout under `repo`, or, under quiet and stealth, a
     configuration-change pull request built from the fetched configuration branch
     (`fr.config.migrate.writer_for`). Operator page: `docs/review-lenses.md`.
+  - **`fr/stations`** (2026-12 spec, `batch-station-bindings`) — who staffs a repo's stations
+    on a host. `model.py` (closed-world `StationsFile`, `HostFile`, `RunnerFacts`), `reach.py`
+    (a profile's `reach:` form), `resolve.py` (the shipped five with `.fr/stations.yaml` over
+    them, read through `fr.config.degraded.usable_text`; `~/.config/fr/hosts.yaml`) and
+    `check.py` (pure). CLI: `fr hosts check` (`commands/hosts_cmd.py`, the fourth `fr_dispatch`
+    soft point). Operator page: `docs/stations.md`.
   - **Cloud triage** (2026-10-07 spec, `cloud-triage`) — the wave driver and its
     workers in Claude Code cloud sessions. `fr.forgeapi` resolves the one host
     setting `forge.api: rest | graphql` (`FR_FORGE_API`, else `~/.config/fr/forge.yaml`,
@@ -966,13 +972,13 @@ tripwire will catch drift anyway:
   fail if a shipped file isn't wired in.
 - **Shipped defaults are a separate, NOT-mirrored category, with one home**
   (spec `2026-11-19-event-driven-a-la-carte` R15, R16). `plugins/super-fr/defaults/`
-  holds `workflows/`, `verifications/` and `lenses/`; none has an OpenCode/Hermes
+  holds `workflows/`, `verifications/`, `lenses/` and `stations/`; none has an OpenCode/Hermes
   copy (`fr run`, `fr verification` and `fr lenses` are CLI surfaces every harness
   drives identically). The wheel copy is `packages/fr/src/fr/defaults/<kind>/`,
   written by `scripts/sync-defaults-data.py` (no flag writes and deletes stale
   copies; `--check` exits 1 on drift) — never hand-edit it.
   `tests/unit/test_tripwire_shipped_defaults.py` is the one guard: the tree holds
-  exactly the three kinds, the copy is byte-equal and importlib-reachable, every
+  exactly the four kinds, the copy is byte-equal and importlib-reachable, every
   workflow passes `check_workflow`, the four strategies keep their `when`/`driver`,
   the five lenses exist. `fr._shipped` is the one resolver order for every kind:
   repo `.fr/<kind>/<name>.yaml` (workflows and verifications only; under quiet/stealth

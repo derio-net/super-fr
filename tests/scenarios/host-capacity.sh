@@ -45,11 +45,11 @@ ITEM="derio-net/demo/run"
 run_fr out hosts capacity --json
 require_exit 0 "$out"
 expect_grep "half of the host's" "$out" "without hosts.yaml the slots are half the CPUs"
-printf 'slots: two\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
+printf 'schema_version: 1\nslots: two\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
 run_fr out hosts capacity
 require_exit 2 "$out"
 expect_grep 'hosts.yaml' "$out" "a malformed slots: names the file"
-printf 'slots: 2\nbindings: {}\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
+printf 'schema_version: 1\nslots: 2\nbindings: {}\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
 run_fr out hosts capacity
 require_exit 0 "$out"
 expect_grep '^0 of 2 slots held \(`slots:` in .*hosts.yaml\)' "$out" "slots: 2 is read"
@@ -110,7 +110,7 @@ expect_grep '^reserved' "$said" "a retry after a failed launch is reserved again
 fixture reset
 
 # -- the command: holders, waiters, a gone server, release (R9, R10) -----------------------
-printf 'slots: 2\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
+printf 'schema_version: 1\nslots: 2\n' > "$XDG_CONFIG_HOME/fr/hosts.yaml"
 tabs '{"here": "working"}'
 fixture reserve here launch >/dev/null
 HERDR_SOCKET_PATH="$SOCK_B" fixture reserve there launch >/dev/null

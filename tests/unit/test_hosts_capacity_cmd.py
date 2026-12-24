@@ -56,7 +56,7 @@ class World:
         monkeypatch.setattr(cmd, "server_place", lambda runner, env=None: SOCK)
         self.config = tmp_path / "config" / "fr"
         self.config.mkdir(parents=True)
-        (self.config / "hosts.yaml").write_text("slots: 2\n")
+        (self.config / "hosts.yaml").write_text("schema_version: 1\nslots: 2\n")
 
     def _load(self, name: str) -> object:
         found = self.runners.get(name)
@@ -328,7 +328,7 @@ def test_a_busy_lock_exits_2(world: World, monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_a_bad_hosts_yaml_exits_2(world: World) -> None:
-    (world.config / "hosts.yaml").write_text("slots: 0\n")
+    (world.config / "hosts.yaml").write_text("schema_version: 1\nslots: 0\n")
     out = world.run("capacity")
     assert out.exit_code == 2 and "hosts.yaml" in out.output
     assert "Traceback" not in out.output

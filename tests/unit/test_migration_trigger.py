@@ -148,8 +148,10 @@ def test_the_exemption_list_is_exactly_these_things() -> None:
     `lenses` was added by 2026-11-12 review-lenses phase 1 (R3): `fr lenses` reads
     `.fr/lenses.yaml` and the shipped lens manifests and writes nothing.
 
-    `hosts` was added by 2026-12-batch-host-capacity: `fr hosts` reads the host's
-    `hosts.yaml` and writes only the host's capacity ledger, never a repo artifact.
+    `hosts` was added by 2026-12-batch-station-bindings (R9): `fr hosts check` reads the
+    stations, the profile declarations and the host file, and writes only the probe cache.
+    2026-12-batch-host-capacity added `capacity` and `release`, which write only the host's
+    capacity ledger.
     """
     assert trigger.EXEMPT_OPTIONS == frozenset({"--help", "--version"})
     assert trigger.EXEMPT_COMMANDS == frozenset(
@@ -1655,7 +1657,14 @@ def test_the_refuse_context_refuses_over_the_old_root_naming_the_migration(
 
 
 @pytest.mark.parametrize(
-    "argv", [["migrate", "artifacts"], ["validate", "artifacts"], ["status"], ["lenses", "list"]]
+    "argv",
+    [
+        ["migrate", "artifacts"],
+        ["validate", "artifacts"],
+        ["status"],
+        ["lenses", "list"],
+        ["hosts", "check"],
+    ],
 )
 def test_the_exempt_commands_still_run_over_the_old_root(tmp_path: Path, argv: list[str]) -> None:
     _old_root_plan(tmp_path)

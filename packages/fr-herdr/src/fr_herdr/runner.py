@@ -116,6 +116,10 @@ HARNESSES: dict[str, Harness] = {
     "omp": Harness(kind="omp", model_flag="--model"),
 }
 
+FR_HARNESSES: frozenset[str] = frozenset({"claude": "claude-code"}.get(k, k) for k in HARNESSES)
+"""`HARNESSES` in fr's harness ids (`fr.harness.HARNESSES`): the payload says `claude` where
+fr says `claude-code`. The one translation, for both herdr runners' `harnesses`."""
+
 
 def stable_checkout(path: str) -> str:
     """Normalize through fr's isolation seam; never launch in a disposable checkout."""
@@ -148,6 +152,7 @@ class HerdrRunner:
     name = "herdr"
     capabilities: frozenset[str] = frozenset({"git", "tests", "scm", "devcontainer"})
     units: frozenset[str] = frozenset({"run"})
+    harnesses: frozenset[str] = FR_HARNESSES
 
     def __init__(self, workspace_id: str | None = None) -> None:
         self.workspace_id = workspace_id

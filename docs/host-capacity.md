@@ -44,11 +44,13 @@ Put a whole number of at least 1 in `~/.config/fr/hosts.yaml` (`$XDG_CONFIG_HOME
 when that is set):
 
 ```yaml
+schema_version: 1
 slots: 4
 ```
 
 A file fr cannot read, or a wrong value (`0`, `"4"`, `2.5`, `true`), stops every reservation.
-The command then exits 2 until the file is fixed. Other keys of the file are left alone.
+The command then exits 2 until the file is fixed. The file also holds the host's bindings
+([Stations](stations.md)), and a mistake in any key stops the same way.
 
 ## Reading `fr hosts capacity`
 

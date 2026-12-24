@@ -185,9 +185,11 @@ the gate would refuse.
 registered artifact kind) and the shipped lens manifests, and must run on a stale repo. Its
 `reset` (2026-12-docs-placement-accuracy R11) writes configuration only: `.fr/lenses.yaml` in
 the checkout, or a pull request to the configuration branch.
-`fr hosts` (2026-12-batch-host-capacity) reads and writes no repo artifact: it reads the host's
-`hosts.yaml` and writes only the host's capacity ledger under `~/.cache/fr/host/`, and it must
-work from any directory, a stale checkout included."""
+`fr hosts` (2026-12-batch-station-bindings R9, 2026-12-batch-host-capacity) writes no repo file and
+must run on a repo whose artifacts are stale: `check` reads the repo's stations and profile
+declarations and the host's `hosts.yaml`, writes only the model probe cache and starts no session;
+`capacity` and `release` read `hosts.yaml` and write only the host's capacity ledger under
+`~/.cache/fr/host/`."""
 
 EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMANDS})
 """`fr migrate` cannot require itself — and `fr migrate artifacts` (dry-run by
