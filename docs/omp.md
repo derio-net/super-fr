@@ -225,7 +225,8 @@ extension blocks the call and names super-fr#420.
 
 fr reads who ran a phase from omp's own session files. A child is open until the parent session
 records it as finished. `task` returns at once, so the holder is named while the executor still
-works.
+works. Each child of one `task` call is seen, so reviewers that you start together count as
+well as reviewers that you start one by one.
 
 An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
 (300 by default). For a longer run, it detaches the command and waits for a small file that

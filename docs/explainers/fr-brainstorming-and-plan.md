@@ -279,6 +279,7 @@ Constraints worth knowing:
 - What a spec and plan contain depends on the repo's settings (`fr settings show`).
   Under `artifacts.acceptance: off` there are no acceptance rows to present or link.
   Under `test_plan: off` there is no Test Plan. Under `gates: off` there is no gate split.
+  A Test Plan with nothing to check after the merge is the one line `Nothing to walk: <reason>`.
   You can never turn off the spec, the plan or the journals themselves.
 - Outside fr-goal, the executor pushes with `fr push` and opens its draft with
   `fr pr create`, never `git push` or the forge's CLI, so the repo's git policy applies.

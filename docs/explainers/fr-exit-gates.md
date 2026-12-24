@@ -121,6 +121,9 @@ releases it: change the label to a correct one. The board names such a label. Un
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
 commit. Under quiet, `fr gate pass --yes` also appends the pass to the feature's
 `after-merge/gate-passes.yaml` on the `fr` branch and pushes it; the label stays the ledger.
+The feature is the one that the pull request merged, also when its branch name was used
+again. If fr cannot tell which one that is, it refuses before it changes the label. Then
+`--run <id>` names the run whose feature it is.
 
 A run on a `schema: 2` workflow also publishes what it owes. At delivery fr comments an
 obligations marker on the pull request: the run, a digest of the reviewed obligations,
