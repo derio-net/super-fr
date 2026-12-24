@@ -517,25 +517,25 @@ class TransientPushError(GitError):  # noqa: N818 - beside PushRefusedError, a n
 
 
 _TRANSPORT = re.compile(
-    r"timed out|hung up|could not resolve (?:host|proxy)|failed to connect|"
-    r"connection (?:reset|refused|timed out|closed|to \S+ closed)|network is unreachable|"
-    r"no route to host|early eof|empty reply from server|temporary failure|"
-    r"(?-i:\bSSL[ _])|gnutls[ _]|TLS connection|HTTP/2 stream|RPC failed; curl (?!22\b)\d+|"
-    r"(?:HTTP|returned error:|CONNECT tunnel failed, response) (?:408|429|5\d\d)|"
-    r"unexpected disconnect|broken pipe",
+    r"unable to access 'https?:|RPC failed; curl (?!22\b)\d+|could not read from remote|"
+    r"timed out|hung up|could not resolve host|failed to connect|"
+    r"connection (?:reset|refused|timed out|closed)|network is unreachable|early eof|"
+    r"temporary failure|HTTP (?:408|429|5\d\d)|unexpected disconnect|broken pipe",
     re.I,
 )
-"""A failed connection in git's words. Not `Could not read from remote repository`: ssh ends
-every denial with it too (a read-only key, an archived repo), and a connection that failed
-says so in a line of its own."""
+"""A failed connection in git's words. The first three are the lines git itself wraps every
+curl and ssh failure in, whatever words those programs use (gh#1959)."""
 
 _DENIED = re.compile(
-    r"remote rejected|(?:HTTP|returned error:) 4(?!08|29)\d\d|permission denied|"
-    r"access denied|authentication failed",
+    r"remote rejected|"
+    r"(?:HTTP(?: code)?|returned error:|tunnel failed, response) 4(?!08|29)\d\d|"
+    r"permission denied|access denied|unauthorized|authentication fail|"
+    r"repository not found|host key verification failed|(?-i:\bERROR: (?!Internal ))",
     re.I,
 )
-"""A denial in git's words, looked for first: git ends some as it ends a dead connection
-(`HTTP 403`, then `the remote end hung up unexpectedly`)."""
+"""A denial, looked for first: git ends one as it ends a dead connection (`HTTP 403`, then
+`the remote end hung up unexpectedly`; a forge's own `ERROR: ...` line over ssh, then `Could
+not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`."""
 
 
 def is_transport_failure(words: str) -> bool:

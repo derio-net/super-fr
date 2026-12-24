@@ -410,11 +410,10 @@ def push_now(scope: Scope, target: Path, *, clone: Path | None = None) -> str | 
 
 def release_now(scope: Scope, target: Path, identity: str) -> tuple[str, str]:
     """Remove *identity*'s lease from the scope's state ref NOW, pushing nothing else (spec
-    2026-11-30-batch-driver-resilience R7, R8): `(outcome, reason)`, the outcome `pushed`,
-    `nothing` or `lost` (`state_ref.release_lease_ref`), or `local` for a scope with no state
-    repo or clone, which has no remote lease to release. It reads `scope-durable.yaml` (to
-    find the state repo) and no other state file; a config it cannot read is `nothing` with
-    the reason, the caller having removed the local lease already."""
+    2026-11-30-batch-driver-resilience R7, R8): `(outcome, reason)`, the outcome one of
+    `state_ref.release_lease_ref`'s, or `local` for a scope with no state repo or clone,
+    which has no remote lease to release. It reads `scope-durable.yaml` (to find the state
+    repo) and no other state file; a config it cannot read is `nothing` with the reason, the caller having removed the local lease already."""
     from fr.triage.state_ref import read_base, ref_name, release_lease_ref
 
     try:

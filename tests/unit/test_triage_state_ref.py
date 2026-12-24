@@ -726,6 +726,13 @@ def test_push_ref_cas_tells_a_stale_lease_from_a_refusal(tmp_path: Path, origin:
         "fatal: unable to access 'https://h/r/': GnuTLS recv error (-110)",
         "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly",
         "Connection to h closed by remote host.\nfatal: Could not read from remote repository.",
+        "Timeout, server h not responding.\nfatal: Could not read from remote repository.",
+        "ssh: connect to host h port 22: Host is down\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: Internal server error\nfatal: Could not read from remote repository.",
+        "fatal: unable to access 'https://h/r/': Proxy CONNECT aborted",
+        "fatal: unable to access 'https://h/r/': Error in the HTTP2 framing layer",
+        "fatal: unable to access 'https://h/r/': Received HTTP code 502 from proxy after CONNECT",
     ],
 )
 def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
@@ -759,6 +766,10 @@ def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
         "ERROR: You are not allowed to push code to this project.\n"
         "fatal: Could not read from remote repository.",
         "fatal: unable to access 'https://h/r/': CONNECT tunnel failed, response 403",
+        "fatal: unable to access 'https://h/r/': Received HTTP code 407 from proxy after CONNECT",
+        "Host key verification failed.\nfatal: Could not read from remote repository.",
+        "Received disconnect from h port 22:2: Too many authentication failures\n"
+        "fatal: Could not read from remote repository.",
         "remote: Invalid username or token.\nfatal: Authentication failed for 'https://h/r/'",
         "! [remote rejected] x -> y (pre-receive hook declined)",
         "fatal: unable to access 'https://h/openssl/': The requested URL returned error: 403",

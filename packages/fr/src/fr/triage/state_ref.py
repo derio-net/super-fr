@@ -511,15 +511,16 @@ def release_lease_ref(
     *,
     expected_old: str | None,
     repo: Path | None = None,
-) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost"], str]:
+) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost", "unconfirmed"], str]:
     """Remove *holder*'s lease from the scope's ref, and nothing else (spec
     2026-11-30-batch-driver-resilience R8, gh#1835): a commit on *expected_old* (the base
     *state_dir* last fetched or pushed) whose tree is that base's tree minus `lease.yaml`,
     pushed once as a compare-and-swap onto that base, never by recreating a missing ref.
     It reads one blob (the base's `lease.yaml`) and carries no byte the ref did not already
     hold, so it skips the privacy scan. "nothing": no usable base, or the base's lease is
-    absent, unreadable or another holder's. "lost": the ref moved or is gone, the remote
-    refused, or the connection failed. The second element says why, "" when pushed (p2-r2)."""
+    absent, unreadable or another holder's. "lost": the ref moved or is gone, or the remote
+    refused; nothing on it changed. "unconfirmed": the connection failed (gh#1959). The
+    second element says why, "" when pushed (p2-r2)."""
     import yaml
     from pydantic import ValidationError
 
@@ -550,7 +551,7 @@ def release_lease_ref(
     except gitseam.PushRefusedError as exc:
         return "lost", f"{remote_repo} refused the push: {exc}"
     except gitseam.TransientPushError as exc:
-        return "lost", f"the push to {remote_repo} did not complete: {exc}"
+        return "unconfirmed", f"the push to {remote_repo} did not complete: {exc}"
     if not landed:
         return "lost", f"{ref} moved or is gone on {remote_repo}: another writer pushed it"
     try:

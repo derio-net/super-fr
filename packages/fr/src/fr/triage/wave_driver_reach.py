@@ -568,4 +568,6 @@ def _release_line(outcome: str, reason: str) -> str:
         return f"the remote lease was released; {reason}"
     if outcome == "foreign":
         return f"the remote lease is not this driver's, so it was left as it is ({reason})"
+    if outcome == "unconfirmed":
+        return f"the remote lease may be there until it expires ({reason})"
     return f"the remote lease was left to expire ({reason or outcome})"

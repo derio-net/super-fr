@@ -1560,8 +1560,8 @@ def _commit_stealth_close_out(
     except (StealthPushError, SettingsError) as e:
         stealth.restore_files(wt, written)
         raise CloseOutRefused(
-            f"the close-out of {fid} did not land ({e}); nothing of it is recorded on the "
-            "tracking branch, so run it again",
+            f"the close-out of {fid} is not confirmed on the tracking branch ({e}); nothing "
+            "of it is kept here, so run it again",
             filed=plan.filed_pairs(),
         ) from e
     if not outcome.committed:
@@ -1644,8 +1644,8 @@ def _push_pending(product_root: Path, space: ArtifactSpace, fid: str) -> bool:
         if isinstance(e, CloseOutRefused):
             raise
         raise CloseOutRefused(
-            f"{fid} is closed out on the local placement branch, but its push was refused "
-            f"({e}); run it again"
+            f"{fid} is closed out on the local placement branch, but its push did not "
+            f"complete ({e}); run it again"
         ) from e
 
 

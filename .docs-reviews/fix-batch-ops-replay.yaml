@@ -4,4 +4,3 @@ pages:
   docs/explainers/fr-triage.md: "#1959, #2012, #2035: the page describes neither how a failed state push is worded, nor the ops rebase, nor how paths reach git"
   docs/fr-writer-trust.md: "#1959: the stealth copy push names a lost connection as one; what a move refuses and rolls back is unchanged"
   docs/reference/cli.md: "#1959: no command, option or help line changed"
-  docs/explainers/fr-wave-driver.md: "#1959: queue add and remove still write and push their request the same way; only the message after a lost connection changed"
