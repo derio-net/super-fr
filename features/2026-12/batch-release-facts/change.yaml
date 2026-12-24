@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'a release counts every PR that landed since the last final, once: a squash without its number is no longer missed, and a PR already released is no longer counted again'
