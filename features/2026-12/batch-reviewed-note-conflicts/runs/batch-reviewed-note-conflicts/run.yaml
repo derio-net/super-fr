@@ -3,7 +3,7 @@ run: 2026-12-batch-reviewed-note-conflicts
 workflow: fr-goal-light@2
 branch: feat/batch-reviewed-note-conflicts
 started: '2026-12-24T14:58:23+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -680,8 +680,10 @@ steps:
           visual: none
           findings: plan/2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts/ruff-ts-bundle-digest
   journal-check:
-    state: running
-    at: '2026-12-24T18:23:11+00:00'
+    state: done
+    at: '2026-12-24T18:23:22+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -726,6 +728,10 @@ steps:
             predecessor: 7f4bc8ce09cea87d0f154fbf328c189cf3af75823fb6a2deedcd1db8cc6978f0
             revision: b68d7153b5912c03eaae6e3e7e9a0dcb50e0cf2bd4c075c0834b88e3186ecb03
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-24T18:23:22+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
