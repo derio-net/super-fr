@@ -302,7 +302,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-24T17:10:16+00:00'
+    at: '2026-12-24T17:17:35+00:00'
     members:
     - implement-phase
     - review-phase
@@ -424,6 +424,61 @@ steps:
             changes: []
             predecessor: c4452233e1e8cdf7472d3b762c1fa2a6bb454d975a93406b6663e2d53c67f782
             revision: 3593eac9508cc76759db0382cd09f96fb50522f6c8b5edebaded56dc2161f7c7
+            transitions: []
+          harness: omp
+          session: e31bfbf9-4767-4fda-b18c-b262436c65d3
+          returned: '2026-12-24T17:17:35+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-24T17:17:35+00:00'
+          ticket:
+            id: d057b61c63bb0b2ea11adc0e85b9772f2ca489bb81ba6fae8432b26db3115faa
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-reviewed-note-conflicts
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-reviewed-note-conflicts
+              plan: plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+              journal:plan: journal:plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+            effect: agent
+            inputs:
+              spec: cf9987b9d43817d305e05c53a4191f070a9469437d574d18d9aa8697409cb6d7
+              plan: 73b88ec8ebaf776bc2d1b2c91f4b11e647d025d47ff3e7aae7d7a2ddb3fb4226
+              journal:plan: ba5047e125a601b62adfa825f657935e1df3309936d8aabfccb4c88a731b657d
+            product_head: 9ec546e8e57f8284235385c0308a75d76350c792
+            code_tree: 0d3bf81b18dd18e867afc4fbd838160404aa4a41e9e5b104fdb311f84088dcb0
+            changes: []
+            predecessor: 8175cb241e232a90f2c61a688d215a86dd4b70a4f094553e241098a9d4eed46e
+            revision: 7fb21f4c42b989fae643b30a393345cdf930417b1f6359717094d7eaff2e69fb
             transitions: []
           harness: omp
           session: e31bfbf9-4767-4fda-b18c-b262436c65d3
