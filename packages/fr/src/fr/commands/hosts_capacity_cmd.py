@@ -16,7 +16,7 @@ import json
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any, NoReturn, get_args
 
 import typer
 
@@ -59,14 +59,14 @@ def work_item(item_id: str) -> Any:
     """The work item a runner matches its session by: the id, at the level its shape says."""
     if importlib.util.find_spec("fr_dispatch") is None:
         raise RunnerMissing(DISPATCH_INSTALL_HINT)
-    from fr_dispatch.work_item import WorkItem, parent_id
+    from fr_dispatch.work_item import Unit, WorkItem, parent_id
 
     repo = "/".join(item_id.split("/")[:2])
-    for unit in ("run", "plan", "phase", "spec"):
+    for unit in get_args(Unit):
         try:
             return WorkItem(
                 id=item_id,
-                unit=unit,  # type: ignore[arg-type]
+                unit=unit,
                 workflow="",
                 repo=repo,
                 parent=parent_id(item_id),

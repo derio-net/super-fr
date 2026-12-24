@@ -191,6 +191,7 @@ def build_paths(home: Path) -> dict[str, str]:
         "FR_TRANSCRIPT_ROOT": home / "no-transcripts-here",
         "FR_OPENCODE_DB": home / "no-opencode-db-here.db",
         "FR_MODELS_CACHE_DIR": home / "no-models-cache-here",
+        "FR_HOST_CACHE_DIR": home / "host-cache-sandbox",
         "FR_OPS_TRUST_DIR": home / "ops-trust",
         "FR_OPS_GATE_DIR": home / "ops-gate",
     }
