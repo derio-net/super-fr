@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-isolation-reaping
+captures:
+- host: h-9f17273b
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T23:42:20+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 7a4bedb9-fbac-4bc0-a14b-311038948ead
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 10340
+        cache_write: 211657
+        cache_read: 3788876
+        output: 38045
+        usd: 3.253291200000001
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.9524988836370419
+        turns: 11
+      other:
+        usd: 1.7845997491736165
+        turns: 23
+      paperwork:
+        usd: 0.516192567189342
+        turns: 8
+    steps:
+      (outside run):
+        usd: 0.7684842513055382
+        turns: 6
+        input: 867
+        cache_write: 88307
+        cache_read: 441850
+        output: 3041
+      debug:
+        usd: 2.4848069486944624
+        turns: 24
+        input: 9473
+        cache_write: 123350
+        cache_read: 3347026
+        output: 35004
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.7684842513055382
+          turns: 6
+          input: 867
+          cache_write: 88307
+          cache_read: 441850
+          output: 3041
+        debug:
+          usd: 2.484806948694463
+          turns: 24
+          input: 9473
+          cache_write: 123350
+          cache_read: 3347026
+          output: 35004
+    units:
+      step/debug:
+        orchestrator:
+          usd: 2.298438219424222
+          turns: 23
+          input: 9471
+          cache_write: 102779
+          cache_read: 3235019
+          output: 33984

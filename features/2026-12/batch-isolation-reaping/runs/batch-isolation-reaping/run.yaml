@@ -3,11 +3,13 @@ run: 2026-12-batch-isolation-reaping
 workflow: fr-debugging@2
 branch: fix/batch-isolation-reaping
 started: '2026-12-24T23:26:59+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T23:33:10+00:00'
+    state: done
+    at: '2026-12-24T23:42:20+00:00'
+    emitted:
+      debug: debug/batch-isolation-reaping.md
     units:
       step/debug:
         attempts:
@@ -93,8 +95,14 @@ steps:
             predecessor: 3c11e988d85344c10daeb908abc0abbd18be555ad00a5991497048e88495640c
             revision: 3b1a04ec31f00bc92e6854c3102bcc7f92e27821368435488ffdcca3b9f0ba9a
             transitions: []
+            receipt: 0b583ba98130a2a004af91946eedd78e65b43da3e3091846d787f0939c4066ce
+            results: {}
           harness: omp
           session: 7a4bedb9-fbac-4bc0-a14b-311038948ead
+          returned: '2026-12-24T23:42:20+00:00'
+          outcome: done
+        evidence:
+          followup: 10e4c94f463f3542cc9c3cac1aeca169552bf65ee0198c1a10f314deae05d952
   review:
     state: pending
   deliver:

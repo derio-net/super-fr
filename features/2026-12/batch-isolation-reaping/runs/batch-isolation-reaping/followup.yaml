@@ -1,0 +1,3 @@
+schema_version: 1
+none: No configuration, data or service changes; real-git and real-CLI tests cover
+  each behaviour (operator's answer, 2026-12-25).

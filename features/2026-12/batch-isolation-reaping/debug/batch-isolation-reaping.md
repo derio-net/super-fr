@@ -30,3 +30,23 @@ The walk's fork B came into the branch by a merge and contains the first landing
 ### four-causes · decision · Fix all four causes in this one PR; no follow-up work
 
 Investigation found four independent root causes, not one. The operator chose: fix all four in one PR; nothing to change or check before merge or after landing.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2022 created=2026-12-24T23:42:17+00:00 state=fixed review_scope=in -->
+### fix-2022 · finding [fixed] (reviewer: in scope) · gc judges a PR-less workspace only by commits made since it was created
+
+tip_made_on_branch takes since=created_at. Tests: test_gc_keeps_a_workspace_reopened_after_its_branch_landed, ..._after_its_pr_merged, test_gc_reaps_a_reopened_workspace_once_its_new_work_landed.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2023 created=2026-12-24T23:42:17+00:00 state=fixed review_scope=in -->
+### fix-2023 · finding [fixed] (reviewer: in scope) · a sweep behind a held lock returns and prints one sweep-running row
+
+Workspace sweep and agent-worktree sweep, text and JSON. Tests: test_gc_second_concurrent_sweep_noops, test_a_sweep_that_finds_the_lock_held_says_so.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1818 created=2026-12-24T23:42:17+00:00 state=fixed review_scope=in -->
+### fix-1818 · finding [fixed] (reviewer: in scope) · work that landed before the fork is judged too
+
+_earlier_landing reads the branch reflog for a commit made on the branch and already in the fork, and adds only the paths that work touched. Without a recorded start or a reflog the verdict is unchanged. Tests: test_a_direct_relanding_still_judges_the_first_landing (ff and no-ff first landing, no-ff and squash relanding, with and without a base merge) and two guards against false refusals.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2060 created=2026-12-24T23:42:17+00:00 state=fixed review_scope=in -->
+### fix-2060 · finding [fixed] (reviewer: in scope) · down and down --all clear sentinels by the main checkout
+
+Test: test_down_through_the_real_cli_retires_the_sentinel, from the base and from inside the workspace.
