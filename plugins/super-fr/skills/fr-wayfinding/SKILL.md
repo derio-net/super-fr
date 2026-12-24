@@ -14,24 +14,24 @@ For one deliverable use `fr-brainstorming`. See the [epic guide](https://derio-n
 ## Open or resume
 
 1. Enter `fr-isolation` first on a named chart branch, e.g. `fr isolation up --branch feat/chart-notifications`.
-   Never reuse a blocked feature's workspace or session. Work from the isolated checkout. Follow its exec-bridge rules;
-   keep remote I/O and transcript-dependent decisions on the harness host, not in a devcontainer without that session.
+   Never reuse a blocked feature's workspace or session. Follow the exec bridge there; keep remote I/O and transcript-dependent decisions on the host.
 2. Read `fr settings show --json`, `fr settings paths --shell` and `fr services`. Stop at a proposal if authority is missing or unclear.
-   Under quiet/stealth **create, journal appends and saves separately commit and push to the placement branch**.
-   Get permission first: `--offline` skips forge reads, not pushes. Never expose a stealth tracking location.
+   Under quiet/stealth authorize **each placement push** (create, journal appends, saves) first. `--offline` skips forge reads, not pushes. Never expose a stealth tracking location.
 3. **New:** choose an unused undated slug. Run `fr epic create "$slug" --title "$title"` before recording input.
    Use the printed paths. Under `repo`, edit the live chart on this branch. Verify every journal commit: `added` can accompany `fr: not committed`.
    If pending, report the cause, fix it and commit the existing journal change under repo policy before proceeding. Never repeat the append.
    Under quiet/stealth, edit only the copy from `fr epic edit "$slug"` and persist it with `fr epic save "$slug"`.
-   Never edit the placement tree directly or open an empty product PR. On a stale save, preserve local changes separately,
-   get a fresh copy and reconcile against the current chart and journal before saving.
+   Never edit the placement tree or open an empty product PR. On stale save, set local edits aside, get a fresh copy and reconcile chart and journal before saving.
 4. **Resume:** privately inspect the chart, `fr epic status "$slug" --offline` and `fr journal render --scope epic --slug "$slug"`.
    Refuse an archived or closed chart. Stop on unreadable state; a blank render alone does not establish an empty journal.
    Reconcile pending edits and interrupted writes before proceeding. Reuse existing input and rows; never recreate the chart.
+5. **Selective commit on omp (`repo`):** `eval` is blocked at base even with `commit.draft(repo=…)`. Finish open operator gates there or stop; answers do not transfer.
+   Keep the existing worktree (`fr isolation status --branch <branch>`) and untracked chart. Have the operator start a **new** session with
+   `omp --cwd <worktree>`, not `--resume` (can restore base). Verify directory and branch; **Resume** the same slug as above.
+   Never re-ask or re-append verified decisions. Review and explicitly select only intended chart edits; earlier edits may not be preselected.
 
 Before exploration, record the operator's wording once, redacting secrets and third-party identities and paths. Use a private file, not the public brief.
-**Before any append**, check the exact redacted body as in the guide. Stop on a line starting `<!-- fr:journal`, boundary blank lines,
-a final newline, NUL or non-LF line breaks: journal or shell normalization can lose text or split entries. Never silently trim. Pass data, not shell syntax:
+**Before any append**, check the exact redacted body per guide. Stop on a line starting `<!-- fr:journal`, boundary blank lines, final newline, NUL or non-LF breaks. Never trim; pass data, not shell syntax:
 
 ```sh
 brief=$(cat -- "$brief_file" && printf '.') || exit 1

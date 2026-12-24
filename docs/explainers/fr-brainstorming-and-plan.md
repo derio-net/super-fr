@@ -64,6 +64,8 @@ instead. It [charts an epic](../epics.md#chart-an-epic-with-fr-wayfinding): shar
 decisions, child features, dependencies and unresolved questions, without producing a
 spec. Once the chart lands, brainstorm only a ready child. Its spec links back to the
 chart and cites the decisions it implements.
+If omp refuses the chart commit at base, [continue in a new session](../omp.md#selective-commits-from-a-base-session)
+in the same worktree. Keep the chart and journal rather than repeating the interview.
 
 ## A worked example
 
