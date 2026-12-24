@@ -3,11 +3,13 @@ run: 2026-12-batch-release-facts
 workflow: fr-debugging@2
 branch: fix/batch-release-facts
 started: '2026-12-24T20:37:14+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T20:57:41+00:00'
+    state: done
+    at: '2026-12-24T20:59:40+00:00'
+    emitted:
+      debug: debug/batch-release-facts.md
     units:
       step/debug:
         attempts:
@@ -93,8 +95,14 @@ steps:
             predecessor: 610109173356959c314d7ee6b74a0684278e94fe161bce3c579c12250f519d10
             revision: 8c427f11d4a58f9f56aa987ec54053cb6b788106e1561670ff153a837e69963f
             transitions: []
+            receipt: 12467c966b7decb8467305d75d35417955da29b1ca8e5f94ea7a7f9851b35f03
+            results: {}
           harness: omp
           session: 482eee55-0923-4bac-b40a-f8d74305e9f5
+          returned: '2026-12-24T20:59:40+00:00'
+          outcome: done
+        evidence:
+          followup: af90e2c8b183fc37573121a268a0b71812fab24c383495a0ca132e499fd6e4de
   review:
     state: pending
   deliver:
