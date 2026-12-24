@@ -137,15 +137,37 @@ def test_the_live_head_of_a_branch_used_again_is_no_evidence(
         assert _on_fr(merged_repo) == []
 
 
-def test_a_feature_that_names_no_branch_is_found_by_its_head(pr: Any, merged_repo: Path) -> None:
-    """Review d-r2: a converted feature may name none, and have no run for `--run`."""
-    _file(merged_repo, f"{OLD_X}/feature.yaml", "fr_schema: 1\n")
-    pr.prs[(REPO, 5)]["head_oid"] = HEAD_X
+@pytest.mark.parametrize("own", [True, False], ids=["the branch used again", "another branch"])
+def test_a_feature_cut_from_the_merge_does_not_claim_it(
+    pr: Any, merged_repo: Path, own: bool
+) -> None:
+    """Review d-r8: the first push of a branch with no commit yet records its fork point."""
+    merge = pr.prs[(REPO, 5)]["merge_commit"]
+    branch = "feat/x" if own else "feat/later"
+    _file(merged_repo, "features/2026-03/later/feature.yaml",
+          f"fr_schema: 1\nbranch: {branch}\nbase: {merge}\nheads: [{merge}]\n")  # fmt: skip
+    if not own:
+        pr.prs[(REPO, 5)]["head_ref"] = "chore/other"
 
     result = _pass("--gate", "tester", "--yes")
 
     assert result.exit_code == 0, result.output
-    assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+    assert _on_fr(merged_repo) == ([f"{OLD_X}/after-merge/gate-passes.yaml"] if own else [])
+
+
+def test_an_invalid_feature_file_of_the_branch_is_refused_by_name(
+    pr: Any, merged_repo: Path
+) -> None:
+    """Review d-r9: it is not "no feature's"."""
+    _file(merged_repo, "features/2026-03/y/feature.yaml",
+          "fr_schema: 1\nbranch: feat/y\nunknown: 1\n")  # fmt: skip
+    pr.prs[(REPO, 5)]["head_ref"] = "feat/y"
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert "features/2026-03/y/feature.yaml" in "".join(result.output.split())
+    assert _writes(pr) == [] and _on_fr(merged_repo) == []
 
 
 @pytest.mark.parametrize("has_own", [True, False], ids=["its own feature", "no feature"])
@@ -207,9 +229,10 @@ def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
     if why == "another merge":
         pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
     else:
-        merge = pr.prs[(REPO, 5)]["merge_commit"]
-        _file(merged_repo, "features/2026-03/x/feature.yaml",
-              f"fr_schema: 1\nbranch: feat/x\nheads: [{merge}]\n")  # fmt: skip
+        late = "c" * 40
+        _file(merged_repo, "features/2026-03/x/feature.yaml", "fr_schema: 1\nbranch: feat/x\n")
+        _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml",
+              f"- merged: {late}\n  head: {late}\n")  # fmt: skip
     before = git(space_for(merged_repo).root, "rev-parse", "HEAD")
 
     result = _pass("--gate", "tester", "--yes")

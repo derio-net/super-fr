@@ -127,40 +127,33 @@ def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) ->
     when no feature is that PR's. `FeatureUntold` when it cannot be told: a record is never
     filed under a guess, nor under a new directory.
 
-    Among the features of the branch it is the one that knows the PR: its number, or a commit of
-    *shas* (the PR's merge commit and its merged head) in the merge records or recorded heads,
-    or the merge git finds while nothing is recorded. Else it is the only one that knows of no
-    other PR. A record whose head is its merge says nothing against one: a conversion or a late
-    close-out wrote the default branch's commit of that moment, often another PR's merge. What
-    the branch points at now is no evidence: every feature of a branch used again has it.
-
-    With no feature of the branch, it is the one whose record names the PR, or its merged head."""
-    from fr.placement.merged import merged_features, parse_cache
+    Only the features of *branch* are asked. It is the one whose merge record names the PR: its
+    number, or a commit of *shas* (the PR's merge commit and its merged head). Else it is the
+    only one whose record names no other PR. A record whose head is its merge names none: a
+    conversion or a late close-out wrote the default branch's commit of that moment. No other
+    commit is evidence: a feature's first head may be another PR's merge, and every feature of
+    a branch used again has what the branch points at now. An invalid `feature.yaml` that may be
+    the branch's is refused, naming the file."""
+    from fr.placement.merged import parse_cache
 
     layout = layout_for(repo_root)
     asked = {s for s in shas if s}
-    view = merged_features(layout, repo_root)
-    mine, matched, open_, elsewhere = [], [], [], []
+    layout.feature_of_branch(branch)
+    mine, matched, open_ = [], [], []
     for feature in layout.features():
-        records, _ = parse_cache(feature.records or "")
-        merges = {r.merged for r in records}
-        # what only this feature's own pull request can have given it
-        heads = {h for h in (*feature.heads, *(r.head for r in records)) if h} - merges
-        named = pr in {r.pr for r in records} or bool(heads & asked)
         if not branch or feature.branch != branch:
-            elsewhere += [feature.id] if named else []
             continue
         mine.append(feature.id)
-        entered = view.get(feature.id) if feature.records is None else None
-        if named or (merges | ({entered.sha} if entered is not None else set())) & asked:
+        records, _ = parse_cache(feature.records or "")
+        if any(r.pr == pr or {r.merged, r.head} & asked for r in records):
             matched.append(feature.id)
-        elif entered is None and not (heads and records) and not any(r.pr for r in records):
+        elif all(r.pr is None and r.head in (None, r.merged) for r in records):
             open_.append(feature.id)
-    found = (matched or open_) if mine else elsewhere
+    if not mine:
+        return None
+    found = matched or open_
     if len(found) == 1:
         return found[0]
-    if not found and not mine:
-        return None
     raise FeatureUntold(pr, branch, tuple(found or mine), several=bool(found))
 
 
