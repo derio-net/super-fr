@@ -20,3 +20,8 @@ GcSweeper.gc maps BlockingIOError to [], the same value as a host with no worksp
 ### rc-2060 · root-cause · #2060: down matches sentinels against the caller's cwd
 
 down passes _resolve_repo(cwd) to clear_workspace_sentinels, and down --all to clear_repo_sentinels. A sentinel names the base clone, so from inside the worktree nothing matches.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1818 created=2026-12-24T23:31:48+00:00 -->
+### rc-1818 · root-cause · #1818: _landing_fork stops at a merged base commit that already holds an earlier landing
+
+The walk's fork B came into the branch by a merge and contains the first landing (ff or --no-ff). _fork_point consults start only when the walk ends at the tip, so B..T omits the first landing's changes and their revert is judged by nobody.
