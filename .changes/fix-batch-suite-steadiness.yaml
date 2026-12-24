@@ -1,2 +1,0 @@
-bump: patch
-summary: "fr commands no longer refuse a repository as unmigrated when another session fetches at the same moment, and suite evidence is not called stale by a cache write beside a deleted file"
