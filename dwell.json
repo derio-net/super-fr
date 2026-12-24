@@ -189,8 +189,8 @@
       "column": "running",
       "column_since": "2026-12-24T20:38:57.196974Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-24T20:38:57.196974Z",
+      "wait": "you",
+      "wait_since": "2026-12-24T21:47:34.497329Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -205,6 +205,13 @@
           "wait": "queue",
           "start": "2026-12-24T20:07:50.336305Z",
           "end": "2026-12-24T20:38:57.196974Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-24T20:38:57.196974Z",
+          "end": "2026-12-24T21:47:34.497329Z",
           "first_seen": false
         }
       ],
@@ -274,52 +281,6 @@
       ],
       "truncated": false
     },
-    "ops-replay": {
-      "column": "pr-open",
-      "column_since": "2026-12-24T21:30:26.831564Z",
-      "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-24T20:48:07.131362Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-12-23T07:24:54.269681Z",
-          "end": "2026-12-24T20:07:50.336305Z",
-          "first_seen": true
-        },
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-12-24T20:07:50.336305Z",
-          "end": "2026-12-24T20:38:57.196974Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-24T20:38:57.196974Z",
-          "end": "2026-12-24T20:44:33.976330Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-24T20:44:33.976330Z",
-          "end": "2026-12-24T20:48:07.131362Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-24T20:48:07.131362Z",
-          "end": "2026-12-24T21:30:26.831564Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "release-facts": {
       "column": "pr-open",
       "column_since": "2026-12-24T21:36:02.098911Z",
@@ -368,6 +329,59 @@
           "wait": "you",
           "start": "2026-12-24T21:21:46.038228Z",
           "end": "2026-12-24T21:36:02.098911Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "ops-replay": {
+      "column": "needs-reviewer",
+      "column_since": "2026-12-24T21:47:34.497329Z",
+      "column_first_seen": false,
+      "wait": "you",
+      "wait_since": "2026-12-24T21:47:34.497329Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-12-23T07:24:54.269681Z",
+          "end": "2026-12-24T20:07:50.336305Z",
+          "first_seen": true
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-24T20:07:50.336305Z",
+          "end": "2026-12-24T20:38:57.196974Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-24T20:38:57.196974Z",
+          "end": "2026-12-24T20:44:33.976330Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-24T20:44:33.976330Z",
+          "end": "2026-12-24T20:48:07.131362Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-24T20:48:07.131362Z",
+          "end": "2026-12-24T21:30:26.831564Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-24T21:30:26.831564Z",
+          "end": "2026-12-24T21:47:34.497329Z",
           "first_seen": false
         }
       ],
