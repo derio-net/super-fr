@@ -75,3 +75,118 @@ The hash is unchanged. 10^5 paths traced 26 MB before; the test holds the peak u
 ### fixed-rest · finding [fixed] · #1824 #1903 #1904 #1579 #2173 #2031 and inherited colour settings
 
 #1824: both workflows skip a draft without ci:run and run on ready_for_review. #1903: the scenario waits for the sweep's process (never observed failing, so no failing test). #1904: with a PATH that holds no bash, 61 of 93 tests failed before and none does now. #1579: the template advance carries a Result's fields. #2173: an install and an upgrade over a stale runtime cache are compared with the source for both plugins; the installer already did this right, so the test is a guard. #2031: .test_durations merged from the shards of the green v11.5.0 queue run 51658602655. Found on the way: an exported NO_COLOR failed 78 tests; conftest drops it.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-24T22:38:53+00:00 -->
+### review-1 · review · Independent review in four passes: eleven findings, ten in scope and fixed, one out
+
+SteadinessReview read e28aeaaeb8..aecc63e15e and raised d-r1 to d-r7. SteadinessReview2 read the rework and raised d-r8 to d-r10. SteadinessReview3 read the whole change at e63c064e63 and raised d-r11. SteadinessReview4 read the final head 20ad04e27e, confirmed d-r1 to d-r9 and d-r11 fixed, and raised nothing new.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · _left_head_by calls a suite log fresh when a file whose deletion was committed was restored for the suite and dropped again (revert -n + reset --hard, checkout + rm -f, stash); the old code said stale
+
+_left_head_by calls a suite log fresh when a file whose deletion was committed was restored for the suite and dropped again (revert -n + reset --hard, checkout + rm -f, stash); the old code said stale
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · _left_head_by asks cat-file for every reflog commit times every deleted path, so many deletions with a long reflog hit the 30 s timeout and valid suite evidence is refused
+
+_left_head_by asks cat-file for every reflog commit times every deleted path, so many deletions with a long reflog hit the 30 s timeout and valid suite evidence is refused
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · wait_for_gc uses ps without -ww under COLUMNS=200, so on Linux a longer temp path is truncated and the wait returns at once
+
+wait_for_gc uses ps without -ww under COLUMNS=200, so on Linux a longer temp path is truncated and the wait returns at once
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · _left_head_by trusts a HEAD reflog whose newest entry is not HEAD (branch moved by update-ref from another worktree) and misses a later deletion
+
+_left_head_by trusts a HEAD reflog whose newest entry is not HEAD (branch moved by update-ref from another worktree) and misses a later deletion
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · acceptance-report.yml's comment omits that fr pr request-ci and fr pr create add the label after the event and re-run only ci.yml, so the acceptance gate stays skipped on that head
+
+acceptance-report.yml's comment omits that fr pr request-ci and fr pr create add the label after the event and re-run only ci.yml, so the acceptance gate stays skipped on that head
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · paths.one_reading duplicates the name and ContextVar name of clean_index.one_reading, which memoises something else
+
+paths.one_reading duplicates the name and ContextVar name of clean_index.one_reading, which memoises something else
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · code_tree reports any signal death of git ls-tree as a timeout
+
+code_tree reports any signal death of git ls-tree as a timeout
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · the d-r1 regression test writes its log in the same whole second as the deletion commit, so all four cases pass on the reflog code that had d-r1; it must wait past that second before writing the log
+
+the d-r1 regression test writes its log in the same whole second as the deletion commit, so all four cases pass on the reflog code that had d-r1; it must wait past that second before writing the log
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r9 · finding [open] (reviewer: in scope) · .docs-reviews/fix-batch-suite-steadiness.yaml still says a committed deletion counts by when HEAD left the file, the reflog rule this commit removed
+
+.docs-reviews/fix-batch-suite-steadiness.yaml still says a committed deletion counts by when HEAD left the file, the reflog rule this commit removed
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-24T22:38:53+00:00 state=open review_scope=out -->
+### d-r10 · finding [open] (reviewer: out of scope) · in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
+
+in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-24T22:38:53+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · .claude/rules/acceptance-matrix.md:180 and its .opencode mirror still say acceptance-report.yml gates every PR, but the new if: skips a draft without ci:run
+
+.claude/rules/acceptance-matrix.md:180 and its .opencode mirror still say acceptance-report.yml gates every PR, but the new if: skips a draft without ci:run
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: _left_head_by calls a suite log fresh when a file whose deletion was committed was restored for the suite and dropped again (revert -n + reset --hard, checkout + rm -f, stash); the old code said stale
+
+The reflog is gone. A deleted path the index lacks counts by the earlier of its directory's mtime and the index's last write. Pinned by test_a_deleted_file_restored_for_the_suite_and_dropped_after_it_is_seen (4 cases, all failing on the reflog code). The `git rm --cached` case is an untracked file's deletion and is now named in the stated limits.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: _left_head_by asks cat-file for every reflog commit times every deleted path, so many deletions with a long reflog hit the 30 s timeout and valid suite evidence is refused
+
+No per-move lookup is left: one stat of the index.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: wait_for_gc uses ps without -ww under COLUMNS=200, so on Linux a longer temp path is truncated and the wait returns at once
+
+`ps -A -ww -o args=`.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: _left_head_by trusts a HEAD reflog whose newest entry is not HEAD (branch moved by update-ref from another worktree) and misses a later deletion
+
+The reflog is no longer read.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: acceptance-report.yml's comment omits that fr pr request-ci and fr pr create add the label after the event and re-run only ci.yml, so the acceptance gate stays skipped on that head
+
+The comment names the label-only path and says ci.yml alone is re-run.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: paths.one_reading duplicates the name and ContextVar name of clean_index.one_reading, which memoises something else
+
+Renamed one_reader_layout / fr_one_reader_layout.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: code_tree reports any signal death of git ls-tree as a timeout
+
+The timer sets a flag; any other signal is named. Pinned by test_code_tree_names_the_signal_that_ended_git.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r8 -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: the d-r1 regression test writes its log in the same whole second as the deletion commit, so all four cases pass on the reflog code that had d-r1; it must wait past that second before writing the log
+
+The case waits past the index's own second before the log is written; the four cases then fail on aecc63e15e's code_tree.py.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: .docs-reviews/fix-batch-suite-steadiness.yaml still says a committed deletion counts by when HEAD left the file, the reflog rule this commit removed
+
+The stamp names the index rule.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-24T22:38:53+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: .claude/rules/acceptance-matrix.md:180 and its .opencode mirror still say acceptance-report.yml gates every PR, but the new if: skips a draft without ci:run
+
+Both files and docs/explainers/fr-acceptance.md now say a draft is gated only once it carries ci:run.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-24T22:38:53+00:00 state=open resolves=d-r10 out_of_scope=true -->
+### d-r10-resolved · finding [out-of-scope] · resolves d-r10: in a directory holding ignored files, newest_code_mtime misses a branch-added file dropped by reset --hard HEAD~ or amend, a staged-only file removed, an assume-unchanged file removed and a sparse-checkout exclusion after the log, and the stated limits do not name them
+
+Not caused by this change: the reviewer saw the same answers on main. These paths are in neither the base, HEAD nor the branch's first-parent history, so nothing names them. To be filed.
