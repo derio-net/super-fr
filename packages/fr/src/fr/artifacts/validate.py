@@ -316,7 +316,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
     if not isinstance(layout, CleanLayout):
         return []
     try:
-        strays = layout.stray_files()
+        strays, links = layout.stray_files(), set(layout.links())
     except SettingsError as e:
         message = f"cannot tell whether a feature holds a file that is not its own: {e}"
         return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
@@ -327,6 +327,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
             message="is no file of a feature: fr reads nothing from it, so remove it",
         )
         for rel in strays
+        if layout.top / rel not in links  # named as a link
     ]
 
 
