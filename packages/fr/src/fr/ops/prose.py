@@ -154,3 +154,17 @@ def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
         return None
     steps = post_merge_prose(text)
     return prose_refusal(spec_rel, steps) if steps else None
+
+
+def spec_test_plan_refusal(repo_root: Path, spec_rel: str, spec: Path) -> str | None:
+    """`fr.spec.test_plan_refusal` for the spec at *spec* (gh#2216), asked where
+    `spec_prose_refusal` is. None for an unreadable spec, and under `artifacts.test_plan: off`,
+    where the close-out reads no Test Plan."""
+    from fr.settings import disabled
+    from fr.spec import test_plan_refusal
+
+    try:
+        text = spec.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+    return None if disabled(repo_root, "test_plan") else test_plan_refusal(text, spec_rel)

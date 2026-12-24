@@ -855,7 +855,7 @@ class CleanLayout:
 
     def _forget(self) -> None:
         """What was read is stale after one of this layout's own writes: read again."""
-        for cached in ("index", "_features"):
+        for cached in ("index", "_features", "records_alone"):
             self.__dict__.pop(cached, None)
         forget(self.top)
 
@@ -1355,11 +1355,43 @@ class CleanLayout:
             )
         return fid
 
+    @cached_property
+    def records_alone(self) -> frozenset[str]:
+        """The directories that hold nothing but what was recorded after a merge, and never held
+        anything else on the pushed branch: a record filed under no feature (gh#2214). Such a
+        one never had a `feature.yaml`, a spec or a run, so it delivered nothing. One that lost
+        them is not among them, nor is any while the history cannot be read."""
+        from fr.artifacts.view import ViewUnreachable
+        from fr.placement import refhistory
+
+        alone = [
+            e
+            for e in self.index.entries.values()
+            if e.file is None and not e.problems and not e.merged
+            and all(name.startswith(f"{AFTER}/") for name in self.index.files_of(e))
+        ]  # fmt: skip
+        if not alone:
+            return frozenset()
+        try:
+            repo, tip, base = self._commit()
+            past = refhistory.history(repo, tip)
+        except ViewUnreachable:
+            return frozenset()
+        prefix = f"{base}/" if base else ""
+        out = set()
+        for e in alone:
+            rel = f"{prefix}{e.rel}"
+            top, _, entry = rel.rpartition("/")
+            if all(name.startswith(f"{rel}/{AFTER}/") for name in past.named(top, entry)):
+                out.add(e.id)
+        return frozenset(out)
+
     def deliverers(self, fid: str) -> list[str]:
         """The other features whose `spec` names *fid*. A `feature.yaml` that is not valid may
-        be one's: `RowUnknownError` then, never "none"."""
+        be one's: `RowUnknownError` then, never "none". A directory of records alone never had
+        one (`records_alone`)."""
         for other in self.index.entries.values():
-            if other.id != fid and other.file is None:
+            if other.id != fid and other.file is None and other.id not in self.records_alone:
                 why = "; ".join(other.problems) or f"{other.rel}/{FEATURE_FILE}: there is none"
                 raise RowUnknownError(
                     f"{other.id} cannot be read ({why}), so whether it delivered the spec of "

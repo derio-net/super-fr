@@ -415,20 +415,27 @@ def skips_in(text: str | None, instance: str) -> set[int]:
     return {s.before for s in parse(text).skips if s.gate == instance}
 
 
+def _gate_passes(co: ArtifactCheckout) -> Path | None:
+    """The `after-merge/gate-passes.yaml` of the feature whose stage this is (gh#2214): the
+    feature of the directory *co* names, never one looked up as if the branch were about to
+    start one. None while that directory is no feature's of the clean layout."""
+    from fr.artifacts.layout import GATE_PASSES
+
+    found = feature_at(co.toplevel / co.feature_rel)
+    return None if found is None else layout_for(co.toplevel).after_merge(found[1], GATE_PASSES)
+
+
 def recorded_order_skips(gate: Gate, instance: str) -> set[int]:
     """The skips of *instance* this feature recorded in its `after-merge/gate-passes.yaml`
     (review p3-r7). Under `repo` nothing is recorded, so none. A file that cannot be read
     refuses (exit 2): a skip that may exist is never recorded twice, nor read as absent."""
-    from fr.artifacts.layout import GATE_PASSES, layout_for
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
 
     co = artifact_checkout(gate)
-    if co is None:
+    target = _gate_passes(co) if co is not None else None
+    if target is None:
         return set()
-    layout = layout_for(co.toplevel)
-    target = layout.after_merge(layout.feature_for_branch(co.branch or gate.target.feature),
-                                GATE_PASSES)  # fmt: skip
     try:
         return skips_in(target.read_text(encoding="utf-8") if target.is_file() else None, instance)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
@@ -445,7 +452,6 @@ def record_order_skip(gate: Gate, instance: str, before: int, why: str) -> None:
     there is no after-merge record, so the skip is refused there (exit 2)."""
     from datetime import UTC, datetime
 
-    from fr.artifacts.layout import GATE_PASSES, layout_for
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
     from fr.verification.gate_passes import OrderSkip, appended
@@ -457,10 +463,14 @@ def record_order_skip(gate: Gate, instance: str, before: int, why: str) -> None:
             "quiet and stealth keep; nothing ran",
             code=2,
         )
+    target = _gate_passes(co)
+    if target is None:
+        raise StageFailed(
+            f"{co.feature_rel} is no feature of the clean layout, so there is none to record the "
+            "skip in; nothing ran",
+            code=2,
+        )
     tree = gate.tree()
-    layout = layout_for(co.toplevel)
-    target = layout.after_merge(layout.feature_for_branch(co.branch or gate.target.feature),
-                                GATE_PASSES)  # fmt: skip
     at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     entry = OrderSkip(gate=instance, before=before, why=why, at=at)
     text = target.read_text(encoding="utf-8") if target.is_file() else None

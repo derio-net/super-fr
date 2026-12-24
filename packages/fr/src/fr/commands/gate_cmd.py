@@ -671,7 +671,8 @@ def pass_command(
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
-    if walks == "owed" and not comment and not _ledger_recordable(repo, head_ref):
+    home = _ledger_home(repo, pr, run, view)
+    if walks == "owed" and not comment and home is None:
         _refuse(
             "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
             "quiet placement records the pass otherwise (`after-merge/gate-passes.yaml`): here "
@@ -703,7 +704,7 @@ def pass_command(
         typer.echo("comment: none (forge.comments: off)")
     if yes:
         if walks == "owed" and not comment:  # p4-r9: the record first, or no pass at all
-            if not _record_in_ledger(repo, pr, gate, walks, tracker, head_ref):
+            if not _record_in_ledger(home, pr, gate, walks, tracker):
                 raise typer.Exit(code=1)
         try:
             owing = pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
@@ -722,9 +723,7 @@ def pass_command(
             return
         typer.echo(f"passed: PR #{pr} now carries {passed}")
         recorded = walks == "owed" and not comment
-        ledger_failed = not recorded and not _record_in_ledger(
-            repo, pr, gate, walks, tracker, head_ref
-        )
+        ledger_failed = not recorded and not _record_in_ledger(home, pr, gate, walks, tracker)
     else:
         ledger_failed = False
     report = close(not yes, read)
@@ -857,35 +856,53 @@ def _checked_walks(walks: str | None, tracker: str | None) -> str:
     return chosen
 
 
-def _ledger_recordable(repo: str, head_ref: str) -> bool:
-    """Whether `_record_in_ledger` would record a pass of *repo*'s PR from *head_ref*: a
-    checkout of *repo* under quiet, and a head branch to name the feature."""
+def _ledger_home(
+    repo: str, pr: int, run: str | None, view: dict[str, Any]
+) -> tuple[Path, str] | None:
+    """`(checkout, feature id)` a pass of *repo*'s PR is recorded in: under quiet, the feature
+    that the PR merged, or the one that holds `--run` when the operator names it. None where
+    nothing is recorded (another placement, or no checkout of *repo*). Asked before any write,
+    and refused (exit 2) when the feature cannot be told (gh#2214)."""
     from fr.artifacts import paths
+    from fr.placement.ledger import feature_of_pr
+    from fr.settings import SettingsError
 
     root = _evidence_root(repo)
-    return root is not None and paths.outside_repo(root) == paths.QUIET and bool(head_ref)
+    if root is None or paths.outside_repo(root) != paths.QUIET:
+        return None
+    try:
+        if run is not None:
+            holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
+            if len(holders) == 1:
+                return root, holders.pop()
+        shas = (str(view.get(k) or "") for k in ("merge_commit", "head_oid"))
+        return root, feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas)
+    except SettingsError as exc:
+        _refuse(
+            f"{exc}. Nothing was written: run `git fetch origin` and retry, or name the run "
+            "whose feature it is with --run <id>"
+        )
 
 
 def _record_in_ledger(
-    repo: str, pr: int, gate: str, walks: str, tracker: str | None, head_ref: str
+    home: tuple[Path, str] | None, pr: int, gate: str, walks: str, tracker: str | None
 ) -> bool:
-    """Under quiet, append the pass to the merged feature's `after-merge/` directory (spec
-    2026-12-03 R7, `gate-pass` kind) and push it; elsewhere nothing. False when the record did not
-    land: the pass stands (the label is the ledger) and the record is reported as owed."""
+    """Append the pass to the `after-merge/` directory of the merged feature *home* names (spec
+    2026-12-03 R7, `gate-pass` kind) and push it; nothing without one. False when the record did
+    not land: the pass stands (the label is the ledger) and the record is reported as owed."""
     from datetime import UTC, datetime
 
-    from fr.artifacts import paths
     from fr.artifacts.layout import GATE_PASSES, layout_for
     from fr.placement import ledger
     from fr.settings import SettingsError
     from fr.verification.gate_passes import GatePassEntry, appended
 
-    root = _evidence_root(repo)
-    if root is None or paths.outside_repo(root) != paths.QUIET or not head_ref:
+    if home is None:
         return True
+    root, feature = home
     try:
         layout = layout_for(root)
-        target = layout.after_merge(layout.feature_for_branch(head_ref), GATE_PASSES)
+        target = layout.after_merge(feature, GATE_PASSES)
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         entry = GatePassEntry(gate=gate, walks=walks, tracker=tracker, at=at, pr=pr)  # type: ignore[arg-type]
         text = target.read_text(encoding="utf-8") if target.is_file() else None

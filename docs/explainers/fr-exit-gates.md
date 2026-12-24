@@ -190,7 +190,12 @@ those rows. A step that no gate owns can also say that there is nothing to walk:
 no gate tag and no op or probe pointer, and its text starts with the words `Nothing to
 walk`. `deliver` then records the outcome `n/a` for it, so nobody has to walk it and the
 close-out does not wait for it. A step with a gate tag is that gate's to walk, whatever
-its text says: `deliver` never records an outcome for it.
+its text says: `deliver` never records an outcome for it. When nothing is left to check
+after the merge, write the whole Test Plan as that one line, `Nothing to walk: <reason>`.
+fr reads other prose there, such as `None: CI proves it`, as an open step that would hold the
+close-out. So the steps that accept a spec, `fr plan self-review` and `deliver` refuse it and
+print the accepted form. A spec that already merged is not asked again: record its step with
+`fr closeout outcome --step 1 --na`.
 
 `fr gate pass` comments what passed the gate on the pull request and swaps `gate:<g>` for
 `gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes eligible

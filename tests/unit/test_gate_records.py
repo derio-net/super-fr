@@ -1,5 +1,6 @@
 """Records and evidence land where fr reads them: a gate pass recorded after the merge
-(gh#2214) and a step record named through `..` (gh#2223)."""
+(gh#2214), a step record named through `..` (gh#2223) and a Test Plan that says there is
+nothing to check (gh#2216)."""
 
 from __future__ import annotations
 
@@ -12,9 +13,10 @@ import pytest
 import yaml
 from fr.artifacts.paths import space_for
 from fr.record.model import RECORD_SCHEMA_VERSION
+from fr.spec import test_plan_refusal
 
 from tests.unit.settings_repo import feature_id_of, git, make_repo
-from tests.unit.test_gate_cmd import REPO, _pass, forge
+from tests.unit.test_gate_cmd import REPO, _pass, _writes, forge
 from tests.unit.test_placement_clean_tree import BRANCH, SHAPE, SPEC, Walk, walk
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -24,7 +26,31 @@ TICKETED = SHAPE.replace("schema: 1", "schema: 2").replace(
     "kind: agent", "kind: agent\n    station: developer\n    skill: craft"
 )
 
+RUN_OF_X = """\
+run: 2026-02-x
+workflow: fr-goal@1
+branch: feat/x
+started: '2026-02-01T09:00:00Z'
+cursor: deliver
+steps:
+  deliver:
+    state: done
+"""
+
 pytestmark = pytest.mark.own_artifacts
+
+
+OLD_X = "features/2026-02/x"
+
+
+def _file(repo: Path, rel: str, text: str) -> None:
+    """Commit *text* as *rel* on the `fr` branch and push it."""
+    top = space_for(repo).root
+    (top / rel).parent.mkdir(parents=True, exist_ok=True)
+    (top / rel).write_text(text)
+    git(top, "add", "-A", ".")
+    git(top, "commit", "-qm", f"chore(fr): {rel}")
+    git(top, "push", "-q", "origin", "fr")
 
 
 @pytest.fixture
@@ -36,15 +62,8 @@ def merged_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     push_quiet_switch(repo, QUIET)
     sha = git(repo, "rev-parse", "HEAD").strip()
     git(repo, "checkout", "-q", "-b", "feat/view")
-    top = space_for(repo).root
-    here = top / "features/2026-02/x"
-    (here / "after-merge").mkdir(parents=True)
-    (here / "feature.yaml").write_text(f"fr_schema: 1\nbranch: feat/x\nbase: {sha}\n")
-    (here / "after-merge/merged.yaml").write_text(f"- merged: {sha}\n  head: {sha}\n")
-    git(top, "add", "-A", ".")
-    git(top, "commit", "-qm", "chore(fr): x merged")
-    git(top, "push", "-q", "origin", "fr")
-    monkeypatch.chdir(repo)
+    _file(repo, f"{OLD_X}/feature.yaml", f"fr_schema: 1\nbranch: feat/x\nbase: {sha}\n")
+    _file(repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {sha}\n  head: {sha}\n")
     monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
     return repo
 
@@ -55,19 +74,90 @@ def _on_fr(repo: Path) -> list[str]:
     return [n for n in names if n.endswith("gate-passes.yaml")]
 
 
+@pytest.fixture
+def pr(forge: Any, merged_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """PR 5 of `feat/x`, whose merge commit is the one *merged_repo* recorded."""
+    monkeypatch.chdir(merged_repo)
+    fake = forge(["gate:tester"])
+    fake.prs[(REPO, 5)]["merge_commit"] = git(merged_repo, "rev-parse", "HEAD").strip()
+    return fake
+
+
 def test_a_pass_after_the_close_out_is_recorded_in_the_merged_feature(
-    forge: Any, merged_repo: Path, monkeypatch: pytest.MonkeyPatch
+    pr: Any, merged_repo: Path
 ) -> None:
-    monkeypatch.chdir(merged_repo)
-    forge(["gate:tester"])
-    monkeypatch.chdir(merged_repo)
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+    text = git(merged_repo, "show", f"origin/fr:{_on_fr(merged_repo)[0]}")
+    assert [p["gate"] for p in yaml.safe_load(text)["passes"]] == ["tester"]
+
+
+@pytest.mark.parametrize("why", ["no feature", "another merge", "two features"])
+def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
+    pr: Any, merged_repo: Path, why: str
+) -> None:
+    """Refused before the label moves, with no directory made; `--run` names the feature."""
+    if why == "no feature":
+        pr.prs[(REPO, 5)]["head_ref"] = "feat/unknown"
+    elif why == "another merge":
+        pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
+    else:
+        merge = pr.prs[(REPO, 5)]["merge_commit"]
+        _file(merged_repo, "features/2026-03/x/feature.yaml",
+              f"fr_schema: 1\nbranch: feat/x\nheads: [{merge}]\n")  # fmt: skip
+    before = git(space_for(merged_repo).root, "rev-parse", "HEAD")
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 2, result.output
+    assert "PR #5" in result.output and "--run <id>" in result.output
+    assert _writes(pr) == []
+    assert git(space_for(merged_repo).root, "rev-parse", "HEAD") == before
+    assert git(space_for(merged_repo).root, "status", "--porcelain") == ""
+
+    _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
+    named = _pass("--gate", "tester", "--run", "2026-02-x", "--yes")
+    assert named.exit_code == 0, named.output
+    assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["the recorded merge", "a merge not recorded"])
+def test_a_branch_used_again_is_told_apart_by_the_merge(
+    pr: Any, merged_repo: Path, later: bool
+) -> None:
+    _file(merged_repo, "features/2026-03/x/feature.yaml", "fr_schema: 1\nbranch: feat/x\n")
+    if later:
+        pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
 
     result = _pass("--gate", "tester", "--yes")
 
     assert result.exit_code == 0, result.output
-    assert _on_fr(merged_repo) == ["features/2026-02/x/after-merge/gate-passes.yaml"]
-    text = git(merged_repo, "show", f"origin/fr:{_on_fr(merged_repo)[0]}")
-    assert [p["gate"] for p in yaml.safe_load(text)["passes"]] == ["tester"]
+    month = "2026-03" if later else "2026-02"
+    assert _on_fr(merged_repo) == [f"features/{month}/x/after-merge/gate-passes.yaml"]
+
+
+def test_an_order_skip_is_recorded_in_the_stages_own_feature(merged_repo: Path) -> None:
+    """gh#2214, the gate walker's half: its feature is the directory it runs from."""
+    from fr.ops.placement import ArtifactCheckout
+    from fr.ops.placement_writes import _gate_passes
+
+    top = space_for(merged_repo).root
+    co = ArtifactCheckout(top, OLD_X, "quiet", merged_repo, "feat/x")
+    assert _gate_passes(co) == top / OLD_X / "after-merge/gate-passes.yaml"
+
+
+def test_a_directory_of_records_alone_is_named_with_its_remedy(merged_repo: Path) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    _file(merged_repo, "features/2026-03/x/after-merge/gate-passes.yaml",
+          "schema_version: 1\npasses: []\n")  # fmt: skip
+
+    said = [i for i in validate_repo(merged_repo).issues if "no feature" in i.message]
+
+    assert [i.path.as_posix().rpartition("features/")[2] for i in said] == ["2026-03/x"]
+    assert "2026-02/x" in said[0].message and "after-merge/" in said[0].message
 
 
 def _design_record(walk: Walk) -> tuple[str, Path]:
@@ -91,6 +181,25 @@ def _design_record(walk: Walk) -> tuple[str, Path]:
     return run, record
 
 
+@pytest.mark.parametrize("how", ["a link", "outside", "through a linked folder"])
+def test_a_record_that_is_not_the_runs_own_is_one_line_of_refusal(walk: Walk, how: str) -> None:
+    run, record = _design_record(walk)
+    stray = walk.worktree / "design.yaml"
+    stray.write_text(record.read_text())
+    named = stray
+    if how == "a link":
+        named = record.with_name("linked.yaml")
+        named.symlink_to(record)
+    elif how == "through a linked folder":
+        (record.parent / "elsewhere").symlink_to(walk.worktree)
+        named = record.parent / "elsewhere" / "design.yaml"
+
+    out = walk.fr("run", "resolve", run, "--step", "design", "--record", str(named), code=2)
+
+    assert "records dir" in out and "Traceback" not in out
+    assert record.exists()
+
+
 def test_a_record_named_through_dot_dot_is_applied(walk: Walk) -> None:
     run, record = _design_record(walk)
     dotted = walk.worktree / os.path.relpath(record, walk.worktree)
@@ -100,3 +209,59 @@ def test_a_record_named_through_dot_dot_is_applied(walk: Walk) -> None:
 
     assert "design done" in out, out
     assert not record.exists()
+
+
+# --- a Test Plan that says there is nothing to check (gh#2216) --------------------------------
+
+
+def _with_plan(body: str) -> str:
+    return SPEC.partition("## Test Plan")[0] + f"## Test Plan\n\n{body}\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "None: every requirement is proven by CI before merge.",
+        "No post-merge steps.",
+        "Open the page and look.",
+        "",
+        "1. None: CI proves it all.",
+        "- none",
+    ],
+)
+def test_a_test_plan_fr_cannot_close_out_is_refused_with_the_accepted_form(body: str) -> None:
+    why = test_plan_refusal(_with_plan(body), "s.md")
+    assert why is not None
+    assert "Nothing to walk: <reason>" in why and "s.md" in why
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Nothing to walk: every requirement is proven by CI.",
+        "1. Open the page.\n2. Nothing to walk: the rest is internal.",
+        "1. None of the pages may break: open each.",
+        "- None-root users: sign in as one.",
+        "1. [tester] None: says the author.",
+    ],
+)
+def test_a_real_step_is_never_read_as_none(body: str) -> None:
+    assert test_plan_refusal(_with_plan(body), "s.md") is None
+
+
+def test_a_step_that_accepts_the_spec_refuses_a_none_test_plan(walk: Walk) -> None:
+    """At `brainstorm`, before anything is written: the author's own session."""
+    from fr.ops.prose import spec_test_plan_refusal
+
+    (walk.shipped / "tiny.yaml").write_text(SHAPE.replace("id: design", "id: brainstorm"))
+    walk.fr("run", "start", "tiny", "--branch", BRANCH)
+    run = feature_id_of("widget")
+    walk.fr("run", "advance", run)
+    spec = Path(walk.paths()["FR_SPEC_FILE"])
+    spec.write_text(_with_plan("None: CI proves it.") + "\n## Design shape\n\nnone — text only\n")
+    argv = ("run", "resolve", run, "--step", "brainstorm", "--state", "done")
+
+    out = walk.fr(*argv, "--emitted", f"spec={spec}", code=2)
+
+    assert "Nothing to walk: <reason>" in " ".join(out.split())
+    assert spec_test_plan_refusal(walk.worktree, "s", spec) is not None

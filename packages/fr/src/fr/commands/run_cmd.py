@@ -1122,16 +1122,17 @@ def _refuse_spec_policy(
         for problem in problems:
             err_console.print(f"  {escape(problem)}", soft_wrap=True)
         raise typer.Exit(2)
-    _refuse_spec_shape(step_id, shown, emitted_path(repo_root, spec_rel))
+    _refuse_spec_shape(repo_root, step_id, shown, emitted_path(repo_root, spec_rel))
 
 
-def _refuse_spec_shape(step_id: str, spec_rel: str, spec: Path) -> None:
+def _refuse_spec_shape(repo_root: Path, step_id: str, spec_rel: str, spec: Path) -> None:
     """Spec 2026-11-24-show-me-visuals R8: the same steps refuse a spec with no valid
     `## Design shape`, naming it and the two forms, before anything is written."""
-    from fr.ops.prose import spec_prose_refusal  # post-merge-steps R2
+    from fr.ops.prose import spec_prose_refusal, spec_test_plan_refusal  # post-merge-steps R2
     from fr.shape import spec_shape_refusal
 
     refusal = spec_shape_refusal(step_id, spec_rel, spec) or spec_prose_refusal(spec_rel, spec)
+    refusal = refusal or spec_test_plan_refusal(repo_root, spec_rel, spec)
     if refusal is not None:
         err_console.print(f"[red]{escape(refusal)}[/red]", soft_wrap=True)
         raise typer.Exit(2)
@@ -3331,15 +3332,15 @@ def _resolve_with_record(
     then, for an `outcome: done` record, advance the run (R4) unless `advance`
     is false."""
     from fr.record.apply import RecordRefusedError, apply_record
-    from fr.record.model import RecordError, load_record, records_dir
+    from fr.record.model import RecordError, load_record, own_record, records_dir
 
     repo_root = resolve_repo_root()
     # The engine consumes the record: it must be owned by this run.
-    path = record_file if record_file.is_absolute() else repo_root / record_file
     home = records_dir(repo_root, run_id)
-    if not path.resolve().is_relative_to(home.resolve()):
+    path = own_record(home, repo_root / record_file)
+    if path is None:
         err_console.print(
-            f"refused: {record_file} is not in this run's records dir "
+            f"refused: {record_file} is not a file of its own in this run's records dir "
             f"({_shown_path(home, repo_root)}/) — nothing applied",
             markup=False,
             soft_wrap=True,

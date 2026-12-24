@@ -16,7 +16,7 @@ Pure of the CLI: no `typer`, no console. A refusal is a `SettingsError`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -108,6 +108,75 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     if merged_or_unknown(repo_root, space, [space.feature], shown, branch=branch) == []:
         return None
     return LedgerTarget(space, space.feature, branch)
+
+
+def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) -> str:
+    """The id of the feature that the merged PR *pr* of *branch* delivered (gh#2214): the one
+    whose merge is that PR's, by its number or by a commit of *shas* (the PR's merge commit and
+    its merged head) in the feature's merge records, its heads or what git says entered the
+    default ref. A branch may have been used again, so its name alone settles nothing once a
+    merge is recorded; a feature whose merge nothing knows yet is the branch's when it is the
+    only such one. `LedgerRefused` when that names none, or more than one: a record is never
+    filed under a feature that is only a guess, nor under a new directory."""
+    from fr.placement.merged import merged_features, parse_cache
+
+    layout = layout_for(repo_root)
+    mine = [f for f in layout.features() if branch and f.branch == branch]
+    if not mine:
+        raise LedgerRefused(
+            f"no feature on the {layout.placement} placement names the branch {branch!r} of PR "
+            f"#{pr}, so there is none to record the pass in"
+        )
+    asked = {s for s in shas if s}
+    view = merged_features(layout, repo_root)
+    unknown, matched = [], []
+    for feature in mine:
+        records, _ = parse_cache(feature.records or "")
+        entered = view.get(feature.id)
+        known = {*feature.heads, *(s for r in records for s in (r.merged, r.head) if s)}
+        if entered is not None:
+            known |= {entered.sha, *entered.heads}
+        if pr in {r.pr for r in records} or known & asked:
+            matched.append(feature.id)
+        elif entered is None and feature.records is None:
+            unknown.append(feature.id)
+    found = matched or unknown
+    if len(found) == 1:
+        return found[0]
+    named = ", ".join(found or [f.id for f in mine])
+    raise LedgerRefused(
+        f"which feature PR #{pr} of {branch!r} merged cannot be told: "
+        + (f"{named} all may be" if found else f"the merge recorded for {named} is another one")
+    )
+
+
+def with_unpushed(repo_root: Path, fragment: Path) -> str | None:
+    """The pushed text of the after-merge *fragment* followed by the amendments that only this
+    checkout holds: ones committed whose push never happened. None when there is none. A writer
+    counts them (gh#2214): both go out with the next push, so a second amendment that named the
+    pushed revision would name the same base as the first and leave the row contested."""
+    from fr.acceptance.edit import append_amendment
+    from fr.acceptance.fragment import parse_fragment
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.artifacts.view import _cat_each
+
+    layout = layout_for(repo_root)
+    if not isinstance(layout, CleanLayout) or not fragment.is_file():
+        return None
+    here, name = fragment.read_text(encoding="utf-8"), layout.name_of(fragment)
+    repo, tip, base = layout._commit()
+    at = (tip, f"{base}/{name}" if base else name)
+    pushed = _cat_each(repo, [at]).get(at)
+    if pushed is None:
+        return here if parse_fragment(here, source=name).amendments else None
+    there = list(parse_fragment(pushed, source=name).amendments)
+    text = pushed
+    for amendment in parse_fragment(here, source=name).amendments:
+        if amendment in there:
+            there.remove(amendment)
+        else:
+            text = append_amendment(text, amendment)
+    return text if text != pushed else None
 
 
 def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
@@ -269,6 +338,7 @@ __all__ = [
     "LedgerTarget",
     "commit",
     "commit_stealth",
+    "feature_of_pr",
     "known_merged",
     "merged_or_unknown",
     "own_merged",
