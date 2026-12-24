@@ -112,3 +112,9 @@ it no content to merge. No row waits for a live run.
 - A command that writes or deletes stamp files.
 - Migrating other repos' pages.
 - Conflicts between two pull requests that both edit a page's prose.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts | `derio-net/super-fr` | `2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts` | — |

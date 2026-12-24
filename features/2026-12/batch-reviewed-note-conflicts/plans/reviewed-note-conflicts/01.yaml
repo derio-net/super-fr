@@ -1,0 +1,144 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Review stamps in their own files (R1-R11)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - docs-stamps-merge-clean
+  - docs-stamp-must-be-new
+  - docs-check-structure
+  - docs-check-flags-uncovered-change
+  tier: standard
+  files:
+  - packages/fr/src/fr/docs/*
+  - packages/fr/src/fr/commands/docs_cmd.py
+  - packages/fr/src/fr/run/evidence/derived.py
+  - docs/*
+  - plugins/super-fr/rules/docs-currency.md
+  - plugins/super-fr/skills/fr-goal/SKILL.md
+  - plugins/super-fr/skills/fr-debugging/SKILL.md
+  - .claude/rules/explainers-currency.md
+  - .opencode/*
+  - .hermes/*
+  - AGENTS.md
+  - README.md
+  - tests/*
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: The stamp file and the optional page line (R1, R6, R7)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_docs_stamps.py over the pure `fr.docs.stamps`. `parse_stamps(path, text)` gives one `Stamp(page, date, note, file)` per page for a good file. It gives a `StampError` naming the file and the field for: unreadable YAML, not a mapping, an extra or missing key, a repeated page, a `reviewed` that is no real ISO date (2026-02-30 included, quoted or not), empty `pages`, a non-string, empty or multi-line note. `is_stamp_file` accepts `.docs-reviews/a.yaml` and refuses `.docs-reviews/a.yml`, `.docs-reviews/sub/a.yaml`, `docs/a.yaml`. In test_docs_model.py: a page without `reviewed` parses with `reviewed is None`; a malformed one is still a PageError; drop the case that expected a missing one to fail. FAIL: no module fr.docs.stamps.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `packages/fr/src/fr/docs/stamps.py` (STAMPS_DIR, Stamp, StampError, is_stamp_file, parse_stamps over `fr.yamlio.StrictLoader`), and `Page.reviewed: str | None` in model.py. `uv run pytest tests/unit/test_docs_stamps.py tests/unit/test_docs_model.py -q --no-cov` passes. Commit.
+- number: 2
+  title: The check counts only new stamps (R2, R3, R5, R6)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED, pure half, in test_docs_stamps.py and test_docs_check.py. `new_stamps(before, after)` takes stamp file -> text at the merge base and at HEAD. New: a stamp in an added file, and a changed or added entry of a changed file. Not new: an untouched file, a renamed file, a copied file, an entry kept in a file whose other entry changed, and the same page, date and note under another file name. `mixed(before, after)` names the files when one is gone and another is added, and nothing for only additions, only deletions, or an edit in place. `check(...)`: a new stamp for the page makes it current; a new stamp for another page does not; an old stamp leaves it stale and the message names the file that holds it; a new stamp for a path that is no page is `bad-stamp`; an old one for such a path is not reported.
+  - id: P1.T2.S2
+    text: |-
+      RED, git half, in test_docs_cmd.py with its repo fixture and real commits: adding a stamp file passes; the same file on the merge base does not; `git mv` of an old stamp does not, and with `--base` it also gives `mixed-stamps`; delete-and-add without `--base` gives no `mixed-stamps`; a malformed tracked stamp file is `bad-stamp` on the default branch too; a stamp file that is only in the working tree does not count, since the diff is of commits; two branches that each stamp one page merge with exit 0 both ways and the result passes. The number of git processes is the same for 1 and for 50 stamp files. In test_run_evidence.py: `deliver` resolves with a new stamp, and refuses a branch that deletes one and adds another.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: load.py reads the stamp files at the merge base and at HEAD with one `ls-tree` and one `cat-file --batch` each, and the tracked ones from the checkout for the structural run; reuse an existing batch reader if one fits without an import cycle. check.py gains the kinds `bad-stamp` and `mixed-stamps`; `evaluate(..., one_change=)` passes it on; docs_cmd.py sets it from `base is not None`, derived.py sets it True. Every caller of `evaluate` and `check` is migrated. `uv run pytest tests/unit/test_docs_check.py tests/unit/test_docs_cmd.py tests/unit/test_docs_stamps.py tests/unit/test_docs_placement.py tests/unit/test_run_evidence.py -q --no-cov` passes. Commit.
+  - id: P1.T2.S4
+    text: |-
+      REFACTOR: one owner for the merge base (changed_paths and the stamp read must not compute it twice), and no rule stated in both check.py and stamps.py. Same tests green. Commit.
+- number: 3
+  title: What the author sees (R2, R9, R10)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in test_docs_check.py and test_docs_cmd.py: the stale text names both fixes, the second being `.docs-reviews/<branch-slug>.yaml` with a complete three-line example that `parse_stamps` accepts (the test parses it out of the output); `bad-stamp` and `mixed-stamps` print their message; `fr docs status` prints the latest stamp by date from files and page line, `(none)` without one, and `--json` gives null; test_the_commands_write_nothing covers a repo with stamp files.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: render.py and docs_cmd.py (the `check` and `status` help too). Then `uv run python scripts/sync-readme.py`, since docs/reference/cli.md holds the help lines. Same tests green. Commit.
+- number: 4
+  title: This repo's pages lose the line (R8)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: in tests/unit/test_tripwire_explainers_fresh.py, a test that no page `.fr/docs.yaml` selects carries `reviewed` in its front matter, naming the pages and `.docs-reviews/`; correct that module's docstring. FAIL naming every page that has it.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: remove the `reviewed:` line from each page's front matter and nothing else. Prove it once: each page's front matter before and after differs in that key only, and its body is byte-equal. Tripwire green, `uv run fr docs status` prints `(none)` for every page. Commit.
+- number: 5
+  title: The installed-build scenario (R2, R4, R5, R7)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      Write tests/scenarios/docs-review-stamps.sh on _docs_fixture.sh: a page with no `reviewed:` line; two branches each change the covered file set (different files) and add a stamp of their own; each passes `fr docs check --base origin/main`; they merge without a conflict in both orders and the merged tree passes; a branch with no stamp fails; a branch that only renames or copies the old stamp fails; one that deletes an old stamp and adds a new one fails with `mixed-stamps`; one that only deletes passes. Register it in tests/integration/test_scenarios.py. In docs-check-flags-uncovered-change.sh fix two becomes a stamp file, with the page's own line kept as a third way; in docs-check-structure.sh a page without a stamp passes and a malformed one still fails. Run the three with `uv run pytest -m "" tests/integration/test_scenarios.py -k docs -q --no-cov`. Commit.
+- number: 6
+  title: Every text that says how to stamp (R10, R11)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      Update docs/docs-currency.md (the front matter section, the stamp section with a full example, the findings table with both new kinds, why a mix is refused and that a queue's combination is exempt, how to delete old stamps, what an upgrade changes for a repo that uses the line), docs/explainers/fr-debugging.md, docs/reference/cli.md, any other page `git grep -n "reviewed. stamp" -- docs` names, plugins/super-fr/rules/docs-currency.md, .claude/rules/explainers-currency.md, the fr-goal and fr-debugging skills, and the `fr/docs` entry of AGENTS.md. Plain English, short sentences.
+  - id: P1.T6.S2
+    text: |-
+      Regenerate the mirrors: `uv run python scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-readme.py`; `--check` of each is clean. Run tests/unit/test_docs_currency_flows.py, the test_tripwire_*sync*.py files, test_skill_validation.py, test_writing_standards_docs.py and `uv run fr docs check --base origin/main`: all green. ruff check, ruff format and mypy over packages/fr are clean. Commit, then run the brief's fast tier last.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
