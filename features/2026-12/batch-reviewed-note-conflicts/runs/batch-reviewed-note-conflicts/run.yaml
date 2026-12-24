@@ -3,7 +3,7 @@ run: 2026-12-batch-reviewed-note-conflicts
 workflow: fr-goal-light@2
 branch: feat/batch-reviewed-note-conflicts
 started: '2026-12-24T14:58:23+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -246,8 +246,12 @@ steps:
           reviewer: SpecPlanReviewTwo
           findings: attempt1-s1,attempt1-s2,attempt1-s3,attempt1-s4,attempt1-s5,attempt1-s6,attempt1-s7,attempt1-s8,attempt1-s9,attempt1-s10,s11,s12,s13,s14,s15
   plan-review:
-    state: running
-    at: '2026-12-24T16:44:50+00:00'
+    state: done
+    at: '2026-12-24T16:45:54+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts'\
+      \ is 67 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -292,6 +296,10 @@ steps:
             predecessor: 7f03e5ab56f7e8fc0067abb3137f25d1b8ab88ed8991f14a677f1796757f1c4b
             revision: a60c67b4f2df7f137695b7bec394e11550accbedfb400bb6f8b0e8a3fd97c585
             transitions: []
+            receipt: df8f5277116f688f9c2bbaa7021aa652c8da076f23746d2954646780938969ed
+            results: {}
+          returned: '2026-12-24T16:45:54+00:00'
+          outcome: done
   implement:
     state: pending
     members:
