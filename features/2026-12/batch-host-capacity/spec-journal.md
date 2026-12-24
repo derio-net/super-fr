@@ -137,3 +137,10 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-24T11:20:10+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: every requirement is proven by CI and the candidate walk before merge; no row needs a released build.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
