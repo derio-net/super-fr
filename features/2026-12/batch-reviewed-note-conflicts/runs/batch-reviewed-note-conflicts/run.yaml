@@ -246,7 +246,52 @@ steps:
           reviewer: SpecPlanReviewTwo
           findings: attempt1-s1,attempt1-s2,attempt1-s3,attempt1-s4,attempt1-s5,attempt1-s6,attempt1-s7,attempt1-s8,attempt1-s9,attempt1-s10,s11,s12,s13,s14,s15
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-24T16:44:50+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-24T16:44:50+00:00'
+          ticket:
+            id: 82083fcdfa0d2b75c6c6efd01b8e19741f9e3d674141b4331ca413c1d9aa2114
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-reviewed-note-conflicts
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-reviewed-note-conflicts
+              plan: plan:2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts
+            effect: command
+            inputs:
+              spec: cf9987b9d43817d305e05c53a4191f070a9469437d574d18d9aa8697409cb6d7
+              plan: a545bc1115fc56710ea3e7cf8991e837b3f7929936513f6f2b863d3e3900c5b4
+            product_head: c6d2d1e15829d326078b7d229a9b237f1ed15d28
+            code_tree: d2ba1056fee6b3d78d27a379d24aa369d1f4da462f89bf1d3a87d9ce5f8d4ea5
+            changes: []
+            predecessor: 7f03e5ab56f7e8fc0067abb3137f25d1b8ab88ed8991f14a677f1796757f1c4b
+            revision: a60c67b4f2df7f137695b7bec394e11550accbedfb400bb6f8b0e8a3fd97c585
+            transitions: []
   implement:
     state: pending
     members:
