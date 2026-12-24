@@ -9,15 +9,18 @@ pinned head and then compares `main`'s tree with the tested one.
 from __future__ import annotations
 
 import dataclasses
+import os
+import subprocess
 import sys
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedBatchOps
+from fr.triage.batch_merge import MergeStopError
 from fr.triage.gitseam import Checkout
 from fr.triage.model import (
     QueueBuiltEvent,
@@ -31,16 +34,27 @@ from fr.triage.model import (
 from fr.triage.queue_exec import (
     Built,
     QueueExecutor,
+    Regen,
     build,
     forge_refusal,
     land_merge,
     land_push,
     landings_of,
     read_back,
+    slot_ref,
 )
-from fr.triage.wave_queue import QueueConfig, replay
+from fr.triage.wave_queue import QueueAction, QueueConfig, QueuePlan, replay
 
-from tests.integration.queue_git import SCOPE, FakeForge, World, forge, git, world
+from tests.integration.queue_git import (
+    REPO,
+    SCOPE,
+    FakeForge,
+    World,
+    forge,
+    git,
+    version_block,
+    world,
+)
 
 AT = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
@@ -611,3 +625,247 @@ def test_a_red_slot_is_tested_again_without_its_release_on_the_green_one(tmp_pat
     assert builds[0].release is not None and builds[1].release is None
     assert builds[1].retest_of == builds[0].release and builds[1].retest_checks == ["test"]
     assert builds[1].parent == next(e.sha for e in d.events(QueueBuiltEvent) if e.slot == 1)
+
+
+# ------------------------------------------ a landing proves each combination's tree (#2081)
+
+
+def _with_file(w: World, sha: str, name: str) -> str:
+    """A commit with *sha*'s parents whose tree also holds *name*: what `land_push`'s parents
+    check cannot tell from the tested combination."""
+    blob = w.clone.parent / "planted"
+    blob.write_text("planted\n")
+    oid = git(w.clone, "hash-object", "-w", str(blob))
+    git(w.clone, "read-tree", "--index-output=" + str(w.clone.parent / "planted.index"), sha)
+    env = {**os.environ, "GIT_INDEX_FILE": str(w.clone.parent / "planted.index")}
+    for args in (["update-index", "--add", "--cacheinfo", f"100644,{oid},{name}"],):
+        subprocess.run(["git", *args], cwd=w.clone, check=True, env=env)
+    tree = subprocess.run(["git", "write-tree"], cwd=w.clone, check=True, env=env, text=True,
+                          capture_output=True).stdout.strip()  # fmt: skip
+    first, second = w.checkout.parents(sha)
+    return git(w.clone, "commit-tree", tree, "-p", first, "-p", second, "-m", "planted")
+
+
+def _planted(tmp_path: Path, slot: int):  # type: ignore[no-untyped-def]
+    """A driver whose train stands, with slot *slot*'s combination replaced, in the queue
+    record and on the slot branch, by a commit of the same parents and another tree."""
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()  # builds and records both slots
+    (good,) = [e for e in d.events(QueueBuiltEvent) if e.slot == slot]
+    evil = _with_file(d.w, good.sha, "planted.txt")
+    assert d.w.checkout.parents(evil) == d.w.checkout.parents(good.sha)
+    git(d.w.clone, "push", "--quiet", "--force", "origin", f"{evil}:{slot_ref(SCOPE, slot)}")
+    d.records[-1] = d.records[-1].model_copy(update={"events": [
+        e.model_copy(update={"sha": evil}) if e is good else e for e in d.records[-1].events
+    ]})  # fmt: skip
+    return d, evil
+
+
+def test_a_planted_combination_with_the_tested_parents_halts_the_queue(tmp_path: Path) -> None:
+    """#2081: equal parents do not prove an equal tree. The combination is made again from its
+    entries just before the push; another tree halts the queue and nothing moves."""
+    d, evil = _planted(tmp_path, 2)
+    base, heads = d.w.main(), (d.w.head(1), d.w.head(2))
+    lines = d.one_pass()
+    assert d.w.main() == base and (d.w.head(1), d.w.head(2)) == heads
+    (halt,) = d.events(QueueHaltEvent)
+    assert halt.state == "held" and evil[:12] in halt.detail and "tree" in halt.detail
+    assert any("held" in line and evil[:12] in line for line in lines)
+    d.one_pass()
+    assert d.w.main() == base and len(d.events(QueueHaltEvent)) == 1  # it stays halted
+
+
+def test_a_retry_after_a_planted_combination_builds_it_again_and_lands_the_real_one(
+    tmp_path: Path,
+) -> None:
+    """The halt ends the train too: a retry that kept the recorded combination would halt on
+    it again, without end."""
+    d, evil = _planted(tmp_path, 2)
+    d.one_pass()
+    d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+    for _ in range(4):
+        d.one_pass()
+    assert len(d.events(QueueHaltEvent)) == 1
+    lands = d.events(QueueLandEvent)
+    assert [e.batch for x in lands for e in x.entries] == ["b1", "b2"]
+    files = git(d.w.origin, "ls-tree", "--name-only", "refs/heads/main").split()
+    assert {"b.txt", "c.txt"} <= set(files) and "planted.txt" not in files
+
+
+def test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A git failure while proving the tree is no verdict on it: the pass lands nothing, and
+    the next one lands."""
+    from fr.triage.gitseam import GitError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    base = d.w.main()
+    real = Checkout.add_worktree
+
+    def broken(self: Checkout, path: Path, rev: str) -> Any:
+        if path.name == "prove":
+            raise GitError("disk full")
+        return real(self, path, rev)
+
+    monkeypatch.setattr(Checkout, "add_worktree", broken)
+    lines = d.one_pass()
+    assert d.w.main() == base and d.events(QueueHaltEvent) == []
+    assert d.events(QueueTrainEndEvent) == []
+    assert any("disk full" in line and "next pass" in line for line in lines)
+    assert set(lines) <= d.executor.quiet  # review d-r4: such a pass has not acted
+    assert d.executor.cut_short
+    monkeypatch.setattr(Checkout, "add_worktree", real)
+    d.one_pass()
+    assert len(d.events(QueueLandEvent)) == 1
+
+
+def test_a_proof_that_keeps_failing_halts_naming_its_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r3: tried again without end, a proof that can never be made held every PR
+    behind it and told no one. The halt keeps the tested train, so a retry lands it."""
+    from fr.triage.gitseam import GitError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    real = Checkout.add_worktree
+
+    def broken(self: Checkout, path: Path, rev: str) -> Any:
+        if path.name == "prove":
+            raise GitError("uv: not found")
+        return real(self, path, rev)
+
+    monkeypatch.setattr(Checkout, "add_worktree", broken)
+    d.one_pass()
+    d.clock += timedelta(minutes=d.config.check_wait_minutes)
+    d.one_pass()
+    (halt,) = d.events(QueueHaltEvent)
+    assert "uv: not found" in halt.detail and "check_wait_minutes" in halt.detail
+    monkeypatch.setattr(Checkout, "add_worktree", real)
+    built = len(d.events(QueueBuiltEvent))
+    d.record(QueueRetryEvent(kind="queue_retry", at=d.now(), detail="operator"))
+    d.one_pass()
+    assert len(d.events(QueueLandEvent)) == 1 and len(d.events(QueueBuiltEvent)) == built
+
+
+def test_a_pr_red_on_a_planted_combination_is_not_handed_back(tmp_path: Path) -> None:
+    """Review d-r5: b2 failed on top of a commit the queue then refuses, which says nothing
+    about b2, so the halt ends the pass."""
+    d, evil = _planted(tmp_path, 1)
+    (second,) = [e for e in d.events(QueueBuiltEvent) if e.slot == 2]
+    on_evil = git(d.w.clone, "commit-tree", d.w.checkout.tree_of(second.sha), "-p", evil,
+                  "-p", second.head, "-m", "b2 on the planted commit")  # fmt: skip
+    git(d.w.clone, "push", "--quiet", "--force", "origin", f"{on_evil}:{slot_ref(SCOPE, 2)}")
+    d.records[-1] = d.records[-1].model_copy(update={"events": [
+        e.model_copy(update={"sha": on_evil, "parent": evil}) if e is second else e
+        for e in d.records[-1].events
+    ]})  # fmt: skip
+    record = d.records[-1]
+    plan = QueuePlan(REPO, (
+        QueueAction("queue-land", REPO, "land b1", entries=("b1",), sha=evil),
+        QueueAction("queue-eject", REPO, "eject b2", entries=("b2",), reason="red", batch="b2"),
+        QueueAction("queue-train-end", REPO, "the train ends"),
+    ))  # fmt: skip
+    d.executor.execute(plan, record, d.records)
+    after = d.records[-1].events[len(record.events) :]
+    assert [e.kind for e in after] == ["train_end", "queue_halt"]
+    assert d.executor.cut_short  # review d-r8: the driver comments on no PR from this plan
+
+
+def test_a_proof_failure_long_after_an_earlier_one_was_made_good_starts_its_own_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r9: two one-off failures an hour apart, with a proof made between them, are no
+    hour of failing."""
+    from fr.triage.gitseam import GitError, TransientPushError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    real_add, real_push = Checkout.add_worktree, Checkout.push_leased
+    broken = {"proof": True, "push": True}
+
+    def add(self: Checkout, path: Path, rev: str) -> Any:
+        if path.name == "prove" and broken["proof"]:
+            raise GitError("busy")
+        return real_add(self, path, rev)
+
+    def push(self: Checkout, refspecs: Any, leases: Any, *, atomic: bool) -> Any:
+        if atomic and broken["push"]:
+            raise TransientPushError("reset by peer")
+        return real_push(self, refspecs, leases, atomic=atomic)
+
+    monkeypatch.setattr(Checkout, "add_worktree", add)
+    monkeypatch.setattr(Checkout, "push_leased", push)
+    d.one_pass()  # the proof fails once
+    broken["proof"] = False
+    d.one_pass()  # made, but the push does not go through
+    d.clock += timedelta(minutes=d.config.check_wait_minutes + 1)
+    broken["proof"] = True
+    d.one_pass()
+    assert d.events(QueueHaltEvent) == []
+    broken["proof"] = broken["push"] = False
+    d.one_pass()
+    assert len(d.events(QueueLandEvent)) == 1
+
+
+def test_the_proof_applies_the_version_slot_the_build_applied(tmp_path: Path) -> None:
+    from fr.triage.queue_tree_proof import prove_trees
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.pr(2, {"c.txt": "charlie\n"})
+    w.fetch()
+    entries = [w.entry(1, bump="minor"), w.entry(2, bump="patch")]
+    built = build(w.checkout, w.main(), entries, "merge", version_block(),
+                  scope=SCOPE, slots=(1, 2), scratch=w.scratch)  # fmt: skip
+    prove_trees(w.checkout, w.main(), landings_of(built), entries, version_block(), Regen())
+    with pytest.raises(MergeStopError, match="tree"):  # the bump is part of the tree
+        prove_trees(w.checkout, w.main(), landings_of(built), [w.entry(1), w.entry(2)],
+                    version_block(), Regen())  # fmt: skip
+
+
+@pytest.mark.parametrize("source", [{"key": "project.nope"}, {"file": "gone.toml"}])
+def test_a_version_that_cannot_be_read_accuses_nothing(
+    tmp_path: Path, source: dict[str, str]
+) -> None:
+    """Review d-r11: the configuration may change after the build; that is no other tree, and
+    no error to end the driver's pass with."""
+    from fr.triage.queue_tree_proof import ProofUnreadError, prove_trees
+
+    w = world(tmp_path)
+    w.pr(1, {"b.txt": "bravo\n"})
+    w.fetch()
+    entries, block = [w.entry(1, bump="minor")], version_block()
+    built = build(w.checkout, w.main(), entries, "merge", block,
+                  scope=SCOPE, slots=(1,), scratch=w.scratch)  # fmt: skip
+    moved = block.model_copy(update={"source": block.source.model_copy(update=source)})
+    with pytest.raises(ProofUnreadError, match=next(iter(source.values()))):
+        prove_trees(w.checkout, w.main(), landings_of(built), entries, moved, Regen())
+
+
+def test_a_recorded_combination_whose_entries_conflict_is_refused(tmp_path: Path) -> None:
+    """Entries that do not merge cannot have been the tested combination."""
+    from fr.triage.queue_tree_proof import prove_trees
+
+    w = world(tmp_path)
+    w.pr(1, {"a.txt": "one\n"})
+    w.pr(2, {"a.txt": "two\n"})
+    w.fetch()
+    (one,) = build(w.checkout, w.main(), [w.entry(1)], "merge", None,
+                   scope=SCOPE, slots=(1,), scratch=w.scratch)  # fmt: skip
+    fake = git(w.clone, "commit-tree", w.checkout.tree_of(one.sha), "-p", one.sha,
+               "-p", w.head(2), "-m", "never merged")  # fmt: skip
+    two = replace(one, sha=fake, parent=one.sha, entry=w.entry(2))
+    with pytest.raises(MergeStopError, match="a.txt"):
+        prove_trees(w.checkout, w.main(), landings_of([one, two]), [w.entry(1), w.entry(2)],
+                    None, Regen())  # fmt: skip

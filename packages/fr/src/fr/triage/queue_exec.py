@@ -74,7 +74,7 @@ from fr.triage.model import (
     TriageConfig,
     VersionBlock,
 )
-from fr.triage.queue_facts import check_waits, read_back_done, tried
+from fr.triage.queue_facts import PROOF, PROVEN, RERUN, check_waits, read_back_done, tried
 from fr.triage.queue_release import (
     ReleaseInputs,
     ReleaseProgramError,
@@ -98,6 +98,7 @@ from fr.triage.wave_queue import (
 )
 
 if TYPE_CHECKING:  # queue_trust reads `slot_check` from this module
+    from fr.triage.batch_drive_types import RerunVerdict
     from fr.triage.queue_trust import Proof
 
 Method = Literal["merge", "squash", "rebase"]
@@ -790,7 +791,8 @@ class LandResult:
     `stopped` (a forge merge refused or left an untested tree, R11) or `transient` (the push
     failed in transport and the remote holds none of it: a skipped pass, no halt) or `wait`
     (the default branch refused it only because a check it requires has not reported on the
-    pushed commit yet: no halt, tried again next pass, gh#1905)."""
+    pushed commit yet, gh#1905, or its tree could not be proven, super-fr#2081: tried again
+    each pass, held after `queue.check_wait_minutes`)."""
 
     outcome: Literal["landed", "lease", "held", "stopped", "transient", "wait"]
     main: str = ""
@@ -950,7 +952,8 @@ def land_push(
     `queue_land` after a successful landing. *lease* is read just before the push
     (gates-and-queue R34a). *release* (R35a) is the train's release commit on the last entry's
     commit: `main` moves to it, and it must be exactly one commit whose only parent is that
-    commit; any other shape is held with no push."""
+    commit; any other shape is held with no push. The parents checked here say nothing of a
+    commit's tree: the caller proves it first (`QueueExecutor._trees_unproven`)."""
     if not landings:
         return LandResult("stopped", detail="nothing to land")
     tip = landings[-1].commit
@@ -1399,6 +1402,10 @@ def required_names(client: ChecksForge, checkout: Checkout, repo: str, default: 
     return declared if declared is not None else list(client.required_check_names(repo, default))
 
 
+RerunRead = Callable[[str], "RerunVerdict | None"]
+"""`fr.triage.ci_rerun.read_verdict` for a combination's commit: what its failing CI asks."""
+
+
 def read_slots(
     client: ChecksForge,
     repo: str,
@@ -1408,6 +1415,7 @@ def read_slots(
     now: datetime,
     wait_minutes: int,
     prove: Callable[[Combo], Proof | None] | None = None,
+    rerun: RerunRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], dict[str, Proof]]:
     """Each standing combination of *record* (sha -> its verdict), and a Need per required
     check that never reported on one of them in time, naming it (R7), and one per check
@@ -1420,7 +1428,14 @@ def read_slots(
     back beside the verdicts, keyed by sha, for the caller to record once. Its own checks
     failing still read failing; *prove* returning None, or no *prove*, leaves it pending. A
     slot read green that way does not wait on its own checks, so it raises no late-check Need
-    (review p3-r5)."""
+    (review p3-r5).
+
+    A failing combination is asked of *rerun* (super-fr#1816), by the commit CI tested: when
+    its gate failed only on cancelled jobs it is pending, with the runs to start again, or
+    with none while a re-run is under way. Any other answer leaves it failing, and so does a
+    run still to be started *wait_minutes* after the queue first asked for it, as *record*
+    says: a driver that runs one process per pass keeps no memory of a re-run the forge
+    refused, and would ask for it without end (review d-r1, d-r7)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1437,6 +1452,13 @@ def read_slots(
             checks, required,
             built_at=built_at.get(tested, now), now=now, wait_minutes=wait_minutes,
         )  # fmt: skip
+        if verdict.verdict == "failing" and rerun is not None:
+            asked = rerun(combo.tip)
+            first = check_waits([record]).get(RERUN + combo.tip, now)
+            overdue = now - first >= timedelta(minutes=wait_minutes)
+            if asked is not None and (asked.kind == "wait" or
+                                      (asked.kind == "rerun" and not overdue)):  # fmt: skip
+                verdict, late = SlotCheck("pending", rerun=asked.runs), ()
         # R35a: the merge-ref trust proves only a slot that carries no release commit
         if verdict.verdict == "pending" and prove is not None and not combo.release:
             if (proof := prove(combo)) is not None:
@@ -1596,6 +1618,13 @@ def trust_line(repo: str, event: QueueTrustedEvent, *, recorded: bool) -> str:
     )
 
 
+_RULE_FAILURES: tuple[type[Exception], ...] = (
+    UnsupportedForgeOperation,
+    *FORGE_ERRORS,
+    ValueError,  # a reply that is not JSON
+)
+
+
 def merge_ref_trust_allowed(
     client: Any,
     repo: str,
@@ -1603,19 +1632,51 @@ def merge_ref_trust_allowed(
     land: str,
     report: Callable[[str, str], Any] | None = None,
 ) -> bool:
-    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks (gh#1905). Under
-    `queue.land: merge` the forge judges the PR's head, so yes. Under `queue.land: push` the
-    default branch's rules judge the pushed commit itself: when they require any check
-    (`required_check_names`: classic protection and rulesets), a combination proven only by its
-    PR's merge ref is refused until its own run of that check reports, so the shortcut is off
-    and the slot waits for its own checks. A read that fails turns it off too (fail closed),
-    said once through *report*."""
-    if land != "push":
-        return True
-    failures: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    """Whether `queue.trust_merge_ref` may skip a lone combination's own checks. Two rules of
+    the default branch decide, and a read of either that fails turns the shortcut off (fail
+    closed), said once through *report*:
+
+    - gh#1905: under `queue.land: push` the branch's rules judge the pushed commit itself: when
+      they require any check (`required_check_names`: classic protection and rulesets), a
+      combination proven only by its PR's merge ref is refused until its own run of that check
+      reports, so the slot waits for its own checks. Under `queue.land: merge` the forge judges
+      the PR's head.
+    - super-fr#1861: the witness assumes the branch only moves forward
+      (`fr.triage.queue_trust`), so a ruleset must block force-pushes."""
+    if land == "push" and _requires_a_check(client, repo, default, report):
+        return False
+    return _only_moves_forward(client, repo, default, report)
+
+
+def _only_moves_forward(
+    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+) -> bool:
+    """Whether a ruleset blocks force-pushes to *default*; False when unread."""
+    from fr.config.protection import blocks_force_push
+
+    try:
+        why = "" if blocks_force_push(client.branch_rules(repo, default)) else (
+            f"no ruleset blocks force-pushes to {default}, and the witness holds only while "
+            f"{default} never moves back"
+        )  # fmt: skip
+    except _RULE_FAILURES as exc:
+        cause = " ".join(str(exc).split()) or type(exc).__name__
+        why = f"{default}'s force-push rule could not be read ({cause})"
+    if why and report is not None:
+        report(
+            f"merge-ref-force-push\0{repo}\0{why}",
+            f"{repo}: merge-ref trust is off: {why}; each slot waits for its own checks",
+        )
+    return not why
+
+
+def _requires_a_check(
+    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+) -> bool:
+    """Whether *default* requires a check on the commit pushed to it; True when unread."""
     try:
         names = client.required_check_names(repo, default)
-    except failures as exc:
+    except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
         if report is not None:
             report(
@@ -1623,14 +1684,14 @@ def merge_ref_trust_allowed(
                 f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
                 f"not be read ({cause}); each slot waits for its own checks",
             )
-        return False
+        return True
     if names and report is not None:
         report(
             f"merge-ref-required\0{repo}",
             f"{repo}: merge-ref trust is off: {default} requires {', '.join(sorted(names))} on "
             "the pushed commit under `queue.land: push`, so each slot waits for its own checks",
         )
-    return not names
+    return bool(names)
 
 
 def read_proven_slots(
@@ -1647,15 +1708,17 @@ def read_proven_slots(
     wait_minutes: int,
     trust_merge_ref: bool,
     report: Callable[[str, str], Any] | None = None,
+    rerun: RerunRead | None = None,
 ) -> tuple[dict[str, SlotCheck], list[str], list[QueueTrustedEvent]]:
-    """`read_slots` of *record* with `merge_ref_prover` as its *prove* (R8, R9) when the
-    repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the verdicts, the
-    Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
+    """`read_slots` of *record* with *rerun*, and with `merge_ref_prover` as its *prove* (R8,
+    R9) when the repo's `queue.trust_merge_ref` is on (R8e), with no *prove* otherwise: the
+    verdicts, the Needs, and the `queue_trusted` event of each new proof (R10), at *now*."""
     prove = merge_ref_prover(client, checkout, repo, record, required,
                              default_now=default_now, default_branch=default_branch,
                              pr_of=pr_of, report=report) if trust_merge_ref else None  # fmt: skip
     read, needs, proofs = read_slots(client, repo, record, required, now=now,
-                                     wait_minutes=wait_minutes, prove=prove)  # fmt: skip
+                                     wait_minutes=wait_minutes, prove=prove,
+                                     rerun=rerun)  # fmt: skip
     return read, needs, trust_events(record, proofs, now)
 
 
@@ -1761,6 +1824,9 @@ class QueuePorts:
     # gates-and-queue R35a, R56: under `queue.release: train`, how each slot gets its release
     # commit; None: the queue makes no release
     release: ReleaseRun | None = None
+    # super-fr#1816: starts a `queue-rerun`'s failed jobs again; whether any started. What it
+    # keeps across passes is the driver's `RerunMemo`, as for a batch PR's re-run
+    rerun: Callable[[QueueAction], bool] | None = None
 
 
 class QueueExecutor:
@@ -1783,6 +1849,9 @@ class QueueExecutor:
         # the release program was asked, could not count: one in CI, or one that may be owed
         # and could not be built
         self.release_left: Literal["", "built", "unbuilt"] = ""
+        # review d-r8: this `execute` stopped at a landing it could not prove, so what the plan
+        # says of the entries behind it (an eject, say) did not happen
+        self.cut_short = False
         # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
@@ -2033,6 +2102,7 @@ class QueueExecutor:
         self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
         self.release_left = ""
+        self.cut_short = False
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2091,12 +2161,30 @@ class QueueExecutor:
                 lines.append(f"{line}: {self._build(action, queue_base, record)}")
             elif action.kind == "queue-land" and record is not None:
                 try:
-                    changed = self._release_changed(action, record)
-                except MergeStopError as exc:  # a planted release: halt, land nothing
+                    unproven = self._trees_unproven(action, record)
+                    changed = "" if unproven else self._release_changed(action, record)
+                except MergeStopError as exc:  # a planted commit: halt, land nothing
+                    # The train ends too, and first: a retry that kept its commits would halt
+                    # on them again. The rest of the plan judged slots built on them (d-r5).
+                    self.ports.record(QueueTrainEndEvent(
+                        kind="train_end", at=self.ports.now(),
+                        detail=f"not landed: {exc}"))  # fmt: skip
                     self._halt("held", f"not landed: {exc}", replay(record).base)
-                    failed_tip = action.sha
                     lines.append(f"{line}: held: {exc}")
-                    continue
+                    self.cut_short = True
+                    break
+                if unproven:  # nor is anything behind it judged until its tree is
+                    result = LandResult("wait", detail="the combination could not be made again "
+                                        f"to check its tree ({unproven})")  # fmt: skip
+                    said = self._landed_said(action, result, [], wait=PROOF + action.sha)
+                    lines.append(f"{line}: {said}")
+                    if said.startswith("waiting"):
+                        self.quiet.add(lines[-1])
+                    self.cut_short = True
+                    break
+                if self._waits.pop(PROOF + action.sha, None) is not None:  # proven after all
+                    self.ports.record(QueueWaitEvent(kind="queue_wait", at=self.ports.now(),
+                                                     sha=PROVEN + action.sha))  # fmt: skip
                 if changed:  # R53a
                     self.ports.record(QueueTrainEndEvent(
                         kind="train_end", at=self.ports.now(),
@@ -2113,6 +2201,15 @@ class QueueExecutor:
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")
+            elif action.kind == "queue-rerun":  # super-fr#1816
+                if (asked := RERUN + action.sha) not in self._waits:  # bounds it (`read_slots`)
+                    self._waits[asked] = self.ports.now()
+                    self.ports.record(QueueWaitEvent(kind="queue_wait", at=self._waits[asked],
+                                                     sha=asked))  # fmt: skip
+                started = self.ports.rerun is not None and self.ports.rerun(action)
+                lines.append(f"{line}: {'re-ran' if started else 'not re-run'}")
+                if not started:
+                    self.quiet.add(lines[-1])
             elif action.kind == "queue-trial":  # queue-overlap-authority R5, R8
                 if said := self._trial(action):
                     lines.append(f"{line}: {said}")
@@ -2249,28 +2346,27 @@ class QueueExecutor:
         return result, self._landed_said(action, result, landings)
 
     def _landed_said(
-        self, action: QueueAction, result: LandResult, landings: Sequence[Landing]
-    ) -> str:
-        """What a landing did, its waits and halts recorded (R34), its read-back done."""
-        p = self.ports
+        self, action: QueueAction, result: LandResult, landings: Sequence[Landing], *,
+        wait: str = "",
+    ) -> str:  # fmt: skip
+        """What a landing did, its waits and halts recorded (R34), its read-back done. *wait*
+        names the clock a `wait` runs on (`check_waits`; default: the push of *action*'s sha)."""
+        p, wait = self.ports, wait or action.sha
         if result.outcome == "lease":
             return "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return f"warning: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
-            since = self._waits.get(action.sha)
+            since = self._waits.get(wait)
             if since is None:  # R34: when it began to wait is the queue's, not this process's
-                since = self._waits[action.sha] = p.now()
-                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=action.sha))
+                since = self._waits[wait] = p.now()
+                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=wait))
             limit = p.config.check_wait_minutes
             if p.now() - since < timedelta(minutes=limit):
                 return f"waiting: {result.detail}; tried again next pass"
             # review d-r2: a check that never reports on the pushed commit is the operator's
             self._waits.clear()
-            detail = (
-                f"{result.detail} after {limit} minutes of tries (`queue.check_wait_minutes`): "
-                f"the check {p.default} requires never reported on the commit the queue pushes"
-            )
+            detail = f"{result.detail}, after {limit} minutes of tries (`queue.check_wait_minutes`)"
             self._halt("held", detail)
             return f"held: {detail}"
         if result.outcome in ("landed", "held", "stopped"):
@@ -2348,6 +2444,32 @@ class QueueExecutor:
                                           version=action.version, reason=reason),
                  base=action.base)  # fmt: skip
         return f"refused: the asked release {action.version}: {reason}"
+
+    def _trees_unproven(self, action: QueueAction, record: QueueRecord) -> str:
+        """super-fr#2081: "" once every combination *action* would push has the tree that
+        merging its entries makes now (`fr.triage.queue_tree_proof`), or why that could not be
+        told this pass. A combination with another tree raises `CombinationTamperedError`.
+        Asked only of a merge landed by push: `land_push` refuses any other method, the forge's
+        merges are compared with the tested tree after them (R11), and a release-only train
+        lands no combination."""
+        from fr.triage.queue_tree_proof import ProofUnreadError, prove_trees
+
+        p = self.ports
+        if p.config.land != "push" or p.method != "merge" or action.reason == "release":
+            return ""
+        landings = landings_from(record, action.sha, p.pr_of)
+        found = [p.entry_of(x.key) for x in landings]
+        entries = [replace(e, head=x.head) for e, x in zip(found, landings, strict=True) if e]
+        if not landings or len(entries) < len(landings):
+            return "an entry's PR is not readable now"
+        try:
+            prove_trees(
+                p.checkout, replay(record).base, landings, entries, p.version,
+                Regen(mirrors=p.mirrors, generated=p.generated),
+            )  # fmt: skip
+        except (GitError, OSError, ProofUnreadError) as exc:
+            return str(exc)
+        return ""
 
     def _release_changed(self, action: QueueAction, record: QueueRecord) -> str:
         """R53a: just before the landing push, the landing slot's release computed again; how

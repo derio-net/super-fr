@@ -592,3 +592,29 @@ def test_a_slot_ejected_before_a_stop_is_neither_rebuilt_nor_handed_back_again(
 ) -> None:
     plan = _stopped_after(release, ejected=True)
     assert not [a for a in plan.actions if "c" in a.entries], plan.actions
+
+
+# ------------------------- a combination whose gate failed only on a cancelled job (#1816)
+
+RERUN = SlotCheck("pending", rerun=(7,))
+
+
+def test_a_cancelled_only_slot_is_rerun_and_neither_rebuilt_nor_ejected() -> None:
+    events = (_open("a", "b"), _built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    plan = plan_queue(_abc(*events, slots={"s1": GREEN, "s2": RERUN}))
+    assert _kinds(plan) == ["queue-rerun"]
+    rerun = _one(plan, "queue-rerun")
+    assert (rerun.sha, rerun.runs, rerun.entries) == ("s2", (7,), ("b",))
+
+
+def test_a_slot_behind_a_red_one_is_not_rerun_since_it_is_built_again() -> None:
+    events = (_open("a", "b"), _built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    plan = plan_queue(_abc(*events, slots={"s1": FAIL, "s2": RERUN}))
+    assert "queue-rerun" not in _kinds(plan) and "queue-build" in _kinds(plan)
+
+
+def test_a_cancelled_only_release_train_is_rerun_and_its_release_not_at_fault() -> None:
+    train = {"kind": "release_train", "at": AT, "base": MAIN, "slot": 1, "release": _rel(sha="r1")}
+    plan = plan_queue(_abc(train, config=TRAIN, slots={"r1": RERUN}))
+    assert _kinds(plan) == ["queue-rerun"]
+    assert (_one(plan, "queue-rerun").sha, _one(plan, "queue-rerun").runs) == ("r1", (7,))
