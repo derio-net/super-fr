@@ -669,8 +669,10 @@ def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 # behind `os.environ`'s back, and execnet spawns every worker with that C-level
 # environment (PR #615's first CI run: four tests wrapped at 80). This conftest
 # is imported before any test module, so dropping them here keeps every
-# module-level console live. Pinned by test_suite_isolation_inherited_columns.
-for _inherited in ("COLUMNS", "LINES"):
+# module-level console live. `NO_COLOR` and `FORCE_COLOR` are read there too: a harness shell
+# that exports the first failed 78 tests of captured output. Pinned by
+# test_suite_isolation_inherited_columns.
+for _inherited in ("COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR"):
     os.environ.pop(_inherited, None)
 
 
