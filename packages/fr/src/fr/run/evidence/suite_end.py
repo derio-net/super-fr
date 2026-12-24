@@ -14,9 +14,10 @@ KILLED_PREFIX = "fr-suite: killed by "
 (`tests/killed_session.py`)."""
 
 _COLOUR = re.compile(rb"\x1b\[[0-9;]*m")
-_DOTS = rb"[.FEsxXpP]"
-"""A result character of pytest's quiet progress. A killed run leaves its last line of them
-without a newline, so whatever is written next stands on that same line."""
+_DOTS = rb"[.,FEsxXpPuR]"
+"""A result character of pytest's quiet progress; `u` and `,` are subtests, `R` a rerun. A
+killed run leaves its last line of them without a newline, so whatever is written next stands
+on that same line."""
 _EXIT = re.compile(rb"(?m)^" + _DOTS + rb"*exit=(-?\d+)[ \t\r]*$")
 _ENDS_IN_EXIT_0 = re.compile(rb"(?m)^exit=0[ \t\r\n]*\Z")
 _KILLED = re.compile(rb"(?m)^" + re.escape(KILLED_PREFIX.encode()) + rb".*$")
@@ -63,7 +64,7 @@ def ends_in_exit_0(data: bytes) -> bool:
 def unfinished(data: bytes) -> str | None:
     """Why the log `data` is no finished, successful run, or `None`.
 
-    Any runner: a recorded `exit=` other than 0. pytest only, by lines nothing else prints:
+    Any runner: a recorded `exit=` other than 0. pytest only, by its own lines:
     the killed line, an xdist worker that died, an internal error, the banner of an interrupted
     session, a last summary that counts failures, and a run with no summary of its own.
 

@@ -178,7 +178,7 @@ the forge and never opens a second draft.
 For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast
 tier is advice only. Include a final `exit=0` in a successful local log when the
 test command is not observable. fr refuses the log of a run that failed, was
-killed or was cut off, whatever status the command around it returned. CI must cover the pushed code and the open PR's
+killed or was cut off, whatever status the command around it returned (a `done` return only). CI must cover the pushed code and the open PR's
 current base. If publication was interrupted, recovery checks the proof again.
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
