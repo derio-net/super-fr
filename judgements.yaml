@@ -32892,6 +32892,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T12:10:00.155335Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -43974,6 +43981,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T12:10:05.975775Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -45642,6 +45656,11 @@ batches:
     at: '2026-12-24T10:57:49.385133Z'
     keys:
     - super-fr#2186
+  - kind: closeout
+    at: '2026-12-24T12:10:29.681283Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-ready-tickets
+    archived: 0
 - id: release-facts
   title: Release facts name every landed PR
   ids:
