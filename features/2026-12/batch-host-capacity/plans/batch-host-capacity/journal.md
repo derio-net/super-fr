@@ -326,3 +326,6 @@ The paragraph predates this change.
 ### omp-batched-reviewers-unseen-resolved · finding [out-of-scope] · resolves omp-batched-reviewers-unseen: fr does not see reviewers that omp spawned in one batched `task` call
 
 The omp session reader is not part of this change. Each reviewer was dispatched again in a call of its own.
+
+<!-- fr:journal kind=finding scope=plan id=older-doc-statements-reopen-1 created=2026-12-24T10:24:32+00:00 state=open resolves=older-doc-statements answered_by=operator -->
+### older-doc-statements-reopen-1 · finding [open] · reopen older-doc-statements: the operator asked for the fix in this PR
