@@ -65,6 +65,34 @@ def test_a_note_yaml_would_cut_or_misread_is_refused_and_told_to_quote(note: str
     assert isinstance(quoted, list) and quoted[0].note == note
 
 
+def test_a_note_cut_where_it_wraps_is_refused_too() -> None:
+    got = parse_stamps(F, one_note("still true after\n    #2182 split it"))
+    assert isinstance(got, StampError) and "cut off" in got.message
+
+
+@pytest.mark.parametrize("tail", ["  # next\n  docs/b.md: b\n", "\n# done\n"])
+def test_a_comment_no_deeper_than_the_key_cuts_nothing(tail: str) -> None:
+    got = parse_stamps(F, one_note("a") + tail)
+    assert isinstance(got, list) and got[0].note == "a"
+
+
+@pytest.mark.parametrize("text", [one_note("x", page="? 0x" + "f" * 5000 + "\n  "),
+                                  GOOD + "? 0x" + "f" * 5000 + "\n: x\n"])  # fmt: skip
+def test_a_key_too_long_to_print_is_an_error(text: str) -> None:
+    got = parse_stamps(F, text)
+    assert isinstance(got, StampError) and "int" in got.message
+
+
+@pytest.mark.parametrize(
+    "text",
+    [GOOD + "  docs/a.md: again\n", GOOD + "---\nx: 1\n", one_note('"a\\tb"')],
+    ids=["repeated-page", "second-document", "quoted-tab"],
+)
+def test_the_quoting_advice_is_not_given_where_it_cannot_help(text: str) -> None:
+    got = parse_stamps(F, text)
+    assert isinstance(got, StampError) and "double quotes" not in got.message
+
+
 def test_a_comment_on_a_line_of_its_own_or_after_the_date_is_fine() -> None:
     text = "# why\nreviewed: 2026-12-24 # today\npages:\n  # the guide\n  docs/a.md: a#b\n"
     assert parse_stamps(F, text) == [Stamp("docs/a.md", "2026-12-24", "a#b", F)]
@@ -164,6 +192,7 @@ def test_a_stamp_written_into_a_file_already_there_is_not_new(after: dict[str, s
     assert got.new == ()
     written = [why for stamp, why in got.void if stamp.note != "old note"]
     assert written and all(A in why and "does not hold yet" in why for why in written)
+    assert not any("give it a note" in why for _, why in got.void)
 
 
 def test_a_stamp_already_held_by_another_file_is_not_new() -> None:

@@ -26,19 +26,29 @@ _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _QUOTE = "put a page path or a note that holds ` #` or `: ` in double quotes"
 
 
+_CUT = "a text is cut off at ` #`"
+_COMMENT = re.compile(r"[ \t]*(?:\r?\n[ \t\r\n]*)?#")
+
+
 class _StampLoader(StrictLoader):
     """`StrictLoader` that also refuses an unquoted text cut off by a comment: YAML would
-    read `still true after #12 did x` as `still true after` and say nothing."""
+    read `still true after #12 did x` as `still true after` and say nothing. A comment on a
+    line of its own cuts a text only when it is indented deeper than the text's key, where
+    the text would go on."""
 
-    def construct_object(self, node: Any, deep: bool = False) -> Any:
-        if isinstance(node, yaml.ScalarNode) and node.style is None and node.tag.endswith(":str"):
-            end = node.end_mark
-            rest = end.buffer[end.pointer :].split("\n", 1)[0] if end.buffer else ""
-            if rest.lstrip(" \t").startswith("#"):
-                raise yaml.constructor.ConstructorError(
-                    None, None, "a text is cut off at ` #`", end
-                )
-        return super().construct_object(node, deep=deep)  # type: ignore[no-untyped-call]
+    def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
+        for key, value in node.value:
+            if not (isinstance(value, yaml.ScalarNode) and value.style is None):
+                continue
+            end = value.end_mark
+            buffer = end.buffer or ""
+            found = _COMMENT.match(buffer, end.pointer)
+            if found is None or not value.tag.endswith(":str"):
+                continue
+            line = buffer.rfind("\n", end.pointer, found.end())
+            if line < 0 or found.end() - line - 2 > key.start_mark.column:
+                raise yaml.constructor.ConstructorError(None, None, _CUT, end)
+        return super().construct_mapping(node, deep=deep)
 
 
 @dataclass(frozen=True)
@@ -101,7 +111,7 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
     for key in data:
         if key not in _KEYS:
             return StampError(
-                path, f"unknown key `{_shown(key)}` (a stamp file holds only {_KEYS})"
+                path, f"unknown key {_key_shown(key)} (a stamp file holds only {_KEYS})"
             )
     for key in _KEYS:
         if key not in data:
@@ -115,9 +125,15 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
     stamps: list[Stamp] = []
     for page, note in pages.items():
         if not isinstance(page, str) or not page.strip() or _unprintable(page):
-            return StampError(path, f"`pages` key {ascii(page)} is no page path")
-        if not isinstance(note, str) or not note.strip() or _unprintable(note.strip()):
-            return StampError(path, f"the note of `{page}` must be one line of text ({_QUOTE})")
+            return StampError(path, f"`pages` key {_key_shown(page)} is no page path")
+        if not isinstance(note, str) or not note.strip():
+            return StampError(path, f"the note of `{page}` must be one line of text; {_QUOTE}")
+        if _unprintable(note.strip()):
+            return StampError(
+                path,
+                f"the note of `{page}` must be one line of text: it holds a line break, a tab or "
+                "another control character",
+            )
         stamps.append(Stamp(page, date, note.strip(), path))
     return stamps
 
@@ -153,10 +169,10 @@ def review(after: Files, before: Files | None = None) -> Review:
         if isinstance(got, StampError) or after[path] == before.get(path):
             continue
         for s in got:
-            if (old := held.get(_key(s))) is not None:
-                void.append((s, _ALREADY.format(page=s.page, file=path, old=old)))
-            elif path in before:
+            if path in before:
                 void.append((s, _WRITTEN.format(page=s.page, file=path)))
+            elif (old := held.get(_key(s))) is not None:
+                void.append((s, _ALREADY.format(page=s.page, file=path, old=old)))
             else:
                 new.append(s)
     return Review(errors, stamps, tuple(new), tuple(void), mixed(before, after))
@@ -222,15 +238,22 @@ def _unprintable(text: str) -> bool:
     return any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in text)
 
 
-def _shown(value: object) -> str:
-    text = str(value)
+def _shown(text: str) -> str:
     return ascii(text) if _unprintable(text) else text
+
+
+def _key_shown(key: object) -> str:
+    return f"`{_shown(key)}`" if isinstance(key, str) else f"that is no text ({type(key).__name__})"
+
+
+_SYNTAX = (yaml.scanner.ScannerError, yaml.parser.ParserError)
 
 
 def _reason(error: yaml.YAMLError) -> str:
     if isinstance(error, yaml.MarkedYAMLError) and error.problem:
         mark = error.problem_mark
         line = f" (line {mark.line + 1})" if mark is not None else ""
-        return f"{_shown(error.problem)}{line}; {_QUOTE}"
+        helps = error.problem == _CUT or isinstance(error, _SYNTAX)
+        return f"{_shown(error.problem)}{line}" + (f"; {_QUOTE}" if helps else "")
     lines = str(error).strip().splitlines()
     return _shown(lines[0]) if lines else type(error).__name__

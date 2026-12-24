@@ -32,7 +32,7 @@ def _yaml_key(page: str) -> str:
         plain = yaml.safe_load(f"{page}: x") == {page: "x"}
     except yaml.YAMLError:
         plain = False
-    return page if plain else json.dumps(page)
+    return page if plain else json.dumps(page, ensure_ascii=False)
 
 
 def findings_text(findings: Sequence[Finding]) -> str:
