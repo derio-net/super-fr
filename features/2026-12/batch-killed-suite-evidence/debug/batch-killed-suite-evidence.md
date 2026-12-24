@@ -160,3 +160,68 @@ A new session header before the last run's summary is refused. Two -q runs show 
 ### rev2-5-resolved · finding [fixed] · resolves rev2-5: pytest's interruption banner is missed when its message is long
 
 pytest's own names after one exclamation mark count as the banner. Pinned by long-banner.
+
+<!-- fr:journal kind=discovery scope=debug id=review-3 created=2026-12-24T10:13:36+00:00 -->
+### review-3 · discovery · Third independent review: four findings, kept as rev3-1 to rev3-4
+
+The reviewer agent KilledSuiteReviewThree returned them as d-r13 to d-r16; its dispatch was closed because the fixes changed the reviewed code. All four are in the log gate, for logs that record no exit status. Afterwards main was merged in (v11.2.0, no file changed on both sides).
+
+<!-- fr:journal kind=decision scope=debug id=gate-heuristics created=2026-12-24T10:13:36+00:00 -->
+### gate-heuristics · decision · Keep reading pytest's output, and propose a required exit=0 separately
+
+The dots-line shape had slipped past three versions of the gate, so the operator was asked before a fourth. Answer: fix the four now, and file an issue for the stricter rule in a later release.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-1 created=2026-12-24T10:13:36+00:00 state=open review_scope=in -->
+### rev3-1 · finding [open] (reviewer: in scope) · A session that died of an INTERNALERROR prints a green summary and is accepted
+
+pytest exits 3 and summarises the tests that ran before.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-2 created=2026-12-24T10:13:36+00:00 state=open review_scope=in -->
+### rev3-2 · finding [open] (reviewer: in scope) · A short -q run ended by a crash, pytest-timeout or a timeout wrapper's traceback is accepted
+
+Text of several words after the dots did not count as progress.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-3 created=2026-12-24T10:13:36+00:00 state=open review_scope=in -->
+### rev3-3 · finding [open] (reviewer: in scope) · The gate's patterns are quadratic on long lines
+
+A line of dots, a long token with many .py names, and (found while fixing) a long run of spaces.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-4 created=2026-12-24T10:13:36+00:00 state=open review_scope=in -->
+### rev3-4 · finding [open] (reviewer: in scope) · A finished --collect-only before a green run is refused as cut off
+
+Its summary was not known as one.
+
+<!-- fr:journal kind=finding scope=debug id=require-exit created=2026-12-24T10:13:36+00:00 state=open review_scope=out -->
+### require-exit · finding [open] (reviewer: out of scope) · fr should require a local suite log to end in the suite's own exit=0
+
+A tests log that records no exit status is judged from pytest's output, and three reviews of super-fr#1942 each found output shapes of a killed run that the gate did not know. A runner other than pytest is not judged at all without an exit= line. Proposal: for a done return, refuse a local suite log that does not end in exit=0 and name the documented command form (fr.harness.long_commands). This changes the contract for every repo that names a plain 'pytest > log', so it needs its own release note and probably a warning first.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-1-resolved created=2026-12-24T10:13:36+00:00 state=fixed resolves=rev3-1 -->
+### rev3-1-resolved · finding [fixed] · resolves rev3-1: A session that died of an INTERNALERROR prints a green summary and is accepted
+
+pytest's INTERNALERROR line is refused. Pinned by the internal-error case.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-2-resolved created=2026-12-24T10:13:36+00:00 state=fixed resolves=rev3-2 -->
+### rev3-2-resolved · finding [fixed] · resolves rev3-2: A short -q run ended by a crash, pytest-timeout or a timeout wrapper's traceback is accepted
+
+Crash, timeout and traceback text counts as progress on the dots line. Pinned by segfault-on-the-dots-line, abort-before-any-test, pytest-timeout and timeout-wrapper-traceback; unittest's own summary is known, pinned by unittest-with-a-traceback.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-3-resolved created=2026-12-24T10:13:36+00:00 state=fixed resolves=rev3-3 -->
+### rev3-3-resolved · finding [fixed] · resolves rev3-3: The gate's patterns are quadratic on long lines
+
+The patterns are linear: 20 MB of dots takes 2.1 s, 20 MB of .py names 0.6 s, 2 MB of spaces 0.06 s. Pinned by one-long-line.
+
+<!-- fr:journal kind=finding scope=debug id=rev3-4-resolved created=2026-12-24T10:13:36+00:00 state=fixed resolves=rev3-4 -->
+### rev3-4-resolved · finding [fixed] · resolves rev3-4: A finished --collect-only before a green run is refused as cut off
+
+A collection's summary ends its run. Pinned by collected-first.
+
+<!-- fr:journal kind=finding scope=debug id=exec-leak-resolved created=2026-12-24T10:13:36+00:00 state=open resolves=exec-leak out_of_scope=true -->
+### exec-leak-resolved · finding [out-of-scope] · resolves exec-leak: Ending `fr isolation exec` leaves its command running in the container
+
+The exec bridge behaved so before this change and no fr surface touched here causes it.
+
+<!-- fr:journal kind=finding scope=debug id=require-exit-resolved created=2026-12-24T10:13:36+00:00 state=open resolves=require-exit out_of_scope=true -->
+### require-exit-resolved · finding [out-of-scope] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
+
+A contract change for consumer repos; the operator chose a separate issue.
