@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: a docs page is stamped as still true in a file of its own per pull request, so two PRs that stamp one page no longer conflict
