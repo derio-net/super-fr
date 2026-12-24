@@ -1,0 +1,65 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Leftovers — the run's own findings, fixed in the run (spec 2026-12-01-run-leftovers-phase)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  tier: standard
+  files:
+  - packages/fr/src/fr/docs/*
+  - packages/fr/src/fr/commands/docs_cmd.py
+  - packages/fr/src/fr/run/evidence/derived.py
+  - packages/fr/src/fr/run/evidence/target.py
+  - packages/fr/src/fr/defaults/workflows/*
+  - plugins/super-fr/defaults/workflows/*
+  - scripts/installable.py
+  - docs/*
+  - plugins/super-fr/rules/docs-currency.md
+  - plugins/super-fr/skills/fr-goal/SKILL.md
+  - plugins/super-fr/skills/fr-debugging/SKILL.md
+  - .claude/rules/explainers-currency.md
+  - .opencode/*
+  - .hermes/*
+  - AGENTS.md
+  - README.md
+  - tests/*
+  estimate_lines: 0
+tasks:
+- number: 1
+  title: plan/2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts/ruff-ts-bundle-digest
+    — `ruff check .` fails on scripts/ts_bundle_digest.py line 2 (E501), on origin/main
+    too
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts/ruff-ts-bundle-digest stands.
+
+      The docstring's first line is 101 characters. The file is untouched by this branch
+      (`git diff origin/main -- scripts/ts_bundle_digest.py` is empty); every file this branch
+      changed passes ruff check and ruff format --check.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-batch-reviewed-note-conflicts--reviewed-note-conflicts --id ruff-ts-bundle-digest --state fixed --note "<what changed, and the test that pins it>".
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
