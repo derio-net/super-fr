@@ -69,10 +69,11 @@ Start with a single goal. Each of the four sections below is one reason the pull
 **What you gain.** Your clone is never touched, and the agent only holds what its workspace was explicitly granted.
 
 **How.** Every run happens in a private git worktree outside your clone, and by default its commands run in a sealed container with scoped credentials. A hook checks every edit against a marker in the workspace and refuses one aimed at your clone before it reaches disk.
+On omp, [make selective commits from a session started in that worktree](../omp.md#selective-commits-from-a-base-session).
 
 <!-- site:figure isolation-boundary -->
 
-[How isolation works](fr-isolation.md) · [Selective commits on omp](../omp.md#selective-commits-from-a-base-session)
+[How isolation works](fr-isolation.md)
 
 ## It asks you once, then builds from a written spec
 <!-- landing:guarantee -->
