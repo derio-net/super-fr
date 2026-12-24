@@ -19,10 +19,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.artifacts.layout import layout_for, layout_of
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.artifacts.clean_layout import CleanLayout
 
 
 class LedgerRefused(SettingsError):  # noqa: N818 - reads as the state it names
@@ -123,10 +127,10 @@ class FeatureUntold(LedgerRefused):  # noqa: N818 - reads as the state it names
 
 
 def feature_of_pr(
-    repo_root: Path, pr: int, branch: str, shas: Iterable[str], *, fork: str | None = None
+    layout: CleanLayout, pr: int, branch: str, shas: Iterable[str], *, fork: str | None = None
 ) -> str | None:
-    """The id of the feature that the merged PR *pr* of *branch* (of the fork of the owner
-    *fork*, when it is one's) delivered (gh#2214), or None when no feature is that PR's.
+    """The id of the feature of *layout* that the merged PR *pr* of *branch* (of the fork of the
+    owner *fork*, when it is one's) delivered (gh#2214), or None when no feature is that PR's.
     `FeatureUntold` when it cannot be told: a record is never filed under a guess, nor under a
     new directory.
 
@@ -137,11 +141,8 @@ def feature_of_pr(
     that moment. No other commit is evidence: a feature's first head may be another PR's merge,
     and every feature of a branch used again has what the branch points at now. An invalid
     `feature.yaml` that may be the branch's is refused, naming the file."""
-    from fr.artifacts.clean_layout import CleanLayout
     from fr.placement.merged import parse_cache
 
-    layout = layout_for(repo_root)
-    assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout a writer has there
     asked = {s for s in shas if s}
     layout.refuse_doubtful(branch, fork)
     mine, matched, open_ = [], [], []

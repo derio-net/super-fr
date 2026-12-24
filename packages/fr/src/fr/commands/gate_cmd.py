@@ -671,7 +671,7 @@ def pass_command(
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
-    home = _ledger_home(repo, pr, run, view)
+    home = _ledger_home(repo, pr, run, view, yes=yes)
     if walks == "owed" and not comment and home is None:
         _refuse(
             "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
@@ -857,17 +857,19 @@ def _checked_walks(walks: str | None, tracker: str | None) -> str:
 
 
 def _ledger_home(
-    repo: str, pr: int, run: str | None, view: dict[str, Any]
+    repo: str, pr: int, run: str | None, view: dict[str, Any], *, yes: bool
 ) -> tuple[Path, str] | None:
     """`(checkout, feature id)` a pass of *repo*'s PR is recorded in: under quiet, the feature
     that the PR merged, or the one that holds `--run` when the operator names it. None where
     nothing is recorded: another placement, no checkout of *repo*, or, said aloud, a PR that is
     no feature's. Asked of the fetched branch before any write, and refused (exit 2) when the
     feature cannot be told (gh#2214) and a run can name it: with no run of any candidate the
-    gate could never pass, so the PR alone records it then."""
+    gate could never pass, so the PR alone records it then. A preview (not *yes*) reads what was
+    pushed and leaves this checkout's own commits where they are (review d-r18)."""
     from fr.artifacts import paths
     from fr.placement.claim import take_up
     from fr.placement.ledger import FeatureUntold, feature_of_pr
+    from fr.placement.own import fetched, layout_at_root
     from fr.placement.quiet import fetch_switch
     from fr.settings import SettingsError
 
@@ -877,7 +879,11 @@ def _ledger_home(
     try:
         if fetch_switch(root, command="fr gate pass") != paths.QUIET:
             return None  # the repo left quiet since this clone last fetched
-        take_up(root)
+        top = paths.space_for(root).usable().root
+        if yes:
+            take_up(root)
+        layout = None if yes else fetched(root, paths.QUIET, top)
+        layout = layout or layout_at_root(paths.QUIET, top, root)
         if run is not None:
             holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
             if len(holders) == 1:
@@ -885,7 +891,7 @@ def _ledger_home(
         shas = (str(view.get(k) or "") for k in ("merge_commit", "head_oid"))
         source = str(view.get("head_repo", repo))  # "" for a fork that is gone: nobody's feature
         fork = None if source.lower() == repo.lower() else source.partition("/")[0]
-        feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas, fork=fork)
+        feature = feature_of_pr(layout, pr, str(view.get("head_ref") or ""), shas, fork=fork)
     except FeatureUntold as exc:
         runs = [run_id for fid, run_id, _ in every_cursor(root) if fid in exc.features]
         if runs:

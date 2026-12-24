@@ -381,6 +381,25 @@ def test_what_others_pushed_counts_beside_unpushed_commits_here(
     assert _on_fr(merged_repo) == ["features/2026-03/y/after-merge/gate-passes.yaml"]
 
 
+def test_a_preview_moves_no_commit_of_this_checkout(
+    pr: Any, merged_repo: Path, tmp_path: Path
+) -> None:
+    """Review d-r18: nor does another session's uncommitted edit there stop it."""
+    late = "fr_schema: 1\nbranch: [\n"  # what was pushed is what the preview judges
+    _push_from_elsewhere(merged_repo, tmp_path, {"features/2026-03/y/feature.yaml": late})
+    top = space_for(merged_repo).root
+    before = git(top, "rev-parse", "HEAD")
+    (top / "features/2026-01/mine/feature.yaml").write_text("fr_schema: 1\nbranch: feat/other\n")
+
+    shown = _pass("--gate", "tester")
+    pr.prs[(REPO, 5)]["head_ref"] = "feat/y"
+    refused = _pass("--gate", "tester")
+
+    assert shown.exit_code == 0 and "nothing done" in shown.output, shown.output
+    assert refused.exit_code == 2 and "features/2026-03/y" in "".join(refused.output.split())
+    assert git(top, "rev-parse", "HEAD") == before
+
+
 def test_with_no_run_to_name_the_pass_stands_on_the_pr_alone(pr: Any, merged_repo: Path) -> None:
     """Review d-r16: a refusal would ask for a run that cannot exist, and hold the gate for good."""
     pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
