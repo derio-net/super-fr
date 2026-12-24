@@ -1,0 +1,54 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-reviewed-note-conflicts
+repo: derio-net/super-fr
+rows:
+  - id: docs-stamps-merge-clean
+    capability: docs currency
+    acceptance: Two pull requests that change code covered by one page and each only
+      stamp that page as still true merge without a conflict in either order, and the
+      result passes fr docs check
+    origin:
+    - spec:2026-12-batch-reviewed-note-conflicts#R1
+    - spec:2026-12-batch-reviewed-note-conflicts#R4
+    - spec:2026-12-batch-reviewed-note-conflicts#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/docs-review-stamps.sh
+  - id: docs-stamp-must-be-new
+    capability: docs currency
+    acceptance: A covered change passes fr docs check only with an edit of the page
+      or a stamp that this pull request adds; a stamp from an earlier change, also renamed
+      or copied, does not count, and a malformed stamp file is named
+    origin:
+    - spec:2026-12-batch-reviewed-note-conflicts#R2
+    - spec:2026-12-batch-reviewed-note-conflicts#R3
+    - spec:2026-12-batch-reviewed-note-conflicts#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/docs-review-stamps.sh
+amendments:
+  - row: docs-check-structure
+    op: reword
+    base: 0
+    acceptance: fr docs check fails a page with unusable front matter, a malformed stamp
+      or a coverage glob matching nothing, and a must-cover file no page covers; a repo
+      with no docs config passes; fr docs status lists pages with coverage and their
+      latest stamp
+    why: A page's own reviewed line is optional now (R7); a stamp lives in a file of
+      its own.
+  - row: docs-check-flags-uncovered-change
+    op: reword
+    base: 0
+    acceptance: A pull request that changes a path a page covers without changing that
+      page fails fr docs check, which names the page, the changed paths and both fixes;
+      editing the page or adding a new stamp for it passes
+    why: The second fix is a stamp file, not only the page's own line (R2).
