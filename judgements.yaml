@@ -46336,6 +46336,10 @@ batches:
   ids:
   - super-fr#2197
   - super-fr#2198
+  - super-fr#2202
+  - super-fr#2203
+  - super-fr#2205
+  - super-fr#2206
   rationale: 'Owns config/space.py, config/degraded.py and the CLI-entry migration. #2197 finishes #2010;
     #2198 finishes #2178. An unreadable setting must stop with its reason, never read as absent, and an
     unprotected fr-config must still degrade as today. Confirm each defect on main first. Fix small findings
