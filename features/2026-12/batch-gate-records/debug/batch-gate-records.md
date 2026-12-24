@@ -46,3 +46,8 @@ OmpFile.dispatches; the wording for one child is still read when there is no pro
 ### fix-2223 · finding [fixed] · The record path is normalised once
 
 fr.record.model.own_record; a link or an outside path is a one-line refusal. Tests: tests/unit/test_gate_records.py.
+
+<!-- fr:journal kind=decision scope=debug id=lookup-by-branch-only created=2026-12-24T22:20:39+00:00 decided_by=operator -->
+### lookup-by-branch-only · decision · Find a PR's feature among the features of its branch alone
+
+Asked after three attempts at feature_of_pr each brought up a new wrong answer (d-r1/d-r2, d-r6/d-r7, d-r8/d-r9). The operator chose to drop the search for the PR's commits in features of other branches: only features that name the PR's branch are asked; one is used unless its record proves another PR; several are told apart by the merge record, else refused with their runs listed; none lets the pass stand on the PR alone, said aloud; an invalid feature.yaml that may be the branch's is refused by name.
