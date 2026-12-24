@@ -6,9 +6,54 @@ started: '2026-12-24T20:36:50+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-24T23:44:44+00:00'
     emitted:
       debug: debug/batch-gate-records.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-24T23:44:44+00:00'
+          ticket:
+            id: 5b1af496427cae7c11986d0fab4e05caac5dfc9b5f63081c909457c6195af320
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-gate-records
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
+            code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
+            changes: []
+            predecessor: 6801aad04b5e17f32e76d1c4306a9220fa896b8e6ee1e55faa060988c1307d26
+            revision: f638bbbc5e4a661f6fbe1bf493eb8b127c24c5e516109b01b13eddef2586e08c
+            transitions: []
+          harness: omp
+          session: 148f8c67-d1f9-499c-88d9-aff85da28a90
   review:
     state: pending
   deliver:
