@@ -35,3 +35,8 @@ They call subprocess.run without env=, in jobs that set GH_TOKEN.
 ### f-typed · finding [open] · The train's release decision ignores a run's published obligations
 
 `queue_release._Forge` has no `lifecycle_waits`, so `release_status` reads none; the release check reads them (`lifecycleWaits`) and would refuse the final the driver landed.
+
+<!-- fr:journal kind=decision scope=debug id=scope-abc created=2026-12-24T20:48:47+00:00 -->
+### scope-abc · decision · One PR fixes three causes
+
+Asked with the question tool before any fix, as the batch rule requires; the answer was "A+B+C", follow-up "none". A: release membership (#2085, #2088, the #2217 refusal). B: git reads that inherit the forge token (#2109). C: the driver ignores a run's published obligations, which the check reads.
