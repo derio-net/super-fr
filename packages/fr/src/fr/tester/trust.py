@@ -159,6 +159,9 @@ def ensure_grant(
     except OSError as exc:
         say(f"  probes do not run: {_unreadable(exc)} unreadable")
         return False
+    except ops_trust.EscapingLinkError as exc:
+        say(f"  probes do not run: {exc}")
+        return False
     granted, unreadable = read_grant(repo_root, plan_slug)
     if granted is not None and granted.sha256 == ops_trust.set_hash(fp):
         return True
@@ -207,6 +210,8 @@ def grant_problem(
         fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
     except OSError as exc:
         return f"{_unreadable(exc)} unreadable"
+    except ops_trust.EscapingLinkError as exc:
+        return str(exc)
     if granted.sha256 == ops_trust.set_hash(fp):
         return None
     if fp.get(ops_trust.CODE_KEY) != granted.ops.get(ops_trust.CODE_KEY):

@@ -103,10 +103,17 @@ def _tokens(text: str) -> list[str]:
         return text.split()
 
 
+class EscapingLinkError(ValueError):
+    """A probe names a path of the workspace that a link takes out of it: the grant cannot
+    cover what would run, so there is none."""
+
+
 def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
     """Repo-relative paths of the regular files inside `repo_root` that a token of
-    `texts` names (relative to the repo root, or absolute)."""
+    `texts` names (relative to the repo root, or absolute). A token that names a path inside
+    it whose links lead out raises `EscapingLinkError` (gh#1828)."""
     root = repo_root.resolve()
+    tops = (root, Path(os.path.abspath(repo_root)))
     found: set[str] = set()
     for text in texts:
         for token in _tokens(text):
@@ -114,10 +121,17 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
                 continue
             try:
                 path = (root / token).resolve()
-                if path.is_file() and path.is_relative_to(root):
+                inside = path.is_relative_to(root)
+                if inside and path.is_file():
                     found.add(path.relative_to(root).as_posix())
             except OSError, ValueError:
                 continue
+            named = Path(os.path.normpath(root / token))
+            if not inside and any(named.is_relative_to(top) for top in tops):
+                raise EscapingLinkError(
+                    f"{token} leads out of the workspace through a link (to {path}), so no "
+                    "grant can cover it"
+                )
     return sorted(found)
 
 
@@ -561,7 +575,9 @@ def _record_grant(
 
 def describe(ops: Sequence[LoadedOp], config: OpsConfig, repo_root: Path) -> str:
     """Every probe and command text of `ops`, the probe settings, and the files the
-    fingerprint hashes."""
+    fingerprint hashes, control characters stripped: the operator decides by this text."""
+    from fr.ops.mask import strip_control
+
     lines: list[str] = []
     for lo in ops:
         op = lo.op
@@ -587,4 +603,4 @@ def describe(ops: Sequence[LoadedOp], config: OpsConfig, repo_root: Path) -> str
         lines.append(f"    {name}: {settings[name]}")
     files = referenced_files(_texts(ops, config), repo_root)
     lines.append("files: " + (", ".join(files) if files else "(none)"))
-    return "\n".join(lines)
+    return strip_control("\n".join(lines))

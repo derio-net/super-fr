@@ -66,6 +66,7 @@ from fr.artifacts.registry import (
     iter_paths_of,
     no_stamp_write,
     own_feature,
+    placement_links,
 )
 from fr.artifacts.text import NotUtf8Error
 from fr.config.movers import mover as _mover
@@ -386,6 +387,9 @@ class MigrationRegistry:
                 )
         return tuple(steps)
 
+
+LINK_REFUSAL = "is a link: fr reads and writes nothing through one on the placement branch"
+"""Why nothing at or below such a link was migrated."""
 
 MIGRATIONS = MigrationRegistry()
 """The shipped registry. `fr.artifacts` imports the built-in migrations into it."""
@@ -777,6 +781,12 @@ def run_migrations(
 
     if wanted is not None:
         _refuse_a_partial_run(reg, planned, wanted - found)
+    else:
+        failed.extend(
+            FailedAction("feature", link, "a link on the placement branch", LINK_REFUSAL)
+            for link in placement_links(repo_root)
+            if owned(link.parent)
+        )
 
     # Extra-locator paths (the archive): repair-only, held by the veto like any
     # path, and an unrepairable one reported apart from `failed` (R12). A `--path` run

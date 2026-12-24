@@ -89,6 +89,8 @@ def test_probe_fields_are_strict() -> None:
 @pytest.mark.parametrize("dangling", [False, True])
 def test_a_probes_file_that_is_a_link_is_refused(tmp_path: Path, dangling: bool) -> None:
     """gh#1829: the plan is input, so its probes are never read from somewhere else."""
+    from fr.tester.probes_model import load_probes
+
     (tmp_path / "plan").mkdir()
     if not dangling:
         (tmp_path / "outside.yaml").write_text("schema_version: 1\nprobes: []\n")

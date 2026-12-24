@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from fr.artifacts.layout import repo_rel
+from fr.artifacts.view import unsafe_path
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation
@@ -674,6 +675,12 @@ class GateTarget:
             raise StageFailed(
                 f"run {self.run.run} has no plan: only its ops-pre unit runs in the DevOps "
                 f"stage (`fr ops gate --run {self.run.run} --gate ops-pre`); nothing done",
+                code=2,
+            )
+        if unsafe_path(self.plan_rel.rstrip("/")):  # a cursor is input (gh#1829)
+            raise StageFailed(
+                f"run {self.run.run} names the plan {self.plan_rel!r}, which is not a path inside "
+                "the checkout; nothing done",
                 code=2,
             )
         return self.plan_rel

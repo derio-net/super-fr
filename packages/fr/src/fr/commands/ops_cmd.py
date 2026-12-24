@@ -148,6 +148,7 @@ def _current_fingerprint(
     from fr.git import GitUnavailableError
     from fr.ops import trust
     from fr.ops.load import OpsLoadError
+    from fr.ops.mask import strip_control
     from fr.settings import SettingsError
 
     try:
@@ -165,7 +166,10 @@ def _current_fingerprint(
             "code: " + ", ".join(dirty),
             verb,
         )
-    fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
+    try:
+        fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
+    except trust.EscapingLinkError as e:
+        _refuse(strip_control(str(e)), verb)
     return dict(sorted({**fp, **source.fingerprint_extra()}.items())), tree
 
 
@@ -629,6 +633,7 @@ def trust(
     for audit). Probes are repo-authored code; nothing runs them until then. A run's
     grant holds its pinned declaration: a changed declaration is never trusted by it."""
     from fr.ops.load import OpsLoadError, load_ops_config
+    from fr.ops.mask import strip_control
     from fr.ops.record_commit import recording
     from fr.ops.source import SourceError
     from fr.ops.trust import describe, grant_source_trust, grant_trust, load_trust, set_hash
@@ -648,7 +653,8 @@ def trust(
     typer.echo(describe(opset.ops, config, root))
     changes = diff(fp, trusted)
     if trusted is not None:
-        typer.echo(f"since the grant of {trusted.granted}: " + "; ".join(changes.lines()))
+        changed = strip_control("; ".join(changes.lines()))
+        typer.echo(f"since the grant of {trusted.granted}: {changed}")
     if not _interactive():
         _refuse("trust is granted only at a terminal; nothing written", "trust")
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):

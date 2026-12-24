@@ -1101,13 +1101,22 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
 def _on_the_placement(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
     """Every artifact of *kind* on the placement branch, as a reader of it sees it. A feature
     that is closed out is history, as the archive is under `repo`: only what says whose it is
-    and what was recorded after its merge are still read (spec 2026-12-09-epics-off-repo R13)."""
+    and what was recorded after its merge are still read (spec 2026-12-09-epics-off-repo R13).
+    A path that goes through a link below the root is no artifact: others push that branch, and
+    a migration would write wherever the link leads (`placement_links` names them, gh#2027)."""
     from fr.artifacts.clean_layout import globs_of  # lazy: it needs fr.settings, which needs this
     from fr.artifacts.layout import layout_for
 
     layout = layout_for(repo_root, read_only=True)
     done = {f.id for f in layout.features() if closed_out(f.records)}
     seen: set[Path] = set()
+    linked: dict[Path, bool] = {layout.root: False}
+
+    def through_a_link(path: Path) -> bool:
+        if path not in linked:
+            linked[path] = through_a_link(path.parent) or path.is_symlink()
+        return linked[path]
+
     for named in kind.clean:
         view_kind, _, inside = named.partition(":")
         for pattern in globs_of(view_kind):
@@ -1116,8 +1125,23 @@ def _on_the_placement(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
                 frozen = home is not None and home.feature in done and not home.after_merge
                 if path in seen or (frozen and view_kind != "feature") or not path.is_file():
                     continue
+                if through_a_link(path):
+                    continue
                 seen.add(path)
                 yield path
+
+
+def placement_links(repo_root: Path) -> list[Path]:
+    """Every link on the placement branch, by path; none under `repo`, whose checkout may hold
+    links of its own. fr writes no link there, so each is somebody else's."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import outside_repo
+
+    if outside_repo(repo_root) is None:
+        return []
+    layout = layout_for(repo_root, read_only=True)
+    return layout.links() if isinstance(layout, CleanLayout) else []
 
 
 def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
@@ -1166,6 +1190,8 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
 
     def owned(path: Path) -> bool:
         resolved = path.resolve()
+        if path.is_relative_to(space.root) and not resolved.is_relative_to(top):
+            return False  # a link on the placement branch that leads out of it (gh#2027)
         if resolved == switch or not resolved.is_relative_to(top):
             return True  # the repository's configuration
         return mine is not None and resolved.is_relative_to(mine)

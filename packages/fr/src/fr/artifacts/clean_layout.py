@@ -25,6 +25,7 @@ This module is one of the few that decides where an artifact is
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -1274,6 +1275,32 @@ class CleanLayout:
 
     def linked_out(self) -> Mapping[str, Path]:
         return {fid: self.top / rel for fid, rel in self.index.linked_out.items()}
+
+    def links(self) -> list[Path]:
+        """Every link below the root's own directories, sorted, none followed: no artifact is
+        read or written through one, and whoever reports problems names them. In a copy made
+        from a commit the links are the commit's: a copy holds none."""
+        found: list[Path] = []
+        if self.pushed is not None or paths.snapshot_source(self.top) is not None:
+            from fr.artifacts.view import _git
+
+            repo, tip, base = self._commit()
+            prefix = f"{base}/" if base else ""
+            tops = [f"{prefix}{name}" for name in (FEATURES, EPICS, REPO_DIR)]
+            listing = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", tip, "--", *tops])
+            for raw in listing.split(b"\0"):
+                meta, _, name = raw.decode("utf-8", "surrogateescape").partition("\t")
+                if meta.startswith("120000 "):
+                    found.append(self.top / name.removeprefix(prefix))
+            return sorted(found)
+        for name in (FEATURES, EPICS, REPO_DIR):
+            top = self.top / name
+            if top.is_symlink():
+                found.append(top)
+                continue
+            for here, dirs, files in os.walk(top):
+                found += [p for n in (*dirs, *files) if (p := Path(here) / n).is_symlink()]
+        return sorted(found)
 
     def problems(self) -> dict[str, list[str]]:
         """What is wrong with the features, by id (or by the name that is none), each message

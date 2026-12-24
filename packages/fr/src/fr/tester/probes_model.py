@@ -100,6 +100,8 @@ def load_probes(plan_dir: Path) -> ProbesFile | None:
     from fr.yamlio import StrictLoader
 
     path = plan_dir / PROBES_FILE
+    if path.is_symlink():
+        raise ValueError(f"{path} is a link: a plan's probes are read from the plan itself")
     if not path.is_file():
         return None
     try:

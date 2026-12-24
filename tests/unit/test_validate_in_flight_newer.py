@@ -323,3 +323,14 @@ def test_a_file_of_a_copy_this_process_read_is_judged_in_that_copy(
 
     monkeypatch.setattr(paths, "read_space", another)
     assert in_flight(quiet.root, path) == InFlight(quiet.feature_id("a"), "feat/a")
+
+
+def test_a_link_is_named_from_a_detached_checkouts_copy_too(quiet: Product, tmp_path: Path) -> None:
+    """gh#2027: the copy CI judges holds no link, so the commit it is from is asked."""
+    quiet.feature("a")
+    (tmp_path / "outside").mkdir()
+    (quiet.feature_root("a") / "debug").symlink_to(tmp_path / "outside")
+    quiet.fr_commit("a", "chore(fr): a link")
+    git(quiet.root, "checkout", "-q", "--detach", "origin/main")
+    (issue,) = validate_repo(quiet.root).issues
+    assert issue.path.name == "debug" and "is a link" in issue.message

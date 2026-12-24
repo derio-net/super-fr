@@ -29,9 +29,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
-from fr.artifacts.clean_layout import feature_at
+from fr.artifacts.clean_layout import feature_at, unlinked
 from fr.artifacts.layout import id_of_rel, layout_at, layout_for, repo_rel, tree_of
-from fr.placement.old_layout import OldLayout
+from fr.placement.old_layout import MOVED, OldLayout, branch_slug
 
 if TYPE_CHECKING:
     from fr.ops.gate import Gate, OpsTree
@@ -83,13 +83,16 @@ def old_plan_dir(where: Path, run: RunState, plan_rel: str) -> Path | None:
 
 def old_journal_rels(co: ArtifactCheckout, scope: str, names: list[str]) -> list[str]:
     """Where the *scope* journal called one of *names* was in the old layout of *co*'s branch:
-    its feature's directory, live or archived, then what was recorded after the merge."""
+    its feature's directory, live or archived, then what was recorded after the merge. A spec no
+    run named has its journal where the move filed both, under `moved/<spec>` (gh#1995)."""
     from fr.journal.model import journal_read_rels
 
     old = OldLayout(Path(co.base))
     fids = [old.feature_for_branch(co.branch)] if co.branch else []
     if feature_at(co.toplevel / co.feature_rel) is None:
         fids = [Path(co.feature_rel).name]
+    if scope == "spec":
+        fids += [branch_slug(f"{MOVED}/{name}") for name in names]
     tops = [t for fid in fids for t in (old.feature(fid), old.record_dir(fid))]
     return [
         (top / rel).as_posix()
@@ -118,7 +121,7 @@ def ops_journal(repo_root: Path, slug: str) -> Path:
             space, branch = paths.space_for(repo_root), _branch_for(repo_root)
             old = _old_layout(space.root, branch) if branch is not None else None
             if old is not None:
-                return old_journal(old, repo_root, slug)
+                return unlinked(space.root, old_journal(old, repo_root, slug))
             space.usable()
             return journal_write_path(repo_root, "plan", slug)
         path = journal_write_path(repo_root, "plan", slug)

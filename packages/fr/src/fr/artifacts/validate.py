@@ -54,6 +54,7 @@ from fr.artifacts.registry import (
     UnknownArtifactKindError,
     artifact_kind,
     iter_paths_of,
+    placement_links,
 )
 
 if TYPE_CHECKING:
@@ -281,9 +282,21 @@ FEATURE_LABEL = "feature"
 
 def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     """A feature directory that is a link out of the features directory: readers leave it
-    out, and this names it (the placement branch is pushed by others)."""
+    out, and this names it (the placement branch is pushed by others), as it names every other
+    link there: nothing at or below one is judged."""
     layout = layout_for(repo_root, read_only=True)
-    return [
+    outside = set(layout.linked_out().values())
+    nested = [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=path,
+            message="is a link: fr reads and writes nothing through one on the placement branch, "
+            "so remove it",
+        )
+        for path in placement_links(repo_root)
+        if path not in outside
+    ]
+    return nested + [
         ValidationIssue(
             kind=FEATURE_LABEL,
             path=path,
