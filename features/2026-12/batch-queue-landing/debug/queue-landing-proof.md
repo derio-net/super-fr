@@ -48,3 +48,8 @@ Asked in one form after the investigation found five causes; the answers came ba
 - #1816: read_slots asks read_verdict with event push; the queue-rerun action starts the failed jobs once. test_queue_exec.py, test_wave_queue_trains.py, test_triage_batch_drive_cmd.py.
 - #1861: trust is off unless a ruleset blocks force-pushes, under both land modes. test_queue_trust_rules.py.
 - #1894 and #1913: the accessors, the repo argument, and the tripwire over fr/commands. test_triage_queue_cmd.py, test_tripwire_collected_prs.py.
+
+<!-- fr:journal kind=finding scope=debug id=retry-dead-end created=2026-12-24T21:14:16+00:00 state=fixed -->
+### retry-dead-end · finding [fixed] · A halt over a planted commit could not be retried
+
+queue_retry only lifts the halt; the recorded commit stayed in the train, so the next landing would halt on it again until main moved. The halt text promised a rebuild. The halt now also ends the train, for a planted release commit too.
