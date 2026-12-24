@@ -335,3 +335,8 @@ The devcontainer client runs in fr's process group, so such a signal ends it at 
 ### rev8-1-resolved · finding [fixed] · resolves rev8-1: The docs promise the last output also when the whole host process group is signalled
 
 The docs page and the docstring say it now. The client is not moved to a group of its own, because that could break interactive use; the recorded status is right either way, so the evidence gate still refuses the run.
+
+<!-- fr:journal kind=review scope=debug id=final-review-3 created=2026-12-24T11:40:44+00:00 -->
+### final-review-3 · review · Ninth independent review, on the final head: no findings
+
+The reviewer agent KilledSuiteReviewNine checked every changed claim against the code and ended the merged fr isolation exec live, signalling fr alone and the whole group. rev8-1 is fixed.
