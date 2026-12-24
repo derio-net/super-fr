@@ -59,17 +59,17 @@ def shipped_lenses() -> dict[str, Lens]:
 
 
 def load_config(root: Path) -> LensConfig:
-    """`.fr/lenses.yaml` from the working tree; absent is an empty config. Raises `LensError`."""
+    """`.fr/lenses.yaml` as the checkout has it (`ConfigSpace.text`); absent is an empty
+    config. Raises `LensError`, also when its absence cannot be told."""
     from fr.settings import SettingsError
 
     try:
-        path = config_space(root).file(REPO_CONFIG_REL.as_posix())
+        text = config_space(root).text(REPO_CONFIG_REL.as_posix())
     except SettingsError as e:  # review p1-r4: the placement is unreadable, said as ours
-        raise LensError(f"cannot tell where {REPO_CONFIG_REL} lives: {e}") from e
-    if not path.is_file():
+        raise LensError(f"cannot read {REPO_CONFIG_REL}: {e}") from e
+    if text is None:
         return LensConfig()
-    source = str(REPO_CONFIG_REL)
-    return parse_config(read_text(path, source), source=source)
+    return parse_config(text, source=str(REPO_CONFIG_REL))
 
 
 def apply_config(shipped: dict[str, Lens], config: LensConfig) -> dict[str, Lens]:

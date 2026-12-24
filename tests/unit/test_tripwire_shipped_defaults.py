@@ -1,7 +1,7 @@
 """CI tripwire: super-fr's shipped defaults have one home (spec
 2026-11-19-event-driven-a-la-carte R15).
 
-`plugins/super-fr/defaults/<kind>/` (`workflows`, `verifications`, `lenses`) is
+`plugins/super-fr/defaults/<kind>/` (`workflows`, `verifications`, `lenses`, `stations`) is
 canonical; `packages/fr/src/fr/defaults/<kind>/` is the generated wheel copy,
 written by `scripts/sync-defaults-data.py`. This file replaces the three per-kind
 tripwires (`test_tripwire_shipped_{workflows,verifications,lenses}.py`) and keeps
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.own_artifacts
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_DIR = REPO_ROOT / "plugins" / "super-fr" / "defaults"
 PACKAGED_DIR = REPO_ROOT / "packages" / "fr" / "src" / "fr" / "defaults"
-KINDS = ("workflows", "verifications", "lenses")
+KINDS = ("workflows", "verifications", "lenses", "stations")
 
 SHIPPED_WORKFLOWS_DIR = DEFAULTS_DIR / "workflows"
 PACKAGED_WORKFLOWS_DIR = PACKAGED_DIR / "workflows"
@@ -46,7 +46,7 @@ _SYNC_HINT = (
 # ── the one tree ────────────────────────────────────────────────────────────
 
 
-def test_the_defaults_tree_holds_exactly_the_three_kinds() -> None:
+def test_the_defaults_tree_holds_exactly_the_four_kinds() -> None:
     assert sorted(p.name for p in DEFAULTS_DIR.iterdir()) == sorted(KINDS)
 
 
@@ -384,3 +384,31 @@ def test_each_lens_parses_and_its_stem_is_its_id() -> None:
 def test_each_brief_ends_with_the_outside_the_lens_sentence() -> None:
     for stem, lens in _lenses().items():
         assert lens.brief.rstrip().endswith(CLOSING), stem
+
+
+# ── stations (spec 2026-12-batch-station-bindings R2) ───────────────────────
+
+
+def test_the_shipped_stations_are_exactly_those_the_shipped_workflows_name() -> None:
+    import re
+
+    from fr.stations.model import parse_stations
+
+    named = {
+        match.group(1)
+        for path in SHIPPED_WORKFLOWS_DIR.glob("*.yaml")
+        for match in re.finditer(r"^\s*(?:- )?station:\s*([a-z-]+)", path.read_text(), re.M)
+    }
+    path = DEFAULTS_DIR / "stations" / "stations.yaml"
+    shipped = parse_stations(path.read_text(), str(path)).stations
+    assert set(shipped) == named == {
+        "product-owner", "architect", "developer", "reviewer", "engine",
+    }  # fmt: skip
+    assert {name: set(s.requires) for name, s in shipped.items()} == {
+        "product-owner": {"git"},
+        "architect": {"git"},
+        "developer": {"git", "tests", "scm"},
+        "reviewer": {"git", "tests"},
+        "engine": {"git", "tests"},
+    }
+    assert all(s.profile is None and s.limit is None for s in shipped.values())

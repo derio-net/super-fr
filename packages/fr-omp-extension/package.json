@@ -1,6 +1,6 @@
 {
   "name": "@derio-net/fr-omp-extension",
-  "version": "11.1.2",
+  "version": "11.2.0",
   "description": "omp (oh-my-pi) extension: fr's isolation gates, binary pin, pipeline sentinel, session surfaces and subagent guard over fr-harness-core. Bundled into plugins/super-fr/hooks/pre/fr-omp.js by scripts/build-ts.sh omp.",
   "type": "module",
   "main": "src/index.ts",

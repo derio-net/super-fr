@@ -14,7 +14,7 @@ covers:
   - scripts/build-site.py
   - scripts/site/**
   - .github/workflows/pages.yml
-reviewed: 2026-12-20 the adoption steps lead with quiet (where `.fr/docs.yaml` lives under each placement and how a change reaches `fr-config`), and the new `placement` finding is documented, with what an upgrade does to an existing quiet or stealth repo (docs-placement-accuracy); 2026-12-16 the gate-ledger figures now draw ops-post; the page is still true (gates-and-queue); 2026-12-12 a bump of action pins alone makes no page stale, and a checkout without the `fr-config` worktree reads the config from the fetched branch (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
+reviewed: 2026-12-22 the read of `.fr/docs.yaml` moved to one shared place, so `fr docs status` and `deliver` also stop in a shallow or one-branch clone that cannot tell (config-reads-fresh-clone); 2026-12-20 the adoption steps lead with quiet (where `.fr/docs.yaml` lives under each placement and how a change reaches `fr-config`), and the new `placement` finding is documented, with what an upgrade does to an existing quiet or stealth repo (docs-placement-accuracy); 2026-12-16 the gate-ledger figures now draw ops-post; the page is still true (gates-and-queue); 2026-12-12 a bump of action pins alone makes no page stale, and a checkout without the `fr-config` worktree reads the config from the fetched branch (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
 ---
 
 # Docs currency: keep pages true to the code
@@ -28,8 +28,9 @@ pull request changes one of those paths and does not change the page, the check 
 both. You then either update the page, or, when it is still true, update its `reviewed` stamp
 to say you looked. Either way the page appears in the diff, so a reviewer sees it.
 
-A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. In a
-shallow clone it cannot tell whether the file is missing, so it exits 2.
+A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. A shallow
+or one-branch clone may lack `origin/fr-config`. There the check cannot tell whether the file is
+missing, so it exits 2.
 
 <!-- site:illustration up-paperwork -->
 
@@ -227,8 +228,10 @@ is the one way to defeat this gate, and no tool can stop it.
 
   Fetch the checkout's full history (`fetch-depth: 0`). A shallow clone cannot compute the merge
   base, and the check then says so; it does not pass. In a quiet repo the checkout must also hold
-  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A clone of one branch
-  does not have it, and the check then finds no config and passes. There, run
+  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A `git clone` of one
+  branch does not have it, and the check then stops with exit 2, because it cannot tell. A job
+  that runs `git init` and fetches one branch with its full history does not have it either.
+  There the check finds no config and passes. In both cases, run
   `git fetch origin fr-config:refs/remotes/origin/fr-config` first. Add the job to any aggregate check that your
   repo needs.
 

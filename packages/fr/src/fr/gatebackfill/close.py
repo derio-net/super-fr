@@ -103,13 +103,15 @@ class EvidenceReader:
 
     @cached_property
     def fold(self) -> Any:
-        """The debt report with no forge: every source of the fold but issues themselves."""
-        from fr.debt.engine import compute
+        """The debt report with no forge: every source of the fold but issues themselves. Only
+        who holds a key is asked of it, so `.fr/debt.yaml`'s days are not read."""
+        from fr.debt.engine import DEFAULT_STALE_DAYS, compute
 
         return compute(
             self.root,
             forge=None,
             now=datetime.now(UTC),
+            stale_days=DEFAULT_STALE_DAYS,
             evidence=self.merged,
             journals=self.journals,
         )

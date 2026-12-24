@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,7 +29,6 @@ from fr.triage.batch_drive import (
     Summary,
     action_line,
     closeout_event,
-    settle,
     summary_line,
     unfinished_waves,
 )
@@ -281,6 +280,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
+        left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -305,6 +305,8 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
+                            if executor.release_left:
+                                left[qplan.repo] = executor.release_left
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "
@@ -337,17 +339,14 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary = settle(plan.summary, held=self._held)
+            summary, releasing, unmade = self._settled(plan, facts, judgements, left)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
-        if self.pacer is not None and paced is not None:
-            self.pacer.record_summary(
-                asdict(summary), digest=paced.digest, held=paced.dispatch_held is not None
-            )
+        self._record_pass(paced, summary, releasing)
         if self.yes:
             if paced is None or paced.kind != "essential":
                 self._write_board()  # an essential-only pass keeps the last board (R14)
@@ -355,7 +354,7 @@ class ExecuteMixin(DriverState):
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
-        return acted, summary, stuck
+        return acted, summary, [*stuck, *unmade]
 
     def _pass_plan(self) -> PassPlan | None:
         """Probe, then decide the pass (spec 2026-10-12-quota-pacing R7-R11); None when

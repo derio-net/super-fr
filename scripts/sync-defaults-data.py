@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Copy super-fr's shipped defaults into the `fr` wheel (spec 2026-11-19 a-la-carte R15).
 
-`plugins/super-fr/defaults/<kind>/<name>.yaml` (`workflows`, `verifications`, `lenses`)
+`plugins/super-fr/defaults/<kind>/<name>.yaml` (`workflows`, `verifications`, `lenses`,
+`stations`)
 is canonical. `packages/fr/src/fr/defaults/<kind>/` is generated package data, read by
 `fr._shipped`, so every harness's `fr` knows the shipped defaults without a marketplace
 clone. Never hand-edit the copy; `tests/unit/test_tripwire_shipped_defaults.py` fails on
@@ -21,7 +22,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / "plugins" / "super-fr" / "defaults"
 TARGET = REPO_ROOT / "packages" / "fr" / "src" / "fr" / "defaults"
-KINDS = ("workflows", "verifications", "lenses")
+KINDS = ("workflows", "verifications", "lenses", "stations")
 
 
 def _sync_kind(kind: str, *, check: bool) -> list[tuple[str, str]]:

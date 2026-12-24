@@ -15,10 +15,12 @@ The stealth configuration clone is `~/.cache/fr/worktrees/<repo>/stealth--<slug>
 beside the tracking clone. Both paths are computed here and nowhere else. fr's memory does
 not move (`fr.artifacts.paths.space_for` still answers it).
 
-Three reads: `ConfigSpace.dir` for working-tree readers, `at_default(rel)` for readers at the
-default branch, and `at_pair(rel, base, head)` for readers that compare a branch with its
-base. Under `quiet` and `stealth` a feature branch cannot change configuration, so
-`at_pair` reads the configuration branch's tip for both sides (R3).
+Four reads: `text(rel)` for one file as this checkout has it (the fetched branch when the
+configuration checkout is missing), `ConfigSpace.dir` for working-tree
+readers, `at_default(rel)` for readers at the default branch, and `at_pair(rel, base, head)`
+for readers that compare a branch with its base. Under `quiet` and `stealth` a feature
+branch cannot change configuration, so `at_pair` reads the configuration branch's tip for
+both sides (R3).
 
 Under `quiet` and `stealth` the product checkout's own `.fr/` is ignored, except
 `isolation-allow` (R8), and the first resolution in a process for that checkout prints
@@ -53,6 +55,11 @@ CONFIG_BRANCH: Final = "fr-config"
 CONFIG_SUFFIX: Final = "-config"
 """Under stealth, the configuration branch is the tracking `<branch>` plus this suffix, and
 the configuration clone is the tracking clone's name plus it."""
+EVERY_BRANCH: Final = (
+    "git config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+)
+"""Makes a clone fetch every branch. `git remote set-branches` cannot: it changes nothing where
+no refspec is set (a worktree of a `git clone --bare`)."""
 ALLOWLIST: Final = "isolation-allow"
 """The base-clone edit allowlist: read in the product checkout under every placement (R8)."""
 
@@ -66,6 +73,7 @@ SPACE_FILES: Final[Mapping[str, str]] = MappingProxyType(
         "ops": "ops.yaml",
         "debt": "debt.yaml",
         "candidate-install": "candidate-install",
+        "stations": "stations.yaml",
     }
 )
 """key -> file name below `.fr/`: the configuration files readers name by key."""
@@ -264,6 +272,88 @@ class ConfigSpace:
         below = _below(name)
         return f"{self.prefix}/{below}" if below else self.prefix
 
+    def text(self, name: str) -> str | None:
+        """*name* as this checkout has it: the working tree's file, or, under `quiet` and
+        `stealth` with no configuration checkout (a fresh clone, CI), the fetched branch's
+        (gh#1974, gh#2010). None: the configuration has no such file. Raises `SettingsError`
+        when that cannot be told or the file cannot be read."""
+        from fr.settings import SettingsError
+
+        try:
+            if self.ref is not None and not (self.checkout / ".git").exists():
+                return self.at_default(name)
+            return self.file(name).read_text(encoding="utf-8")
+        except FileNotFoundError, NotADirectoryError:
+            if self.ref is None:
+                self.require_whole_clone(name)
+            return None
+        except (OSError, UnicodeDecodeError) as exc:
+            raise SettingsError(f"{rel(_below(name))} is unusable: {exc}") from exc
+
+    def require_whole_clone(self, name: str, *, guarded: bool = False) -> None:
+        """Refuse to answer for *name* under `repo` from a clone that may lack the
+        configuration branch, for a quiet repo without `origin/fr-config` looks like a `repo`
+        one: a shallow clone, and one whose fetches leave that branch out (`git clone
+        --single-branch`, which `git fetch --unshallow` does not widen). With no `origin` there
+        is no such branch. A one-branch `git fetch origin <branch>` under a refspec that names
+        every branch cannot be told from a `repo` clone, and reads as absent.
+
+        *guarded*: the file selects access, so a clone whose remotes are all called something
+        else refuses too. fr reads the quiet switch from `origin` alone, so it would take a
+        quiet repo cloned with `git clone -o upstream` for a `repo` one."""
+        from fr.git import GitUnavailableError, git_answer
+        from fr.settings import SettingsError
+
+        what = rel(_below(name))
+        root = Path(self.product).absolute()
+        if not any((top / ".git").exists() for top in (root, *root.parents)):
+            return  # no repository, so no branch to miss
+        try:
+            shallow = git_answer(root, "rev-parse", "--is-shallow-repository")
+            remote = git_answer(root, "config", "--get-regexp", r"^remote\..*\.(url|fetch)$")
+        except GitUnavailableError as exc:
+            raise SettingsError(str(exc)) from exc
+        for done in (shallow, remote):
+            if done.returncode != 0 and not (done is remote and done.returncode == 1):
+                raise SettingsError(
+                    f"git cannot say whether this clone may lack {what}: {done.stderr.strip()}"
+                )
+        lines = [line.partition(" ") for line in remote.stdout.splitlines()]
+        if not any(key == "remote.origin.url" for key, _, _ in lines):
+            others = sorted(
+                {
+                    k.removeprefix("remote.").removesuffix(".url")
+                    for k, _, _ in lines
+                    if k[-4:] == ".url"
+                }
+            )
+            if guarded and others:
+                which = others[0] if len(others) == 1 else "<the remote that holds this repo>"
+                raise SettingsError(
+                    f"no remote here is called `origin` (there is {', '.join(others)}), so fr "
+                    f"cannot tell whether a reviewed branch holds {what}; run `git remote rename "
+                    f"{which} origin`, then `git fetch origin`"
+                )
+            return
+        specs = [value for key, _, value in lines if key == "remote.origin.fetch"]
+        head = f"refs/heads/{CONFIG_BRANCH}"
+        fetched = any(
+            _fetched_to(spec.removeprefix("+"), head) == f"refs/remotes/origin/{CONFIG_BRANCH}"
+            for spec in specs
+        ) and not any(
+            _fetched_to(spec[1:], head) is not None for spec in specs if spec.startswith("^")
+        )
+        if shallow.stdout.strip() != "true" and fetched:
+            return
+        if _commit(root, f"refs/remotes/origin/{CONFIG_BRANCH}") is not None:
+            return
+        raise SettingsError(
+            f"this clone may lack the branch that holds {what} (it is shallow "
+            "or fetches some branches only); fetch every branch with its history: "
+            f"`{EVERY_BRANCH}`, then `git fetch --unshallow origin` "
+            "(`git fetch origin` when it is not shallow), or `fetch-depth: 0` in CI"
+        )
+
     def at_default(self, name: str) -> str | None:
         """*name* as the default ref has it (None: absent from it). Raises `SettingsError`
         on a git failure, which never reads as absent, and under `quiet` and `stealth` when
@@ -343,6 +433,18 @@ class ConfigSpace:
         if self.placement == _QUIET:
             return self.product
         return self.checkout if (self.checkout / ".git").exists() else None
+
+
+def _fetched_to(refspec: str, ref: str) -> str | None:
+    """Where *refspec* (`<source>[:<destination>]`, no `+` or `^`) stores the remote's *ref*:
+    empty when it stores it nowhere, None when its source does not match."""
+    source, _, destination = refspec.partition(":")
+    before, star, after = source.partition("*")
+    if not star:
+        return destination if source == ref else None
+    if len(ref) < len(before + after) or not (ref.startswith(before) and ref.endswith(after)):
+        return None
+    return destination.replace("*", ref[len(before) : len(ref) - len(after)])
 
 
 def _init_command(placement: str) -> str:

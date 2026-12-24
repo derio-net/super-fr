@@ -473,8 +473,16 @@ def fetch_tip(
     if (str(repo), ref) in _FETCHED:
         return
     if not (repo / ".git").exists():
+        again = ""
+        if space.tracking is not None:
+            # The ref is named, not printed: its URL may hold a token, and a masked URL names
+            # another clone.
+            again = (
+                "; `fr isolation up --branch <branch> --stealth <ref>` makes that clone again, "
+                "where <ref> is `tracking.ref` in the workspace's `.fr-isolation`"
+            )
         raise UncheckedTipError(
-            f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read"
+            f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read{again}"
         )
     _check_origin(space, repo, what)
     if no_fetch:

@@ -38,6 +38,10 @@ debt_app = typer.Typer(
 )
 
 
+CONFIG_ERROR_LIMIT = 2000
+"""A `DebtConfigError` is fr's own text and ends in the commands that fix it."""
+
+
 def _now() -> datetime:
     """The clock, one seam for tests."""
     return datetime.now(UTC)
@@ -149,7 +153,7 @@ def debt(
             root, forge=forge, now=_now(), stale_days=stale_days, fetch=not offline, forge_why=why
         )
     except DebtConfigError as e:
-        typer.echo(f"error: {_clean(e, 300)}", err=True)
+        typer.echo(f"error: {_clean(e, CONFIG_ERROR_LIMIT)}", err=True)
         raise typer.Exit(2) from e
     typer.echo(report.model_dump_json(indent=2) if json_out else render.text(report))
 
@@ -263,7 +267,7 @@ def issue_cmd(
         else:
             client.edit_issue(slug, number, title=title, body=body)
     except DebtConfigError as e:
-        typer.echo(f"error: {_clean(e, 300)}", err=True)
+        typer.echo(f"error: {_clean(e, CONFIG_ERROR_LIMIT)}", err=True)
         raise typer.Exit(2) from e
     except UnsupportedForgeOperation as e:
         typer.echo(f"error: this forge cannot do `{_clean(e.op)}` ({_clean(e)})", err=True)
@@ -549,7 +553,7 @@ def archive_pr_cmd(
         client = _client(root)
         report = _compute(root, client, slug, stale_days)
     except DebtConfigError as e:
-        typer.echo(f"error: {_clean(e, 300)}", err=True)
+        typer.echo(f"error: {_clean(e, CONFIG_ERROR_LIMIT)}", err=True)
         raise typer.Exit(2) from e
     except FORGE_ERRORS as e:
         typer.echo(f"error: the forge refused: {_clean(e, 300)}", err=True)
