@@ -30,6 +30,7 @@ from fr.artifacts.trigger import ensure_artifacts_current
 from fr.binary_identity import current_identity
 from fr.binary_identity import enforce as enforce_binary_identity
 from fr.commands import dod_cmd as _dod_cmd  # noqa: F401 — `fr run dod` on run_app (R18)
+from fr.commands import run_ready_cmd as _run_ready_cmd  # noqa: F401 — `fr run ready`
 from fr.commands.acceptance_cmd import acceptance_app
 from fr.commands.apply_cmd import apply_command
 from fr.commands.archive_cmd import archive_command
@@ -89,6 +90,7 @@ class _FrGroup(TyperGroup):
         tokens = [*getattr(ctx, "_protected_args", ()), *ctx.args]
         ctx.meta["fr_argv"] = tokens
         command = self._command(tokens)
+        ctx.meta["fr_verb"] = command.partition(" ")[2] if command else None
         ctx.meta["unit_projection"] = command in {"run status", "pickup"} and "--json" in tokens
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
@@ -271,5 +273,7 @@ def main(
     enforce_binary_identity()
     if ctx.invoked_subcommand != "acceptance" and not ctx.meta.get("unit_projection"):
         ensure_artifacts_current(
-            argv=ctx.meta["fr_argv"], invoked_subcommand=ctx.invoked_subcommand
+            argv=ctx.meta["fr_argv"],
+            invoked_subcommand=ctx.invoked_subcommand,
+            invoked_verb=ctx.meta["fr_verb"],
         )

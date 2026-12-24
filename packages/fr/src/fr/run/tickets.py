@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
+from types import UnionType
 from typing import Any, Literal
 
 from fr.git import GitUnavailableError
@@ -16,11 +19,11 @@ from fr.run.model import (
     RunStateError,
     Ticket,
     dump_run_state,
-    load_run_state,
     workflow_schema,
 )
-from fr.run.ticket_inputs import Inputs, cause, collect, moved
+from fr.run.ticket_inputs import Drift, Inputs, cause, collect, moved
 from fr.run.ticket_inputs import digest as digest
+from fr.run.ticket_source import TicketSource, checkout
 from fr.settings import SettingsError
 from fr.workflow.artifacts import IMPLIED_INPUTS_BY_UNIT
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
@@ -40,6 +43,39 @@ WAKE_PUBLICATION = "publication"
 ISSUABLE_WAKES = frozenset({WAKE_OPERATOR, WAKE_RETURN, WAKE_RESTORE})
 """The waits a new attempt may still be issued over: each names the held unit itself."""
 INELIGIBLE = "held phase no longer eligible"
+_TERMS: dict[str, type | UnionType] = {
+    "step": str,
+    "kind": str,
+    "agent": str | None,
+    "tier": str | None,
+    "skills": list,
+    "requires": list,
+    "gate": str | None,
+    "coordinator": dict | None,
+    "prerequisites": list,
+    "emits": list,
+    "evidence": list,
+    "executor": str,
+    "station_defaulted": bool,
+}
+"""What of a unit its ticket keeps as `terms`, and the type of each; a list or a mapping holds
+text alone."""
+
+
+def sound_terms(terms: dict[str, Any]) -> bool:
+    """Whether *terms*, read from a cursor anyone may have written, can be read as a ticket's:
+    no name but those fr issues, each with a value of the type fr gives it, and the two every
+    ticket is judged by."""
+    return {"step", "evidence"} <= terms.keys() <= _TERMS.keys() and all(
+        isinstance(value, _TERMS[name]) and all(isinstance(part, str) for part in _parts(value))
+        for name, value in terms.items()
+    )
+
+
+def _parts(value: object) -> Iterable[object]:
+    if isinstance(value, dict):
+        return chain(value, value.values())
+    return value if isinstance(value, list) else ()
 
 
 def execution(shape: WorkflowManifest) -> dict[str, str]:
@@ -87,18 +123,16 @@ def sealed(state: RunState, key: str, attempt: Attempt, ticket: Ticket) -> RunSt
     return replace(state, key, attempt.model_copy(update={"ticket": signed}))
 
 
-def verify_cursor(root: Path, state: RunState, key: str, attempt: Attempt) -> Ticket:
+def verify_cursor(source: TicketSource, state: RunState, key: str, attempt: Attempt) -> Ticket:
     ticket = attempt.ticket
     if not ticket or ticket.receipt or sealed(state, key, attempt, ticket) != state:
         raise RunStateError("cursor differs from the issued revision or its validated transitions")
-    verify_disk(root, state)
+    verify_disk(source, state)
     return ticket
 
 
-def verify_disk(root: Path, state: RunState) -> None:
-    from fr.artifacts.layout import layout_for
-
-    path = layout_for(root, read_only=True).path("run", state.run)
+def verify_disk(source: TicketSource, state: RunState) -> None:
+    path = source.layout.path("run", state.run)
     if path.read_bytes() != dump_run_state(state).encode():
         raise RunStateError("cursor bytes changed outside this attempt")
 
@@ -106,15 +140,16 @@ def verify_disk(root: Path, state: RunState) -> None:
 def before_advance(root: Path, state: RunState, shape: WorkflowManifest, redispatch: bool) -> None:
     if state.missing_capability:
         raise RunStateError(f"{state.missing_capability}; retry with --available once restored")
+    source = checkout(root)
     for owner, key, active in liveness.open_attempts(state):
         if not active.ticket:
             continue
         if owner != state.cursor:
             raise RunStateError(f"reconcile {owner} before dispatch")
-        issued = verify_cursor(root, state, key, active)
+        issued = verify_cursor(source, state, key, active)
         if issued.effect == "command":
             raise RunStateError("uncertain command effect; inspect before recovery")
-        decision = decide(root, state, shape)
+        decision = decide(source, state, shape)
         if decision.key != key or decision.ineligible:
             raise RunStateError(f"{key}: {INELIGIBLE}; restore the plan or abandon")
         if not redispatch and decision.stale:
@@ -148,6 +183,9 @@ class Decision:
     execution: dict[str, str]
     changes: tuple[str, ...]
     terms: dict[str, Any]
+    drift: Drift
+    """How the inputs read now differ from what the held unit was issued over; with nothing
+    held, only those that cannot be read."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
 
@@ -155,6 +193,19 @@ class Decision:
     def stale(self) -> bool:
         """The held unit's inputs, contract, cursor or code moved since it was issued."""
         return bool(self.terms["wake"] == WAKE_RESTORE)
+
+    @property
+    def unmet(self) -> str | None:
+        """Why an input the unit takes is missing, unreadable or changed since its issue; None
+        when none is. Neither product code that moved nor the checkout read from (its branch,
+        its feature, how its origin is spelled) is an input."""
+        inputs = Drift(
+            tuple(p for p in self.drift.problems if p not in self.inputs.misplaced),
+            self.terms["references"] != self.inputs.references(),
+            False,
+            self.drift.inputs,
+        )
+        return inputs.reason() if inputs else None
 
     def effect(self, previous: RunState) -> Literal["gate", "command", "agent"]:
         """What an issued attempt does: clear a pending gate, run a command, or dispatch."""
@@ -199,26 +250,7 @@ class Decision:
             feature=self.inputs.feature,
             references=self.inputs.references(),
             station=self.step.role,
-            terms=public(
-                {
-                    name: self.terms[name]
-                    for name in (
-                        "step",
-                        "kind",
-                        "agent",
-                        "tier",
-                        "skills",
-                        "requires",
-                        "gate",
-                        "coordinator",
-                        "prerequisites",
-                        "emits",
-                        "evidence",
-                        "executor",
-                        "station_defaulted",
-                    )
-                }
-            ),
+            terms=public({name: self.terms[name] for name in _TERMS}),
             effect=self.effect(previous),
             inputs=self.inputs.revisions,
             product_head=self.inputs.head,
@@ -232,11 +264,12 @@ class Decision:
         )
 
 
-def next_unit(root: Path, state: RunState, owner: Step) -> tuple[Step, str, str | None]:
+def next_unit(source: TicketSource, state: RunState, owner: Step) -> tuple[Step, str, str | None]:
     if not owner.iterates:
         return owner, liveness.flat_unit_key(owner.id), None
-    phases, _ = steps.group_phases(root, state)
-    solo.check_member_stop(root, state, owner, phases, state.stop_after)
+    root, layout = source.root, source.layout
+    phases, _ = steps.group_phases(root, state, layout=layout)
+    solo.check_member_stop(root, state, owner, phases, state.stop_after, layout=layout)
     expected_keys = steps.expected_group_items(owner, phases)
     record = state.steps[owner.id]
     held = next(
@@ -278,7 +311,7 @@ def _requirements(
 
 
 def _blockers(
-    root: Path,
+    source: TicketSource,
     state: RunState,
     owner: Step,
     key: str,
@@ -286,12 +319,14 @@ def _blockers(
     attempt: Attempt | None,
     changes: tuple[str, ...],
     contract: str,
-) -> tuple[list[str], bool]:
-    """Why the unit cannot go on as it stands, in reporting order, and whether a held phase
-    fell out of the plan in force (`INELIGIBLE`)."""
+) -> tuple[list[str], Drift, bool]:
+    """Why the unit cannot go on as it stands, in reporting order, how its inputs moved, and
+    whether a held phase fell out of the plan in force (`INELIGIBLE`)."""
     record = state.steps[owner.id]
     ticket = attempt.ticket if attempt else None
+    root, layout = source.root, source.layout
     blockers = list(inputs.problems)
+    drift = inputs.drift(ticket) if ticket else Drift(inputs.problems, False, False, ())
     ineligible = False
     if owner.iterates:
         if (
@@ -299,15 +334,15 @@ def _blockers(
             and "plan" in inputs.revisions
             and ticket.inputs.get("plan") != inputs.revisions["plan"]
         ):
-            phases, _ = steps.group_phases(root, state)
+            phases, _ = steps.group_phases(root, state, layout=layout)
             ineligible = key not in steps.expected_group_items(owner, phases)
             if ineligible:
                 blockers.append(INELIGIBLE)
-        if record.state != "running" and manual_placement_errors(root, state)[1]:
+        if record.state != "running" and manual_placement_errors(root, state, layout=layout)[1]:
             blockers.append("mis-placed manual phase")
     if state.stop_after and state.stop_after.step == state.cursor:
         try:
-            solo.require_inputs(root, state, owner)
+            solo.require_inputs(root, state, owner, layout=layout)
         except RunStateError as error:
             blockers.append(str(error))
     if state.missing_capability:
@@ -316,17 +351,21 @@ def _blockers(
         blockers.append("workflow order changed; reshape before dispatch")
     if ticket and attempt:
         try:
-            verify_cursor(root, state, key, attempt)
+            verify_cursor(source, state, key, attempt)
         except RunStateError as error:
             blockers.append(f"unexpected cursor revision: {cause(error, root)}")
         if ticket.contract != contract:
             blockers.append("changed contract: " + ", ".join(changes))
-        drift = inputs.drift(ticket)
         if drift.source or drift.inputs:
             blockers.append("changed inputs")
         if drift.product:
             blockers.append("changed product code")
-    return blockers, ineligible
+    return blockers, drift, ineligible
+
+
+def finished(state: RunState, shape: WorkflowManifest) -> bool:
+    """Whether the run's last step is done: it has no next unit."""
+    return state.cursor == shape.steps[-1].id and state.steps[state.cursor].state == "done"
 
 
 def _next_action(
@@ -354,7 +393,7 @@ def _next_action(
     elif state.paused:
         blockers.append("paused")
         wake = WAKE_CONTINUE
-    elif record.state == "done" and owner.id == shape.steps[-1].id:
+    elif finished(state, shape):
         action = "complete"
     elif liveness.gate_pending(owner, record):
         blockers.append(owner.id)
@@ -368,13 +407,13 @@ def _next_action(
 
 
 def decide(
-    root: Path, state: RunState, shape: WorkflowManifest, *, remote: bool = False
+    source: TicketSource, state: RunState, shape: WorkflowManifest, *, remote: bool = False
 ) -> Decision:
     owner = steps.step_by_id(shape, state.cursor)
     record = state.steps[owner.id]
-    step, key, item = next_unit(root, state, owner)
+    step, key, item = next_unit(source, state, owner)
     requirements, supplied = _requirements(state, shape, owner, step)
-    inputs = collect(root, state, tuple(n for n in requirements if n not in supplied))
+    inputs = collect(source, state, tuple(n for n in requirements if n not in supplied))
     fields = execution(shape)
     changes = contract_changes(state, fields)
     contract = digest(fields)
@@ -382,14 +421,16 @@ def decide(
     held = liveness.hold_on(record, key, running=running)
     attempt = held.holder if held else None
     ticket = attempt.ticket if attempt else None
-    blockers, ineligible = _blockers(root, state, owner, key, inputs, attempt, changes, contract)
+    blockers, drift, ineligible = _blockers(
+        source, state, owner, key, inputs, attempt, changes, contract
+    )
     action, executor, wake = _next_action(
         state, shape, owner, step, key, bool(held), ticket is not None, blockers
     )
     phase = steps.item_phase(item) if item else None
     tier = effective_tier(step, owner)
     if phase and not ticket:
-        tier = dispatch_tier(root, state, tier, phase)
+        tier = dispatch_tier(source.root, state, tier, phase, layout=source.layout)
     terms = {
         "version": 1,
         "space": inputs.layout.placement,
@@ -444,12 +485,12 @@ def decide(
             **ticket.terms,
         )
     if remote:
-        terms.update(inputs.publication(root, state, ticket))
+        terms.update(inputs.publication(source, state, ticket))
         if blockers or supplied:
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
-    return Decision(owner, step, key, item, inputs, fields, changes, terms, ineligible)
+    return Decision(owner, step, key, item, inputs, fields, changes, terms, drift, ineligible)
 
 
 def capability(
@@ -464,7 +505,7 @@ def capability(
         if missing or no_dispatch or not state.missing_capability:
             raise RunStateError("--available clears an existing capability hold only")
         return state.model_copy(update={"missing_capability": None})
-    decision = decide(root, state, shape)
+    decision = decide(checkout(root), state, shape)
     if decision.terms["ticket"] or state.paused:
         raise RunStateError("report missing capabilities before dispatch")
     if missing is not None:
@@ -481,6 +522,7 @@ def capability(
 def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> None:
     """Never infer completion by abandoning an uncertain command or copying stale proof."""
     contract = digest(execution(shape))
+    source = checkout(root)
     expected: dict[str, str] = {}
     for step in state.steps.values():
         for key in units.unit_keys(step):
@@ -489,7 +531,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 if not ticket or attempt.outcome in ("failed", "abandoned"):
                     continue
                 if not attempt.returned:
-                    verify_cursor(root, state, key, attempt)
+                    verify_cursor(source, state, key, attempt)
                     if ticket.effect == "command":
                         raise AdoptError("uncertain command effect; inspect before superseding")
                 if ticket.contract != contract:
@@ -497,11 +539,11 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
                 expected.update(ticket.expected_inputs)
                 expected.update(ticket.results or {})
                 if ticket.station == "reviewer" or ticket.effect == "gate":
-                    inputs = collect(root, state, ())
+                    inputs = collect(source, state, ())
                     if inputs.product_changed(ticket):
                         raise AdoptError("product changed since review; cannot transfer proof")
     if expected:
-        inputs = collect(root, state, tuple(expected))
+        inputs = collect(source, state, tuple(expected))
         if inputs.problems:
             raise AdoptError(
                 f"inputs cannot be read ({', '.join(inputs.problems)}); "
@@ -511,7 +553,7 @@ def check_supersession(root: Path, state: RunState, shape: WorkflowManifest) -> 
             raise AdoptError(f"inputs changed ({', '.join(changed)}); cannot transfer issued proof")
 
 
-def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunState:
+def refresh_gate(source: TicketSource, state: RunState, shape: WorkflowManifest) -> RunState:
     """A CLI clearance covers exactly the approved command, inputs and code."""
     owner = steps.step_by_id(shape, state.cursor)
     record = state.steps.get(owner.id)
@@ -528,7 +570,7 @@ def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunSta
     )
     if not prior:
         return state
-    inputs = collect(root, state, owner.needs)
+    inputs = collect(source, state, owner.needs)
     if owner.gate and prior.contract == digest(execution(shape)) and not inputs.drift(prior):
         return state
     if not owner.gate:
@@ -539,7 +581,7 @@ def refresh_gate(root: Path, state: RunState, shape: WorkflowManifest) -> RunSta
 
 
 def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str) -> RunState:
-    decision = decide(root, state, shape)
+    decision = decide(checkout(root), state, shape)
     record = state.steps[state.cursor]
     if units.open_attempt(record, decision.key):
         raise RunStateError("uncertain command effect; inspect before recovery")
@@ -548,28 +590,48 @@ def start_command(root: Path, state: RunState, shape: WorkflowManifest, now: str
     return decision.issue(steps.with_step(state, state.cursor, updated), state)
 
 
-def project(root: Path, run: str) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Projected:
+    """The exported unit, with the cursor and the shape it was decided from and why an input it
+    takes is *unmet* (`Decision.unmet`), for a caller that names those apart."""
+
+    state: RunState
+    shape: WorkflowManifest
+    unit: dict[str, Any]
+    unmet: str | None = None
+
+
+def project(source: TicketSource, run: str) -> dict[str, Any]:
+    return projected(source, run).unit
+
+
+def projected(source: TicketSource, run: str) -> Projected:
+    root, layout = source.root, source.layout
     try:
-        state = load_run_state(root, run, read_only=True)
-        manifest = steps.resolve_manifest_for_state(root, state)
-        state = refresh_gate(root, state, manifest)
+        state = source.load(run)
+        shape = source.manifest(state)
+        state = refresh_gate(source, state, shape)
         try:
-            terms = decide(root, state, manifest, remote=True).terms
+            decision = decide(source, state, shape, remote=True)
         except (AdoptError, RunStateError) as error:
-            if not steps.step_by_id(manifest, state.cursor).iterates:
+            if not steps.step_by_id(shape, state.cursor).iterates:
                 raise
-            return {
+            what = "unreadable plan or phase selection"
+            unit = {
                 "version": 1,
                 "run": state.run,
                 "step": state.cursor,
                 "action": "wait",
-                "blockers": [f"unreadable plan or phase selection: {cause(error, root)}"],
+                "blockers": [f"{what}: {cause(error, root)}"],
                 "wake": WAKE_REPAIR_PLAN,
                 "remote_ready": False,
             }
+            return Projected(state, shape, unit, f"{what}: {cause(error, root, layout.root)}")
         from fr.run.publication import waiting
 
-        if pending := waiting(root, state):
+        terms, unmet = decision.terms, decision.unmet
+        if not source.published and (pending := waiting(root, state, layout)):
+            unmet = None  # an interrupted write of this host explains what it left
             terms.update(
                 action="wait",
                 blockers=[pending],
@@ -578,7 +640,7 @@ def project(root: Path, run: str) -> dict[str, Any]:
                 publication=pending,
                 handoff=None,
             )
-        return {k: public(v) for k, v in terms.items()}
+        return Projected(state, shape, {k: public(v) for k, v in terms.items()}, unmet)
     except (
         OSError,
         ValueError,

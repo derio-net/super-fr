@@ -25,7 +25,7 @@ from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_full_sha
 from fr.artifacts.layout import FEATURE_FILE
 from fr.artifacts.paths import control_character
-from fr.yamlio import StrictLoader
+from fr.yamlio import StrictLoader, load_foreign
 
 SCHEMA: Final = 1
 FILE: Final = FEATURE_FILE
@@ -161,16 +161,13 @@ def _loc(parts: tuple[Any, ...]) -> str:
 
 def _load(text: str, limit: int) -> tuple[Any, str | None]:
     """(what *text* holds, None), or (None, why it cannot be read). The text is somebody
-    else's: YAML's own constructors raise whatever they meet (a date that is none, a bad
-    tag, nesting deeper than the stack), and none of it may reach a reader of the others."""
+    else's (`load_foreign`): nothing it makes YAML raise may reach a reader of the others."""
     if len(text.encode("utf-8", "surrogateescape")) > limit:
         return None, f"is longer than {limit} bytes"
     try:
-        return yaml.load(text, Loader=StrictLoader), None  # noqa: S506 - a safe loader
+        return load_foreign(text, StrictLoader), None
     except yaml.YAMLError as e:
         return None, f"not valid YAML: {e}"
-    except Exception as e:
-        return None, f"not valid YAML: {type(e).__name__}: {str(e)[:200]}"
 
 
 def claimed_by(text: str) -> tuple[str | None, str | None]:

@@ -21,6 +21,7 @@ from typing import Any
 from rich.markup import escape
 
 import fr.bindings
+from fr.artifacts.layout import Layout
 from fr.artifacts.paths import emitted_path
 from fr.bindings.health import BindingHealth, check_bindings
 from fr.bindings.probe import default_probe_cache
@@ -324,7 +325,14 @@ only ever miss, which is how every real fr-goal dispatch came to record
 `model: null`."""
 
 
-def dispatch_tier(repo_root: Path, state: RunState, tier: str | None, phase_n: int) -> str | None:
+def dispatch_tier(
+    repo_root: Path,
+    state: RunState,
+    tier: str | None,
+    phase_n: int,
+    *,
+    layout: Layout | None = None,
+) -> str | None:
     """`tier` with `PHASE_TIER_SENTINEL` replaced by phase `phase_n`'s own
     tier — what a dispatch RECORD needs, as opposed to what the brief says.
 
@@ -338,7 +346,7 @@ def dispatch_tier(repo_root: Path, state: RunState, tier: str | None, phase_n: i
     phase header is enough for both."""
     if tier != PHASE_TIER_SENTINEL:
         return tier
-    return phase_tier(repo_root, state, phase_n)
+    return phase_tier(repo_root, state, phase_n, layout=layout)
 
 
 def resolved_model(repo_root: Path, harness: str | None, tier: str | None) -> str | None:
@@ -1004,7 +1012,9 @@ def nothing_running_refusal(subject: str, detail: str, run_id: str) -> str:
     )
 
 
-def manual_placement_errors(repo_root: Path, state: RunState) -> tuple[str | None, list[str]]:
+def manual_placement_errors(
+    repo_root: Path, state: RunState, *, layout: Layout | None = None
+) -> tuple[str | None, list[str]]:
     """`(plan_rel, messages)` — every way this run's plan mis-places a manual
     phase (spec §3.D.2). Empty when the plan is fine, missing or unparseable.
 
@@ -1027,7 +1037,7 @@ def manual_placement_errors(repo_root: Path, state: RunState) -> tuple[str | Non
     if plan_rel is None:  # pragma: no cover — `group_phases` refused first
         return None, []
     try:
-        plan = parse(emitted_path(repo_root, plan_rel))
+        plan = parse(emitted_path(repo_root, plan_rel, layout=layout))
     except PlanSchemaError:  # pragma: no cover — `group_phases` refused first
         return plan_rel, []
     return plan_rel, [i.message for i in _manual_placement_issues(plan) if i.severity == "error"]

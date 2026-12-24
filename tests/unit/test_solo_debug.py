@@ -267,9 +267,12 @@ def _filing_at_deliver(tmp_path, monkeypatch):
 def _deliver_decision(root):
     from fr.run import steps, tickets
     from fr.run.model import load_run_state
+    from fr.run.ticket_source import checkout
 
     state = load_run_state(root, "r")
-    return state, tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+    return state, tickets.decide(
+        checkout(root), state, steps.resolve_manifest_for_state(root, state)
+    )
 
 
 def test_filing_and_resolving_at_a_debug_deliver_are_transitions_of_its_attempt(

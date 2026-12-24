@@ -52,6 +52,7 @@ import yaml
 
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import Bookkeeping, append, bookkeeping_in, shown_item
+from fr.yamlio import load_foreign
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Feature, Layout
@@ -217,7 +218,7 @@ def parse_cache(
     """`read_cache` over the file's *text* (read from a checkout, or at a ref through the
     view): the records, oldest first, and a notice when it is not a readable list."""
     try:
-        data = yaml.safe_load(text)
+        data = load_foreign(text)
     except yaml.YAMLError as e:
         return [], f"{where}: unreadable merged cache ({e}); ignored"
     if data is None:
@@ -303,13 +304,19 @@ class _Git:
         self.root = Path(root)
 
     def out(self, *args: str) -> str | None:
+        said = self.lines(*args)
+        return None if said is None else "\n".join(said).strip()
+
+    def lines(self, *args: str) -> list[str] | None:
+        """git's own lines: a name anyone may have pushed holds other line separators, other
+        spaces and bytes that are no text."""
         from fr.git import GitUnavailableError, git_answer
 
         try:
-            done = git_answer(self.root, *args)
+            done = git_answer(self.root, *args, errors="surrogateescape")
         except GitUnavailableError:
             return None
-        return done.stdout.strip() if done.returncode == 0 else None
+        return done.stdout.split("\n") if done.returncode == 0 else None
 
     def commit(self, rev: str) -> str | None:
         return self.out("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}") or None
@@ -366,7 +373,7 @@ def has_remote_branch(product_root: Path, ref: str, branch: str) -> bool:
 
 def _branch_refs(git: _Git, *, strict: bool = False) -> dict[str, str]:
     """Every local and remote-tracking branch ref and the commit it names, in one read."""
-    listed = git.out(
+    listed = git.lines(
         "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"
     )
     if strict and listed is None:
@@ -374,7 +381,7 @@ def _branch_refs(git: _Git, *, strict: bool = False) -> dict[str, str]:
 
         raise ViewUnreachable("cannot read product branch refs for dispatch")
     out: dict[str, str] = {}
-    for line in (listed or "").splitlines():
+    for line in listed or ():
         sha, _, name = line.partition(" ")
         if sha and name:
             out[name] = sha

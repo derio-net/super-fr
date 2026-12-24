@@ -5,7 +5,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/verification/**
-reviewed: 2026-12-21 `.fr/triage.yaml`, `.fr/settings.yaml` and the example strategy file are named as files of the configuration space (docs-placement-accuracy); 2026-12-20 still true; the gate-pass marker gains run, landing and obligations for a schema-2 run (fr.verification.lifecycle), no strategy change; 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
+reviewed: 2026-12-23 still true; a strategy file is read under a size limit no real one is near (#2186); 2026-12-21 `.fr/triage.yaml`, `.fr/settings.yaml` and the example strategy file are named as files of the configuration space (docs-placement-accuracy); 2026-12-20 still true; the gate-pass marker gains run, landing and obligations for a schema-2 run (fr.verification.lifecycle), no strategy change; 2026-12-19 the environments rule is unchanged; the hint now names fr-config under quiet and explicit repo initialization otherwise
 ---
 
 # Verification strategies

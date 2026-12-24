@@ -32,6 +32,7 @@ from pydantic import (
 )
 
 from fr.gates import PostMergeGate, read_old_gate
+from fr.yamlio import load_foreign
 
 SUPPORTED_SCHEMAS = (1, 2)
 """Schema 2 adds `gate:` (spec 2026-10-14 exit-gates R3); schema 1 stays valid."""
@@ -134,7 +135,7 @@ def parse_strategy(text: str, source: str) -> StrategyManifest:
     file and the field.
     """
     try:
-        raw = yaml.safe_load(text)
+        raw = load_foreign(text)
     except yaml.YAMLError as e:
         raise StrategyError(f"{source}: invalid YAML: {e}") from e
 
