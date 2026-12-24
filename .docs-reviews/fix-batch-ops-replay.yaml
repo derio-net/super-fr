@@ -1,0 +1,7 @@
+reviewed: 2026-12-24
+pages:
+  docs/epics.md: "#1959: only the error text of a push that lost its connection changed; the page says that an unlanded write stops, which holds"
+  docs/explainers/fr-triage.md: "#1959, #2012, #2035: the page describes neither how a failed state push is worded, nor the ops rebase, nor how paths reach git"
+  docs/fr-writer-trust.md: "#1959: the stealth copy push names a lost connection as one; what a move refuses and rolls back is unchanged"
+  docs/reference/cli.md: "#1959: no command, option or help line changed"
+  docs/herdr-control-sessions.md: "#1959: only the driver's stop line for a lease release over a lost connection changed; the page does not describe it"

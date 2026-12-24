@@ -7,15 +7,19 @@ that can fail, miss or be cut holds: a tag or fragment read that fails raises (n
 built), and a label read that fails makes the gate state unknown (`ReleaseInputs.unknown`),
 which R35a turns into a candidate, never a final.
 
-The PRs merged since the last final are the ones the default branch's first-parent log names
-since that tag (a merge commit's `Merge pull request #N`, a squash's `(#N)`): what the queue
-and the forge land, read from git, so no forge list can be cut short.
+The PRs merged since the last final are the ones the forge says brought each commit of the
+default branch's first-parent line after that tag (#2085): a squash whose message lost its
+`(#N)` and a rebase's replayed commits name no PR, so a subject is asked only when the forge
+names none (`Merge pull request #N` or `(#N)`: a pushed landing it left closed unmerged). A
+commit with neither is a direct push, or a release commit, and holds nothing.
+`scripts/release_forge.py`'s `landed_prs` is the same rule for the check before the tag.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from fr.gates import FinalEnvs
@@ -24,7 +28,7 @@ from fr.reason_text import safe_reason
 from fr.release_status import last_final_tag
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError, git
-from fr.triage.ops_pre_pass import ops_pre_verified, vouched_passes
+from fr.triage.ops_pre_pass import Follows, lifecycle_waits, ops_pre_verified, vouched_passes
 from fr.triage.queue_exec import EntryInput, ReleaseRun
 from fr.triage.queue_release import ReleaseInputs, ReleaseProgramError
 from fr.triage.wave_queue import QueueConfig
@@ -60,20 +64,27 @@ def read_tags(checkout: Checkout) -> dict[str, str]:
     return tags
 
 
-def logged_prs(checkout: Checkout, since_sha: str | None, default: str) -> dict[int, str]:
-    """PR number -> the committer date of the commit that landed it, for every PR the
-    first-parent log of `origin/<default>` names after *since_sha* (every one: None)."""
+@dataclass(frozen=True)
+class Landing:
+    """One commit of the default branch's first-parent line: when it was committed, and the
+    PR its subject names (None: it names none)."""
+
+    sha: str
+    date: str
+    named: int | None
+
+
+def landings(checkout: Checkout, since_sha: str | None, default: str) -> list[Landing]:
+    """Every first-parent commit of `origin/<default>` after *since_sha* (all: None), newest
+    first. None is dropped by its author or subject (security review p9)."""
     span = f"{since_sha}..origin/{default}" if since_sha else f"origin/{default}"
-    out = git(["log", "--first-parent", span, "--format=%cI%x00%s"], checkout.path)
-    dates: dict[int, str] = {}
+    out = git(["log", "--first-parent", span, "--format=%H%x00%cI%x00%s"], checkout.path)
+    found: list[Landing] = []
     for line in out.splitlines():
-        # never dropped by its author or subject (security review p9): a commit named like the
-        # release bot, or titled like a release, that names a PR is that PR's landing, and a
-        # release commit names no PR, so it counts for nothing anyway
-        date, _, subject = line.partition("\x00")
-        if m := _PR_SUBJECT.search(subject):
-            dates.setdefault(int(m.group(1) or m.group(2)), date)
-    return dates
+        sha, date, subject = line.split("\x00", 2)
+        m = _PR_SUBJECT.search(subject)
+        found.append(Landing(sha, date, int(m.group(1) or m.group(2)) if m else None))
+    return found
 
 
 def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
@@ -85,6 +96,19 @@ def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
         "headRefName": str(view.get("head_ref") or ""),
         "isCrossRepository": head_repo.lower() != repo.lower(),
     }
+
+
+def _typed_waits(
+    client: Any, repo: str, number: int, head: str, follows: Follows, record: dict[str, Any]
+) -> str | None:
+    """Put what PR *number*'s runs published and still owe at *head* on *record*
+    (`lifecycleWaits`, as the check before the tag reads it); why it could not be read, or None."""
+    try:
+        record["lifecycleWaits"] = list(lifecycle_waits(client, repo, number, head,
+                                                        follows=follows))  # fmt: skip
+    except _ERRORS as exc:
+        return f"PR #{number}'s typed obligations could not be read ({safe_reason(exc)})"
+    return None
 
 
 def release_inputs(
@@ -113,8 +137,21 @@ def release_inputs(
     fr_sha = checkout.rev_parse("refs/remotes/origin/fr") if placement == "quiet" else None
     unknown: str | None = None
     merged: list[dict[str, Any]] = []
-    for number, date in sorted(logged_prs(checkout, tags.get(last) if last else None,
-                                          default).items()):  # fmt: skip
+    dates: dict[int, str] = {}  # newest first: a PR of several commits keeps its last one's
+    for commit in landings(checkout, tags.get(last) if last else None, default):
+        try:
+            merges = [p for p in client.prs_for_commit(repo, commit.sha) if p.get("merged")]
+            if any(not p.get("base") for p in merges):
+                raise TriageError("the forge named no base branch for its PR")
+            brought = [int(p["number"]) for p in merges if p["base"] == default]
+        except _ERRORS as exc:
+            unknown = unknown or (
+                f"the PR of commit {commit.sha[:12]} could not be read ({safe_reason(exc)})"
+            )
+            brought = []
+        for number in brought or ([] if commit.named is None else [commit.named]):
+            dates.setdefault(number, commit.date)
+    for number, date in sorted(dates.items()):
         try:
             view = client.pr_view(repo, number)
         except FORGE_ERRORS as exc:
@@ -139,13 +176,22 @@ def release_inputs(
                                                               record["labels"]))  # fmt: skip
             except _ERRORS as exc:
                 unknown = unknown or safe_reason(exc)
+        unread = _typed_waits(client, repo, number, str(view.get("head_oid") or ""),
+                              checkout.landed_succession, record)  # fmt: skip
+        unknown = unknown or unread
         merged.append(record)
     slot: dict[int, dict[str, Any]] = {}
-    for entry in entries:
+    for entry in entries:  # not landed yet, so a merge in it is judged against main as it is
         try:
             slot[entry.pr] = _record(client.pr_view(repo, entry.pr), entry.pr, repo)
         except FORGE_ERRORS as exc:
             unknown = unknown or f"PR #{entry.pr} could not be read ({exc})"
+            continue
+        unread = _typed_waits(client, repo, entry.pr, entry.head,
+                              lambda a, b: checkout.clean_succession(a, b,
+                                                                     base=checkout.default_ref),
+                              slot[entry.pr])  # fmt: skip
+        unknown = unknown or unread
     earlier: dict[str, list[dict[str, Any]]] = {}
     if fr_sha is not None:  # p5-r2: a reused head does not inherit the last PR's fragment
         heads = {str(p["headRefName"]) for p in [*merged, *slot.values()] if p["headRefName"]}
@@ -153,11 +199,17 @@ def release_inputs(
             prs = client.list_prs_by_head(repo, head)
             if len(prs) >= HEAD_LIMIT:
                 raise ReleaseProgramError(f"the PRs merged from {head!r} reached the read's limit")
-            earlier[head] = [p for p in prs if p.get("mergedAt")]
+            # as the check before the tag: a merge into another branch released nothing
+            earlier[head] = [p for p in prs if p.get("mergedAt")
+                             and p.get("baseRefName") in (None, default)]  # fmt: skip
         by_number = {int(p["number"]): p for prs in earlier.values() for p in prs}
         for record in merged:  # the forge's merge time, where it has one
             if (known := by_number.get(int(record["number"]))) is not None:
                 record["mergedAt"] = known["mergedAt"]
+                # A fork's fragment is filed under its owner, named only when this read lists
+                # the fork's PRs: a REST one does not, and an earlier PR's fragment would then
+                # count as this one's.
+                record["headRepositoryOwner"] = known.get("headRepositoryOwner")
     return ReleaseInputs(
         tags=tags, last_final=last, since=since, merged=merged, earlier=earlier, fr_sha=fr_sha,
         envs=envs, envs_missing=envs_missing, unknown=unknown, slot_prs=slot,

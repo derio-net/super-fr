@@ -97,7 +97,12 @@ class StateRefConflict(TriageError):  # noqa: N818 - the name the plan and spec 
     """The remote's ref is not the one this push was based on: someone else wrote it."""
 
 
-class StateRefPushRefused(TriageError):  # noqa: N818 - named beside StateRefConflict
+class StateRefPushFailed(TriageError):  # noqa: N818 - named beside StateRefConflict
+    """The push did not complete and no lease was stale: a connection that failed, or the
+    remote's refusal (`StateRefPushRefused`). The state stays local until a push succeeds."""
+
+
+class StateRefPushRefused(StateRefPushFailed):
     """The remote refused the push (a permission, a hook, a proxy), and no lease was stale:
     nothing on the remote moved, and the state stays local until a push succeeds."""
 
@@ -394,7 +399,8 @@ def push_state(
     *expected_old* (None: it must not exist yet). The new sha; `StateRefConflict` when the
     remote moved, `StateRefPushRefused` when the remote refused the push for any other
     reason (a permission, a hook, a proxy's HTTP 403), and either way nothing on the
-    remote changed and the base is kept.
+    remote changed; `StateRefPushFailed` itself when the connection failed (gh#1959). The
+    base is kept each time.
 
     First, the privacy guard (R8): *state_repo*'s visibility is read from the forge through
     *client* (`GET repos/{state_repo}`), and the push is refused (`PrivacyError`, nothing
@@ -454,6 +460,11 @@ def push_state(
             f"{remote_repo} refused the push of {ref} (not another writer: the ref did not "
             f"move): {exc}"
         ) from exc
+    except gitseam.TransientPushError as exc:
+        raise StateRefPushFailed(
+            f"the push of {ref} to {remote_repo} did not complete (a failed connection, not a "
+            f"refusal): {exc}"
+        ) from exc
     if not landed:
         raise StateRefConflict(
             f"{ref} on {remote_repo} is no longer {expected_old or 'absent'}: another writer "
@@ -500,7 +511,7 @@ def release_lease_ref(
     *,
     expected_old: str | None,
     repo: Path | None = None,
-) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost"], str]:
+) -> tuple[Literal["pushed", "nothing", "absent", "foreign", "lost", "unconfirmed"], str]:
     """Remove *holder*'s lease from the scope's ref, and nothing else (spec
     2026-11-30-batch-driver-resilience R8, gh#1835): a commit on *expected_old* (the base
     *state_dir* last fetched or pushed) whose tree is that base's tree minus `lease.yaml`,
@@ -508,7 +519,8 @@ def release_lease_ref(
     It reads one blob (the base's `lease.yaml`) and carries no byte the ref did not already
     hold, so it skips the privacy scan. "nothing": no usable base, or the base's lease is
     absent, unreadable or another holder's. "lost": the ref moved or is gone, or the remote
-    refused; nothing on it changed. The second element says why, "" when pushed (p2-r2)."""
+    refused; nothing on it changed. "unconfirmed": the connection failed (gh#1959). The
+    second element says why, "" when pushed (p2-r2)."""
     import yaml
     from pydantic import ValidationError
 
@@ -538,6 +550,8 @@ def release_lease_ref(
         landed = gitseam.push_ref_cas(cwd, remote_repo, sha, ref, expected_old=expected_old)
     except gitseam.PushRefusedError as exc:
         return "lost", f"{remote_repo} refused the push: {exc}"
+    except gitseam.TransientPushError as exc:
+        return "unconfirmed", f"the push to {remote_repo} did not complete: {exc}"
     if not landed:
         return "lost", f"{ref} moved or is gone on {remote_repo}: another writer pushed it"
     try:

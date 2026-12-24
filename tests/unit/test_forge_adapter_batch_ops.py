@@ -121,6 +121,8 @@ def test_list_prs_by_head_lists_every_state_for_the_branch(
     fields = call[call.index("--json") + 1].split(",")
     assert {"number", "state", "headRefName", "closingIssuesReferences"} <= set(fields)
     assert {"headRefOid", "files"} <= set(fields)  # the driver attributes merged archives
+    # the release facts tell whose change fragment is whose
+    assert {"headRepositoryOwner", "baseRefName"} <= set(fields)
 
 
 @pytest.mark.parametrize("output", ["", " ", "null", "{}", "[null]"])

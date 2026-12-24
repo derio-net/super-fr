@@ -124,6 +124,30 @@ def test_a_command_that_only_reads_pushes_nothing(tmp_path: Path, origin: Path) 
     assert (state / "judgements.yaml").read_bytes() == b"schema: 6\nissues: {}\n"  # kept
 
 
+def test_a_dead_connection_after_a_command_is_a_warning_not_a_failure(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#1959: the command's own work is done and the state stays local, as for a refusal."""
+    from fr.triage import gitseam
+
+    ws, state = _workspace(tmp_path, "a", {"scope-durable.yaml": DURABLE})
+    src = _export_dir(tmp_path, b"schema: 6\nissues: {}\n")
+    real = gitseam.git
+
+    def dead(args: list[str], cwd: Path) -> str:
+        if args[0] == "push":
+            raise gitseam.GitError("fatal: unable to access 'x': Could not resolve host: h")
+        return real(args, cwd)
+
+    monkeypatch.setattr(gitseam, "git", dead)
+    result = _invoke("state", "import", "--from", str(src), "--repo", REPO, "--dir", str(state))
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "may not be pushed" in said and "not a refusal" in said
+    assert _ref(origin) == "" and (state / "judgements.yaml").exists()
+
+
 def test_a_push_conflict_refuses_with_the_fetch_and_retry_line(
     tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
