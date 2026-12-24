@@ -40,8 +40,10 @@ class ReleaseRefusedError(ReleaseProgramError):
 @dataclass(frozen=True)
 class ReleaseInputs:
     """What the driver read for one train: *tags* (name -> commit), the PRs merged since the
-    last final (*merged*, each a forge record with its `labels` names, and `opsPrePass:
-    verified` when its ops-pre pass was verified), *earlier* (head branch -> every PR merged
+    last final (*merged*, each a forge record with its `labels` names, `opsPrePass: verified`
+    when its ops-pre pass was verified, and `lifecycleWaits`, what its runs' published
+    obligations still owe, which a slot PR's record holds too), *earlier* (head branch -> every
+    PR merged
     from it), the `fr` commit the fragments are read at (*fr_sha*, None under `repo`), the
     repo's environments, and *unknown*: why the gate state cannot be read (None: it can)."""
 
@@ -81,6 +83,15 @@ class _Forge:
         for p in self.prs:
             if int(p["number"]) == number and isinstance(p.get("passesVouched"), list):
                 return [str(x) for x in p["passesVouched"]]
+        return []
+
+    def lifecycle_waits(self, number: int) -> list[str]:
+        """`release_facts`' read of what the PR's runs published and still owe (the record's
+        `lifecycleWaits`), which holds a release whatever the labels say. A read that failed
+        made the whole state unknown (`ReleaseInputs.unknown`), so none here is none owed."""
+        for p in self.prs:
+            if int(p["number"]) == number and isinstance(p.get("lifecycleWaits"), list):
+                return [str(x) for x in p["lifecycleWaits"]]
         return []
 
 

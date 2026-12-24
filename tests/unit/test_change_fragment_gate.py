@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -367,6 +369,7 @@ def test_the_usage_lines_run_the_gate_the_way_ci_does() -> None:
 
 # --- under quiet: the fragment is read on `origin/fr` by head branch (R54) -----------------
 
+_MERGED_FROM_HEAD = gate.merged_from_head
 QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
 
 
@@ -438,6 +441,28 @@ def test_quiet_passes_when_the_feature_root_holds_the_fragment(
     _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="a change")})
     _detached(repo, monkeypatch)
     assert gate.check(repo, "main") == []
+
+
+def test_only_the_gates_forge_read_carries_the_forge_credential(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2109: the gate's git reads run without the token; its `gh` read still has it."""
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="a change")})
+    _detached(repo, monkeypatch)
+    monkeypatch.setattr(gate, "merged_from_head", _MERGED_FROM_HEAD)
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    seen: list[tuple[str, bool]] = []
+    real = subprocess.run
+
+    def spy(cmd: list[str], **kw: Any) -> Any:
+        env = kw.get("env")
+        seen.append((cmd[0], "GH_TOKEN" in (os.environ if env is None else env)))
+        return subprocess.CompletedProcess(cmd, 0, "[]", "") if cmd[0] == "gh" else real(cmd, **kw)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    assert gate.check(repo, "main") == []
+    assert set(seen) == {("git", False), ("gh", True)}
 
 
 def test_quiet_fails_naming_fr_change_add_when_it_does_not(

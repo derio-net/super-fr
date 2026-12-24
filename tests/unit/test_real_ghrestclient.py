@@ -484,13 +484,14 @@ def test_by_head_preserves_a_deleted_fork() -> None:
             "number": 7,
             "state": "closed",
             "merged_at": "2026-03-01T10:00:00Z",
-            "head": {"ref": "feat/job", "repo": None},
+            "head": {"ref": "feat/job", "repo": None, "user": {"login": "alice"}},
             "base": {"ref": "main", "repo": {"full_name": REPO}},
         }
         return json.dumps([pull])
 
     (pr,) = RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
     assert pr["state"] == "MERGED" and pr["isCrossRepository"]
+    assert pr["headRepositoryOwner"] == {"login": "alice"} and pr["baseRefName"] == "main"
 
 
 def test_list_prs_by_head_carries_head_oid_and_files() -> None:
@@ -498,10 +499,37 @@ def test_list_prs_by_head_carries_head_oid_and_files() -> None:
     got = client.list_prs_by_head(REPO, "docs/r8-light-path-benchmark")
     assert [p["number"] for p in got] == [852]
     assert got[0]["headRefOid"].startswith("3b7d41e8")
+    assert got[0]["headRepositoryOwner"] == {"login": "derio-net"}
     assert len(got[0]["files"]) == 5
     assert fake.routes()[0] == (
         f"{R}/pulls?head=derio-net:docs/r8-light-path-benchmark&state=all&per_page=100&page=1"
     )
+
+
+@pytest.mark.parametrize("backend", ["rest", "gh"])
+def test_a_commits_prs_name_the_branch_they_merge_into(
+    backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The release facts count a commit's PR only when it merged into the default branch."""
+    from fr import gh
+    from fr.real_ghclient import RealGhClient
+
+    asked: list[list[str]] = []
+
+    def reply(argv: list[str]) -> str:
+        asked.append(argv)
+        return json.dumps([
+            {"number": 7, "state": "closed", "merged_at": "2026-03-01T10:00:00Z",
+             "html_url": "u", "base": {"ref": "main"}},
+            {"number": 8, "state": "open", "merged_at": None, "html_url": "u"},
+        ])  # fmt: skip
+
+    monkeypatch.setattr(gh, "_run_gh", reply)
+    client = RealGhRestClient(run=reply) if backend == "rest" else RealGhClient()
+    got = client.prs_for_commit(REPO, SHA_1080)
+    assert [(p["number"], p["merged"], p["base"]) for p in got] == [
+        (7, True, "main"), (8, False, None)]  # fmt: skip
+    assert f"commits/{SHA_1080}/pulls" in str(asked[0])
 
 
 def test_pr_view_maps_merge_state_and_hides_the_test_merge_commit() -> None:

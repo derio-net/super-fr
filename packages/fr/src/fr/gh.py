@@ -774,7 +774,8 @@ def list_label_names(*, repo: str, prefix: str) -> list[str]:
 
 def prs_for_commit(*, repo: str, sha: str) -> list[dict[str, object]]:
     """The PRs containing commit *sha* (`GET repos/{repo}/commits/{sha}/pulls`) as
-    `{number, state, url, merged}` records; a merged one has a non-null `merged_at`."""
+    `{number, state, url, merged, base}` records; a merged one has a non-null `merged_at`, and
+    *base* is the branch it merges into."""
     import json
 
     if (rest := _rest()) is not None:
@@ -791,12 +792,14 @@ def commit_pr_record(p: dict[str, object]) -> dict[str, object]:
         "state": "MERGED" if p.get("merged_at") else str(p.get("state") or "").upper(),
         "url": p.get("html_url") or "",
         "merged": bool(p.get("merged_at")),
+        "base": base.get("ref") if isinstance(base := p.get("base"), dict) else None,
     }
 
 
 def list_prs_by_head(*, repo: str, branch: str, limit: int = 100) -> list[dict[str, object]]:
     """Every PR (any state) whose head is *branch*: `PR_LIST_FIELDS` plus `headRefOid`
-    and `files` (the wave driver attributes a merged archive PR by them)."""
+    and `files` (the wave driver attributes a merged archive PR by them), and
+    `headRepositoryOwner` and `baseRefName` (whose change fragment is whose)."""
     import json
 
     if (rest := _rest()) is not None:
@@ -814,7 +817,7 @@ def list_prs_by_head(*, repo: str, branch: str, limit: int = 100) -> list[dict[s
             "--limit",
             str(limit),
             "--json",
-            PR_LIST_FIELDS + ",headRefOid,files",
+            PR_LIST_FIELDS + ",headRefOid,headRepositoryOwner,baseRefName,files",
         ]
     )
     try:

@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.artifacts import layout
@@ -33,8 +35,6 @@ changes = _load()
 
 def _git(repo: Path, *args: str, when: str | None = None) -> str:
     env = {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when} if when else {}
-    import os
-
     done = subprocess.run(
         ["git", "-c", "commit.gpgsign=false", *args],
         cwd=repo, capture_output=True, text=True, check=True, env={**os.environ, **env},
@@ -288,3 +288,30 @@ def test_a_blob_the_batch_does_not_give_is_an_error(
     monkeypatch.setattr(subprocess, "run", short)
     with pytest.raises(changes.GitReadError, match="cat-file"):
         changes._claims_of(repo, {"a" * 40})
+
+
+def test_the_fragment_git_reads_carry_no_forge_credential(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2109: a release reads its fragments with git alone, so git never sees the token."""
+    tree = {f"features/2026-{m}/a/{name}": text for m in ("11", "12")
+            for name, text in (("feature.yaml", _feature("feat/a")),
+                               ("change.yaml", FRAG))}  # fmt: skip
+    sha = _commit(repo, tree, "2026-12-01T00:00:00Z")
+    pr = {"number": 1, "headRefName": "feat/a", "isCrossRepository": False,
+          "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip
+    changes._CLAIMS.clear()
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    seen: list[tuple[str, bool]] = []
+    real = subprocess.run
+
+    def spy(cmd: list[str], **kw: Any) -> Any:
+        env = kw.get("env")
+        seen.append((cmd[0], "GH_TOKEN" in (os.environ if env is None else env)))
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    found, missing = changes.load_released(repo, [pr], sha)
+    assert [f.bump for f in found] == ["patch"] and missing == []
+    assert not changes.is_quiet(repo)
+    assert seen and set(seen) == {("git", False)}

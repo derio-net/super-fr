@@ -43,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changes  # noqa: E402
 import floors  # noqa: E402
 import version_surfaces as vs  # noqa: E402
+from forge_env import credential_free_env  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -79,15 +80,17 @@ def requires_bump(path: str) -> bool:
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+        env=credential_free_env(),
+    ).stdout  # fmt: skip
 
 
 def _show(repo: Path, ref: str, path: str) -> str | None:
     """`path`'s text at `ref`, or None when it does not exist there."""
     result = subprocess.run(
-        ["git", "show", f"{ref}:{path}"], cwd=repo, capture_output=True, text=True
-    )
+        ["git", "show", f"{ref}:{path}"], cwd=repo, capture_output=True, text=True,
+        env=credential_free_env(),
+    )  # fmt: skip
     return result.stdout if result.returncode == 0 else None
 
 
@@ -265,6 +268,7 @@ def read_feature_fragment(repo: Path) -> tuple[str, changes.Fragment | None, str
             ["git", "rev-parse", "--verify", "-q", f"{FR_REF}^{{commit}}"],
             cwd=repo,
             capture_output=True,
+            env=credential_free_env(),
         ).returncode
         != 0
     ):
