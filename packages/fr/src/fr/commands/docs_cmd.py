@@ -22,7 +22,8 @@ from fr.docs.load import (
     resolve_base,
     tracked_files,
 )
-from fr.docs.stamps import review
+from fr.docs.model import PageError
+from fr.docs.stamps import StampError, review
 
 docs_app = typer.Typer(
     help="Docs currency: pages must keep up with the code they cover (read-only).",
@@ -92,6 +93,6 @@ def status_cmd(
         stamps = review(checkout_stamps(root, tracked))
     except DocsEnvError as e:
         raise _die(str(e)) from e
-    errors = [*page_errors, *stamps.errors]
+    errors: list[PageError | StampError] = [*page_errors, *stamps.errors]
     show = render.status_json if as_json else render.status_text
     typer.echo(show(pages, errors, stamps.stamps))
