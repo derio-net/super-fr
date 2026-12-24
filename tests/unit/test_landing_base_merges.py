@@ -418,3 +418,30 @@ def test_a_fast_forward_after_a_base_merge_then_reverted_reads_missing(tmp_path:
     t = _ff_after_base_merge(tmp_path)
     _commit(t.repo, "revert the branch's own change", {"a.txt": "orig\n"})
     assert _verdict(t.repo, t.tip, t.start) == ["a.txt"]
+
+
+@pytest.mark.parametrize("first", ["--ff-only", "--no-ff"])
+def test_a_direct_relanding_after_a_base_merge_still_judges_the_first_landing(
+    tmp_path: Path, first: str
+) -> None:
+    """#1818: the branch lands, merges its base (which holds that landing), and lands
+    again by a direct `--no-ff` merge of its tip.
+
+    base:    S ── A (landed) ── B ──────── L2 ── revert A
+              \\  /               \\        /
+    branch:    A ──────────────── M1 ── C=T
+
+    The walk from T finds L2 and stops at B, which already holds A's change, so
+    `B..T` is C's change alone and a revert of A was judged by nobody."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A: the branch's own change", {"a.txt": "mine\n"})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", first, "-m", "L1", "feature")
+    _commit(repo, "B: base moves", {"other.txt": "other\n"})
+    _merge(repo, "feature", "main", "M1: merge main into feature")
+    tip = _commit(repo, "C: more of the branch", {"b.txt": "more\n"})
+    _merge(repo, "main", "feature", "L2: the second landing")
+    assert _verdict(repo, tip, s) == []
+    _commit(repo, "revert the first landing", {"a.txt": "orig\n"})
+    assert _verdict(repo, tip, s) == ["a.txt"]

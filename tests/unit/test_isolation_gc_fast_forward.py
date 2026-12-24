@@ -121,6 +121,57 @@ def test_gc_still_reaps_rebased_work_main_took(
     assert _only(target.gc()).action == "reaped"
 
 
+def _land_then_reopen(repo: Path, target, up, monkeypatch: pytest.MonkeyPatch) -> Path:  # type: ignore[no-untyped-def]
+    """Work of an hour ago, landed; then its workspace is torn down and opened again."""
+    wt = up(BRANCH)
+    with monkeypatch.context() as past:
+        past.setenv("GIT_COMMITTER_DATE", _ago(1))
+        _commit_in_worktree(wt, "mine.txt")
+    _land_on_origin_main(repo, "mine.txt", "payload\n")
+    state = load_state(repo, BRANCH)
+    assert state is not None
+    target.down(state)
+    assert not wt.exists()
+    return up(BRANCH)
+
+
+def test_gc_keeps_a_workspace_reopened_after_its_branch_landed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2022: the landed commit was made before this workspace existed, so it says
+    nothing about whether this workspace is finished."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+
+    action = _only(target.gc())
+
+    assert (action.verdict, action.action) == ("no-pr", "warned")
+    assert wt.is_dir()
+
+
+def test_gc_keeps_a_workspace_reopened_after_its_pr_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2022: a PR that merged before the workspace existed falls to the content check."""
+    repo, _origin, runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+    runner.pr_by_branch = {BRANCH: f'{{"state": "MERGED", "mergedAt": "{_ago(0.5)}"}}'}
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
+def test_gc_reaps_a_reopened_workspace_once_its_new_work_landed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+    _commit_in_worktree(wt, "more.txt")
+    _land_on_origin_main(repo, "more.txt", "payload\n")
+
+    assert _only(target.gc()).action == "reaped"
+
+
 def test_without_a_reflog_nothing_says_the_tip_is_the_branchs_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
