@@ -45,3 +45,8 @@ acceptance-report.yml and pinned-clis.yml have no draft check (the fr-config hal
 ### h-2177-worktree · ruled-out · #2177: a race creating the shared fr worktree
 
 fr models apply creates no worktree; 5 concurrent runs passed.
+
+<!-- fr:journal kind=decision scope=debug id=d-scope created=2026-12-24T21:04:35+00:00 -->
+### d-scope · decision · Fix all ten causes in this one PR; #2177 in the gate and in the tests; no pre-merge or post-landing step
+
+The operator chose this in the session's one question round (answered about 20:53Z on 2026-12-24). It carries no answered_by: fr's check looks only after the journal's last entry, and the root causes were journaled between the answer and this record.
