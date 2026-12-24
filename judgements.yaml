@@ -46744,6 +46744,8 @@ batches:
   - super-fr#2152
   - super-fr#2168
   - super-fr#2201
+  - super-fr#2221
+  - super-fr#2222
   rationale: Owns scripts/validate-plans.sh and the named pages. The sweep evidence per issue (verdict,
     files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect
     on main first; one that is gone gets evidence, not code. Fix small findings in this PR instead of
