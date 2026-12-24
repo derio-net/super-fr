@@ -412,7 +412,8 @@ fr isolation down --branch feat/rate-limit               # after the PR merges
 ```
 
 Ending `fr isolation exec` with Ctrl-C, SIGTERM or a hangup ends its command in the container
-too, and its last output still arrives. Two cases leave the command running in the container:
+too. When the signal goes to fr alone, fr waits for the command's last output. When it goes to
+fr's whole process group, that output is lost and fr can return first. Two cases leave the command running in the container:
 a SIGKILL, which fr cannot pass on, and a command that runs as another user (`sudo`), which fr
 may not signal. In the second case fr says that it could not confirm the end.
 

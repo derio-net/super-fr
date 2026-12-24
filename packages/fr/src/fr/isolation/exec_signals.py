@@ -48,8 +48,10 @@ def run_passing_signals(run: Callable[[], int], send: Callable[[str], bool]) -> 
     """`run()`'s status, or 128 + N once signal N came.
 
     The signal goes to the command through `send(name)`, and `run` goes on until the command
-    has ended, so its last output still arrives. When no command got it, or on a second
-    signal, `run` is given up, and stderr says so if the command may run on."""
+    has ended, so its last output still arrives. A signal to the whole process group of the
+    host side ends `run` itself too: the command still gets it, but its last output is lost.
+    When no command got the signal, or on a second one, `run` is given up, and stderr says so
+    if the command may run on."""
     ended = 0
 
     def on_signal(signum: int, _frame: FrameType | None) -> None:
