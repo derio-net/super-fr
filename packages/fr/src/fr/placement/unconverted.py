@@ -445,6 +445,18 @@ def _is_clean(root: Path, placement: str) -> bool:
 
 
 def reader_layout(product: Path, placement: str, root: Path | None = None) -> CleanLayout:
+    """`_reader_layout`, asked once in a `paths.one_reading`."""
+    held = paths.held_reading()
+    if held is None:
+        return _reader_layout(product, placement, root)
+    key = (Path(product), placement, root)
+    if key not in held:
+        held[key] = _reader_layout(product, placement, root)
+    found: CleanLayout = held[key]
+    return found
+
+
+def _reader_layout(product: Path, placement: str, root: Path | None) -> CleanLayout:
     """The layout a reader of the checkout *product* asks, under quiet or stealth; *root*: the
     placement's root, for a checkout that is no workspace of it (then no feature is its own).
     Nothing is created but objects, a cache file and a temporary copy. A branch that cannot be

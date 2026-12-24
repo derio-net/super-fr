@@ -26,10 +26,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Layout
@@ -733,6 +735,33 @@ def snapshot_source(path: Path) -> SnapshotSource | None:
         except OSError:
             continue
     return None
+
+
+_ONE_READING: ContextVar[dict[Any, Any] | None] = ContextVar("fr_one_reading", default=None)
+"""What `fr.placement.unconverted.reader_layout` answered in the open `one_reading`."""
+
+
+@contextmanager
+def one_reading() -> Iterator[Callable[[], None]]:
+    """Every reader's layout asked for in this block is the first one's (gh#2177). A check that
+    asks for it several times compares paths of one answer with paths of another; where a
+    reader takes the branch from its ref, a fetch by another session between the two gives two
+    copies, and every path of the second lies outside the first. Yields what forgets the
+    answers so far, for a caller that has itself written below the root it reads."""
+    if (held := _ONE_READING.get()) is not None:
+        yield held.clear
+        return
+    answers: dict[Any, Any] = {}
+    token = _ONE_READING.set(answers)
+    try:
+        yield answers.clear
+    finally:
+        _ONE_READING.reset(token)
+
+
+def held_reading() -> dict[Any, Any] | None:
+    """The answers of the open `one_reading`, or None outside one."""
+    return _ONE_READING.get()
 
 
 def read_space(repo_root: Path) -> ArtifactSpace:
