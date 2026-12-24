@@ -15,3 +15,8 @@ Scratch tests, 7 of 8 cases failed.
 ### wc-2027-nested-links · finding [open] · #2027: migration writes through a nested link on the placement branch
 
 registry._on_the_placement globs without clean_layout.unlinked, and own_feature answers yes for a target outside the placement. Validation does not name the link. Cause A.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1829-plan-path created=2026-12-24T23:28:39+00:00 state=open -->
+### wc-1829-plan-path · finding [open] · #1829: the run cursor's plan path is joined unchecked under repo
+
+ops.placement.plan_dir accepts ../ and absolute paths, so ops and probes load from outside the workspace. Cause A.
