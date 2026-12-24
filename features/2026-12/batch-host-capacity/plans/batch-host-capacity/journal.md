@@ -368,3 +368,8 @@ Reachable only by a hexadecimal number of thousands of digits in the operator's 
 
 <!-- fr:journal kind=finding scope=plan id=merge-r3 created=2026-12-24T10:26:25+00:00 state=open review_scope=in -->
 ### merge-r3 · finding [open] (reviewer: in scope) · docs/host-capacity.md said fr asks from the terminal server the slot was reserved from
+
+<!-- fr:journal kind=finding scope=plan id=merge-r3-resolved created=2026-12-24T10:26:37+00:00 state=fixed resolves=merge-r3 -->
+### merge-r3-resolved · finding [fixed] · resolves merge-r3: docs/host-capacity.md said fr asks from the terminal server the slot was reserved from
+
+The page says the answer counts only from that server.
