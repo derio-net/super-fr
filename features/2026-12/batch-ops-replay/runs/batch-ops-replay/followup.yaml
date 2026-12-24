@@ -1,0 +1,4 @@
+schema_version: 1
+none: Internal git helpers with no configuration, migration or deployed surface; every
+  behaviour is proven by tests against real git repositories. The operator confirmed
+  no step is needed.

@@ -25,3 +25,16 @@ Ruled out. They share the file triage/gitseam.py and nothing else: rebase_onto, 
 ### scope-three-causes · decision · Fix all three independent causes in this one PR; no follow-up steps
 
 Asked once at cause confirmation, as the batch rules require when there is more than one cause. Answer given in the session: all three in one PR, and no pre-merge or post-landing step. fr could not match the answer to this session's transcript, so the entry carries no answered_by claim.
+
+<!-- fr:journal kind=finding scope=debug id=fix-three-causes created=2026-12-24T20:58:50+00:00 state=open review_scope=in -->
+### fix-three-causes · finding [open] (reviewer: in scope) · All three causes fixed in triage/gitseam.py, each pinned by a test that failed first
+
+- #2012: Worktree.rebase_onto replays onto the new base from a commit whose parents are the cut and the new base, so only commits neither holds are replayed. git's skip of patch-identical commits keeps a cherry-pick of a reverted commit out too.
+- #1959: push_ref_cas raises TransientPushError for a failed connection, through the same mapping push_leased uses. A denial (HTTP 4xx, SSH permission, authentication) is looked for first and stays PushRefusedError. The callers say "did not confirm" for a failed connection; push_state raises StateRefPushFailed, still a warning at command end.
+- #2035: hash_paths passes each path as an argument, commit_tree_from_paths uses NUL-ended index records.
+Tests: 2512 passed, 2 skipped over the ops gate, queue, triage state, epic root, stealth and tripwire files; the epic root file again after its new test, 25 passed; ruff and mypy clean.
+
+<!-- fr:journal kind=finding scope=debug id=fix-three-causes-resolved created=2026-12-24T20:58:50+00:00 state=fixed resolves=fix-three-causes -->
+### fix-three-causes-resolved · finding [fixed] · resolves fix-three-causes: All three causes fixed in triage/gitseam.py, each pinned by a test that failed first
+
+Fixed in the product commit of this branch; the failing-first tests pass.

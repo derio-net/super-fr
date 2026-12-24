@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-ops-replay
+captures:
+- host: h-f21a9579
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T20:58:53+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 819a8b38-a0c2-42f0-a2ba-a7734d04ee02
+    unavailable: reader failed
