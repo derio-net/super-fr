@@ -329,3 +329,8 @@ The omp session reader is not part of this change. Each reviewer was dispatched 
 
 <!-- fr:journal kind=finding scope=plan id=older-doc-statements-reopen-1 created=2026-12-24T10:24:32+00:00 state=open resolves=older-doc-statements answered_by=operator -->
 ### older-doc-statements-reopen-1 · finding [open] · reopen older-doc-statements: the operator asked for the fix in this PR
+
+<!-- fr:journal kind=finding scope=plan id=older-doc-statements-resolved-2 created=2026-12-24T10:24:46+00:00 state=fixed resolves=older-doc-statements answered_by=operator -->
+### older-doc-statements-resolved-2 · finding [fixed] · resolves older-doc-statements: Older statements in five pages are out of date
+
+Operator: fix in this PR. AGENTS.md, README.md, docs/herdr-control-sessions.md and artifact-versioning.md with its mirror now say what the code does; the same statement in artifacts/trigger.py too.
