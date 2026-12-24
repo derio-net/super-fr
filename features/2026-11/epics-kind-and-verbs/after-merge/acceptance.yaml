@@ -138,3 +138,13 @@ amendments:
       question worked. The reply was recorded as discovery only; fr cannot verify Hermes
       answers. Q1 remained open and both readiness checks refused. No child handoff
       proven. See docs/epics.md and #2213.'
+  - row: epic-wayfinding-skill
+    op: reword
+    base: 10
+    acceptance: 'On every harness where fr can verify an operator''s answer (Claude
+      Code, OpenCode, omp), the operator can chart an epic with fr-wayfinding and each
+      sub-feature is handed to fr-brainstorming in dependency order; a brainstorm that
+      is epic-sized hands off to it. On Hermes, where fr cannot verify answers, charting
+      starts and then stops safely: the question stays open and no sub-feature is ready.'
+    why: 'Operator decision, 2026-12-24: accept the Hermes limit that docs/epics.md
+      already states (#2213).'
