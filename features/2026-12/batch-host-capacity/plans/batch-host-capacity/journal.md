@@ -378,3 +378,8 @@ The page says the answer counts only from that server.
 ### d-slots-load-host · decision · host_slots reads hosts.yaml through S4-A's load_host
 
 The spec asks for it once load_host is on main, and it landed with v11.2.0. The file now needs schema_version: 1, and a mistake in any key stops a reservation.
+
+<!-- fr:journal kind=finding scope=plan id=omp-batched-reviewers-unseen-resolved-2 created=2026-12-24T10:27:13+00:00 state=open resolves=omp-batched-reviewers-unseen tracked_by=derio-net/super-fr#2207 answered_by=operator -->
+### omp-batched-reviewers-unseen-resolved-2 · finding [deferred → derio-net/super-fr#2207] · resolves omp-batched-reviewers-unseen: fr does not see reviewers that omp spawned in one batched `task` call
+
+Operator: already filed as #2207.
