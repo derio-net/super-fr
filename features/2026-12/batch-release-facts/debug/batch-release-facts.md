@@ -30,3 +30,8 @@ The driver (`release_facts.logged_prs`) and the release check (`release_forge.me
 ### f-env · finding [open] · Git reads in release_check.py, changes.py and check-change-fragment.py inherit the forge token (#2109)
 
 They call subprocess.run without env=, in jobs that set GH_TOKEN.
+
+<!-- fr:journal kind=finding scope=debug id=f-typed created=2026-12-24T20:48:06+00:00 state=open -->
+### f-typed · finding [open] · The train's release decision ignores a run's published obligations
+
+`queue_release._Forge` has no `lifecycle_waits`, so `release_status` reads none; the release check reads them (`lifecycleWaits`) and would refuse the final the driver landed.
