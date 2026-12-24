@@ -10,3 +10,8 @@
 ### repro-2217 · repro · The release check refused v11.2.1 on 2026-12-24 (issue #2217)
 
 "its recorded inputs give 11.3.0, not 11.2.1". `merged_facts` (scripts/release_forge.py) lists PRs with `merged:>=<commit date of the last final>`. Release v11.2.0's commit is dated 23:50:17Z, before its train landed; PR #2199, shipped in v11.2.0, reads mergedAt 00:18:50Z. So its minor fragment was counted again. The driver counts by commit range and gave 11.2.1.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ruled-2088 created=2026-12-24T20:41:02+00:00 -->
+### ruled-2088 · ruled-out · #2088 as filed no longer hides a numbered PR
+
+scripts/release.py is gone; `logged_pr_dates` moved to scripts/release_forge.py. Its skip now needs the bot name AND `release_subject_version`, a full match of `release: vX.Y.Z`, which no subject with `(#N)` passes. The skip is dead for numbered landings, but it would hide an unnumbered PR landing named like a release.
