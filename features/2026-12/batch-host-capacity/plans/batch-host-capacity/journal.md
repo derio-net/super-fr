@@ -373,3 +373,8 @@ Reachable only by a hexadecimal number of thousands of digits in the operator's 
 ### merge-r3-resolved · finding [fixed] · resolves merge-r3: docs/host-capacity.md said fr asks from the terminal server the slot was reserved from
 
 The page says the answer counts only from that server.
+
+<!-- fr:journal kind=decision scope=plan id=d-slots-load-host created=2026-12-24T10:26:48+00:00 -->
+### d-slots-load-host · decision · host_slots reads hosts.yaml through S4-A's load_host
+
+The spec asks for it once load_host is on main, and it landed with v11.2.0. The file now needs schema_version: 1, and a mistake in any key stops a reservation.
