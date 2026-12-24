@@ -125,8 +125,10 @@ steps:
           reviewer: QueueLandingMergedReview
           findings: fixed-five,retry-dead-end,rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,d-r14
   deliver:
-    state: running
-    at: '2026-12-24T23:31:08+00:00'
+    state: done
+    at: '2026-12-24T23:35:09+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2228
     units:
       step/deliver:
         attempts:
@@ -180,8 +182,18 @@ steps:
               event: journal
               results:
                 debug: 23571027fbd620f743c9bbada659d874a10123983c11df7fd536fad472b2cd45
+            receipt: 0ce508e9ecacfe1ce1d84f7b8e797daa07a1621eb229c87c7d7b6b2ae6caa95b
+            results:
+              debug: 23571027fbd620f743c9bbada659d874a10123983c11df7fd536fad472b2cd45
           harness: omp
           session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+          returned: '2026-12-24T23:34:05+00:00'
+          outcome: done
+        evidence:
+          tests: ci:6a2bdd73a50434b1fc490a08027009d4e6a27551+0b7a364c9ffc83c1652f5239282e5d18a1875135;proof=3d96292e6a6a9c3a8895530b62e30e9c26c6cdd4.4b4d9ce6e208b35fa7fd7764e21e854a69f2705986e12ca47fbed1886539ec44;tree=45a8d3af211158efbc4900098c0f746be5b89cb96b8c4386aabe0cbf5d7dea69
+          docs: 0b7a364c9ffc83c1652f5239282e5d18a1875135:85fb285add620f1637d0673bf6fcb884f628eafef74ea3e5a3222c79928bbdb7
+          tester-pre: none:e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
