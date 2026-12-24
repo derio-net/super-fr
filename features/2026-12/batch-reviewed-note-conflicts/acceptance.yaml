@@ -36,9 +36,15 @@ rows:
     - spec:2026-12-batch-reviewed-note-conflicts#R2
     - spec:2026-12-batch-reviewed-note-conflicts#R3
     - spec:2026-12-batch-reviewed-note-conflicts#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_docs_stamps.py
+      - super-fr:tests/unit/test_docs_cmd.py#test_renaming_or_copying_an_old_stamp_does_not_count
+      - super-fr:tests/unit/test_docs_cmd.py#test_an_entry_written_into_an_old_file_does_not_count
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_docs_review_stamps
+    status: ci
+    notes: held by its unit tests and the docs-review-stamps scenario in CI (#2182)
     verify: candidate
     scenario: tests/scenarios/docs-review-stamps.sh
 amendments:
