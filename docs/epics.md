@@ -413,6 +413,12 @@ next question. An unanswered choice stays in `Open questions` and blocks its nam
 children. A decision copied from a checked journal entry is an import, not a new
 operator answer.
 
+Under `repo`, if omp refuses a selective commit in the base checkout, keep the untracked
+chart and journal. Finish any open operator gate in the original session or stop. Start a
+[new omp session in the existing worktree](omp.md#selective-commits-from-a-base-session)
+with `omp --cwd <worktree>`, not `--resume`. Reconcile the same chart with its journal and
+review the pending changes before selecting them. Do not ask again for verified decisions.
+
 Before appending a redacted brief, exchange or import, check that it fits a single
 journal entry. Quoting shell arguments alone cannot protect a pasted journal header.
 For example, check a private UTF-8 file **before** reading it into a shell variable:

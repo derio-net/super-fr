@@ -72,7 +72,7 @@ Start with a single goal. Each of the four sections below is one reason the pull
 
 <!-- site:figure isolation-boundary -->
 
-[How isolation works](fr-isolation.md)
+[How isolation works](fr-isolation.md) · [Selective commits on omp](../omp.md#selective-commits-from-a-base-session)
 
 ## It asks you once, then builds from a written spec
 <!-- landing:guarantee -->

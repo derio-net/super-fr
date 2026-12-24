@@ -108,6 +108,11 @@ branch while the first one's workspace exists, rather than put both in one folde
 its worktree, green when it is an fr workspace and purple when not.
 `fr-statusline-claude.sh` is a ready-made Claude Code status line built on that script.
 
+A binding does not move an omp session out of the base checkout. For a selective commit,
+finish open operator gates there first, then [start a new omp session](../omp.md#selective-commits-from-a-base-session)
+with `omp --cwd <worktree>` in the existing workspace. `--resume` can restore the base directory.
+Keep the journal and review pending edits before selecting them.
+
 In the default devcontainer mode, a repo with no profile is a stop, not a degraded mode (the
 two docker-less modes above need none). The `fr-init` skill scans the repo, interviews you
 about tools, credentials and working patterns, and scaffolds the profiles with

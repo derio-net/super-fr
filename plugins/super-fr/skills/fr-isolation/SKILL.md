@@ -58,21 +58,19 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
 
 ## Exec-bridge discipline
 
-- EVERY build/test/lint/run command goes through `fr isolation exec -- ...`; file
-  edits happen in the worktree directly (host-visible), execution in-container.
-- Credential boundary (devcontainer mode): the container sees only the profile's
-  env-file (`~/.config/fr/secrets/<repo>/<profile>.env`), NO SSH identity (#377).
-  ALL git-host I/O (push/fetch, PR/MR creation, `gh`/`glab`/`tea` reads in
-  `status`/`down`/`gc`) runs on the HOST outside `exec`; `status --push-check` previews.
-- Pre-push guard (#320): a push to a branch whose PR is `MERGED`/`CLOSED` is
-  denied by `fr-merged-pr-push-guard.sh` — cherry-pick onto `main` or a fresh PR.
-- The harness resets cwd to base each call, so host-side git/gh is compound `cd
-  <worktree> && …`; the guard allows a leading `cd` under `~/.cache/fr/worktrees`
-  / temp (#279); `/add-dir` (#281) persists a bare `cd`. Never run base commands.
-- `up` writes a gitignored `.fr-isolation` marker (`mode` records the mode) that
-  the `fr-isolation-required` PreToolUse hook reads to ALLOW edits; tracked files
-  in an fr-enabled base clone are blocked (`FR_BASE_OK=1` / `.fr/isolation-allow`
-  escape, in the checkout it governs under every placement; the old root `.fr-isolation-allow` is read while it is absent). `down` removes it. See that rule (#328).
+- EVERY build/test/lint/run command goes through `fr isolation exec -- ...`; edit in the host-visible worktree.
+- Devcontainers see only the profile env-file (`~/.config/fr/secrets/<repo>/<profile>.env`), NO SSH identity (#377).
+  ALL git-host I/O (push/fetch, PR/MR creation, `gh`/`glab`/`tea` reads in `status`/`down`/`gc`) runs on the HOST outside `exec`; `status --push-check` previews.
+- `fr-merged-pr-push-guard.sh` denies pushes to a `MERGED`/`CLOSED` PR's branch (#320). Cherry-pick onto `main` or a fresh PR.
+- Never run base commands. When cwd resets to base each call, use `cd <worktree> && …` for host git/gh.
+  The guard allows a leading `cd` under `~/.cache/fr/worktrees` / temp (#279); `/add-dir` (#281) persists a bare `cd`.
+- `up` writes the gitignored `.fr-isolation` marker the `fr-isolation-required` PreToolUse hook checks; `down` removes it (#328).
+  Base edits are blocked (`FR_BASE_OK=1` / `.fr/isolation-allow` escape in the governed checkout under every placement; the old root `.fr-isolation-allow` is read while it is absent).
+- **Selective commits on omp:** during a pipeline `eval` is refused at base. A shell `cd`, binding or `commit.draft(repo=…)` cannot move it.
+  Finish open operator gates in that session or stop and report them. Keep the existing workspace (`fr isolation status --branch <branch>`), files, journal and run.
+  Have the operator start a **new** host session with `omp --cwd <worktree>` (absolute path), not `--resume`, which can restore base.
+  Verify directory, marker and branch. Review prior edits including untracked files; explicitly select only intended changes in `commit.draft()`.
+  Do not replay verified decisions or claim an unrecorded answer from another session.
 
 ## Session bindings (traceability)
 

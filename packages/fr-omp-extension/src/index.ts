@@ -254,6 +254,17 @@ const SHELL_OPTIONS = { pinPrefixed: true, failClosed: true } as const;
 function codeRefusal(tool: string, cwd: string, gateID: string, decide: typeof decideShell): string | undefined {
   const refusal = decide(tool, cwd, gateID, SHELL_OPTIONS);
   if (!refusal) return undefined;
+  if (tool === "eval" && refusal.startsWith("fr pipeline active")) {
+    // Replace only the ordinary shell advice: neither a leading cd nor exec can move eval.
+    return (
+      "fr pipeline active — `eval` is refused in the base checkout. fr cannot verify its writes, " +
+      "even with `commit.draft(repo=…)`. For a selective commit, find the existing worktree with " +
+      "`fr isolation status --branch <branch>`. Keep it and start a new omp session there " +
+      "(`omp --cwd <worktree>`, not `--resume`, which can restore the base directory). " +
+      "Review prior edits and select only the intended changes. Keep recorded decisions; " +
+      "settle open operator gates in their original session before switching. See fr-isolation."
+    );
+  }
   return (
     `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` +
     `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`
