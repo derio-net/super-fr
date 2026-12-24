@@ -1444,16 +1444,17 @@ def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue(
 
 
 def _cancelled_slot(
-    client: Any, rerun: Any, *, wait_minutes: int = 60
+    client: Any, rerun: Any, *waits: dict[str, Any]
 ) -> tuple[Any, list[str]]:  # fmt: skip
+    """The slot's check and Needs; built long before NOW, with *waits* recorded since."""
     from fr.triage.queue_exec import read_slots
 
     built = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1,
              "sha": "c" * 40, "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
              "base": "m" * 40}  # fmt: skip
-    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built)
+    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built, *waits)
     out, needs, _ = read_slots(client, REPO, record, ["ci-ok"], now=NOW,
-                               wait_minutes=wait_minutes, rerun=rerun)  # fmt: skip
+                               wait_minutes=60, rerun=rerun)  # fmt: skip
     return out["c" * 40], needs
 
 
@@ -1470,10 +1471,19 @@ def _asking(client: Any) -> Any:
                                     event="push")  # fmt: skip
 
 
-def test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again() -> None:
+def _asked(minutes_ago: int) -> dict[str, Any]:
+    """The re-run of the slot's CI, first asked for *minutes_ago*."""
+    return {"kind": "queue_wait", "at": (NOW - timedelta(minutes=minutes_ago)).isoformat(),
+            "sha": "rerun:" + "c" * 40}  # fmt: skip
+
+
+@pytest.mark.parametrize("waits", [(), (_asked(59),)])
+def test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again(
+    waits: tuple[dict[str, Any], ...],
+) -> None:
+    """However long ago it was built (review d-r7: a job may run out of time after hours)."""
     client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
-    since_build = int((NOW - datetime(2026, 11, 20, 10, tzinfo=UTC)).total_seconds() // 60)
-    check, needs = _cancelled_slot(client, _asking(client), wait_minutes=since_build + 1)
+    check, needs = _cancelled_slot(client, _asking(client), *waits)
     assert (check.verdict, check.rerun, needs) == ("pending", (7,), [])
 
 
@@ -1494,17 +1504,17 @@ def test_a_combination_that_failed_for_another_reason_is_failing(
 
 
 def test_a_rerun_the_forge_keeps_refusing_ends_as_failing_without_any_memory() -> None:
-    """Review d-r1: a driver that runs one process per pass forgets the refusal, so the wait
-    since the build bounds it."""
+    """Review d-r1: a driver that runs one process per pass forgets the refusal, so the record
+    of when it first asked bounds it."""
     client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
-    check, _ = _cancelled_slot(client, _asking(client), wait_minutes=1)  # built hours ago
+    check, _ = _cancelled_slot(client, _asking(client), _asked(60))
     assert (check.verdict, check.rerun) == ("failing", ())
 
 
-def test_a_rerun_under_way_is_waited_for_however_long_ago_the_build_was() -> None:
+def test_a_rerun_under_way_is_waited_for_however_long_ago_it_was_asked() -> None:
     client = _ChecksOf([_ci("ci-ok", "failure", 2),
                         {**_ci("test (3)", "", 2), "status": "in_progress"}])  # fmt: skip
-    check, _ = _cancelled_slot(client, _asking(client), wait_minutes=1)
+    check, _ = _cancelled_slot(client, _asking(client), _asked(119))
     assert (check.verdict, check.rerun) == ("pending", ())
 
 
@@ -1516,4 +1526,26 @@ def test_the_executor_reruns_through_its_port_and_says_when_nothing_started() ->
         ex.ports = replace(ex.ports, rerun=lambda a, s=started: asked.append(a) or s)
         (line,) = ex.execute(_plan(action), QueueRecord(repo=REPO, scope="s", base="b0"))
         assert said in line and (line in ex.quiet) is not started
-    assert asked == [action, action] and events == []
+    assert asked == [action, action]
+    assert {(e.kind, e.sha) for e in events} == {("queue_wait", "rerun:" + "c" * 40)}
+
+
+def test_a_rerun_is_recorded_once_when_the_record_holds_it_already() -> None:
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, rerun=lambda a: True)
+    action = QueueAction("queue-rerun", REPO, "re-run", sha="c" * 40, runs=(7,))
+    ex.execute(_plan(action), _record(_asked(5)))
+    assert events == []
+
+
+def test_a_proof_made_after_all_ends_its_wait_and_no_other() -> None:
+    """Review d-r9: each wait has a clock of its own."""
+    from fr.triage.queue_facts import check_waits
+
+    def wait(sha: str, minute: int) -> dict[str, Any]:
+        return {"kind": "queue_wait", "at": f"2026-11-20T10:{minute:02}:00Z", "sha": sha}
+
+    events = [wait("s1", 0), wait("proof:s1", 1), wait("proof:s2", 2), wait("proven:s1", 3)]
+    assert set(check_waits([_record(*events)])) == {"s1", "proof:s2"}
+    again = check_waits([_record(*events, wait("proof:s1", 4))])
+    assert again["proof:s1"].minute == 4

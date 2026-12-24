@@ -284,8 +284,8 @@ is true now, not from what it remembers. In order, a pass:
     required check of a combination failed only because a job of its `ci.yml` run was
     cancelled, for example because it ran out of time, the driver starts the failed jobs
     again, once. If the check fails again, the combination counts as failed. It also counts as
-    failed when the jobs have not been started again within `queue.check_wait_minutes` of the
-    build. Some
+    failed when the jobs have not started again `queue.check_wait_minutes` after the driver
+    first asked for it. Some
     conflicts are not real, and the queue settles them itself. Two pages that both moved
     their `reviewed:` date keep the later date. A generated file, or a generated block in a
     page, is written again by the commands the repo lists as `mirrors:` in

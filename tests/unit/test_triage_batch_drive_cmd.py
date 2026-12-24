@@ -615,6 +615,7 @@ class RecordingQueue:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
         self.release_left = ""
+        self.cut_short = False
 
     def main_now(self) -> str:
         return "m0" * 20
@@ -5610,6 +5611,25 @@ def test_the_witness_is_off_while_main_allows_force_push(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
     assert _trusted_events(tmp_path) == [] and "force-push" in out, out
+
+
+@pytest.mark.parametrize("cut_short", [True, False])
+def test_a_pass_cut_short_at_its_landing_comments_on_no_pr(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, cut_short: bool,
+) -> None:  # fmt: skip
+    """Review d-r8 (super-fr#2081): a queue comment says what the plan says, an eject that did
+    not run included, so a pass the executor cut short writes none."""
+    _queued_b1(tmp_path, world)
+
+    def execute(self: RecordingQueue, plan: Any, record: Any, history: Any = ()) -> list[str]:
+        self.cut_short = cut_short
+        return []
+
+    monkeypatch.setattr(RecordingQueue, "execute", execute)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    said = [c for c in world.comments.get(101, []) if c["body"].startswith("<!-- fr-queue -->")]
+    assert bool(said) is not cut_short, out
 
 
 def test_a_combination_cancelled_in_ci_is_rerun_once_and_never_rebuilt(

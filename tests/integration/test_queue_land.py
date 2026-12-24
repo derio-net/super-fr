@@ -719,6 +719,7 @@ def test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothin
     assert d.events(QueueTrainEndEvent) == []
     assert any("disk full" in line and "next pass" in line for line in lines)
     assert set(lines) <= d.executor.quiet  # review d-r4: such a pass has not acted
+    assert d.executor.cut_short
     monkeypatch.setattr(Checkout, "add_worktree", real)
     d.one_pass()
     assert len(d.events(QueueLandEvent)) == 1
@@ -776,6 +777,45 @@ def test_a_pr_red_on_a_planted_combination_is_not_handed_back(tmp_path: Path) ->
     d.executor.execute(plan, record, d.records)
     after = d.records[-1].events[len(record.events) :]
     assert [e.kind for e in after] == ["train_end", "queue_halt"]
+    assert d.executor.cut_short  # review d-r8: the driver comments on no PR from this plan
+
+
+def test_a_proof_failure_long_after_an_earlier_one_was_made_good_starts_its_own_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r9: two one-off failures an hour apart, with a proof made between them, are no
+    hour of failing."""
+    from fr.triage.gitseam import GitError, TransientPushError
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    real_add, real_push = Checkout.add_worktree, Checkout.push_leased
+    broken = {"proof": True, "push": True}
+
+    def add(self: Checkout, path: Path, rev: str) -> Any:
+        if path.name == "prove" and broken["proof"]:
+            raise GitError("busy")
+        return real_add(self, path, rev)
+
+    def push(self: Checkout, refspecs: Any, leases: Any, *, atomic: bool) -> Any:
+        if atomic and broken["push"]:
+            raise TransientPushError("reset by peer")
+        return real_push(self, refspecs, leases, atomic=atomic)
+
+    monkeypatch.setattr(Checkout, "add_worktree", add)
+    monkeypatch.setattr(Checkout, "push_leased", push)
+    d.one_pass()  # the proof fails once
+    broken["proof"] = False
+    d.one_pass()  # made, but the push does not go through
+    d.clock += timedelta(minutes=d.config.check_wait_minutes + 1)
+    broken["proof"] = True
+    d.one_pass()
+    assert d.events(QueueHaltEvent) == []
+    broken["proof"] = broken["push"] = False
+    d.one_pass()
+    assert len(d.events(QueueLandEvent)) == 1
 
 
 def test_the_proof_applies_the_version_slot_the_build_applied(tmp_path: Path) -> None:

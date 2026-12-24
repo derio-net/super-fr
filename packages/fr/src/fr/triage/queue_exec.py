@@ -74,7 +74,7 @@ from fr.triage.model import (
     TriageConfig,
     VersionBlock,
 )
-from fr.triage.queue_facts import check_waits, read_back_done, tried
+from fr.triage.queue_facts import PROOF, PROVEN, RERUN, check_waits, read_back_done, tried
 from fr.triage.queue_release import (
     ReleaseInputs,
     ReleaseProgramError,
@@ -1433,9 +1433,9 @@ def read_slots(
     A failing combination is asked of *rerun* (super-fr#1816), by the commit CI tested: when
     its gate failed only on cancelled jobs it is pending, with the runs to start again, or
     with none while a re-run is under way. Any other answer leaves it failing, and so does a
-    run still to be started *wait_minutes* after the build: a driver that runs one process per
-    pass keeps no memory of a re-run the forge refused, and would ask for it without end
-    (review d-r1)."""
+    run still to be started *wait_minutes* after the queue first asked for it, as *record*
+    says: a driver that runs one process per pass keeps no memory of a re-run the forge
+    refused, and would ask for it without end (review d-r1, d-r7)."""
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
@@ -1454,7 +1454,8 @@ def read_slots(
         )  # fmt: skip
         if verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
-            overdue = now - built_at.get(tested, now) >= timedelta(minutes=wait_minutes)
+            first = check_waits([record]).get(RERUN + combo.tip, now)
+            overdue = now - first >= timedelta(minutes=wait_minutes)
             if asked is not None and (asked.kind == "wait" or
                                       (asked.kind == "rerun" and not overdue)):  # fmt: skip
                 verdict, late = SlotCheck("pending", rerun=asked.runs), ()
@@ -1848,6 +1849,9 @@ class QueueExecutor:
         # the release program was asked, could not count: one in CI, or one that may be owed
         # and could not be built
         self.release_left: Literal["", "built", "unbuilt"] = ""
+        # review d-r8: this `execute` stopped at a landing it could not prove, so what the plan
+        # says of the entries behind it (an eject, say) did not happen
+        self.cut_short = False
         # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
@@ -2098,6 +2102,7 @@ class QueueExecutor:
         self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
         self.release_left = ""
+        self.cut_short = False
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2166,15 +2171,20 @@ class QueueExecutor:
                         detail=f"not landed: {exc}"))  # fmt: skip
                     self._halt("held", f"not landed: {exc}", replay(record).base)
                     lines.append(f"{line}: held: {exc}")
+                    self.cut_short = True
                     break
                 if unproven:  # nor is anything behind it judged until its tree is
                     result = LandResult("wait", detail="the combination could not be made again "
                                         f"to check its tree ({unproven})")  # fmt: skip
-                    said = self._landed_said(action, result, [])
+                    said = self._landed_said(action, result, [], wait=PROOF + action.sha)
                     lines.append(f"{line}: {said}")
                     if said.startswith("waiting"):
                         self.quiet.add(lines[-1])
+                    self.cut_short = True
                     break
+                if self._waits.pop(PROOF + action.sha, None) is not None:  # proven after all
+                    self.ports.record(QueueWaitEvent(kind="queue_wait", at=self.ports.now(),
+                                                     sha=PROVEN + action.sha))  # fmt: skip
                 if changed:  # R53a
                     self.ports.record(QueueTrainEndEvent(
                         kind="train_end", at=self.ports.now(),
@@ -2192,6 +2202,10 @@ class QueueExecutor:
             elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")
             elif action.kind == "queue-rerun":  # super-fr#1816
+                if (asked := RERUN + action.sha) not in self._waits:  # bounds it (`read_slots`)
+                    self._waits[asked] = self.ports.now()
+                    self.ports.record(QueueWaitEvent(kind="queue_wait", at=self._waits[asked],
+                                                     sha=asked))  # fmt: skip
                 started = self.ports.rerun is not None and self.ports.rerun(action)
                 lines.append(f"{line}: {'re-ran' if started else 'not re-run'}")
                 if not started:
@@ -2332,19 +2346,21 @@ class QueueExecutor:
         return result, self._landed_said(action, result, landings)
 
     def _landed_said(
-        self, action: QueueAction, result: LandResult, landings: Sequence[Landing]
-    ) -> str:
-        """What a landing did, its waits and halts recorded (R34), its read-back done."""
-        p = self.ports
+        self, action: QueueAction, result: LandResult, landings: Sequence[Landing], *,
+        wait: str = "",
+    ) -> str:  # fmt: skip
+        """What a landing did, its waits and halts recorded (R34), its read-back done. *wait*
+        names the clock a `wait` runs on (`check_waits`; default: the push of *action*'s sha)."""
+        p, wait = self.ports, wait or action.sha
         if result.outcome == "lease":
             return "a lease failed: nothing landed, the queue is rebuilt next pass"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
             return f"warning: {result.detail}; nothing recorded, tried again next pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
-            since = self._waits.get(action.sha)
+            since = self._waits.get(wait)
             if since is None:  # R34: when it began to wait is the queue's, not this process's
-                since = self._waits[action.sha] = p.now()
-                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=action.sha))
+                since = self._waits[wait] = p.now()
+                p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=wait))
             limit = p.config.check_wait_minutes
             if p.now() - since < timedelta(minutes=limit):
                 return f"waiting: {result.detail}; tried again next pass"
