@@ -124,3 +124,17 @@ amendments:
         fixture, not a real delivery.
     why: Walked on Claude Code, OpenCode and omp on 2026-12-23 with the operator answering.
       Hermes is not walked (#2213), so the row stays owed.
+  - row: epic-wayfinding-skill
+    op: set-status
+    base: 9
+    status: walk-owed
+    notes: 'Claude Code, OpenCode and omp passed the supervised walk. Hermes Agent (Homebrew
+      0.22.4_1), GPT-6.3 Astra, fr 11.1.3, 2026-12-24: the redirect and native free-text
+      question worked. The reply was recorded as discovery only; fr cannot verify Hermes
+      answers. Q1 remained open and both readiness checks refused. No child handoff
+      proven. See docs/epics.md and #2213.'
+    why: 'Claude Code, OpenCode and omp passed the supervised walk. Hermes Agent (Homebrew
+      0.22.4_1), GPT-6.3 Astra, fr 11.1.3, 2026-12-24: the redirect and native free-text
+      question worked. The reply was recorded as discovery only; fr cannot verify Hermes
+      answers. Q1 remained open and both readiness checks refused. No child handoff
+      proven. See docs/epics.md and #2213.'
