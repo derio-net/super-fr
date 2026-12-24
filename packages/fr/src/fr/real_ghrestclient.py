@@ -1046,9 +1046,9 @@ class RealGhRestClient:
             if not complete:
                 raise GhError(f"{repo}: incomplete merge evidence for {branch}")
             record = _pr_record(repo, p, self._web_host)
-            record["headRepositoryOwner"] = (
-                {"login": head_repo["full_name"].partition("/")[0]} if head_repo else None
-            )
+            owner = p["head"].get("user") or {}  # still named when the fork is deleted
+            record["headRepositoryOwner"] = {"login": owner["login"]} if owner else None
+            record["baseRefName"] = p["base"].get("ref")
             record["files"] = self._files(repo, p["number"])
             out.append(record)
         return out

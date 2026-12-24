@@ -88,8 +88,6 @@ def landings(checkout: Checkout, since_sha: str | None, default: str) -> list[La
 
 
 def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
-    """PR *number* as the release program reads it. A fork's fragment is filed under its
-    owner (`<owner>:<branch>`), so the record names the owner as the check's does."""
     labels = view.get("labels")
     head_repo = str(view.get("head_repo") or "")
     return {
@@ -97,7 +95,6 @@ def _record(view: Mapping[str, Any], number: int, repo: str) -> dict[str, Any]:
         "labels": None if labels is None else [str(x) for x in labels],
         "headRefName": str(view.get("head_ref") or ""),
         "isCrossRepository": head_repo.lower() != repo.lower(),
-        "headRepositoryOwner": {"login": head_repo.partition("/")[0]},
     }
 
 
@@ -202,11 +199,17 @@ def release_inputs(
             prs = client.list_prs_by_head(repo, head)
             if len(prs) >= HEAD_LIMIT:
                 raise ReleaseProgramError(f"the PRs merged from {head!r} reached the read's limit")
-            earlier[head] = [p for p in prs if p.get("mergedAt")]
+            # as the check before the tag: a merge into another branch released nothing
+            earlier[head] = [p for p in prs if p.get("mergedAt")
+                             and p.get("baseRefName") in (None, default)]  # fmt: skip
         by_number = {int(p["number"]): p for prs in earlier.values() for p in prs}
         for record in merged:  # the forge's merge time, where it has one
             if (known := by_number.get(int(record["number"]))) is not None:
                 record["mergedAt"] = known["mergedAt"]
+                # A fork's fragment is filed under its owner, named only when this read lists
+                # the fork's PRs: a REST one does not, and an earlier PR's fragment would then
+                # count as this one's.
+                record["headRepositoryOwner"] = known.get("headRepositoryOwner")
     return ReleaseInputs(
         tags=tags, last_final=last, since=since, merged=merged, earlier=earlier, fr_sha=fr_sha,
         envs=envs, envs_missing=envs_missing, unknown=unknown, slot_prs=slot,

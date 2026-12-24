@@ -157,7 +157,8 @@ def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int,
     commit inside a merge-committed branch is not a landing (gh#1333). The driver's rule
     (`fr.triage.release_facts.release_inputs`), restated here because this script imports no
     fr; `merged_facts` also counts a listed PR merged off that line, which the driver cannot
-    see, so the check then refuses. Raises `GateStateUnknownError` when the forge cannot say."""
+    see, so the check refuses when that PR holds the final or changes the number. Raises
+    `GateStateUnknownError` when the forge cannot say."""
     out = _out(
         repo, "log", "--first-parent", f"refs/tags/{tag.tag}..HEAD", "--format=%H%x00%cI%x00%s"
     )

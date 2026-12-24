@@ -95,19 +95,45 @@ def test_a_pr_with_no_base_branch_makes_the_gate_state_unknown(tmp_path: Path) -
     assert landed == [] and unknown is not None and "no base branch" in unknown
 
 
-def test_a_forks_fragment_is_counted_under_its_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+def _by_head(number: int, base: str = "main") -> dict[str, object]:
+    return {"number": number, "mergedAt": "2026-12-02T00:00:00Z", "headRefName": "feat/x",
+            "isCrossRepository": True, "headRepositoryOwner": {"login": "alice"},
+            "baseRefName": base}  # fmt: skip
+
+
+@pytest.mark.parametrize("head_repo", ["alice/r", ""])  # "": the fork was deleted since
+def test_a_forks_fragment_is_counted_under_its_owner(
+    monkeypatch: pytest.MonkeyPatch, head_repo: str
+) -> None:
     """The release check reads the owner; without it the driver finds no fragment for the PR
     and makes a lower number than the check expects."""
     from fr.triage.queue_release import slot_facts
 
-    client = FakeClient({7: {**_view([]), "head_repo": "alice/r"}, 8: _view([])})
-    client.by_head = [{"number": 3, "mergedAt": "2026-11-01T00:00:00Z", "headRefName": "feat/x",
-                       "isCrossRepository": True,
-                       "headRepositoryOwner": {"login": "alice"}}]  # fmt: skip
+    client = FakeClient({7: {**_view([]), "head_repo": head_repo}})
+    client.by_head = [_by_head(3), _by_head(7)]
     facts = slot_facts(_inputs(monkeypatch, client, placement="quiet"), [], datetime.now(UTC))
-    heads = [(p["isCrossRepository"], p["headRepositoryOwner"]["login"]) for p in facts["prs"]]
-    assert heads == [(True, "alice"), (False, "o")]
-    assert facts["earlier"]["feat/x"][0]["headRepositoryOwner"] == {"login": "alice"}
+    (pr,) = facts["prs"]
+    assert pr["isCrossRepository"] and pr["headRepositoryOwner"] == {"login": "alice"}
+    assert [p["headRepositoryOwner"]["login"] for p in facts["earlier"]["feat/x"]] == ["alice"] * 2
+
+
+def test_a_fork_whose_prs_the_backend_cannot_list_names_no_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Under REST the by-head read lists no fork: an owner without the earlier PRs would count
+    the fragment an earlier PR of the same head left."""
+    client = FakeClient({7: {**_view([]), "head_repo": "alice/r"}})
+    (pr,) = _inputs(monkeypatch, client, placement="quiet").merged
+    assert pr["isCrossRepository"] and "headRepositoryOwner" not in pr
+
+
+def test_an_earlier_merge_into_another_branch_stales_no_fragment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeClient({7: _view([])})
+    client.by_head = [_by_head(3), _by_head(5, base="feat/base"), _by_head(7)]
+    got = _inputs(monkeypatch, client, placement="quiet")
+    assert [p["number"] for p in got.earlier["feat/x"]] == [3, 7]
 
 
 def test_the_forges_pr_wins_over_another_number_in_the_subject(tmp_path: Path) -> None:

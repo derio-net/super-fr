@@ -484,14 +484,14 @@ def test_by_head_preserves_a_deleted_fork() -> None:
             "number": 7,
             "state": "closed",
             "merged_at": "2026-03-01T10:00:00Z",
-            "head": {"ref": "feat/job", "repo": None},
+            "head": {"ref": "feat/job", "repo": None, "user": {"login": "alice"}},
             "base": {"ref": "main", "repo": {"full_name": REPO}},
         }
         return json.dumps([pull])
 
     (pr,) = RealGhRestClient(run=reply).list_prs_by_head(REPO, "feat/job")
     assert pr["state"] == "MERGED" and pr["isCrossRepository"]
-    assert pr["headRepositoryOwner"] is None
+    assert pr["headRepositoryOwner"] == {"login": "alice"} and pr["baseRefName"] == "main"
 
 
 def test_list_prs_by_head_carries_head_oid_and_files() -> None:
