@@ -6,9 +6,54 @@ started: '2026-12-22T22:27:23+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-24T10:07:42+00:00'
     emitted:
       debug: debug/batch-killed-suite-evidence.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-24T10:07:42+00:00'
+          ticket:
+            id: 793dcbf490b7fc4f2d4b46b02ad6d8fa7ba044e88c6cd9aa77f86e5315e1836a
+            number: 4
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-killed-suite-evidence
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: ff69bbe80f082dda1bcb67c8aa445932ec0023c5
+            code_tree: fed5e4d6eaf4dfb53008d70c2f1525c843a628f4e1724e815346d908c015ec99
+            changes: []
+            predecessor: e53202108b338bd6c02765efcc65b0556569de86cbb818dd1c5388abf979a480
+            revision: e9a18a18a6a866c16112938d9ad7b4d78b6a7f24e40176f04d7ce6527bc262f0
+            transitions: []
+          harness: omp
+          session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
   review:
     state: pending
   deliver:
