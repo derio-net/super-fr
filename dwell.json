@@ -180,11 +180,11 @@
       "truncated": false
     },
     "reviewed-note-conflicts": {
-      "column": "pr-open",
-      "column_since": "2026-12-24T16:30:34.345433Z",
+      "column": "needs-reviewer",
+      "column_since": "2026-12-24T19:46:41.531474Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-24T18:24:21.872196Z",
+      "wait": "you",
+      "wait_since": "2026-12-24T19:46:41.531474Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -227,6 +227,13 @@
           "wait": "you",
           "start": "2026-12-24T17:30:52.087702Z",
           "end": "2026-12-24T18:24:21.872196Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-24T18:24:21.872196Z",
+          "end": "2026-12-24T19:46:41.531474Z",
           "first_seen": false
         }
       ],
