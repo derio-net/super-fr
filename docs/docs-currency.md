@@ -54,8 +54,8 @@ Then:
 1. Write `.fr/docs.yaml` with a `pages` list (next section), where your placement keeps it.
 2. Give one page front matter with `covers` (the section after).
 3. Commit the page on the product branch with `git add`. The check reads tracked files only.
-   A new page or covered file does not exist for it until you add it, and with a base it
-   compares commits, so commit before you run it. Under `repo`, add
+   A new page or covered file does not exist for it until you add it. With a base it compares
+   commits, so commit before you run it. Under `repo`, add
    `.fr/docs.yaml` in the same commit. Under quiet and stealth, it reaches the configuration
    branch by its own pull request (above).
 4. Run `fr docs check --base origin/<default branch>`, as CI does on a pull request; fix what
@@ -120,9 +120,9 @@ fr docs check --base origin/main           # against a ref you name: one pull re
 fr docs status [--json]                    # every page, what it covers, its latest stamp
 ```
 
-`fr docs status` takes each page's latest stamp by date, from the stamp files and the page's own
-line, and prints `(none)` (JSON `null`) for a page with neither. On one date the later file name
-wins, and a file wins over the line.
+`fr docs status` prints each page's latest stamp by date. It reads the stamp files and the page's
+own line. A page with neither shows `(none)` (JSON `null`). On one date the later file name wins,
+and a file wins over the line.
 
 Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writes. The findings:
 
@@ -212,8 +212,8 @@ pages:
   speaks about a product page, and the reviewer must see it in the pull request's diff.
 - Name it for your branch: `feat/split-module` gives `feat-split-module.yaml`. Use a name that
   `.docs-reviews/` does not hold yet. If the file exists, add a suffix: `feat-split-module-2.yaml`.
-- Commit the file, then run the check. With a base the check reads the commit at `HEAD`, so a
-  stamp that is only staged does not count yet, though `fr docs status` already shows it.
+- Commit the file, then run the check. With a base the check reads the commit at `HEAD`. So a
+  stamp that is only staged does not count yet. `fr docs status` already shows it.
 - It has exactly two keys. `reviewed` is an ISO date. `pages` maps each page's repo-relative path
   to a one-line note. One file can stamp several pages.
 - Name the change in the note, and put the note in double quotes, as above. Without quotes YAML
@@ -256,11 +256,11 @@ written by someone who did not read the page is the one way to defeat this gate,
 stop it.
 
 **After an upgrade.** Before this change every page needed its `reviewed:` line. Now it is
-optional, so a repo that uses it migrates nothing: fr reads it as before, `fr docs status` shows
-it, and a change to it is a page edit. To move to stamp files, delete the line from every page in
-one pull request (that edits every page, so it passes), then stamp in `.docs-reviews/`. An fr
-older than this change reports a page without the line as `bad-page` and does not know stamp
-files, so upgrade the fr that CI and every author run first.
+optional, so a repo that uses it migrates nothing. The check reads it as before, `fr docs status`
+shows it, and a change to it is a page edit. To move to stamp files, first upgrade the fr that CI and
+every author run. An older fr does not know stamp files, and it reports a page without the line
+as `bad-page`. Then delete the line from every page in one pull request. That edits every page,
+so the check passes. From then on, stamp in `.docs-reviews/`.
 
 <!-- site:illustration night-scan -->
 

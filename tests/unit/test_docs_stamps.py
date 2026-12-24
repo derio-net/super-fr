@@ -42,7 +42,7 @@ def test_a_quoted_date_and_padded_note_read_as_the_plain_ones() -> None:
         ("reviewed: 2026-12-24\npages:\n  docs/a.md: 3\n", "docs/a.md"),
         ("reviewed: 2026-12-24\npages:\n  docs/a.md: '  '\n", "docs/a.md"),
         ("reviewed: 2026-12-24\npages:\n  docs/a.md: |\n    one\n    two\n", "docs/a.md"),
-        ("reviewed: 2026-12-24\npages:\n  3: x\n", "`pages`"),
+        ("reviewed: 2026-12-24\npages:\n  3: x\n", "no text but int"),
     ],
 )
 def test_a_bad_file_is_a_stamp_error_naming_the_file_and_the_field(
@@ -82,6 +82,18 @@ def test_a_comment_no_deeper_than_the_key_cuts_nothing(tail: str) -> None:
 def test_a_key_too_long_to_print_is_an_error(text: str) -> None:
     got = parse_stamps(F, text)
     assert isinstance(got, StampError) and "int" in got.message
+
+
+def test_integer_keys_that_collide_are_refused_before_they_are_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[object] = []
+    monkeypatch.setattr(
+        stamps.StrictLoader, "construct_mapping", lambda *a, **k: built.append(a) or {}
+    )
+    keys = ",".join(str(i * (2**61 - 1)) for i in range(1, 50))
+    got = parse_stamps(F, f"{{{keys}}}")
+    assert isinstance(got, StampError) and built == []
 
 
 @pytest.mark.parametrize(

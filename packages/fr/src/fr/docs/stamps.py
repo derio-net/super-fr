@@ -32,7 +32,8 @@ _COMMENT = re.compile(r"[ \t]*(?:\r?\n[ \t\r\n]*)?#")
 
 
 class _StampLoader(StrictLoader):
-    """`StrictLoader` that also refuses an unquoted text cut off by a comment: YAML would
+    """`StrictLoader` that also refuses a key that is no text, before it is built (integers
+    can be chosen to collide in a dict), and an unquoted text cut off by a comment: YAML would
     read `still true after #12 did x` as `still true after` and say nothing. A comment on a
     line of its own cuts a text only when it is indented deeper than the text's key, where
     the text would go on."""
@@ -44,6 +45,11 @@ class _StampLoader(StrictLoader):
     def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
         columns = self._columns
         for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode) and not key.tag.endswith(":str"):
+                kind = key.tag.rpartition(":")[2]
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"a key is no text but {kind}", key.start_mark
+                )
             if id(value) not in columns:
                 columns[id(value)] = _comment_column(value)
             if columns[id(value)] > key.start_mark.column:
@@ -136,9 +142,7 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
         return StampError(path, "is not a mapping of `reviewed` and `pages`")
     for key in data:
         if key not in _KEYS:
-            return StampError(
-                path, f"unknown key {_key_shown(key)} (a stamp file holds only {_KEYS})"
-            )
+            return StampError(path, f"unknown key `{shown(key)}` (a stamp file holds only {_KEYS})")
     for key in _KEYS:
         if key not in data:
             return StampError(path, f"lacks `{key}`")
@@ -150,8 +154,8 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
         return StampError(path, "`pages` must map each page's path to a one-line note")
     stamps: list[Stamp] = []
     for page, note in pages.items():
-        if not isinstance(page, str) or not page.strip() or _unprintable(page):
-            return StampError(path, f"`pages` key {_key_shown(page)} is no page path")
+        if not page.strip() or _unprintable(page):
+            return StampError(path, f"`pages` key `{shown(page)}` is no page path")
         if not isinstance(note, str) or not note.strip():
             return StampError(path, f"the note of `{page}` must be one line of text; {_QUOTE}")
         if _unprintable(note.strip()):
@@ -265,10 +269,6 @@ def _unprintable(text: str) -> bool:
 def shown(text: str) -> str:
     """`text`, escaped when it would break the line or move the terminal it is printed on."""
     return ascii(text) if _unprintable(text) else text
-
-
-def _key_shown(key: object) -> str:
-    return f"`{shown(key)}`" if isinstance(key, str) else f"that is no text ({type(key).__name__})"
 
 
 _SYNTAX = (yaml.scanner.ScannerError, yaml.parser.ParserError)
