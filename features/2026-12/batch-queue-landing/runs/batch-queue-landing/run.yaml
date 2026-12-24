@@ -6,9 +6,54 @@ started: '2026-12-24T20:39:43+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-24T23:10:55+00:00'
     emitted:
       debug: debug/queue-landing-proof.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-24T23:10:55+00:00'
+          ticket:
+            id: 5886ebdc86e13519b9868bb65c0122e7f8fa849de14fae9d91df44b8a0f684d1
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-queue-landing
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: a91ec752987f3709aaac4722d9d57a95c501feef
+            code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
+            changes: []
+            predecessor: 55611533291f38e97e1950bbbf64dc1a1b93b3c6f9aa5dd1a6f5c9df4fa9ca24
+            revision: 0ef5cd1ed311c1c0972f65b7d745afa86242cab1faaf0a4e213e396d5152030e
+            transitions: []
+          harness: omp
+          session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
   review:
     state: pending
   deliver:
