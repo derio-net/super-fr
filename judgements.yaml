@@ -32451,6 +32451,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T00:24:14.091938Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -43092,6 +43099,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-24T00:24:19.782542Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -44669,6 +44683,19 @@ batches:
     pr: 2199
     head: fa3a3d388d20457d4075f69fad9aa69af1fe8f80
     patch_id: 4c6a163290bdc87ab45341298f7094a798c18c03
+  - kind: closeout_hold
+    at: '2026-12-24T00:24:29.169407Z'
+    item: 2026-12-batch-station-bindings
+    reason: 'features/2026-12/batch-station-bindings/spec.md: Test Plan step 1 has no recorded outcome:
+      None: every requirement is proven by CI and the candidate walk before merge; no row needs a released
+      build. (record it: `fr closeout outcome --run 2026-12-batch-station-bindings --step 1 --ran --evidence
+      ''<what it showed>''` or `fr closeout outcome --run 2026-12-batch-station-bindings --step 1 --owed
+      --why ''<why not now>''` or `fr closeout outcome --run 2026-12-batch-station-bindings --step 1 --na
+      --reason ''<why it does not apply>''`)'
+  - kind: claims_released
+    at: '2026-12-24T00:24:42.257447Z'
+    keys:
+    - super-fr#2185
 - id: host-capacity
   title: 'S4-C: one capacity ledger per host'
   ids:
@@ -49243,6 +49270,9 @@ queues:
   - kind: train_end
     at: '2026-12-24T00:18:55.806570Z'
     detail: 'the train ends: landed station-bindings'
+  - kind: queue_merged
+    at: '2026-12-24T00:23:55.936304Z'
+    main: 2d2aa2f127c5e845660cd9aac19dbfa780a52b0a
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
