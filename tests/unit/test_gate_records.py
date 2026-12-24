@@ -352,11 +352,15 @@ def _push_from_elsewhere(repo: Path, tmp_path: Path, files: dict[str, str]) -> N
     git(other, "add", "-A")
     git(other, "commit", "-qm", "chore(fr): elsewhere")
     git(other, "push", "-q", "origin", "fr")
-    top = space_for(repo).root
-    (top / "features/2026-01/mine").mkdir(parents=True)
-    (top / "features/2026-01/mine/feature.yaml").write_text("fr_schema: 1\nbranch: feat/mine\n")
+    _start(space_for(repo).root, "features/2026-01/mine", "feat/mine")
+
+
+def _start(top: Path, rel: str, branch: str) -> None:
+    """The feature *rel* of *branch*, committed in the checkout *top* and not pushed."""
+    (top / rel).mkdir(parents=True)
+    (top / rel / "feature.yaml").write_text(f"fr_schema: 1\nbranch: {branch}\n")
     git(top, "add", "-A", ".")
-    git(top, "commit", "-qm", "chore(fr): start 2026-01-mine for feat/mine")
+    git(top, "commit", "-qm", f"chore(fr): start {rel} for {branch}")
 
 
 @pytest.mark.parametrize("branch", ["feat/y", "feat/x"], ids=["a new feature", "used again"])
@@ -396,8 +400,22 @@ def test_a_preview_moves_no_commit_of_this_checkout(
     refused = _pass("--gate", "tester")
 
     assert shown.exit_code == 0 and "nothing done" in shown.output, shown.output
+    assert "reads the pushed branch alone" in " ".join(shown.output.split())
     assert refused.exit_code == 2 and "features/2026-03/y" in "".join(refused.output.split())
     assert git(top, "rev-parse", "HEAD") == before
+
+
+def test_a_preview_counts_the_commits_that_only_this_clone_has(pr: Any, merged_repo: Path) -> None:
+    """Review d-r20: with nothing pushed that is not here, it reads what `--yes` will."""
+    top = space_for(merged_repo).root
+    _start(top, "features/2026-03/y", "feat/y")
+    pr.prs[(REPO, 5)] |= {"head_ref": "feat/y", "merge_commit": "a" * 40}
+
+    shown = _pass("--gate", "tester")
+
+    assert shown.exit_code == 0, shown.output
+    assert "recorded on the PR alone" not in " ".join(shown.output.split())
+    assert "pushed branch alone" not in " ".join(shown.output.split())
 
 
 def test_with_no_run_to_name_the_pass_stands_on_the_pr_alone(pr: Any, merged_repo: Path) -> None:

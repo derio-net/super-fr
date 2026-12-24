@@ -864,13 +864,14 @@ def _ledger_home(
     nothing is recorded: another placement, no checkout of *repo*, or, said aloud, a PR that is
     no feature's. Asked of the fetched branch before any write, and refused (exit 2) when the
     feature cannot be told (gh#2214) and a run can name it: with no run of any candidate the
-    gate could never pass, so the PR alone records it then. A preview (not *yes*) reads what was
-    pushed and leaves this checkout's own commits where they are (review d-r18)."""
+    gate could never pass, so the PR alone records it then. A preview (not *yes*) leaves this
+    checkout's own commits where they are: where it also lacks pushed ones, it reads the pushed
+    branch alone, and says so."""
     from fr.artifacts import paths
     from fr.placement.claim import take_up
     from fr.placement.ledger import FeatureUntold, feature_of_pr
     from fr.placement.own import fetched, layout_at_root
-    from fr.placement.quiet import fetch_switch
+    from fr.placement.quiet import behind, fetch_switch
     from fr.settings import SettingsError
 
     root = _evidence_root(repo)
@@ -882,7 +883,12 @@ def _ledger_home(
         top = paths.space_for(root).usable().root
         if yes:
             take_up(root)
-        layout = None if yes else fetched(root, paths.QUIET, top)
+        layout = fetched(root, paths.QUIET, top) if behind(top) else None
+        if layout is not None:  # a preview only: `take_up` leaves none behind
+            typer.echo(
+                f"{top} lacks commits that were pushed: this preview reads the pushed branch alone, "
+                "without what only that checkout has; --yes takes them up first"
+            )
         layout = layout or layout_at_root(paths.QUIET, top, root)
         if run is not None:
             holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
