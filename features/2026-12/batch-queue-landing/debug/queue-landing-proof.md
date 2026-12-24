@@ -53,3 +53,138 @@ Asked in one form after the investigation found five causes; the answers came ba
 ### retry-dead-end · finding [fixed] · A halt over a planted commit could not be retried
 
 queue_retry only lifts the halt; the recorded commit stayed in the train, so the next landing would halt on it again until main moved. The halt text promised a rebuild. The halt now also ends the train, for a planted release commit too.
+
+<!-- fr:journal kind=finding scope=debug id=rework-1 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-1 · finding [open] (reviewer: in scope) · A refused re-run is remembered only in the process, so a one-process-per-pass driver keeps the combination pending forever with no Need
+
+Raised by the first reviewer: ci_rerun.rerun remembers a refusal in RerunMemo alone.
+
+<!-- fr:journal kind=finding scope=debug id=rework-2 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-2 · finding [open] (reviewer: in scope) · A driver killed during the tree proof leaves a dirty prove-<scope> worktree that blocks every later landing
+
+Raised by the first reviewer: Checkout.add_worktree refuses a leftover with local changes.
+
+<!-- fr:journal kind=finding scope=debug id=rework-3 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-3 · finding [open] (reviewer: in scope) · A tree proof that fails permanently is retried every pass without limit and never raises a Need
+
+Raised by the first reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-4 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-4 · finding [open] (reviewer: in scope) · An unproven landing still counts as acted because the train-end line is not quiet, so batch merge never reaches its one-hour stop
+
+Raised by the first reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-5 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-5 · finding [open] (reviewer: in scope) · After a tamper halt the same pass still ejects and hands back the PR that was red only on top of the refused combination
+
+Raised by the first reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-6 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-6 · finding [open] (reviewer: in scope) · A kill between the queue_halt and train_end writes makes the first retry halt again on the same planted commit
+
+Raised by the first reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-7 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-7 · finding [open] (reviewer: in scope) · The re-run bound counts from the build, so a cancellation first seen after check_wait_minutes is never re-run and reads as failing, or as a release at fault
+
+Raised by the second reviewer on the fix of rework-1.
+
+<!-- fr:journal kind=finding scope=debug id=rework-8 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-8 · finding [open] (reviewer: in scope) · An eject skipped by the new break is still announced in the PR comment, which tells the PR behind an unproven or refused landing that it is red and must be fixed
+
+Raised by the second reviewer on the fix of rework-5.
+
+<!-- fr:journal kind=finding scope=debug id=rework-9 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-9 · finding [open] (reviewer: in scope) · The proof wait and the required-check wait share one clock that a successful proof never ends, so a later one-off failure or first check refusal halts the queue at once
+
+Raised by the second reviewer on the fix of rework-3.
+
+<!-- fr:journal kind=finding scope=debug id=rework-10 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-10 · finding [open] (reviewer: in scope) · rerun_verdict ignores run_status, so a combination's re-run read between its last job and the new ci-ok is final red and the slot is rebuilt, ejected or its release faulted while CI is still going
+
+Raised by the fourth reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-11 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-11 · finding [open] (reviewer: in scope) · A plain TriageError from the version source during the landing proof escapes execute and aborts the whole pass instead of waiting and then halting the queue
+
+Raised by the fourth reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=rework-12 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-12 · finding [open] (reviewer: in scope) · rerun_verdict waits on any failing gate whose run is still going, so a real failure on attempt 1 beside a slow or approval-held job is no longer red at once, against R13 and its existing test
+
+Raised by the fifth reviewer on the fix of rework-10.
+
+<!-- fr:journal kind=finding scope=debug id=rework-13 created=2026-12-24T22:28:18+00:00 state=open review_scope=in -->
+### rework-13 · finding [open] (reviewer: in scope) · The wave driver explainer still says the merge queue's own builds are not changed by the cancelled-job re-run, which #1816 makes false
+
+Raised by the fifth reviewer.
+
+<!-- fr:journal kind=review scope=debug id=review-fix created=2026-12-24T22:28:18+00:00 -->
+### review-fix · review · Six independent reviews: thirteen findings, all in scope and fixed; the last, of the final head, raised none
+
+QueueLandingReview raised rework-1 to rework-6 on the whole diff, QueueLandingRecheck rework-7 to rework-9, QueueLandingFinalCheck none, QueueLandingHeadReview rework-10 and rework-11 on the whole diff, QueueLandingLastReview rework-12 and rework-13. Those reviewers named them d-r1 to d-r13, in the same order; their dispatches were abandoned when the fixes changed the code, so the journal holds the findings under ids of its own. QueueLandingCloseReview read the whole diff at 4df6ce7ecd and raised none. Each reviewer that judged the follow-up declaration of none found it right.
+
+<!-- fr:journal kind=finding scope=debug id=rework-1-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-1 -->
+### rework-1-resolved · finding [fixed] · resolves rework-1: A refused re-run is remembered only in the process, so a one-process-per-pass driver keeps the combination pending forever with no Need
+
+read_slots reads a run still to be started check_wait_minutes after the queue first asked as failing. Test: test_a_rerun_the_forge_keeps_refusing_ends_as_failing_without_any_memory.
+
+<!-- fr:journal kind=finding scope=debug id=rework-2-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-2 -->
+### rework-2-resolved · finding [fixed] · resolves rework-2: A driver killed during the tree proof leaves a dirty prove-<scope> worktree that blocks every later landing
+
+Each proof merges in its own temporary directory. The second reviewer left a half-made one behind and the next pass landed.
+
+<!-- fr:journal kind=finding scope=debug id=rework-3-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-3 -->
+### rework-3-resolved · finding [fixed] · resolves rework-3: A tree proof that fails permanently is retried every pass without limit and never raises a Need
+
+The wait is recorded and the queue halts after check_wait_minutes, naming the cause and keeping the train. Test: test_a_proof_that_keeps_failing_halts_naming_its_cause.
+
+<!-- fr:journal kind=finding scope=debug id=rework-4-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-4 -->
+### rework-4-resolved · finding [fixed] · resolves rework-4: An unproven landing still counts as acted because the train-end line is not quiet, so batch merge never reaches its one-hour stop
+
+The plan stops at an unproven landing and its one line is quiet. Test: test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothing.
+
+<!-- fr:journal kind=finding scope=debug id=rework-5-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-5 -->
+### rework-5-resolved · finding [fixed] · resolves rework-5: After a tamper halt the same pass still ejects and hands back the PR that was red only on top of the refused combination
+
+A tamper halt ends the pass. Test: test_a_pr_red_on_a_planted_combination_is_not_handed_back.
+
+<!-- fr:journal kind=finding scope=debug id=rework-6-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-6 -->
+### rework-6-resolved · finding [fixed] · resolves rework-6: A kill between the queue_halt and train_end writes makes the first retry halt again on the same planted commit
+
+train_end is written before queue_halt. Test: test_a_planted_release_halts_the_queue_and_lands_nothing asserts the order.
+
+<!-- fr:journal kind=finding scope=debug id=rework-7-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-7 -->
+### rework-7-resolved · finding [fixed] · resolves rework-7: The re-run bound counts from the build, so a cancellation first seen after check_wait_minutes is never re-run and reads as failing, or as a release at fault
+
+The first request is recorded as a queue_wait on rerun:<commit> and the bound counts from it. Test: test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again.
+
+<!-- fr:journal kind=finding scope=debug id=rework-8-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-8 -->
+### rework-8-resolved · finding [fixed] · resolves rework-8: An eject skipped by the new break is still announced in the PR comment, which tells the PR behind an unproven or refused landing that it is red and must be fixed
+
+A pass cut short writes no queue comment. Test: test_a_pass_cut_short_at_its_landing_comments_on_no_pr.
+
+<!-- fr:journal kind=finding scope=debug id=rework-9-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-9 -->
+### rework-9-resolved · finding [fixed] · resolves rework-9: The proof wait and the required-check wait share one clock that a successful proof never ends, so a later one-off failure or first check refusal halts the queue at once
+
+The proof wait has its own key and a later proof ends it. Test: test_a_proof_failure_long_after_an_earlier_one_was_made_good_starts_its_own_clock.
+
+<!-- fr:journal kind=finding scope=debug id=rework-10-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-10 -->
+### rework-10-resolved · finding [fixed] · resolves rework-10: rerun_verdict ignores run_status, so a combination's re-run read between its last job and the new ci-ok is final red and the slot is rebuilt, ejected or its release faulted while CI is still going
+
+A failing gate in a run that is still going is waited for once every check of it has finished, and is never final. Test: test_a_gate_whose_run_is_still_going_waits_though_every_check_finished.
+
+<!-- fr:journal kind=finding scope=debug id=rework-11-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-11 -->
+### rework-11-resolved · finding [fixed] · resolves rework-11: A plain TriageError from the version source during the landing proof escapes execute and aborts the whole pass instead of waiting and then halting the queue
+
+Any other TriageError while the merge is made again means the proof could not be made. Test: test_a_version_that_cannot_be_read_accuses_nothing.
+
+<!-- fr:journal kind=finding scope=debug id=rework-12-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-12 -->
+### rework-12-resolved · finding [fixed] · resolves rework-12: rerun_verdict waits on any failing gate whose run is still going, so a real failure on attempt 1 beside a slow or approval-held job is no longer red at once, against R13 and its existing test
+
+A first attempt with a job still to finish is red at once. Test: test_an_unfinished_run_at_attempt_one_is_red_not_rerun, now with run_status.
+
+<!-- fr:journal kind=finding scope=debug id=rework-13-resolved created=2026-12-24T22:28:18+00:00 state=fixed resolves=rework-13 -->
+### rework-13-resolved · finding [fixed] · resolves rework-13: The wave driver explainer still says the merge queue's own builds are not changed by the cancelled-job re-run, which #1816 makes false
+
+The page now says the merge queue follows the same rule for its own builds.
