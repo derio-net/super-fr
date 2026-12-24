@@ -25,3 +25,8 @@ ops.placement.plan_dir accepts ../ and absolute paths, so ops and probes load fr
 ### wc-1828-dropped-link · finding [open] · #1828: a probe file linked out of the workspace is left out of the trust fingerprint
 
 ops.trust.referenced_files drops it silently, so its target can change while the grant holds. Shared by tester/trust.py. Cause A.
+
+<!-- fr:journal kind=finding scope=debug id=wc-1995-moved-journal created=2026-12-24T23:29:18+00:00 state=open -->
+### wc-1995-moved-journal · finding [open] · #1995: the pin's exclusions miss a spec journal kept in moved__<spec>
+
+old_journal_rels looks only in the run's own old feature directory. Cause B.
