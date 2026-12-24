@@ -3,183 +3,16 @@ run: 2026-12-batch-queue-landing
 workflow: fr-debugging@2
 branch: fix/batch-queue-landing
 started: '2026-12-24T20:39:43+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-24T23:11:23+00:00'
+    state: pending
     emitted:
       debug: debug/queue-landing-proof.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-24T23:10:55+00:00'
-          ticket:
-            id: 5886ebdc86e13519b9868bb65c0122e7f8fa849de14fae9d91df44b8a0f684d1
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-queue-landing
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: a91ec752987f3709aaac4722d9d57a95c501feef
-            code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
-            changes: []
-            predecessor: 55611533291f38e97e1950bbbf64dc1a1b93b3c6f9aa5dd1a6f5c9df4fa9ca24
-            revision: 0ef5cd1ed311c1c0972f65b7d745afa86242cab1faaf0a4e213e396d5152030e
-            transitions: []
-            receipt: 52a27dbd4d2acc78219f4d4a87dec5b4796e08e0f2dc7e730434be150b7549b3
-            results: {}
-          harness: omp
-          session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
-          returned: '2026-12-24T23:11:23+00:00'
-          outcome: done
-        evidence:
-          followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
   review:
-    state: done
-    at: '2026-12-24T23:13:07+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-24T23:11:41+00:00'
-          ticket:
-            id: c077a701cd4d359c97bf60bac4c3739e0668f6eaa74d04d0b32fb285515dad22
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-queue-landing
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-queue-landing--queue-landing-proof
-              followup: followup:2026-12-batch-queue-landing
-            effect: agent
-            inputs:
-              debug: 6f3ff47eba28e22e48d1d913f6086e4229648374cf05f992bd099648bba8a27d
-              followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
-            product_head: a91ec752987f3709aaac4722d9d57a95c501feef
-            code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
-            changes: []
-            predecessor: 196511b03aee34beecc1f3e8c453e3aa15f59a8e6097cb113ed4745da6202975
-            revision: f558f0c91dc806363c975dd33848ebc29ede03d7f0fc4d2afce896d0a805ec66
-            transitions: []
-            receipt: a68b1f41f45f63ec7cfbd3ce7f5f1d1857de6aa332d8d80dd465b1bbebe4d21d
-            results:
-              debug: 9fd0a6eda22a457a34fe5e29657a2c7b18acdb691f097d181fcd0fbfde44bd2d
-          harness: omp
-          session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
-          returned: '2026-12-24T23:13:07+00:00'
-          outcome: done
-        evidence:
-          review: review-final-head
-          reviewer: QueueLandingFinalHead
-          findings: fixed-five,retry-dead-end,rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-24T23:13:23+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-24T23:13:23+00:00'
-          ticket:
-            id: 8fc18dce62e548cc03eeeeec435b3f67e002c17827bb32eb3682089ccdc4fa12
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-queue-landing
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-queue-landing--queue-landing-proof
-              followup: followup:2026-12-batch-queue-landing
-            effect: agent
-            inputs:
-              debug: 9fd0a6eda22a457a34fe5e29657a2c7b18acdb691f097d181fcd0fbfde44bd2d
-              followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
-            product_head: a91ec752987f3709aaac4722d9d57a95c501feef
-            code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
-            changes: []
-            predecessor: 2c0699f1a04e65f5bec60be24f6b75a482c46cbe97185ef9fa097570da45c06e
-            revision: 6b4aa8f32b1b0bc590006afa67086bab96c3b5b15c3e50a6f10c24d5edd70a50
-            transitions: []
-          harness: omp
-          session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
-          returned: '2026-12-24T23:17:35+00:00'
-          outcome: abandoned
+    state: pending
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
@@ -515,6 +348,184 @@ reshape_history:
             harness: omp
             session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
             returned: '2026-12-24T23:10:06+00:00'
+            outcome: abandoned
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-24T23:11:23+00:00'
+      emitted:
+        debug: debug/queue-landing-proof.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-24T23:10:55+00:00'
+            ticket:
+              id: 5886ebdc86e13519b9868bb65c0122e7f8fa849de14fae9d91df44b8a0f684d1
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-queue-landing
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: a91ec752987f3709aaac4722d9d57a95c501feef
+              code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
+              changes: []
+              predecessor: 55611533291f38e97e1950bbbf64dc1a1b93b3c6f9aa5dd1a6f5c9df4fa9ca24
+              revision: 0ef5cd1ed311c1c0972f65b7d745afa86242cab1faaf0a4e213e396d5152030e
+              transitions: []
+              receipt: 52a27dbd4d2acc78219f4d4a87dec5b4796e08e0f2dc7e730434be150b7549b3
+              results: {}
+            harness: omp
+            session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+            returned: '2026-12-24T23:11:23+00:00'
+            outcome: done
+          evidence:
+            followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
+    review:
+      state: done
+      at: '2026-12-24T23:13:07+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-24T23:11:41+00:00'
+            ticket:
+              id: c077a701cd4d359c97bf60bac4c3739e0668f6eaa74d04d0b32fb285515dad22
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-queue-landing
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-queue-landing--queue-landing-proof
+                followup: followup:2026-12-batch-queue-landing
+              effect: agent
+              inputs:
+                debug: 6f3ff47eba28e22e48d1d913f6086e4229648374cf05f992bd099648bba8a27d
+                followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
+              product_head: a91ec752987f3709aaac4722d9d57a95c501feef
+              code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
+              changes: []
+              predecessor: 196511b03aee34beecc1f3e8c453e3aa15f59a8e6097cb113ed4745da6202975
+              revision: f558f0c91dc806363c975dd33848ebc29ede03d7f0fc4d2afce896d0a805ec66
+              transitions: []
+              receipt: a68b1f41f45f63ec7cfbd3ce7f5f1d1857de6aa332d8d80dd465b1bbebe4d21d
+              results:
+                debug: 9fd0a6eda22a457a34fe5e29657a2c7b18acdb691f097d181fcd0fbfde44bd2d
+            harness: omp
+            session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+            returned: '2026-12-24T23:13:07+00:00'
+            outcome: done
+          evidence:
+            review: review-final-head
+            reviewer: QueueLandingFinalHead
+            findings: fixed-five,retry-dead-end,rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13
+    deliver:
+      state: running
+      at: '2026-12-24T23:13:23+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-24T23:13:23+00:00'
+            ticket:
+              id: 8fc18dce62e548cc03eeeeec435b3f67e002c17827bb32eb3682089ccdc4fa12
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-queue-landing
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-queue-landing--queue-landing-proof
+                followup: followup:2026-12-batch-queue-landing
+              effect: agent
+              inputs:
+                debug: 9fd0a6eda22a457a34fe5e29657a2c7b18acdb691f097d181fcd0fbfde44bd2d
+                followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
+              product_head: a91ec752987f3709aaac4722d9d57a95c501feef
+              code_tree: dab86b70b89857f8b398b13f79c2e4e19e23133a2a154ebbc502ef5e40282853
+              changes: []
+              predecessor: 2c0699f1a04e65f5bec60be24f6b75a482c46cbe97185ef9fa097570da45c06e
+              revision: 6b4aa8f32b1b0bc590006afa67086bab96c3b5b15c3e50a6f10c24d5edd70a50
+              transitions: []
+            harness: omp
+            session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+            returned: '2026-12-24T23:17:35+00:00'
             outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
