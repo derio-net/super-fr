@@ -320,3 +320,18 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2218.
 ### ci-round-1 · discovery · First CI run: three checks failed, none in the fix's code
 
 A scenario pinned the agents version 12, a docs sentence was too long for the writing standard, and the change fragment lay in .changes instead of on the fr branch. All three are corrected, and main was merged in twice (only the reviewed: stamps of two docs pages conflicted; both notes are kept). CI run 51572521832 is green on 0e9d774d3a.
+
+<!-- fr:journal kind=discovery scope=debug id=review-7-8 created=2026-12-24T11:37:50+00:00 -->
+### review-7-8 · discovery · Two more independent reviews: one finding, kept as rev8-1
+
+KilledSuiteReviewSeven found nothing, but it was dispatched just before its step opened, so it does not count as the review of record. KilledSuiteReviewEight returned d-r21. It also corrects exec-leak-here-resolved: after a kill of the whole host group the status is 128+N and nothing is left running, but the command's last output is NOT kept. After KilledSuiteReviewSeven the driver ended the merged exec live with TERM, INT and HUP.
+
+<!-- fr:journal kind=finding scope=debug id=rev8-1 created=2026-12-24T11:37:50+00:00 state=open review_scope=in -->
+### rev8-1 · finding [open] (reviewer: in scope) · The docs promise the last output also when the whole host process group is signalled
+
+The devcontainer client runs in fr's process group, so such a signal ends it at once: the output has nowhere to go, and fr can return before the command ends.
+
+<!-- fr:journal kind=finding scope=debug id=rev8-1-resolved created=2026-12-24T11:37:50+00:00 state=fixed resolves=rev8-1 -->
+### rev8-1-resolved · finding [fixed] · resolves rev8-1: The docs promise the last output also when the whole host process group is signalled
+
+The docs page and the docstring say it now. The client is not moved to a group of its own, because that could break interactive use; the recorded status is right either way, so the evidence gate still refuses the run.
