@@ -987,7 +987,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             #     (2026-12-15-omp-harness R20).
             # 12: both agents name the shipped `docs-accuracy` lens
             #     (2026-12-docs-placement-accuracy R13).
-            current_version=12,
+            # 13: fr-phase-executor runs a suite in a form that keeps its exit status (#1942).
+            current_version=13,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

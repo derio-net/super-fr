@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
+from uuid import uuid4
 
 from fr._hosts import detect_backend
 from fr.artifacts.layout import layout_over
@@ -36,6 +37,7 @@ from fr.isolation.branchrefs import (
     resolve_branch_refs,
     run_network,
 )
+from fr.isolation.exec_signals import EXEC_ID, run_passing_signals, signal_argv
 from fr.isolation.gc import GcSweeper
 from fr.isolation.landing import Landing, branch_changes_present, recorded_start
 from fr.isolation.preserve import TeardownReport
@@ -301,22 +303,32 @@ class LocalWorktreeDevcontainerTarget:
     def exec(self, state: IsolationState, argv: list[str]) -> int:
         """Run `argv` in the workspace's container, resuming a stopped one first
         (`_ensure_running`, spec §3.B). A missing binary is an IsolationError,
-        never a traceback."""
+        never a traceback. A signal that ends this process ends the command too."""
         if not state.worktree.is_dir():
             raise IsolationError(
                 f"worktree {state.worktree} for {state.branch} is gone — "
                 f"run `fr isolation up --branch {state.branch}`."
             )
         self._ensure_running(state)
+        exec_id = uuid4().hex
+        call = [
+            *self._devcontainer_argv(state.worktree, state.profile, "exec"),
+            f"--remote-env={EXEC_ID}={exec_id}",
+            *argv,
+        ]
         try:
-            result = self.run(
-                [*self._devcontainer_argv(state.worktree, state.profile, "exec"), *argv],
-                cwd=state.worktree,
-                capture=False,
+            return run_passing_signals(
+                lambda: self.run(call, cwd=state.worktree, capture=False).returncode,
+                lambda name: self._signal_exec(state, exec_id, name),
             )
         except FileNotFoundError as err:
             raise IsolationError(_missing_binary(err, f"cannot run in {state.branch}")) from err
-        return result.returncode
+
+    def _signal_exec(self, state: IsolationState, exec_id: str, name: str) -> bool:
+        """Did the command of the exec `exec_id` get signal `name`?"""
+        call = self._devcontainer_argv(state.worktree, state.profile, "exec")
+        call += signal_argv(exec_id, name)
+        return self.run(call, cwd=state.worktree, timeout=20).returncode == 0
 
     # Docker states `exec` runs in directly, and the ones it resumes with
     # `devcontainer up` (which re-runs postStartCommand; a bare `docker start`

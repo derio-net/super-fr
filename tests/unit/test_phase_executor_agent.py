@@ -111,7 +111,14 @@ def test_long_commands_tell_each_harness_what_to_do() -> None:
         # code, and the handback rule says nothing may be left running.
         # Each bash call is a fresh shell, so `$!` is gone by the next call:
         # the PID is written to a file and killed from it.
-        "OpenCode": ("timeout", "600000", "kills", 'echo "exit=$?"', "echo $! >", 'kill "$(cat'),
+        "OpenCode": (
+            "timeout",
+            "600000",
+            "kills",
+            "log.exit",
+            "echo $! >",
+            'kill "$(cat',
+        ),
         "Hermes": ("background=true", 'process(action="wait"', 'process(action="kill")'),
     }
     forbidden = {

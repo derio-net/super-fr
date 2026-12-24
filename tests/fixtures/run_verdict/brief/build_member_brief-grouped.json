@@ -15,7 +15,7 @@
   "group": "implement",
   "item": "phase/1",
   "kind": "agent",
-  "long_commands": "A command that may run past ~2 minutes (the full test suite, a build): a foreground Bash call over ~120 s is moved to the background anyway, so start it with run_in_background deliberately and wait on it with a bounded loop.",
+  "long_commands": "A command that may run past ~2 minutes (the full test suite, a build): a foreground Bash call over ~120 s is moved to the background anyway, so start it with run_in_background deliberately and wait on it with a bounded loop. Run a suite as rm -f log.exit; (cmd; rc=$?; echo \"exit=$rc\" > log.exit; echo; echo \"exit=$rc\"; exit \"$rc\") > log 2>&1 (cmd is the suite), so the call ends with the suite's own status. Never wrap it in `timeout`: bound your wait, not the run. Never pipe it: the status is then the last program's. An exit other than 0, a run that is gone without a log.exit, or a log with no final summary is a run that failed or was killed, never a pass.",
   "needs": [],
   "record": {
     "path": "RECORD",

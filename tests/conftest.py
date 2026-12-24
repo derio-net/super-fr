@@ -1169,6 +1169,7 @@ def _restore_scope_selector(config: pytest.Config) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.pluginmanager.import_plugin("tests.killed_session")
     _restore_scope_selector(config)
     config.addinivalue_line(
         "markers",

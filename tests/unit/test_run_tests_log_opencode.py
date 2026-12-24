@@ -184,7 +184,7 @@ def _detached(log: Path, cmd: str = "uv run pytest -n auto") -> str:
     """OpenCode's long-command rule, VERBATIM from the brief it rides
     (`fr.harness.long_commands`), with its `cmd` and `log` filled in — so a
     rewording of the rule that the gate cannot window turns this red."""
-    shape = re.search(r"\(cmd;.*?log\.pid", LONG_COMMAND_RULES["opencode"])
+    shape = re.search(r"rm -f log\.exit.*?2>&1 &", LONG_COMMAND_RULES["opencode"])
     assert shape is not None, "the OpenCode rule no longer carries its detach form"
     return shape.group(0).replace("cmd", cmd).replace("log", str(log))
 

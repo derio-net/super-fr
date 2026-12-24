@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-21 a bash command omp moved to the background ends at its own completed `job_result` when fr checks who wrote a log; a PTY command gets no credit (#2155); 2026-12-19 omp’s CI flag and acceptance reads (#2121); 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-22 a detached suite records its exit status beside its log (#1942); 2026-12-21 a bash command omp moved to the background ends at its own completed `job_result` when fr checks who wrote a log; a PTY command gets no credit (#2155); 2026-12-19 omp’s CI flag and acceptance reads (#2121); 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-16 gh2041 third walk; a subagent's model is asked in the bound workspace and recorded as its own file shows; a cancelled ask was captured; the idle hold was shown live; 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
 ---
 
 # Run super-fr under omp
@@ -229,8 +229,9 @@ records it as finished. `task` returns at once, so the holder is named while the
 works.
 
 An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
-(300 by default). For a longer run, it detaches the command and polls a log. The brief carries
-this rule.
+(300 by default). For a longer run, it detaches the command and waits for a small file that
+records the exit status beside the log. A run that ends without that file was killed. The
+brief carries this rule.
 
 omp moves a bash command that is not a PTY into the background after 60 seconds. The first
 result of the call only says that the command still runs. It has no exit status. The end of

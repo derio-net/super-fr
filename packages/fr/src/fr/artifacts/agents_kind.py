@@ -145,6 +145,10 @@ MIGRATIONS.register(rerender_migration(11, 12))
 """11 -> 12: both agents name the shipped `docs-accuracy` lens among the lenses a reader may
 add or suggest (spec 2026-12-docs-placement-accuracy R13)."""
 
+MIGRATIONS.register(rerender_migration(12, 13))
+"""12 -> 13: `fr-phase-executor` runs a suite in a form that keeps the suite's exit status and
+records it outside the log, and never under `timeout` (super-fr#1942)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,

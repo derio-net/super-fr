@@ -24,6 +24,7 @@ from fr.git import GitUnavailableError
 from fr.harness.detect import detect_harness
 from fr.harness.model import HarnessError
 from fr.run.evidence import refusal
+from fr.run.evidence.suite_end import ends_in_exit_0, unfinished
 from fr.run.model import RunState, workflow_schema
 from fr.run.unobserved import note_unobserved, why_tests_unobservable, why_unobservable
 from fr.run.verdict import RunRefusal, Say, Verdict
@@ -45,10 +46,17 @@ def wrote_before(
 
 
 def verify_tests_log(
-    key: str, log: str, repo_root: Path, *, opened: str | None, check_exit: bool = False
+    key: str,
+    log: str,
+    repo_root: Path,
+    *,
+    opened: str | None,
+    finished: bool = True,
+    check_exit: bool = False,
 ) -> Verdict[str]:
     """`log` is a suite the ORCHESTRATOR ran during this unit — or a refusal.
-    Returns the recorded witness, `<path>@<sha256[:12]>`.
+    Returns the recorded witness, `<path>@<sha256[:12]>`. `finished=False` (a resolve that
+    is not `done`) lets the log be of a run that failed or was cut off.
 
     2026-09-21 debug journal C5: `deliver` resolved `done` 28 seconds after it
     opened with nothing but a PR url, and the PR said "verified locally" on the
@@ -62,7 +70,7 @@ def verify_tests_log(
 
     warnings: list[Say] = []
     try:
-        path, data = read_suite_log(key, log, repo_root, check_exit=check_exit)
+        path, data = read_suite_log(key, log, repo_root, finished=finished)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code)
     modified = _dt.datetime.fromtimestamp(path.stat().st_mtime, tz=_dt.UTC)
@@ -70,7 +78,12 @@ def verify_tests_log(
     # One second of slack either side: the cursor stamps at second precision,
     # and a filesystem's mtime may round (review r1-1).
     slack = _dt.timedelta(seconds=1)
-    if windows is not None and not any(s - slack <= modified <= e + slack for s, e in windows):
+    unwritten = windows is not None and not any(
+        s - slack <= modified <= e + slack for s, e in windows
+    )
+    if unwritten and not finished:
+        warnings.append(_failed_suite_note(key, log))
+    elif unwritten:
         if not windows and wrote_before(path, opened, modified, slack):
             # gh#765: the suite shared one call with the `fr run advance` that
             # opened this unit, so that call predates it. Still refused — the
@@ -160,10 +173,11 @@ def refuse_stale_suite_log(key: str, log: str, path: Path, repo_root: Path) -> N
 
 
 def read_suite_log(
-    key: str, log: str, repo_root: Path, *, check_exit: bool = False
+    key: str, log: str, repo_root: Path, *, finished: bool = True
 ) -> tuple[Path, bytes]:
     """`(resolved path, bytes)` of a named suite log — or `RunRefusal` when it sits
-    in a run's records dir or is missing or empty. The checks every `tests=`
+    in a run's records dir, is missing or empty, or (unless `finished=False`) is of a
+    run that failed, was killed or was cut off. The checks every `tests=`
     log meets, whoever wrote it (`deliver`'s and a phase unit's alike)."""
     from fr.record.model import RECORDS_SUFFIX
 
@@ -215,18 +229,31 @@ def read_suite_log(
                 "`tests: ci`.[/red]"
             )
         )
-    if check_exit:
-        # A detached suite records its own status. A failed exit is never
-        # rescued by a transcript we could not read or by a later successful tail.
-        for match in re.finditer(rb"(?m)^exit=(-?\d+)[ \t\r]*$", data):
-            if match[1] != b"0":
-                raise RunRefusal(refusal(f"{key}: suite reported exit={match[1].decode()}"))
+    # Never rescued by the status of the command that wrote the log, by a transcript we
+    # could not read or by a later successful tail (gh#1942).
+    if finished and (why := unfinished(data)):
+        raise RunRefusal(
+            refusal(
+                f"[red]{key}: --evidence tests={log}: {escape(why)}. It proves nothing. Run "
+                "the full suite to its end, never under `timeout`, and name that log.[/red]"
+            )
+        )
     return path, data
+
+
+def _failed_suite_note(key: str, log: str) -> Say:
+    """A return that is not `done` vouches for no code, and a suite that failed ends its
+    command with its own status, which the session readers do not count as a write."""
+    return Say(
+        f"[yellow]{key}: fr saw no successful command that wrote {log}, as when the suite "
+        "itself failed; kept for a return that is not done.[/yellow]",
+        soft_wrap=True,
+    )
 
 
 def _unobserved_exit(key: str, data: bytes) -> Verdict[str] | None:
     """With no successful observed command, only a terminal success can close the unit."""
-    if re.search(rb"(?m)^exit=0[ \t\r\n]*\Z", data):
+    if ends_in_exit_0(data):
         return None
     return Verdict(
         None,
@@ -325,7 +352,9 @@ def tests_witness(
     elif log == TESTS_REUSE:
         return reuse_tests_witness(key, root, state)
     else:
-        result = verify_tests_log(key, log, root, opened=opened, check_exit=solo and done)
+        result = verify_tests_log(
+            key, log, root, opened=opened, finished=done, check_exit=solo and done
+        )
     if not solo or not done or result.witness is None:
         return result
     try:
@@ -556,7 +585,7 @@ def verify_phase_tests_log(
 
     warnings: list[Say] = []
     try:
-        path, data = read_suite_log(key, log, repo_root, check_exit=check_exit)
+        path, data = read_suite_log(key, log, repo_root, finished=record_tree)
     except RunRefusal as r:
         return Verdict(None, refusal=r.lines, exit_code=r.exit_code)
     modified = _dt.datetime.fromtimestamp(path.stat().st_mtime, tz=_dt.UTC)
@@ -573,7 +602,10 @@ def verify_phase_tests_log(
         )
     slack = _dt.timedelta(seconds=1)
     if isinstance(windows, list):
-        if not any(s - slack <= modified <= e + slack for s, e in windows):
+        written = any(s - slack <= modified <= e + slack for s, e in windows)
+        if not written and not record_tree:
+            warnings.append(_failed_suite_note(key, log))
+        elif not written:
             why = (
                 "no command of the unit's holder wrote it (a `>`, `>>` or `tee` naming it)"
                 if not windows
