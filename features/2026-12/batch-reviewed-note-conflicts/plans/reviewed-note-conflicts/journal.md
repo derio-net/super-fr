@@ -205,3 +205,238 @@ Wrapped the 101-character first docstring line of scripts/ts_bundle_digest.py: t
 ### review-phase-2 · review · Independent review of phase 2: no findings (phase 2)
 
 Reviewer PhaseTwoReview checked that only the docstring of scripts/ts_bundle_digest.py changed, that its meaning is kept, that ruff passes and that nothing hashes the script's text.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-security-r1 · finding [open] (reviewer: in scope) · The ` #` scan in _StampLoader reruns for every alias, so one valid 800 KB stamp file can hang fr docs check for minutes
+
+Returned as l-security-r1 by LensSecurity in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r2 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-security-r2 · finding [open] (reviewer: in scope) · Stamp blobs are read whole into memory before the size limit applies
+
+Returned as l-security-r2 by LensSecurity in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r3 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-security-r3 · finding [open] (reviewer: in scope) · The mixed-stamps message prints stamp file names unescaped, so a name can forge a GitHub Actions command
+
+Returned as l-security-r3 by LensSecurity in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · The guide never says a stamp must be committed before the check sees it
+
+Returned as l-docs-accuracy-r1 by LensDocsAccuracy in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r2 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · The guide's Limits still say the check proves the page was touched
+
+Returned as l-docs-accuracy-r2 by LensDocsAccuracy in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r3 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/merge-protection.md says a dependency edit still needs its page
+
+Returned as l-docs-accuracy-r3 by LensDocsAccuracy in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r1 · finding [open] (reviewer: in scope) · No test has main move on after the branch was cut
+
+Returned as l-tests-r1 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r2 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r2 · finding [open] (reviewer: in scope) · The newness key is tested only through the note
+
+Returned as l-tests-r2 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r3 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r3 · finding [open] (reviewer: in scope) · Every merge base in the tests holds at most one old stamp
+
+Returned as l-tests-r3 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r4 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r4 · finding [open] (reviewer: in scope) · The deliver digest test passes with the added stamps removed from the digest
+
+Returned as l-tests-r4 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r5 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r5 · finding [open] (reviewer: in scope) · No test catches a stale finding that shows another page's refused stamp or the page's own line
+
+Returned as l-tests-r5 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r6 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r6 · finding [open] (reviewer: in scope) · The assertion for the -2 suffix advice matches the printed date
+
+Returned as l-tests-r6 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r7 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r7 · finding [open] (reviewer: in scope) · The stamp readers have no test for a non-ASCII name, an executable file or invalid UTF-8
+
+Returned as l-tests-r7 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r8 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r8 · finding [open] (reviewer: in scope) · An empty reviewed: line was a bad-page and is now accepted silently
+
+Returned as l-tests-r8 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r9 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a1-l-tests-r9 · finding [open] (reviewer: in scope) · docs-review-stamps.sh never edits a page or writes a malformed stamp, though its row claims both
+
+Returned as l-tests-r9 by LensTests in attempt 1.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-security-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a2-l-security-r1 · finding [open] (reviewer: in scope) · The alias scan memo is per mapping, so a 230 KB stamp file still costs 13 s
+
+Returned as l-security-r1 by LensSecurityTwo in attempt 2.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-docs-accuracy-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a2-l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · AGENTS.md describes the stamp reads as they were before the size check
+
+Returned as l-docs-accuracy-r1 by LensDocsAccuracyTwo in attempt 2.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-tests-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a2-l-tests-r1 · finding [open] (reviewer: in scope) · A check that wrongly counts a staged, uncommitted stamp passes every docs test
+
+Returned as l-tests-r1 by LensTestsTwo in attempt 2.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-tests-r2 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a2-l-tests-r2 · finding [open] (reviewer: in scope) · The refusal of a stamp file name with control characters has no test
+
+Returned as l-tests-r2 by LensTestsTwo in attempt 2.
+
+<!-- fr:journal kind=finding scope=plan id=a3-l-security-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a3-l-security-r1 · finding [open] (reviewer: in scope) · About 12,000 colliding integer keys take 2.6 to 3.3 s to parse
+
+Returned as l-security-r1 by LensSecurityThree in attempt 3.
+
+<!-- fr:journal kind=finding scope=plan id=a4-l-security-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=in -->
+### a4-l-security-r1 · finding [open] (reviewer: in scope) · A tagged mapping key passes the new key guard and crashes fr docs check
+
+Returned as l-security-r1 by LensSecurityFour in attempt 4.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=out -->
+### l-security-r1 · finding [open] (reviewer: out of scope) · `stale` and `uncovered` findings of fr docs check print changed file names unescaped
+
+packages/fr/src/fr/docs/render.py:47 and check.py:83. A pull request author can put terminal escape codes in the output. Pass each name through `fr.docs.stamps.shown`, the `stale` message included.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-24T19:25:00+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: out of scope) · docs/docs-currency.md says a push that touches the docs config deploys the site
+
+docs/docs-currency.md, "How this repo builds its site". `.fr/docs.yaml` is on fr-config, and pages.yml publishes a change to it only by its daily schedule, a manual run or the next deploying push. Drop "the config" from the sentence and say so.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-final created=2026-12-24T19:25:00+00:00 -->
+### lens-review-final · review · Lens review of the final tree: nothing in scope, two older issues
+
+Each fix of a finding ends the review ticket, so docs-accuracy, security and tests ran five times: 15, 4, 1, 1 and 0 findings in scope, all fixed. They ran a sixth time on the same tree, one dispatch per reviewer, because fr reads no reviewer id from an omp `task` call with several items; again nothing in scope. No round found an old stamp that counts. All 39 touched pages were read in full in the first two rounds. A cap on the total size of all stamp files was suggested and left out: each distinct file is bounded and visible in the diff.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-security-r1 -->
+### a1-l-security-r1-resolved · finding [fixed] · resolves a1-l-security-r1: The ` #` scan in _StampLoader reruns for every alias, so one valid 800 KB stamp file can hang fr docs check for minutes
+
+Each text is scanned once, however many aliases share it, and a stamp file is at most 256 KiB. The attack takes 0.2 s. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r2-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-security-r2 -->
+### a1-l-security-r2-resolved · finding [fixed] · resolves a1-l-security-r2: Stamp blobs are read whole into memory before the size limit applies
+
+Sizes are asked first; a file over 256 KiB is a bad-stamp and never read, and a blob under many names is read once. Tested in the check and in status.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-security-r3-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-security-r3 -->
+### a1-l-security-r3-resolved · finding [fixed] · resolves a1-l-security-r3: The mixed-stamps message prints stamp file names unescaped, so a name can forge a GitHub Actions command
+
+Names are escaped. Tested with a newline and an escape code.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-docs-accuracy-r1 -->
+### a1-l-docs-accuracy-r1-resolved · finding [fixed] · resolves a1-l-docs-accuracy-r1: The guide never says a stamp must be committed before the check sees it
+
+The stamp section, the adoption steps and the check's own fix text say so.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r2-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-docs-accuracy-r2 -->
+### a1-l-docs-accuracy-r2-resolved · finding [fixed] · resolves a1-l-docs-accuracy-r2: The guide's Limits still say the check proves the page was touched
+
+It says someone edited the page or stamped it.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-docs-accuracy-r3-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-docs-accuracy-r3 -->
+### a1-l-docs-accuracy-r3-resolved · finding [fixed] · resolves a1-l-docs-accuracy-r3: docs/merge-protection.md says a dependency edit still needs its page
+
+It says edited or stamped.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r1 -->
+### a1-l-tests-r1-resolved · finding [fixed] · resolves a1-l-tests-r1: No test has main move on after the branch was cut
+
+Added. Comparing with the base's tip now fails it.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r2-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r2 -->
+### a1-l-tests-r2-resolved · finding [fixed] · resolves a1-l-tests-r2: The newness key is tested only through the note
+
+Added a case for another day and one for another page. Both mutants fail.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r3-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r3 -->
+### a1-l-tests-r3-resolved · finding [fixed] · resolves a1-l-tests-r3: Every merge base in the tests holds at most one old stamp
+
+Added a copy of the second of two. The mutant fails.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r4-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r4 -->
+### a1-l-tests-r4-resolved · finding [fixed] · resolves a1-l-tests-r4: The deliver digest test passes with the added stamps removed from the digest
+
+A later stamp on main hides the new one from the listing, and a second test covers the listing alone. The mutant fails.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r5-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r5 -->
+### a1-l-tests-r5-resolved · finding [fixed] · resolves a1-l-tests-r5: No test catches a stale finding that shows another page's refused stamp or the page's own line
+
+Added. Both mutants fail.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r6-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r6 -->
+### a1-l-tests-r6-resolved · finding [fixed] · resolves a1-l-tests-r6: The assertion for the -2 suffix advice matches the printed date
+
+It asserts `suffix (-2)`. The mutant fails.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r7-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r7 -->
+### a1-l-tests-r7-resolved · finding [fixed] · resolves a1-l-tests-r7: The stamp readers have no test for a non-ASCII name, an executable file or invalid UTF-8
+
+Added all three. The mutants fail.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r8-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r8 -->
+### a1-l-tests-r8-resolved · finding [fixed] · resolves a1-l-tests-r8: An empty reviewed: line was a bad-page and is now accepted silently
+
+Only a missing key means no line. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=a1-l-tests-r9-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a1-l-tests-r9 -->
+### a1-l-tests-r9-resolved · finding [fixed] · resolves a1-l-tests-r9: docs-review-stamps.sh never edits a page or writes a malformed stamp, though its row claims both
+
+The scenario does both.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-security-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a2-l-security-r1 -->
+### a2-l-security-r1-resolved · finding [fixed] · resolves a2-l-security-r1: The alias scan memo is per mapping, so a 230 KB stamp file still costs 13 s
+
+The memo is kept for the whole file: 0.35 s. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-docs-accuracy-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a2-l-docs-accuracy-r1 -->
+### a2-l-docs-accuracy-r1-resolved · finding [fixed] · resolves a2-l-docs-accuracy-r1: AGENTS.md describes the stamp reads as they were before the size check
+
+Corrected.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-tests-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a2-l-tests-r1 -->
+### a2-l-tests-r1-resolved · finding [fixed] · resolves a2-l-tests-r1: A check that wrongly counts a staged, uncommitted stamp passes every docs test
+
+The test covers untracked and staged. The mutant fails.
+
+<!-- fr:journal kind=finding scope=plan id=a2-l-tests-r2-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a2-l-tests-r2 -->
+### a2-l-tests-r2-resolved · finding [fixed] · resolves a2-l-tests-r2: The refusal of a stamp file name with control characters has no test
+
+Tested with good and malformed text. The mutant fails.
+
+<!-- fr:journal kind=finding scope=plan id=a3-l-security-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a3-l-security-r1 -->
+### a3-l-security-r1-resolved · finding [fixed] · resolves a3-l-security-r1: About 12,000 colliding integer keys take 2.6 to 3.3 s to parse
+
+A key that is no text is refused before anything is built: 0.2 s. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=a4-l-security-r1-resolved created=2026-12-24T19:25:00+00:00 state=fixed resolves=a4-l-security-r1 -->
+### a4-l-security-r1-resolved · finding [fixed] · resolves a4-l-security-r1: A tagged mapping key passes the new key guard and crashes fr docs check
+
+Every key must be a text scalar, judged as the mapping is composed. Tested, and 60,000 fuzzed files gave no crash. The earlier guard also broke the rule that only fr/yamlio.py overrides construct_mapping, which CI caught.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-24T19:25:00+00:00 state=open resolves=l-security-r1 out_of_scope=true -->
+### l-security-r1-resolved · finding [out-of-scope] · resolves l-security-r1: `stale` and `uncovered` findings of fr docs check print changed file names unescaped
+
+The merge base prints the same raw names; this change escapes the names it introduced.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-24T19:25:00+00:00 state=open resolves=l-docs-accuracy-r1 out_of_scope=true -->
+### l-docs-accuracy-r1-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r1: docs/docs-currency.md says a push that touches the docs config deploys the site
+
+The sentence and the workflow are the same at the merge base.

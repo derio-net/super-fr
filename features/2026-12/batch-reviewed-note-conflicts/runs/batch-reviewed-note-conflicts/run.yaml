@@ -3,7 +3,7 @@ run: 2026-12-batch-reviewed-note-conflicts
 workflow: fr-goal-light@2
 branch: feat/batch-reviewed-note-conflicts
 started: '2026-12-24T14:58:23+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -733,8 +733,8 @@ steps:
           returned: '2026-12-24T18:23:22+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-24T19:16:50+00:00'
+    state: done
+    at: '2026-12-24T19:25:06+00:00'
     units:
       step/lens-review:
         attempts:
@@ -994,8 +994,17 @@ steps:
             predecessor: a637605335ba77e212f3fee38f52ad5854677e48324d706dd93a96507e4c7c5e
             revision: 415fdbd23c37999ac56662a40195487b258b622759ac7f9f2a7bc226361f6cfb
             transitions: []
+            receipt: a6c567a146652785eb992e4b57c166ce7710a5790c2f40bf32eaebfdcdee077b
+            results: {}
           harness: omp
           session: e31bfbf9-4767-4fda-b18c-b262436c65d3
+          returned: '2026-12-24T19:25:05+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-final
+          reviewer: docs-accuracy=LensDocsAccuracySix,security=LensSecuritySix,tests=LensTestsSix
+          findings: l-security-r1,l-docs-accuracy-r1
+          lenses: docs-accuracy=17:l-docs-accuracy-r1;security=17:l-security-r1;tests=27:none
   deliver:
     state: pending
 execution:
