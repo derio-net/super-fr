@@ -71,6 +71,13 @@ def test_a_wrong_value_raises_naming_the_file(tmp_path: Path, text: str) -> None
         host_slots(path, _cpus(12))
 
 
+def test_a_version_too_long_to_print_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "hosts.yaml"
+    path.write_text(f"schema_version: 0x{'f' * 6000}\n")
+    with pytest.raises(CapacityError):
+        host_slots(path, _cpus(12))
+
+
 def test_an_unreadable_file_raises_naming_it(tmp_path: Path) -> None:
     path = tmp_path / "hosts.yaml"
     path.mkdir()

@@ -177,7 +177,7 @@ the gate ledger; it touches no registered artifact.
 merged PRs a post-merge gate still holds, and `release_forge.py` runs it on the default branch.
 `fr settings` (spec 2026-11-04-repo-feature-settings, R3) never mutates a registered artifact:
 `show` and `check` read `.fr/settings.yaml` from the default ref, and `init` writes that file,
-which is no artifact kind, and commits nothing.
+which is no artifact kind, and under quiet creates and pushes the `fr-config` and `fr` branches.
 `fr docs` (2026-11-11 docs-currency, R8) writes nothing: it reads `.fr/docs.yaml` (not a registered
 artifact kind, like `.fr/debt.yaml`), page files and read-only git, and must run in CI on a tree
 the gate would refuse.

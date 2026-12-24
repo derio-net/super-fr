@@ -82,8 +82,10 @@ A warning shows when container sessions hold more slots than the container runti
 
 ## A stuck slot
 
-fr frees a slot only when the runner says the session is absent. It asks from the terminal server
-the slot was reserved from. When a runner cannot say, the command proposes
+fr frees a slot only when the runner says the session is absent. When the
+runner has a terminal server, that answer counts only from the server the slot was reserved in.
+
+When a runner cannot say, the command proposes
 `fr hosts release <item> --yes`. It does so at once when the terminal server is gone, and after an
 hour of silence otherwise. A caller kept waiting by such a slot is told at once why, or where to
 ask. It gets the command once it is proposed. A slot that is only

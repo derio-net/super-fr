@@ -14,7 +14,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from fr.capacity.model import CapacityError, Container, Sample, Slots, Unread
-from fr.stations.model import StationsError
 from fr.stations.resolve import default_host_path, load_host
 
 SYSCTL_TIMEOUT = 3.0
@@ -34,7 +33,7 @@ def host_slots(path: Path | None = None, cpus: CpuCount = os.cpu_count) -> Slots
     path = path or default_host_path()
     try:
         host = load_host(path)
-    except StationsError as exc:
+    except ValueError as exc:  # StationsError, or a number too long to print
         raise CapacityError(str(exc)) from exc
     if host is None:
         return _half(cpus(), f"no {path}")
