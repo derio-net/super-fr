@@ -30,3 +30,8 @@ CI run 51193593234 attempt 1: 'fatal: hardlink different from source at .../obje
 ### rc-1980 · root-cause · #1980: a committed deletion counts its parent directory's mtime even where that mtime is ambiguous
 
 Reproduced: a file deleted by a branch commit, then the log, then an ignored *.db written beside it: newest_code_mtime names src/ as newer than the log.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2210 created=2026-12-24T21:01:23+00:00 -->
+### rc-2210 · root-cause · #2210: code_tree captures the whole ls-tree output before hashing it
+
+_out keeps all of git's stdout in memory, then splits and joins it.
