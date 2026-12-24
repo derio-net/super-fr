@@ -24,8 +24,8 @@ The selection, for a set of changed repo-relative paths:
 `smoke` tests always run and `scenario` tests never do; both are item-level, so
 they are decided in `keep_item`, not here. So is `own_artifacts` (spec
 2026-11-24-ci-economy R19): a test that reads this checkout's own tracked files runs
-whenever a changed path lies under `docs/`, `.fr/` or `.changes/`, or is a root-level
-`*.md` or `.test_durations` (`touches_own_artifacts`), which no import reaches.
+whenever a changed path lies under `docs/`, `.fr/`, `.changes/` or `.docs-reviews/`, or is
+a root-level `*.md` or `.test_durations` (`touches_own_artifacts`), which no import reaches.
 """
 
 from __future__ import annotations
@@ -360,13 +360,14 @@ def reasons_line(reasons: Sequence[str]) -> str:
     return f"fr-scope: advisory because {', '.join(reasons)}"
 
 
-OWN_ARTIFACT_DIRS = ("docs", ".fr", ".changes")
+OWN_ARTIFACT_DIRS = ("docs", ".fr", ".changes", ".docs-reviews")
 OWN_ARTIFACT_ROOT_FILES = (".test_durations",)
 
 
 def touches_own_artifacts(changed: Iterable[str]) -> bool:
     """Whether a changed path is one the `own_artifacts` tests read (R19): under
-    `docs/`, `.fr/` or `.changes/`, or a root-level `*.md` or `.test_durations`."""
+    `docs/`, `.fr/`, `.changes/` or `.docs-reviews/`, or a root-level `*.md` or
+    `.test_durations`."""
     for path in changed:
         parts = PurePosixPath(path).parts
         if len(parts) > 1 and parts[0] in OWN_ARTIFACT_DIRS:

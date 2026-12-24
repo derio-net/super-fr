@@ -16,13 +16,13 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-NOT_INSTALLED_DIRS = ("docs/", "tests/", ".github/", ".changes/")
+NOT_INSTALLED_DIRS = ("docs/", "tests/", ".github/", ".changes/", ".docs-reviews/")
 NOT_INSTALLED_FILES = (".test_durations",)
 
 
 def is_installable(path: str) -> bool:
     """Every repo-relative path is installable except `docs/`, `tests/`, `.github/`,
-    `.changes/`, root-level `*.md` and `.test_durations`."""
+    `.changes/`, `.docs-reviews/`, root-level `*.md` and `.test_durations`."""
     if path.startswith(NOT_INSTALLED_DIRS) or path in NOT_INSTALLED_FILES:
         return False
     return "/" in path or not path.endswith(".md")
