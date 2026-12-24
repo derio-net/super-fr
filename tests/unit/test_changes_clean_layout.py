@@ -295,7 +295,8 @@ def test_the_fragment_git_reads_carry_no_forge_credential(
 ) -> None:
     """#2109: a release reads its fragments with git alone, so git never sees the token."""
     tree = {f"features/2026-{m}/a/{name}": text for m in ("11", "12")
-            for name, text in (("feature.yaml", _feature("feat/a")), ("change.yaml", FRAG))}  # fmt: skip
+            for name, text in (("feature.yaml", _feature("feat/a")),
+                               ("change.yaml", FRAG))}  # fmt: skip
     sha = _commit(repo, tree, "2026-12-01T00:00:00Z")
     pr = {"number": 1, "headRefName": "feat/a", "isCrossRepository": False,
           "mergedAt": "2026-12-02T00:00:00Z"}  # fmt: skip

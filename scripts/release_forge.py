@@ -16,7 +16,8 @@ from typing import NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from release_program import BOT_EMAIL, BOT_NAME, ReleaseError, release_subject_version  # noqa: E402
+from forge_env import credential_free_env  # noqa: E402
+from release_program import BOT_EMAIL, BOT_NAME, ReleaseError  # noqa: E402
 from versions import FINAL_TAG_RE, Version  # noqa: E402
 
 REMOTE = "origin"
@@ -27,26 +28,13 @@ def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], capture_output=True, text=True)
 
 
-_AUTH_ENV_VARS = (
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_ENTERPRISE_TOKEN",
-    "FR_RELEASE_STATUS_TOKEN",  # release.yml's workflow token for the merged-PR read
-)
-
-
-def _credential_free_env() -> dict[str, str]:
-    """The offline fr decision and local Git commands get no forge token."""
-    return {k: v for k, v in os.environ.items() if k not in _AUTH_ENV_VARS}
-
-
 STATUS_SCHEMA = 1
 STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
 MERGED_PR_FIELDS = (
-    "number,title,url,mergedAt,headRefName,headRefOid,labels,isCrossRepository,headRepositoryOwner"
+    "number,title,url,mergedAt,headRefName,headRefOid,labels,isCrossRepository,"
+    "headRepositoryOwner,mergeCommit"
 )
 
 
@@ -66,10 +54,10 @@ def _run_release_decide(
     failure refuses: an empty answer would cut a final.
 
     fr only decides here: this module already read the forge, so fr runs with no forge
-    credential (`_credential_free_env`, plus an empty gh config dir so no stored login
+    credential (`credential_free_env`, plus an empty gh config dir so no stored login
     is readable either)."""
     with tempfile.TemporaryDirectory(prefix="fr-release-gh-") as gh_config:
-        env = {**_credential_free_env(), "GH_CONFIG_DIR": gh_config}
+        env = {**credential_free_env(), "GH_CONFIG_DIR": gh_config}
         r = run(
             [
                 "uv",
@@ -132,7 +120,7 @@ def _git(
     cmd = ["git", *(_PUSH_AUTH if auth else []), *args]
     # Only an authenticated push reads the token (through gh's helper); every other git
     # command runs credential-free.
-    env = None if auth else _credential_free_env()
+    env = None if auth else credential_free_env()
     r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=env)
     if check and r.returncode != 0:
         raise ReleaseError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
@@ -160,25 +148,39 @@ def last_final(repo: Path) -> Version | None:
 _PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
 
 
-def logged_pr_dates(repo: Path, tag: Version) -> dict[int, str]:
-    """The PR numbers `git log --first-parent <tag>..HEAD` names, each with the committer
-    date of its newest commit: a squash merge's `(#N)` subject or a merge commit's
-    `Merge pull request #N`; the release bot's own commits are skipped. Only the
-    first-parent line: a commit inside a merge-committed branch is not a landing, and its
-    `(#N)` is usually an issue ref, not a PR (gh#1333)."""
+def landed_prs(repo: Path, cmds: Commands, slug: str, tag: Version) -> dict[int, str]:
+    """The PRs that landed after *tag*, each with the committer date of its newest commit:
+    for each commit of `git log --first-parent <tag>..HEAD`, the PRs the forge says it merged
+    into main with it, or, when it names none, the one its subject does (a merge commit's
+    `Merge pull request #N`, a squash's `(#N)`: a pushed landing it left closed unmerged).
+    No commit is skipped by its author or subject (#2088). Only the first-parent line: a
+    commit inside a merge-committed branch is not a landing (gh#1333). The driver's rule
+    (`fr.triage.release_facts.release_inputs`), restated here because this script imports no
+    fr. Raises `GateStateUnknownError` when the forge cannot say."""
     out = _out(
-        repo, "log", "--first-parent", f"refs/tags/{tag.tag}..HEAD", "--format=%an%x00%cI%x00%s"
+        repo, "log", "--first-parent", f"refs/tags/{tag.tag}..HEAD", "--format=%H%x00%cI%x00%s"
     )
     dates: dict[int, str] = {}
     for line in out.splitlines():
-        author, _, rest = line.partition("\x00")
-        date, _, subject = rest.partition("\x00")
-        if author == BOT_NAME and release_subject_version(subject) is not None:
-            continue
-        m = _PR_SUBJECT_RE.search(subject)
-        if m:
-            dates.setdefault(int(m.group(1) or m.group(2)), date)  # newest first: keep it
+        sha, date, subject = line.split("\x00", 2)
+        try:
+            pulls = _gh_json(cmds, ["api", f"repos/{slug}/commits/{sha}/pulls"])
+            brought = [int(p["number"]) for p in pulls  # type: ignore[union-attr]
+                       if p.get("merged_at") and p["base"]["ref"] == BRANCH]  # fmt: skip
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise GateStateUnknownError(
+                f"the PR of commit {sha[:12]} could not be read: {exc}"
+            ) from None
+        named = _PR_SUBJECT_RE.search(subject)
+        for number in brought or ([int(named.group(1) or named.group(2))] if named else []):
+            dates.setdefault(number, date)  # newest first: keep it
     return dates
+
+
+def _merge_commit(pr: dict[str, object]) -> str | None:
+    merge = pr.get("mergeCommit")
+    oid = merge.get("oid") if isinstance(merge, dict) else None
+    return oid if isinstance(oid, str) and oid else None
 
 
 _REASON_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
@@ -576,8 +578,10 @@ def _repo_slug(cmds: Commands) -> str:
 def merged_facts(
     repo: Path, cmds: Commands
 ) -> tuple[Version | None, str | None, list[dict[str, object]]]:
-    """`(last final tag, its date, every PR merged since)`, cross-checked against the git
-    log; raises `GateStateUnknownError` (the read is the gate's and quiet fragments' one)."""
+    """`(last final tag, its date, every PR merged since)`: the forge's merged PRs without the
+    ones whose merge is not among the commits after the tag, cross-checked against those
+    commits (`landed_prs`); raises `GateStateUnknownError` (the read is the gate's and quiet
+    fragments' one)."""
     tag = last_final(repo)
     since = _out(repo, "log", "-1", "--format=%cI", f"refs/tags/{tag.tag}").strip() if tag else None
     args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--limit", str(MERGED_PR_LIMIT)]
@@ -597,17 +601,29 @@ def merged_facts(
         raise GateStateUnknownError(
             f"the merged-PR read returned {len(prs)} PRs, its limit: it may be truncated"
         )
+    slug = _repo_slug(cmds) if tag is not None or prs else ""
+    if (tag is not None or prs) and not slug:  # lens l-errors-r1: unknown, never "held"
+        raise GateStateUnknownError(
+            "the repo's OWNER/NAME could not be read, so neither the PRs of its commits nor "
+            "their gate passes and obligations could be"
+        )
     if tag is not None:
+        landed = landed_prs(repo, cmds, slug, tag)
+        # The forge dates a train's merges when its push lands, after the release commit built
+        # on them, so `merged:>=` lists the PRs the last final shipped again (gh#2217); one
+        # merged after this checkout is not in it either. An unnamed merge commit is counted.
+        since_tag = set(_out(repo, "rev-list", f"refs/tags/{tag.tag}..HEAD").split())
+        prs = [p for p in prs if p.get("number") in landed
+               or (oid := _merge_commit(p)) is None or oid in since_tag]  # fmt: skip
         read = {int(p["number"]) for p in prs if isinstance(p.get("number"), int)}
-        logged = logged_pr_dates(repo, tag)
-        missing = sorted(set(logged) - read)
+        missing = sorted(set(landed) - read)
         why: dict[int, str] = {}
         for n in list(missing):  # R7, gh#1704: a landing the forge closed unmerged still landed
-            landed = _closed_unmerged(cmds, n, logged[n])
-            if isinstance(landed, str):
-                why[n] = landed
+            closed = _closed_unmerged(cmds, n, landed[n])
+            if isinstance(closed, str):
+                why[n] = closed
             else:
-                prs.append(landed)
+                prs.append(closed)
                 missing.remove(n)
         if missing:
             names = ", ".join(f"#{n} ({why[n]})" for n in missing)
@@ -618,32 +634,16 @@ def merged_facts(
     passing = [p for p in prs if any(
         (x.get("name") if isinstance(x, dict) else x) in OPS_PRE_PASS_LABELS
         for x in p.get("labels") or [])]  # type: ignore[union-attr]  # fmt: skip
-    slug = _repo_slug(cmds) if passing else ""
-    if passing and not slug:  # lens l-errors-r1: nothing verified is unknown, never "held"
-        raise GateStateUnknownError(
-            "the repo's OWNER/NAME could not be read, so no ops-pre pass could be verified"
-        )
     for p in passing:
         if ops_pre_pass_verified(cmds, slug, p, repo):
             p["opsPrePass"] = "verified"
     # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
     # `fr release status --from-json` reads); none recorded is no pass
-    vouching = [p for p in prs if _post_merge_passes(p)]
-    slug = slug or (_repo_slug(cmds) if vouching else "")
-    if vouching and not slug:
-        raise GateStateUnknownError(
-            "the repo's OWNER/NAME could not be read, so no gate pass could be verified"
-        )
     seen: dict[str, bool] = {}
-    for p in vouching:
+    for p in (p for p in prs if _post_merge_passes(p)):
         p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
     # §D: a schema-2 run's typed obligations hold whatever its labels say; every merged PR's
     # comments are read once (a removed label must not hide one), a failed read is unknown
-    slug = slug or (_repo_slug(cmds) if prs else "")
-    if prs and not slug:
-        raise GateStateUnknownError(
-            "the repo's OWNER/NAME could not be read, so no typed obligation could be read"
-        )
     for p in prs:
         try:
             pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
@@ -670,8 +670,8 @@ def waiting_prs(
     """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
 
     release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
-    into main since the last final tag, with its labels), checks it covers every PR the
-    git log names since that tag (the search index lags), writes the facts to a temp
+    into main since the last final tag, with its labels), checks it covers the PR of every
+    commit since that tag (the search index lags), writes the facts to a temp
     file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
     read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
     A PR the log names that the forge reports closed unmerged counts as landed (spec

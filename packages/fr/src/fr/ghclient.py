@@ -529,7 +529,7 @@ class GhClient(Protocol):
 
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, Any]]:
         """The PRs that contain commit *sha* (`GET repos/{repo}/commits/{sha}/pulls`), as
-        `{number, state, url, merged}` records; glab and tea raise `UnsupportedForgeOperation`
+        `{number, state, url, merged, base}` records; glab and tea raise `UnsupportedForgeOperation`
         (`fr gate backfill` maps a squash commit to its PR with it)."""
         ...
 

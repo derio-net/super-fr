@@ -774,7 +774,8 @@ def list_label_names(*, repo: str, prefix: str) -> list[str]:
 
 def prs_for_commit(*, repo: str, sha: str) -> list[dict[str, object]]:
     """The PRs containing commit *sha* (`GET repos/{repo}/commits/{sha}/pulls`) as
-    `{number, state, url, merged}` records; a merged one has a non-null `merged_at`."""
+    `{number, state, url, merged, base}` records; a merged one has a non-null `merged_at`, and
+    *base* is the branch it merges into."""
     import json
 
     if (rest := _rest()) is not None:
@@ -791,6 +792,7 @@ def commit_pr_record(p: dict[str, object]) -> dict[str, object]:
         "state": "MERGED" if p.get("merged_at") else str(p.get("state") or "").upper(),
         "url": p.get("html_url") or "",
         "merged": bool(p.get("merged_at")),
+        "base": base.get("ref") if isinstance(base := p.get("base"), dict) else None,
     }
 
 

@@ -1091,11 +1091,14 @@ The program is `scripts/release_program.py` here (stdlib only; the checker uses 
 version decision and release diff checks). The driver
 runs it from a git-less copy of `main`'s tip against a throwaway repository of its own
 (`gitseam.seed_sandbox`), with `mirror_env` as its whole environment (no forge token), and reads
-the facts for it (tags, the PRs the first-parent log names since the last final with their
-labels, the `fr` commit; `fr.triage.release_facts`, a commit never dropped by its author or
-subject). It takes back only the files the program left and makes the commit itself. This is no
-OS sandbox: the program keeps the user, the filesystem and the network. A merge-ref proof never
-counts for a slot with a release commit.
+the facts for it (tags, the PRs landed since the last final with their labels and what their
+runs' published obligations still owe, the `fr` commit; `fr.triage.release_facts`). Which PRs
+landed is one rule, held by it and by the checker's `release_forge.landed_prs`: per first-parent
+commit after the tag, the PRs the forge says it merged into `main`, else the one its subject
+names; no commit is dropped by its author, subject or date. The driver takes back only the
+files the program left and makes the commit itself. This is no OS sandbox: the program keeps
+the user, the filesystem and the network. A merge-ref proof never counts for a slot with a
+release commit.
 A red slot that carried a release is built again without it (R53, `QueueBuiltEvent.retest_of`):
 red again hands the PR back, green ends the train with `release_fault` after landing the slots
 before it; two faults in a row are a `release_blocked` event, after which trains carry no

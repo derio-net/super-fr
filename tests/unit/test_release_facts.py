@@ -76,10 +76,11 @@ def test_a_landing_whose_commit_names_no_pr_is_the_pr_the_forge_names(tmp_path: 
     _commit(clone, "d", "chore: pushed by hand")
     stacked = _commit(clone, "e", "part of a stack")
     client = FakeClient({
-        42: _view(["gate:tester"]), 43: _view([]), 44: {**_view([]), "base_ref": "feat/base"},
+        42: _view(["gate:tester"]), 43: _view([]), 44: _view([]),
         5: FORGE_ERRORS[0]("#5 is an issue"),
     })  # fmt: skip
     client.by_commit = {squash: [42], first: [43], second: [43], stacked: [44]}
+    client.bases = {44: "feat/base"}
     assert _landed(clone, client) == ([42, 43], None)
 
 
@@ -131,6 +132,7 @@ class FakeClient:
         self.views = views
         self.by_head: list[dict[str, object]] = []
         self.by_commit: dict[str, list[int]] = {}
+        self.bases: dict[int, str] = {}
         self.commit_error: Exception | None = None
         self.comments: list[dict[str, object]] | Exception = []
 
@@ -146,7 +148,8 @@ class FakeClient:
     def prs_for_commit(self, repo: str, sha: str) -> list[dict[str, object]]:
         if self.commit_error is not None:
             raise self.commit_error
-        return [{"number": n, "state": "MERGED", "url": "", "merged": True}
+        return [{"number": n, "state": "MERGED", "url": "", "merged": True,
+                 "base": self.bases.get(n, "main")}
                 for n in self.by_commit.get(sha, [])]  # fmt: skip
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, object]]:
@@ -159,8 +162,7 @@ class FakeClient:
 
 
 def _view(labels: list[str] | None, head: str = B) -> dict[str, object]:
-    return {"labels": labels, "head_ref": "feat/x", "head_repo": "o/r", "head_oid": head,
-            "base_ref": "main"}  # fmt: skip
+    return {"labels": labels, "head_ref": "feat/x", "head_repo": "o/r", "head_oid": head}
 
 
 def _inputs(
@@ -333,7 +335,7 @@ DIGEST = "a" * 64
 
 
 def _comment(body: str) -> dict[str, object]:
-    return {"body": body, "author": "op"}
+    return {"body": body, "author": "op", "association": "MEMBER"}
 
 
 @pytest.mark.parametrize("landed", [True, False])

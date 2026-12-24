@@ -208,7 +208,7 @@ def _pulls(*numbers: int, base: str = "main") -> list[dict[str, object]]:
             for n in numbers]  # fmt: skip
 
 
-def test_a_pr_the_last_final_shipped_is_not_counted_again(
+def test_only_a_pr_merged_after_the_last_final_and_in_this_checkout_is_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gh#2217: a train's release commit is dated at its build, before the forge marks its PRs
@@ -222,7 +222,8 @@ def test_a_pr_the_last_final_shipped_is_not_counted_again(
     _git(tmp_path, "commit", "--allow-empty", "-qm", "Merge pull request #8 from b")
     landed = _git(tmp_path, "rev-parse", "HEAD").strip()
     late = "2099-01-01T00:00:00Z"
-    answers = {"list": [_merged(7, shipped, late), _merged(8, landed, late)],
+    answers = {"list": [_merged(7, shipped, late), _merged(8, landed, late),
+                        _merged(9, "f" * 40, late)],  # merged after this checkout
                f"/commits/{landed}/pulls": _pulls(8), "/comments": [[]]}  # fmt: skip
     _, _, prs = release_forge.merged_facts(
         tmp_path, release_forge.Commands(gh_read=_gh_answers(answers))
@@ -249,7 +250,7 @@ def test_a_landing_is_the_pr_the_forge_names_for_its_commit(
                "42": {"state": "MERGED", "number": 42}}  # fmt: skip
     with pytest.raises(release_forge.GateStateUnknownError, match=r"misses #42 \(state MERGED\)"):
         release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
-    del answers["/pulls"]
+    answers = {"list": []}  # the forge cannot say whose commit it is
     with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
         release_forge.merged_facts(tmp_path, release_forge.Commands(gh_read=_gh_answers(answers)))
 
