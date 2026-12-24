@@ -20,3 +20,8 @@ The batch rule assumes one cause. Candidate: the queue accepts indirect evidence
 ### out-one-cause · ruled-out · Ruled out: the five do not share one cause
 
 Only #2081, #1816 and #1861 touch the landing proof, and each fails at a different place: land_push, slot_check, merge_ref_trust_allowed. #1894 is PR lookup in fr/commands and #1913 an unused lambda argument with no effect. No single edit fixes two of them.
+
+<!-- fr:journal kind=discovery scope=debug id=live-exposure created=2026-12-24T20:42:38+00:00 -->
+### live-exposure · discovery · On this repo main forbids force-push and requires ci-ok, so #1861 is not reachable here
+
+rules/branches/main holds deletion, non_fast_forward and required_status_checks (ci-ok). Under land: push merge_ref_trust_allowed is already off. #1861 matters for a consumer repo with trust_merge_ref on.
