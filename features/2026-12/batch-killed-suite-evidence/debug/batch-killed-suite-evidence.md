@@ -310,3 +310,8 @@ Asked whether to file it as its own issue or fix it here, the operator chose: Fi
 ### require-exit-resolved-2 · finding [out-of-scope] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
 
 Fix these four now, and file an issue proposing the stricter rule for a later release
+
+<!-- fr:journal kind=finding scope=debug id=require-exit-resolved-3 created=2026-12-24T10:46:54+00:00 state=open resolves=require-exit tracked_by=https://github.com/derio-net/super-fr/issues/2218 -->
+### require-exit-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2218] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2218.
