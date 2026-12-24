@@ -308,7 +308,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-24T16:46:05+00:00'
           ticket:
@@ -357,12 +357,20 @@ steps:
             - predecessor: be685456e4713eaa5fbcbe261d64852bfd91e01f6e38fc9df16b30426d756405
               event: claim
               results: {}
+            receipt: aec1dec0c0888eef557380e779d1556b1bb0c66b8d63a0940b7279776b925740
+            results:
+              plan: 73b88ec8ebaf776bc2d1b2c91f4b11e647d025d47ff3e7aae7d7a2ddb3fb4226
           agent: PhaseOneExecutor
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: e31bfbf9-4767-4fda-b18c-b262436c65d3
+          returned: '2026-12-24T17:09:59+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
