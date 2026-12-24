@@ -19,7 +19,7 @@ from fr.docs.load import (
     changed_paths,
     checkout_stamps,
     load_pages,
-    merge_base_of,
+    span_of,
     stamps_at,
     tracked_files,
 )
@@ -30,12 +30,14 @@ from fr.docs.stamps import Review, review
 
 @dataclass(frozen=True)
 class Outcome:
-    """`changed` is None when only the structural checks ran."""
+    """`changed` is None when only the structural checks ran; `merge_base` is None when
+    no base was given."""
 
     pages: list[Page]
     findings: list[Finding]
     changed: list[str] | None
     stamps: Review
+    merge_base: str | None
 
 
 def evaluate(
@@ -56,11 +58,12 @@ def evaluate(
         raise DocsEnvError(
             f".fr/docs.yaml selects no page: `pages` {config.pages!r} matches no tracked file"
         )
-    changed = None if base is None else changed_paths(root, base)
-    if changed is None or base is None:
+    span = None if base is None else span_of(root, base)
+    changed = None if span is None else changed_paths(root, span)
+    if span is None or changed is None:
         stamps = review(checkout_stamps(root, tracked))
     else:
-        before, after = stamps_at(root, [merge_base_of(root, base), "HEAD"])
+        before, after = stamps_at(root, [span.merge_base, span.head])
         stamps = review(after, before)
     findings = check(
         pages, errors, tracked, changed, config.must_cover, stamps=stamps, one_change=one_change
@@ -68,4 +71,4 @@ def evaluate(
     own = tracked_roots(tracked)
     for page in pages:
         findings += placement_findings(page.path, page.text, placement, own)
-    return Outcome(pages, findings, changed, stamps)
+    return Outcome(pages, findings, changed, stamps, None if span is None else span.merge_base)

@@ -157,35 +157,48 @@ def merge_base_of(root: Path, base: str) -> str:
         raise DocsEnvError(f"no merge base between {base} and HEAD: {e}") from e
 
 
-def changed_paths(root: Path, base: str) -> list[str] | None:
-    """Paths changed from the merge base of `base` and HEAD to HEAD, both sides of a rename,
-    less the YAML files where only action pins moved (`fr.docs.pins`): no page describes those.
+@dataclass(frozen=True)
+class Span:
+    """The two commits a change is judged between: the merge base of the base and HEAD,
+    and HEAD, each resolved once for every read of the change."""
+
+    merge_base: str
+    head: str
+
+
+def span_of(root: Path, base: str) -> Span:
+    return Span(merge_base_of(root, base), _git(root, "rev-parse", "HEAD").strip())
+
+
+def changed_paths(root: Path, span: Span) -> list[str] | None:
+    """Paths changed from the merge base to HEAD, both sides of a rename, less the YAML files
+    where only action pins moved (`fr.docs.pins`): no page describes those.
 
     None when HEAD *is* the merge base (HEAD is on the base branch): there is
     nothing to compare, so only the structural checks run (R6).
     """
-    merge_base = merge_base_of(root, base)
-    head = _git(root, "rev-parse", "HEAD").strip()
-    if merge_base == head:
+    if span.merge_base == span.head:
         return None
-    raw = _git(root, "diff", "--name-status", "-M", "-z", f"{merge_base}...HEAD").split("\0")
+    diff = _git(root, "diff", "--name-status", "-M", "-z", f"{span.merge_base}...{span.head}")
+    raw = diff.split("\0")
     out: set[str] = set()
     i = 0
     while i < len(raw) and raw[i]:
         status = raw[i]
         width = 2 if status[0] in "RC" else 1
-        if not (status == "M" and _only_pins_moved(root, merge_base, raw[i + 1])):
+        if not (status == "M" and _only_pins_moved(root, span, raw[i + 1])):
             out.update(p for p in raw[i + 1 : i + 1 + width] if p)
         i += 1 + width
     return sorted(out)
 
 
-def _only_pins_moved(root: Path, merge_base: str, path: str) -> bool:
+def _only_pins_moved(root: Path, span: Span, path: str) -> bool:
     if not path.endswith((".yml", ".yaml")):
         return False
     try:
         return pins_only(
-            _git(root, "show", f"{merge_base}:{path}"), _git(root, "show", f"HEAD:{path}")
+            _git(root, "show", f"{span.merge_base}:{path}"),
+            _git(root, "show", f"{span.head}:{path}"),
         )
     except DocsEnvError, UnicodeDecodeError:  # no text to compare (a submodule): a change
         return False
