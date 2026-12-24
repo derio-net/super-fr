@@ -32,29 +32,30 @@ _COMMENT = re.compile(r"[ \t]*(?:\r?\n[ \t\r\n]*)?#")
 
 
 class _StampLoader(StrictLoader):
-    """`StrictLoader` that also refuses a key that is no text, before it is built (integers
-    can be chosen to collide in a dict), and an unquoted text cut off by a comment: YAML would
-    read `still true after #12 did x` as `still true after` and say nothing. A comment on a
-    line of its own cuts a text only when it is indented deeper than the text's key, where
-    the text would go on."""
+    """`StrictLoader` that refuses two more things, before anything is built. A key that is
+    no text: integers can be chosen to collide in a dict. An unquoted text cut off by a
+    comment: YAML would read `still true after #12 did x` as `still true after` and say
+    nothing. A comment on a line of its own cuts a text only when it is indented deeper than
+    the text's key, where the text would go on."""
 
     def __init__(self, stream: Any) -> None:
         super().__init__(stream)
         self._columns: dict[int, float] = {}  # by node, for the file: aliases share theirs
 
-    def construct_mapping(self, node: Any, deep: bool = False) -> dict[Any, Any]:
-        columns = self._columns
+    def compose_mapping_node(self, anchor: Any) -> yaml.MappingNode:
+        node = super().compose_mapping_node(anchor)
         for key, value in node.value:
-            if isinstance(key, yaml.ScalarNode) and not key.tag.endswith(":str"):
-                kind = key.tag.rpartition(":")[2]
-                raise yaml.constructor.ConstructorError(
+            text = isinstance(key, yaml.ScalarNode)
+            if not (text and key.tag.endswith(":str")):
+                kind = key.tag.rpartition(":")[2] if text else f"a {key.id}"
+                raise yaml.composer.ComposerError(
                     None, None, f"a key is no text but {kind}", key.start_mark
                 )
-            if id(value) not in columns:
-                columns[id(value)] = _comment_column(value)
-            if columns[id(value)] > key.start_mark.column:
-                raise yaml.constructor.ConstructorError(None, None, _CUT, value.end_mark)
-        return super().construct_mapping(node, deep=deep)
+            if id(value) not in self._columns:
+                self._columns[id(value)] = _comment_column(value)
+            if self._columns[id(value)] > key.start_mark.column:
+                raise yaml.composer.ComposerError(None, None, _CUT, value.end_mark)
+        return node
 
 
 def _comment_column(node: Any) -> float:

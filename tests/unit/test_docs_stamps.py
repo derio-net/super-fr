@@ -84,6 +84,14 @@ def test_a_key_too_long_to_print_is_an_error(text: str) -> None:
     assert isinstance(got, StampError) and "int" in got.message
 
 
+@pytest.mark.parametrize("key", ["null", "yes", "[a]", "{a: b}", '!!int {=: "5"}', "!!null {=: x}"])
+@pytest.mark.parametrize("where", ["page", "key"])
+def test_any_key_that_is_no_text_is_an_error(key: str, where: str) -> None:
+    head = "reviewed: 2026-12-24\npages:\n  " if where == "page" else GOOD
+    got = parse_stamps(F, f"{head}? {key}\n{'  ' if where == 'page' else ''}: x\n")
+    assert isinstance(got, StampError) and "no text" in got.message
+
+
 def test_integer_keys_that_collide_are_refused_before_they_are_built(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
