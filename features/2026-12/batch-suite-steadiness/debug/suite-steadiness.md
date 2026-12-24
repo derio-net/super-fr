@@ -15,3 +15,8 @@ The two failing release commits pass with every candidate tip of both branches a
 ### h-2177-repack · ruled-out · #2177: git repack or pack-refs in the checkout
 
 With ref values constant, 7 runs under repack and 5 under pack-refs passed. Few runs: this does not exclude a rare race.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2177 created=2026-12-24T21:00:46+00:00 -->
+### rc-2177 · root-cause · #2177: the gate reads the live origin/fr twice and treats a path outside the first copy as repository configuration
+
+own_feature and iter_paths_of each materialise origin/fr. When a fetch moves the ref between them, the second copy is another directory, owned() answers True for its paths, and another feature's old journal makes the tree stale. The installer test ran in the shared checkout, so it met this. INFERENCE for CI: both failures fell while fr was being pushed (tip 17:18:52Z on 2026-12-22, tips every 30 s around 22:59Z on 2026-12-23), but the CI logs do not hold the installer output, and what fetched in the CI checkout was not identified.
