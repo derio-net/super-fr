@@ -352,3 +352,8 @@ MergeReview1 read the merge, host_slots on load_host, and the corrected statemen
 ### merge-r1 · finding [open] (reviewer: in scope) · A schema_version too long to print in hosts.yaml ends in a traceback
 
 load_host raised a plain ValueError, which host_slots did not catch.
+
+<!-- fr:journal kind=finding scope=plan id=merge-r1-resolved created=2026-12-24T10:25:51+00:00 state=fixed resolves=merge-r1 -->
+### merge-r1-resolved · finding [fixed] · resolves merge-r1: A schema_version too long to print in hosts.yaml ends in a traceback
+
+host_slots turns every ValueError of the reader into a CapacityError. Test: test_a_version_too_long_to_print_is_refused.
