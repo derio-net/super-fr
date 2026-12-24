@@ -34,10 +34,11 @@ err_console = Console(stderr=True)
 
 
 def print_unit(root: Path, run: str) -> bool:
+    from fr.run.ticket_source import checkout
     from fr.run.tickets import WAKE_PUBLICATION, project
 
     try:
-        unit = project(root, run)
+        unit = project(checkout(root), run)
     except RunStateError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error

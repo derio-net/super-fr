@@ -36,6 +36,7 @@ import sys
 import tempfile
 from collections.abc import Iterable
 from contextlib import suppress
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Final
 
@@ -365,6 +366,29 @@ def clear() -> None:
     _LAYOUTS.clear()
 
 
+_COPIES: set[Path] = set()
+"""Every copy this process made that is still there: what is removed at its exit."""
+MADE: ContextVar[list[Path] | None] = ContextVar("fr_copies_made", default=None)
+"""Where a reader that removes its copies itself (`fr.run.ticket_source.leaving_no_copy`)
+collects those made for it."""
+
+
+@atexit.register
+def _remove_copies() -> None:
+    for top in _COPIES:
+        shutil.rmtree(top, ignore_errors=True)
+
+
+def forget_copy(top: Path) -> None:
+    """Remove the copy at *top* and what this module remembers of it."""
+    shutil.rmtree(top, ignore_errors=True)
+    _COPIES.discard(top)
+    for key in [k for k, made in _LAYOUTS.items() if made == top]:
+        del _LAYOUTS[key]
+    for read in [k for k in _READ if k[0] == top]:
+        del _READ[read]
+
+
 def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     """The files of the placement's root at *commit*, in a directory of this process, whose
     history is that of *pushed* (`paths.snapshot_source`)."""
@@ -377,7 +401,9 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     if absent is not None:
         raise ViewUnreachable(f"{absent!r} at {commit[:12]} cannot be read in {repo}")
     tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
-    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    _COPIES.add(tmp)
+    if (made := MADE.get()) is not None:
+        made.append(tmp)
     prefix = f"{base}/" if base else ""
     for name, text in texts.items():
         target = tmp / name.removeprefix(prefix)

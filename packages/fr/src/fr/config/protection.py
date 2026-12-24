@@ -38,7 +38,9 @@ runs from; the configuration checkout's working tree is never run.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
@@ -157,6 +159,48 @@ def _forge_identity(client: object) -> tuple[str, str | None]:
 
 _FETCHED: set[tuple[str, str]] = set()
 """`(git repo, ref)` pairs `fetch_tip` fetched this command (cleared by `forget`)."""
+
+_SETTLED: ContextVar[Mapping[tuple[str, str], Path] | None] = ContextVar(
+    "fr_config_settled_tips", default=None
+)
+"""The tips of the `settled` block this is in -> the checkout each was fetched in."""
+
+
+def _shared_ref(repo: Path, ref: str) -> tuple[str, str]:
+    """The worktrees of one repository share its remote-tracking refs."""
+    from fr.artifacts.paths import _common_dir
+
+    return str((_common_dir(repo) or repo).resolve()), ref
+
+
+@contextmanager
+def settled(tips: Iterable[tuple[Path, str]]) -> Iterator[None]:
+    """A listing's read (spec 2026-12-batch-ready-tickets R8): each `(checkout, ref)` of *tips*
+    was fetched for it, or was not to be, so nothing in this block fetches it again; every
+    other check of `fetch_tip` and `trust.snapshot` holds. The rules are asked afresh inside,
+    and nothing asked or fetched in the block answers for what runs after it."""
+    answers, fetched = dict(_CACHE), set(_FETCHED)
+    _CACHE.clear()
+    _FETCHED.clear()
+    token = _SETTLED.set({_shared_ref(repo, ref): repo for repo, ref in tips})
+    try:
+        yield
+    finally:
+        _SETTLED.reset(token)
+        _CACHE.clear()
+        _CACHE.update(answers)
+        _FETCHED.clear()
+        _FETCHED.update(fetched)
+
+
+def is_settled(repo: Path, ref: str) -> bool:
+    """Whether this is in a `settled` block that names *ref* of *repo*, fetched from the origin
+    *repo* itself names (a linked worktree may have remotes of its own)."""
+    fetched_in = (_SETTLED.get() or {}).get(_shared_ref(repo, ref))
+    if fetched_in is None:
+        return False
+    urls = [_git_out(where, "remote", "get-url", "origin") for where in (repo, fetched_in)]
+    return urls[0] is not None and urls[0] == urls[1]
 
 
 def forget() -> None:
@@ -485,6 +529,8 @@ def fetch_tip(
             f"fr will not {what}: {repo} does not exist, so {space.ref} cannot be read{again}"
         )
     _check_origin(space, repo, what)
+    if is_settled(repo, ref):
+        return
     if no_fetch:
         import sys
 

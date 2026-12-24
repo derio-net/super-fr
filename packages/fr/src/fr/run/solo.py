@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fr.artifacts.layout import held_here, layout_for
+from fr.artifacts.layout import Layout, held_here, layout_for
 from fr.run import units
 from fr.run.liveness import gate_pending, open_attempts
 from fr.run.model import Handoff, RunState, RunStateError, StopAfter
@@ -33,17 +33,26 @@ def check_target(shape: WorkflowManifest, stop: StopAfter) -> Step:
     return step
 
 
-def require_inputs(root: Path, state: RunState, step: Step) -> None:
+def require_inputs(
+    root: Path, state: RunState, step: Step, *, layout: Layout | None = None
+) -> None:
     """An entry selector is not permission to reconstruct absent inputs: every file the step
     `needs` must still resolve to one live input of this feature."""
     required = REPO_TRACKED_ARTIFACTS.intersection(step.needs)
     if required:
-        require_owned(root, state, step.id, tuple(sorted(required)))
+        require_owned(root, state, step.id, tuple(sorted(required)), layout=layout)
 
 
-def require_owned(root: Path, state: RunState, context: str, required: tuple[str, ...]) -> None:
+def require_owned(
+    root: Path,
+    state: RunState,
+    context: str,
+    required: tuple[str, ...],
+    *,
+    layout: Layout | None = None,
+) -> None:
     """A retained artifact must still resolve to exactly one live input of this feature."""
-    layout = layout_for(root, read_only=True)
+    layout = layout or layout_for(root, read_only=True)
     for name in required:
         refs = {r.emitted[name] for r in state.steps.values() if r.emitted and name in r.emitted}
         if len(refs) != 1:
@@ -55,7 +64,13 @@ def require_owned(root: Path, state: RunState, context: str, required: tuple[str
 
 
 def check_member_stop(
-    root: Path, state: RunState, group: Step, agentic: list[int], stop: StopAfter | None
+    root: Path,
+    state: RunState,
+    group: Step,
+    agentic: list[int],
+    stop: StopAfter | None,
+    *,
+    layout: Layout | None = None,
 ) -> None:
     """Check selection against the plan in force on every entry and return."""
     if stop is None or stop.step != group.id or stop.member is None:
@@ -71,7 +86,7 @@ def check_member_stop(
     if stop.member == "review-phase":
         required = REPO_TRACKED_ARTIFACTS.intersection((*group.needs, *member.needs))
         if required:
-            require_owned(root, state, key, tuple(sorted(required)))
+            require_owned(root, state, key, tuple(sorted(required)), layout=layout)
 
 
 def select(

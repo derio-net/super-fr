@@ -135,10 +135,16 @@ def _git_ref_read(cwd: Path, *args: str) -> str | None:
     from fr.git import GitUnavailableError, git_answer
 
     try:
-        done = git_answer(cwd, *args)
+        done = git_answer(cwd, *args, errors="surrogateescape")
     except GitUnavailableError as e:
         raise SettingsError(f"placement: cannot read the refs of a reftable repository: {e}") from e
     return done.stdout if done.returncode == 0 else None
+
+
+def _packed_lines(packed: Path) -> list[str]:
+    """git's own lines of *packed*: a branch name anyone may have pushed holds other line
+    separators, and bytes that are no text."""
+    return packed.read_text(encoding="utf-8", errors="surrogateescape").split("\n")
 
 
 def _ref_sha(common: Path, ref: str) -> str | None:
@@ -155,7 +161,7 @@ def _ref_sha(common: Path, ref: str) -> str | None:
         packed = common / "packed-refs"
         if not packed.is_file():
             return None
-        for line in packed.read_text().splitlines():
+        for line in _packed_lines(packed):
             if line.startswith(("#", "^")):
                 continue
             sha, _, name = line.partition(" ")
@@ -698,7 +704,7 @@ def _branch_names(common: Path) -> set[str]:
     names: set[str] = set()
     if _reftable(common):
         out = _git_ref_read(common, "for-each-ref", "--format=%(refname)", *prefixes) or ""
-        for name in out.splitlines():
+        for name in out.split("\n"):
             for prefix in prefixes:
                 if name.startswith(prefix):
                     names.add(name.removeprefix(prefix))
@@ -711,7 +717,7 @@ def _branch_names(common: Path) -> set[str]:
             names.update(p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file())
     packed = common / "packed-refs"
     try:
-        lines = packed.read_text().splitlines() if packed.is_file() else []
+        lines = _packed_lines(packed) if packed.is_file() else []
     except OSError:
         lines = []
     for line in lines:
@@ -882,8 +888,11 @@ def product_refs(root: Path) -> list[str]:
     listed = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
     return [
         r
-        for r in listed.stdout.split()
-        if r not in _OWN_REFS and "/fr-config-change/" not in r and "/fr-config-proposal/" not in r
+        for r in listed.stdout.split("\n")
+        if r
+        and r not in _OWN_REFS
+        and "/fr-config-change/" not in r
+        and "/fr-config-proposal/" not in r
     ]
 
 
@@ -1549,8 +1558,8 @@ def _fetch_both(root: Path, net: Network, command: str | None) -> None:
     if probe.returncode not in (0, 2):
         raise unreachable((probe.stderr or probe.stdout or "git ls-remote failed").strip(), command)
     present = {
-        line.split("\t", 1)[1].strip()
-        for line in (probe.stdout if probe.returncode == 0 else "").splitlines()
+        line.split("\t", 1)[1]
+        for line in (probe.stdout if probe.returncode == 0 else "").split("\n")
         if "\t" in line
     }
     specs = []

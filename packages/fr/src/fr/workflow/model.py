@@ -24,6 +24,8 @@ from typing import Annotated, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from fr.yamlio import load_foreign
+
 SUPPORTED_SCHEMAS = (1, 2)
 SPEC_REVIEWS = ("spec-review", "spec-plan-review")
 """The shipped shapes' independent spec reviews: `spec-review` on fr-goal and
@@ -245,7 +247,7 @@ def parse_manifest(text: str) -> WorkflowManifest:
     field, wrong type).
     """
     try:
-        raw = yaml.safe_load(text)
+        raw = load_foreign(text)
     except yaml.YAMLError as e:
         raise WorkflowError(f"invalid YAML: {e}") from e
 

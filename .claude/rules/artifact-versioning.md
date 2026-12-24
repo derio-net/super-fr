@@ -148,7 +148,8 @@ artifacts` (preview), `fr migrate artifacts --yes` (apply) and
 **Exempt commands** are `migrate` plus the read-only commands in
 `fr.artifacts.trigger.READ_ONLY_COMMANDS` — `status`, `skills`, `isolation`, `init`,
 `validate`, `harness`, `triage`, `usage`, `services`, `cloud`, `debt`, `gate`, `release`, `settings`, `docs`, `lenses` and `hosts` at the time of writing, but the tuple is the source of
-truth — along with `--help`, `--version` and `FR_SKIP_MIGRATION=1`. The criterion for
+truth — and `run ready`, the one verb in `READ_ONLY_VERBS`: every other verb of `run` stays
+gated — along with `--help`, `--version` and `FR_SKIP_MIGRATION=1`. The criterion for
 membership is the tuple's own docstring: the command never mutates a registered artifact.
 `harness` meets it by only reading hook registrations; `triage` by never reading or
 writing an artifact at all (its state lives under `~/.cache/fr/triage/`); `usage` by only
@@ -165,6 +166,8 @@ ref; `init` writes that file, which is no artifact kind, and under quiet creates
 `docs` writes nothing (it reads `.fr/docs.yaml`, page files and read-only git, none a registered artifact) and runs in CI on a tree the gate would refuse.
 `lenses` writes no registered artifact (it reads `.fr/lenses.yaml` and the shipped lens manifests; `reset` writes `.fr/lenses.yaml` alone, which is configuration) and must work on a repo with stale artifacts.
 `hosts` writes no repo file and must work on a repo with stale artifacts. `check` reads the stations, the profile declarations and the host's `hosts.yaml`, and writes only the model probe cache; `capacity` and `release` read `hosts.yaml` and write only the host's capacity ledger under `~/.cache/fr/host/`.
+`run ready` moves remote-tracking refs and writes nothing else; from a checkout whose artifacts sit
+only below the old root it refuses, as `status` does.
 Two of those
 matter beyond tidiness: `fr status` is
 registered as never mutating and must not mutate by proxy, and `fr validate

@@ -725,6 +725,30 @@ def test_successful_fetch_of_another_tip_is_not_authority(site: Site) -> None:
         protection.read_checked(quiet_config_space(site.root), None, "ops", "run")
 
 
+def test_a_settled_tip_is_verified_without_a_second_fetch(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec 2026-12-batch-ready-tickets R8: `--no-fetch` starts no git network process, and the
+    fetched tip must still be the authenticated one."""
+    site.grant()
+    space = quiet_config_space(site.root)
+    real = protection._git_out
+
+    def offline(where: Path, *args: str) -> str | None:
+        assert "fetch" not in args
+        return real(where, *args)
+
+    monkeypatch.setattr(protection, "_git_out", offline)
+    with protection.settled([(site.root, "refs/remotes/origin/fr-config")]):
+        grant = trust.snapshot(space)
+        assert grant is not None and grant.sha == site.sha
+        git(site.root, "update-ref", "refs/remotes/origin/fr-config", "origin/main")
+        with pytest.raises(protection.UncheckedTipError, match="does not match"):
+            trust.snapshot(space)
+    with pytest.raises(AssertionError):  # outside, it fetches
+        trust.snapshot(space)
+
+
 @pytest.mark.parametrize(
     "site", [{".fr/candidate-install": INSTALL.format(sentinel="authorized")}], indirect=True
 )

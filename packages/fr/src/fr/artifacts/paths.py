@@ -32,6 +32,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
     from fr.settings import SettingsError
 
 REPO: Final = "repo"
@@ -285,10 +286,13 @@ def artifact_root(repo_root: Path) -> Path:
     return feature_root(read_space(root) if is_reading() else space_for(root))
 
 
-def emitted_path(repo_root: Path, rel: str) -> Path:
+def emitted_path(repo_root: Path, rel: str, *, layout: Layout | None = None) -> Path:
     """The file or directory a run cursor's `emitted` spec or plan names, for the checkout
-    at *repo_root*. A run records it as its layout names it, so the layout resolves it, never
-    the product checkout, which under quiet or stealth holds no fr artifact (R1, R23)."""
+    at *repo_root* (or in *layout*). A run records it as its layout names it, so the layout
+    resolves it, never the product checkout, which under quiet or stealth holds no fr artifact
+    (R1, R23)."""
+    if layout is not None:
+        return layout.emitted(rel)
     from fr.artifacts.layout import layout_for
 
     return layout_for(Path(repo_root)).emitted(rel)

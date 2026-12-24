@@ -16,7 +16,7 @@ covers:
   - docs/verification-strategies.md
   - docs/exit-gates-release-walk.md
   - docs/gate-backfill.md
-reviewed: 2026-12-22 still true, `fr gate backfill` refuses an unusable `.fr/debt.yaml` with exit 2 and no traceback (config-reads-fresh-clone); 2026-12-21 the gate remap file is in the configuration space; under quiet `fr gate pass --yes` also records the pass in the feature's `after-merge/gate-passes.yaml` on `fr`, so "passing needs no commit" is the `repo` case; the driver serves only quiet and stealth repos and reads the merged rows; the covered guides changed only where they say which placement a path or step means (docs-placement-accuracy); 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
+reviewed: 2026-12-23 `fr run ready` never migrates; 2026-12-22 still true, `fr gate backfill` refuses an unusable `.fr/debt.yaml` with exit 2 and no traceback (config-reads-fresh-clone); 2026-12-21 the gate remap file is in the configuration space; under quiet `fr gate pass --yes` also records the pass in the feature's `after-merge/gate-passes.yaml` on `fr`, so "passing needs no commit" is the `repo` case; the driver serves only quiet and stealth repos and reads the merged rows; the covered guides changed only where they say which placement a path or step means (docs-placement-accuracy); 2026-12-20 trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-20 a schema-2 run publishes its obligations at delivery; passes name run, landing and digest, and a shared instance label moves only on the complete join (spec 2026-12-batch-workflow-solo §D); trusting a quiet configuration commit changes which strategy is available, not the order of gate selection or who can pass a gate; 2026-12-19 backfill still applies the same gates when checking a sibling worktree; train-only release advice, tag checks and retired hold removal (quiet cleanup R35)
 ---
 
 ## What work cannot finish in the pull request?
@@ -234,7 +234,7 @@ held gate owns (ops, Test Plan steps and rows), the plan's `[manual]` phases, an
 `owed` entries of the run's journals. Each item is either discharged or owed, with a reason.
 fr derives this list from what the spec, plan and journals already say, so you never write
 it. The command writes no file itself, though fr may first migrate stale files, as for every
-`fr run` command. It runs on the host and exits 1 while any item is owed. The close-out brief that
+`fr run` command but `fr run ready`. It runs on the host and exits 1 while any item is owed. The close-out brief that
 `fr pickup --run` prints ends with the same list.
 
 ## What about old work, and the DevOps stage?

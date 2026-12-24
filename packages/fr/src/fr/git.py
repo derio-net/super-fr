@@ -153,13 +153,18 @@ class GitRefusal:
 
 
 def git_answer(
-    root: Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS, stdin: str | None = None
+    root: Path,
+    *args: str,
+    timeout: float = GIT_TIMEOUT_SECONDS,
+    stdin: str | None = None,
+    errors: str = "strict",
 ) -> subprocess.CompletedProcess[str]:
     """One git call, C-locale, prompt-free, time-boxed.
 
     Raises `GitUnavailableError` when git could not be RUN or did not finish;
     a non-zero exit is returned normally, because "this ref does not exist" is
-    an answer. *stdin*, when given, is written to git's stdin.
+    an answer. *stdin*, when given, is written to git's stdin. *errors* is how bytes that
+    are no UTF-8 are read: `surrogateescape` for names anyone may have pushed.
     """
     try:
         return subprocess.run(
@@ -167,6 +172,7 @@ def git_answer(
             cwd=root,
             capture_output=True,
             text=True,
+            errors=errors,
             timeout=timeout,
             env=git_env(_GIT_ENV),
             input=stdin,

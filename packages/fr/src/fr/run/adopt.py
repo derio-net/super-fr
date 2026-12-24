@@ -50,7 +50,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from fr.artifacts.layout import held_here, layout_for, repo_rel
+from fr.artifacts.layout import Layout, held_here, layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS, emitted_path, plan_id
 from fr.journal.model import (
     JournalEntry,
@@ -297,7 +297,9 @@ def _fan_out_step(manifest: WorkflowManifest) -> str | None:
     return None
 
 
-def plan_phase_tags(repo_root: Path, plan_rel: str) -> dict[int, str]:
+def plan_phase_tags(
+    repo_root: Path, plan_rel: str, *, layout: Layout | None = None
+) -> dict[int, str]:
     """Phase number -> `phase.tag` for the plan at repo-relative `plan_rel`.
 
     The tag-aware source of "which phases exist" (#496, 2026-09-20 spec
@@ -310,7 +312,7 @@ def plan_phase_tags(repo_root: Path, plan_rel: str) -> dict[int, str]:
     (fail-closed, like every other unreadable-artifact path in this package).
     """
     try:
-        plan = parse(emitted_path(repo_root, plan_rel))
+        plan = parse(emitted_path(repo_root, plan_rel, layout=layout))
     except PlanSchemaError as e:
         raise AdoptError(f"{plan_rel} is not a parseable plan: {e}") from e
     return {p.phase.number: p.phase.tag for p in plan.phases}

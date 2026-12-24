@@ -722,8 +722,10 @@ def late_heads(text: str) -> list[str]:
     of its own for each push after the merge, for nothing else of the feature changes then."""
     import yaml
 
+    from fr.yamlio import load_foreign
+
     try:
-        data = yaml.safe_load(text)
+        data = load_foreign(text)
     except yaml.YAMLError:
         return []
     return [
@@ -821,14 +823,16 @@ class CleanLayout:
     def own_parts(self) -> tuple[str, ...]:
         if self.candidates:
             return tuple(part for group in self.candidates for part in group)
-        if self.own_id is None:
-            return ()
+        return self.parts_of(self.own_id) if self.own_id is not None else ()
+
+    def parts_of(self, fid: str) -> tuple[str, ...]:
+        """The feature *fid* and every other one a conversion made of the same old directory."""
         entries = self.index.entries
-        own = entries.get(self.own_id)
+        own = entries.get(fid)
         if own is None or own.file is None or own.file.branch is None:
-            return (self.own_id,)
+            return (fid,)
         # what one old directory held shares its branch, its base and its merge
-        return (self.own_id, *sorted(
+        return (fid, *sorted(
             e.id for e in entries.values()
             if e.id != own.id and e.file is not None and e.claims == own.claims
             and e.file.base == own.file.base and e.merged == own.merged

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from fr.run import liveness, steps, tickets, units
 from fr.run.model import Attempt, RunState, RunStateError, Ticket, Transition, workflow_schema
 from fr.run.ticket_inputs import Input, digest
+from fr.run.ticket_source import checkout
 from fr.workflow.model import WorkflowManifest
 
 if TYPE_CHECKING:
@@ -29,7 +30,7 @@ def current(
         and (token or workflow_schema(state) == 2 or attempt.ticket.number > 1)
     ):
         raise RunStateError(f"{key}: missing or stale --ticket; use the issued identity")
-    ticket = tickets.verify_cursor(root, state, key, attempt)
+    ticket = tickets.verify_cursor(checkout(root), state, key, attempt)
     if abandon and ticket.effect == "command":
         raise RunStateError("uncertain command effect; do not abandon or rerun")
     if not abandon:
@@ -62,7 +63,7 @@ def transition(
     if not ticket or ticket.revision != predecessor:
         raise RunStateError(f"{key}: stale {event} predecessor")
     shape = steps.resolve_manifest_for_state(root, state)
-    decision = tickets.decide(root, state, shape)
+    decision = tickets.decide(checkout(root), state, shape)
     if decision.key != key:
         raise RunStateError(f"{key}: not the unit fr issues now ({decision.key}) at {event}")
     if drift := decision.inputs.drift(ticket):
@@ -131,7 +132,9 @@ def before_pr(root: Path, state: RunState, token: str | None, revision: str | No
             )
         require_revision(state, attempt.ticket, token, revision)
         current(root, state, owner, key, token)
-        decision = tickets.decide(root, state, steps.resolve_manifest_for_state(root, state))
+        decision = tickets.decide(
+            checkout(root), state, steps.resolve_manifest_for_state(root, state)
+        )
         if decision.key != key or decision.stale:
             raise RunStateError("cannot publish over changed delivery inputs")
         return
@@ -201,7 +204,7 @@ def journal_update(
             if not ticket or name is None:
                 continue
             shape = steps.resolve_manifest_for_state(root, state)
-            decision = tickets.decide(root, state, shape)
+            decision = tickets.decide(checkout(root), state, shape)
             entry = decision.inputs.files.get(name)
             if not entry or entry.path != path:
                 continue
@@ -217,7 +220,7 @@ def journal_update(
                 or (not emits and not after.startswith(path.read_text() if path.is_file() else ""))
             ):
                 raise RunStateError(f"{name}: use the issued step record; cannot amend this input")
-            tickets.verify_cursor(root, state, key, attempt)
+            tickets.verify_cursor(checkout(root), state, key, attempt)
             change = Transition(
                 event="journal", predecessor=ticket.revision, results={name: entry.read(writes)}
             )
@@ -278,7 +281,10 @@ class Permit:
         shape: WorkflowManifest,
     ) -> RunState:
         attempt = units.open_attempt(state.steps[self.owner], self.key)
-        if not attempt or tickets.verify_cursor(root, state, self.key, attempt) != self.ticket:
+        if (
+            not attempt
+            or tickets.verify_cursor(checkout(root), state, self.key, attempt) != self.ticket
+        ):
             raise RunStateError("attempt changed during record application")
         if self.ticket.contract != digest(tickets.execution(shape)):
             raise RunStateError("contract changed during record application")
@@ -352,7 +358,7 @@ def authorize(
         if edits:
             raise RunStateError("edits require an issued ticket")
         return None
-    decision = tickets.decide(root, state, shape)
+    decision = tickets.decide(checkout(root), state, shape)
     if decision.key != key or decision.step.id != step_id or decision.item != item:
         raise RunStateError(f"{key}: not the issued unit")
     data = decision.inputs

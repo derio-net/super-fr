@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from fr.config.space import config_space, rel
 from fr.ops.model import LegacyOp, LegacyState, Op
+from fr.yamlio import load_foreign
 
 if TYPE_CHECKING:
     from fr.config.space import ConfigSpace
@@ -156,7 +157,7 @@ def _yaml_error(e: yaml.YAMLError, path: Path, line_offset: int) -> OpsLoadError
 
 def _safe_load(text: str, path: Path, line_offset: int) -> Any:
     try:
-        return yaml.safe_load(text)
+        return load_foreign(text)
     except yaml.YAMLError as e:
         raise _yaml_error(e, path, line_offset) from None
 
