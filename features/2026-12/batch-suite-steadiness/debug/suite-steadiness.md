@@ -35,3 +35,8 @@ Reproduced: a file deleted by a branch commit, then the log, then an ignored *.d
 ### rc-2210 · root-cause · #2210: code_tree captures the whole ls-tree output before hashing it
 
 _out keeps all of git's stdout in memory, then splits and joins it.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-tests created=2026-12-24T21:01:35+00:00 -->
+### rc-tests · root-cause · #1824 #1903 #1904 #1579 #2173 #2031: independent test and workflow gaps
+
+acceptance-report.yml and pinned-clis.yml have no draft check (the fr-config half of #1824 is gone: that branch holds no workflow). The scenario never waits for the detached gc. Tests run bare bash on PATH=/usr/bin:/bin. _Advance lacks a CLI Result's other fields. No test compares the runtime cache's skills. .test_durations has 220 unpriced test files and 12 that are gone.
