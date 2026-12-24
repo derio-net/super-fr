@@ -3,7 +3,7 @@ run: 2026-12-batch-queue-landing
 workflow: fr-debugging@2
 branch: fix/batch-queue-landing
 started: '2026-12-24T20:39:43+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: e81e1754645989c47db9c2e9905fc5231e19abfe4f8c1a5b266235257751f37d
   review:
-    state: running
-    at: '2026-12-24T23:11:41+00:00'
+    state: done
+    at: '2026-12-24T23:13:07+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 196511b03aee34beecc1f3e8c453e3aa15f59a8e6097cb113ed4745da6202975
             revision: f558f0c91dc806363c975dd33848ebc29ede03d7f0fc4d2afce896d0a805ec66
             transitions: []
+            receipt: a68b1f41f45f63ec7cfbd3ce7f5f1d1857de6aa332d8d80dd465b1bbebe4d21d
+            results:
+              debug: 9fd0a6eda22a457a34fe5e29657a2c7b18acdb691f097d181fcd0fbfde44bd2d
           harness: omp
           session: a516b9e1-b143-40d5-bcfe-c6ccf3760753
+          returned: '2026-12-24T23:13:07+00:00'
+          outcome: done
+        evidence:
+          review: review-final-head
+          reviewer: QueueLandingFinalHead
+          findings: fixed-five,retry-dead-end,rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13
   deliver:
     state: pending
 reshape_history:
