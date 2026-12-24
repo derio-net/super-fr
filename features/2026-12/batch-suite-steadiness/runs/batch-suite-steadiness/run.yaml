@@ -3,336 +3,348 @@ run: 2026-12-batch-suite-steadiness
 workflow: fr-debugging@2
 branch: fix/batch-suite-steadiness
 started: '2026-12-24T20:38:31+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-24T21:43:16+00:00'
+    state: pending
     emitted:
       debug: debug/suite-steadiness.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-24T20:52:22+00:00'
-          ticket:
-            id: c9dba3fa69a3d6e820f38343cf5409930457a484fb60ee078172faa0b70b4510
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: e28aeaaeb8830a1f0c06b92437b154d173b1d166
-            code_tree: f6e59a45a2ed3ebee54f39ecfca1cb074c0db9e0bd7337ff17d1b7ec3f5cddb5
-            changes: []
-            predecessor: 511ab639fa172125bcc6e4f7bc7bc73265be253f7be53e9a7f27f90dcac64dc9
-            revision: 4a3609a01842b4b0af4f4dc57d3e77e835ef5ce71b20ea41b295137e65b2645d
-            transitions: []
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T21:40:16+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-24T21:40:16+00:00'
-          ticket:
-            id: ef902da7baac9392d2e3ab0d02c65de19cea8c70d4e168dcc4dc9b3c35eb8aac
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: aecc63e15e6d2fcae74ba036cd57431ff1b308db
-            code_tree: 499e336ea94718ffcc8196649a62412ff8e0a24101219c0fa05c1fdf1a4c5767
-            changes: []
-            predecessor: be0a91765dba121de4987984bd9ae56124ba28070ba06889e46691328061f3c1
-            revision: e66bd9efb17b110898d7e44575c14e42c59e022226607dc7840ff420ed6c6b01
-            transitions: []
-            receipt: 8043f0f140b2058983bd31fa7a2074a67a357a0c02fc4ffe1417b83e8193a4fa
-            results: {}
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T21:43:16+00:00'
-          outcome: done
-        evidence:
-          followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
   review:
-    state: done
-    at: '2026-12-24T22:38:57+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-24T21:43:29+00:00'
-          ticket:
-            id: a25a2e8dd6b5ab86d26f4883f8b855110c9332e22c0a96bc152e6d84b36a79b1
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
-              followup: followup:2026-12-batch-suite-steadiness
-            effect: agent
-            inputs:
-              debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
-              followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
-            product_head: aecc63e15e6d2fcae74ba036cd57431ff1b308db
-            code_tree: 499e336ea94718ffcc8196649a62412ff8e0a24101219c0fa05c1fdf1a4c5767
-            changes: []
-            predecessor: d0d5f0194ad9d1dbf9300ad8e14713a917584c3c16e875485708bb31b35e5df0
-            revision: f2d93d422c9fff122f21c4c7cc3afac4643a8f4a194e2a6fcdc74264a392051e
-            transitions: []
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T22:10:03+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-24T22:10:13+00:00'
-          ticket:
-            id: 772fbf1954560aa33c83ff9a53f73c0c6d263e018403fb1a9d0cf6d826d87ee6
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
-              followup: followup:2026-12-batch-suite-steadiness
-            effect: agent
-            inputs:
-              debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
-              followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
-            product_head: e63c064e6315ae8a61363db34707f312be0d07d4
-            code_tree: 819ae05ea5cd3eaf2aa8c14e36e39c8b21e4169ddb5d27cb1d637a624d0adff1
-            changes: []
-            predecessor: cedf5659af8651a04652345e4dfcea1b5375286ed7b45c84a58a8ba000e52b80
-            revision: c3abf25bbccc32b7d4cf9dee0060a261d5aa1ea652a4cfc9cdfbd9f825a6a9c1
-            transitions: []
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T22:16:41+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-24T22:16:51+00:00'
-          ticket:
-            id: a8f854c16e4e5284332ae265842c4d4e250100012b5a3814c384171726d88ab6
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
-              followup: followup:2026-12-batch-suite-steadiness
-            effect: agent
-            inputs:
-              debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
-              followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
-            product_head: 20ad04e27e01e607a5ed9150efb22b873aa357b7
-            code_tree: 969997095f749965dd980a2c7d4a8fa0db57f3d11ed669c91cbdfd6db9077702
-            changes: []
-            predecessor: 674b4c209ea3b86aa626b8465c8dca7d5cb4ed39570c9612e831b7c61021f4d6
-            revision: c099d7d17d320a6dc4884576ccba308416d5540d86c22d0f109a7050ee95f031
-            transitions: []
-            receipt: 19b84a76a90e8bfe5d62e1bc5b34fa4de3b78209ef08573822f956e89003d5e9
-            results:
-              debug: c4610c229fac1e46f928c3d70239920e7c6a469cdd5aa686e5fa46a258d3a3e2
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T22:38:57+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: SteadinessReview4
-          findings: fixed-2177,fixed-clone,fixed-1980,fixed-2210,fixed-rest,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-24T22:39:17+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-24T22:39:17+00:00'
-          ticket:
-            id: ab0d17774d4c5a433dc58fe9c3e92da1e5fa9df9ffb9e3a0bd66fdbc0160dd78
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-suite-steadiness
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
-              followup: followup:2026-12-batch-suite-steadiness
-            effect: agent
-            inputs:
-              debug: c4610c229fac1e46f928c3d70239920e7c6a469cdd5aa686e5fa46a258d3a3e2
-              followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
-            product_head: 20ad04e27e01e607a5ed9150efb22b873aa357b7
-            code_tree: 969997095f749965dd980a2c7d4a8fa0db57f3d11ed669c91cbdfd6db9077702
-            changes: []
-            predecessor: 428627eaaac9d9ea1e1413cd5f74edeefdca1137d4eed75411ffaf86020c3732
-            revision: 2b61a47b51a6e6ecd80562ca0fd522011736146939624fdb35e6fa99013b7769
-            transitions:
-            - predecessor: f18424596091032ea6730180cea639b8b9406ee414f59f605630d7be98826c6f
-              event: journal
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-24T21:43:16+00:00'
+      emitted:
+        debug: debug/suite-steadiness.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-24T20:52:22+00:00'
+            ticket:
+              id: c9dba3fa69a3d6e820f38343cf5409930457a484fb60ee078172faa0b70b4510
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: e28aeaaeb8830a1f0c06b92437b154d173b1d166
+              code_tree: f6e59a45a2ed3ebee54f39ecfca1cb074c0db9e0bd7337ff17d1b7ec3f5cddb5
+              changes: []
+              predecessor: 511ab639fa172125bcc6e4f7bc7bc73265be253f7be53e9a7f27f90dcac64dc9
+              revision: 4a3609a01842b4b0af4f4dc57d3e77e835ef5ce71b20ea41b295137e65b2645d
+              transitions: []
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T21:40:16+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-24T21:40:16+00:00'
+            ticket:
+              id: ef902da7baac9392d2e3ab0d02c65de19cea8c70d4e168dcc4dc9b3c35eb8aac
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: aecc63e15e6d2fcae74ba036cd57431ff1b308db
+              code_tree: 499e336ea94718ffcc8196649a62412ff8e0a24101219c0fa05c1fdf1a4c5767
+              changes: []
+              predecessor: be0a91765dba121de4987984bd9ae56124ba28070ba06889e46691328061f3c1
+              revision: e66bd9efb17b110898d7e44575c14e42c59e022226607dc7840ff420ed6c6b01
+              transitions: []
+              receipt: 8043f0f140b2058983bd31fa7a2074a67a357a0c02fc4ffe1417b83e8193a4fa
+              results: {}
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T21:43:16+00:00'
+            outcome: done
+          evidence:
+            followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+    review:
+      state: done
+      at: '2026-12-24T22:38:57+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-24T21:43:29+00:00'
+            ticket:
+              id: a25a2e8dd6b5ab86d26f4883f8b855110c9332e22c0a96bc152e6d84b36a79b1
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
+                followup: followup:2026-12-batch-suite-steadiness
+              effect: agent
+              inputs:
+                debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
+                followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+              product_head: aecc63e15e6d2fcae74ba036cd57431ff1b308db
+              code_tree: 499e336ea94718ffcc8196649a62412ff8e0a24101219c0fa05c1fdf1a4c5767
+              changes: []
+              predecessor: d0d5f0194ad9d1dbf9300ad8e14713a917584c3c16e875485708bb31b35e5df0
+              revision: f2d93d422c9fff122f21c4c7cc3afac4643a8f4a194e2a6fcdc74264a392051e
+              transitions: []
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T22:10:03+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-24T22:10:13+00:00'
+            ticket:
+              id: 772fbf1954560aa33c83ff9a53f73c0c6d263e018403fb1a9d0cf6d826d87ee6
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
+                followup: followup:2026-12-batch-suite-steadiness
+              effect: agent
+              inputs:
+                debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
+                followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+              product_head: e63c064e6315ae8a61363db34707f312be0d07d4
+              code_tree: 819ae05ea5cd3eaf2aa8c14e36e39c8b21e4169ddb5d27cb1d637a624d0adff1
+              changes: []
+              predecessor: cedf5659af8651a04652345e4dfcea1b5375286ed7b45c84a58a8ba000e52b80
+              revision: c3abf25bbccc32b7d4cf9dee0060a261d5aa1ea652a4cfc9cdfbd9f825a6a9c1
+              transitions: []
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T22:16:41+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-24T22:16:51+00:00'
+            ticket:
+              id: a8f854c16e4e5284332ae265842c4d4e250100012b5a3814c384171726d88ab6
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
+                followup: followup:2026-12-batch-suite-steadiness
+              effect: agent
+              inputs:
+                debug: d5986ffdeccb30c23e6cffc8b67238620e4705bf676554459210dcb769abffc0
+                followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+              product_head: 20ad04e27e01e607a5ed9150efb22b873aa357b7
+              code_tree: 969997095f749965dd980a2c7d4a8fa0db57f3d11ed669c91cbdfd6db9077702
+              changes: []
+              predecessor: 674b4c209ea3b86aa626b8465c8dca7d5cb4ed39570c9612e831b7c61021f4d6
+              revision: c099d7d17d320a6dc4884576ccba308416d5540d86c22d0f109a7050ee95f031
+              transitions: []
+              receipt: 19b84a76a90e8bfe5d62e1bc5b34fa4de3b78209ef08573822f956e89003d5e9
               results:
-                debug: ee754c19ab927af4ee9af0e11ed542a86576c01e31574ad78fc4adfd9f7eeb46
-            - predecessor: bfc4b8b201bb60df79e79b3f9a57ab5bde19b6ba9ff98acd55cc3bd32125f281
-              event: evidence
-              results:
-                pr: https://github.com/derio-net/super-fr/pull/2230
-          harness: omp
-          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
-          returned: '2026-12-24T23:01:22+00:00'
-          outcome: abandoned
+                debug: c4610c229fac1e46f928c3d70239920e7c6a469cdd5aa686e5fa46a258d3a3e2
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T22:38:57+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: SteadinessReview4
+            findings: fixed-2177,fixed-clone,fixed-1980,fixed-2210,fixed-rest,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11
+    deliver:
+      state: running
+      at: '2026-12-24T22:39:17+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-24T22:39:17+00:00'
+            ticket:
+              id: ab0d17774d4c5a433dc58fe9c3e92da1e5fa9df9ffb9e3a0bd66fdbc0160dd78
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-suite-steadiness
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
+                followup: followup:2026-12-batch-suite-steadiness
+              effect: agent
+              inputs:
+                debug: c4610c229fac1e46f928c3d70239920e7c6a469cdd5aa686e5fa46a258d3a3e2
+                followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+              product_head: 20ad04e27e01e607a5ed9150efb22b873aa357b7
+              code_tree: 969997095f749965dd980a2c7d4a8fa0db57f3d11ed669c91cbdfd6db9077702
+              changes: []
+              predecessor: 428627eaaac9d9ea1e1413cd5f74edeefdca1137d4eed75411ffaf86020c3732
+              revision: 2b61a47b51a6e6ecd80562ca0fd522011736146939624fdb35e6fa99013b7769
+              transitions:
+              - predecessor: f18424596091032ea6730180cea639b8b9406ee414f59f605630d7be98826c6f
+                event: journal
+                results:
+                  debug: ee754c19ab927af4ee9af0e11ed542a86576c01e31574ad78fc4adfd9f7eeb46
+              - predecessor: bfc4b8b201bb60df79e79b3f9a57ab5bde19b6ba9ff98acd55cc3bd32125f281
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2230
+            harness: omp
+            session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
+            returned: '2026-12-24T23:01:22+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -379,5 +391,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.0
 pr: https://github.com/derio-net/super-fr/pull/2230
