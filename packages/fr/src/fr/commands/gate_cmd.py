@@ -886,8 +886,8 @@ def _ledger_home(
         layout = fetched(root, paths.QUIET, top) if behind(top) else None
         if layout is not None:  # a preview only: `take_up` leaves none behind
             typer.echo(
-                f"{top} lacks commits that were pushed: this preview reads the pushed branch alone, "
-                "without what only that checkout has; --yes takes them up first"
+                f"{top} lacks commits that were pushed: this preview reads the pushed branch "
+                "alone, without what only that checkout has; --yes takes them up first"
             )
         layout = layout or layout_at_root(paths.QUIET, top, root)
         if run is not None:
