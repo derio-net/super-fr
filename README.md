@@ -166,8 +166,8 @@ The site: **https://derio-net.github.io/super-fr/**
 ## Viewing the acceptance report
 
 The report is derived from the acceptance fragments and never committed. Render it on your
-machine with `fr acceptance report --open` (it writes the git-ignored
-`docs/acceptance/report.html`; `--format md` writes Markdown). CI shows it on every pull
+machine with `fr acceptance report --open`, which prints the path of the file it writes
+(`--format md` writes Markdown). CI shows it on every pull
 request as a job summary, and the published copy is at
 **https://derio-net.github.io/super-fr/acceptance/**.
 

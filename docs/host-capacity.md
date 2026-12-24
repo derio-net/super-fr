@@ -14,12 +14,12 @@ reviewed: 2026-12-23 written with the ledger (#2187)
 # Host capacity
 
 A host has one ledger of agent sessions, `~/.cache/fr/host/capacity.json`. A caller reserves
-a slot there before it starts a session, and the slot stays taken until the session's runner
+a slot there before it starts a session. The slot stays taken until the session's runner
 says the session is gone.
 
-The caller that has waited longest gets the next free slot it can use: one that only the
+The caller that has waited longest gets the next free slot it can use. A caller that only the
 container limit holds back is passed over until a container place is free. A caller that has not
-asked again for 15 minutes has left the queue, and joins at the back when it returns.
+asked again for 15 minutes has left the queue. It joins at the back when it returns.
 
 Nothing reserves in it yet: the Local Router (S4-D) and the wave driver (S4-E) will. Until then
 `fr hosts capacity` shows an empty ledger, and sessions started any other way are not counted.
@@ -35,8 +35,8 @@ A new session starts only when all four allow it. A session that already runs is
 | Memory | at least 15% of the memory is available, as the system reports it |
 | Containers | a session that works in a container also needs a place in the container runtime: one per CPU and per GiB of the runtime, whichever is fewer, at least 1 |
 
-When fr cannot read the load, the memory or the container runtime, that reading limits nothing,
-and every answer and the command say which one is missing and why.
+When fr cannot read the load, the memory or the container runtime, that reading limits nothing.
+Every answer and the command then say which one is missing and why.
 
 ## Setting the number of slots
 
@@ -47,28 +47,32 @@ when that is set):
 slots: 4
 ```
 
-A file fr cannot read, or a wrong value (`0`, `"4"`, `2.5`, `true`), stops every reservation and
-the command with exit 2 until it is fixed. Other keys of the file are left alone.
+A file fr cannot read, or a wrong value (`0`, `"4"`, `2.5`, `true`), stops every reservation.
+The command then exits 2 until the file is fixed. Other keys of the file are left alone.
 
 ## Reading `fr hosts capacity`
 
 The command first asks each runner about its holders and frees the slots of sessions that are
-gone. Then it shows the slots and where their number comes from, the load, memory and container
-runtime with their limits, every holder with its runner, state and age, and every waiter in order
-with its age and what holds it back. `--json` prints the same as data.
+gone. Then it shows:
+
+- the slots and where their number comes from;
+- the load, the memory and the container runtime, with their limits;
+- every holder, with its runner, state and age;
+- every waiter in order, with its age and what holds it back.
+
+`--json` prints the same as data.
 
 A holder's state is one of these. Where `--json` uses another word, it follows in brackets:
 
 - `present`: the runner lists the session.
-- `absent, kept until its launch is over` (`absent`): the caller has not said its launch ended, so absent
-  means "not started yet". After 15 minutes absent ends the slot anyway.
-- `silent`: the runner failed to answer, or does not know, or fr could not check whether the
-  terminal server it would have to ask still runs. A runner that has no terminal server
-  and is not installed in this fr is silent too: ask with an fr that has it before you release
-  anything.
-- `cannot be asked here` (`elsewhere`): the session belongs to another terminal server, or to a server that runs
-  while this fr lacks its runner. The line says where to ask, or that an fr with the runner is
-  needed.
+- `absent, kept until its launch is over` (`absent`): the caller has not said its launch ended.
+  Absent then means "not started yet". After 15 minutes absent ends the slot anyway.
+- `silent`: the runner failed to answer or does not know, or fr could not check whether its
+  terminal server still runs. A runner that has no terminal server and is not installed in this
+  fr is silent too. Ask with an fr that has it before you release anything.
+- `cannot be asked here` (`elsewhere`): the session belongs to another terminal server, or this
+  fr lacks the runner of a server that runs. The line says where to ask, or that an fr with the
+  runner is needed.
 - `server gone` (`server-gone`): the terminal server the slot was reserved from no longer runs.
 - `changed while its runner was asked` (`changed`): run the command again.
 
@@ -76,17 +80,22 @@ A warning shows when container sessions hold more slots than the container runti
 
 ## A stuck slot
 
-fr frees a slot only when the runner says the session is absent, asked from the terminal server
+fr frees a slot only when the runner says the session is absent. It asks from the terminal server
 the slot was reserved from. When a runner cannot say, the command proposes
-`fr hosts release <item> --yes`: at once when the terminal server is gone, and after an hour of
-silence otherwise. A caller kept waiting by a slot whose runner cannot say is told why at once,
-or where to ask, and gets the command once it is proposed. A slot that is only
+`fr hosts release <item> --yes`. It does so at once when the terminal server is gone, and after an
+hour of silence otherwise. A caller kept waiting by such a slot is told at once why, or where to
+ask. It gets the command once it is proposed. A slot that is only
 `cannot be asked here` is not stuck: ask where its line says.
 
 `fr hosts release <item>` asks the runner again and, without `--yes`, only says what it would do.
-It refuses, with exit 1, a session that is present, one that cannot be asked here, one that
-changed while it was asked, and an item that holds no slot. Add `--runner <name>` when two
-runners hold the same item.
+It refuses, with exit 1:
+
+- a session that is present;
+- a session that cannot be asked here;
+- a session that changed while it was asked;
+- an item that holds no slot.
+
+Add `--runner <name>` when two runners hold the same item.
 
 ## When the ledger cannot be used
 

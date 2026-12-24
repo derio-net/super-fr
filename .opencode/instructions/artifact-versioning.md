@@ -160,9 +160,10 @@ forge, with `--yes`; `archive-pr` only through a nested `fr archive`, which the 
 own). `gate` writes only to the forge, with `--yes` (a merged PR's labels are the gate ledger). `release`
 writes nothing (`status` reads tags and the forge; the train checker can supply offline facts).
 `settings` mutates no registered artifact (`show`/`check` read `.fr/settings.yaml` from the default
-ref; `init` writes that file, which is no artifact kind, and commits nothing).
+ref; `init` writes that file, which is no artifact kind, and under quiet creates and pushes the
+`fr-config` and `fr` branches).
 `docs` writes nothing (it reads `.fr/docs.yaml`, page files and read-only git, none a registered artifact) and runs in CI on a tree the gate would refuse.
-`lenses` writes nothing (it reads `.fr/lenses.yaml`, no registered artifact, and the shipped lens manifests) and must work on a repo with stale artifacts.
+`lenses` writes no registered artifact (it reads `.fr/lenses.yaml` and the shipped lens manifests; `reset` writes `.fr/lenses.yaml` alone, which is configuration) and must work on a repo with stale artifacts.
 `hosts` reads and writes no repo artifact (it reads the host's `hosts.yaml` and writes only the host's capacity ledger under `~/.cache/fr/host/`).
 Two of those
 matter beyond tidiness: `fr status` is
