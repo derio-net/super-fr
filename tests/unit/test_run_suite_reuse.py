@@ -586,6 +586,7 @@ def test_a_deleted_file_restored_for_the_suite_and_dropped_after_it_is_seen(
     _git(repo, "commit", "-qm", "delete it")
     _git(repo, *[rel if a == "FILE" else a for a in restore])
     assert (repo / rel).exists()
+    _after_log(repo / ".git" / "index")  # git's own times keep whole seconds: be past them
     log = _write_log(repo)
     _after_log(log)
     if drop is None:
