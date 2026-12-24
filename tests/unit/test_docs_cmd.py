@@ -178,17 +178,52 @@ def test_status_lists_pages_and_json_matches(repo: Path) -> None:
     j = runner.invoke(app, ["docs", "status", "--json"])
     data = json.loads(j.output)
     assert data["pages"] == [
-        {"path": "docs/a.md", "covers": ["src/*.py"], "reviewed": "2026-11-11 first"}
+        {
+            "path": "docs/a.md",
+            "covers": ["src/*.py"],
+            "reviewed": "2026-11-11 first",
+            "reviewed_in": "docs/a.md",
+        }
     ]
     assert data["errors"] == []
 
 
+def test_status_shows_the_latest_stamp_of_files_and_line(repo: Path) -> None:
+    (repo / "docs" / "b.md").write_text("---\ncovers:\n  - src/x.py\n---\n# B\n")
+    (repo / "docs" / "c.md").write_text("---\ncovers: []\n---\n# C\n")
+    (repo / ".docs-reviews").mkdir()
+    for name, date in (("one", "2026-12-24"), ("two", "2026-12-24"), ("old", "2026-11-01")):
+        (repo / ".docs-reviews" / f"{name}.yaml").write_text(
+            f"reviewed: {date}\npages:\n  docs/a.md: {name} note\n  docs/b.md: {name} b\n"
+        )
+    (repo / ".docs-reviews" / "bad.yaml").write_text("- not a stamp\n")
+    commit(repo)
+    r = runner.invoke(app, ["docs", "status"])
+    assert r.exit_code == 0, r.output
+    assert "reviewed: 2026-12-24 two note (.docs-reviews/two.yaml)" in r.output
+    assert "reviewed: (none)" in r.output
+    assert ".docs-reviews/bad.yaml: is not a mapping" in r.output
+    data = json.loads(runner.invoke(app, ["docs", "status", "--json"]).output)
+    by_path = {p["path"]: p for p in data["pages"]}
+    assert by_path["docs/b.md"]["reviewed"] == "2026-12-24 two b"
+    assert by_path["docs/b.md"]["reviewed_in"] == ".docs-reviews/two.yaml"
+    assert by_path["docs/c.md"]["reviewed"] is None
+    assert by_path["docs/c.md"]["reviewed_in"] is None
+    assert [e["path"] for e in data["errors"]] == [".docs-reviews/bad.yaml"]
+
+
 def test_the_commands_write_nothing(repo: Path) -> None:
     (repo / "src" / "x.py").write_text("x = 2\n")
+    stamp(repo, "feature", "still true after x became 2")
     commit(repo)
     before = porcelain(repo)
     heads = git(repo, "for-each-ref")
-    for args in (["docs", "check"], ["docs", "status"], ["docs", "status", "--json"]):
+    for args in (
+        ["docs", "check"],
+        ["docs", "check", "--base", "origin/main"],
+        ["docs", "status"],
+        ["docs", "status", "--json"],
+    ):
         runner.invoke(app, args)
     assert porcelain(repo) == before
     assert git(repo, "for-each-ref") == heads

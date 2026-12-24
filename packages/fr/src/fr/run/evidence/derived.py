@@ -126,7 +126,8 @@ def docs_witness(
             ],
         )
         return Verdict(None, refusal=lines, warnings=tuple(warnings))
-    current = render.status_json(outcome.pages, []) + render.stamps_json(outcome.stamps.new)
+    listing = render.status_json(outcome.pages, [], outcome.stamps.stamps)
+    current = listing + render.stamps_json(outcome.stamps.new)
     digest = hashlib.sha256(current.encode()).hexdigest()
     return Verdict(f"{outcome.merge_base}:{digest}", warnings=tuple(warnings))
 

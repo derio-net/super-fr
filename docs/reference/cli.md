@@ -274,8 +274,8 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr placement convert`: Convert the placement branch from the old layout to the clean one.
   - `fr placement migrate-branch`: Move this workspace branch's artifacts to the repo's current placement.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
-  - `fr docs check`: Fail when a covered path changed and its page did not, or on placement advice (exit 1).
-  - `fr docs status`: List every page with its covered globs and its `reviewed` stamp.
+  - `fr docs check`: Fail when a covered path changed and its page was neither edited nor stamped (exit 1).
+  - `fr docs status`: List every page with its covered globs and its latest review stamp.
 - `fr lenses`: Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration).
   - `fr lenses list`: Print the effective lenses and where each comes from.
   - `fr lenses show`: Print one lens's instruction text.

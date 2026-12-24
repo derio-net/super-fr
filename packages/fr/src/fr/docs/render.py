@@ -1,31 +1,40 @@
-"""Text and JSON output for `fr docs` (spec 2026-11-11-docs-currency R3, R7)."""
+"""Text and JSON output for `fr docs` (spec 2026-11-11-docs-currency R3, R7; spec
+2026-12-batch-reviewed-note-conflicts R9, R11)."""
 
 from __future__ import annotations
 
+import datetime
 import json
 from collections.abc import Sequence
 
 from fr.docs.check import Finding
 from fr.docs.model import Page, PageError
-from fr.docs.stamps import Stamp
+from fr.docs.stamps import STAMPS_DIR, Stamp, StampError, latest
 
 _FIXES = (
     "  fix it one of two ways:\n"
     "    - edit the page so it describes the change; or\n"
-    "    - if the page is still true, update its `reviewed` stamp (`reviewed: <date> <note>`)"
+    f"    - if the page is still true, add a stamp file {STAMPS_DIR}/ does not hold yet:\n"
+    f"      {STAMPS_DIR}/<branch-slug>.yaml, with a suffix (-2) when that file exists:\n"
+    "        reviewed: {today}\n"
+    "        pages:\n"
+    "          {page}: still true after <name what this change did>\n"
+    "    a file of its own and a note that names the change keep two pull requests from\n"
+    "    writing the same file or the same stamp, so they never conflict."
 )
 
 
 def findings_text(findings: Sequence[Finding]) -> str:
-    """One block per finding; a stale page names the paths and both fixes, and a placement
-    finding's message carries its two."""
+    """One block per finding; a stale page names the paths, why a stamp of this change does
+    not count, and both fixes; every other finding's message carries its own."""
     blocks: list[str] = []
+    today = datetime.date.today().isoformat()
     for f in findings:
         if f.kind == "stale":
             lines = [f"stale: {f.page} covers paths this change touched:"]
             lines += [f"    {p}" for p in f.paths]
             lines += [f"  {why}" for why in f.notes]
-            lines.append(_FIXES)
+            lines.append(_FIXES.format(today=today, page=f.page))
             blocks.append("\n".join(lines))
         elif f.kind == "uncovered":
             blocks.append(f"uncovered: {f.message}")
@@ -34,25 +43,44 @@ def findings_text(findings: Sequence[Finding]) -> str:
     return "\n".join(blocks)
 
 
-def status_text(pages: Sequence[Page], errors: Sequence[PageError]) -> str:
+def status_text(
+    pages: Sequence[Page], errors: Sequence[PageError | StampError], stamps: Sequence[Stamp]
+) -> str:
     lines: list[str] = []
+    last = latest(pages, stamps)
     for p in pages:
         lines.append(p.path)
         lines.append(f"  covers:   {', '.join(p.covers) if p.covers else '(none)'}")
-        lines.append(f"  reviewed: {p.reviewed}")
+        lines.append(f"  reviewed: {_reviewed_text(last[p.path])}")
     lines += [f"{e.path}: {e.message}" for e in errors]
     return "\n".join(lines) if lines else "no pages"
 
 
-def stamps_json(stamps: Sequence[Stamp]) -> str:
-    return json.dumps([[s.page, s.date, s.note, s.file] for s in stamps])
+def _reviewed_text(stamp: Stamp | None) -> str:
+    if stamp is None:
+        return "(none)"
+    where = "" if stamp.file == stamp.page else f" ({stamp.file})"
+    return f"{stamp.date} {stamp.note}{where}"
 
 
-def status_json(pages: Sequence[Page], errors: Sequence[PageError]) -> str:
+def status_json(
+    pages: Sequence[Page], errors: Sequence[PageError | StampError], stamps: Sequence[Stamp]
+) -> str:
+    last = latest(pages, stamps)
     data = {
         "pages": [
-            {"path": p.path, "covers": list(p.covers), "reviewed": p.reviewed} for p in pages
+            {
+                "path": p.path,
+                "covers": list(p.covers),
+                "reviewed": None if (s := last[p.path]) is None else f"{s.date} {s.note}",
+                "reviewed_in": None if s is None else s.file,
+            }
+            for p in pages
         ],
         "errors": [{"path": e.path, "message": e.message} for e in errors],
     }
     return json.dumps(data, indent=2)
+
+
+def stamps_json(stamps: Sequence[Stamp]) -> str:
+    return json.dumps([[s.page, s.date, s.note, s.file] for s in stamps])

@@ -3,6 +3,7 @@ in the one evaluation (spec 2026-12-docs-placement-accuracy R8)."""
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from fr.docs.check import Finding, check
 from fr.docs.gate import evaluate
 from fr.docs.load import DocsEnvError, load_config
 from fr.docs.model import DocsConfig, Page, PageError
-from fr.docs.stamps import Review, Stamp, StampError
+from fr.docs.stamps import Review, Stamp, StampError, latest, parse_stamps
 from typer.testing import CliRunner
 
 from tests.unit.settings_repo import git, make_repo
@@ -140,6 +141,50 @@ def test_a_mix_is_reported_only_when_one_change_is_judged() -> None:
     assert check([PAGE], [], TRACKED, CHANGE, [], stamps=stamps) == []
 
 
+def stamp_example(text: str) -> str:
+    """The three-line stamp file the stale text shows, as written."""
+    lines = text.splitlines()
+    (start,) = [i for i, line in enumerate(lines) if line.strip().startswith("reviewed: ")]
+    return textwrap.dedent("\n".join(lines[start : start + 3])) + "\n"
+
+
+def test_the_stale_text_names_both_fixes_and_a_stamp_file_that_parses() -> None:
+    (stale,) = check([PAGE], [], TRACKED, CHANGE, [])
+    text = render.findings_text([stale])
+    assert "edit the page" in text
+    assert ".docs-reviews/<branch-slug>.yaml" in text
+    assert "does not hold yet" in text and "-2" in text
+    stamps = parse_stamps(".docs-reviews/feat-a.yaml", stamp_example(text))
+    assert isinstance(stamps, list), stamps
+    ((only),) = stamps
+    assert only.page == "docs/a.md" and "change" in only.note
+    assert any(line.strip().startswith("a file of its own") for line in text.splitlines())
+
+
+def test_the_stamp_findings_print_their_message() -> None:
+    bad = Finding("bad-stamp", ".docs-reviews/x.yaml", (), ".docs-reviews/x.yaml: lacks `pages`")
+    stamps = Review(new=(NEW,), mixed=((".docs-reviews/o.yaml",), (NEW.file,)))
+    mix = check([PAGE], [], TRACKED, CHANGE, [], stamps=stamps, one_change=True)
+    text = render.findings_text([bad, *mix])
+    assert "bad-stamp: .docs-reviews/x.yaml: lacks `pages`" in text
+    assert f"mixed-stamps: {mix[0].message}" in text and ".docs-reviews/o.yaml" in text
+
+
+def test_the_latest_stamp_is_by_date_then_file_name_then_a_file_over_the_line() -> None:
+    page = Page("docs/a.md", (), "2026-12-20 the page's own line")
+    later = Stamp("docs/a.md", "2026-12-20", "b", ".docs-reviews/b.yaml")
+    earlier = Stamp("docs/a.md", "2026-12-20", "a", ".docs-reviews/a.yaml")
+    old = Stamp("docs/a.md", "2026-12-01", "old", ".docs-reviews/z.yaml")
+    other = Stamp("docs/b.md", "2026-12-30", "other page", ".docs-reviews/z.yaml")
+    bare = Page("docs/b.md", (), None)
+    none = Page("docs/c.md", (), None)
+    got = latest([page, bare, none], [later, other, old, earlier])
+    assert got == {"docs/a.md": later, "docs/b.md": other, "docs/c.md": None}
+    assert latest([page], [old]) == {
+        "docs/a.md": Stamp("docs/a.md", "2026-12-20", "the page's own line", "docs/a.md")
+    }
+
+
 # --- the placement finding in the one evaluation (spec 2026-12-docs-placement-accuracy R8) ---
 
 UNQUALIFIED = f"---\ncovers:\n  - src/*.py\nreviewed: 2026-12-20 x\n---\nSee {PLANS}.\n"
@@ -189,8 +234,8 @@ def test_the_page_keeps_its_text_out_of_equality_and_status(plain: Path) -> None
     (page,) = outcome.pages
     assert page.text == UNQUALIFIED
     assert page == Page("docs/a.md", ("src/*.py",), "2026-12-20 x")
-    assert PLANS not in render.status_text(outcome.pages, [])
-    assert PLANS not in render.status_json(outcome.pages, [])
+    assert PLANS not in render.status_text(outcome.pages, [], outcome.stamps.stamps)
+    assert PLANS not in render.status_json(outcome.pages, [], outcome.stamps.stamps)
 
 
 def test_the_placement_finding_prints_with_both_fixes(plain: Path) -> None:

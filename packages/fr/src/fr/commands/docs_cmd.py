@@ -15,12 +15,14 @@ from fr.docs import render
 from fr.docs.gate import evaluate
 from fr.docs.load import (
     DocsEnvError,
+    checkout_stamps,
     load_config,
     load_pages,
     on_default_branch,
     resolve_base,
     tracked_files,
 )
+from fr.docs.stamps import review
 
 docs_app = typer.Typer(
     help="Docs currency: pages must keep up with the code they cover (read-only).",
@@ -40,10 +42,12 @@ def check_cmd(
         typer.Option("--base", help="Ref to diff from (default: the remote's default branch)."),
     ] = None,
 ) -> None:
-    """Fail when a covered path changed and its page did not, or on placement advice (exit 1).
+    """Fail when a covered path changed and its page was neither edited nor stamped (exit 1).
 
-    Under quiet and stealth it also fails a page that gives the `repo` layout without saying
-    which placement it means (the `placement` finding)."""
+    A stamp is a new `.docs-reviews/<name>.yaml` that says the page is still true. With
+    `--base` the run judges one pull request: deleting old stamp files while adding one fails
+    too. Under quiet and stealth it also fails a page that gives the `repo` layout without
+    saying which placement it means (the `placement` finding)."""
     root = resolve_repo_root()
     try:
         loaded = load_config(root)
@@ -76,14 +80,18 @@ def check_cmd(
 def status_cmd(
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
 ) -> None:
-    """List every page with its covered globs and its `reviewed` stamp."""
+    """List every page with its covered globs and its latest review stamp."""
     root = resolve_repo_root()
     try:
         loaded = load_config(root)
         if loaded is None:
             typer.echo('{"pages": [], "errors": []}' if as_json else "fr docs: no .fr/docs.yaml")
             return
-        pages, errors = load_pages(root, loaded.config, tracked_files(root))
+        tracked = tracked_files(root)
+        pages, page_errors = load_pages(root, loaded.config, tracked)
+        stamps = review(checkout_stamps(root, tracked))
     except DocsEnvError as e:
         raise _die(str(e)) from e
-    typer.echo(render.status_json(pages, errors) if as_json else render.status_text(pages, errors))
+    errors = [*page_errors, *stamps.errors]
+    show = render.status_json if as_json else render.status_text
+    typer.echo(show(pages, errors, stamps.stamps))

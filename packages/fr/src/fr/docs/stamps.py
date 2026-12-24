@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import datetime
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import yaml
 
+from fr.docs.model import Page
 from fr.yamlio import StrictLoader, load_foreign
 
 STAMPS_DIR = ".docs-reviews"
@@ -145,6 +146,26 @@ def mixed(before: Mapping[str, str], after: Mapping[str, str]) -> Mix | None:
     gone = tuple(sorted(set(before) - set(after)))
     added = tuple(sorted(set(after) - set(before)))
     return (gone, added) if gone and added else None
+
+
+def latest(pages: Sequence[Page], stamps: Iterable[Stamp]) -> dict[str, Stamp | None]:
+    """Each page's latest stamp, from the stamp files and the page's own `reviewed` line (a
+    stamp whose `file` is the page), None with neither (R9). By date; on one date the later
+    file name wins, and a file wins over the page's line, so every machine gives one answer."""
+    out: dict[str, Stamp | None] = {}
+    for page in pages:
+        out[page.path] = None
+        if page.reviewed is not None:
+            date, _, note = page.reviewed.partition(" ")
+            out[page.path] = Stamp(page.path, date, note, page.path)
+    for s in stamps:
+        if s.page in out and ((held := out[s.page]) is None or _order(s) > _order(held)):
+            out[s.page] = s
+    return out
+
+
+def _order(stamp: Stamp) -> tuple[str, bool, str]:
+    return stamp.date, stamp.file != stamp.page, stamp.file
 
 
 def _key(stamp: Stamp) -> tuple[str, str, str]:
