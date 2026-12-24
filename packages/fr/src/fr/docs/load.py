@@ -93,35 +93,52 @@ def load_pages(
     return pages, errors
 
 
-def checkout_stamps(root: Path, tracked: list[str]) -> dict[str, str]:
-    """The tracked stamp files as the checkout holds them, path -> text."""
-    out: dict[str, str] = {}
+def checkout_stamps(root: Path, tracked: list[str]) -> dict[str, str | None]:
+    """The tracked stamp files as the checkout holds them, path -> text; None for one that is
+    no readable regular file (a link, a submodule, a file deleted but not staged)."""
+    out: dict[str, str | None] = {}
     for path in filter(is_stamp_file, tracked):
+        file = root / path
         try:
-            out[path] = (root / path).read_bytes().decode("utf-8", "surrogateescape")
-        except OSError as e:
-            raise DocsEnvError(f"cannot read the tracked stamp file {path}: {e}") from e
+            regular = file.is_file() and not file.is_symlink()
+            raw = file.read_bytes() if regular else None
+        except OSError:
+            raw = None
+        out[path] = None if raw is None else raw.decode("utf-8", "surrogateescape")
     return out
 
 
-def stamps_at(root: Path, commits: list[str]) -> list[dict[str, str]]:
-    """The stamp files at each of `commits`, path -> text: one `git ls-tree` per commit and
-    one `git cat-file --batch` for all, however many files there are."""
-    from fr.artifacts.view import ViewUnreachable, _cat_each, _ls
+def stamps_at(root: Path, commits: list[str]) -> list[dict[str, str | None]]:
+    """The stamp files at each of `commits`, path -> text, None for an entry that is no
+    regular file (a link, a submodule): one `git ls-tree` per commit and one
+    `git cat-file --batch` for all, however many files there are."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each
 
+    listed = [_stamp_entries(root, c) for c in commits]
+    wants = [
+        (c, p)
+        for c, modes in zip(commits, listed, strict=True)
+        for p, mode in modes.items()
+        if mode in _REGULAR
+    ]
     try:
-        listed = [
-            [p for p in _ls(root, c, STAMPS_DIR, recursive=False) if is_stamp_file(p)]
-            for c in commits
-        ]
-        wants = [(c, p) for c, paths in zip(commits, listed, strict=True) for p in paths]
         texts = _cat_each(root, wants)
     except ViewUnreachable as e:
         raise DocsEnvError(f"cannot read the stamp files: {e}") from e
-    return [
-        {p: texts[c, p] for p in paths if (c, p) in texts}
-        for c, paths in zip(commits, listed, strict=True)
-    ]
+    return [{p: texts.get((c, p)) for p in modes} for c, modes in zip(commits, listed, strict=True)]
+
+
+_REGULAR = ("100644", "100755")
+
+
+def _stamp_entries(root: Path, commit: str) -> dict[str, str]:
+    """Each stamp file entry at `commit`, path -> git mode; a directory is none."""
+    out: dict[str, str] = {}
+    for entry in _git(root, "ls-tree", "-z", commit, "--", f"{STAMPS_DIR}/").split("\0"):
+        head, _, path = entry.partition("\t")
+        if is_stamp_file(path) and not head.startswith("040000"):
+            out[path] = head.split(" ", 1)[0]
+    return out
 
 
 def resolve_base(root: Path, base: str | None) -> str:

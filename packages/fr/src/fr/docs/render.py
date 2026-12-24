@@ -7,6 +7,8 @@ import datetime
 import json
 from collections.abc import Sequence
 
+import yaml
+
 from fr.docs.check import Finding
 from fr.docs.model import Page, PageError
 from fr.docs.stamps import STAMPS_DIR, Stamp, StampError, latest
@@ -18,10 +20,19 @@ _FIXES = (
     f"      {STAMPS_DIR}/<branch-slug>.yaml, with a suffix (-2) when that file exists:\n"
     "        reviewed: {today}\n"
     "        pages:\n"
-    "          {page}: still true after <name what this change did>\n"
+    '          {page}: "still true after <name what this change did>"\n'
     "    a file of its own and a note that names the change keep two pull requests from\n"
     "    writing the same file or the same stamp, so they never conflict."
 )
+
+
+def _yaml_key(page: str) -> str:
+    """`page` as a YAML mapping key: plain when YAML reads it back as it is, else quoted."""
+    try:
+        plain = yaml.safe_load(f"{page}: x") == {page: "x"}
+    except yaml.YAMLError:
+        plain = False
+    return page if plain else json.dumps(page)
 
 
 def findings_text(findings: Sequence[Finding]) -> str:
@@ -34,7 +45,7 @@ def findings_text(findings: Sequence[Finding]) -> str:
             lines = [f"stale: {f.page} covers paths this change touched:"]
             lines += [f"    {p}" for p in f.paths]
             lines += [f"  {why}" for why in f.notes]
-            lines.append(_FIXES.format(today=today, page=f.page))
+            lines.append(_FIXES.format(today=today, page=_yaml_key(f.page)))
             blocks.append("\n".join(lines))
         elif f.kind == "uncovered":
             blocks.append(f"uncovered: {f.message}")

@@ -274,6 +274,36 @@ def test_a_stamp_file_on_the_merge_base_does_not_count(repo: Path) -> None:
     commit(repo)
     r = runner.invoke(app, ["docs", "check"])
     assert r.exit_code == 1 and "stale: docs/a.md" in r.output, r.output
+    assert f"in {OLD}, was already there" in r.output
+
+
+@pytest.mark.parametrize("kind", ["symlink", "submodule"])
+def test_a_stamp_entry_that_is_no_file_is_bad_in_every_mode(repo: Path, kind: str) -> None:
+    rel = ".docs-reviews/odd.yaml"
+    (repo / ".docs-reviews").mkdir()
+    if kind == "symlink":
+        (repo / rel).symlink_to("nowhere.yaml")
+        git(repo, "add", rel)
+    else:
+        head = git(repo, "rev-parse", "HEAD").strip()
+        git(repo, "update-index", "--add", "--cacheinfo", f"160000,{head},{rel}")
+    git(repo, "commit", "-qm", "odd entry")
+    for args in (["docs", "check", "--base", "origin/main"], ["docs", "check"]):
+        r = runner.invoke(app, args)
+        assert r.exit_code == 1 and f"bad-stamp: {rel}" in r.output, r.output
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--ff-only", "feature")
+    r = runner.invoke(app, ["docs", "check"])
+    assert r.exit_code == 1 and f"bad-stamp: {rel}" in r.output, r.output
+    r = runner.invoke(app, ["docs", "status"])
+    assert r.exit_code == 0 and rel in r.output, r.output
+
+
+def test_a_stamp_file_deleted_but_not_staged_does_not_stop_status(repo: Path) -> None:
+    on_main(repo, OLD, OLD_TEXT)
+    (repo / OLD).unlink()
+    r = runner.invoke(app, ["docs", "status"])
+    assert r.exit_code == 0 and OLD in r.output, r.output
 
 
 @pytest.mark.parametrize("copy", [False, True], ids=["git-mv", "copy"])

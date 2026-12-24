@@ -9,11 +9,11 @@ structural checks (R4, R5).
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fr.docs.globs import match
 from fr.docs.model import Page, PageError
-from fr.docs.stamps import Review
+from fr.docs.stamps import Review, latest
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,10 @@ class Finding:
     notes: tuple[str, ...] = ()
 
 
+OLD = (
+    "its latest stamp, of {date} in {file}, was already there at the merge base: "
+    "a stamp counts only when this change adds it"
+)
 MIXED = (
     "this change deletes or renames stamp files that were there at the merge base ({gone}) "
     "and adds others ({added}): delete old stamps in a pull request of their own, since two "
@@ -94,7 +98,7 @@ def check(
                     page.path,
                     hit,
                     f"{page.path} covers changed paths but was not changed: " + ", ".join(hit),
-                    tuple(why for s, why in stamps.void if s.page == page.path),
+                    _why_not(page, stamps),
                 )
             )
     if one_change:
@@ -111,6 +115,16 @@ def check(
             message = MIXED.format(gone=", ".join(gone), added=", ".join(added))
             out.append(Finding("mixed-stamps", "", gone + added, message))
     return out
+
+
+def _why_not(page: Page, stamps: Review) -> tuple[str, ...]:
+    """Why no stamp makes `page` current: each stamp this change wrote for it that does not
+    count, else the latest old one, else nothing."""
+    void = tuple(why for s, why in stamps.void if s.page == page.path)
+    if void:
+        return void
+    old = latest([replace(page, reviewed=None)], stamps.stamps)[page.path]
+    return () if old is None else (OLD.format(date=old.date, file=old.file),)
 
 
 def _dedupe_uncovered(findings: list[Finding]) -> list[Finding]:

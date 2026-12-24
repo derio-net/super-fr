@@ -53,6 +53,43 @@ def test_a_bad_file_is_a_stamp_error_naming_the_file_and_the_field(
     assert fragment in got.message
 
 
+def one_note(note: str, page: str = "docs/a.md") -> str:
+    return f"reviewed: 2026-12-24\npages:\n  {page}: {note}\n"
+
+
+@pytest.mark.parametrize("note", ["still true after #2182 split it", "#2182 split it", "a: b"])
+def test_a_note_yaml_would_cut_or_misread_is_refused_and_told_to_quote(note: str) -> None:
+    got = parse_stamps(F, one_note(note))
+    assert isinstance(got, StampError) and "double quotes" in got.message
+    quoted = parse_stamps(F, one_note(f'"{note}"'))
+    assert isinstance(quoted, list) and quoted[0].note == note
+
+
+def test_a_comment_on_a_line_of_its_own_or_after_the_date_is_fine() -> None:
+    text = "# why\nreviewed: 2026-12-24 # today\npages:\n  # the guide\n  docs/a.md: a#b\n"
+    assert parse_stamps(F, text) == [Stamp("docs/a.md", "2026-12-24", "a#b", F)]
+
+
+@pytest.mark.parametrize("escape", ["\\ud800", "\\r", "\\u2028", "\\e[2J", "\\n"])
+@pytest.mark.parametrize("where", ["note", "page", "key"])
+def test_control_characters_and_surrogates_are_an_error_that_prints(
+    escape: str, where: str
+) -> None:
+    text = {
+        "note": one_note(f'"x {escape} y"'),
+        "page": one_note("x", page=f'"docs/{escape}.md"'),
+        "key": GOOD + f'"k{escape}": 1\n',
+    }[where]
+    got = parse_stamps(F, text)
+    assert isinstance(got, StampError)
+    assert got.message.isprintable() and got.message.encode("utf-8")
+
+
+def test_an_entry_that_is_no_regular_file_is_an_error_and_holds_nothing() -> None:
+    got = review({A: None, B: FRESH}, {A: None})
+    assert [e.path for e in got.errors] == [A] and [s.file for s in got.new] == [B]
+
+
 def test_aliases_that_expand_without_end_are_a_stamp_error() -> None:
     lines = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
     lines += [f"a{i}: &a{i} [*a{i - 1}, *a{i - 1}, *a{i - 1}, *a{i - 1}]" for i in range(1, 12)]

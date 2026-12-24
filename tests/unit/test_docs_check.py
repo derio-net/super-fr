@@ -161,6 +161,20 @@ def test_the_stale_text_names_both_fixes_and_a_stamp_file_that_parses() -> None:
     assert any(line.strip().startswith("a file of its own") for line in text.splitlines())
 
 
+@pytest.mark.parametrize("path", ["docs/b #1: x.md", "docs/a: b.md", "[x].md", "docs/é.md"])
+def test_the_example_parses_for_any_page_path(path: str) -> None:
+    text = render.findings_text([Finding("stale", path, ("src/x.py",), "")])
+    stamps = parse_stamps(".docs-reviews/feat-a.yaml", stamp_example(text))
+    assert isinstance(stamps, list) and stamps[0].page == path
+
+
+def test_a_page_with_only_old_stamps_names_the_latest_one() -> None:
+    old = [Stamp("docs/a.md", f"2026-12-0{n}", "old", f".docs-reviews/{n}.yaml") for n in (1, 2)]
+    (got,) = check([PAGE], [], TRACKED, CHANGE, [], stamps=Review(stamps=tuple(old)))
+    (why,) = got.notes
+    assert ".docs-reviews/2.yaml" in why and "already there" in why
+
+
 def test_the_stamp_findings_print_their_message() -> None:
     bad = Finding("bad-stamp", ".docs-reviews/x.yaml", (), ".docs-reviews/x.yaml: lacks `pages`")
     stamps = Review(new=(NEW,), mixed=((".docs-reviews/o.yaml",), (NEW.file,)))

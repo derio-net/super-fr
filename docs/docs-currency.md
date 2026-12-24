@@ -204,7 +204,7 @@ Add a stamp file of your own to the pull request, `.docs-reviews/feat-split-modu
 ```yaml
 reviewed: 2026-11-12
 pages:
-  docs/explainers/fr-isolation.md: module split into two files; the page's description still holds
+  docs/explainers/fr-isolation.md: "module split into two files (#1234); the page still holds"
 ```
 
 - The file sits in `.docs-reviews/` at the root of the product repo, under every placement. It
@@ -213,7 +213,9 @@ pages:
   `.docs-reviews/` does not hold yet. If the file exists, add a suffix: `feat-split-module-2.yaml`.
 - It has exactly two keys. `reviewed` is an ISO date. `pages` maps each page's repo-relative path
   to a one-line note. One file can stamp several pages.
-- Name the change in the note, as above.
+- Name the change in the note, and put the note in double quotes, as above. Without quotes YAML
+  drops everything after ` #`, and refuses a `: `. The check refuses both, so no part of a note
+  is lost.
 
 **Why a file of its own.** A page's own `reviewed:` line is one line that every pull request
 writes. So two open pull requests that touch what one page covers conflict on it, and resolving
@@ -229,7 +231,8 @@ merge base, and no stamp file there held the same page, date and note. So:
 - the same note for the same page on the same day as a merged stamp does not count. A note that
   names its change does not repeat.
 
-The `stale` finding says which of these applies and names the file that already holds the stamp.
+The `stale` finding says which of these applies and names the file. When this pull request wrote
+no stamp for the page, it names the page's latest old one.
 Any edit of the page file still counts, its own `reviewed:` line included.
 
 **Old stamps.** A merged stamp is inert: it never satisfies a later change. Nothing deletes old

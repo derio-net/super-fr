@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import yaml
 
@@ -21,6 +23,22 @@ from fr.yamlio import StrictLoader, load_foreign
 STAMPS_DIR = ".docs-reviews"
 _KEYS = ("reviewed", "pages")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_QUOTE = "put a page path or a note that holds ` #` or `: ` in double quotes"
+
+
+class _StampLoader(StrictLoader):
+    """`StrictLoader` that also refuses an unquoted text cut off by a comment: YAML would
+    read `still true after #12 did x` as `still true after` and say nothing."""
+
+    def construct_object(self, node: Any, deep: bool = False) -> Any:
+        if isinstance(node, yaml.ScalarNode) and node.style is None and node.tag.endswith(":str"):
+            end = node.end_mark
+            rest = end.buffer[end.pointer :].split("\n", 1)[0] if end.buffer else ""
+            if rest.lstrip(" \t").startswith("#"):
+                raise yaml.constructor.ConstructorError(
+                    None, None, "a text is cut off at ` #`", end
+                )
+        return super().construct_object(node, deep=deep)  # type: ignore[no-untyped-call]
 
 
 @dataclass(frozen=True)
@@ -40,6 +58,9 @@ class StampError:
     path: str
     message: str
 
+
+Files = Mapping[str, str | None]
+"""Stamp file path -> its text, None for an entry that is no readable regular file."""
 
 Mix = tuple[tuple[str, ...], tuple[str, ...]]
 """Stamp files a change deleted or renamed away, and stamp files it added."""
@@ -72,14 +93,16 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
     `reviewed` (an ISO date) and `pages` (a non-empty mapping of page path to a one-line,
     non-empty note)."""
     try:
-        data = load_foreign(text, StrictLoader)
+        data = load_foreign(text, _StampLoader)
     except yaml.YAMLError as e:
         return StampError(path, f"unreadable YAML: {_reason(e)}")
     if not isinstance(data, dict):
         return StampError(path, "is not a mapping of `reviewed` and `pages`")
     for key in data:
         if key not in _KEYS:
-            return StampError(path, f"unknown key `{key}` (a stamp file holds only {_KEYS})")
+            return StampError(
+                path, f"unknown key `{_shown(key)}` (a stamp file holds only {_KEYS})"
+            )
     for key in _KEYS:
         if key not in data:
             return StampError(path, f"lacks `{key}`")
@@ -91,27 +114,36 @@ def parse_stamps(path: str, text: str) -> list[Stamp] | StampError:
         return StampError(path, "`pages` must map each page's path to a one-line note")
     stamps: list[Stamp] = []
     for page, note in pages.items():
-        if not isinstance(page, str) or not page.strip():
-            return StampError(path, f"`pages` key {page!r} is no page path")
-        if not isinstance(note, str) or not note.strip() or "\n" in note.strip():
-            return StampError(path, f"the note of `{page}` must be one line of text")
+        if not isinstance(page, str) or not page.strip() or _unprintable(page):
+            return StampError(path, f"`pages` key {ascii(page)} is no page path")
+        if not isinstance(note, str) or not note.strip() or _unprintable(note.strip()):
+            return StampError(path, f"the note of `{page}` must be one line of text ({_QUOTE})")
         stamps.append(Stamp(page, date, note.strip(), path))
     return stamps
 
 
-def review(after: Mapping[str, str], before: Mapping[str, str] | None = None) -> Review:
-    """Judge the stamp files at HEAD (`after`, path -> text) against those at the merge base
-    (`before`; None judges the files alone). A stamp is new when a file the merge base lacks
+def _read(path: str, text: str | None) -> list[Stamp] | StampError:
+    if _unprintable(path):
+        return StampError(ascii(path), "the file name holds a control character")
+    if text is None:
+        return StampError(path, "is no readable regular file")
+    return parse_stamps(path, text)
+
+
+def review(after: Files, before: Files | None = None) -> Review:
+    """Judge the stamp files at HEAD (`after`) against those at the merge base (`before`;
+    None judges the files alone). A stamp is new when a file the merge base lacks
     holds it and no file there held its page, date and note, so an old stamp renamed,
     copied or spelled again never counts, nor one written into a file already there."""
-    parsed = {path: parse_stamps(path, text) for path, text in sorted(after.items())}
+    parsed = {path: _read(path, after[path]) for path in sorted(after)}
     errors = tuple(p for p in parsed.values() if isinstance(p, StampError))
     stamps = tuple(s for p in parsed.values() if not isinstance(p, StampError) for s in p)
     if before is None:
         return Review(errors, stamps)
     held: dict[tuple[str, str, str], str] = {}
-    for path, text in sorted(before.items()):
-        got = parsed[path] if after.get(path) == text else parse_stamps(path, text)
+    for path in sorted(before):
+        same = path in after and after[path] == before[path]
+        got = parsed[path] if same else _read(path, before[path])
         if not isinstance(got, StampError):
             for s in got:
                 held.setdefault(_key(s), path)
@@ -141,7 +173,7 @@ _WRITTEN = (
 )
 
 
-def mixed(before: Mapping[str, str], after: Mapping[str, str]) -> Mix | None:
+def mixed(before: Files, after: Files) -> Mix | None:
     """The stamp files a change deleted or renamed and those it added, when it did both."""
     gone = tuple(sorted(set(before) - set(after)))
     added = tuple(sorted(set(after) - set(before)))
@@ -185,8 +217,20 @@ def _date(value: object) -> str | None:
         return None
 
 
+def _unprintable(text: str) -> bool:
+    """Whether `text` holds a line break, another control character or a lone surrogate."""
+    return any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") for c in text)
+
+
+def _shown(value: object) -> str:
+    text = str(value)
+    return ascii(text) if _unprintable(text) else text
+
+
 def _reason(error: yaml.YAMLError) -> str:
     if isinstance(error, yaml.MarkedYAMLError) and error.problem:
         mark = error.problem_mark
-        return error.problem + (f" (line {mark.line + 1})" if mark is not None else "")
-    return str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+        line = f" (line {mark.line + 1})" if mark is not None else ""
+        return f"{_shown(error.problem)}{line}; {_QUOTE}"
+    lines = str(error).strip().splitlines()
+    return _shown(lines[0]) if lines else type(error).__name__

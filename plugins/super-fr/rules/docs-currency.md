@@ -11,10 +11,11 @@ name `.docs-reviews/` does not hold yet (a suffix, `-2`, when that file exists):
 ```yaml
 reviewed: <YYYY-MM-DD>
 pages:
-  <page path>: <one line that names this change and why the page still holds>
+  <page path>: "<one line that names this change and why the page still holds>"
 ```
 
-Only a stamp the PR adds counts: an old one, renamed, copied or written into a
+Keep the double quotes: without them YAML drops everything after ` #`. Only a
+stamp the PR adds counts: an old one, renamed, copied or written into a
 file that was already there, does not. Delete old stamp files in a PR of their
 own: a PR that deletes one and adds one is refused (`mixed-stamps`). A revert
 restores the stamp file it deleted and adds its own, or edits the page. A page
