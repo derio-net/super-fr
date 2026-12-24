@@ -517,23 +517,25 @@ class TransientPushError(GitError):  # noqa: N818 - beside PushRefusedError, a n
 
 
 _TRANSPORT = re.compile(
-    r"timed out|hung up|could not resolve host|could not read from remote|failed to connect|"
-    r"connection (?:reset|refused|timed out|closed)|network is unreachable|early eof|"
-    r"temporary failure|(?-i:\bSSL[ _])|(?:HTTP|returned error:) (?:408|429|5\d\d)|"
+    r"timed out|hung up|could not resolve (?:host|proxy)|failed to connect|"
+    r"connection (?:reset|refused|timed out|closed|to \S+ closed)|network is unreachable|"
+    r"no route to host|early eof|empty reply from server|temporary failure|"
+    r"(?-i:\bSSL[ _])|gnutls[ _]|TLS connection|HTTP/2 stream|RPC failed; curl (?!22\b)\d+|"
+    r"(?:HTTP|returned error:|CONNECT tunnel failed, response) (?:408|429|5\d\d)|"
     r"unexpected disconnect|broken pipe",
     re.I,
 )
+"""A failed connection in git's words. Not `Could not read from remote repository`: ssh ends
+every denial with it too (a read-only key, an archived repo), and a connection that failed
+says so in a line of its own."""
 
 _DENIED = re.compile(
     r"remote rejected|(?:HTTP|returned error:) 4(?!08|29)\d\d|permission denied|"
-    r"permission to \S+ denied|access denied|authentication failed|"
-    r"could not read (?:username|password)|repository not found|"
-    r"host key verification failed",
+    r"access denied|authentication failed",
     re.I,
 )
-"""A denial in git's words. git ends many of them as it ends a dead connection (`HTTP 403`
-with `the remote end hung up`, `Permission denied (publickey)` with `Could not read from
-remote repository`), so a denial is looked for first."""
+"""A denial in git's words, looked for first: git ends some as it ends a dead connection
+(`HTTP 403`, then `the remote end hung up unexpectedly`)."""
 
 
 def is_transport_failure(words: str) -> bool:
@@ -1773,8 +1775,9 @@ class Worktree:
         PR's commits (review d-r2), and *upstream* does not hold *new_base*'s own, which the
         branch has after a hand merge or an earlier run of this rebase (gh#1978): replayed,
         one that *new_base* has since reverted would come back (gh#2012). `git rebase` takes
-        one bound, so it gets a commit whose parents are both. It also skips a commit whose
-        patch *new_base* already has, so a cherry-pick of a reverted one stays out too."""
+        one bound, so it gets a commit whose parents are both. Two of git's own rules are
+        off: it would skip, silently, evidence whose patch *new_base* once had (d-r1), and
+        under `rebase.rebaseMerges` replay what a hand merge brought in (d-r2)."""
 
         def commit(rev: str) -> str:
             spec = f"{rev}^{{commit}}"
@@ -1786,7 +1789,8 @@ class Worktree:
              "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
             self.path,
         ).strip()  # fmt: skip
-        argv = ["rebase", "--no-reapply-cherry-picks", f"--onto={base}", "--end-of-options", bound]
+        argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
+                "--end-of-options", bound]  # fmt: skip
         if git_ok(argv, self.path):
             return
         git_ok(["rebase", "--abort"], self.path)

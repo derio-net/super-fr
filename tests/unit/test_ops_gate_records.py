@@ -198,12 +198,39 @@ def test_stage_3s_rebase_never_brings_back_a_commit_main_reverted(tmp_path: Path
     git(repo, "checkout", "-q", "main")
     git(repo, "revert", "--no-edit", bad)
     git(repo, "checkout", "-q", "ops")
+    git(repo, "config", "rebase.rebaseMerges", "true")  # the operator's own (review d-r2)
     tree = Worktree(repo)
     for _ in range(2):  # a stage 3 that stopped later runs its rebase again (gh#1978)
         tree.rebase_onto("main", cut)
         assert git(repo, "log", "--format=%s", "main..ops").splitlines() == ["trust", "evidence"]
         assert not (repo / "bad").exists()
         assert (repo / "ev").read_text() == "e\nt\n"
+
+
+def test_stage_3s_rebase_keeps_evidence_main_once_had_too(tmp_path: Path) -> None:
+    """Review d-r1: main picked an evidence commit and took it out again. The commit is the
+    ops branch's own, so it stays; git's patch comparison would drop it without a word."""
+    from fr.triage.gitseam import Worktree
+
+    repo = make_repo(tmp_path)
+
+    def commit(text: str, subject: str, name: str) -> str:
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", subject)
+        return git(repo, "rev-parse", "HEAD").strip()
+
+    cut = commit("1\n", "base", "f")
+    git(repo, "checkout", "-q", "-b", "ops")
+    evidence = commit("e\n", "evidence", "ev")
+    git(repo, "checkout", "-q", "main")
+    commit("2\n", "later", "f")
+    git(repo, "cherry-pick", evidence)
+    git(repo, "revert", "--no-edit", "HEAD")
+    git(repo, "checkout", "-q", "ops")
+    Worktree(repo).rebase_onto("main", cut)
+    assert git(repo, "log", "--format=%s", "main..ops").splitlines() == ["evidence"]
+    assert (repo / "ev").read_text() == "e\n"
 
 
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])

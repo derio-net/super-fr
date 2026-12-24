@@ -329,6 +329,7 @@ def _push_if_changed(
     )
     from fr.triage.state_ref import (
         StateRefPushFailed,
+        StateRefPushRefused,
         local_tree,
         read_base,
         ref_name,
@@ -349,8 +350,9 @@ def _push_if_changed(
         with _state_hold(target, locked, "state push"):
             sha = push_now(scope, target, clone=clone)
     except StateRefPushFailed as exc:
+        what = "was not pushed" if isinstance(exc, StateRefPushRefused) else "may not be pushed"
         err_console.print(
-            f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} was not pushed; "
+            f"[yellow]warning:[/yellow] {escape(ref_name(scope_id(scope)))} {what}; "
             f"the state stays local until a push succeeds (the next command that changes "
             f"it, or `fr triage state push`). {escape(str(exc))}",
             soft_wrap=True,

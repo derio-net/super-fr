@@ -719,6 +719,13 @@ def test_push_ref_cas_tells_a_stale_lease_from_a_refusal(tmp_path: Path, origin:
         "`git push` timed out after 300s in /w",
         "fatal: unable to access 'https://h/r/': OpenSSL SSL_connect: SSL_ERROR_SYSCALL",
         "fatal: unable to access 'https://h/r/': The requested URL returned error: 503",
+        "fatal: unable to access 'https://h/r/': Could not resolve proxy: p",
+        "fatal: unable to access 'https://h/r/': Empty reply from server",
+        "fatal: unable to access 'https://h/r/': CONNECT tunnel failed, response 502",
+        "fatal: unable to access 'https://h/r/': gnutls_handshake() failed: Error in the pull",
+        "fatal: unable to access 'https://h/r/': GnuTLS recv error (-110)",
+        "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly",
+        "Connection to h closed by remote host.\nfatal: Could not read from remote repository.",
     ],
 )
 def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
@@ -745,6 +752,13 @@ def test_push_ref_cas_tells_a_failed_connection_from_a_refusal(
         "fatal: the remote end hung up unexpectedly",
         "git@h: Permission denied (publickey).\nfatal: Could not read from remote repository.",
         "ERROR: Repository not found.\nfatal: Could not read from remote repository.",
+        "ERROR: The key you are authenticating with has been marked as read only.\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: This repository was archived so it is read-only.\n"
+        "fatal: Could not read from remote repository.",
+        "ERROR: You are not allowed to push code to this project.\n"
+        "fatal: Could not read from remote repository.",
+        "fatal: unable to access 'https://h/r/': CONNECT tunnel failed, response 403",
         "remote: Invalid username or token.\nfatal: Authentication failed for 'https://h/r/'",
         "! [remote rejected] x -> y (pre-receive hook declined)",
         "fatal: unable to access 'https://h/openssl/': The requested URL returned error: 403",

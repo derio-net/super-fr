@@ -1164,7 +1164,7 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
         except GitError as e:
             raise StealthPushError(
                 f"placement stealth: the tracking repo {ref.repo} {push_verb(e)} the state push "
-                f"({str(e).strip()}); the step is NOT recorded (R24)"
+                f"({str(e).strip()}); the step is NOT recorded here (R24)"
             ) from e
         if landed:
             _git(wt, "update-ref", _remote_ref(ref), head)
