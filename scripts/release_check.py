@@ -58,6 +58,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import floors  # noqa: E402
 import installable  # noqa: E402
 import release_forge  # noqa: E402
+from forge_env import credential_free_env  # noqa: E402
 from release_program import (  # noqa: E402
     BOT_NAME,
     RELEASE_PREFIX,
@@ -81,7 +82,9 @@ Merged = Callable[[], tuple[list[dict[str, object]], Callable[[str], list[dict[s
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=check)
+    """A read, or a local tag: git never sees the workflow's token (#2109)."""
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=check,
+                          env=credential_free_env())  # fmt: skip
 
 
 def _out(repo: Path, *args: str) -> str:

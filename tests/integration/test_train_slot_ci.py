@@ -33,7 +33,8 @@ def test_rebuilt_slot_passes_tag_judge_and_docs(
     w = world(tmp_path)
     files = tmp_path / "surfaces"
     _seed(files)
-    scripts = ("release_program", "changes", "installable", "version_surfaces", "versions")
+    scripts = ("release_program", "changes", "forge_env", "installable", "version_surfaces",
+               "versions")  # fmt: skip
     page = "---\ncovers: [packages/demo/pyproject.toml]\nreviewed: 2026-12-18 current\n---\n"
     base = w.move_main(
         {
