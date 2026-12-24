@@ -749,17 +749,17 @@ def declares_nothing_to_walk(step: Step) -> bool:
     return _NOTHING_TO_WALK_RE.match(step.text.strip()) is not None
 
 
-_NONE_RE: Final = re.compile(r"none\s*(?:[:;.(—–]|-\s|$)", re.IGNORECASE)
-"""How a step that means "there is no step" starts: the word alone, or closed by punctuation.
-`None of the pages may break` and `None-root users` are steps."""
+_NONE_RE: Final = re.compile(r"none\s*(?:[:—–]|\.?\s*$)", re.IGNORECASE)
+"""How a list item that means "there is no step" reads: the word alone, or the word and a colon
+or a dash. `None of the pages may break` and `None (the default) is selected` are steps."""
 
 
 def test_plan_refusal(text: str, spec_rel: str) -> str | None:
     """Why the spec *text*'s Test Plan is not one fr can close out (gh#2216), or None: a section
     with no list item that does not declare `Nothing to walk`, or a listed step no gate owns
     that says `None: ...`. fr reads both as an open step, which holds the close-out after the
-    merge until a person records it, so the author is told before delivery. A merged spec is
-    never asked: it keeps `fr closeout outcome --na`. A near-miss heading is another check's."""
+    merge until a person records it, so the author is told before delivery
+    (`fr.ops.prose.spec_test_plan_refusal`). A near-miss heading is another check's."""
     try:
         steps = test_plan_steps(text)
     except TestPlanHeadingError:

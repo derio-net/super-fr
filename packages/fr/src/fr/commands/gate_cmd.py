@@ -861,27 +861,34 @@ def _ledger_home(
 ) -> tuple[Path, str] | None:
     """`(checkout, feature id)` a pass of *repo*'s PR is recorded in: under quiet, the feature
     that the PR merged, or the one that holds `--run` when the operator names it. None where
-    nothing is recorded (another placement, or no checkout of *repo*). Asked before any write,
-    and refused (exit 2) when the feature cannot be told (gh#2214)."""
+    nothing is recorded: another placement, no checkout of *repo*, or, said aloud, a PR that is
+    no feature's. Asked of the fetched branch before any write, and refused (exit 2) when the
+    feature cannot be told (gh#2214)."""
     from fr.artifacts import paths
     from fr.placement.ledger import feature_of_pr
+    from fr.placement.quiet import fetch_switch
     from fr.settings import SettingsError
 
     root = _evidence_root(repo)
     if root is None or paths.outside_repo(root) != paths.QUIET:
         return None
     try:
+        fetch_switch(root, command="fr gate pass")
         if run is not None:
             holders = {fid for fid, run_id, _ in every_cursor(root) if run_id == run}
             if len(holders) == 1:
                 return root, holders.pop()
         shas = (str(view.get(k) or "") for k in ("merge_commit", "head_oid"))
-        return root, feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas)
+        feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas)
     except SettingsError as exc:
         _refuse(
-            f"{exc}. Nothing was written: run `git fetch origin` and retry, or name the run "
-            "whose feature it is with --run <id>"
+            f"{exc}. Nothing was written: name the run whose feature it is with --run <id>, or "
+            "retry once the cause is gone"
         )
+    if feature is None:
+        typer.echo(f"PR #{pr} is no feature's, so the pass is recorded on the PR alone")
+        return None
+    return root, feature
 
 
 def _record_in_ledger(

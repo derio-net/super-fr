@@ -560,14 +560,14 @@ class OmpFile:
 
 
 def _children(item: ToolItem) -> list[str]:
-    """The ids of the children the `task` call *item* started, in omp's order."""
+    """The ids of the children the `task` call *item* started, in omp's order. An entry that
+    the call's own result already says `failed` is a task omp could not start."""
     progress = (item.details or {}).get("progress")
-    listed = [
-        entry["id"]
-        for entry in (progress if isinstance(progress, list) else ())
-        if isinstance(entry, Mapping) and isinstance(entry.get("id"), str) and entry["id"]
-    ]
-    return list(dict.fromkeys([*listed, *_SPAWNED.findall(item.output or "")]))
+    if not isinstance(progress, list) or not progress:
+        return _SPAWNED.findall(item.output or "")
+    started = [e for e in progress if isinstance(e, Mapping) and e.get("status") != "failed"]
+    ids = (e.get("id") for e in started)
+    return list(dict.fromkeys(i for i in ids if isinstance(i, str) and i))
 
 
 def _text(message: Mapping[str, Any]) -> str:

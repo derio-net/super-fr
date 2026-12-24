@@ -110,40 +110,43 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     return LedgerTarget(space, space.feature, branch)
 
 
-def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) -> str:
-    """The id of the feature that the merged PR *pr* of *branch* delivered (gh#2214): the one
-    whose merge is that PR's, by its number or by a commit of *shas* (the PR's merge commit and
-    its merged head) in the feature's merge records, its heads or what git says entered the
-    default ref. A branch may have been used again, so its name alone settles nothing once a
-    merge is recorded; a feature whose merge nothing knows yet is the branch's when it is the
-    only such one. `LedgerRefused` when that names none, or more than one: a record is never
-    filed under a feature that is only a guess, nor under a new directory."""
+def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) -> str | None:
+    """The id of the feature that the merged PR *pr* of *branch* delivered (gh#2214), or None
+    when no feature is that PR's. It is the one of the branch whose own merge is that PR's: by
+    its number, or by a commit of *shas* (the PR's merge commit and its merged head) in the
+    feature's merge records or recorded heads, or as the merge git finds for it while nothing is
+    recorded. What the branch points at now is no evidence: every feature of a branch used again
+    has it. Else it is the branch's only feature whose merge nothing knows yet, else the one
+    feature of another branch, or of none, whose merge is that PR's. `LedgerRefused` when more
+    than one is left, or the branch's features all merged elsewhere: a record is never filed
+    under a guess, nor under a new directory."""
     from fr.placement.merged import merged_features, parse_cache
 
     layout = layout_for(repo_root)
-    mine = [f for f in layout.features() if branch and f.branch == branch]
-    if not mine:
-        raise LedgerRefused(
-            f"no feature on the {layout.placement} placement names the branch {branch!r} of PR "
-            f"#{pr}, so there is none to record the pass in"
-        )
     asked = {s for s in shas if s}
     view = merged_features(layout, repo_root)
-    unknown, matched = [], []
-    for feature in mine:
+    mine, matched, unknown, elsewhere = [], [], [], []
+    for feature in layout.features():
         records, _ = parse_cache(feature.records or "")
         entered = view.get(feature.id)
-        known = {*feature.heads, *(s for r in records for s in (r.merged, r.head) if s)}
-        if entered is not None:
-            known |= {entered.sha, *entered.heads}
-        if pr in {r.pr for r in records} or known & asked:
+        merges = {r.merged for r in records}
+        if entered is not None and feature.records is None:
+            merges = {entered.sha}
+        its_own = pr in {r.pr for r in records} or bool(merges & asked)
+        if not branch or feature.branch != branch:
+            elsewhere += [feature.id] if its_own else []
+            continue
+        mine.append(feature.id)
+        if its_own or {*feature.heads, *(r.head for r in records)} & asked:
             matched.append(feature.id)
         elif entered is None and feature.records is None:
             unknown.append(feature.id)
-    found = matched or unknown
+    found = matched or unknown or elsewhere
     if len(found) == 1:
         return found[0]
-    named = ", ".join(found or [f.id for f in mine])
+    if not found and not mine:
+        return None
+    named = ", ".join(found or mine)
     raise LedgerRefused(
         f"which feature PR #{pr} of {branch!r} merged cannot be told: "
         + (f"{named} all may be" if found else f"the merge recorded for {named} is another one")

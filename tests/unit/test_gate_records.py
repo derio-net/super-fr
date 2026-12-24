@@ -94,14 +94,92 @@ def test_a_pass_after_the_close_out_is_recorded_in_the_merged_feature(
     assert [p["gate"] for p in yaml.safe_load(text)["passes"]] == ["tester"]
 
 
-@pytest.mark.parametrize("why", ["no feature", "another merge", "two features"])
+def _merge_x(repo: Path, text: str) -> tuple[str, str]:
+    """One more commit on `feat/x`, merged into main; (its head, the merge). The branch stays."""
+    git(repo, "checkout", "-q", "-B", "feat/x", "main")
+    (repo / "x.txt").write_text(text)
+    git(repo, "add", "x.txt")
+    git(repo, "commit", "-qm", text)
+    head = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", f"Merge {text}", "feat/x")
+    git(repo, "push", "-q", "origin", "main", "+feat/x")
+    git(repo, "checkout", "-q", "feat/view")
+    return head, git(repo, "rev-parse", "main").strip()
+
+
+@pytest.mark.parametrize("is_feature", [True, False], ids=["a feature", "no feature"])
+def test_the_live_head_of_a_branch_used_again_is_no_evidence(
+    pr: Any, merged_repo: Path, is_feature: bool
+) -> None:
+    """Review d-r1: with the branch still there, git finds its head for every feature of it."""
+    base = git(merged_repo, "rev-parse", "main").strip()
+    for month in ("2026-02", "2026-03"):
+        head, merge = _merge_x(merged_repo, month)
+        if month == "2026-03" and not is_feature:
+            break
+        _file(merged_repo, f"features/{month}/x/feature.yaml",
+              f"fr_schema: 1\nbranch: feat/x\nbase: {base}\nheads: [{head}]\n")  # fmt: skip
+        _file(merged_repo, f"features/{month}/x/after-merge/merged.yaml",
+              f"- merged: {merge}\n  head: {head}\n")  # fmt: skip
+        base = merge
+    pr.prs[(REPO, 5)] |= {"merge_commit": merge, "head_oid": head}
+
+    result = _pass("--gate", "tester", "--yes")
+
+    if is_feature:
+        assert result.exit_code == 0, result.output
+        assert _on_fr(merged_repo) == ["features/2026-03/x/after-merge/gate-passes.yaml"]
+    else:
+        assert result.exit_code == 2, result.output
+        assert _on_fr(merged_repo) == []
+
+
+def test_a_feature_that_names_no_branch_is_found_by_its_merge(pr: Any, merged_repo: Path) -> None:
+    """Review d-r2: a converted feature may name none, and have no run for `--run`."""
+    _file(merged_repo, f"{OLD_X}/feature.yaml", "fr_schema: 1\n")
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+
+
+def test_a_pr_that_is_no_features_passes_with_nothing_recorded(pr: Any, merged_repo: Path) -> None:
+    pr.prs[(REPO, 5)] |= {"head_ref": "feat/unknown", "merge_commit": "a" * 40}
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "no feature's" in result.output and "edit_pr_labels" in _writes(pr)
+    assert _on_fr(merged_repo) == []
+
+
+def test_a_feature_pushed_from_elsewhere_is_fetched_first(
+    pr: Any, merged_repo: Path, tmp_path: Path
+) -> None:
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr", str(tmp_path / "q/origin.git"), str(other))
+    late = other / "features/2026-03/y/feature.yaml"
+    late.parent.mkdir(parents=True)
+    late.write_text("fr_schema: 1\nbranch: feat/y\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "chore(fr): y")
+    git(other, "push", "-q", "origin", "fr")
+    pr.prs[(REPO, 5)] |= {"head_ref": "feat/y", "merge_commit": "a" * 40}
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == ["features/2026-03/y/after-merge/gate-passes.yaml"]
+
+
+@pytest.mark.parametrize("why", ["another merge", "two features"])
 def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
     pr: Any, merged_repo: Path, why: str
 ) -> None:
     """Refused before the label moves, with no directory made; `--run` names the feature."""
-    if why == "no feature":
-        pr.prs[(REPO, 5)]["head_ref"] = "feat/unknown"
-    elif why == "another merge":
+    if why == "another merge":
         pr.prs[(REPO, 5)]["merge_commit"] = "a" * 40
     else:
         merge = pr.prs[(REPO, 5)]["merge_commit"]
@@ -241,6 +319,8 @@ def test_a_test_plan_fr_cannot_close_out_is_refused_with_the_accepted_form(body:
         "Nothing to walk: every requirement is proven by CI.",
         "1. Open the page.\n2. Nothing to walk: the rest is internal.",
         "1. None of the pages may break: open each.",
+        "1. None (the default) is selected in the theme menu: open it and look.",
+        "1. None - pick it in the menu.",
         "- None-root users: sign in as one.",
         "1. [tester] None: says the author.",
     ],
@@ -265,3 +345,32 @@ def test_a_step_that_accepts_the_spec_refuses_a_none_test_plan(walk: Walk) -> No
 
     assert "Nothing to walk: <reason>" in " ".join(out.split())
     assert spec_test_plan_refusal(walk.worktree, "s", spec) is not None
+
+
+def test_a_merged_spec_is_not_asked_again(merged_repo: Path) -> None:
+    """Review d-r5: its directory is frozen, so nobody could apply the remedy."""
+    from fr.ops.prose import spec_test_plan_refusal
+
+    text = _with_plan("None: CI proves it.")
+    _file(merged_repo, f"{OLD_X}/spec.md", text)
+    _file(merged_repo, "features/2026-03/y/feature.yaml", "fr_schema: 1\nbranch: feat/y\n")
+    _file(merged_repo, "features/2026-03/y/spec.md", text)
+    top = space_for(merged_repo).root
+
+    assert spec_test_plan_refusal(merged_repo, "x", top / OLD_X / "spec.md") is None
+    assert spec_test_plan_refusal(merged_repo, "y", top / "features/2026-03/y/spec.md") is not None
+
+
+def test_under_repo_a_spec_the_default_branch_holds_is_not_asked_again(tmp_path: Path) -> None:
+    from fr.ops.prose import spec_test_plan_refusal
+
+    repo = make_repo(tmp_path)
+    spec = repo / "spec.md"
+    spec.write_text(_with_plan("None: CI proves it."))
+    assert spec_test_plan_refusal(repo, "s", spec) is not None
+    git(repo, "add", "spec.md")
+    git(repo, "commit", "-qm", "spec")
+    git(repo, "push", "-q", "origin", "main")
+    assert spec_test_plan_refusal(repo, "s", spec) is None
+    spec.write_text(_with_plan("None: another reason."))
+    assert spec_test_plan_refusal(repo, "s", spec) is not None

@@ -639,6 +639,28 @@ def test_l_security_r4_a_child_with_no_progress_entry_is_unlabelled(tmp_path: Pa
     assert len(found) == 1 and found[0].agent is None
 
 
+def test_a_task_omp_could_not_schedule_is_no_child(tmp_path: Path) -> None:
+    """Review d-r3: omp lists it as `failed` in the call's own result; nor is a child whatever a
+    returned text quotes."""
+    tasks = [{"agent": "fr-phase-executor", "task": t} for t in ("one", "two")]
+    progress = [
+        {"index": 0, "id": "A", "agent": "fr-phase-executor", "status": "completed"},
+        {"index": 1, "id": "B", "agent": "fr-phase-executor", "status": "completed"},
+    ]
+    batch = _batch(tasks, ["A", "Quoted"], progress)
+
+    def edit(records: list[dict]) -> None:
+        batch(records)
+        for record in records:
+            message = record.get("message") or {}
+            if message.get("role") == "toolResult" and message.get("toolName") == "task":
+                message["details"]["progress"][1]["status"] = "failed"
+
+    file = omp.load(lay_out(tmp_path, edit_main=edit).main)
+    assert file is not None
+    assert [d.child for d in file.dispatches()] == ["A"]
+
+
 def test_children_started_together_by_one_task_call_are_all_observed(tmp_path: Path) -> None:
     """gh#2207: omp words the result of a call that starts more than one child differently."""
     names = ["LensDocs", "LensErrors", "LensSecurity"]
