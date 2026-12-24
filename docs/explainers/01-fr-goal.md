@@ -1910,10 +1910,11 @@ pushed fr commit of its directory at or before the merge commit. From then on
 those files are frozen, and `fr validate artifacts` names one that changed. What
 is recorded later (a walk, an outcome of the Test Plan, a status change) goes to
 `after-merge/`, and fr reads it after them. A change never pushed does not count
-as merged. A directory that holds only such later records and no feature is a record
-filed in the wrong place: `fr validate artifacts` names it and says where its files go.
+as merged.
 On the feature's own branch it is pending, and `fr acceptance check` refuses an
 in-place edit of a merged row there, as on the default branch under `repo`.
+A directory that holds only such later records and no feature is a record filed in the
+wrong place: `fr validate artifacts` names it and says where its files go.
 
 `fr acceptance status` shows a feature's amendment the moment its code merges,
 and lists the merged features. `fr status` and `fr debt` read the same answer
