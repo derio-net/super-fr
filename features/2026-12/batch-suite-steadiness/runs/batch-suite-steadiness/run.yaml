@@ -125,7 +125,59 @@ steps:
           reviewer: SteadinessReview6
           findings: fixed-2177,fixed-clone,fixed-1980,fixed-2210,fixed-rest,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-24T23:06:35+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-24T23:06:35+00:00'
+          ticket:
+            id: ceb955c00732bd1753d40cc0c8231bd5adc5aeab59d83ff9fdd57e98f82640e6
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-suite-steadiness
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-suite-steadiness--suite-steadiness
+              followup: followup:2026-12-batch-suite-steadiness
+            effect: agent
+            inputs:
+              debug: c53913ae84bd1552a85e1aa7ec49757e695700dadbe4bd991a68a071fb0a2300
+              followup: a4ea7b5f08ad1269d15bd7608f556aa65b65cb90327ee6950b1ba82e94d46588
+            product_head: 30c1054bce0b9d2ac3f8ecd197803a74a0a592e7
+            code_tree: 91b0c355d42c8a38a1c67080484a67db64e6992a9aa4ae9f5aa521da310ba619
+            changes: []
+            predecessor: e964e02d9f87b2a02f2a37faba3629f315e3cefd759bac23db58c603e427f920
+            revision: 72b811917b47c1317d145e3a56c6d006d3100fb4ecd88561a9adfd49f84ddbf9
+            transitions: []
+          harness: omp
+          session: 154f6906-0872-4ffa-bd09-0bbd48a745a6
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
