@@ -15,3 +15,8 @@ The tool_call handler uses ctx.cwd before eval runs. Compare its code refusal wi
 ### missing-handoff · root-cause · The base-session refusal gives shell advice, not an omp handoff
 
 The extension passes the session directory and the literal tool name to the shell guard, not the eval code or commit target. That is intentional. The generic refusal and isolation and wayfinding skills omit the switch to a new session in the existing valid worktree. A shell cd or repo argument cannot relocate eval, and the reported same-id resume retained base. A new session must review prior edits explicitly and cannot inherit an open operator answer.
+
+<!-- fr:journal kind=finding scope=debug id=handoff created=2026-12-24T07:53:16+00:00 state=fixed -->
+### handoff · finding [fixed] · Explain how to commit from a fresh omp session in the existing workspace
+
+The reported failing walk retained the base directory on resume. The extension now gives eval-specific recovery instead of shell commands, without changing the guard. Both skills and the operator guides cover pending files, verified decisions and open gates. The shell regression test arms a bound base session and checks refusal even with an explicit worktree target, then checks a fresh worktree session. With the candidate bundle on omp 19.8.12 and fr 11.1.3, a new disposable local fixture reproduced the refusal from base. A fresh session in the same workspace reviewed imported D1 and selected the untracked chart unit 1a. Only the chart was committed; the journal was unchanged and both other files stayed untracked. Offline epic checks passed before and after. No operator answer was simulated. Targeted results: 75 Bun tests, 158 pytest passes (128 skipped), bundle and docs checks passed.

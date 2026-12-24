@@ -1,0 +1,14 @@
+schema_version: 2
+run: 2026-12-omp-base-session-commit
+captures:
+- host: h-42c3d922
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-24T07:53:19+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 01a2a533-cb64-7227-82ef-cc9db8731683
+    unavailable: reader failed
+  - session: 01a293ee-0b91-77f0-8b8c-e5291cb58c02
+    unavailable: reader failed
