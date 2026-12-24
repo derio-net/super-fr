@@ -251,3 +251,8 @@ Only --yes takes the pushed commits up. test_a_preview_moves_no_commit_of_this_c
 ### earlier-20-resolved · finding [fixed] · resolves earlier-20: the fr gate pass preview reads only the pushed branch, so with unpushed fr commits it contradicts --yes
 
 A preview reads the pushed branch only where the checkout lacks something of it, and says so. test_a_preview_counts_the_commits_that_only_this_clone_has.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-17-resolved-2 created=2026-12-24T23:37:51+00:00 state=fixed resolves=earlier-17 answered_by=operator -->
+### earlier-17-resolved-2 · finding [fixed] · resolves earlier-17: under stealth _gate_passes resolves the tracking clone as the repo layout, so landing-order skips cannot be read or recorded
+
+The checkout's own layout is asked: test_an_order_skip_is_found_under_stealth. The operator chose to keep the fix in this PR.
