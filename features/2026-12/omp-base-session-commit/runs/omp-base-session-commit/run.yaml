@@ -125,7 +125,59 @@ steps:
           reviewer: OmpCiReview
           findings: handoff
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-24T08:17:08+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-24T08:17:08+00:00'
+          ticket:
+            id: 354e506c07e0cec5ff4aff70df1440ed2d0a723525ed899d90b4e66358164575
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-omp-base-session-commit
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-omp-base-session-commit--omp-base-session-commit
+              followup: followup:2026-12-omp-base-session-commit
+            effect: agent
+            inputs:
+              debug: b18334cc147625065cc651b49ad19de83c66de645c64565c7e0199a9beb7834e
+              followup: a8aadc277ee6ecce478e62578ad1827caee926f2f3fe282b055849b51e3dfa39
+            product_head: 05ed94fb06b89af16955bdac86534fa345775144
+            code_tree: 99552beb16a2da15a5369b49e54c275483899e69f254acde08d7a7a3c7e6e75f
+            changes: []
+            predecessor: 637f6b8a4a9595927e2bc3800a8420cf3c77e305affa8e6d2ebaf383f92e71fb
+            revision: 4b1f2371ffdcfab7ea2a63bce3ac03a0e6927c8d3fe246a10af7a86b765746b7
+            transitions: []
+          harness: omp
+          session: 01a2a533-cb64-7227-82ef-cc9db8731683
 reshape_history:
 - workflow: fr-debugging@2
   cursor: review
