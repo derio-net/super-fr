@@ -1,2 +1,0 @@
-bump: patch
-summary: gate passes land in the feature that merged, a Test Plan that says None is refused before delivery, omp reviewers started together are seen, and a record path may hold `..`
