@@ -56,11 +56,15 @@ def status_text(
     return "\n".join(lines) if lines else "no pages"
 
 
+def _reviewed(stamp: Stamp | None) -> str | None:
+    return None if stamp is None else f"{stamp.date} {stamp.note}"
+
+
 def _reviewed_text(stamp: Stamp | None) -> str:
     if stamp is None:
         return "(none)"
     where = "" if stamp.file == stamp.page else f" ({stamp.file})"
-    return f"{stamp.date} {stamp.note}{where}"
+    return f"{_reviewed(stamp)}{where}"
 
 
 def status_json(
@@ -72,7 +76,7 @@ def status_json(
             {
                 "path": p.path,
                 "covers": list(p.covers),
-                "reviewed": None if (s := last[p.path]) is None else f"{s.date} {s.note}",
+                "reviewed": _reviewed(s := last[p.path]),
                 "reviewed_in": None if s is None else s.file,
             }
             for p in pages
