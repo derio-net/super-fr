@@ -41,6 +41,8 @@ pytestmark = pytest.mark.own_artifacts
 
 
 OLD_X = "features/2026-02/x"
+HEAD_X = "b" * 40
+"""The head that `feat/x` merged with, as its merge record says."""
 
 
 def _file(repo: Path, rel: str, text: str) -> None:
@@ -63,7 +65,7 @@ def merged_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     sha = git(repo, "rev-parse", "HEAD").strip()
     git(repo, "checkout", "-q", "-b", "feat/view")
     _file(repo, f"{OLD_X}/feature.yaml", f"fr_schema: 1\nbranch: feat/x\nbase: {sha}\n")
-    _file(repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {sha}\n  head: {sha}\n")
+    _file(repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {sha}\n  head: {HEAD_X}\n")
     monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
     return repo
 
@@ -135,14 +137,37 @@ def test_the_live_head_of_a_branch_used_again_is_no_evidence(
         assert _on_fr(merged_repo) == []
 
 
-def test_a_feature_that_names_no_branch_is_found_by_its_merge(pr: Any, merged_repo: Path) -> None:
+def test_a_feature_that_names_no_branch_is_found_by_its_head(pr: Any, merged_repo: Path) -> None:
     """Review d-r2: a converted feature may name none, and have no run for `--run`."""
     _file(merged_repo, f"{OLD_X}/feature.yaml", "fr_schema: 1\n")
+    pr.prs[(REPO, 5)]["head_oid"] = HEAD_X
 
     result = _pass("--gate", "tester", "--yes")
 
     assert result.exit_code == 0, result.output
     assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]
+
+
+@pytest.mark.parametrize("has_own", [True, False], ids=["its own feature", "no feature"])
+def test_a_record_a_conversion_wrote_claims_no_other_pull_request(
+    pr: Any, merged_repo: Path, has_own: bool
+) -> None:
+    """Review d-r6, d-r7: its head is its merge, the default branch's commit of that moment. It
+    names this PR's merge for a feature that has nothing to do with it, and another one for the
+    PR's own."""
+    merge = pr.prs[(REPO, 5)]["merge_commit"]
+    _file(merged_repo, "features/2026-01/leak/feature.yaml", "fr_schema: 1\n")
+    _file(merged_repo, "features/2026-01/leak/after-merge/merged.yaml",
+          f"- merged: {merge}\n  head: {merge}\n")  # fmt: skip
+    later = "c" * 40
+    _file(merged_repo, f"{OLD_X}/after-merge/merged.yaml", f"- merged: {later}\n  head: {later}\n")
+    if not has_own:
+        pr.prs[(REPO, 5)]["head_ref"] = "chore/other"
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert _on_fr(merged_repo) == ([f"{OLD_X}/after-merge/gate-passes.yaml"] if has_own else [])
 
 
 def test_a_pr_that_is_no_features_passes_with_nothing_recorded(pr: Any, merged_repo: Path) -> None:
@@ -196,6 +221,7 @@ def test_a_pass_whose_feature_cannot_be_told_writes_nothing(
     assert git(space_for(merged_repo).root, "status", "--porcelain") == ""
 
     _file(merged_repo, f"{OLD_X}/runs/x/run.yaml", RUN_OF_X)
+    assert "theirs: 2026-02-x)" in " ".join(_pass("--gate", "tester", "--yes").output.split())
     named = _pass("--gate", "tester", "--run", "2026-02-x", "--yes")
     assert named.exit_code == 0, named.output
     assert _on_fr(merged_repo) == [f"{OLD_X}/after-merge/gate-passes.yaml"]

@@ -865,7 +865,7 @@ def _ledger_home(
     no feature's. Asked of the fetched branch before any write, and refused (exit 2) when the
     feature cannot be told (gh#2214)."""
     from fr.artifacts import paths
-    from fr.placement.ledger import feature_of_pr
+    from fr.placement.ledger import FeatureUntold, feature_of_pr
     from fr.placement.quiet import fetch_switch
     from fr.settings import SettingsError
 
@@ -880,11 +880,14 @@ def _ledger_home(
                 return root, holders.pop()
         shas = (str(view.get(k) or "") for k in ("merge_commit", "head_oid"))
         feature = feature_of_pr(root, pr, str(view.get("head_ref") or ""), shas)
-    except SettingsError as exc:
+    except FeatureUntold as exc:
+        runs = [run_id for fid, run_id, _ in every_cursor(root) if fid in exc.features]
         _refuse(
-            f"{exc}. Nothing was written: name the run whose feature it is with --run <id>, or "
-            "retry once the cause is gone"
+            f"{exc}. Nothing was written: name the run whose feature it is with --run <id>"
+            + (f" (theirs: {', '.join(runs)})" if runs else "")
         )
+    except SettingsError as exc:
+        _refuse(f"{exc}. Nothing was written")
     if feature is None:
         typer.echo(f"PR #{pr} is no feature's, so the pass is recorded on the PR alone")
         return None

@@ -110,47 +110,58 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     return LedgerTarget(space, space.feature, branch)
 
 
+class FeatureUntold(LedgerRefused):  # noqa: N818 - reads as the state it names
+    """Which feature a pull request merged cannot be told: *features* are the candidates."""
+
+    def __init__(self, pr: int, branch: str, features: tuple[str, ...], *, several: bool) -> None:
+        self.features = features
+        named = ", ".join(features)
+        super().__init__(
+            f"which feature PR #{pr} of {branch!r} merged cannot be told: "
+            + (f"{named} all may be" if several else f"{named} merged through another one")
+        )
+
+
 def feature_of_pr(repo_root: Path, pr: int, branch: str, shas: Iterable[str]) -> str | None:
     """The id of the feature that the merged PR *pr* of *branch* delivered (gh#2214), or None
-    when no feature is that PR's. It is the one of the branch whose own merge is that PR's: by
-    its number, or by a commit of *shas* (the PR's merge commit and its merged head) in the
-    feature's merge records or recorded heads, or as the merge git finds for it while nothing is
-    recorded. What the branch points at now is no evidence: every feature of a branch used again
-    has it. Else it is the branch's only feature whose merge nothing knows yet, else the one
-    feature of another branch, or of none, whose merge is that PR's. `LedgerRefused` when more
-    than one is left, or the branch's features all merged elsewhere: a record is never filed
-    under a guess, nor under a new directory."""
+    when no feature is that PR's. `FeatureUntold` when it cannot be told: a record is never
+    filed under a guess, nor under a new directory.
+
+    Among the features of the branch it is the one that knows the PR: its number, or a commit of
+    *shas* (the PR's merge commit and its merged head) in the merge records or recorded heads,
+    or the merge git finds while nothing is recorded. Else it is the only one that knows of no
+    other PR. A record whose head is its merge says nothing against one: a conversion or a late
+    close-out wrote the default branch's commit of that moment, often another PR's merge. What
+    the branch points at now is no evidence: every feature of a branch used again has it.
+
+    With no feature of the branch, it is the one whose record names the PR, or its merged head."""
     from fr.placement.merged import merged_features, parse_cache
 
     layout = layout_for(repo_root)
     asked = {s for s in shas if s}
     view = merged_features(layout, repo_root)
-    mine, matched, unknown, elsewhere = [], [], [], []
+    mine, matched, open_, elsewhere = [], [], [], []
     for feature in layout.features():
         records, _ = parse_cache(feature.records or "")
-        entered = view.get(feature.id)
         merges = {r.merged for r in records}
-        if entered is not None and feature.records is None:
-            merges = {entered.sha}
-        its_own = pr in {r.pr for r in records} or bool(merges & asked)
+        # what only this feature's own pull request can have given it
+        heads = {h for h in (*feature.heads, *(r.head for r in records)) if h} - merges
+        named = pr in {r.pr for r in records} or bool(heads & asked)
         if not branch or feature.branch != branch:
-            elsewhere += [feature.id] if its_own else []
+            elsewhere += [feature.id] if named else []
             continue
         mine.append(feature.id)
-        if its_own or {*feature.heads, *(r.head for r in records)} & asked:
+        entered = view.get(feature.id) if feature.records is None else None
+        if named or (merges | ({entered.sha} if entered is not None else set())) & asked:
             matched.append(feature.id)
-        elif entered is None and feature.records is None:
-            unknown.append(feature.id)
-    found = matched or unknown or elsewhere
+        elif entered is None and not (heads and records) and not any(r.pr for r in records):
+            open_.append(feature.id)
+    found = (matched or open_) if mine else elsewhere
     if len(found) == 1:
         return found[0]
     if not found and not mine:
         return None
-    named = ", ".join(found or mine)
-    raise LedgerRefused(
-        f"which feature PR #{pr} of {branch!r} merged cannot be told: "
-        + (f"{named} all may be" if found else f"the merge recorded for {named} is another one")
-    )
+    raise FeatureUntold(pr, branch, tuple(found or mine), several=bool(found))
 
 
 def with_unpushed(repo_root: Path, fragment: Path) -> str | None:
@@ -336,6 +347,7 @@ def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: 
 
 
 __all__ = [
+    "FeatureUntold",
     "LedgerPushPending",
     "LedgerRefused",
     "LedgerTarget",
