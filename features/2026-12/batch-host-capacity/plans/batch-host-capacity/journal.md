@@ -347,3 +347,8 @@ Covered by the operator's answer to fix the older statements in AGENTS.md in thi
 ### merge-main-11-2-0 · review · Review of the merge with main 11.2.0
 
 MergeReview1 read the merge, host_slots on load_host, and the corrected statements. findings: merge-r1, merge-r2, merge-r3 (in), merge-r4 (out, same class as older-doc-statements, corrected with it).
+
+<!-- fr:journal kind=finding scope=plan id=merge-r1 created=2026-12-24T10:25:41+00:00 state=open review_scope=in -->
+### merge-r1 · finding [open] (reviewer: in scope) · A schema_version too long to print in hosts.yaml ends in a traceback
+
+load_host raised a plain ValueError, which host_slots did not catch.
