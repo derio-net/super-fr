@@ -205,3 +205,8 @@ CI run 51680061579 failed on it twice (change-fragment, and test_repo_invariants
 ### review-2 · review · Review of the final head 30c1054bce: no new finding
 
 SteadinessReview6 read the whole change at this head and found nothing new; SteadinessReview5, dispatched moments before the step opened, confirmed that 30c1054bce only removes the product copy of the change fragment, that the fragment on origin/fr is valid and true, and read the whole change once more. d-r1 to d-r11 stand as recorded under review-1.
+
+<!-- fr:journal kind=discovery scope=debug id=base-moved created=2026-12-24T23:20:15+00:00 -->
+### base-moved · discovery · main moved to v11.5.1 while CI ran; merged it without a conflict
+
+CI run 51682874615 was green on 30c1054bce, but against the older base. deliver proves the current one.
