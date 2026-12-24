@@ -3,11 +3,11 @@ run: 2026-12-batch-killed-suite-evidence
 workflow: fr-debugging@2
 branch: fix/batch-killed-suite-evidence
 started: '2026-12-22T22:27:23+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-24T10:30:10+00:00'
+    state: done
+    at: '2026-12-24T10:30:33+00:00'
     emitted:
       debug: debug/batch-killed-suite-evidence.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 0d0127789d92f7c85d0ac1013abb4b1ef4f6eb4b8b3addcb5b036ef7ef26b468
             revision: 0fd182754e11d91a3769c284e58b9ac96cdf39cc0b4afdb6cd92464f89c3fc9c
             transitions: []
+            receipt: 976833e041d13840a79584474cac294041bf1c2fed03daf143e23538ff444dd5
+            results: {}
           harness: omp
           session: b68b9df9-0de9-4ea5-a2a4-5b659cadf9c0
+          returned: '2026-12-24T10:30:33+00:00'
+          outcome: done
+        evidence:
+          followup: 7f30ea838fdb79975276bb651f08cad4c5f758721ac0437bb4719a87b288f49f
   review:
     state: pending
   deliver:

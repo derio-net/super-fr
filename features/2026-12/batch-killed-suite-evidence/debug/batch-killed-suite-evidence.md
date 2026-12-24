@@ -225,3 +225,38 @@ The exec bridge behaved so before this change and no fr surface touched here cau
 ### require-exit-resolved · finding [out-of-scope] · resolves require-exit: fr should require a local suite log to end in the suite's own exit=0
 
 A contract change for consumer repos; the operator chose a separate issue.
+
+<!-- fr:journal kind=discovery scope=debug id=review-4 created=2026-12-24T10:30:31+00:00 -->
+### review-4 · discovery · Fourth independent review: one finding, kept as rev4-1
+
+The reviewer agent KilledSuiteReviewFour returned it as d-r17; its dispatch was closed because the operator then asked for exec-leak to be fixed in this change.
+
+<!-- fr:journal kind=discovery scope=debug id=exec-leak-cause created=2026-12-24T10:30:31+00:00 -->
+### exec-leak-cause · discovery · Why ending fr isolation exec left its command running
+
+docker exec starts the command under the docker daemon, so no signal to the host side reaches it. In the container it has parent 0 and leads its own process group. Root there may not read the environment of another user's process, so a signal has to be sent as the command's own user.
+
+<!-- fr:journal kind=finding scope=debug id=rev4-1 created=2026-12-24T10:30:31+00:00 state=open review_scope=in -->
+### rev4-1 · finding [open] (reviewer: in scope) · pytest 9's subtest character is unknown to the gate
+
+uuu.exit=137 was accepted, and a finished green -qq run with subtests was refused.
+
+<!-- fr:journal kind=finding scope=debug id=exec-leak-here created=2026-12-24T10:30:31+00:00 state=open review_scope=in -->
+### exec-leak-here · finding [open] (reviewer: in scope) · The operator wants exec-leak fixed in this change
+
+Asked whether to file it separately, the operator answered: fix it in this PR.
+
+<!-- fr:journal kind=finding scope=debug id=rev4-1-resolved created=2026-12-24T10:30:31+00:00 state=fixed resolves=rev4-1 -->
+### rev4-1-resolved · finding [fixed] · resolves rev4-1: pytest 9's subtest character is unknown to the gate
+
+The result characters now include u, the comma and R. Pinned by the two subtests cases.
+
+<!-- fr:journal kind=finding scope=debug id=exec-leak-here-resolved created=2026-12-24T10:30:31+00:00 state=fixed resolves=exec-leak-here -->
+### exec-leak-here-resolved · finding [fixed] · resolves exec-leak-here: The operator wants exec-leak fixed in this change
+
+fr.isolation.exec_signals marks each exec's command and passes SIGHUP, SIGINT and SIGTERM on to its process group. Seen live: each signal, a signal 0.6 to 1.8 s after the start, a kill of the whole host group, and a two-worker pytest stopped through log.pid: status 128+N, last output kept, nothing left in the container. A SIGKILL cannot be passed on, which the docs say.
+
+<!-- fr:journal kind=finding scope=debug id=exec-leak-resolved-2 created=2026-12-24T10:30:31+00:00 state=fixed resolves=exec-leak -->
+### exec-leak-resolved-2 · finding [fixed] · resolves exec-leak: Ending `fr isolation exec` leaves its command running in the container
+
+Fixed here as exec-leak-here, by the operator's answer.
