@@ -20,6 +20,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from tests.unit.hooks_tree import open_hooks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+BASH = shutil.which("bash") or "/bin/bash"
+"""By absolute path: a PATH a test narrows need not hold it (#1636, gh#1904)."""
 LIB = open_hooks() / "lib" / "fr-isolation-decision.sh"
 
 
@@ -79,7 +81,7 @@ def decide(file: Path, env: dict[str, str] | None = None) -> int:
     """Return code of fr_isolation_decide_edit for `file` (0 allow, 1 block)."""
     script = f'. "{LIB}"; fr_isolation_decide_edit "{file}"'
     result = subprocess.run(
-        ["bash", "-c", script],
+        [BASH, "-c", script],
         capture_output=True,
         text=True,
         env={**os.environ, **(env or {})},
@@ -198,7 +200,7 @@ def test_drift_reason_names_both_branches(tmp_path: Path) -> None:
     write_marker(wt, wt)
     _git(wt, "checkout", "-q", "-b", "chore/elsewhere")
     out = subprocess.run(
-        ["bash", "-c", f'. "{LIB}"; fr_isolation_drift_reason "{wt / "src.py"}"'],
+        [BASH, "-c", f'. "{LIB}"; fr_isolation_drift_reason "{wt / "src.py"}"'],
         capture_output=True,
         text=True,
     ).stdout
@@ -215,7 +217,7 @@ def test_drifted_worktree_is_still_an_allowed_shell_context(tmp_path: Path) -> N
     write_marker(wt, wt)
     _git(wt, "checkout", "-q", "-b", "chore/elsewhere")
     rc = subprocess.run(
-        ["bash", "-c", f'. "{LIB}"; fr_isolation_decide_cwd "{wt}"'],
+        [BASH, "-c", f'. "{LIB}"; fr_isolation_decide_cwd "{wt}"'],
         capture_output=True,
         text=True,
     ).returncode
@@ -262,7 +264,7 @@ def quiet_repo(
 def enabled(repo: Path, env: dict[str, str] | None = None) -> int:
     script = f'. "{LIB}"; _fr_is_enabled "{repo.resolve()}"'
     return subprocess.run(
-        ["bash", "-c", script],
+        [BASH, "-c", script],
         capture_output=True,
         text=True,
         env={**os.environ, **(env or {})},
@@ -334,7 +336,7 @@ def test_a_garbled_fr_answer_never_turns_a_direct_yes_into_no(tmp_path: Path) ->
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     stub = bin_dir / "fr"
-    stub.write_text("#!/bin/bash\necho 'FR_PLANS_DIR=\\\\\\garbled'\nexit 3\n")
+    stub.write_text(f"#!{BASH}\necho 'FR_PLANS_DIR=\\\\\\garbled'\nexit 3\n")
     stub.chmod(0o755)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     assert enabled(repo, env) == 0
@@ -353,7 +355,7 @@ def test_fr_paths_name_a_plans_dir_the_direct_test_cannot_see(tmp_path: Path) ->
     bin_dir.mkdir()
     stub = bin_dir / "fr"
     stub.write_text(
-        '#!/bin/bash\n[ "$*" = "settings paths --shell --no-create" ] || exit 9\n'
+        f'#!{BASH}\n[ "$*" = "settings paths --shell --no-create" ] || exit 9\n'
         f"echo 'FR_PLACEMENT=repo'\necho 'FR_PLANS_DIR={plans}'\n"
     )
     stub.chmod(0o755)
@@ -368,7 +370,7 @@ def recording_fr(bin_dir: Path, body: str = "") -> Path:
     bin_dir.mkdir(parents=True, exist_ok=True)
     log = bin_dir.parent / f"{bin_dir.name}-calls.log"
     stub = bin_dir / "fr"
-    stub.write_text(f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{log}"\n{body}\n')
+    stub.write_text(f'#!{BASH}\nprintf "%s\\n" "$*" >> "{log}"\n{body}\n')
     stub.chmod(0o755)
     return log
 
@@ -407,14 +409,14 @@ def test_a_relative_path_entry_holding_an_fr_is_never_run(tmp_path: Path) -> Non
     planted = repo / "bin" / "fr"
     planted.parent.mkdir()
     ran = tmp_path / "planted-ran"
-    planted.write_text(f'#!/bin/bash\ntouch "{ran}"\necho FR_PLACEMENT=quiet\n')
+    planted.write_text(f'#!{BASH}\ntouch "{ran}"\necho FR_PLACEMENT=quiet\n')
     planted.chmod(0o755)
     for relative in ("bin", "./bin", "", "."):
         entry = f"{relative}:/usr/bin:/bin"
         cwd = repo / "bin" if relative == "." else repo
         script = f'cd "{cwd}"; . "{LIB}"; _fr_is_enabled "{repo.resolve()}"'
         result = subprocess.run(
-            ["bash", "-c", script],
+            [BASH, "-c", script],
             capture_output=True,
             text=True,
             env={**os.environ, "PATH": entry},
@@ -476,7 +478,7 @@ def recording_git(tmp_path: Path) -> tuple[Path, Path]:
     log = tmp_path / "git-calls.log"
     stub = tmp_path / "git-stub" / "git"
     stub.parent.mkdir()
-    stub.write_text(f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{log}"\nexec "{real}" "$@"\n')
+    stub.write_text(f'#!{BASH}\nprintf "%s\\n" "$*" >> "{log}"\nexec "{real}" "$@"\n')
     stub.chmod(0o755)
     return stub, log
 
@@ -683,21 +685,18 @@ def test_a_repo_with_only_legacy_archived_plans_is_fr_enabled(tmp_path: Path) ->
 def test_a_relative_path_entry_holding_a_git_is_never_run(tmp_path: Path, relative: str) -> None:
     real = shutil.which("git")
     assert real is not None
-    # bash by absolute path: the narrowed PATH below need not hold it (#1636)
-    bash = shutil.which("bash")
-    assert bash is not None
     repo = tmp_path / "repo"
     (repo / "bin").mkdir(parents=True)
     ran = tmp_path / "planted-git-ran"
     planted = repo / "bin" / "git"
-    planted.write_text(f'#!/bin/bash\ntouch "{ran}"\nexit 0\n')
+    planted.write_text(f'#!{BASH}\ntouch "{ran}"\nexit 0\n')
     planted.chmod(0o755)
     cwd = repo / "bin" if relative == "." else repo
     entry = f"{relative}:{Path(real).parent}"
     script = f'cd "{cwd}"; . "{LIB}"; fr_git_resolve && printf %s "$FR_GIT_BIN"'
     env = {k: v for k, v in os.environ.items() if k != "FR_GIT_CANDIDATES"}
     env["PATH"] = entry
-    result = subprocess.run([bash, "-c", script], capture_output=True, text=True, env=env)
+    result = subprocess.run([BASH, "-c", script], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("/"), result.stdout
     assert Path(result.stdout).name == "git"

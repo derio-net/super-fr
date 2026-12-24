@@ -126,11 +126,14 @@ def _run_install(
         "FR_INSTALL_SKIP_PREFLIGHT": "1",
         **(extra_env or {}),
     }
+    # In the fake home, not the checkout under test: a real `fr` the installer calls judges
+    # the repository it runs in, and that one's refs move under a parallel suite (gh#2177).
     result = subprocess.run(
         ["bash", str(install_sh), *extra_args],
         capture_output=True,
         text=True,
         env=env,
+        cwd=fake_home,
     )
     if not expect_fail:
         assert result.returncode == 0, (
@@ -169,7 +172,52 @@ class TestInstallRefusesWithoutRegistrationFiles:
         assert "super-fr@derio-net--super-fr" in installed["plugins"]
 
 
+def _skill_files(plugin_root: Path) -> dict[str, bytes]:
+    skills = plugin_root / "skills"
+    return {
+        str(p.relative_to(skills)): p.read_bytes()
+        for p in skills.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+
+
+@pytest.mark.parametrize("plugin", ["super-fr", "super-fr-dispatch"])
+def test_the_skills_claude_code_loads_are_the_shipped_ones(tmp_path: Path, plugin: str) -> None:
+    """gh#2173: Claude Code runs a plugin from the `installPath` it was registered with, not
+    from the marketplace copy, so that directory is what an install and an upgrade must
+    bring to the source, whatever an older release left in it."""
+    home = _fresh_home(tmp_path)
+    shipped = _skill_files(REPO_ROOT / "plugins" / plugin)
+    assert shipped
+
+    def runtime() -> Path:
+        registry = home / ".claude" / "plugins" / "installed_plugins.json"
+        entry = json.loads(registry.read_text())["plugins"][f"{plugin}@derio-net--super-fr"]
+        return Path(entry[0]["installPath"])
+
+    _run_install(home)
+    assert _skill_files(runtime()) == shipped
+
+    # An older release: one skill's text differs at the same length and mtime (what rsync's
+    # quick check skips), one skill it lacks, and one that is retired since.
+    skills = runtime() / "skills"
+    changed, *others = sorted(skills.glob("*/SKILL.md"))
+    before = changed.stat()
+    changed.write_bytes(bytes(reversed(changed.read_bytes())))
+    os.utime(changed, ns=(before.st_atime_ns, before.st_mtime_ns))
+    for other in others[:1]:
+        shutil.rmtree(other.parent)
+    (skills / "retired").mkdir()
+    (skills / "retired" / "SKILL.md").write_text("retired\n")
+    assert _skill_files(runtime()) != shipped
+
+    _run_install(home)
+    assert _skill_files(runtime()) == shipped
+
+
 def test_every_shipped_skill_reaches_every_harness(tmp_path: Path) -> None:
+    """The core plugin's skills in the marketplace, OpenCode and Hermes trees. What Claude
+    Code itself loads, the dispatch plugin included, is the test above."""
     home = _fresh_home(tmp_path)
     _run_install(home, extra_env={"OPENCODE_SKILLS_INSTALL": "1", "HERMES_SKILLS_INSTALL": "1"})
     canonical = REPO_ROOT / "plugins" / "super-fr" / "skills"

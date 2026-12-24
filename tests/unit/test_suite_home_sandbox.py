@@ -54,7 +54,8 @@ def test_each_test_gets_a_fresh_home() -> None:
 
 def test_a_global_git_config_write_never_reaches_the_operators_file() -> None:
     """p4-o1: the sandboxed home's own `.gitconfig` is git's global config, holding only
-    the operator's identity read once at session start; the real file is never lent, so
+    the operator's identity read once at session start and what keeps git's background
+    maintenance off; the real file is never lent, so
     a test's `git config --global` leaves it byte-identical."""
     import os
     import subprocess
@@ -75,6 +76,29 @@ def test_a_global_git_config_write_never_reaches_the_operators_file() -> None:
             ["git", "config", "--global", "--get", key], capture_output=True, text=True
         )
         assert got.stdout.strip() == value
+
+
+def test_no_git_of_a_test_starts_maintenance_in_the_background(tmp_path: Path) -> None:
+    """A fetch, a commit and a push each start `git maintenance run --auto` (or `gc --auto`),
+    which goes on after they return. It rewrote a test origin's `objects/info/packs` while the
+    test cloned it: `fatal: hardlink different from source` (CI run 51193593234)."""
+    trace = tmp_path / "trace"
+    env = {**os.environ, "GIT_TRACE": str(trace)}
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, capture_output=True)
+
+    git("init", "-q", "--bare", "-b", "main", "origin.git")
+    git("clone", "-q", "origin.git", "work")
+    git("-C", "work", "-c", "user.name=t", "-c", "user.email=t@t",
+        "commit", "-q", "--allow-empty", "-m", "one")  # fmt: skip
+    git("-C", "work", "push", "-q", "origin", "HEAD:main")
+    git("-C", "work", "fetch", "-q", "origin")
+
+    said = trace.read_text()
+    assert "fetch" in said
+    started = [x for x in said.splitlines() if "maintenance run" in x or "gc --auto" in x]
+    assert started == []
 
 
 def test_undoing_a_tests_patches_never_restores_the_operators_home(

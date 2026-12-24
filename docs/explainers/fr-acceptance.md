@@ -343,7 +343,7 @@ keeps one PR comment with the Markdown report. CI finds the comment by its marke
 it in place only when this identity wrote it.
 
 CI runs the gate on every pull request and every branch push. Super-fr narrows pushes to
-`main` and `fr-queue/**`. Under quiet, the queue check folds the unmerged features of
+`main` and `fr-queue/**`, and skips a draft that does not carry its `ci:run` label. Under quiet, the queue check folds the unmerged features of
 **all** the pull requests in the slot, in landing order. If a previous entry or a change
 already on `main` made an amendment stale, the slot fails before landing.
 A weekly run upserts one `<repo>: Technical debt`
