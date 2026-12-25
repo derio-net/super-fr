@@ -67,7 +67,8 @@ A branch left under the old placement is stopped by fr's CLI-entry gate, `fr pus
 `deliver` and `fr validate artifacts`. The gate covers every command except the read-only
 ones, `fr migrate` and `fr placement`. This continues until `fr placement migrate-branch`,
 run in its workspace, moves its files (one commit on each side, both pushed). Nothing else
-migrates it, CI included.
+migrates it, CI included. The artifact migration that runs before other commands does not run
+before this one. So it also works on a branch that still has files from before quiet.
 
 ## Every command
 
