@@ -462,3 +462,8 @@ The operator chose to count it as fixed in this PR: the code and its tests are i
 ### wc-rev-27-resolved-2 · finding [fixed] · resolves wc-rev-27: The runbook path in .fr/ops.yaml is joined unchecked, so ops are read from outside the checkout
 
 The operator chose to count it as fixed in this PR: the code and its tests are in it.
+
+<!-- fr:journal kind=discovery scope=debug id=ci-after-review created=2026-12-25T09:36:09+00:00 -->
+### ci-after-review · discovery · CI asked for two documentation fixes after the review
+
+The change fragment moved to the fr branch, as quiet asks, and three sentences in docs/ops.md and docs/tester-gate.md became shorter. No code changed. CI is green on cdf8579413.
