@@ -6,9 +6,54 @@ started: '2026-12-25T14:06:20+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-25T16:54:16+00:00'
     emitted:
       debug: debug/forge-choice-leftovers.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-25T16:54:16+00:00'
+          ticket:
+            id: d753e96abedf23e40ae5f2751f88dd48dda87d334494c844e48417ee8ff12a5a
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-choice-leftovers
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 1587c22d6aa87ec66a6ab73dca0e4f904ae8b7c9
+            code_tree: 77e68bec687dbb1a27dc655b7d63e69809efd3f5f4a5a88be220b9dc038cd0c7
+            changes: []
+            predecessor: 2e21c0ac769bb1ba6f7ca76dd4705b3ba239172b8b98396938d43e7df50055d3
+            revision: bcf7b8ed52de399b6d9f42486472bfbdb81a8dc00932ec774cbefc028f98f8a9
+            transitions: []
+          harness: omp
+          session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
   review:
     state: pending
   deliver:
