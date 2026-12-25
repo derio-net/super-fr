@@ -1852,6 +1852,9 @@ class QueueExecutor:
         # review d-r8: this `execute` stopped at a landing it could not prove, so what the plan
         # says of the entries behind it (an eject, say) did not happen
         self.cut_short = False
+        # super-fr#2194: this `execute` left a build or a landing that the next pass must try
+        # again. No event and no check need move meanwhile, so nothing else would wake a pass.
+        self.retry = False
         # rebuilt from the records at the start of each `execute`, kept current as it writes
         self._leases: dict[int, str | None] = {}
         self._tried: set[tuple[str, str]] = set()
@@ -2102,7 +2105,7 @@ class QueueExecutor:
         self._tried, self._waits = tried(records), check_waits(records)
         self.quiet = set()
         self.release_left = ""
-        self.cut_short = False
+        self.cut_short = self.retry = False
         lines: list[str] = []
         landed: str | None = None
         failed_tip: str | None = None
@@ -2117,6 +2120,7 @@ class QueueExecutor:
             except TriageError as exc:
                 held = f"queue-held {action.repo}: {exc}"
                 self.quiet.add(held)
+                self.retry = True
                 lines.append(held)
                 if any(a.kind == "queue-release-train" for a in plan.actions):
                     self.release_left = "unbuilt"
@@ -2158,7 +2162,9 @@ class QueueExecutor:
                 # the base it builds on (the default branch as the planner read it)
                 queue_base = action.base if action.kind == "queue-rebuild" or record is None \
                     else (opened or landed or replay(record).base)  # fmt: skip
-                lines.append(f"{line}: {self._build(action, queue_base, record)}")
+                said = self._build(action, queue_base, record)
+                self.retry |= said.startswith("not built")
+                lines.append(f"{line}: {said}")
             elif action.kind == "queue-land" and record is not None:
                 try:
                     unproven = self._trees_unproven(action, record)
@@ -2180,7 +2186,7 @@ class QueueExecutor:
                     lines.append(f"{line}: {said}")
                     if said.startswith("waiting"):
                         self.quiet.add(lines[-1])
-                    self.cut_short = True
+                    self.cut_short = self.retry = True
                     break
                 if self._waits.pop(PROOF + action.sha, None) is not None:  # proven after all
                     self.ports.record(QueueWaitEvent(kind="queue_wait", at=self.ports.now(),
@@ -2198,6 +2204,7 @@ class QueueExecutor:
                     landed = outcome.main
                 else:
                     failed_tip = action.sha
+                    self.retry |= outcome.outcome in ("transient", "lease", "wait")
                 lines.append(f"{line}: {said}")
             elif action.kind == "queue-eject":
                 lines.append(f"{line}: {self._eject(action, record)}")

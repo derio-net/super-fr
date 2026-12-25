@@ -615,7 +615,7 @@ class RecordingQueue:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
         self.release_left = ""
-        self.cut_short = False
+        self.cut_short = self.retry = False
 
     def main_now(self) -> str:
         return "m0" * 20
@@ -3222,6 +3222,23 @@ def test_a_finished_batchs_conflict_sessions_are_closed_where_they_were_started(
     assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
     assert [i.id for i in closers["fake"].closes] == [ARCHIVE_CONFLICT_ITEM], out
     assert closers["old"].closes[0].payload["group"] == "drive-wave-1"
+
+
+def test_a_finished_batchs_collected_closeout_session_is_closed(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    """gh#1494: an older fr's collected close-out has its own item, not the batch's."""
+    branch, item = "chore/closeout-2026-10-02-1", f"{REPO}/run/closeout-2026-10-02-1"
+    _finished_after_conflicts(world, tmp_path, archived=f", archive: {branch}, archived: 201")
+    path = tmp_path / "judgements.yaml"
+    path.write_text(
+        path.read_text("utf-8") + f"closeouts:\n  - {{repo: {REPO}, item: {item}, "
+        f"branch: {branch}, at: 2026-10-02T11:58:00Z, runner: fake, merged: true, pr: 201}}\n",
+        "utf-8",
+    )
+    closers["fake"].live = {item}
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert [i.id for i in closers["fake"].closes] == [item], out
 
 
 def test_a_busy_conflict_session_stays_open_and_is_tried_again(

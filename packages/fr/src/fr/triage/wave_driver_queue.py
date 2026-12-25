@@ -129,16 +129,17 @@ class QueueMixin(DriverState):
         return {*carried, *(s.repo for s in facts.skipped), *failed}
 
     def _settled(
-        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
+        self, plan: Pass, judgements: Judgements, ran: Mapping[str, QueueExecutor], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]:
         """The pass's summary once its actions ran, the repos whose release-only train is
         unfinished (#2181), and those of them only the operator can move. Unfinished are the
-        trains *plan* counted already, what the executor *left* after it was planned, and what
+        trains *plan* counted already, what the executors that *ran* left of one, and what
         this pass held or did not read (*unread*), a `release --retry` it has not seen too.
         Each is pending, but one not built, held, out of reach or missing a required check
         `RELEASE_TRIES` passes in a row is blocked: whatever stops it does not clear by itself
         (review d-r4, d-r6, d-r7)."""
         counted = {q.repo for q in plan.queues if q.releasing}
+        left = {repo: e.release_left for repo, e in ran.items() if e.release_left}
         scope = scope_id(self.scope)
         owed = releasing_repos(judgements, scope)
         if self.pacer is not None:
@@ -166,16 +167,18 @@ class QueueMixin(DriverState):
         )
 
     def _record_pass(
-        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
-    ) -> None:
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str],
+        ran: Mapping[str, QueueExecutor],
+    ) -> None:  # fmt: skip
         """What the next paced pass decides on: this one's *summary* and *releasing* repos, and
-        the queue marks it planned on, but for the *unread* repos."""
+        the queue marks it planned on, but for the *unread* repos. A repo whose executor, of
+        those that *ran*, must try again keeps no mark, so the next pass reads it."""
         if self.pacer is not None and paced is not None:
             self.pacer.record_summary(
                 asdict(summary),
                 digest=paced.digest,
                 held=paced.dispatch_held is not None,
-                marks=paced.marks,
+                marks={r: m for r, m in paced.marks.items() if r not in ran or not ran[r].retry},
                 unread=unread,
                 releasing=releasing,
             )

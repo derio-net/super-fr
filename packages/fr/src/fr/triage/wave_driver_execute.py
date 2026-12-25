@@ -58,6 +58,7 @@ from fr.triage.model import (
     load_judgements,
 )
 from fr.triage.probe import PassPlan
+from fr.triage.queue_exec import QueueExecutor
 from fr.triage.render import plural
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import SINGLE_PASS_RESUME, ForgeReadError, RunnerDispatchError
@@ -279,7 +280,7 @@ class ExecuteMixin(DriverState):
         # the plan's own count: the executor and the planner read one cap rule (R1, R2)
         self._plan_occupants = plan.occupants
         in_flight = len(plan.occupants)
-        left: dict[str, str] = {}  # #2181: repo -> what its executor left of a release train
+        ran: dict[str, QueueExecutor] = {}  # repo -> its executor, for what it left undone
         try:  # a pass that aborts after a post_merge still restarts what it owes (p2-r1)
             for qplan in plan.queues:  # spec 2026-11-19-wave-merge-queue §A
                 self.ports.say(queue_line(qplan))
@@ -304,8 +305,7 @@ class ExecuteMixin(DriverState):
                             for line in executor.execute(qplan, record, history):
                                 self.ports.say(line)
                                 acted = acted or line not in executor.quiet  # p2-r3
-                            if executor.release_left:
-                                left[qplan.repo] = executor.release_left
+                            ran[qplan.repo] = executor
                         except GitError as exc:  # l-errors-r3: a skipped pass, as gh#921
                             raise ForgeReadError(
                                 f"{qplan.repo}'s merge queue stopped this pass on a failed "
@@ -340,14 +340,14 @@ class ExecuteMixin(DriverState):
                 self._record_released(facts)
                 self._drift(facts, snap)
             unread = self._unread_repos(facts, carried)
-            summary, releasing, unmade = self._settled(plan, judgements, left, unread)
+            summary, releasing, unmade = self._settled(plan, judgements, ran, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
-        self._record_pass(paced, summary, releasing, unread)
+        self._record_pass(paced, summary, releasing, unread, ran)
         if self.yes:
             if paced is None or paced.kind != "essential":
                 self._write_board()  # an essential-only pass keeps the last board (R14)

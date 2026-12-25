@@ -563,6 +563,18 @@ PR_TRAIN = (  # built twice: a slot red once is only tested again (R53)
 )
 
 
+def _open_pr_train(tmp_path: Path, world: World, queue: str = PR_TRAIN) -> None:
+    """Batch b1 with a green, approved PR, in the open train *queue* holds."""
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    world.config = {"queue": {"ci": "push", "land": "push"}}
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    path = tmp_path / "judgements.yaml"
+    own = scope_id(Scope(kind="repo", target=REPO))
+    path.write_text(path.read_text().replace("schema: 3\n", "schema: 17\n", 1)
+                    + queue.replace(OWN, own))  # fmt: skip
+
+
 @pytest.mark.parametrize("low", [False, True])
 @pytest.mark.parametrize(
     ("conclusion", "planned"), [("success", "queue-land"), ("failure", "queue-eject")]
@@ -572,14 +584,7 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
     conclusion: str, planned: str, low: bool,
 ) -> None:  # fmt: skip
     """R14, R15: a slot's CI touches neither the issue list nor the PR's head."""
-    world.issues[1] = "open"
-    world.pr(101, "feat/batch-b1", [1])
-    world.config = {"queue": {"ci": "push", "land": "push"}}
-    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
-    path = tmp_path / "judgements.yaml"
-    own = scope_id(Scope(kind="repo", target=REPO))
-    path.write_text(path.read_text().replace("schema: 3\n", "schema: 17\n", 1)
-                    + PR_TRAIN.replace(OWN, own))  # fmt: skip
+    _open_pr_train(tmp_path, world)
     checks: list[dict[str, Any]] = [{"name": "test", "status": "in_progress", "conclusion": None}]
     monkeypatch.setattr(world, "commit_checks", lambda repo, sha: checks if sha == TIP else [])
     monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
@@ -601,3 +606,49 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
     _, out = rig.drive(tmp_path)
     assert rig.collects == [None], out
     assert planned in {a.kind for a in world.queue_plans}, (out, world.queue_plans)
+
+
+@pytest.mark.parametrize("why", ["transient", "lease", "wait", "not built", "not authorized"])
+def test_a_train_the_executor_must_try_again_is_tried_on_every_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, why: str
+) -> None:
+    """Review p1-r1: no event and no check moves after such a try, so the passes after it were
+    quiet, and the next try came with the full pass 15 minutes later."""
+    from fr.triage.errors import TriageError
+    from fr.triage.gitseam import GitError
+
+    unbuilt = PR_TRAIN.replace(BUILT, "")
+    _open_pr_train(tmp_path, world, unbuilt if why == "not built" else PR_TRAIN)
+    tries: list[str] = []
+
+    def land(*a: Any, **kw: Any) -> LandResult:
+        tries.append(why)
+        return LandResult(why, detail="try again")  # type: ignore[arg-type]
+
+    def build(*a: Any, **kw: Any) -> Any:
+        tries.append(why)
+        raise GitError("the remote hung up")
+
+    def refused(self: Any) -> None:
+        tries.append(why)
+        raise TriageError("the lease could not be read")
+
+    real = queue_exec.QueueExecutor
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", real)
+    monkeypatch.setattr(real, "resume", lambda self, *a: [])
+    monkeypatch.setattr(real, "_trees_unproven", lambda self, a, r: "")
+    monkeypatch.setattr(real, "_release_changed", lambda self, a, r: "")
+    if why == "not authorized":
+        monkeypatch.setattr(real, "_authorize", refused)
+    monkeypatch.setattr(queue_exec, "landings_from", lambda *a: ["b1"])
+    monkeypatch.setattr(queue_exec, "land_push", land)
+    monkeypatch.setattr(queue_exec, "build", build)
+    monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
+    monkeypatch.setattr(
+        wave_driver_queue, "read_proven_slots", lambda *a, **kw: ({TIP: GREEN}, [], [])
+    )
+    rig = _rig(monkeypatch, world, tmp_path, passes=4)
+    rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-green")
+    _, out = rig.drive(tmp_path)
+    assert len(tries) == len(rig.naps) == 4, (tries, out)
+    assert "quiet:" not in out

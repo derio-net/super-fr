@@ -958,6 +958,8 @@ _EXT = r"\.(?:py|md|ts|js|sh|yaml|yml|json|toml|lock|txt)"
 _PATH = re.compile(rf"[\w.-]+(?:/[\w.-]+)+|[\w-]+{_EXT}\b")
 # `owner/repo#12`: an issue, unless it is the tail of a longer path or names a file.
 _CITATION = re.compile(rf"(?<![\w./-])(\w[\w.-]*/(?![\w.-]*{_EXT}#)[\w.-]+)#\d+\b")
+# An ellipsis or a `./` before a path is no part of it; the dot of `.github/` is.
+_LEAD = re.compile(r"\.{2,}(?=[^./])|\./")
 # `origin/main`: a remote-tracking ref, unless it names a file.
 _REMOTE_REF = re.compile(rf"origin/(?!.*{_EXT}$)")
 
@@ -975,7 +977,8 @@ def cited_paths(text: str, repos: Iterable[str] = ()) -> set[str]:
     *text* cites that way or *repos* holds, nor an `origin/<branch>` ref."""
     text = _URL.sub(" ", text)
     named = {r.lower() for r in (*repos, *_CITATION.findall(text))}
-    paths = {m.rstrip(".").removeprefix("./") for m in _PATH.findall(_CITATION.sub(" ", text))}
+    paths = {m.rstrip(".") for m in _PATH.findall(_CITATION.sub(" ", text))}
+    paths = {p[lead.end() :] if (lead := _LEAD.match(p)) else p for p in paths}
     return {p for p in paths if p.lower() not in named and not _REMOTE_REF.match(p)}
 
 

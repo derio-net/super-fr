@@ -350,6 +350,8 @@ def test_an_unread_plan_outside_the_compared_wave_is_not_said() -> None:
         ("a/b/c#3", (), {"a/b/c"}),
         ("./b/c#3", (), {"b/c"}),
         ("in .github/workflows/ci.yaml.", (), {".github/workflows/ci.yaml"}),  # dot kept
+        ("see ...docs/x.md", (), {"docs/x.md"}),
+        ("../b/c.py", (), {"../b/c.py"}),
         ("origin/readme.md", (), {"origin/readme.md"}),
         ("b/c.py", (), {"b/c.py"}),
         (f"{REPO}/docs", (REPO,), {f"{REPO}/docs"}),
