@@ -27,7 +27,7 @@ from fr.epic import publish
 from fr.epic.check import check_epic, check_spec_links, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
-from fr.epic.intake import ForgeIssues, child_of, run_intake, started
+from fr.epic.intake import ForgeIssues, child_of, landed_view, run_intake, work_on
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.status import NO_STATE, status
@@ -156,37 +156,57 @@ def _live_slugs(root: Path) -> list[str]:
 @epic_app.command("child")
 def child_cmd(
     issue: Annotated[str, typer.Argument(help="An issue: 12, '#12' or owner/repo#12.")],
+    no_fetch: Annotated[
+        bool, typer.Option("--no-fetch", help="Read the charts as last fetched.")
+    ] = False,
 ) -> None:
     """Print the epic child an issue is, from the charts that landed."""
     from fr import _hosts
 
     root = resolve_repo_root()
     try:
-        child = child_of(root, issue, _hosts.origin_slug(root))
-        specs = started(root, child) if child is not None else []
+        view = landed_view(root, fetch=not no_fetch)
+        child = child_of(root, issue, _hosts.origin_slug(root), view)
+        work = work_on(root, child, view) if child is not None else None
     except (EpicError, SettingsError) as e:
         _die(str(e))
-    if child is None:
+    if child is None or work is None:
         typer.echo(f"fr epic child: {issue} is not an epic child")
         return
     typer.echo(f"epic: {child.key}")
-    if specs:
-        typer.echo(f"already started: resume {', '.join(specs)}")
+    for spec in work.live:
+        on = f" on branch {work.elsewhere[spec]}" if spec in work.elsewhere else ""
+        typer.echo(f"already started: resume {spec}{on}")
     typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}")
 
 
-def admit_run_issue(root: Path, number: int, *, parent: bool = True) -> None:
-    """Refuse (exit 2) a run on an issue that is a parent, or an epic child that is not ready;
-    name the epic of one that is. *parent*: ask the forge about children too."""
+def admit_run_issue(root: Path, number: int) -> None:
+    """Refuse (exit 2) a run on an issue the forge or its index says is a parent."""
     from fr.epic.guards import run_issue_refusal
 
-    why, notice = (run_issue_refusal(root, number) if parent else ""), ""
-    if not why:
-        why, notice = run_intake(root, number)
-    if why or notice:
-        typer.echo(why or f"fr: {notice}", err=True)
+    if why := run_issue_refusal(root, number):
+        _die_plain(why)
+
+
+def admit_run_child(
+    root: Path, number: int, branch: str, *, fetch: bool, base: Path | None = None
+) -> None:
+    """Refuse (exit 2) a run of *branch* on an epic child that is not ready or is under way on
+    another branch; name the epic of one that may start. *base*: *root* is the workspace just
+    made for the run from there, judged only when its epics are not where *base*'s are."""
+    if base is not None and outside_repo(root) == outside_repo(base):
+        return
+    why, notice = run_intake(root, number, branch, fetch=fetch)
     if why:
-        raise typer.Exit(2)
+        kept = f"; the workspace {root} is kept, and no run was started in it" if base else ""
+        _die_plain(why + kept)
+    if notice:
+        typer.echo(f"fr: {notice}", err=True)
+
+
+def _die_plain(message: str) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(2)
 
 
 @epic_app.command("status")
@@ -221,6 +241,12 @@ def status_cmd(
         typer.echo(
             f"fr epic status: cannot read run {run}; a sub-feature shown without a run may have "
             "this one",
+            err=True,
+        )
+    for spec in found.unreadable_specs:
+        typer.echo(
+            f"fr epic status: cannot read spec {spec}; a sub-feature shown without a spec may "
+            "have this one",
             err=True,
         )
 

@@ -9,6 +9,7 @@ import pytest
 from fr.artifacts import paths
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
+from fr.epic.intake import run_intake
 from fr.run.model import load_run_state
 from typer.testing import CliRunner
 
@@ -16,14 +17,15 @@ from tests.unit.epic_helpers import EPIC, write_epic, write_spec
 from tests.unit.epic_root_repos import (
     CLOSED_REL,
     EPIC_REL,
+    FEATURE_YAML,
     Placed,
     commit_placement,
-    fetch_placement,
     placed,
     push_from,
     second_clone,
 )
 from tests.unit.fakes import FakeGhClient
+from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_home
 from tests.unit.test_run_cli import _CLI_ONLY_SHAPE, _invoke, _repo, _write_shape
 
@@ -59,6 +61,17 @@ def _start(tmp_path: Path, root: Path, issue: int):  # type: ignore[no-untyped-d
     _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
     argv = ["run", "start", "cli-only", "--branch", "b", "--run-id", "r1", "--issue", str(issue)]
     return _invoke(root, shipped, argv)
+
+
+def _land(tmp_path: Path, root: Path) -> Path:
+    """A bare origin whose `main` is *root*'s HEAD, fetched."""
+    bare = tmp_path / "landed.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
+    git(root, "remote", "add", "origin", str(bare))
+    git(root, "push", "-q", "origin", "HEAD:refs/heads/main")
+    git(root, "fetch", "-q", "origin")
+    git(root, "remote", "set-head", "origin", "main")
+    return bare
 
 
 def _commit(root: Path) -> None:
@@ -174,12 +187,7 @@ def test_repo_placement_reads_the_landed_chart_not_an_unlanded_edit(
     root = _repo(tmp_path)
     write_epic(root, text=CHART)
     _commit(root)
-    git = ["git", "-C", str(root)]
-    subprocess.run([*git, "remote", "add", "origin", "https://example.invalid/x.git"], check=True)
-    subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
-    subprocess.run(
-        [*git, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], check=True
-    )
+    _land(tmp_path, root)
     write_epic(root, text=EPIC)
     write_epic(root, "draft", CHART)
     result = _child(root, "12")
@@ -197,21 +205,21 @@ def _seed(fixture: Placed, text: str) -> Path:
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_the_placement_branch_is_read_at_its_fetched_tip(
+def test_the_placement_branch_is_read_at_its_tip(
     kind: str, tmp_path: Path, forge: FakeGhClient
 ) -> None:
-    """Another host charted the child, then closed the epic; the worktree here never moved."""
+    """Another host charted the child, then closed the epic. Nobody fetched here, and the product
+    repo's own `git fetch origin` never reaches a stealth tracking clone (review d-r1)."""
     fixture = placed(kind, tmp_path)
     _seed(fixture, EPIC)
     assert "not an epic child" in _child(fixture.root, "12").stdout
     other = second_clone(fixture, tmp_path)
     push_from(other, fixture, {EPIC_REL: CHART})
-    fetch_placement(fixture)
+    git(fixture.root, "fetch", "-q", "origin")
     found = _child(fixture.root, "12")
     assert found.exit_code == 0, found.output
     assert found.stdout.splitlines()[0] == "epic: demo#S2"
     push_from(other, fixture, {CLOSED_REL: "- epic: demo\n  closed: '2026-12-01'\n"})
-    fetch_placement(fixture)
     assert "not an epic child" in _child(fixture.root, "12").stdout
 
 
@@ -219,8 +227,6 @@ def test_the_placement_branch_is_read_at_its_fetched_tip(
 def test_stealth_intake_judges_a_chart_with_a_parent_offline(
     tmp_path: Path, forge: FakeGhClient, parent: bool
 ) -> None:
-    from fr.epic.intake import run_intake
-
     fixture = placed(paths.STEALTH, tmp_path)
     head = f"fr_schema: 1\nissue: {REPO}#1" if parent else "fr_schema: 1"
     _seed(fixture, CHART.replace("fr_schema: 1", head))
@@ -230,3 +236,162 @@ def test_stealth_intake_judges_a_chart_with_a_parent_offline(
         assert "cannot read #11" in refusal
     else:
         assert not refusal and "epic: demo#S2" in notice
+
+
+def test_charts_that_cannot_be_fetched_are_refused_unless_told(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART)
+    _commit(root)
+    _land(tmp_path, root).rename(tmp_path / "gone.git")
+    refused = _child(root, "12")
+    assert refused.exit_code == 2 and "--no-fetch" in refused.output, refused.output
+    told = CliRunner().invoke(
+        app, ["epic", "child", "12", "--no-fetch"], env={"FR_REPO_ROOT": str(root)}
+    )
+    assert told.exit_code == 0 and "epic: demo#S2" in told.stdout, told.output
+
+
+def test_a_needed_child_archived_at_the_ref_is_delivered_in_a_checkout_behind_it(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """Review d-r2: the chart and the proof of delivery are read at the same place."""
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART.replace("| #11 |", "| |"))
+    _commit(root)
+    behind = git(root, "rev-parse", "HEAD").strip()
+    write_spec(root, "2026-10-01-first", "demo#S1", archived=True)
+    _commit(root)
+    _land(tmp_path, root)
+    git(root, "reset", "-q", "--hard", behind)
+    refusal, notice = run_intake(root, 12)
+    assert not refusal and "epic: demo#S2" in notice
+
+
+@pytest.mark.parametrize("bad", ["not-utf8", "nested"])
+@pytest.mark.parametrize("landed", [True, False])
+def test_a_chart_no_parser_takes_is_refused_by_name(
+    tmp_path: Path, forge: FakeGhClient, bad: str, landed: bool
+) -> None:
+    """Review d-r5."""
+    root = _repo(tmp_path)
+    epic = write_epic(root, text=CHART)
+    if bad == "nested":
+        epic.write_text(CHART.replace("fr_schema: 1", "x: " + "[" * 100_000))
+    else:
+        epic.write_bytes(CHART.encode() + b"\xff\n")
+    _commit(root)
+    if landed:
+        _land(tmp_path, root)
+    result = _child(root, "12")
+    assert result.exit_code == 2 and "epic demo" in result.output, result.output
+
+
+def test_a_file_below_the_charts_is_no_chart(tmp_path: Path, forge: FakeGhClient) -> None:
+    """Review d-r6."""
+    root = _repo(tmp_path)
+    epic = write_epic(root, text=CHART)
+    (epic.parent / "notes").mkdir()
+    (epic.parent / "notes/README.md").write_text("Notes.\n")
+    _commit(root)
+    _land(tmp_path, root)
+    assert _child(root, "12").stdout.startswith("epic: demo#S2")
+
+
+OTHER = f"{paths.FEATURES_DIR}/2026-12/x"
+SPEC = "---\nfr_schema: 2\nepic: demo#S1\n---\n# x\n\n## Implementation Plans\n"
+
+
+def _push_feature(fixture: Placed, tmp_path: Path, files: dict[str, str]) -> None:
+    """Another host pushes `feat/x`'s feature; nothing is fetched here."""
+    clone = second_clone(fixture, tmp_path, name="starter")
+    for rel, text in {"feature.yaml": FEATURE_YAML, **files}.items():
+        path = clone / fixture.prefix / OTHER / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "feat/x")
+    git(clone, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_child_another_branch_started_is_resumed_not_started(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """Review d-r3: the spec is only at the remote tip. Its own branch may go on; any other is
+    refused until it merges."""
+    fixture = placed(kind, tmp_path)
+    _seed(fixture, CHART)
+    _push_feature(fixture, tmp_path, {"spec.md": SPEC})
+    found = _child(fixture.root, "11")
+    assert "already started: resume 2026-12-x on branch feat/x" in found.stdout, found.output
+    refusal, _ = run_intake(fixture.root, 11, "feat/new")
+    assert "resume 2026-12-x on branch feat/x" in refusal
+    assert run_intake(fixture.root, 11, "feat/x")[0] == ""
+    clone = tmp_path / "starter"
+    merged = clone / fixture.prefix / OTHER / "after-merge/merged.yaml"
+    merged.parent.mkdir()
+    merged.write_text(f"- merged: {'a' * 40}\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "merged")
+    git(clone, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    refusal, notice = run_intake(fixture.root, 11, "feat/new")
+    assert not refusal and "resume 2026-12-x" in notice
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_live_spec_that_cannot_be_read_stops_intake(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    _seed(fixture, CHART)
+    _push_feature(fixture, tmp_path, {"spec.md": SPEC.replace("epic:", "made: 2026-13-45\nepic:")})
+    result = _child(fixture.root, "11")
+    assert result.exit_code == 2 and "2026-12-x" in result.output, result.output
+    assert "not an epic child" in _child(fixture.root, "5").stdout
+
+
+def _start_from_base(tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch, *more: str):  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
+    argv = ["run", "start", "cli-only", "--branch", "feat/new", "--issue", "11", *more]
+    return _invoke(root, shipped, argv)
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+def test_a_start_from_the_base_clone_judges_the_child_before_a_workspace(
+    tmp_path: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, blocked: bool
+) -> None:
+    """Review d-r7: quiet, from a checkout that is no workspace."""
+    fixture = placed(paths.QUIET, tmp_path)
+    _seed(fixture, BLOCKED if blocked else CHART)
+    result = _start_from_base(tmp_path, fixture.root, monkeypatch)
+    trees = git(fixture.root, "worktree", "list")
+    if blocked:
+        assert result.exit_code == 2 and "Q1 blocks S1" in result.output, result.output
+        assert "feat/new" not in trees
+    else:
+        assert result.exit_code == 0, result.output
+        assert result.output.count("epic: demo#S1") == 1
+        assert "feat/new" in trees
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+def test_a_stealth_start_judges_the_child_in_the_workspace_it_made(
+    tmp_path: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch, blocked: bool
+) -> None:
+    fixture = placed(paths.STEALTH, tmp_path)
+    _seed(fixture, BLOCKED if blocked else CHART)
+    base = Path(git(fixture.root, "worktree", "list").split()[0])
+    result = _start_from_base(
+        tmp_path, base, monkeypatch, "--stealth", f"{fixture.remote}@{fixture.branch}"
+    )
+    if blocked:
+        assert result.exit_code == 2 and "Q1 blocks S1" in result.output, result.output
+        assert "is kept" in result.output
+        assert not [f for f in fixture.files() if f.endswith("run.yaml")]
+    else:
+        assert result.exit_code == 0, result.output
+        assert result.output.count("epic: demo#S1") == 1

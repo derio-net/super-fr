@@ -233,6 +233,8 @@ def test_a_spec_with_an_impossible_date_hides_no_row(repo: Path) -> None:
     result = _invoke("status", "demo", "--offline")
     assert result.exit_code == 0, result.output
     assert spec.name in result.stdout
+    [line] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
+    assert bad.name in line and "month must be in 1..12" in line, "S2 is never just unstarted"
 
 
 def test_a_chart_with_an_impossible_date_is_refused_without_a_traceback(repo: Path) -> None:

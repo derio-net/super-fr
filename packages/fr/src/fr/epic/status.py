@@ -4,7 +4,7 @@ and its run."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,7 @@ from fr.artifacts.layout import Layout, layout_for
 from fr.artifacts.paths import AmbiguousArtifactError
 from fr.epic.check import load_epic
 from fr.epic.ready import IssueStates, OfflineIssues
-from fr.epic.speclink import spec_name, specs_naming
+from fr.epic.speclink import read_specs, spec_name
 from fr.settings import SettingsError
 
 NO_STATE = "—"
@@ -41,6 +41,8 @@ class EpicStatus:
     unreadable: list[str]
     """Each run cursor fr could not read, with why. It cannot say which sub-feature the run
     is for, so a row with no run may be that run's."""
+    unreadable_specs: list[str] = field(default_factory=list)
+    """Each spec whose front matter fr could not read, with why: a row with no spec may be its."""
 
 
 def _issue_text(ref: str | None, issues: IssueStates) -> str:
@@ -113,10 +115,11 @@ def _run_of(spec: str | None, runs: list[tuple[str, str]]) -> str | None:
 
 
 def status(root: Path, slug: str, issues: IssueStates) -> EpicStatus:
-    """The sub-features of epic *slug* and the run cursors that could not be read. Writes
-    nothing."""
+    """The sub-features of epic *slug*, and the run cursors and specs that could not be read.
+    Writes nothing."""
     epic = load_epic(root, slug).epic
-    links = specs_naming(root, slug)
+    specs = read_specs(root)
+    links = [link for link in specs.links if link.epic == slug]
     layout = layout_for(root, read_only=True)
     runs, unreadable = _run_specs(layout)
     rows: list[SubStatus] = []
@@ -135,4 +138,4 @@ def status(root: Path, slug: str, issues: IssueStates) -> EpicStatus:
                 run=_run_of(name, runs),
             )
         )
-    return EpicStatus(rows, unreadable)
+    return EpicStatus(rows, unreadable, [f"{u.name}: {u.why}" for u in specs.unread])

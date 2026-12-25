@@ -1,10 +1,12 @@
 """Which epic child an issue is, asked before a run or a question starts (gh#2170).
 
 A request often names an issue number alone. The chart that lists the issue says which child it
-is, so it is looked up in every live chart as it LANDED: at the fetched tip of the branch that
-holds epics (the default branch under `repo`, the placement branch under quiet and stealth), not
-in a checkout that may be behind it or hold an unreviewed edit. A chart that cannot be read, or an
-issue that two rows name, is an `EpicError`: "not a child" is said only when every chart was read.
+is, so it is looked up in every live chart as it LANDED: at the tip of the branch that holds
+epics (the default branch under `repo`, the placement branch under quiet and stealth), fetched
+first, not in a checkout that may be behind it or hold an unreviewed edit. Whether the child is
+started or its needs are delivered is read there too, beside the checkout's own specs. A chart
+that cannot be read, or an issue that two rows name, is an `EpicError`: "not a child" is said only
+when every chart was read.
 """
 
 from __future__ import annotations
@@ -15,10 +17,14 @@ from pathlib import Path
 
 from fr.artifacts import paths
 from fr.artifacts.layout import layout_for
+from fr.artifacts.view import ArtifactView, view_for
 from fr.epic.model import Epic, EpicError, SubFeature, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, State, ready
-from fr.epic.speclink import spec_name, specs_naming
+from fr.epic.root import closed
+from fr.epic.speclink import SpecLink, Specs, UnreadSpec, landed_specs, read_specs, spec_name
 from fr.ghclient import GhClient
+from fr.git import GitUnavailableError, git_answer
+from fr.placement.view import PlacementView
 from fr.settings import SettingsError
 
 
@@ -73,15 +79,31 @@ def _identity(ref: str, own: str) -> tuple[str, int]:
     return (repo or own).lower(), int(number)
 
 
-def _landed_charts(root: Path) -> dict[str, str]:
-    """Slug -> text of every live epic that landed."""
-    from fr.artifacts.view import view_for
-    from fr.epic.root import closed
-
+def landed_view(root: Path, *, fetch: bool) -> ArtifactView:
+    """The view of the branch that holds *root*'s epics, fetched first: under stealth it is in
+    another clone, which no fetch of the product repository brings up to date."""
     view = view_for(root)
+    if fetch and view.ref is not None:
+        remote, _, branch = view.ref.removeprefix("refs/remotes/").partition("/")
+        spec = f"+refs/heads/{branch}:{view.ref}"
+        try:
+            done = git_answer(view.repo, "fetch", "--quiet", "--no-tags", remote, spec)
+            why = (done.stderr or done.stdout).strip() if done.returncode else ""
+        except GitUnavailableError as e:
+            done, why = None, str(e)
+        if done is None or done.returncode:
+            raise EpicError(
+                f"cannot fetch the branch that holds the charts: {why or 'git failed'}; "
+                "--no-fetch reads them as last fetched"
+            )
+    return view
+
+
+def _landed_charts(root: Path, view: ArtifactView) -> dict[str, str]:
+    """Slug -> text of every live epic that landed."""
     if view.ref is None:  # `repo` with no remote branch to land on: the checkout is all there is
         held = layout_for(root, read_only=True).held("epic")
-        return {slug: path.read_text() for slug, path in held.items()}
+        return {slug: path.read_text(errors="surrogateescape") for slug, path in held.items()}
     try:
         charts = view.epics()
     except SettingsError as e:
@@ -90,9 +112,17 @@ def _landed_charts(root: Path) -> dict[str, str]:
     return {slug: text for slug, text in charts.items() if slug not in shut}
 
 
-def child_of(root: Path, issue: str, own: str | None) -> EpicChild | None:
-    """The epic child that *issue* is, or `None` when every live chart was read and none lists
-    it. *own*: the repository of the checkout, `<owner>/<repo>`."""
+def _parsed(text: str) -> Epic:
+    try:
+        text.encode()
+    except UnicodeEncodeError as e:  # a byte that is no UTF-8, kept by the reader as a surrogate
+        raise EpicError("it is not UTF-8 text") from e
+    return parse_epic(text)
+
+
+def child_of(root: Path, issue: str, own: str | None, view: ArtifactView) -> EpicChild | None:
+    """The epic child that *issue* is at *view*, or `None` when every live chart was read and
+    none lists it. *own*: the repository of the checkout, `<owner>/<repo>`."""
     if own is None:
         raise EpicError(f"cannot look up {issue}: origin does not identify a repository")
     wanted = _identity(issue, own)
@@ -103,9 +133,9 @@ def child_of(root: Path, issue: str, own: str | None) -> EpicChild | None:
             f"look it up in a checkout of {wanted[0]}"
         )
     found: list[EpicChild] = []
-    for slug, text in sorted(_landed_charts(root).items()):
+    for slug, text in sorted(_landed_charts(root, view).items()):
         try:
-            epic = parse_epic(text)
+            epic = _parsed(text)
             parent = epic.issue is not None and _identity(epic.issue, own) == wanted
             found += [
                 EpicChild(slug, epic, sub)
@@ -126,38 +156,81 @@ def child_of(root: Path, issue: str, own: str | None) -> EpicChild | None:
     return found[0] if found else None
 
 
-def started(root: Path, child: EpicChild) -> list[str]:
-    """The live specs that already name *child*: work to resume, never to start again."""
+@dataclass(frozen=True)
+class Work:
+    """What the specs that landed, and the checkout's own, say of one epic."""
+
+    links: list[SpecLink]
+    live: list[str]
+    """The specs that name the child and are not delivered: work to resume."""
+    elsewhere: dict[str, str]
+    """Those of `live` whose feature has not merged -> the branch it is on (quiet, stealth)."""
+    unread: list[UnreadSpec]
+    """Archived specs that cannot be read, so cannot prove a needed child delivered."""
+
+
+def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
+    """The work on *child*'s epic. A live spec that cannot be read may name the child, so it is
+    refused."""
     layout = layout_for(root, read_only=True)
-    return [
-        spec_name(layout, link.path)
-        for link in specs_naming(root, child.slug)
-        if link.sub_feature == child.sub.id and not link.archived
+    here = read_specs(root)
+    try:
+        there = landed_specs(view) if view.ref is not None else Specs([], [], [])
+        features = [*layout.features()]
+        if isinstance(view, PlacementView):
+            features += view.layout().features()
+    except SettingsError as e:
+        raise EpicError(f"cannot read the specs: {e}") from e
+    unread = [*there.unread, *here.unread]
+    for spec in unread:
+        if not spec.archived:
+            raise EpicError(
+                f"cannot tell whether {child.key} is started: spec {spec.name}: {spec.why}"
+            )
+    links = [link for link in (*there.links, *here.links) if link.epic == child.slug]
+    named = [
+        (spec_name(layout, link.path) if link.path.is_absolute() else link.path.name, link.archived)
+        for link in links
+        if link.sub_feature == child.sub.id
     ]
+    done = {name for name, archived in named if archived}
+    live = sorted({name for name, _ in named} - done)
+    merged = {f.id for f in features if f.records}
+    elsewhere = {
+        f.id: f.branch for f in features if f.id in live and f.id not in merged and f.branch
+    }
+    return Work(links, live, elsewhere, unread)
 
 
-def run_intake(root: Path, number: int) -> tuple[str, str]:
-    """(why a run may not start on issue *number*, or `""`; what its driver must know, or
-    `""`). Both are empty for an issue that is no epic child. Under stealth, a chart with a
-    parent issue is judged offline, as `fr epic check --ready` is there."""
+def run_intake(
+    root: Path, number: int, branch: str | None = None, *, fetch: bool = True
+) -> tuple[str, str]:
+    """(why a run on *branch* may not start on issue *number*, or `""`; what its driver must
+    know, or `""`). Both are empty for an issue that is no epic child. Under stealth, a chart
+    with a parent issue is judged offline, as `fr epic check --ready` is there."""
     from fr._hosts import origin_slug
     from fr.hostclient import client_for
 
     own = origin_slug(root)
     try:
-        child = child_of(root, f"#{number}", own)
+        view = landed_view(root, fetch=fetch)
+        child = child_of(root, f"#{number}", own, view)
         if child is None:
             return "", ""
         offline = child.epic.issue is not None and paths.outside_repo(root) == paths.STEALTH
         issues: IssueStates = (
             OfflineIssues() if offline else ForgeIssues(own, lambda: client_for(root))
         )
-        reasons = ready(child.epic, child.sub.id, specs_naming(root, child.slug), issues)
-        specs = started(root, child)
+        work = work_on(root, child, view)
+        reasons = ready(child.epic, child.sub.id, work.links, issues)
     except (EpicError, SettingsError) as e:
         return str(e), ""
     where = f"#{number} is epic child {child.key}"
     if reasons:
+        reasons += [f"cannot read archived spec {u.name}: {u.why}" for u in work.unread]
         return f"{where}, which is not ready to start: {'; '.join(reasons)}", ""
-    resume = f"; already started, resume {', '.join(specs)}" if specs else ""
+    for spec, on in work.elsewhere.items():
+        if on != branch:
+            return f"{where}, which is already started: resume {spec} on branch {on}", ""
+    resume = f"; already started, resume {', '.join(work.live)}" if work.live else ""
     return "", f"{where}: put `epic: {child.key}` in its spec's front matter{resume}"

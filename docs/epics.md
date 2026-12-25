@@ -149,24 +149,25 @@ A request often names an issue and no epic. Look the issue up before you start a
 a question:
 
 ```sh
-git fetch origin
 fr epic child 12
 ```
 
 fr reads every live chart that landed: on the default branch under `repo`, and on the
-placement branch under quiet and stealth. It reads them as last fetched, so fetch first. The
-answer is one of three:
+placement branch under quiet and stealth. It fetches that branch first and refuses when it
+cannot. `--no-fetch` reads the charts as last fetched. In a devcontainer workspace, run the
+command on the host, where git can reach the remote. The answer is one of three:
 
 - `epic: payments-rework#S2`. The issue is a child. That line is what its spec carries. fr
-  also names a live spec that already has the key, so you resume that work, and prints the
-  `fr epic check` to run before you start.
+  also names a live spec that already has the key, and its branch, so you resume that work. It
+  prints the `fr epic check` to run before you start.
 - `not an epic child`. Every chart was read and none lists the issue. Start an ordinary
   feature.
-- A refusal, with exit 2. Two rows list the issue, a chart cannot be read, the issue is an
-  epic's parent, or it belongs to another repository. Correct the cause. fr does not guess.
+- A refusal, with exit 2. Two rows list the issue, a chart or a live spec cannot be read, the
+  issue is an epic's parent, or it belongs to another repository. Correct the cause. fr does not guess.
 
 `fr run start --issue 12` makes the same lookup. It refuses a child that is not ready, with
-the reasons, and prints the `epic:` line for one that is.
+the reasons, and prints the `epic:` line for one that is. Under quiet and stealth it also
+refuses a child that another branch has started and not merged, and names that branch.
 
 A child whose `Issue` cell is empty cannot be found by its number. Name it by its epic and
 `S<n>` id.
@@ -329,7 +330,7 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 |------|--------------|
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
-| `fr epic child <issue>` | Prints the sub-feature an issue is, or says it is none. |
+| `fr epic child <issue> [--no-fetch]` | Prints the sub-feature an issue is, or says it is none. |
 | `fr epic render <slug>` | Prints the issue index without writing. |
 | `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
@@ -350,7 +351,8 @@ sub-feature that has an issue.
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
 sub-feature with no issue shows `no issue`. A run belongs to the row of the spec it recorded,
 also when another feature holds that spec. If fr cannot read a run file, or no feature holds
-its spec, `status` names the file and the reason on stderr and still prints every row. A sub-feature shown without a run may then have one.
+its spec, `status` names the file and the reason on stderr and still prints every row. It names
+a spec whose front matter it cannot read in the same way. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these

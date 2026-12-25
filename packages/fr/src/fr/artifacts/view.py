@@ -596,7 +596,11 @@ class ArtifactView:
         """Epic slug -> the text of each live epic at the ref, closed ones included under quiet
         and stealth (`epic_closed` names those)."""
         found = self.files("epic", branch="")
-        return {k.removesuffix(".md"): t for k, t in found.items() if k.endswith(".md")}
+        return {
+            k.removesuffix(".md"): t
+            for k, t in found.items()
+            if k.endswith(".md") and "/" not in k  # as the layout lists them: no epic is nested
+        }
 
     def epic_closed(self) -> dict[str, str]:
         """Epic slug -> the text of its `closed.yaml` at the ref (spec
