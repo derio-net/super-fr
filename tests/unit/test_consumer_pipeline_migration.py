@@ -713,7 +713,16 @@ def test_an_edit_that_leaves_version_1_names_the_job(tmp_path: Path, pinned: boo
     """The lines see the depth of the first `variables:`; YAML takes the last."""
     text = _gl("", '  variables:\n    GIT_DEPTH: "0"\n  variables:\n    FOO: bar\n')
     text = _with_pin(text) if pinned else text
-    assert "job acceptance-report without full history" in _refused(tmp_path, "gitlab-ci", text)
+    said = _refused(tmp_path, "gitlab-ci", text)
+    line = 1 + max(i for i, at in enumerate(text.splitlines()) if at == "  variables:")
+    assert "job acceptance-report without full history" in said
+    assert f"line {line} writes the key variables a second time" in said
+
+
+def test_a_refusal_names_a_command_that_runs(tmp_path: Path) -> None:
+    """The gate would refuse the bare command with the same message."""
+    text = _gl("", "  tags: [unclosed\n")
+    assert "`FR_SKIP_MIGRATION=1 fr acceptance init" in _refused(tmp_path, "gitlab-ci", text)
 
 
 @pytest.mark.parametrize(
@@ -850,8 +859,10 @@ def test_a_shared_before_script_gives_the_report_job_the_depth(tmp_path: Path, t
         "lint: {script: [make]}\n",
         "build:\n  <<: *vars\n  script:\n    - make\n",
         'test:unit:\n  variables:\n    GIT_DEPTH: "20"\n  script:\n    - fr status\n',
+        'lint:\n  variables: {GIT_DEPTH: "1"}\n'
+        "  before_script: [!reference [default, before_script], npm ci]\n",
     ],
-    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "runs-fr"],
+    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "runs-fr", "adds-to-it"],
 )
 def test_another_job_keeps_what_it_has_under_a_shared_install(
     tmp_path: Path, head: str, job: str
@@ -990,6 +1001,15 @@ def test_an_install_that_a_reference_brings_gives_the_job_the_depth(
     assert script in text
     after = _migrated(tmp_path, text)
     assert _DEPTH_BLOCK in after[after.index("acceptance-report:") :]
+
+
+@pytest.mark.parametrize("top", ["default", "global"])
+def test_the_report_job_that_adds_to_the_shared_install_gets_the_depth(
+    tmp_path: Path, top: str
+) -> None:
+    path = "[default, before_script]" if top == "default" else "[before_script]"
+    body = f"  before_script:\n    - !reference {path}\n    - make\n"
+    assert _DEPTH_BLOCK in _migrated(tmp_path, _shared(_SHARED_TOPS[top], body))
 
 
 def test_a_reference_to_itself_or_to_nothing_ends(tmp_path: Path) -> None:

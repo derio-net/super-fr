@@ -553,10 +553,16 @@ def _lets_in(inherit: object, key: str) -> bool:
     return inherit is _UNSET or inherit is True or (isinstance(inherit, list) and key in inherit)
 
 
-def _installs(doc: dict[Any, Any], script: object) -> bool:
+_SHARED = frozenset({_Reference(("before_script",)), _Reference(("default", "before_script"))})
+"""The places of the `before_script:` that every job shares."""
+
+
+def _installs(
+    doc: dict[Any, Any], script: object, skip: frozenset[_Reference] = frozenset()
+) -> bool:
     """Whether *script*, a string, or a list that may hold lists and `!reference`s to other
-    places of *doc*, has a super-fr install."""
-    parts, seen = [script], set[object]()
+    places of *doc* (those of *skip* aside), has a super-fr install."""
+    parts, seen = [script], set[object](skip)
     while parts:
         part = parts.pop()
         if isinstance(part, str):
@@ -627,7 +633,10 @@ def _read_gitlab(text: str) -> _GitlabYaml | str:
             held = own.items() if isinstance(own, dict) else ()
             variables[name] = {k: v for k, v in held if k != "GIT_DEPTH"}
         takes = name == _REPORT_JOB and shuts[name] is _UNSET
-        if any(_installs(doc, job.get(s)) for s in ("before_script", "script", "after_script")) or (
+        # a job that repeats the shared one to add to it takes no more than it would without
+        skip = frozenset() if name == _REPORT_JOB else _SHARED
+        scripts = [job.get(s) for s in ("before_script", "script", "after_script")]
+        if any(_installs(doc, script, skip) for script in scripts) or (
             shared and takes and _lets_in(lets_default[name], "before_script")
         ):
             installs.add(name)

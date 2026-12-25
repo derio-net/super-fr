@@ -320,7 +320,8 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 `before_script`, `after_script`, `spec`). It installs `fr` in each of these cases:
 
 - its own lines hold an install line.
-- a YAML alias, a merge key or `!reference` brings one into its scripts.
+- a YAML alias, a merge key or `!reference` brings one into its scripts. A `!reference` to the
+  `before_script:` that every job shares counts only as the next case does.
 - the top-level `before_script:` or the one in `default:` holds one, and the job is
   `acceptance-report`. That job does not take it if it or a job that it names in `extends:` has
   a `before_script:`, or if its `inherit: default:` is `false` or a list without

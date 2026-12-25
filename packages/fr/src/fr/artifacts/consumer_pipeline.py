@@ -68,7 +68,8 @@ def _ways_out(rel: str, what: str, by_hand: str = _BLOCK_FORM) -> str:
     )
     return (
         f"{rel}: cannot place the edit in {what}: {by_hand}, or, under the repo placement, run "
-        f"`fr acceptance init --refresh-ci`, which {does} (spec 2026-12-02-consumer-ci-pin R4)"
+        f"`FR_SKIP_MIGRATION=1 fr acceptance init --refresh-ci`, which {does} "
+        "(spec 2026-12-02-consumer-ci-pin R4)"
     )
 
 
@@ -302,7 +303,36 @@ def _checked(
     if facts.version != 2:
         lack = [f"line {i.index + 1} without a pin" for i in facts.installs if not i.pinned]
         lack += [f"{name} without full history" for name in facts.shallow]
+        twice = _written_twice(old, set(facts.shallow))
+        if twice is not None:
+            what = (
+                f"the pipeline (it leaves {', '.join(lack)}: line {twice.start_mark.line + 1} "
+                f"writes the key {twice.value} a second time, and YAML takes the last one)"
+            )
+            raise ValueError(_ways_out(rel, what, "write the key once"))
         raise ValueError(_ways_out(rel, f"the pipeline (the edit would leave {', '.join(lack)})"))
+
+
+def _written_twice(root: yaml.Node | None, jobs: set[str]) -> yaml.ScalarNode | None:
+    """The first key that the GitLab pipeline *root* writes a second time: the name of one of
+    *jobs* (`job <name>`), or a key of such a job or of its `variables:`."""
+    import yaml
+
+    def keys(node: yaml.Node | None) -> list[tuple[yaml.ScalarNode, yaml.Node]]:
+        pairs = node.value if isinstance(node, yaml.MappingNode) else []
+        return [(key, value) for key, value in pairs if isinstance(key, yaml.ScalarNode)]
+
+    held = [(key, value) for key, value in keys(root) if f"job {key.value}" in jobs]
+    blocks = [keys(job) for _, job in held]
+    inner = [keys(v) for block in blocks for key, v in block if key.value == "variables"]
+    for pairs in (held, *blocks, *inner):
+        seen: set[str] = set()
+        for key, _ in pairs:
+            # a mapping may hold any number of merge keys
+            if key.value in seen and key.value != "<<":
+                return key
+            seen.add(key.value)
+    return None
 
 
 def _keeps_variables(before: PipelineFacts, after: PipelineFacts, rel: str) -> None:
