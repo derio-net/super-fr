@@ -159,7 +159,9 @@ If the request spans several independently deliverable features, start with
 that becomes clear at an open feature gate, leave the original run blocked and chart
 in a separate workspace and session. For an epic child, enter or resume isolation
 first to read the landed chart and check the child’s status and readiness. Resume
-existing work rather than starting a duplicate run.
+existing work rather than starting a duplicate run. If you know only an
+issue number, `fr epic child <issue>` says [whether it is a child](../epics.md#start-from-an-issue-number),
+and `fr run start --issue` refuses a child that is not ready.
 
 ## How does the workflow fit together?
 

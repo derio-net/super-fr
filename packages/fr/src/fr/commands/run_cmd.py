@@ -1317,11 +1317,10 @@ def start_cmd(
         _refuse_disabled_shape(workflow, repo_root)
 
     if issue is not None:
-        from fr.epic.guards import run_issue_refusal
+        from fr.commands.epic_cmd import admit_run_child, admit_run_issue
 
-        if why := run_issue_refusal(repo_root, issue):
-            err_console.print(why, markup=False, soft_wrap=True)
-            raise typer.Exit(2)
+        admit_run_issue(repo_root, issue)
+        admit_run_child(repo_root, issue, branch, fetch=not no_fetch, to=stealth_ref)
     pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(
@@ -1341,6 +1340,8 @@ def start_cmd(
         raise typer.Exit(2) from e
 
     if workspace.resolve() != repo_root.resolve():
+        if issue is not None:
+            admit_run_child(workspace, issue, branch, fetch=not no_fetch, base=repo_root)
         # RE-RESOLVE inside the workspace (review r5-e3). The first resolution
         # is a cheap name check, done before anything is provisioned so a typo
         # costs no worktree; but `advance` runs in the WORKSPACE, and a repo

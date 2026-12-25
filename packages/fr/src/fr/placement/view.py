@@ -466,13 +466,20 @@ class PlacementView(ArtifactView):
         with self._reading():
             return self.layout(commit).every(kind, problems=problems)
 
+    def epics(self) -> dict[str, str]:
+        return self._epic_files("epic.md")
+
     def epic_closed(self) -> dict[str, str]:
+        return self._epic_files("closed.yaml")
+
+    def _epic_files(self, name: str) -> dict[str, str]:
+        """Epic slug -> the text of its file *name* at the ref."""
         sha = self._clean(None)
         top = f"{self.prefix}/{EPICS}" if self.prefix else EPICS
         with self._reading():
             names = {
                 parts[0]: n for n in _ls(self.repo, sha, top)
-                if (parts := n.removeprefix(f"{top}/").split("/"))[1:] == ["closed.yaml"]
+                if (parts := n.removeprefix(f"{top}/").split("/"))[1:] == [name]
             }  # fmt: skip
             texts = _cat(self.repo, sha, list(names.values()))
         return {slug: texts[name] for slug, name in names.items()}

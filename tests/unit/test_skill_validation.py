@@ -43,6 +43,14 @@ def test_epic_intake_gate_present(skill_name: str) -> None:
         assert needle in paragraph, f"{skill_name}/SKILL.md lost its epic intake gate: {needle!r}"
 
 
+@pytest.mark.parametrize("skill_name", ["fr-goal", "fr-brainstorming"])
+def test_an_issue_is_looked_up_before_readiness(skill_name: str) -> None:
+    """gh#2170: the readiness check needs an S id, so the lookup that finds it comes first."""
+    text = next(d for d in _SKILL_DIRS if d.name == skill_name).joinpath("SKILL.md").read_text()
+    intake = text[text.index("**Epic intake.**") :]
+    assert intake.index("fr epic child <issue>") < intake.index("fr epic check <slug> --ready")
+
+
 @pytest.mark.parametrize("skill_name", sorted(_ACCEPTANCE_CONTENT))
 def test_acceptance_duty_present(skill_name: str) -> None:
     matches = [d for d in _SKILL_DIRS if d.name == skill_name]
