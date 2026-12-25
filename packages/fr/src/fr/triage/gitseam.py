@@ -1790,7 +1790,7 @@ class Worktree:
              "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
             self.path,
         ).strip()  # fmt: skip
-        self._refuse_hand_merges(bound)
+        self._refuse_hand_merges(bound, base)
         argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
                 "--end-of-options", bound]  # fmt: skip
         if git_ok(argv, self.path):
@@ -1798,38 +1798,49 @@ class Worktree:
         git_ok(["rebase", "--abort"], self.path)
         raise GitError(f"`git rebase --onto {new_base} {upstream}` failed in {self.path}")
 
-    def _refuse_hand_merges(self, bound: str) -> None:
+    def _refuse_hand_merges(self, bound: str, base: str) -> None:
         """Refuse a merge commit in `bound..HEAD` whose files differ from what git merges by
         itself (gh#2225): that change is in no other commit, so the replay would lose it and
-        report success."""
+        report success. Newest first, so no merge after the one refused holds anything."""
         listed = git(["rev-list", "--merges", "--parents", f"{bound}..HEAD"], self.path)
         for line in listed.splitlines():
             merge, *parents = line.split()
-            short = merge[:12]
             if len(parents) > 2:  # noqa: PLR2004 — git compares no octopus with its own merge
-                raise GitError(
-                    f"merge commit {short} has {len(parents)} parents, so whether it holds "
-                    "changes of its own cannot be told, and the replay would drop them; merge "
-                    "its branches one at a time"
-                )
-            out = git_bytes(
-                ["show", "--format=", "--remerge-diff", "--no-renames", "--name-only", "-z", merge],
-                self.path,
-            )
-            own = sorted({p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p})
-            if own:
-                shown = ", ".join(map(repr, own[:5]))
+                what = f"has {len(parents)} parents, so git cannot tell what it changes itself"
+            else:
+                out = git_bytes(
+                    ["show", "--format=", "--remerge-diff", "--no-renames", "--name-only", "-z",
+                     merge],
+                    self.path,
+                )  # fmt: skip
+                own = sorted({p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p})
+                if not own:
+                    continue
+                what = f"changes {', '.join(map(repr, own[:5]))}"
                 if len(own) > 5:  # noqa: PLR2004 — the first few name the merge's change
-                    shown += f" and {len(own) - 5} more"
-                tip = git(["rev-parse", "--short=12", "HEAD"], self.path).strip()
-                raise GitError(
-                    f"merge commit {short} changes {shown} beyond what the merge itself brings "
-                    "in, and the replay drops merge commits, so those changes would be lost. "
-                    f"Put them in an ordinary commit: in {self.path}, `git reset --hard "
-                    f"{short}^1`, make the same changes there (`git show --remerge-diff {short}` "
-                    "prints them), commit, then cherry-pick what followed the merge (the tip "
-                    f"was {tip})"
-                )
+                    what += f" and {len(own) - 5} more"
+                what += " beyond what the merge itself brings in"
+            raise GitError(
+                f"merge commit {merge[:12]} {what}, and the replay drops merge commits, so its "
+                "own changes would be lost. Make it an ordinary commit, then re-run:\n"
+                + "\n".join(f"  {c}" for c in self._linear_recipe(merge, parents, bound, base))
+            )
+
+    def _linear_recipe(self, merge: str, parents: list[str], bound: str, base: str) -> list[str]:
+        """The commands that put *merge*'s files in one ordinary commit on top of the parent
+        *base* holds (the default branch's side, so its own commits are not replayed), then the
+        branch's own later commits after it."""
+        onto = next(
+            (p for p in parents if git_ok(["merge-base", "--is-ancestor", p, base], self.path)),
+            parents[-1],
+        )
+        at = f"git -C {shlex.quote(str(self.path))}"
+        recipe = [f"{at} reset --hard {onto}", f"{at} read-tree -u --reset {merge}"]
+        if not git_ok(["diff", "--quiet", onto, merge], self.path):  # else nothing to commit
+            recipe.append(f'{at} commit -m "the evidence of {merge[:12]}"')
+        later = git(["rev-list", "--reverse", "--no-merges", "HEAD", f"^{merge}", f"^{bound}"],
+                    self.path).split()  # fmt: skip
+        return [*recipe, *([f"{at} cherry-pick {' '.join(later)}"] if later else [])]
 
     def push(self, branch: str, *, force: bool = False) -> None:
         """Push HEAD to *branch*; *force* overwrites it, for a branch fr owns (the

@@ -32,7 +32,7 @@ import typer
 
 from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.gates import POST_MERGE_OPS_GATE as OPS
-from fr.ghclient import UnsupportedForgeOperation
+from fr.ghclient import UnsupportedForgeOperation, require_supported
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import held_gates, passed_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
@@ -635,6 +635,7 @@ def pass_command(
 
     try:
         client = client_for_url(f"https://{forge_host}/{repo}")
+        require_supported(client, "edit_pr_labels")  # before any write: the ledger's comes first
         view = client.pr_view(repo, pr)
     except _FORGE_FAILURES as exc:
         _refuse(f"cannot read PR #{pr} of {repo} on {forge_host}: {exc}")

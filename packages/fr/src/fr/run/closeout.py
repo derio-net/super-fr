@@ -738,7 +738,7 @@ class OpsCommands:
 def ops_commands(repo_root: Path, state: RunState) -> OpsCommands:
     """The one place an ops-gated run's commands are written for a hand-off or a brief."""
     from fr.acceptance.model import AcceptanceError
-    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, gate_of
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, gate_of, ordered_instances
     from fr.ops.load import OpsLoadError
     from fr.run.followup import is_planless
     from fr.verification.exit import run_exit
@@ -749,24 +749,38 @@ def ops_commands(repo_root: Path, state: RunState) -> OpsCommands:
         return OpsCommands(command)
     pre = f"{command} --gate {PRE_MERGE_GATE}"
     try:
-        gates = sorted(map(str, run_exit(repo_root, state).gates))
+        exit_ = run_exit(repo_root, state)
     except AcceptanceError, OpsLoadError, SectionError, OSError:
         return OpsCommands(pre)  # which units it owes cannot be told: the gate names the cause
     from fr.ops.gate import pr_number
 
     pr = pr_number(_emitted(state, "pr"))
     named = f" --pr {pr}" if pr is not None else ""
-    passes = tuple(
+    # `fr gate pass` refuses an instance while an earlier one holds the PR, so the walk is in
+    # the declared order, a tester instance between two ops-post ones included
+    walk = list(ordered_instances(exit_.gates, exit_.envs))
+    while walk and gate_of(walk[-1]) != POST_MERGE_OPS_GATE:
+        walk.pop()  # what follows the last ops-post instance is the tester's own work
+    steps = [
         f"fr gate pass{named} --gate {g} --run {state.run} --notes '<what passed it>' --yes"
-        for g in gates
         if gate_of(g) == POST_MERGE_OPS_GATE
+        else f"fr tester gate --run {state.run} --yes"
+        for g in walk
+    ]
+    apply = (f"fr ops apply --run {state.run} --phase post-merge --yes",) if walk else ()
+    return OpsCommands(pre if PRE_MERGE_GATE in exit_.gates else None, (*apply, *steps))
+
+
+def _planless_ops_lines(repo_root: Path, commands: OpsCommands) -> list[str]:
+    """The DevOps brief's instructions for a fix with no plan. Under `repo` the ops evidence
+    is committed on the ops workspace's branch, so only that checkout can pass its gates."""
+    from fr.artifacts.paths import outside_repo
+
+    where = (
+        "that workspace's worktree, which holds their evidence"
+        if outside_repo(repo_root) is None
+        else "the base clone"
     )
-    apply = (f"fr ops apply --run {state.run} --phase post-merge",) if passes else ()
-    return OpsCommands(pre if PRE_MERGE_GATE in gates else None, (*apply, *passes))
-
-
-def _planless_ops_lines(commands: OpsCommands) -> list[str]:
-    """The DevOps brief's instructions for a fix with no plan."""
     lines = [
         "",
         "This run is a fix with no plan, so the DevOps stage runs only its pre-merge unit.",
@@ -782,8 +796,8 @@ def _planless_ops_lines(commands: OpsCommands) -> list[str]:
     if commands.after_merge:
         lines += [
             "",
-            "After the PR merges, run its post-merge ops in an ops workspace, then pass each gate",
-            "it owes from the base clone:",
+            "After the PR merges, run its post-merge ops in an ops workspace. Then, on the host,",
+            f"pass each gate it owes in this order, from {where}:",
             "",
             *(f"    {c}" for c in commands.after_merge),
         ]
@@ -854,7 +868,7 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
             lines.append(f"{name}: {value}")
     commands = ops_commands(repo_root, state)
     if is_planless(state):
-        return "\n".join([*lines, *_planless_ops_lines(commands), "", *dod_text])
+        return "\n".join([*lines, *_planless_ops_lines(repo_root, commands), "", *dod_text])
     lines += [
         "",
         "This run's effective gates include an ops gate (`ops-pre`, `ops-post`), so its",

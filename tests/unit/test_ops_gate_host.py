@@ -101,6 +101,7 @@ def test_acting_is_refused_before_anything_runs_naming_what_the_forge_lacks(
     for op in ("pr_checks", "pr_required_checks", "edit_pr_labels", "list_issue_comments"):
         assert op in flat
     assert "pr_view" not in flat and "gitlab" in flat and "nothing" in flat
+    assert "preview" not in flat  # Gitea has none, nor has a planless tester walk on GitLab
     assert ran == [] and gitlab_repo[1] == []
 
 
@@ -175,7 +176,7 @@ def test_a_gate_cannot_be_built_without_its_remote_write_gate() -> None:
 # ------------------------------------------------------------- gh#2195: the printed command
 
 
-def _planless(gates: list[str]) -> RunState:
+def _planless() -> RunState:
     return RunState(
         run="r1",
         workflow="fr-debugging@2",
@@ -189,14 +190,17 @@ def _planless(gates: list[str]) -> RunState:
     )
 
 
-def _with_gates(monkeypatch: pytest.MonkeyPatch, gates: list[str]) -> RunState:
+def _with_gates(
+    monkeypatch: pytest.MonkeyPatch, gates: list[str], envs: tuple[str, ...] = ()
+) -> RunState:
     from types import SimpleNamespace
 
     monkeypatch.setattr(
-        "fr.verification.exit.run_exit", lambda *a, **k: SimpleNamespace(gates=tuple(gates))
+        "fr.verification.exit.run_exit",
+        lambda *a, **k: SimpleNamespace(gates=tuple(gates), envs=envs),
     )
     monkeypatch.setattr("fr.run.dod.dod_section", lambda *a, **k: (["DOD"], None))
-    return _planless(gates)
+    return _planless()
 
 
 def test_a_planless_runs_hand_off_and_brief_name_the_unit(
@@ -205,14 +209,14 @@ def test_a_planless_runs_hand_off_and_brief_name_the_unit(
     from fr.commands.run_cmd import _closeout_handoff_lines
     from fr.run.closeout import devops_brief
 
-    state = _with_gates(monkeypatch, ["ops-pre", "ops-post@prod"])
+    state = _with_gates(monkeypatch, ["ops-pre", "ops-post@prod"], ("prod",))
     lines = _closeout_handoff_lines(tmp_path, state, committed=False)
     assert lines[-1].strip() == "fr ops gate --run r1 --gate ops-pre"
     brief = devops_brief(tmp_path, state)
     commands = [line.strip() for line in brief.splitlines() if line.startswith("    fr ")]
     assert commands == [
         "fr ops gate --run r1 --gate ops-pre",
-        "fr ops apply --run r1 --phase post-merge",
+        "fr ops apply --run r1 --phase post-merge --yes",
         "fr gate pass --pr 1 --gate ops-post@prod --run r1 --notes '<what passed it>' --yes",
     ]
 
@@ -229,6 +233,38 @@ def test_a_planless_run_with_only_post_merge_ops_is_handed_the_pickup(
     assert lines[-1].strip() == "fr pickup --run r1"
     brief = devops_brief(tmp_path, state)
     assert "fr ops gate" not in brief and "fr ops apply --run r1 --phase post-merge" in brief
+
+
+def test_a_planless_runs_passes_follow_the_declared_environment_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr gate pass` refuses an instance while an earlier one, a tester's included, holds."""
+    from fr.run.closeout import ops_commands
+
+    gates = ["ops-post@prod", "tester@staging", "ops-post@staging", "tester@prod"]
+    state = _with_gates(monkeypatch, gates, ("staging", "prod"))
+    commands = ops_commands(tmp_path, state)
+    assert commands.gate is None
+    assert [c.partition(" --notes")[0] for c in commands.after_merge] == [
+        "fr ops apply --run r1 --phase post-merge --yes",
+        "fr gate pass --pr 1 --gate ops-post@staging --run r1",
+        "fr tester gate --run r1 --yes",
+        "fr gate pass --pr 1 --gate ops-post@prod --run r1",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("placement", "where"),
+    [(None, "from that workspace's worktree"), ("quiet", "from the base clone")],
+)
+def test_a_planless_brief_passes_gates_where_their_evidence_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, placement: str | None, where: str
+) -> None:
+    from fr.run.closeout import devops_brief
+
+    state = _with_gates(monkeypatch, ["ops-post"])
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: placement)
+    assert where in devops_brief(tmp_path, state)
 
 
 def test_a_planned_runs_command_names_no_unit(tmp_path: Path) -> None:
@@ -301,3 +337,31 @@ def test_a_profile_that_is_no_mapping_is_an_unread_one(tmp_path: Path) -> None:
     profiles_file(root).write_text("profiles: [ops]\n")
     with pytest.raises(ops_profile.ProfilesUnreadError):
         ops_profile.ops_profiles(root)
+
+
+# ------------------------------------------------------------- gate passes on such a forge
+
+
+@pytest.mark.parametrize("flags", [[], ["--yes"]], ids=["preview", "act"])
+def test_a_gate_pass_records_nothing_when_the_forge_cannot_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """Under `forge.comments: off` the ledger record is pushed before the label moves, so a
+    forge with no label write must stop the pass first."""
+    from fr.commands import gate_cmd
+
+    class Client(RealGlabClient):
+        def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+            return {"state": "MERGED", "labels": ["gate:tester"], "head_oid": HEAD}
+
+    monkeypatch.chdir(_repo(tmp_path / "r"))
+    recorded: list[object] = []
+    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: Client())
+    monkeypatch.setattr(gate_cmd, "_forge_policy", lambda *a: (False, "off"))
+    monkeypatch.setattr(gate_cmd, "_ledger_home", lambda *a, **k: object())
+    monkeypatch.setattr(gate_cmd, "_record_in_ledger", lambda *a, **k: recorded.append(a) or True)
+    args = ["--pr", "5", "--gate", "tester", "--repo", "g/p", "--host", "gitlab.com",
+            "--notes", "n", "--walks", "owed", "--tracker", "g/p#1"]  # fmt: skip
+    result = runner.invoke(app, ["gate", "pass", *args, *flags])
+    assert result.exit_code == 2, result.output
+    assert "edit_pr_labels" in result.output and recorded == []

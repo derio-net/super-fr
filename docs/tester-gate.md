@@ -105,7 +105,7 @@ labels. A forge error is a refusal that names the error.
 
 The walker uses the forge that the checkout declares. On GitLab and Gitea, `--yes` stops
 before the first step and names the operations that fr cannot do there yet. On GitLab the
-preview works.
+preview of a run that has a plan works.
 
 ## What are the stages?
 

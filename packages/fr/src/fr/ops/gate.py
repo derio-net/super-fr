@@ -300,8 +300,8 @@ def unsupported_refusal(forge: Any, needs: type = GateForge) -> str | None:
         return None
     return (
         f"fr's {getattr(forge, 'backend', 'unknown')} support lacks operations this gate needs: "
-        f"{', '.join(lacks)} (tracked in {FORGE_PARITY_ISSUE}); nothing was done. The preview "
-        "(without --yes), `fr ops trust` and `fr ops status` still work"
+        f"{', '.join(lacks)} (tracked in {FORGE_PARITY_ISSUE}); nothing was done. `fr ops trust` "
+        "and `fr ops status` still work"
     )
 
 

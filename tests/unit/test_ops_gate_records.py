@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import shlex
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -234,63 +236,102 @@ def test_stage_3s_rebase_keeps_evidence_main_once_had_too(tmp_path: Path) -> Non
 
 
 def _hand_merge(tmp_path: Path, *, edit: dict[str, str | None]) -> tuple[Path, str, str]:
-    """An ops branch whose hand merge of main also makes *edit* (path to text, None to delete);
-    `(repo, cut, the merge)`."""
+    """An ops branch whose hand merge of main also makes *edit* (path to text, None to delete),
+    with ordinary evidence before and after it, and main moved on since; `(repo, cut, merge)`.
+    Both sides edit `both`, so the merge also resolves a conflict when *edit* names it."""
     repo = make_repo(tmp_path)
 
-    def commit(text: str, subject: str, name: str) -> str:
-        (repo / name).write_text(text)
+    def commit(files: dict[str, str], subject: str) -> str:
+        for name, text in files.items():
+            (repo / name).write_text(text)
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", subject)
         return git(repo, "rev-parse", "HEAD").strip()
 
-    cut = commit("1\n", "base", "f")
+    conflict = "both" in edit
+    cut = commit({"f": "1\n", "both": "0\n"}, "base")
     git(repo, "checkout", "-q", "-b", "ops")
-    commit("e\n", "evidence", "ev")
+    commit({"ev": "e\n", **({"both": "ops\n"} if conflict else {})}, "evidence")
     git(repo, "checkout", "-q", "main")
-    commit("m\n", "later", "m")
+    commit({"m": "m\n", **({"both": "main\n"} if conflict else {})}, "later")
     git(repo, "checkout", "-q", "ops")
-    git(repo, "merge", "-q", "--no-commit", "--no-ff", "main")
+    merging = ["git", "-C", str(repo), "merge", "-q", "--no-commit", "--no-ff", "main"]
+    assert subprocess.run(merging, capture_output=True).returncode == int(conflict)
     for name, text in edit.items():
         (repo / name).unlink() if text is None else (repo / name).write_text(text)
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "hand merge")
-    return repo, cut, git(repo, "rev-parse", "HEAD").strip()
+    merge = git(repo, "rev-parse", "HEAD").strip()
+    commit({"after": "a\n"}, "later evidence")
+    git(repo, "checkout", "-q", "main")
+    commit({"f": "2\n"}, "later still")
+    git(repo, "checkout", "-q", "ops")
+    return repo, cut, merge
+
+
+def _follow(said: str) -> None:
+    """Run the refusal's recipe exactly as it is printed."""
+    recipe = [line.strip() for line in said.splitlines() if line.startswith("  git ")]
+    assert recipe
+    for line in recipe:
+        subprocess.run(shlex.split(line), check=True, capture_output=True)
 
 
 @pytest.mark.parametrize(
     "edit",
-    [{"proof \u00e9": "only here\n"}, {"ev": "e\nmore\n"}, {"ev": None}],
-    ids=["added", "changed", "deleted"],
+    [
+        {"proof \u00e9": "only here\n"},
+        {"ev": "e\nmore\n"},
+        {"ev": None},
+        {"m": "m\nedited\n"},
+        {"m": None},
+        {"both": "resolved\n"},
+    ],
+    ids=["added", "changed", "deleted", "mains-changed", "mains-deleted", "conflict"],
 )
-def test_stage_3s_rebase_refuses_evidence_only_a_hand_merge_holds(
+def test_stage_3s_rebase_refuses_what_only_a_hand_merge_holds(
     tmp_path: Path, edit: dict[str, str | None]
 ) -> None:
     """gh#2225: the linear replay drops a merge commit, so what only that commit holds would be
-    lost under a success. It refuses, names both, and leaves the branch where it was."""
+    lost under a success. It refuses, names both, and leaves the branch where it was; its
+    recipe, followed to the letter, carries every change over."""
     from fr.triage.gitseam import Worktree
 
     repo, cut, merge = _hand_merge(tmp_path, edit=edit)
-    (repo / "later").write_text("l\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "later evidence")
     tip = git(repo, "rev-parse", "HEAD")
     with pytest.raises(GitError) as caught:
         Worktree(repo).rebase_onto("main", cut)
     said = str(caught.value)
-    assert merge[:12] in said and next(iter(edit)) in said
+    assert merge[:12] in said and repr(next(iter(edit))) in said
     assert git(repo, "rev-parse", "HEAD") == tip
 
+    _follow(said)
+    Worktree(repo).rebase_onto("main", cut)
+    want = {"f": "2\n", "both": "0\n", "m": "m\n", "ev": "e\n", "after": "a\n", **edit}
+    for name, text in want.items():
+        file = repo / name
+        assert (file.read_text() if file.exists() else None) == text, name
+    assert git(repo, "rev-list", "--merges", "main..ops") == ""
 
-def test_the_refusals_recipe_carries_the_evidence_over(tmp_path: Path) -> None:
+
+def test_stage_3s_rebase_refuses_an_octopus_merge_with_a_recipe_that_works(
+    tmp_path: Path,
+) -> None:
     from fr.triage.gitseam import Worktree
 
-    repo, cut, merge = _hand_merge(tmp_path, edit={"proof": "only here\n"})
-    git(repo, "reset", "-q", "--hard", f"{merge}^1")
-    git(repo, "checkout", merge, "--", "proof")
-    git(repo, "commit", "-qm", "the merge's evidence")
+    repo, cut, _ = _hand_merge(tmp_path, edit={})
+    git(repo, "checkout", "-q", "-b", "side", cut)
+    (repo / "side").write_text("s\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "side")
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "merge", "-q", "-m", "octopus", "main", "side")
+    assert len(git(repo, "rev-list", "--parents", "-1", "HEAD").split()) == 4
+    with pytest.raises(GitError, match="3 parents") as caught:
+        Worktree(repo).rebase_onto("main", cut)
+    _follow(str(caught.value))
     Worktree(repo).rebase_onto("main", cut)
-    assert (repo / "proof").read_text() == "only here\n" and (repo / "m").exists()
+    assert {"ev", "after", "side", "m"} <= {p.name for p in repo.iterdir()}
 
 
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
