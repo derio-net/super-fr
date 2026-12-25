@@ -263,3 +263,8 @@ Status names it; intake refuses a live one. Commit 0fe939528c.
 ### rework-20-resolved · finding [fixed] · resolves rework-20: A malformed key the checkout added to a landed spec was dropped
 
 The name test is gone; the merge-base comparison alone decides. Commit 1af07feeca.
+
+<!-- fr:journal kind=discovery scope=debug id=reopened-for-main created=2026-12-25T02:21:26+00:00 -->
+### reopened-for-main · discovery · Reopened to shorten the guide's sentences and merge main; the causes and the followup are unchanged
+
+CI's writing-standards check refused six sentences of docs/epics.md. They are shorter now, AGENTS.md names epic/intake.py, and origin/main (v11.5.4, batch gate-records) is merged without a conflict.
