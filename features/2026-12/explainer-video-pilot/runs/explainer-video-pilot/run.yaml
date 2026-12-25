@@ -237,7 +237,52 @@ steps:
           returned: '2026-12-25T20:21:49+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T20:22:04+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-25T20:22:04+00:00'
+          ticket:
+            id: 6b378b6fd61ad7cc5577be1ec4716e172f8c2790911d1eb01f80967c2f4983ce
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-explainer-video-pilot
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-explainer-video-pilot
+              plan: plan:2026-12-explainer-video-pilot--explainer-video-pilot
+            effect: command
+            inputs:
+              spec: 4c8cd6258eb0b723a04a0a1c2842bbc3624576208d983954fa7694272e3f763d
+              plan: 4e4cd2698ab457d9727ccf5c532d4ef7a9a258a79e856bfc31ccce9dc28f936d
+            product_head: acec00d3fd99cf1c2acb2e55436413d9f2c5bdec
+            code_tree: 764ae3880b7a8dabaf421691284b6f6351a9c9b721eec4cd00d37746b2b66314
+            changes: []
+            predecessor: fc19b6076f5bcef4235c195ea3526b923c623f45b0f0d048371f36cd4473c1e9
+            revision: d5288004f8e8760490e3f76b2f40d5a6b9c8839e7a358e648f37d954ec4f2ccf
+            transitions: []
   implement:
     state: pending
     members:
