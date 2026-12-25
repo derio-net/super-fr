@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fr.isolation import adopt
 from fr.isolation.sessions import attach, read_session_index
-from fr.isolation.types import IsolationError, load_state
+from fr.isolation.types import IsolationError, IsolationState, load_state
 
 from tests.unit.test_isolation import _commit_in_worktree, make_repo_with_origin
 
@@ -43,13 +43,13 @@ def test_enter_workspace_cuts_the_branch_from_origin_and_a_second_call_resumes(
     assert load_state(repo, "feat/batch-x") is not None
 
     calls: list[str] = []
-    real = adopt._select_target
+    real = adopt._recorded_target
 
-    def counting(root: Path) -> object:
+    def counting(root: Path, state: IsolationState) -> object:
         calls.append(str(root))
-        return real(root)
+        return real(root, state)
 
-    monkeypatch.setattr(adopt, "_select_target", counting)
+    monkeypatch.setattr(adopt, "_recorded_target", counting)
     assert adopt.enter_workspace(repo, "feat/batch-x") == where
     assert calls == [str(repo)]  # `up` is called again: a resume, never a skip
 

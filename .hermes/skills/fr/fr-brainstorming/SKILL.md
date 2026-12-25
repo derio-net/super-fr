@@ -34,8 +34,8 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   Offer to run the fr-init interview immediately; if the operator declines,
   the brainstorm does not proceed. (Under fr-goal, treat it as a blocker:
   pause, fr-init, resume.) On a docker-less host that declares
-  `FR_ISOLATION_TARGET=worktree` (or in a prepared external container), `up`
-  succeeds without a profile — no stop, the worktree is the isolation.
+  `FR_ISOLATION_TARGET=worktree`, or `worktree` as the `isolation` key of `~/.config/fr/hosts.yaml` (or in
+  a prepared external container), `up` succeeds without a profile — no stop, the worktree is the isolation.
 - From here on, follow the fr-isolation skill's exec-bridge discipline:
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.

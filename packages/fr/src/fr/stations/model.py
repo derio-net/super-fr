@@ -4,8 +4,8 @@ R1, R4, R5, R10). Pure: text in, values out.
 - `.fr/stations.yaml` (`StationsFile`): per station, the capabilities it `requires`, the
   isolation `profile` it runs in and the most sessions of it at once (`limit`).
 - `hosts.yaml` (`HostFile`): per station, the ordered bindings that staff it on this host
-  (the first, then its fallbacks), the profiles the host can enter, its `slots` and the
-  spaces it serves.
+  (the first, then its fallbacks), the profiles the host can enter, how it isolates a new
+  workspace, its `slots` and the spaces it serves.
 
 Both are closed-world: an unknown or repeated key, an unknown capability, a malformed name and
 a wrong type are a `StationsError` naming the file and the field. A model name passes
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Annotated, Any, Final, NoReturn
+from typing import Annotated, Any, Final, Literal, NoReturn
 
 import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, ValidationError
@@ -143,6 +143,9 @@ class HostFile(_Closed):
     schema_version: StrictInt
     bindings: dict[StationName, Annotated[list[Binding], Field(min_length=1)]] = {}
     profiles: tuple[Profile, ...] = ()
+    isolation: Literal["devcontainer", "worktree"] | None = None
+    """How a new workspace on this host isolates when `FR_ISOLATION_TARGET` is unset
+    (`fr.isolation.mode`, gh#2069); None: the host does not say."""
     slots: Positive | None = None
     spaces: tuple[Space, ...] = ()
 

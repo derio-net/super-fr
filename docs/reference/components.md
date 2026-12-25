@@ -38,7 +38,8 @@ entry-point group. So to add a runner, you do not edit `fr-dispatch`.
   The `forge:` service in `.fr/profiles.yaml`, in the repo's configuration space (on
   `fr-config` under quiet), selects the CLI. When that is absent, the git remote selects it.
 - Docker, for the default devcontainer isolation. A host without Docker can isolate with
-  a worktree alone (`FR_ISOLATION_TARGET=worktree`).
+  a worktree alone ([`isolation: worktree`](../stations.md#a-host-without-docker) in its
+  host file, or `FR_ISOLATION_TARGET=worktree`).
 - [uv](https://docs.astral.sh/uv/), for the `fr` CLI. `fr` needs Python 3.14 or newer. When the
   host has no such Python, uv downloads one.
 - `git`, `jq` and `rsync`: the installer checks for them first and names any that is absent.

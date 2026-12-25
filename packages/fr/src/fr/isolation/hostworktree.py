@@ -15,15 +15,20 @@ enforcement.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, ClassVar
 
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
+from fr.isolation.mode import ENV, WORKTREE, creation_mode
 from fr.isolation.reap import GcAction
 from fr.isolation.types import (
     IsolationError,
     IsolationState,
     carried_state,
+    discover_profiles,
+    load_state,
+    recorded_mode,
     require_acts_for_placement,
     save_state,
 )
@@ -44,6 +49,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         stealth: Any = None,
         acts_for: str | None = None,
     ) -> IsolationState:
+        self._profile_guard(profile, branch)
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)
@@ -74,6 +80,44 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         )
         self._spawn_gc()
         return state
+
+    def _profile_guard(self, profile: str | None, branch: str) -> None:
+        """A host worktree has no profile's access, so it answers a request for one only when
+        this process chose the mode itself (`FR_ISOLATION_TARGET=worktree`, or a cloud
+        session's default). Otherwise a named profile is refused (gh#2069), and a new
+        workspace the host file put here says which of the repo's profiles it leaves out."""
+        try:
+            recorded = load_state(self.repo_root, branch)
+        except ValueError, OSError:  # an unreadable record: `up` replaces it, as new
+            recorded = None
+        ours = recorded is not None and recorded_mode(recorded) == WORKTREE
+        resumed = ours and recorded is not None and Path(recorded.worktree).is_dir()
+        if resumed and profile is None:
+            return
+        chosen = creation_mode()
+        if chosen.mode == WORKTREE and chosen.host_file is None:
+            return
+        if profile is not None:
+            if ours:  # its directory may be gone: the record still brings `up` here
+                go_on = "Omit --profile to go on in it, or remove" if resumed else "Remove"
+                raise IsolationError(
+                    f"profile `{profile}` was asked for, and the workspace of {branch} is a host "
+                    f"worktree, which has no profile's access. Nothing was changed. {go_on} it "
+                    f"with `fr isolation down --branch {branch}`, then run this again with "
+                    f"{ENV}=devcontainer"
+                )
+            raise IsolationError(
+                f"profile `{profile}` was asked for, and {chosen.host_file} says `isolation: "
+                "worktree`: a host worktree has this host's own environment and no profile's "
+                f"access. Nothing was created. Use a host that can enter `{profile}`; or set "
+                f"{ENV}=devcontainer to enter it here, or {ENV}=worktree to go without it"
+            )
+        if chosen.mode == WORKTREE and (left_out := discover_profiles(self.repo_root)):
+            print(
+                f"isolation: {chosen.host_file} says `isolation: worktree`, so this workspace "
+                f"has the host's own environment; no profile applies ({', '.join(left_out)})",
+                file=sys.stderr,
+            )
 
     def exec(self, state: IsolationState, argv: list[str]) -> int:
         """Plain subprocess in the worktree, host env inherited — the argv is run

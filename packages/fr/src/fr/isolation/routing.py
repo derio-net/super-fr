@@ -1,6 +1,6 @@
 """Build the backend for an EXISTING workspace from its recorded mode (gh#569).
 
-The rule: ``FR_ISOLATION_TARGET`` selects the mode only where no workspace
+The rule: ``fr.isolation.mode`` selects the mode only where no workspace
 exists yet — ``up``, gc's discovery sweep, and ``verify-merge`` on a branch
 whose workspace was already reaped. Every command that addresses a workspace
 that exists (exec, restart, status, down, down --all, verify-merge, and gc's

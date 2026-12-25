@@ -28,8 +28,9 @@ starts.
 
 You reach for fr-init when a repo has no profile yet, or when you want a second one. The
 usual trigger is a hard stop: in devcontainer mode, `fr isolation up` has nothing to
-build and the brainstorm will not start without one. (A docker-less host that sets
-`FR_ISOLATION_TARGET=worktree` isolates with the worktree alone and does not need a
+build and the brainstorm will not start without one. (A docker-less host with
+`isolation: worktree` in its [`hosts.yaml`](../stations.md#a-host-without-docker), or with
+`FR_ISOLATION_TARGET=worktree` set, isolates with the worktree alone and does not need a
 profile.)
 
 Unlike most fr skills, this one is interactive on purpose. What credentials a run may see

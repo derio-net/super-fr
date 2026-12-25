@@ -257,12 +257,9 @@ def _differs(copy: Path, mine: Path) -> str | None:
 
 def _creation_mode(primary: Path) -> str:
     """The isolation mode `fr isolation up` would create a new workspace in, read as it
-    reads it: an adopted external marker, else `FR_ISOLATION_TARGET` (unset in a cloud
-    session is `worktree`), else devcontainer."""
-    import os
-
-    from fr import cloud
+    reads it: an adopted external marker, else `fr.isolation.mode.creation_mode`."""
     from fr.isolation.external import ExternalTarget
+    from fr.isolation.mode import creation_mode
 
     try:
         external = ExternalTarget.detect(Path(primary))
@@ -270,10 +267,7 @@ def _creation_mode(primary: Path) -> str:
         external = None
     if external is not None:
         return "external"
-    mode = os.environ.get("FR_ISOLATION_TARGET")
-    if mode in (None, "") and cloud.detect():
-        return "worktree"
-    return "devcontainer" if mode in (None, "") else str(mode)
+    return creation_mode().mode
 
 
 def stealth_devcontainer_refusal(target: GateTarget, branch: str) -> str | None:
@@ -291,7 +285,10 @@ def stealth_devcontainer_refusal(target: GateTarget, branch: str) -> str | None:
         state = types.load_state(target.primary, branch)
     except ValueError, OSError:
         state = None
-    mode = types.recorded_mode(state) if state is not None else _creation_mode(target.primary)
+    try:
+        mode = types.recorded_mode(state) if state is not None else _creation_mode(target.primary)
+    except types.IsolationError as exc:
+        return f"{exc}. Nothing was done"
     if mode != "devcontainer":
         return None
     fix = (
