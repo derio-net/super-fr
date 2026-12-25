@@ -143,13 +143,13 @@ can only check your approval where it can read the session's transcript. On a ha
 where it cannot, a stealth session stops at `deliver` and tells you.
 
 The same settings also stop commands that write outside a session. `fr placement move`
-and `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt archive-pr`,
+and `migrate-branch`, `fr triage batch adopt`, `fr debt archive-pr`,
 `fr ops gate` and `fr tester gate` ask you on the terminal, once, before their first
 write whose setting is `ask`. For `fr ops gate` and `fr tester gate` under `git.pr: ask`
 alone, that write is, under `repo`, the housekeeping pull request, after their pushes;
 under quiet and stealth there is no housekeeping pull request, and the only one is
 `fr ops gate`'s code pull request, opened only when an operation changed product files. With no terminal
-six of them refuse. `fr debt archive-pr` instead says why, writes nothing and exits 0, so
+five of them refuse. `fr debt archive-pr` instead says why, writes nothing and exits 0, so
 its scheduled job stays green. The unattended triage driver does not ask:
 in such a repo it pushes no branch and opens no pull request (it still pushes its own lease
 and state). It holds the merge queue, and
