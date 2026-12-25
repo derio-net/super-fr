@@ -263,3 +263,66 @@ def test_p5_r11_an_eject_names_its_checks_structurally_and_an_old_one_by_its_det
     assert _one_state(_abc(_built(1, "s1", "a"), new), "a") == "red at head-a: lint, unit"
     old = _eject("a", head="head-a") | {"detail": "eject a: combination s1 failed twice (e2e)"}
     assert _one_state(_abc(_built(1, "s1", "a"), old), "a") == "red at head-a: e2e"
+
+
+def test_a_held_repos_entry_waits_on_the_hold_even_in_a_train() -> None:
+    """triage-board-fixes review p1-r5: a hold says `waiting: <hold>` before the train;
+    `landed` stays."""
+    from dataclasses import replace
+
+    qs = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    got = states(held)
+    assert got["a"] == "waiting: git.push: ask" and got["b"] == "waiting: git.push: ask"
+    landed = _abc(_built(1, "s1", "a"), _land("s1", "a"), base="s1",
+                  stages={"a": "merged", "b": "pr-open", "c": "pr-open"})  # fmt: skip
+    landed = replace(landed, config=replace(landed.config, hold="git.push: ask"))
+    assert states(landed)["a"] == "landed s1"
+
+
+def test_a_hold_speaks_only_for_a_pr_nothing_else_stops() -> None:
+    """triage-board-fixes review p1d-r1, p1d-r2: in a held repo a red, ejected or unapproved
+    PR keeps the state and the mover it has in a free one; none is admitted."""
+    from tests.unit.test_wave_queue_planner import _eject
+
+    ejected = _eject("a", head="head-a") | {"checks": ["lint"]}
+    qs = _abc(_built(1, "s1", "a"), ejected)
+    red = _live(101, "head-b", checks="failing", failing=("unit",))
+    qs = replace(qs, live={**qs.live, "b": red}, sessions={"a": "working", "b": "working"})
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    assert states(held) == {**states(qs), "c": "waiting: git.push: ask"}
+    free, plan = plan_queue(qs), plan_queue(held)
+    assert [a.kind for a in plan.actions] == ["queue-held"] and plan.entries == ()
+    assert not any(r.admits for r in plan.readiness.values())
+    assert plan.readiness["b"] == free.readiness["b"]  # its own red, its session's move
+    assert plan.readiness["c"].kind == "queue-held"
+    a = plan.readiness["a"]
+    assert a.kind == "queue-held" and a.facts.whose_move == "the session, working"
+    assert "red at head-a: lint" in a.facts.next_action
+
+
+def test_a_held_train_member_shows_what_else_stops_it() -> None:
+    """triage-board-fixes review p1e-r1: a train open when the settings turned to ask does not
+    hide its member's own red, conflict or running CI behind the hold."""
+    qs = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
+              _built(3, "s3", "c", parent="s2"))  # fmt: skip
+    live = {"a": _live(100, "head-a", checks="failing", failing=("unit",)),
+            "b": _live(101, "head-b", mergeable="CONFLICTING"),
+            "c": _live(102, "head-c", checks="pending")}  # fmt: skip
+    held = replace(qs, live=live, config=replace(qs.config, hold="git.push: ask"))
+    assert states(held) == {"a": "red at head-a: unit", "b": "conflicts: paths unknown",
+                            "c": "waiting: CI running"}  # fmt: skip
+
+
+def test_a_held_pr_that_waits_on_more_than_the_hold_keeps_its_mover() -> None:
+    """triage-board-fixes review p1e-r2."""
+    from fr.triage.readiness import batch_readiness, held_readiness
+
+    qs = _abc()
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    free = batch_readiness(qs.batches[0], qs)
+    only = held_readiness("a", held, "waiting: git.push: ask")
+    more = held_readiness("a", held, "waiting: gates of wave 1")
+    assert only.facts.whose_move != free.facts.whose_move
+    assert more.kind == "queue-held" and more.facts.whose_move == free.facts.whose_move
+    assert more.facts.next_action == "none: waiting: gates of wave 1"

@@ -18,7 +18,7 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import triage_batch_cmd
 from fr.labels import held_gates
-from fr.triage import wave_driver_snapshot
+from fr.triage import ci_none, wave_driver_snapshot
 from fr.triage.batch_drive import (
     GatedRow,
     GateLedger,
@@ -236,7 +236,7 @@ def gworld_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> GatedWorl
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW)
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: False)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: False)
     monkeypatch.setattr(triage_batch_cmd, "recollect", _recollect)
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: w)
     fake = DriveCheckout(tmp_path / "clone", w)

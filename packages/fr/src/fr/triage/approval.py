@@ -446,6 +446,20 @@ def labelled_first(
     return first_head(events, changes, APPROVED_FR.name, head, patch_id, patch_id_of, number)
 
 
+def first_refusal(
+    trust: TrustReader, number: int, head: str, patch_id: str | None,
+    patch_id_of: PatchIdOf | None,
+) -> str | None:  # fmt: skip
+    """Why PR #*number*'s first label counts for nothing at *head*, None when it counts: its
+    adder may not approve (`untrusted_label`), or the head labelled is not this one
+    (`labelled_first`). The rule `settle_approvals` records by, for a reader that writes
+    nothing: a label it refused to record is no approval to the queue or the board either."""
+    if (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None:
+        return why
+    at = labelled_first(trust, number, head, patch_id, patch_id_of)
+    return at.why if isinstance(at, Refused) else None
+
+
 def _ended(events: Sequence[BatchEvent], pr: int, view: Mapping[str, Any]) -> ApprovalEvent | None:
     """PR *pr*'s live approval when its labels were read and `approved-fr` is not among
     them (R1); None otherwise, and always for unread labels."""

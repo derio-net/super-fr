@@ -13,15 +13,14 @@ from datetime import datetime
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import APPROVED_FR, gate_held
+from fr.labels import gate_held
 from fr.triage.approval import (
     ApprovalVerdict,
     First,
     Unlabelled,
+    first_refusal,
     is_approved,
     judge_approval,
-    labelled_first,
-    untrusted_label,
     view_waits,
 )
 from fr.triage.batch import (
@@ -67,7 +66,6 @@ from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
-from fr.triage.labelled_head import Refused
 from fr.triage.ledger import LedgerRead, gated_rows_at
 from fr.triage.model import Batch, CancelEvent, Facts, Judgements
 from fr.triage.operator_entries import lineage_reads, operator_reads
@@ -180,19 +178,15 @@ class SnapshotMixin(DriverState):
                     ci_none=self._ci_none(repo),
                 )
                 head = str(view.get("head_oid") or "")
-                patch_ids = self._live_patch_ids(facts, repo, view)
+                patches = self._live_patch_ids(facts, repo, view)
                 approvals[e.batch.id], patch_id = judge_approval(
                     e.batch.events, e.pr.number, head, view.get("labels"),
-                    patch_ids, waits=view_waits(e.batch.events, view),
+                    patches, waits=view_waits(e.batch.events, view),
                 )  # fmt: skip
-                if isinstance(approvals[e.batch.id], First):  # by the rules that record it
-                    trust = self.trust(facts, repo)
-                    why = untrusted_label(trust, e.pr.number, APPROVED_FR.name)
-                    if why is None:
-                        at = labelled_first(trust, e.pr.number, head, patch_id, patch_ids)
-                        why = at.why if isinstance(at, Refused) else None
-                    if why is not None:  # hardening-2 R1; the board says why (l-errors-r2b)
-                        approvals[e.batch.id] = Unlabelled(why)
+                if isinstance(approvals[e.batch.id], First) and (why := first_refusal(
+                    self.trust(facts, repo), e.pr.number, head, patch_id, patches
+                )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
+                    approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = self._cancelled_only(
                     client,
                     repo,

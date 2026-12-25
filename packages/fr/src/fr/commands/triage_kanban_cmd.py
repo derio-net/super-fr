@@ -59,7 +59,10 @@ from fr.triage.batch_drive import (
     event_item_id,
     wave_group,
 )
+from fr.triage.board_reads import BoardReads, read_board
 from fr.triage.check import clearing_rule
+from fr.triage.ci_none import ci_none_at
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.components import (
     page,
     pages_present,
@@ -73,7 +76,7 @@ from fr.triage.driver import Mailbox
 from fr.triage.driver_record import stopped, stopped_line, view_inputs
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
-from fr.triage.gitseam import Checkout
+from fr.triage.gitseam import Checkout, NotAClone
 from fr.triage.kanban import BoardStatus, build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.lease import load_lease
@@ -371,8 +374,6 @@ def local_ci_none(facts: Facts) -> frozenset[str]:
     runs in when its origin is one of them: what the driver judges checks by, so the
     board asks for the approval label where the driver holds a PR (merge-train-safety
     p1-r2). Best effort: no clone, another repo or an unreadable one is none known."""
-    from fr.commands.triage_batch_cmd import ci_none_at  # it imports this module
-
     try:
         checkout = Checkout.at(None)
         origin = (checkout.origin_repo() or "").lower()
@@ -427,7 +428,7 @@ def board_gated(facts: Facts) -> GatedInputs:
         return GatedInputs()
     if repo is None:
         return GatedInputs()
-    host = next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
+    host = _host_of(facts, repo)
     clients: dict[str, Any] = {}
 
     def vouch(at: str, number: int, labels: Sequence[str]) -> Sequence[str]:
@@ -443,6 +444,48 @@ def board_gated(facts: Facts) -> GatedInputs:
         return GatedInputs(since=since, vouch=vouch, typed=typed)
     except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
         return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch, typed=typed)
+
+
+def _host_of(facts: Facts, repo: str) -> str:
+    """The forge host *repo*'s issues live on, github.com when the facts show none."""
+    return next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
+
+
+def board_reads(
+    facts: Facts,
+    judgements: Judgements,
+    ci_none: Collection[str] = (),
+    checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
+) -> BoardReads:
+    """The driver's live answers for a page this command renders (spec
+    2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
+    command runs in for the repo its origin is, or the clone *checkouts* names for it
+    (`board_reads.read_board`). *rerun_memo* is a driver's own, on the pages it writes. Never
+    raises."""
+    checkout: Checkout | None = None
+    origin, broken = "", None
+    try:
+        checkout = Checkout.at(None)
+        origin = ((checkout.origin_repo() if checkout else None) or "").lower()
+    except NotAClone:
+        pass  # no clone here: each repo's settings are a note
+    except Exception as exc:  # noqa: BLE001 — a clone git refuses: the note says why
+        checkout, broken = None, exc
+
+    def clone_for(repo: str) -> Path | None:
+        given = (checkouts or {}).get(repo.lower()) or (checkouts or {}).get(repo)
+        if given is not None:  # the driver's clone, when it gave its checkouts
+            return given
+        if broken is not None:
+            raise broken
+        return checkout.path if checkout is not None and repo.lower() == origin else None
+
+    def client_for(repo: str) -> Any:
+        return make_client(f"https://{_host_of(facts, repo)}/{repo}")
+
+    return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
+                      rerun_memo=rerun_memo)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -522,6 +565,7 @@ def write_board(
     ci_none: Collection[str] | None = None,
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
     writer: bool | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
@@ -533,10 +577,14 @@ def write_board(
     render and stored only by its one writer: *writer* True (the driver holding
     `drive.lock`, or its supervisor), or None while no driver runs anywhere
     (`_no_driver_anywhere`). False, or None beside a driver here or on another host,
-    observes in memory and leaves `dwell.json` alone, so nothing new reaches the ref push."""
+    observes in memory and leaves `dwell.json` alone, so nothing new reaches the ref push.
+
+    The driver's live answers (triage-board-fixes R1-R4) are read on the facts it draws, through
+    the clones in *checkouts* or the one it runs in (`board_reads`); what could not be read
+    is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
-    reads = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
-    statuses, notes = reads.statuses, reads.notes
+    sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
+    statuses, notes = sessions.statuses, sessions.notes
     rendered_at = now or datetime.now(UTC)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
@@ -557,15 +605,19 @@ def write_board(
     except Exception as exc:  # noqa: BLE001
         notes.append(f"plan overlap not checked: {one_line(exc)}")
         card_overlaps = {}
+    ci_none = local_ci_none(facts) if ci_none is None else ci_none
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
+    notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
-        notes=reads.session_notes,
-        ci_none=local_ci_none(facts) if ci_none is None else ci_none,
+        notes=sessions.session_notes,
+        ci_none=ci_none,
         scope_args=scope_args,
         final_envs=board_final_envs(facts),
         gated=board_gated(facts),
         overlaps=card_overlaps,
-        background=reads.background,
+        background=sessions.background,
+        reads=reads,
     )  # fmt: skip
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:
@@ -645,15 +697,23 @@ def recollect(
     *,
     only: frozenset[str] | None = None,
     after_write: Callable[[Facts, frozenset[str]], None] | None = None,
+    before_write: Callable[[], None] | None = None,
 ) -> None:
     """Collect facts.json as `fr triage collect` does (a full read carries nothing over; with
     *only*, the repos it names are re-read and the unchanged ones carried); tests replace this.
-    *only* and *after_write* are a paced pass's (spec 2026-10-12-quota-pacing R10, R11, R17).
-    A rate limit that did not raise (a repo skipped, a key unviewed) raises here, so the
-    watch backs off instead of rendering a half-read board."""
-    facts, _, _ = collect_into(scope, target, only=only, after_write=after_write)
+    *only* and *after_write* are a paced pass's (spec 2026-10-12-quota-pacing R10, R11, R17);
+    *before_write* runs before the first write (`collect_into`). A rate limit that did not
+    raise (a repo skipped, a key unviewed) raises here, so the watch backs off instead of
+    rendering a half-read board."""
+    facts, _, _ = collect_into(
+        scope, target, only=only, after_write=after_write, before_write=before_write
+    )
     if (reason := rate_limit_reason(facts)) is not None:
         raise RuntimeError(reason)
+
+
+class _DriverStartedError(Exception):
+    """A driver took the lock while a watch iteration ran: the iteration is dropped."""
 
 
 def _sleep(seconds: float) -> None:
@@ -695,6 +755,13 @@ def _watch(
     """Re-collect and re-render every *interval* seconds until interrupted (R12). A live
     drive keeps the board fresh itself, so an iteration that finds its lock held skips.
     The lock is read from *lock_dir* (`triage_cmd.drive_lock_dir`, p3-r3), else *target*.
+    It is looked for again after the probes, once the collect has read the forge (before
+    its first write), before the render and before the publish (triage-board-fixes R10): a
+    driver found there stops the iteration, which writes nothing more and publishes nothing
+    (found before the collect's first write, it leaves no facts, page or pacing state), and
+    the watch says once that a driver holds the lock. The watch
+    takes no lock itself, so a driver that starts between the last look and a write is not
+    excluded, only made very unlikely.
 
     The drive's pacing, shared through `pacing.json` (spec 2026-10-12-quota-pacing R17): an
     exhausted budget waits for its reset, below the floor the loop waits four intervals,
@@ -723,17 +790,28 @@ def _watch(
                 soft_wrap=True,
             )
 
+    def driver_holds() -> bool:
+        """Whether a live driver holds the lock now; said once until it is gone."""
+        nonlocal skipping
+        if (holder := live_driver(lock_at)) is None:
+            return False
+        if not skipping:
+            skipping = True
+            console.print(
+                f"a drive ({holder}) now holds the lock: skipping collect and render "
+                "until it is gone",
+                markup=False,
+                soft_wrap=True,
+            )
+        return True
+
+    def yield_to_driver() -> None:
+        if driver_holds():
+            raise _DriverStartedError
+
     try:
         while True:
-            if (holder := live_driver(lock_at)) is not None:
-                if not skipping:
-                    skipping = True
-                    console.print(
-                        f"a drive ({holder}) now holds the lock: skipping collect and render "
-                        "until it is gone",
-                        markup=False,
-                        soft_wrap=True,
-                    )
+            if driver_holds():
                 _sleep(interval)
                 continue
             skipping = False
@@ -752,15 +830,25 @@ def _watch(
                 plan = plan_paced_pass(
                     pacer, scope, target, _probe_forge(), essential=pace.essential, board=True
                 )
+                yield_to_driver()
                 quiet = not plan.collects
                 if plan.collects:
 
                     def stored(facts: Facts, carried: frozenset[str], plan: Any = plan) -> None:
                         pacer.after_collect(plan, facts, carried)
 
-                    recollect(scope, target, only=plan.only, after_write=stored)
+                    recollect(
+                        scope, target, only=plan.only, after_write=stored,
+                        before_write=yield_to_driver,
+                    )  # fmt: skip
                     pacer.record_digest(plan.digest)
+            except _DriverStartedError:
+                _sleep(interval)
+                continue
             except Exception as exc:  # noqa: BLE001
+                if driver_holds():  # a driver started: its pacing state, not ours (R10)
+                    _sleep(interval)
+                    continue
                 if pacer.limited(str(exc)):  # a limit waits for its reset, never retries
                     pace = pacer.rate_limited()
                     console.print(pacer.line(pace), markup=False, soft_wrap=True)
@@ -773,6 +861,9 @@ def _watch(
             if quiet and (target / page("batches").file).exists():
                 _sleep(_until(pace.until, interval) if pace.essential else interval)
                 continue  # nothing was read: the board on disk is still the facts' (R17)
+            if driver_holds():
+                _sleep(interval)
+                continue
             try:
                 with err_console.capture() as said:
                     out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
@@ -786,6 +877,9 @@ def _watch(
                 console.print(
                     f"wrote {out} ({plural(cards, 'batch')})", markup=False, soft_wrap=True
                 )
+                if driver_holds():
+                    _sleep(interval)
+                    continue
                 if publish_:
                     publish(scope, target, out, publish_failures)
                 if open_ and not opened:

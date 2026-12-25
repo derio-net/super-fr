@@ -20,7 +20,9 @@ def safe_reason(text: object, limit: int = LIMIT) -> str:
     from fr.debt.render import redact
     from fr.ops.mask import strip_control
 
-    flat = " ".join(redact(strip_control(str(text))).split())
+    # Masked before and after: an ESC marks where a token starts, and a control character
+    # inside one hides it.
+    flat = " ".join(redact(strip_control(redact(str(text)))).split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 

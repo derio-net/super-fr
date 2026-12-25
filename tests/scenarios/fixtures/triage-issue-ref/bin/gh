@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""A fake `gh` for tests/scenarios/triage-issue-ref.sh: every call is appended to
+$FAKE_GH_LOG and answered with the captured 404 of a missing path
+(tests/fixtures/github_rest/repo_contents_docs_no-such-path.error.json), its stderr with the
+world's hostile text written over it: a token-shaped secret and an ESC sequence, which fr
+must print masked and visible (spec 2026-12-batch-triage-board-fixes R7)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+CAPS = Path(__file__).resolve().parents[4] / "fixtures" / "github_rest"
+
+
+def main(argv: list[str]) -> int:
+    with open(os.environ["FAKE_GH_LOG"], "a") as log:
+        log.write(" ".join(argv) + "\n")
+    err = json.loads((CAPS / "repo_contents_docs_no-such-path.error.json").read_text())
+    sys.stdout.write(err["stdout"])
+    sys.stderr.write(err["stderr"].rstrip("\n") + " " + os.environ["FAKE_GH_HOSTILE"] + "\n")
+    return int(err["exit"])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
