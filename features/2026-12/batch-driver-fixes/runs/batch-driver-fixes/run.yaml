@@ -300,8 +300,12 @@ steps:
             code_tree: c1fe3767c55cca25c1fd23d8a42052f2380e5be60f54b28f5167b52ca32faf36
             changes: []
             predecessor: b45a8715d7f880642adc2c11c4b38f9e0509bd9abeb344f1b441fdc88271d21d
-            revision: ac2aa1a7d6e4cf83041593193e6448fc8123960ce3736ab740f50691f41e4232
-            transitions: []
+            revision: 4671921d088cdc9850c49d3c976354f1c7fe4ad4fd8553d4f167435894aa69df
+            transitions:
+            - predecessor: ac2aa1a7d6e4cf83041593193e6448fc8123960ce3736ab740f50691f41e4232
+              event: claim
+              results: {}
+          agent: DriverFixesPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
