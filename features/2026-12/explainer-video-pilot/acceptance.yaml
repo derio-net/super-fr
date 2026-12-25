@@ -1,0 +1,53 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-explainer-video-pilot
+repo: derio-net/super-fr
+rows:
+  - id: explainer-video-plays
+    capability: explainer-site
+    acceptance: A reader of the fr-goal explainer can play a narrated film about it
+      on the page, seek in it and switch captions on, and nothing is downloaded or played
+      until they ask.
+    origin:
+    - spec:2026-12-explainer-video-pilot#R1
+    - spec:2026-12-explainer-video-pilot#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    visual:
+      states:
+      - poster
+      - playing
+      - captions-on
+      - phone-width
+      interactions:
+      - play
+      - seek
+      - toggle-captions
+  - id: site-media-fail-closed
+    capability: explainer-site
+    acceptance: The site is never published with a missing, altered or unknown video
+      file, or with more video than the hosting limit allows for; the build stops and
+      names the file or the total.
+    origin:
+    - spec:2026-12-explainer-video-pilot#R4
+    - spec:2026-12-explainer-video-pilot#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: explainer-video-live
+    capability: explainer-site
+    acceptance: The published fr-goal page plays its film with sound, seeking and captions.
+    origin:
+    - spec:2026-12-explainer-video-pilot#R1
+    - spec:2026-12-explainer-video-pilot#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live

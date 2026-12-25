@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-explainer-video-pilot
+captures:
+- host: h-784e86b8
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T19:51:45+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 01a2aeb0-b3cc-739e-9b58-cb13309df4b3
+    unavailable: reader failed

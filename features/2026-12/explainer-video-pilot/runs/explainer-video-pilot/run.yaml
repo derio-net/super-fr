@@ -3,11 +3,14 @@ run: 2026-12-explainer-video-pilot
 workflow: fr-goal@2
 branch: feat/explainer-video-pilot
 started: '2026-12-25T19:40:27+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-25T19:41:13+00:00'
+    state: done
+    at: '2026-12-25T19:51:42+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: abe43883f6f70cf34352c57d32fe176a1d0e970412800b678430d49b0cf8ade3
             revision: 23edb72b66e11b5cfc28446e7b1329d3bcd5216f7154d91f2cdd30f38f9592e8
             transitions: []
+            receipt: 94acd06d2eeb393a92bb653ea6277720d8da709eca85ace96dc5a9e57eaf671b
+            results: {}
           harness: omp
           session: 01a2aeb0-b3cc-739e-9b58-cb13309df4b3
+          returned: '2026-12-25T19:51:41+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
@@ -201,5 +208,12 @@ execution:
   7.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
 stop_after:
   step: brainstorm
+paused: true
+handoff:
+  result: 'brainstorm: done'
+  artifacts:
+  - run:2026-12-explainer-video-pilot#536aabeaff89e2a1329049054206016702f06fc97c776fd106d70e8cc9bfe761
+  open_decisions: []
+  next_action: spec-review
 driver: standalone
 fr_version: 11.7.7
