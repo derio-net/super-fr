@@ -192,7 +192,52 @@ steps:
           reviewer: PlacementTextSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T13:53:28+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-25T13:53:28+00:00'
+          ticket:
+            id: f8cf143eba2cc3fc6bc81823589d04a7af3ad9ff0dfcaa627a8f02e5cff87ca6
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-placement-text
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-placement-text
+              plan: plan:2026-12-batch-placement-text--placement-text
+            effect: command
+            inputs:
+              spec: 9de97deb8f8aaae353973c95101ef985ee27b53071d07cb0e22e22b92f496510
+              plan: a99d6ac4dab2aa37ff7c2098c98e18fd849c5a034eed6d6c874d808d27262d8c
+            product_head: 318448c669b8bd40dec141daf21022aa3fd9b428
+            code_tree: 6515fb878858604d9cc8cf537d5768cccf93c262d3a17e1117bd413bdd146ca0
+            changes: []
+            predecessor: 32b6d68ec9fa8b96258335706323660047efb4f2664df8b679f491d2576656d4
+            revision: e03d22327881a16932c460831857fa6a24e0e1d944dd6e8e13091a96dd47f94e
+            transitions: []
   implement:
     state: pending
     members:
