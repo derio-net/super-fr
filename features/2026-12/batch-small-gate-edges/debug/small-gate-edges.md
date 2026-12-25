@@ -85,3 +85,6 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-25T10:27:51+00:00 state=open review_scope=in -->
 ### d-r6 · finding [open] (reviewer: in scope) · write unwraps [...] twice in omp but once in fr, so [[/base/x]] passes the gate; ~\x/.. is also expanded differently
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-25T10:28:05+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · sloppy @@:open "/base/x" passes the gate, while omp's edit engine strips the quotes and writes the base-clone file
