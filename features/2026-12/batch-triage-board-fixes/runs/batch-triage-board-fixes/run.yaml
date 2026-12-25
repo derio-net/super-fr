@@ -1170,7 +1170,63 @@ steps:
           findings: l-tests-r21
           lenses: docs-accuracy=20:none;errors=28:none;security=20:none;tests=36:l-tests-r21
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T12:09:46+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T12:09:46+00:00'
+          ticket:
+            id: 9b343395a97c84c2ea4314edad238215ba882d2c23887a2ec7fd632a4ee68b75
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-board-fixes
+              plan: plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+            effect: agent
+            inputs:
+              spec: 32cd8f375205db18b411edd197438800c295b3f3318f4f60184a9c5c21d36090
+              plan: 6f9f850d88a36e74769f9acf921c0cdac99552bb59f89a84ebe73ae60d7e8270
+            product_head: 2f5561215adf34224c987cd9c16ffb29c1c6dddf
+            code_tree: 64a7e74888b52b2a5bcd58b147ba627ad932dccf6c11621a1c51f8a2163c80ca
+            changes: []
+            predecessor: d18499a573fdccf917d95cf5b789f0e219a9edbd02ab55dc98ec52e42899e2b0
+            revision: 65f242cfcaa6ff702e8e96d785f6bd6257fabe7f0c5234b922b95c7dc1f519c4
+            transitions: []
+          harness: omp
+          session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
