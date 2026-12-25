@@ -2299,6 +2299,8 @@ steps:
           agent: LensErrors22
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T16:03:25+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 execution:
