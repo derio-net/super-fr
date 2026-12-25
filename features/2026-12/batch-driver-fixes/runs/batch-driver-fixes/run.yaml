@@ -3,7 +3,7 @@ run: 2026-12-batch-driver-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-driver-fixes
 started: '2026-12-25T02:18:02+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -249,8 +249,8 @@ steps:
           returned: '2026-12-25T06:49:03+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-25T07:52:34+00:00'
+    state: done
+    at: '2026-12-25T09:53:13+00:00'
     members:
     - implement-phase
     - review-phase
@@ -320,7 +320,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T07:52:34+00:00'
           ticket:
@@ -789,9 +789,19 @@ steps:
             - predecessor: 448007c34d3fe4512c8dcfe36161f44c117caede2c41164fe439af3df9232277
               event: claim
               results: {}
+            receipt: c46167f6aedeba9a48ffb8b95d18434a9f26b7dce7aa2d6cc2c3c59102ce530d
+            results:
+              journal:plan: f786e1914b6485dfa9723af4a0a9d4b966b0c2929705a65a30e5094a38caa10e
           agent: DriverFixesPhase1Floor
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T09:53:12+00:00'
+          outcome: done
+        evidence:
+          review: review-p1
+          reviewer: DriverFixesPhase1Floor
+          visual: none
+          findings: p1-dotted-paths,p1-waiting-landing-quiet,rv-1,rv-2,rv-3,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,rv-14,rv-15,rv-16,rv-4
   journal-check:
     state: pending
   lens-review:
