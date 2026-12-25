@@ -157,13 +157,16 @@ placement branch under quiet and stealth. It fetches that branch first and refus
 cannot. `--no-fetch` reads the charts as last fetched. In a devcontainer workspace, run the
 command on the host, where git can reach the remote. The answer is one of three:
 
-- `epic: payments-rework#S2`. The issue is a child. That line is what its spec carries. fr
-  also names a live spec that already has the key, and its branch, so you resume that work. It
-  prints the `fr epic check` to run before you start.
+- `epic: payments-rework#S2`. The issue is a child. That line is what its spec carries.
+  If a live spec already has the key, fr names that spec and its branch. Resume that work.
+  fr also prints the `fr epic check` to run before you start.
 - `not an epic child`. Every chart was read and none lists the issue. Start an ordinary
   feature.
-- A refusal, with exit 2. Two rows list the issue, a chart or a live spec cannot be read, the
-  issue is an epic's parent, or it belongs to another repository. Correct the cause. fr does not guess.
+- A refusal, with exit 2. fr does not guess. Correct the cause, which is one of these:
+  - Two rows list the issue.
+  - fr cannot read a chart or a live spec.
+  - The issue is an epic's parent.
+  - The issue belongs to another repository.
 
 `fr run start --issue 12` makes the same lookup. It refuses a child that is not ready, with
 the reasons, and prints the `epic:` line for one that is. Under quiet and stealth it also
@@ -350,9 +353,9 @@ sub-feature that has an issue.
 
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
 sub-feature with no issue shows `no issue`. A run belongs to the row of the spec it recorded,
-also when another feature holds that spec. If fr cannot read a run file, or no feature holds
-its spec, `status` names the file and the reason on stderr and still prints every row. It names
-a spec whose front matter or `epic:` key it cannot read in the same way. A sub-feature shown without a run may then have one.
+also when another feature holds that spec. `status` always prints every row. If fr cannot read
+a run file, or no feature holds its spec, it names the file and the reason on stderr. It does
+the same for a spec whose front matter or `epic:` key it cannot read. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
@@ -424,8 +427,8 @@ effects:
 - With a parent issue (`issue:` in the front matter), only `--offline` checks work under
   stealth. The parent itself never makes a child unready.
 - With `--offline`, fr reads no issue. A needed child that has an `Issue` cell is then unknown,
-  and `check --ready` refuses, even when that child's spec is closed out. fr never takes an
-  issue that it cannot read as closed.
+  so `check --ready` refuses. A closed-out spec of that child does not change this. If fr
+  cannot read an issue, it never takes the issue as closed.
 
 So choose one of two setups before you add issue references:
 
@@ -434,15 +437,15 @@ So choose one of two setups before you add issue references:
 | Local proof | allowed | empty | Its closed-out spec. Check with `--offline`. |
 | Issue proof | none | filled | Its closed issue. Check without `--offline`. |
 
-With local proof, record the issue number in the epic's journal as a `discovery`, because
-`fr epic child` cannot find a child by a number that is not in the chart.
+With local proof, record the issue number in the epic's journal as a `discovery`. A number that
+is not in the chart is unknown to `fr epic child`.
 
 If a child is already held with `cannot read #11`, change the chart to one of the setups:
 
 1. Make sure that the needed child is delivered. Look at its issue yourself.
-2. Run `fr epic edit <slug>`. If the needed child has a closed-out spec that names it, record its
-   issue number in the journal and clear its `Issue` cell. If it has no such spec, remove
-   the front matter's `issue:` line instead.
+2. Run `fr epic edit <slug>`. If the needed child has a closed-out spec that names it, clear its
+   `Issue` cell. Record the number in the journal. If it has no such spec, remove the front
+   matter's `issue:` line instead.
 3. Run `fr epic save <slug>`, then the check for your setup again.
 
 Clearing a cell of a child that is not delivered does not release anything: fr then asks for
