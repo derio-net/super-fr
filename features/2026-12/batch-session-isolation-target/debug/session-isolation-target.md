@@ -10,3 +10,8 @@
 ### root-cause-2067 · root-cause · The launch line names the harness as a bare word
 
 hc_session.shell_line builds the line run by an interactive shell, so alias and function lookup come before PATH. With 'command' before the harness word all 12 combinations (2 shells, 3 harnesses, alias and function) ran the PATH binary with fr's exact argv.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-2069 created=2026-12-25T03:33:45+00:00 -->
+### root-cause-2069 · root-cause · The isolation mode can only come from the process environment
+
+isolation_cmd._target and ops.placement._creation_mode read the external marker, FR_ISOLATION_TARGET, then the cloud default. No host file is read, so a session started by hc, which does not inherit the driver's environment, cannot learn the choice.
