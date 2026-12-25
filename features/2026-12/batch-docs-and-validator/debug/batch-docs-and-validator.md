@@ -35,3 +35,8 @@ Asked because the batch was dispatched as one root cause and there are three. Th
 ### fix-validator · finding [fixed] · validate-plans.sh reads the marker and drops an exported format
 
 When fr names no placement, a .fr-isolation marker that says quiet or stealth makes it unknown: product plans are skipped and one line says so. A plan named there is refused (exit 2) when its format cannot be read, instead of being judged by the product's file. FR_PLAN_CONFIG_FILE is unset with the directories. Both copies are equal. Tests: tests/unit/test_validate_plans_paths_read.py (red before the fix).
+
+<!-- fr:journal kind=finding scope=debug id=fix-docs-check created=2026-12-25T14:49:05+00:00 state=fixed -->
+### fix-docs-check · finding [fixed] · Every name fr docs prints is escaped
+
+The stale and uncovered findings go through fr.docs.stamps.shown, and so do the page, glob and error texts of the other findings, the placement finding and fr docs status, which had the same leak. Tests: tests/unit/test_docs_check.py (red before the fix).
