@@ -34035,6 +34035,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T09:12:47.960940Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46062,6 +46069,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T09:12:53.755894Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -52921,6 +52935,14 @@ queues:
       sha: 2044aecf7a001e016f9c312f090c496ef451d371
       kind: final
       version: 11.7.0
+  - kind: queue_land
+    at: '2026-12-25T09:12:32.341372Z'
+    main: 2044aecf7a001e016f9c312f090c496ef451d371
+    entries:
+    - batch: session-isolation-target
+  - kind: train_end
+    at: '2026-12-25T09:12:37.969682Z'
+    detail: 'the train ends: landed session-isolation-target'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
