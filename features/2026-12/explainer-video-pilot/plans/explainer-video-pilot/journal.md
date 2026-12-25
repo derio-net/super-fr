@@ -436,3 +436,120 @@ the camera, flicker, weld and sheet moves that the scenes share were moved to fi
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 only the film was fixed here, in the shots REVIEW.md lists; there was no code left to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · Shot 5 (33.0-38.5 s): queued car vanishes at the cut, and the glass pass shows sliced cars, halos and a hard-edged mesh patch (phase 2)
+
+p2-r1, high, in scope (this change's cut-out and plate). Shot 5, 33.0–38.5 s: the window plate is visibly a collage. `compositions/s05-leave.html`, `#s05-gap`, `#s05-line`, `#s05-fence`.
+- At the 33.0 cut the desk does not move, but the queued car behind the lamp vanishes in one frame and flat drawn mesh takes its place. The strip right of the post changes too.
+- From about 37.5 to 38.47 s this fills the frame. Both cars end in a straight vertical slice through the nose. The main car has a stepped dark halo, and pieces of the old roofline float beside it. The mesh patch ends in a hard horizontal edge above the conveyor.
+- `REVIEW.md` lists this pass as fixed.
+- Fix: keep the painted plate and queued car until the lamp is out, and finish the car's nose. Otherwise, start the push later and blur it so the cut-outs are never shown sharp at full frame. Feather the mask.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · Shot 8 (56.9-59.0 s, 61.7-62.4 s): the car's old silhouette shows in the plate and light cone, and its rear is a straight cut when it rolls out (phase 2)
+
+p2-r2, high, in scope (the hero shot's rebuilt plate). Shot 8, 56.9–59.0 s and 61.7–62.4 s. `compositions/s08-review.html`, `#s08-hole`, `#s08-rays`, `#s08-outline`.
+- While the car is back, its old silhouette stays readable. The bright light cone stops along the old roofline and thin lines continue below it. The dark fill has a visible curved border.
+- When the car rolls out, its rear is a straight vertical cut with a green fringe, because the painting hid that part behind the post.
+- Fix: draw the rays over the whole cone at one brightness and feather the mask. Keep the car's left edge behind the post until the green flood covers it, or rebuild the rear edge.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · Shot 7 (45.9-52.5 s): disconnected fence bars on a brown block, cropped magenta spark squares, black clipboard silhouette (phase 2)
+
+p2-r3, medium, in scope (this change's fill and lamp filter). Shot 7, 45.9–52.5 s. `compositions/s07-build.html:56` and the red lamp layer.
+- The fill behind the arms is a brown block with loose yellow bars that connect to nothing.
+- While the test is failing, a cropped square of painted spark glows magenta behind the clip. A second sliver with a hard right edge sits on the roof.
+- At about 46.0 s a black clipboard silhouette shows beside the landing card.
+- Fix: join the bars to the real fence or darken the patch until they disappear. Clip the red layer to the clipboard outline. Fade the dark clipboard in with the card.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · Shot 12 (87.5-91 s): the rebuilt road shows repeated tile seams and a hard-edged gold reflection in the held closing image (phase 2)
+
+p2-r4, medium, in scope (this change's rebuilt road). Shot 12, about 87.5–91 s, the closing image. `compositions/s12-close.html`, `#s12-road`, `#s12-gone`.
+- The left lane, verge and rail show about a dozen repeated vertical tiles with visible seams.
+- A gold reflection at the bottom centre starts at a hard vertical edge where the car used to be.
+- The frame holds here, and it is also what the ended player shows.
+- Fix: feather each strip's side edges and vary or blur the asphalt. Fade the reflection's left edge.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r5 · finding [open] (reviewer: in scope) · Shot 4 (24.9-25.5 s): the return scan never appears, though STORYBOARD.md and REVIEW.md say there and back (phase 2)
+
+p2-r5, medium, in scope (animation bug). Shot 4, 24.9–25.5 s: the return scan never appears. `compositions/s04-questions.html`, the `tl.set("#s04-scan", … scaleX: -1)` line.
+- Frame-by-frame colour in the window is flat from 24.8 s on.
+- `transformOrigin: "0 0"` appears to flip the rect about its own corner, so it stays off-screen [INFERENCE from the code].
+- `STORYBOARD.md` and `REVIEW.md` both say the light goes "there and back".
+- Fix: use `svgOrigin: "0 0"`, or drop the return pass and correct both documents.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r6 · finding [open] (reviewer: in scope) · Shot 10: the three line ticks are missing because data-media-start 0.06 loses the key hit (phase 2)
+
+p2-r6, medium, in scope (effect trimmed wrongly). Shot 10, 73.96, 75.06 and 76.11 s: the three ticks are missing. `index.html`, `fx-line-1` to `fx-line-3`.
+- The key hit is 0.075 s into the file, and `data-media-start="0.06"` loses it when the MP3 is sought.
+- Above 5 kHz the hit should peak near 6,900. The film has at most about 1,700 there, which tracks the voice alone.
+- `STORYBOARD.md` promises "a tick on each line".
+- Fix: set `data-media-start="0"`, start each clip 0.075 s earlier, and measure again after the render.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r7 · finding [open] (reviewer: in scope) · README's voice command is unpinned: it gave 12 of 12 different WAVs and changed voice.json, against the byte-for-byte claim (phase 2)
+
+p2-r7, medium, in scope (README claim is false). `scripts/site/videos/README.md`: "the same WAV files again, byte for byte".
+- Following the README's `voice` command in a clean copy gave 12 different WAVs out of 12, with samples off by up to about 2,600 of 32,768.
+- It also changed the tracked `voice.json` (`s08-review` pause 0.77 became 0.76). The captions came out the same this time.
+- The command resolved Python 3.10, onnxruntime 1.23.2 and numpy 2.2.6. The film was made with 3.12, 1.32.0 and 2.5.5.
+- Fix: I tested this command prefix and all 12 files matched: `uv run --no-project --python 3.12 --with kokoro-onnx==0.6.1 --with onnxruntime==1.32.0 --with numpy==2.5.5 --with soundfile==0.14.0`.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r8 · finding [open] (reviewer: in scope) · Shot 8: "then checked again" lands 0.6 s before the second scan, against REVIEW.md and STORYBOARD.md (phase 2)
+
+p2-r8, low, in scope (title timing against its own notes). Shot 8, 58.45 s.
+- "then checked again" lands while the car is still rolling back. The second scan starts at 59.05 s and the verdict comes at 59.84 s.
+- `REVIEW.md` says the title is complete "only when its claim is", and `STORYBOARD.md` puts it on the second scan.
+- Fix: move `land("#s08-twice", 5.95)` to 6.55.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r9 · finding [open] (reviewer: in scope) · At phone width the line:-5 captions sit under the control bar, against REVIEW.md and the README (phase 2)
+
+p2-r9, low, in scope (caption places from this change). Phone width, shots 1, 3, 5, 6 and 12.
+- With the control bar showing at 390 px, `line:-5` captions sit under the time and volume controls and are dimmed. I saw this in shots 1, 3, 6 and 12; shot 5 has the same setting.
+- They are clear once the bar hides.
+- `REVIEW.md` and the README say these captions stand above the control bar. That holds at 1440 px only.
+- Fix: use a higher line for those shots, or limit the claim to desktop width.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r10 · finding [open] (reviewer: in scope) · make.py captions fails with a bare KeyError when a shot has two voice lines, and the README does not state the id rule (phase 2)
+
+p2-r10, low, in scope (undocumented limit a later film will hit). `make.py`, `captions()`, `shots[clip.line]`.
+- A second voice line in one shot ends in a bare `KeyError: 's01-b'`. The tests also require exactly one line per shot.
+- The README never says that a line's id must be its shot's id.
+- Fix: say so under "Start the next film", or find the shot by time.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=in -->
+### p2-r11 · finding [open] (reviewer: in scope) · make.py render tells the author to raise --crf, an option it does not have (phase 2)
+
+p2-r11, low, in scope (error names an option that does not exist). `make.py`, `render()`.
+- Over 40 MB it says "raise --crf", but `make.py` has no such option; the value is fixed in the code.
+- Fix: name the constant to edit, or add the option.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12 created=2026-12-25T22:29:38+00:00 phase=2 state=open review_scope=out -->
+### p2-r12 · finding [open] (reviewer: out of scope) · blog-craft's page shell lacks a semicolon between two inline functions, so article pages throw a TypeError on load (phase 2)
+
+p2-r12, low, out of scope (comes from the pinned blog-craft shell).
+- The article page throws `(intermediate value)… is not a function` on load. Two inline functions have no semicolon between them, so the second never runs.
+- 15 built pages carry that script. The player is not affected.
+- Fix: add the semicolon in blog-craft's `render_explainer.py`.
+
+<!-- fr:journal kind=review scope=plan id=phase-2-review-1 created=2026-12-25T22:29:38+00:00 phase=2 -->
+### phase-2-review-1 · review · First independent review of phase 2: 11 findings in scope, 1 out (phase 2)
+
+FilmReviewer watched the rendered film as stills, measured its sound, drove the built page in Chrome at both widths and followed the README in a clean copy. The page and the player hold. The cut does not yet: p2-r1 to p2-r4 are visible cut-outs, p2-r5 and p2-r6 are beats that never play. The review fails until they are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=renderer-script-missing-semicolon-resolved created=2026-12-25T22:29:38+00:00 phase=2 state=open resolves=renderer-script-missing-semicolon out_of_scope=true -->
+### renderer-script-missing-semicolon-resolved · finding [out-of-scope] · resolves renderer-script-missing-semicolon: The pinned renderer's page script throws a TypeError on pages with a diagram (phase 2)
+
+The pinned blog-craft page shell writes it on every page with a diagram; the player is not affected. The fix belongs to derio-net/blog-craft.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r12-resolved created=2026-12-25T22:29:38+00:00 phase=2 state=open resolves=p2-r12 out_of_scope=true -->
+### p2-r12-resolved · finding [out-of-scope] · resolves p2-r12: blog-craft's page shell lacks a semicolon between two inline functions, so article pages throw a TypeError on load (phase 2)
+
+The same fault as `renderer-script-missing-semicolon`: blog-craft's page shell, on pages this change does not touch as well.
