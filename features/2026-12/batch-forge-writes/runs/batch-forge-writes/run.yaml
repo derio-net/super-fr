@@ -256,7 +256,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T11:28:08+00:00'
           ticket:
@@ -305,12 +305,20 @@ steps:
             - predecessor: b1d626cb2b78629396c287b8e73e161e9faeab3f90968f9027d4108d175c8678
               event: claim
               results: {}
+            receipt: 63fd2b0d4d2d7532b760112c9dc3b4ae176e54721e60ec4b6b6601efe56e01f6
+            results:
+              plan: 688fe0d04c0d75d3c13bb9d78552829870f2b197376a5388d521f28f023b0aaf
           agent: ForgeWritesPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
+          returned: '2026-12-25T12:24:28+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
