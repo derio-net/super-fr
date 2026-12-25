@@ -256,7 +256,7 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T06:49:23+00:00'
           ticket:
@@ -305,12 +305,20 @@ steps:
             - predecessor: ac2aa1a7d6e4cf83041593193e6448fc8123960ce3736ab740f50691f41e4232
               event: claim
               results: {}
+            receipt: 9ae9d37adc60fa7bfaea4b515c03cd66829257a5a1352acf9eb36859f159fc23
+            results:
+              plan: adec7f1a80ebc1dd27e6e45b388fb8ce6800197b4068420606f5f63ec49fae95
           agent: DriverFixesPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-6
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T07:52:12+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
