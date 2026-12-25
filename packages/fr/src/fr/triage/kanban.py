@@ -49,7 +49,6 @@ from fr.triage.batch_drive_types import CONFLICTING, Action, LivePr
 from fr.triage.claims import expired, from_issue_claim, held_line, held_map
 from fr.triage.components import stamp_text
 from fr.triage.epics import EpicRelationships, UnmetNeed
-from fr.triage.handback_plan import CI_WAIT
 from fr.triage.handback_rules import conflict_at, held_archive_conflict
 from fr.triage.lanes import gated_pr_lane, lane_of, live_stops, unlisted_gated_prs
 from fr.triage.merge_stops import MergeStop, archive_stop_key, live_stop
@@ -67,7 +66,7 @@ from fr.triage.model import (
 )
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
-from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
+from fr.triage.views import batch_stages, drive_snapshot, drivers_rerun, queue_unconfigured
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
 from fr.triage.wave_report import WaveReport, wave_report, without
@@ -570,7 +569,7 @@ def action_phrase(action: Action) -> str:
         return f"held: {action.detail}"
     if action.kind == "warn" and action.detail.startswith(ARCHIVE_WAIT):
         return action.detail  # an archive PR's waiting line, never "CI failing" (R9)
-    if action.kind == "warn" and action.head.startswith(CI_WAIT):
+    if action.kind == "warn" and drivers_rerun(action):
         return "CI re-run under way: the driver waits for it"  # triage-board-fixes R2
     return _ACTION_PHRASES[action.kind]
 
@@ -730,7 +729,7 @@ def _card(
     first = actions.get(batch.id)
     red = (  # a red PR's line, or the driver's re-run of it (triage-board-fixes R2)
         (_red_phrase(batch, first) or action_phrase(first))
-        if first and first.kind in ("warn", "ci-rerun")
+        if first and (first.kind == "warn" or drivers_rerun(first))
         else None
     )
     live_pr = batch_pr(batch, facts)
@@ -946,9 +945,10 @@ def build_board(
         raise ValueError("build_board needs `now` (the clock is passed in) when given `me`")
     expiries = _own_expiries(facts, me, now) if me and now else {}
     batches = judgements.batches
-    snapshot, plan = _default_plan(
-        facts, judgements, ci_none, scope_args, final_envs, gated, reads
-    )  # one plan per board (p1-r8); final_envs, gated: read like the driver's (p8-r4, t8-b1)
+    snapshot, plan = _default_plan(  # one plan per board (p1-r8)
+        facts, judgements, ci_none, scope_args,
+        final_envs=final_envs, gated=gated, reads=reads,  # the driver's (p8-r4, t8-b1, R4)
+    )  # fmt: skip
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)
     queue_held = queue_unconfigured(snapshot, facts)

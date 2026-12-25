@@ -70,7 +70,7 @@ from fr.triage.batch_drive import _dispatch_key as dispatch_key
 from fr.triage.batch_drive import (
     finished_waves as finished_waves,
 )
-from fr.triage.batch_drive_types import LivePr
+from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.epics import EpicRelationships
@@ -131,6 +131,13 @@ QUEUE_CONFIG_NEED = (
     "none of them: add `queue: {{ci: push}}` (and run the CI workflows that report required "
     "checks on pushes to `fr-queue/**`), or `queue: {{ci: none}}` in a repo with no CI"
 )
+
+
+def drivers_rerun(action: Action) -> bool:
+    """Whether *action* is the driver's re-run of a cancelled-only red PR, or its wait while
+    that re-run goes (batch-driver-resilience R12, R13): no Need of the operator's, and the
+    card says so instead of asking for an approval (triage-board-fixes R2)."""
+    return action.kind == "ci-rerun" or (action.kind == "warn" and action.head.startswith(CI_WAIT))
 
 
 def queue_unconfigured(snap: Snapshot, facts: Facts) -> dict[str, tuple[str, str]]:
@@ -486,7 +493,7 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
-            if run_owns_red(action.head) or action.head.startswith(CI_WAIT):
+            if run_owns_red(action.head) or drivers_rerun(action):
                 continue  # batch-driver-truth R5, triage-board-fixes R2: the run's, the driver's
             failing_pr = batch_pr(by_id[action.batch], facts)
             url = failing_pr.url if failing_pr else None
@@ -596,11 +603,7 @@ def needs_you(
     # from the same `lane_of`, so "Needs you now" and the columns agree.
     held_stops = live_stops(judgements.batches, facts, stops or {})
     has_row = {n.ref for n in out if n.kind in ("approve-pr", "failing-ci", "red-pr")}  # p5-r3
-    has_row |= {
-        a.batch
-        for a in plan.actions
-        if a.kind == "ci-rerun" or (a.kind == "warn" and a.head.startswith(CI_WAIT))
-    }  # R2: the driver's re-run
+    has_row |= {a.batch for a in plan.actions if drivers_rerun(a)}  # R2: the driver's own
     for b in judgements.batches:
         if b.id in snap.ledger_unknown:  # p5-r2: not a lane; the close-out waits on it
             out.append(
