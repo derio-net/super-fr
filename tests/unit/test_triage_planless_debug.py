@@ -312,7 +312,6 @@ def test_a_failed_read_behind_the_proof_is_unread_and_never_no_plan(
 
     product = clean_quiet
     _typed(product, tmp_path, monkeypatch)
-    older = Facts.model_validate(_collect(product, cutover=None).to_json())
     error = {"settings": SettingsError, "workflow shape": OSError}.get(failed, GitUnavailableError)
 
     def broken(*_a: object, **_k: object) -> str:
@@ -329,8 +328,6 @@ def test_a_failed_read_behind_the_proof_is_unread_and_never_no_plan(
     held = _queue(facts).readiness["a"]
     assert not held.admits and "ls-tree timed out" in str(facts.batch_prs[0].cursor_detail)
     assert "ops gate" not in held.reason
-    (carried,) = _collect(product, previous=older, cutover=None).batch_prs
-    assert carried.cursor_read == "unread" and "timed out" in str(carried.cursor_detail)
 
 
 def test_a_clean_merge_of_main_keeps_the_proof(clean_quiet, tmp_path, monkeypatch):

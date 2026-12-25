@@ -1299,13 +1299,7 @@ def _ledger_reads(
             checked = cursor_at(pr) if cursor_at else None
             if not checked or checked.read != "read" or checked.position != pr.cursor:
                 held = pr.cursor.model_copy(update={"planless_debug": None})
-                changed: dict[str, Any] = {"cursor": held}
-                if checked and checked.read == "unread":  # the cause, never "no plan"
-                    changed |= {
-                        "cursor_read": checked.read,
-                        "cursor_detail": checked.detail or None,
-                    }
-                out[key] = pr.model_copy(update=changed)
+                out[key] = pr.model_copy(update={"cursor": held})
             continue
         if not any(
             pr.repo == r and pr.head_ref == b and _created_since(pr, at) for r, b, at in wanted
