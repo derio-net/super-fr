@@ -480,7 +480,7 @@ steps:
           unobserved: reviewer,reviewer-return
   deliver:
     state: running
-    at: '2026-12-25T09:01:32+00:00'
+    at: '2026-12-25T09:03:36+00:00'
     units:
       step/deliver:
         attempts:
@@ -586,6 +586,56 @@ steps:
               event: journal
               results:
                 debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
+          harness: omp
+          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+          returned: '2026-12-25T09:03:36+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T09:03:36+00:00'
+          ticket:
+            id: 014c9fe19387cbb071409f4c23605af74265a88b4db067e1ec093ac5030359a6
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+              followup: followup:2026-12-batch-quiet-leftovers
+            effect: agent
+            inputs:
+              debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
+              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+            changes: []
+            predecessor: d9b514a2e18352e2df76fa0b3547e783e793c03029a9442296d769c8110e303f
+            revision: 03bb1d85f455bf4ce12f7327c2e5d9f08bff90e16d3170e56bfdb3f1e096d10f
+            transitions: []
           harness: omp
           session: 37b5b5c6-fd54-4b00-83f7-85556764c200
 execution:
