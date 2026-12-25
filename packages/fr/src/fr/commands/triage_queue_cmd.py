@@ -36,12 +36,7 @@ from fr.commands.triage_cmd import (
     push_now,
     triage_app,
 )
-from fr.commands.triage_kanban_cmd import (
-    board_final_envs,
-    board_gated,
-    board_reads,
-    local_ci_none,
-)
+from fr.commands.triage_kanban_cmd import board_reads, local_ci_none
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.triage import placement_gate
@@ -330,7 +325,9 @@ def queue_list_command(
 
     From the collected facts and the driver's live answers the board reads too (a label's
     adder, a cancelled-only red PR, a repo whose git settings ask; triage-board-fixes R4):
-    the states the board and the driver's queue line print. What could not be read is one
+    the states the board and the driver's queue line print, except that the last final release
+    and the pass labels of merged gated PRs are not read here (the board fetches tags for
+    them), so a gated PR may read as waiting. What could not be read is one
     line per cause on stderr. Writes nothing. Run `fr triage collect` first for a fresh read."""
     from fr.triage.kanban import _default_plan
     from fr.triage.views import facts_scope_args
@@ -341,10 +338,7 @@ def queue_list_command(
     reads = board_reads(facts, judgements, ci_none)
     for note in reads.notes:
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
-    _, plan = _default_plan(
-        facts, judgements, ci_none, facts_scope_args(facts),
-        final_envs=board_final_envs(facts), gated=board_gated(facts), reads=reads,
-    )  # fmt: skip
+    _, plan = _default_plan(facts, judgements, ci_none, facts_scope_args(facts), reads=reads)
     if not plan.queues:
         console.print("no merge queue in this scope", markup=False)
         return

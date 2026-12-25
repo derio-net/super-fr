@@ -883,6 +883,9 @@ def test_a_gate_list_no_clone_could_give_is_a_note(clone: Path) -> None:
     assert reads.reruns["x"].kind == "red"
     (note,) = _pr_notes(reads)
     assert ".fr/ci.yaml" in note and "no local clone here" in note
+    # a PR that really failed: no gate list could make it a re-run (l-errors-r6)
+    real = Forge(checks=[_check("ci-ok", "failure"), _check("test", "failure")], required=())
+    assert _pr_notes(_read(*_world(checks=RED), real)[0]) == []
     # another required check does not make the unread list known (l-errors-r5)
     (note,) = _pr_notes(_read(*_world(checks=RED), Forge(required=("dco",)))[0])
     assert ".fr/ci.yaml" in note

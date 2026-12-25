@@ -40,7 +40,7 @@ from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import checks_verdict, default_selection
 from fr.triage.batch_drive_types import RerunVerdict
-from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict
+from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict, rerun_verdict
 from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import Trusted, TrustReader, Unread, label_trusted
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
@@ -119,6 +119,7 @@ class _Forge:
     def __init__(self, repo: str, client_for: Callable[[str], Any]) -> None:
         self.error: BaseException | None = None
         self.down = False
+        self.checks: list[dict[str, Any]] = []  # the last check runs read
         try:
             self._client = client_for(repo)
         except Exception as exc:  # noqa: BLE001 — no client: nothing of the repo is read
@@ -129,11 +130,14 @@ class _Forge:
             if self.down and self.error is not None:
                 raise self.error
             try:
-                return getattr(self._client, name)(*args, **kwargs)
+                got = getattr(self._client, name)(*args, **kwargs)
             except Exception as exc:
                 self.error = exc
                 self.down = _no_answer(exc)
                 raise
+            if name == "commit_checks":
+                self.checks = got = list(got)
+            return got
 
         return call
 
@@ -285,7 +289,10 @@ def _rerun_verdict(
     def gates() -> list[str]:
         try:
             names = gates_for(root, forge, pr.repo, base)
-            if root is None or Checkout(root).short_rev(f"origin/{base}") is None:
+            failing = [str(c.get("name")) for c in forge.checks if c.get("conclusion")]
+            doubt = rerun_verdict(forge.checks, failing).kind != "red"  # were each one a gate
+            missing = root is None or Checkout(root).short_rev(f"origin/{base}") is None
+            if doubt and missing:
                 unread.append(f"origin/{base} is not fetched")
             return names
         except Exception as exc:

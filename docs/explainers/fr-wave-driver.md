@@ -335,7 +335,8 @@ is true now, not from what it remembers. In order, a pass:
     same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
     reads the state that `fr triage collect` wrote and, where they can change a line, the live
     answers that [the board reads too](fr-triage.md); what it could not read is a `note:` line
-    on stderr. A pull
+    on stderr. It does not read the last final release or who added a pass label, so there a gated
+    pull request can still show `waiting` when the page shows it ready. A pull
     request you added that the driver has not yet built is on the list too. Each queued pull
     request also carries one comment that starts with `<!-- fr-queue -->`. The driver edits it
     as the pull request moves: queued at a place, testing in a combination, ejected (with

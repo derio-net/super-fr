@@ -80,13 +80,19 @@ def redact(text: str) -> str:
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
-    text = _ESCAPE.sub(lambda m: m[0] + _EDGE, text)
+    # As it stands first: an ESC with no sequence of its own would take a secret's first letter
+    # for its end. Then with the edges, for a secret right after a real sequence.
+    text = _masks(text)
+    return _masks(_ESCAPE.sub(lambda m: m[0] + _EDGE, text)).replace(_EDGE, "")
+
+
+def _masks(text: str) -> str:
     text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)
     text = _TOKEN_WORD.sub("token ***", text)
     text = _TOKENS.sub("***", text)
-    return _HOME.sub("~", text).replace(_EDGE, "")
+    return _HOME.sub("~", text)
 
 
 # `fr.ghclient.UnsupportedForgeOperation`'s fixed message, as `compute` records it
