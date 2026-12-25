@@ -124,9 +124,7 @@ through the setup script, and the driver updates itself before each pass (R18, R
 cloud session, that in-place update prints no "resume or restart the session to re-pin it" warning.
 
 The driver's clone is its own, so it needs no manual setup. When `origin/HEAD` is not set,
-fr asks origin for the default branch (`git remote set-head origin --auto`). Before it runs
-a repo's `post_merge`, the driver checks out the default branch when the clone is detached or on
-another branch. It never switches a clone that has local changes; it does not accept that clone.
+fr asks origin for the default branch (`git remote set-head origin --auto`).
 
 The driver closes a landed batch out in its own process; no session starts for it. A session whose start failed (its `last_init_error`) shows as blocked,
 with the error as its note, never as "working". A pass that restored the state from its ref
