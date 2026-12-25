@@ -15,3 +15,8 @@ Real git repo, .codegraph/ holding an ignored database, log written, then the re
 ### repro-2233 · repro · A dead connection on branch fix/unauthorized-retry reads as a refusal (#2233)
 
 Checkout.push_leased to an unresolvable host: refs/heads/fix/x raises TransientPushError, refs/heads/fix/unauthorized-retry raises PushRefusedError. git's words are the same in both.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-2231 created=2026-12-25T09:27:21+00:00 -->
+### cause-2231 · root-cause · The omp write extractor treats every value under a path key as a file
+
+packages/fr-omp-extension/src/paths.ts writePaths returns keyedPaths unfiltered, so an omp internal address is resolved against the session directory. omp's write documentation: agent:// sends a message, proc://<id>/kill stops a job, proc://<id>/mode sets persistence, and plain proc://<id> sends text to a service's stdin (which may be a shell); local:// and vault:// are files, conflict:// rewrites repo files, cfg:// changes omp settings and may save a settings file, ssh:// writes a remote file, mcp:// is whatever the server does. An unknown scheme is refused by omp itself.
