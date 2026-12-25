@@ -45,3 +45,8 @@ Operator, in the one question round: all three in one PR. Follow-up: none, since
 ### limit-2229 · decision · #2229: state the five cases as known limits and close the issue
 
 From the same question round as op-three-causes, where the operator chose stating the limits over reading the reflog, which would refuse valid logs more often and still could not name a staged-only file.
+
+<!-- fr:journal kind=decision scope=debug id=proc-2231 created=2026-12-25T09:32:18+00:00 -->
+### proc-2231 · decision · #2231: of proc:// only /kill and /mode pass from the base checkout
+
+From the same question round as op-three-causes. agent:// messages pass; text typed into a running service stays refused, since it can reach a shell the shell gate never sees. local://, cfg://, ssh://, mcp://, conflict:// and vault:// stay refused: each may name a file or a target fr cannot tell.
