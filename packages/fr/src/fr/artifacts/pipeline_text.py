@@ -28,6 +28,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any, cast
 
 from fr.acceptance.ci import SCAFFOLD_PATHS
 from fr.acceptance.pin import PIN_RE
@@ -89,6 +90,7 @@ def install_parts(line: str) -> InstallParts | None:
     if end < m.end("url") or "#" in rest or rest.rstrip().endswith("\\"):
         return None
     return InstallParts(line[: m.start("url")], m["url"], rest, line[end:])
+
 
 DEPTH_COMMENT = " # check judges merged rows against the default branch's history"
 """The comment the scaffold writes beside `fetch-depth: 0` and `GIT_DEPTH: "0"`."""
@@ -407,7 +409,9 @@ def _depth_in(variables: object) -> object:
     return None if value is None else str(value)
 
 
-def _nearest(doc: dict, name: str, read: Callable[[dict], object], seen: frozenset[str]) -> object:
+def _nearest(
+    doc: dict[Any, Any], name: str, read: Callable[[dict[Any, Any]], object], seen: frozenset[str]
+) -> object:
     """What *read* finds in job *name*, else in the jobs it `extends:`, the last named first
     and each with its own parents before the next, as GitLab merges them. A parent that is
     not in the file, or that names one on the way to it, gives nothing."""
@@ -427,7 +431,7 @@ def _nearest(doc: dict, name: str, read: Callable[[dict], object], seen: frozens
     return _UNSET
 
 
-def _inherit(job: dict) -> object:
+def _inherit(job: dict[Any, Any]) -> object:
     inherit = job.get("inherit")
     if isinstance(inherit, dict) and "variables" in inherit:
         return inherit["variables"]
@@ -445,7 +449,7 @@ def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
     class Loader(yaml.SafeLoader):
         pass
 
-    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)  # type: ignore[no-untyped-call]
     try:
         doc = load_foreign(text, Loader)
     except yaml.YAMLError:
@@ -462,11 +466,13 @@ def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
             with_variables.add(name)
         own = _nearest(doc, name, lambda j: _depth_in(j.get("variables")), frozenset())
         if own is not _UNSET:
-            depths[name] = own  # type: ignore[assignment]
+            depths[name] = cast("str | None", own)
             continue
         inherit = _nearest(doc, name, _inherit, frozenset())
-        takes = inherit is _UNSET or inherit is True or (
-            isinstance(inherit, list) and "GIT_DEPTH" in inherit
+        takes = (
+            inherit is _UNSET
+            or inherit is True
+            or (isinstance(inherit, list) and "GIT_DEPTH" in inherit)
         )
-        depths[name] = top if takes and top is not _UNSET else None  # type: ignore[assignment]
+        depths[name] = cast("str | None", top) if takes and top is not _UNSET else None
     return depths, with_variables

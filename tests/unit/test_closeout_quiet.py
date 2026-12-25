@@ -1419,7 +1419,9 @@ def _brief(product: CleanProduct) -> str:
 
 def _printed(brief: str, prefix: str) -> list[str]:
     """The command lines of *brief* that start with *prefix*, comments cut."""
-    return [ln.split("   #")[0].strip() for ln in brief.splitlines() if ln.strip().startswith(prefix)]
+    return [
+        ln.split("   #")[0].strip() for ln in brief.splitlines() if ln.strip().startswith(prefix)
+    ]
 
 
 def _run_printed(root: Path, command: str):  # type: ignore[no-untyped-def]
@@ -1548,7 +1550,9 @@ def test_pickup_branch_prints_the_same_command_under_quiet(quiet: CleanProduct) 
     merged(quiet, finding=False)
     result = _pickup(quiet.root, "--branch", "feat/a")
     assert result.exit_code == 0, result.output
-    assert _printed(result.output, "fr closeout feature") == ["fr closeout feature --feature feat/a"]
+    assert _printed(result.output, "fr closeout feature") == [
+        "fr closeout feature --feature feat/a"
+    ]
     assert "fr archive" not in result.output
 
 

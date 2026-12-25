@@ -602,7 +602,8 @@ def _branch_line(after: str, before: str) -> str:
 
 @pytest.mark.parametrize("stale", [True, False], ids=["both-stale", "neither-stale"])
 @pytest.mark.parametrize(
-    ("branch", "after"), [("branch: feat/other\n", "feat/other"), ("", "(none)")],
+    ("branch", "after"),
+    [("branch: feat/other\n", "feat/other"), ("", "(none)")],
     ids=["changed", "lost"],
 )
 def test_a_conversion_that_moves_an_open_plans_branch_is_a_difference(

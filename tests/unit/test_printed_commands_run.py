@@ -413,11 +413,10 @@ def test_the_command_a_blocked_planless_tester_pass_prints_records_its_steps(
     """gh#2247: the refusal names `fr tester gate --run <id> --yes`, which records the steps
     bound to the landing, and once it ran the same pass is no longer held."""
     from fr.commands import tester_cmd
+    from fr.run.model import load_run_state, save_run_state
 
     from tests.unit.test_planless_post_merge import TESTER, Prompt, _forge, _passed
     from tests.unit.test_solo_debug import _delivering
-
-    from fr.run.model import load_run_state, save_run_state
 
     root, _ = _delivering(tmp_path, monkeypatch, TESTER)
     state = load_run_state(root, "r")

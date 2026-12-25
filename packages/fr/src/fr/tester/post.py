@@ -329,10 +329,10 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     """The tester instance this walk is for: the run's first owed instance in R3's order,
     refused while an earlier one it owes is unpassed. None: the run owes no tester instance."""
     from fr.gates import gate_of, ordered_instances
+    from fr.run.followup import ops_post_route
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
     from fr.verification.exit import run_exit
-    from fr.run.followup import ops_post_route
     from fr.verification.labels import walker_command
     from fr.verification.lifecycle import ObligationsUnknownError, missing_post
 

@@ -871,8 +871,8 @@ class _Check:
                     f"and at {before} before it")  # fmt: skip
             same = branch_was.get(name) == branch_now.get(name)
             if same and self._files_last_changed(name) == datetime.fromisoformat(after):
-                self.expected.append(f"{line}: the conversion dates each file the plan still "
-                                     "has by its own last commit, and the newest is that")  # fmt: skip
+                why = "the conversion dates each file the plan still has by its own last commit"
+                self.expected.append(f"{line}: {why}, and the newest is that")
             else:
                 self.wrong(line)
 

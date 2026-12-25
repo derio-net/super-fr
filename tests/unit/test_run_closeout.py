@@ -735,7 +735,8 @@ def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
         "  - spec/2026-09-29-x/f1: the log is noisy\n"
         "  fr archive --branch feat/x --issues spec/2026-09-29-x/f1   # keep the ids you want "
         "filed; --no-issues files none\n"
-        f"  git add -A && git commit -m 'chore: archive 2026-09-29-x' && git push -u origin {archive}\n"
+        "  git add -A && git commit -m 'chore: archive 2026-09-29-x' && git push -u origin "
+        f"{archive}\n"
         "  open the housekeeping PR (e.g. `gh pr create --fill`)\n"
         "    its body carries the `Closes` and `Refs` lines printed by `fr closeout outcome`; "
         "keep `Refs` non-closing until the children are resolved\n"
@@ -746,12 +747,10 @@ def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
     closeout = "chore/closeout-feat-x"
     assert branch_closeout_brief(root, "feat/x") == (
         f"branch: feat/x\n\nRun this from {root} — the base clone, after feat/x's PR has "
-        "merged.\n\nCloseout, in order:\n"
-        + head
-        + up.format(b=closeout)
-        + "  fr status\n"
+        "merged.\n\nCloseout, in order:\n" + head + up.format(b=closeout) + "  fr status\n"
         f"  fr archive --branch feat/x   # inside the new {closeout} workspace\n"
-        f"  git add -A && git commit -m 'chore: close out feat/x' && git push -u origin {closeout}\n"
+        "  git add -A && git commit -m 'chore: close out feat/x' && git push -u origin "
+        f"{closeout}\n"
         "  open the housekeeping PR (e.g. `gh pr create --fill`)\n"
         f"{CLOSEOUT_LINE}\n"
         "  fr isolation down --branch feat/x\n"

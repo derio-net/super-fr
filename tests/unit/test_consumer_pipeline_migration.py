@@ -433,13 +433,7 @@ def test_repin_moves_only_the_commit_and_tag_of_a_line_with_flags_and_a_command(
 
 # --- the GIT_DEPTH a GitLab job gets (#1931) -----------------------------------------
 
-_GL_JOB = (
-    "acceptance-report:\n"
-    "  stage: acceptance\n"
-    "{body}"
-    "  script:\n"
-    + _GL_INSTALL
-)
+_GL_JOB = "acceptance-report:\n  stage: acceptance\n{body}  script:\n" + _GL_INSTALL
 
 
 def _gl(top: str, body: str = "") -> str:
@@ -502,7 +496,7 @@ def test_a_gitlab_job_that_gets_no_depth_zero_gets_its_own_key(tmp_path: Path, t
 
 
 def test_a_nonzero_depth_from_a_parent_gets_the_jobs_own_key(tmp_path: Path) -> None:
-    text = _gl(".shallow:\n  variables:\n    GIT_DEPTH: \"1\"\n\n", "  extends: .shallow\n")
+    text = _gl('.shallow:\n  variables:\n    GIT_DEPTH: "1"\n\n', "  extends: .shallow\n")
     path = _seed(tmp_path, "gitlab-ci", text)
     assert _migrate(tmp_path).ok
     after = path.read_text()
@@ -535,7 +529,7 @@ def test_a_reference_tag_is_read_as_nothing(tmp_path: Path) -> None:
 
 def test_text_that_is_not_yaml_is_read_by_its_lines(tmp_path: Path) -> None:
     """The lines see the top-level depth the job does not override; YAML would refuse."""
-    text = _gl("variables:\n  GIT_DEPTH: \"0\"\n\n", "  tags: [unclosed\n")
+    text = _gl('variables:\n  GIT_DEPTH: "0"\n\n', "  tags: [unclosed\n")
     path = _seed(tmp_path, "gitlab-ci", text)
     assert _migrate(tmp_path).ok
     assert 'GIT_DEPTH: "0"' not in path.read_text()[path.read_text().index("acceptance-report:") :]

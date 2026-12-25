@@ -937,8 +937,14 @@ def test_a_step_owed_three_times_is_one_debt_carrying_the_first_entrys_issue(
     report = compute(git_repo, forge=FakeForge(issues=issues), now=NOW, stale_days=14)
     (owed,) = report.owed
     assert owed.key == KEY and owed.ref == f"{OWN}#12"
-    fixed = resolution_entry(target=third, scope="spec", taken={e.id for e in entries},
-                             created="2026-10-11T12:00:00+00:00", state="fixed", body="walked")  # fmt: skip
+    fixed = resolution_entry(
+        target=third,
+        scope="spec",
+        taken={e.id for e in entries},
+        created="2026-10-11T12:00:00+00:00",
+        state="fixed",
+        body="walked",
+    )
     _journal(git_repo, [fixed])  # appended to the same journal
     report = compute(git_repo, forge=FakeForge(issues=issues), now=NOW, stale_days=14)
     assert list(report.owed) == []
