@@ -297,8 +297,12 @@ steps:
             code_tree: 6515fb878858604d9cc8cf537d5768cccf93c262d3a17e1117bd413bdd146ca0
             changes: []
             predecessor: c075cb2975e221471b02162edfce2bba5b5c9e25efc04a7794b748f483269b6d
-            revision: 4b668ae08fd5409758e945b0e7fc15ee1de04bb24d6ab246323b4ceac5166338
-            transitions: []
+            revision: 8a78edfbaeff5003233eef94163ee685c0f1d2c29792e1aa5501070ff791fae8
+            transitions:
+            - predecessor: 4b668ae08fd5409758e945b0e7fc15ee1de04bb24d6ab246323b4ceac5166338
+              event: claim
+              results: {}
+          agent: PlacementTextPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
