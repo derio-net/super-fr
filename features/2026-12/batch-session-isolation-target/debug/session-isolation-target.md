@@ -172,3 +172,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2237.
 
 <!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-25T08:21:36+00:00 state=open review_scope=in -->
 ### d-r15 · finding [open] (reviewer: in scope) · docs/herdr-control-sessions.md:66 (last commit) says the launch line "starts with `command`", but it starts with `p=$(<brief) && command …` (hc_session.py:160); the wording it replaced was correct
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-25T08:21:58+00:00 state=fixed resolves=d-r15 -->
+### d-r15-resolved · finding [fixed] · resolves d-r15: docs/herdr-control-sessions.md:66 (last commit) says the launch line "starts with `command`", but it starts with `p=$(<brief) && command …` (hc_session.py:160); the wording it replaced was correct
+
+The page says the line runs the harness through command.
