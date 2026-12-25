@@ -75,7 +75,16 @@ names `page:line`). A `<!-- site:pages -->` marker fills
 only on a line of its own outside a fenced block, so the page can quote it in inline code or a fence. A change under `scripts/site/` deploys the site.
 A relative link to another page's `.md` becomes its route; a link to any other tracked file
 becomes a GitHub link at the built commit; a link to a path git does not track fails the
-build. `./acceptance/` is the one site route a page may name directly.
+build. A page may name two site routes directly: `./acceptance/` and `./media/<name>` (`../media/<name>`
+from a guide or a reference page).
+
+**Videos.** Never commit a video or a poster. `scripts/site/media.sha256` names each one by hash, the
+`site-media` release holds it (`python scripts/site_media.py publish <file>...` uploads it, and only ever
+adds), and the build copies it into the site's `media/`. Captions are committed, in
+`scripts/site/captions/`. The build fails on a malformed manifest line, a missing file, a wrong hash, a
+total over 700 MB, a page that names media neither the manifest nor the captions hold (in `src`,
+`poster` or a link), and a media path that does not lead to `media/` from the page's route. The markup
+and the steps are in `docs/docs-currency.md` under "Video".
 
 ## Writing standards
 
@@ -132,6 +141,9 @@ uv run --isolated --no-project --with markdown --with pyyaml python \
   scripts/build-site.py /tmp/site --blog-craft /tmp/bc
 ```
 
+The build downloads the files `scripts/site/media.sha256` names. For a video that is not published yet,
+add `--media-from <directory>`: the build then takes the files from there, and still checks each hash.
+
 A single page can be rendered with the renderer itself,
 `tools/render_explainer.py <page>.md --style broadsheet --embed-fonts -o <out>.html`, but
 run it **from a directory outside the repo and with `--isolated`**: inside the repo `uv`
@@ -152,8 +164,9 @@ and look at the pages: a renderer change shows up in every page at once.
 - `tests/unit/test_tripwire_explainers_fresh.py` — no rendered explainer is tracked, and
   every configured page parses with `fr.docs`.
 - `tests/unit/test_build_site.py` — routes, link rewriting, the landing parser and its refusals,
-  the landing and top-bar renderers, and that this repo's own `index.md` is a valid landing;
-  `/`, `/01-fr-goal.html` and `/fr-isolation.html` stay published.
+  the landing and top-bar renderers, the media names a page gives, and that this repo's own
+  `index.md` is a valid landing; `/`, `/01-fr-goal.html` and `/fr-isolation.html` stay published.
+- `tests/unit/test_site_media.py` — the media manifest, the fetch and its refusals, and `publish`.
 - `tests/unit/test_pages_workflow.py` — the deploy's triggers, the build step and the pin.
 - `scripts/check-writing-standards.sh` — the writing-standard check, run by CI's `site-build`
   job; `tests/unit/test_writing_standards_docs.py` pins its page-group mapping and the two

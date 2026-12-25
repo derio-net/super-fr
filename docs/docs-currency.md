@@ -12,6 +12,7 @@ covers:
   - plugins/super-fr/rules/docs-currency.md
   - .claude/rules/explainers-currency.md
   - scripts/build-site.py
+  - scripts/site_media.py
   - scripts/site/**
   - .github/workflows/pages.yml
 ---
@@ -301,7 +302,7 @@ first step of a job.
 ## How this repo builds its site
 
 The pages you read are Markdown sources only. No rendered HTML is committed. A push to the
-default branch can touch a page, the build script, the renderer pin or the acceptance code. On
+default branch can touch a page, the build scripts, the renderer pin or the acceptance code. On
 each such push, `.github/workflows/pages.yml` runs `scripts/build-site.py`. A change to
 `.fr/docs.yaml` deploys nothing by itself, because the file is on `fr-config` and not on the
 default branch. The site picks it up at the next such push, at the workflow's daily run, or when
@@ -320,14 +321,17 @@ you start the workflow by hand. The script:
    `guides/`, `docs/reference/x.md` under `reference/`;
 4. rewrites relative links. A link to another page's source becomes that page's route.
    A link to any other tracked file becomes a GitHub link at the built commit.
-   A link to a path that git does not track **fails the build**;
+   A link to a path that git does not track **fails the build**.
+   A path into `acceptance/` or `media/` is a route of the site itself, and stays as written;
 5. fills a `<!-- site:pages -->` marker that stands alone on its line with a list of every page,
    grouped by section. The marker inside running text, inline code or a fenced block is left as written.
    Each entry comes from the page's `title` and the first sentence of its `tldr`.
    On the front page, these are the Explainers, Guides and Reference lists that the top bar links to;
 6. places each figure (below), then gives every page the same top bar.
    The bar has a link home, links to the three lists and a link to GitHub.
-   The build does not write a page that it cannot put the bar on.
+   The build does not write a page that it cannot put the bar on;
+7. puts the video files and their captions into the site's `media/` (see "Video" below).
+   Only then does it write the first page.
 
 CI runs the same build on every pull request (the `site-build` job). So a page that does not
 render, or that links to nothing, fails before merge.
@@ -384,10 +388,67 @@ The text of a figure can fall below about 11 px on a phone. Such a figure has a 
 up to 860 px wide, or up to 1079 px inside an article page. Only a page with a figure gets
 `figures.css`.
 
+### Video
+
+Git does not hold a video or its poster. They are assets of one GitHub release, `site-media`,
+and the build copies them into the site's `media/` directory. A page plays that copy, because
+GitHub serves a release asset as a download and not as a video. The release is a prerelease, so
+GitHub never gives it as the latest release of the product.
+
+A published Pages site can have a size of 1 GB at most. So the build stops when the media files
+total more than 700 MB. That leaves space for the pages.
+
+The manifest, `scripts/site/media.sha256`, names each file and its hash, one
+`<sha256>  <name>` line for each file. A name holds only letters, digits, `.`, `_` and `-`, and does
+not start with a dot. Captions are text, so git holds them, as `scripts/site/captions/<name>.vtt`.
+They are not in the manifest.
+
+To add a video:
+
+1. Upload the video and its poster. This needs `gh`, logged in with write access:
+
+        python scripts/site_media.py publish 01-fr-goal.mp4 01-fr-goal.jpg
+
+   The command makes the release if it is not there. It gives each asset a name that starts with its
+   hash. It never replaces or deletes an asset, so an older commit still builds with its own video.
+2. Put the lines that the command prints into the manifest. For a new cut, replace the old lines.
+3. Commit the captions in `scripts/site/captions/`.
+4. Put the player in the page. If the page has a margin picture near it, put the player above the
+   `<!-- site:illustration ... -->` marker. Below the marker, the player becomes part of the
+   section with the picture.
+
+```html
+<figure class="explainer-video">
+<video controls preload="none" playsinline poster="./media/01-fr-goal.jpg">
+<source src="./media/01-fr-goal.mp4" type="video/mp4">
+<track kind="captions" src="./media/01-fr-goal.vtt" srclang="en" label="English">
+</video>
+<figcaption>What the video shows, and how long it is.</figcaption>
+</figure>
+```
+
+Leave no blank line inside the figure. With `preload="none"`, the browser gets the video only
+when the reader starts it. From a guide or a reference page the path is `../media/<name>`.
+
+Upload the files before you push the manifest, because CI downloads them. To see the page before
+the upload, give the build a directory that holds the files under their manifest names:
+`--media-from <directory>`. The build checks the hashes there too. It keeps a file that is
+already in the output with the correct hash, so a second preview downloads nothing.
+
+The build fails, and writes no page, when:
+
+- the manifest has a line that is not correct, or names a file two times;
+- a file is not in the release or the directory, or its hash is not the one in the manifest;
+- the files total more than 700 MB;
+- a page gives a media name that is not in the manifest or the captions directory. This applies to
+  `src`, `poster` and links, but not to code samples;
+- a media path does not lead to the site's `media/` from the page's own route.
+
 ### Write a page that builds
 
 - Use inline Markdown links. A relative image, a reference-style link definition and a raw HTML
-  `href` fail the build. Absolute URLs are fine.
+  `href`, `src` or `poster` fail the build. Absolute URLs are fine, and so are the site routes
+  `./acceptance/` and `./media/<name>` (`../` from a guide or a reference page).
 - Fence all code at the top level, and name the language. Inside a list item the renderer does
   not read a fence: it shows the code as plain text. Write it there as a code block indented 8
   spaces, with a blank line before and after. The build refuses a fence that does not render as
@@ -400,7 +461,7 @@ up to 860 px wide, or up to 1079 px inside an article page. Only a page with a f
           scripts/build-site.py /tmp/site --blog-craft /path/to/blog-craft-checkout
 
   `--isolated` matters: without it a pygments install elsewhere on the machine changes how code
-  blocks render.
+  blocks render. Add `--media-from <directory>` to use video files that are not published yet.
 
 ## Limits
 

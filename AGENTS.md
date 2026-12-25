@@ -638,7 +638,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`commands/docs_cmd.py`, read-only, so `docs` is in `READ_ONLY_COMMANDS`) and
     `deliver`'s derived `docs` witness) and `render.py`. Pages are Markdown sources only;
     `scripts/build-site.py` renders them to the site with the pinned blog-craft renderer
-    (`.github/blog-craft.ref`; CI `site-build`, deploy `pages.yml`). Author doc:
+    (`.github/blog-craft.ref`; CI `site-build`, deploy `pages.yml`), with the videos that
+    `scripts/site_media.py` fetches from the `site-media` release by hash. Author doc:
     `docs/docs-currency.md`; the rule consumer repos get: `plugins/super-fr/rules/docs-currency.md`.
   - **`fr/lenses`** (2026-11-12 spec, `review-lenses`) — the angles a feature is reviewed from.
     `model.py` (closed-world `Lens`, `LensConfig`, `PathRule`; `LensError`), `resolve.py`
