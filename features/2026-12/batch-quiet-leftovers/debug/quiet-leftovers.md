@@ -30,3 +30,8 @@ Readers looked only at the working copy. With no fr-config checkout, no stealth 
 ### cause-entry-hop · root-cause · The entry migration runs before migrate-branch and refuses files it would carry
 
 ensure_artifacts_current ran the ordinary migration on a branch from before quiet, and its cross-space hop refuses a product file that fr-config also holds or that main does not (#2198). Fix: the trigger leaves staleness to migrate-branch, an old file the branch only inherited is not its own, and an unchanged pipeline takes the default branch's text. Pinned by tests/unit/test_placement_pre_quiet_entry.py.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-printed-text created=2026-12-25T06:24:13+00:00 -->
+### cause-printed-text · root-cause · Text from a file, a remote URL or git is printed as it came
+
+Dropped key names and validator values kept terminal controls (#2205); stealth and protection messages kept a credential of the tracking URL (#2206). Fix: escape_hidden and redact at the printing site; StealthRef.shown for messages, text for git. Pinned by tests/unit/test_printed_text_is_safe.py.
