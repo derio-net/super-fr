@@ -2397,7 +2397,7 @@ def batch_drive_command(
         bool,
         typer.Option(
             "--keep-sessions",
-            help="Leave a finished batch's batch and close-out sessions open.",
+            help="Leave a finished batch's sessions open.",
         ),
     ] = False,
     yes: Annotated[

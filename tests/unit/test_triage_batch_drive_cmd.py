@@ -3145,6 +3145,101 @@ def test_a_failed_close_is_reported_once_whatever_its_message(
     assert driver.failed_write is False
 
 
+CONFLICT_ITEM = f"{REPO}/run/conflict-b1-1"
+ARCHIVE_CONFLICT_ITEM = f"{REPO}/run/archive-conflict-b1-1"
+
+
+def _finished_after_conflicts(
+    world: World, tmp_path: Path, *, closeout: str = "fake", archived: str = ", archived: 201"
+) -> None:
+    """b1 with one fresh conflict session and one fresh archive-conflict session on record,
+    dispatched on runner `old` while its launch names `fake`; finished unless *archived* is ""."""
+    world.issues[1] = "closed"
+    world.pr(101, "feat/batch-b1", [1], state="MERGED",
+             merged_at=(NOW - timedelta(minutes=2)).isoformat())  # fmt: skip
+    events = (
+        _dispatch_event("b1").replace("runner: fake", "runner: old")
+        + "      - {kind: conflict, at: 2026-10-02T11:57:00Z, head: sha-1, paths: [a.py], "
+        "delivered: fresh}\n"
+        f"      - {{kind: closeout, at: 2026-10-02T11:58:00Z, runner: {closeout}, handle: h, "
+        f"run: r1{archived}}}\n"
+        "      - {kind: archive_conflict, at: 2026-10-02T11:59:00Z, head: sha-2, pr: 201, "
+        "delivered: fresh}\n"
+    )
+    _state(tmp_path, world, _batch("b1", 1, events=events))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text("utf-8").replace("schema: 3\n", "schema: 11\n"), "utf-8")
+
+
+@pytest.fixture
+def closers(monkeypatch: pytest.MonkeyPatch) -> dict[str, CloserRunner]:
+    """Runner `old`, which holds the conflict session, and `fake`, the archive-conflict one."""
+    found = {"old": CloserRunner(), "fake": CloserRunner()}
+    found["old"].live = {CONFLICT_ITEM}
+    found["fake"].live = {ARCHIVE_CONFLICT_ITEM}
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: found[name])
+    return found
+
+
+@pytest.mark.parametrize("closeout", ["fake", "hand"])
+def test_a_finished_batchs_conflict_sessions_are_closed_where_they_were_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner],
+    closeout: str,
+) -> None:  # fmt: skip
+    """#1826: after a close-out by hand the session was started on the runner the batch is
+    launched on, not on its last dispatch's."""
+    _finished_after_conflicts(world, tmp_path, closeout=closeout)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
+    assert [i.id for i in closers["fake"].closes] == [ARCHIVE_CONFLICT_ITEM], out
+    assert closers["old"].closes[0].payload["group"] == "drive-wave-1"
+
+
+def test_a_busy_conflict_session_stays_open_and_is_tried_again(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    _finished_after_conflicts(world, tmp_path)
+    closers["old"].outcome = "busy"
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert f"busy, retried next pass: {CONFLICT_ITEM}" in " ".join(out.split()), out
+    closers["old"].outcome = "closed"
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert f"closed {CONFLICT_ITEM}" in out
+    assert len(closers["old"].closes) == 2
+
+
+def test_only_live_conflict_sessions_of_a_finished_batch_are_named(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    _finished_after_conflicts(world, tmp_path, archived="")  # its archive PR is not merged
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert closers["old"].closes == closers["fake"].closes == [], out
+    _finished_after_conflicts(world, tmp_path)
+    closers["old"].live = set()
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert CONFLICT_ITEM not in "".join(_lines(out, "close"))
+    assert [i.id for i in closers["fake"].closes] == [ARCHIVE_CONFLICT_ITEM], out
+
+
+def test_a_conflict_session_whose_runner_cannot_be_told_skips_only_itself(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage.drive_errors import DriverRefusal
+    from fr.triage.wave_driver import WaveDriver
+
+    def refused(self: Any, *a: Any) -> Any:
+        raise DriverRefusal("config:TriageError", "no launch.model")
+
+    monkeypatch.setattr(WaveDriver, "_launch", refused)
+    _finished_after_conflicts(world, tmp_path, closeout="hand")
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
+    assert closers["fake"].closes == []
+
+
 # ------------------------------------------------ the merge train (spec §B, §C)
 
 

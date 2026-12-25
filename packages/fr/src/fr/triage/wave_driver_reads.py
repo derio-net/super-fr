@@ -20,6 +20,7 @@ from fr.triage.batch import (
     BatchStage,
     allowed_authors,
     batch_branch,
+    batch_item_id,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -33,6 +34,7 @@ from fr.triage.batch_drive import (
     checks_verdict,
     closeout_event,
     closeout_item_id,
+    event_item_id,
     housekeeping_branch,
     idle_session,
     is_archived,
@@ -42,10 +44,11 @@ from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
 from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
-from fr.triage.drive_errors import DriverRefusal, classify
+from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import Typed, Vouch
 from fr.triage.gitseam import Checkout, GitError
+from fr.triage.handback_rules import fresh_sessions
 from fr.triage.model import (
     Batch,
     CloseoutEvent,
@@ -507,7 +510,8 @@ class ReadsMixin(DriverState):
     ) -> frozenset[str]:
         """The sessions of finished batches that a closing runner holds live: each
         item against the runner its own event recorded (the batch's last dispatch,
-        the close-out's own; a `hand` close-out has no session). One preflight and
+        the close-out's own; a `hand` close-out has no session), and each fresh conflict
+        session against the one it was started on (`fresh_sessions`). One preflight and
         one `existing_dispatches` per runner; a runner that cannot load, cannot close,
         or refuses is skipped, never an exit (R10)."""
         if not finished:
@@ -517,16 +521,22 @@ class ReadsMixin(DriverState):
         for b in finished:
             repo = repos[b.id]
             dispatch, closeout = last_dispatch(b), closeout_event(b)
-            wanted = [(False, dispatch.runner if dispatch else None)]
+            wanted: list[tuple[str, str | None]] = []
+            if dispatch is not None:
+                wanted.append((batch_item_id(repo, b.id), dispatch.runner))
             if closeout is not None and closeout.runner != "hand":
-                wanted.append((True, closeout.runner))
-            for is_closeout, name in wanted:
-                if not name:
-                    continue
-                probe = self.ports.probe_item(
-                    repo, b, closeout=is_closeout, prefix=self.workspace_prefix
-                )
-                by_runner.setdefault(str(name), []).append(probe)
+                wanted.append((event_item_id(repo, b.id, closeout), closeout.runner))
+            for item_id, name in (*wanted, *fresh_sessions(repo, b)):
+                if name is None:  # a fresh session, started on the runner `_launch` resolves
+                    try:
+                        name = str(self._launch(facts, b, repo).runner)
+                    except DriverRefusal, TransientPassFailure:
+                        continue  # that one session is not looked up; the pass goes on
+                probe = self.ports.work_item(
+                    id=item_id, unit="run", workflow=batch_workflow(b), repo=repo, parent=None,
+                    inputs=(), payload={"group": self.group_of(b)}, tracking=None,
+                )  # fmt: skip
+                by_runner.setdefault(name, []).append(probe)
         for name, probes in by_runner.items():
             runner = self._try_runner(name)
             if runner is None or not self.ports.session_supports(runner, "closer"):
