@@ -21,7 +21,7 @@ Where it lives:
 ~   wave_driver_execute.py    # hands _settled and _record_pass what was not read
 ~   wave_driver_ports.py      # their protocol stubs
 ~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners; an unread patch-id
-~   wave_driver_snapshot.py   # an approval fr refused to record is none for the queue either
+~   wave_driver_snapshot.py   # an approved PR whose cursor or plan was not read is tried again
 ~   operator_entries.py       # an unread lineage or write policy is tried again
 ~   cursor.py                 # a failed read of a plan or a planless fix is told apart, never kept
 ~   label_trust.py, wave_driver_reach.py  # a failed read of who labelled is told to the driver
