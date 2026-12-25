@@ -348,6 +348,10 @@ def adopt_batch(
     writes = [RemoteWrite("push", new)] if publish else []
     if old_pr is not None and new_pr is None:
         writes.append(RemoteWrite("pr", new))
+    if old_pr is not None:  # forge-writes R5: closing the old PR is a PR write
+        writes.append(RemoteWrite("close", f"#{old_pr['number']}"))
+    if remote_old:  # and deleting the old branch a push
+        writes.append(RemoteWrite("delete", old))
     gate = ports.remote_gate(checkout.path)  # an unreadable settings file refuses there
     for write in (w for w in writes if gate.asks(w)):  # R5: the plan names what asks
         ports.say(f"  asks first: {write.setting}: ask ({write.describe()})")

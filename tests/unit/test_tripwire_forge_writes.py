@@ -27,10 +27,11 @@ WRITE_METHODS = frozenset({
     "comment_issue", "comment_pr", "edit_issue_comment", "edit_issue_labels", "edit_pr_labels",
     "swap_issue_labels", "ensure_labels", "ensure_label", "delete_label", "create_issue",
     "close_issue", "comment_close_issue", "edit_issue_state", "edit_issue_body", "edit_issue",
-    "create_pr", "pr_create", "attach_sub_issue",
+    "create_pr", "pr_create", "attach_sub_issue", "close_pr", "delete_branch",
 })  # fmt: skip
-"""The adapters' issue/PR comment, label and issue writes (the `forge.*` kinds), and PR
-creation (`git.pr`, R11/R12: `fr pr create` for the skills, the internal openers listed)."""
+"""The adapters' issue/PR comment, label and issue writes (the `forge.*` kinds), PR creation
+(`git.pr`, R11/R12: `fr pr create` for the skills, the internal openers listed), and a PR's
+close and a remote branch's deletion (`git.pr`, `git.push`: 2026-12-batch-forge-writes R5)."""
 
 ADAPTERS = frozenset({
     "fr/src/fr/gh.py", "fr/src/fr/glab.py", "fr/src/fr/tea.py", "fr/src/fr/ghclient.py",
@@ -81,6 +82,12 @@ GATED: dict[str, str] = {
         "callers dispatch_batch / adopt_batch run _tracking_gate (labels, comments) first",
     "fr/src/fr/triage/batch_adopt.py::adopt_batch._comment":
         "adopt_batch runs _tracking_gate (labels, comments) before any forge call",
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch":
+        "the old PR's close: git.pr, asked in adopt_batch's one RemoteWriteGate.approve "
+        "(2026-12-batch-forge-writes R5), after _tracking_gate (labels, comments)",
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._delete_old":
+        "the old remote branch's deletion: git.push, asked in adopt_batch's one "
+        "RemoteWriteGate.approve (2026-12-batch-forge-writes R5); never the default branch",
     "fr/src/fr/triage/queue_comment.py::upsert":
         "queue_comment.sync(allowed=...): the driver's _queue_comments returns before any "
         "write unless WaveDriver.forge_off(comments) is None",

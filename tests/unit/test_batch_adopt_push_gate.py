@@ -14,6 +14,8 @@ from fr.settings.model import Settings
 from tests.unit.test_placement_move_push_gate import FakePrompt
 from tests.unit.test_triage_batch_adopt import (  # noqa: F401 - fixtures, by name
     NEW,
+    OLD,
+    REPO,
     _adopt,
     _args,
     _isolate_models_config,
@@ -172,3 +174,75 @@ def test_an_unreadable_settings_file_refuses_before_any_write(
     assert checkout.published == [] and _created(gh) == []
     assert all(dry for _, _, dry in rename.calls)
     assert runner.adopted == [] and prompt.asked == []
+
+
+# ---- 2026-12-batch-forge-writes R5: the old branch's deletion and the old PR's close ask ----
+
+
+def _forge_writes(calls: list[Any]) -> list[str]:
+    return [n for n, _ in calls if n in ("close_pr", "delete_branch", "comment_issue")]
+
+
+@pytest.mark.parametrize(
+    ("git", "name"),
+    [({"push": "ask"}, f"delete branch {OLD} on origin"), ({"pr": "ask"}, "close PR #90")],
+)
+def test_the_preview_and_the_question_name_the_close_and_the_delete(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+    git: dict[str, str], name: str,
+) -> None:  # fmt: skip
+    tmp_path, *_ = world
+    _git(monkeypatch, FakePrompt(terminal=False), **git)
+    code, out = _adopt(tmp_path, *_args())
+    assert code == 0, out
+    assert f"({name})" in " ".join(out.split()), out
+    prompt = FakePrompt(terminal=True, answer=True)
+    _git(monkeypatch, prompt, **git)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    (question,) = prompt.asked
+    assert name in question
+
+
+def _halfway(world: Any, monkeypatch: pytest.MonkeyPatch) -> int:
+    """Run adopt under auto until its old PR's close fails: the new branch and PR exist, the
+    supersede comment is posted, and only the close and the delete remain. The number of
+    forge calls made so far."""
+    tmp_path, gh, *_ = world
+    _git(monkeypatch, FakePrompt(terminal=False))
+    gh.fail_on_mutation = 2  # create_pr, the comment, then the close fails
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 1, out
+    gh.fail_on_mutation = None
+    assert gh.prs[(REPO, 90)]["state"] != "CLOSED"
+    return len(gh.calls)
+
+
+@pytest.mark.parametrize("git", [{"push": "ask"}, {"pr": "ask"}])
+@pytest.mark.parametrize("answer", [None, False], ids=["no terminal", "declined"])
+def test_only_the_close_and_the_delete_left_still_ask_and_a_refusal_writes_nothing(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+    git: dict[str, str], answer: bool | None,
+) -> None:  # fmt: skip
+    tmp_path, gh, *_ = world
+    before = _halfway(world, monkeypatch)
+    prompt = FakePrompt(terminal=answer is not None, answer=bool(answer))
+    _git(monkeypatch, prompt, **git)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 2, out
+    assert _forge_writes(gh.calls[before:]) == []
+    assert gh.prs[(REPO, 90)]["state"] != "CLOSED" and (REPO, OLD) in gh.remote_branches
+    assert len(prompt.asked) == (1 if answer is False else 0)
+
+
+def test_only_the_close_and_the_delete_left_under_auto_ask_nothing(
+    world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tmp_path, gh, *_ = world
+    _halfway(world, monkeypatch)
+    prompt = FakePrompt(terminal=False)
+    _git(monkeypatch, prompt)
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == 0, out
+    assert prompt.asked == [] and "asks first" not in out
+    assert gh.prs[(REPO, 90)]["state"] == "CLOSED" and (REPO, OLD) not in gh.remote_branches
