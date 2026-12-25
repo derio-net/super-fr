@@ -479,3 +479,13 @@ The operator: file it as its own issue; other commands depend on that fallback.
 ### lv-out-2-resolved-2 · finding [out-of-scope] · resolves lv-out-2: The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
 
 The operator: file them as one follow-up issue.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-1-resolved-3 created=2026-12-25T16:58:41+00:00 state=open resolves=lv-out-1 tracked_by=https://github.com/derio-net/super-fr/issues/2253 -->
+### lv-out-1-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2253] · resolves lv-out-1: A git timeout while settings are read gives the defaults, so the driver can push in a repo set to `git.push: ask`
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2253.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-2-resolved-3 created=2026-12-25T16:58:41+00:00 state=open resolves=lv-out-2 tracked_by=https://github.com/derio-net/super-fr/issues/2254 -->
+### lv-out-2-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2254] · resolves lv-out-2: The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2254.
