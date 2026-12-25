@@ -306,11 +306,13 @@ def newest_code_mtime(
     THE STATED LIMITS of that exception. A change that moves only a file's
     ctime (`chmod`, an extended attribute) reads as a change there. And a file
     that left an ambiguous directory after the log is MISSED, so the log still
-    counts as fresh, when neither the branch's log nor `git diff` names it:
+    counts as fresh, when neither the branch's log nor `git diff <base or HEAD>`
+    names it:
 
     - an untracked file (never part of the code being delivered; so one that
       `git rm --cached` had taken out of the index before the log);
-    - a file only ever staged, then unstaged and removed: no commit holds it;
+    - a file only ever staged, then removed, unstaged first or not: no commit
+      holds it;
     - a file the branch added in a commit that `git reset --hard HEAD~` or
       `git commit --amend` then dropped: only the reflog still names it, and
       reading that would count ignored churn beside every file a dropped

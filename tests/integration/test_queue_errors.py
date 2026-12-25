@@ -116,6 +116,12 @@ _HUNG_UP = "fatal: the remote end hung up unexpectedly"
         "remote: Create a pull request for 'fix/unauthorized-retry' on GitHub by visiting:",
         "remote:      https://github.com/o/r/pull/new/fix/unauthorized-retry",
         "error: failed to push some refs to 'https://github.com/o/unauthorized.git'",
+        "remote: To create a merge request for fix/unauthorized-retry, visit:",
+        "To github.com:o/unauthorized-app.git",
+        "To git@h.example:unauthorized.git",
+        "ssh: Could not resolve hostname unauthorized.example: Name or service not known",
+        " ! [remote failure]  0123abc -> unauthorized (remote failed to report status)",
+        "fatal: unable to access 'https://unauthorized.example:8443/r.git/': Failed to connect",
     ],
 )
 def test_a_name_git_prints_is_not_a_denial(named: str) -> None:
@@ -128,12 +134,34 @@ def test_a_name_git_prints_is_not_a_denial(named: str) -> None:
         "fatal: Authentication failed for 'https://github.com/o/r.git/'",
         "fatal: unable to access 'https://h.example/r.git/': The requested URL returned error: 403",
         "remote: You don't have write access; 401 Unauthorized, can't push",
+        "remote: Unauthorized.",
+        'remote: {"message": "Unauthorized"}',
+        "remote: error:Unauthorized: token expired",
         " ! [remote rejected] 0123abc -> fix/x (pre-receive hook declined)",
         "ERROR: Permission to o/r.git denied to someone.",
     ],
 )
 def test_a_denial_beside_a_hang_up_is_still_a_denial(denial: str) -> None:
     assert not gitseam.is_transport_failure(f"{denial}\n{_HUNG_UP}")
+
+
+def test_a_branch_named_like_a_protection_code_is_not_a_protection_refusal(tmp_path: Path) -> None:
+    """d-r2: the refusal a push raises keeps git's words apart too, so the held reason gives
+    the branch-protection advice only when the remote named the rule."""
+    from fr.triage.queue_exec import refusal_reason
+
+    w = world(tmp_path)
+    w.fetch()
+    hook = w.origin / "hooks" / "pre-receive"
+    hook.write_text('#!/bin/sh\necho "denied by policy" >&2\nexit 1\n')
+    hook.chmod(0o755)
+    ref = "refs/heads/fix/GH006"
+    with pytest.raises(PushRefusedError) as refused:
+        w.checkout.push_leased([(w.main(), ref)], {ref: None}, atomic=True)
+    assert "GH006" in str(refused.value)
+    assert refusal_reason(refused.value).startswith("the remote refused")
+    ruled = PushRefusedError("x", output="remote: error: GH006: Protected branch update failed")
+    assert refusal_reason(ruled).startswith("the default branch refused")
 
 
 # ------------------------------------------------------------------ the lease on main (l-tests-r2)

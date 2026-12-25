@@ -157,6 +157,46 @@ describe("a write to an omp address (#2231)", () => {
   });
 });
 
+// Review finding d-r4: omp takes more spellings of a path than an absolute or a `~/` one. A
+// target is judged as omp reads it too, so none of them reaches the base clone from a workspace.
+describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
+  const spellings: Array<[string, (base: string) => string]> = [
+    ["@/abs", (base) => `@${base}/README.md`],
+    [":/abs", (base) => `:${base}/README.md`],
+    ["file:///abs", (base) => `file://${base}/README.md`],
+    ["FILE:///abs, percent-encoded", (base) => `FILE://${base}/READ%4DE.md`],
+    ["[/abs#TAG]", (base) => `[${base}/README.md#1A2B]`],
+    ["[/abs]", (base) => `[${base}/README.md]`],
+    ["[@/abs#TAG] with a trailing space", (base) => `[@${base}/README.md#1A2B] `],
+    ["@~/", () => "@~/README.md"],
+    ["~name", () => "~README.md"],
+  ];
+  const calls: Array<[string, (path: string) => Record<string, unknown>]> = [
+    ["write", (path) => ({ path, content: "x" })],
+    ["edit", (path) => ({ path, old_string: "a", new_string: "b" })],
+    ["ast_edit", (path) => ({ ops: [{ pat: "a", out: "b" }], paths: [path] })],
+  ];
+  for (const [toolName, input] of calls) {
+    for (const [name, spell] of spellings) {
+      test(`${toolName} ${name}: refused from a workspace`, async () => {
+        process.env.HOME = repos.base;
+        const answer = (await answerIn(repos.workspace, { toolName, toolCallId: "t", input: input(spell(repos.base)) })) as {
+          block?: boolean;
+        };
+        expect(answer?.block).toBe(true);
+      });
+    }
+  }
+
+  test("the same spellings of a workspace file, and names that only look alike, are allowed there", async () => {
+    const file = `${repos.workspace}/hello.txt`;
+    for (const path of [`@${file}`, `:${file}`, `[${file}#1A2B]`, `file://${file}`, "@scope/x.txt", "[id].ts", "a:b.txt"]) {
+      const event = { toolName: "write", toolCallId: "t", input: { path, content: "x" } };
+      expect(await answerIn(repos.workspace, event)).toBeUndefined();
+    }
+  });
+});
+
 describe("a write input the gate cannot read fails closed", () => {
   const unreadable = [
     { toolName: "edit", toolCallId: "t", input: { input: "no header at all\n+x" } },

@@ -45,8 +45,8 @@ class GitError(TriageError):
     """A git command failed; the message carries git's own words.
 
     *output* is those words alone. The message of a failed run also echoes the command and
-    its directory, so a branch's name: whoever decides what happened reads `output`
-    (gh#2233). An error raised with a message alone has no command in it."""
+    its directory, so a branch's name: whoever decides what a push met reads `output`
+    (gh#2233). An error raised with only a message has that message as its output."""
 
     def __init__(self, message: str = "", *, output: str | None = None) -> None:
         super().__init__(message)
@@ -537,24 +537,22 @@ curl and ssh failure in, whatever words those programs use (gh#1959)."""
 _DENIED = re.compile(
     r"remote rejected|"
     r"(?:HTTP(?: code)?|returned error:|tunnel failed, response) 4(?!08|29)\d\d|"
-    r"permission denied|access denied|unauthorized|authentication fail|"
+    r"permission denied|access denied|authentication fail|"
+    r"(?<![\w./@'-])(?<!-> )unauthorized(?![\w/@'-]|[.:]\w)|"
     r"repository not found|host key verification failed|(?-i:\bERROR: (?!Internal ))",
     re.I,
 )
 """A denial, looked for first: git ends one as it ends a dead connection (`HTTP 403`, then
 `the remote end hung up unexpectedly`; a forge's own `ERROR: ...` line over ssh, then `Could
-not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`."""
-
-
-_NAMED = re.compile(r"'[^'\s]+'| -> \S+|https?://\S+")
-"""What git and a forge print that only names a ref or a repository: a quoted word, the ref of
-a status line (`! [remote failure] <sha> -> <ref>`), a URL. A name denies nothing (gh#2233)."""
+not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`.
+`unauthorized` is the one denial with no space in it, so the one a branch, host or repository
+name can hold: it counts only as a word of its own (gh#2233)."""
 
 
 def is_transport_failure(words: str) -> bool:
     """Whether git's *words* (`GitError.output`, never its message) read as a failed
     connection rather than a remote's refusal."""
-    return _DENIED.search(_NAMED.sub("", words)) is None and _TRANSPORT.search(words) is not None
+    return _DENIED.search(words) is None and _TRANSPORT.search(words) is not None
 
 
 def _push_failure(exc: GitError, *, read: bool = True) -> PushRefusedError | TransientPushError:
@@ -563,10 +561,10 @@ def _push_failure(exc: GitError, *, read: bool = True) -> PushRefusedError | Tra
     push unknown."""
     words = str(exc)
     if not is_transport_failure(exc.output):
-        return PushRefusedError(words)
+        return PushRefusedError(words, output=exc.output)
     if not read:
         words += "; the remote could not be read again, so whether the push landed is not known"
-    return TransientPushError(words)
+    return TransientPushError(words, output=exc.output)
 
 
 def push_verb(exc: GitError) -> str:
@@ -1370,9 +1368,9 @@ class Checkout:
             git(argv, self.path)
         except GitError as exc:
             if _NO_ATOMIC in exc.output:
-                raise AtomicUnsupportedError(str(exc)) from exc
+                raise AtomicUnsupportedError(str(exc), output=exc.output) from exc
             if _STALE_LEASE in exc.output:
-                raise LeaseLostError(str(exc)) from exc
+                raise LeaseLostError(str(exc), output=exc.output) from exc
             # l-errors-r1: a refusal is told from a transport failure by the remote's refs
             try:
                 held = {ref: remote_ref(self.path, "origin", ref) for _sha, ref in refspecs}

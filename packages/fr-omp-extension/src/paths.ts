@@ -16,6 +16,7 @@
 // rather than waved through. bash/user_bash (the shell gate), eval/user_python (the code gate)
 // and task (the subagent guard) are judged elsewhere.
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export type Targets = { kind: "skip" } | { kind: "paths"; paths: string[] } | { kind: "unreadable" };
 
@@ -218,6 +219,32 @@ function scanned(value: unknown, key: string | undefined, out: Set<string>): voi
   }
 }
 
+/** `target` as omp's own path resolver reads it (`unwrapHashlineHeaderPath` then `expandPath`,
+ * read in omp 19.8.14): a copied `[path#TAG]` wrapper, a `:` or an `@` before a path, and a
+ * `file://` address come off, Unicode spaces become plain ones, and `~name` is `~/name`. As
+ * written, each of these but `file://` looks relative, so a path outside a workspace would be
+ * judged inside it (d-r4). */
+function ompReading(target: string): string {
+  const wrapped = /^\[(?:([^]+)#[0-9A-Fa-f]{4}|([^#]+))\]$/.exec(target.trimEnd());
+  const path = (wrapped?.[1] ?? wrapped?.[2] ?? target)
+    .replace(/^:(?=[/\\~]|\.\.?[/\\])/, "")
+    .replace(/^@(?=\/|~\/|~$)/, "")
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+  if (/^file:\/\//i.test(path)) {
+    try {
+      return fileURLToPath(path);
+    } catch {
+      return path; // omp keeps an address it cannot convert as it is
+    }
+  }
+  return path.replace(/^~(?=[^/])/, "~/");
+}
+
+/** Every path to judge for the paths an input names: each as written and as omp reads it. */
+function bothReadings(paths: Iterable<string>): string[] {
+  return [...new Set([...paths].flatMap((path) => [path, ompReading(path)]))];
+}
+
 /** What the gate must judge for one `tool_call`. */
 export function writeTargets(toolName: unknown, input: unknown): Targets {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName)) return { kind: "skip" };
@@ -226,10 +253,9 @@ export function writeTargets(toolName: unknown, input: unknown): Targets {
   if (extract) {
     const found = args ? extract(args) : undefined;
     if (found === "no-file") return { kind: "skip" };
-    const paths = [...new Set(found ?? [])];
-    return found !== undefined && paths.length > 0 ? { kind: "paths", paths } : { kind: "unreadable" };
+    return found?.length ? { kind: "paths", paths: bothReadings(found) } : { kind: "unreadable" };
   }
   const found = new Set<string>();
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: [...found] } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: bothReadings(found) } : { kind: "skip" };
 }

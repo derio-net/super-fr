@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:eddb02c5847c4bc124bd8232dd86a1b34364fe06639147b6586fa9af768354b0 body:c027c97411705fce07c2e48e7fba27a75cdd60e002d21ab84e41fb24a0466044
+// fr-omp-extension sha256:94546f60e38befeb99ee7e07e4d5baf934bf55ecbfc596a201ff3d8da9f7dd73 body:f8828e3aa21a4a256a524a0cd819c8c0d025fbbb5dd54b42926cc62c5430e114
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1558,7 +1558,7 @@ async function readSegment(cwd, script, deps = {}) {
 import { spawn } from "child_process";
 import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
 import { dirname as dirname6, isAbsolute as isAbsolute9, join as join13, resolve as resolve7 } from "path";
-import { fileURLToPath as fileURLToPath2 } from "url";
+import { fileURLToPath as fileURLToPath3 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
 import { readFileSync as readFileSync5 } from "fs";
@@ -1587,6 +1587,7 @@ setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
 import { isAbsolute as isAbsolute7 } from "path";
+import { fileURLToPath as fileURLToPath2 } from "url";
 var NOT_WRITERS = new Set([
   "read",
   "grep",
@@ -1742,6 +1743,21 @@ function scanned(value, key, out) {
       scanned(v, k, out);
   }
 }
+function ompReading(target) {
+  const wrapped = /^\[(?:([^]+)#[0-9A-Fa-f]{4}|([^#]+))\]$/.exec(target.trimEnd());
+  const path = (wrapped?.[1] ?? wrapped?.[2] ?? target).replace(/^:(?=[/\\~]|\.\.?[/\\])/, "").replace(/^@(?=\/|~\/|~$)/, "").replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+  if (/^file:\/\//i.test(path)) {
+    try {
+      return fileURLToPath2(path);
+    } catch {
+      return path;
+    }
+  }
+  return path.replace(/^~(?=[^/])/, "~/");
+}
+function bothReadings(paths) {
+  return [...new Set([...paths].flatMap((path) => [path, ompReading(path)]))];
+}
 function writeTargets(toolName, input) {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName))
     return { kind: "skip" };
@@ -1751,12 +1767,11 @@ function writeTargets(toolName, input) {
     const found2 = args ? extract(args) : undefined;
     if (found2 === "no-file")
       return { kind: "skip" };
-    const paths = [...new Set(found2 ?? [])];
-    return found2 !== undefined && paths.length > 0 ? { kind: "paths", paths } : { kind: "unreadable" };
+    return found2?.length ? { kind: "paths", paths: bothReadings(found2) } : { kind: "unreadable" };
   }
   const found = new Set;
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: [...found] } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: bothReadings(found) } : { kind: "skip" };
 }
 
 // packages/fr-omp-extension/src/own-commands.ts
@@ -1971,7 +1986,7 @@ async function spawnModelFor(agent, cwd, ask) {
 var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
-var MODULE_DIR2 = dirname6(fileURLToPath2(import.meta.url));
+var MODULE_DIR2 = dirname6(fileURLToPath3(import.meta.url));
 var PLUGIN_ROOT = join13(MODULE_DIR2, "..", "..");
 function frDetached(args, cwd) {
   const fr = resolveFr();
