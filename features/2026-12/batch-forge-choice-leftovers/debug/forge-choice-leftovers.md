@@ -1,0 +1,7 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-batch-forge-choice-leftovers--forge-choice-leftovers
+
+<!-- fr:journal kind=repro scope=debug id=repro-forge created=2026-12-25T14:09:13+00:00 -->
+### repro-forge · repro · gate pass, gate backfill, release status and the Definition of Done read a self-hosted GitLab as GitHub
+
+tests/unit/test_forge_choice_target.py, red at fc0ecb5c7e: a checkout declaring forge type gitlab with a self-hosted origin gets 'GitHub host ... is not one gh is logged into'.
