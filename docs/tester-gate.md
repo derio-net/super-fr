@@ -66,7 +66,7 @@ fr tester gate --run 2026-11-11-add-webhook-limiter
 
 The preview lists the gate instances on the PR, the next tester instance and each of its
 steps. It also says what `--yes` would do. For a planless fix it shows only the next tester
-instance and its steps, and it refuses while an ops-post instance that comes first is owed. When
+instance and its steps. It refuses while an ops-post instance that comes first is owed. When
 the preview looks right, act:
 
 ```bash
@@ -123,14 +123,17 @@ preview of a run that has a plan works.
 
 ## What are the stages?
 
-For a planless fix the walk has fewer: it asks each open step, records the answers, and asks
-you to confirm `fr gate pass`. It has no probes and no acceptance rows, keeps no artifact pin, asks no `git.push` question, opens no
-housekeeping PR and does not close the feature out. Under `repo` its records are commits in your
-checkout, and landing them is up to you; after the last gate, `fr pickup --branch <branch>` prints how
-to close out. Under quiet it pushes each record to the artifact branch at once; after the last
-gate, close out with `fr closeout feature --feature <branch>`. Under stealth no post-merge tester
-instance of a planless fix can pass, because nothing is published on the PR that it could be
-checked against. Its pre-merge steps can.
+For a planless fix the walk has fewer. It asks each open step, records the answers, and asks
+you to confirm `fr gate pass`. It has no probes, no acceptance rows and no artifact pin. It asks
+no `git.push` question, opens no housekeeping PR and does not close the feature out. What comes
+after it depends on the placement:
+
+- **`repo`**: its records are commits in your checkout, and you land them. After the last gate,
+  `fr pickup --branch <branch>` prints how to close out.
+- **quiet**: it pushes each record to the artifact branch at once. After the last gate, close
+  out with `fr closeout feature --feature <branch>`.
+- **stealth**: no post-merge tester instance of a planless fix can pass. Nothing is published
+  on the PR that fr could check it against. The pre-merge steps can pass.
 
 For a run that has a plan, the walker takes the next held tester instance and runs seven stages:
 
