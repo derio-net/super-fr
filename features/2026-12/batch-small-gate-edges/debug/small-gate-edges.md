@@ -40,3 +40,8 @@ They share no code: an omp extractor, a freshness scan's stated limits, and a pu
 ### op-three-causes · decision · Fix all three separate causes in this one PR; nothing to do before merge or after landing
 
 Operator, in the one question round: all three in one PR. Follow-up: none, since tests drive the built omp extension and a real git push.
+
+<!-- fr:journal kind=decision scope=debug id=limit-2229 created=2026-12-25T09:31:59+00:00 -->
+### limit-2229 · decision · #2229: state the five cases as known limits and close the issue
+
+From the same question round as op-three-causes, where the operator chose stating the limits over reading the reflog, which would refuse valid logs more often and still could not name a staged-only file.
