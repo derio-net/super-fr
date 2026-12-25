@@ -320,19 +320,18 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 `before_script`, `after_script`, `spec`). It installs `fr` in each of these cases:
 
 - its own lines hold an install line.
-- a YAML alias, a merge key or `!reference` brings one into its scripts. A `!reference` to the
-  `before_script:` that every job shares counts only as the next case does.
-- the top-level `before_script:` or the one in `default:` holds one, and the job is
-  `acceptance-report`. That job does not take it if it or a job that it names in `extends:` has
-  a `before_script:`, or if its `inherit: default:` is `false` or a list without
-  `before_script`.
+- a YAML alias, a merge key or `!reference` brings one into its scripts, and it is not a line of
+  the `before_script:` that every job shares (the top-level one or the one in `default:`).
+- that shared `before_script:` holds one, and the job is `acceptance-report` and runs it. The job
+  does not run it if its `inherit: default:` is `false` or a list without `before_script`, or if
+  the job or one that it names in `extends:` has a `before_script:` that does not repeat it.
 
 `fr` cannot tell which other jobs use an install that every job shares, so it leaves their
 depth alone. If another job there runs an `fr` command that reads the history, set
 `GIT_DEPTH: "0"` in it, or in the top-level `variables:`.
 
 A template that holds an install line is itself such a job. A job that only names it in
-`extends:` is not.
+`extends:` is not, and gets the depth from the template.
 
 A GitLab job gets `GIT_DEPTH` from its own `variables:`, from a YAML anchor or merge key,
 or from the nearest job of the file it names in `extends:` (the last one named first).

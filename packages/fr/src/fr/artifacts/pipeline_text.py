@@ -553,32 +553,27 @@ def _lets_in(inherit: object, key: str) -> bool:
     return inherit is _UNSET or inherit is True or (isinstance(inherit, list) and key in inherit)
 
 
-_SHARED = frozenset({_Reference(("before_script",)), _Reference(("default", "before_script"))})
-"""The places of the `before_script:` that every job shares."""
+_SCRIPTS = ("before_script", "script", "after_script")
 
 
-def _installs(
-    doc: dict[Any, Any], script: object, skip: frozenset[_Reference] = frozenset()
-) -> bool:
-    """Whether *script*, a string, or a list that may hold lists and `!reference`s to other
-    places of *doc* (those of *skip* aside), has a super-fr install."""
-    parts, seen = [script], set[object](skip)
+def _install_lines(doc: dict[Any, Any], script: object) -> set[str]:
+    """The super-fr install lines of *script*: a string, or a list that may hold lists and
+    `!reference`s to other places of *doc*."""
+    parts, seen, found = [script], set[object](), set[str]()
     while parts:
         part = parts.pop()
         if isinstance(part, str):
-            if any(
-                SUPER_FR_LINE.search(line)
-                for line in part.split("\n")
-                if not line.lstrip().startswith("#")
-            ):
-                return True
+            lines = (line.strip() for line in part.split("\n"))
+            found |= {
+                line for line in lines if not line.startswith("#") and SUPER_FR_LINE.search(line)
+            }
         elif isinstance(part, _Reference | list):
             # each place is read once, for a list may hold itself
             at = part if isinstance(part, _Reference) else id(part)
             if at not in seen:
                 seen.add(at)
                 parts += part if isinstance(part, list) else [part.value(doc)]
-    return False
+    return found
 
 
 def _reference(loader: Any, node: Any) -> _Reference | None:
@@ -612,13 +607,14 @@ def _read_gitlab(text: str) -> _GitlabYaml | str:
     doc = {str(name): value for name, value in read.items()}
     top = _depth_in(doc, doc.get("variables"))
     default = doc.get("default")
-    shared = _installs(doc, doc.get("before_script")) or (
-        isinstance(default, dict) and _installs(doc, default.get("before_script"))
-    )
+    shared = _install_lines(doc, doc.get("before_script"))
+    if isinstance(default, dict):
+        shared |= _install_lines(doc, default.get("before_script"))
     jobs = _parents_first(doc)
     depths_set = _nearest(doc, jobs, lambda j: _depth_in(doc, j.get("variables")))
     lets_variables = _nearest(doc, jobs, _inherit("variables"))
     lets_default = _nearest(doc, jobs, _inherit("default"))
+    scripts = [_nearest(doc, jobs, lambda j, s=s: j.get(s, _UNSET)) for s in _SCRIPTS]  # type: ignore[misc]
     # its own `before_script:` replaces the shared one; a `trigger:` job runs no script
     shuts = _nearest(
         doc, jobs, lambda j: True if "before_script" in j or "trigger" in j else _UNSET
@@ -632,13 +628,17 @@ def _read_gitlab(text: str) -> _GitlabYaml | str:
             own = _followed(doc, job["variables"])
             held = own.items() if isinstance(own, dict) else ()
             variables[name] = {k: v for k, v in held if k != "GIT_DEPTH"}
-        takes = name == _REPORT_JOB and shuts[name] is _UNSET
-        # a job that repeats the shared one to add to it takes no more than it would without
-        skip = frozenset() if name == _REPORT_JOB else _SHARED
-        scripts = [job.get(s) for s in ("before_script", "script", "after_script")]
-        if any(_installs(doc, script, skip) for script in scripts) or (
-            shared and takes and _lets_in(lets_default[name], "before_script")
-        ):
+        lines = {line for s in _SCRIPTS for line in _install_lines(doc, job.get(s))}
+        if name == _REPORT_JOB:
+            # what it takes from every job's script, or from a parent that repeats that one
+            taken = {line for got in scripts for line in _install_lines(doc, got[name])} & shared
+            if shuts[name] is _UNSET and _lets_in(lets_default[name], "before_script"):
+                taken |= shared
+            lines |= taken
+        else:
+            # one that repeats the shared script to add to it needs no more than the rest
+            lines -= shared
+        if lines:
             installs.add(name)
         depth = depths_set[name]
         if depth is _UNSET and _lets_in(lets_variables[name], "GIT_DEPTH"):

@@ -861,8 +861,18 @@ def test_a_shared_before_script_gives_the_report_job_the_depth(tmp_path: Path, t
         'test:unit:\n  variables:\n    GIT_DEPTH: "20"\n  script:\n    - fr status\n',
         'lint:\n  variables: {GIT_DEPTH: "1"}\n'
         "  before_script: [!reference [default, before_script], npm ci]\n",
+        ".x:\n  before_script: [!reference [default, before_script], npm ci]\n\n"
+        'lint:\n  extends: .x\n  variables: {GIT_DEPTH: "1"}\n',
     ],
-    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "runs-fr", "adds-to-it"],
+    ids=[
+        "own-depth",
+        "own-depth-in-flow",
+        "one-line",
+        "merge-key",
+        "runs-fr",
+        "adds-to-it",
+        "extends-one-that-adds",
+    ],
 )
 def test_another_job_keeps_what_it_has_under_a_shared_install(
     tmp_path: Path, head: str, job: str
@@ -1010,6 +1020,33 @@ def test_the_report_job_that_adds_to_the_shared_install_gets_the_depth(
     path = "[default, before_script]" if top == "default" else "[before_script]"
     body = f"  before_script:\n    - !reference {path}\n    - make\n"
     assert _DEPTH_BLOCK in _migrated(tmp_path, _shared(_SHARED_TOPS[top], body))
+
+
+@pytest.mark.parametrize("alias", ["*shared", "[*shared, npm ci]", "[*line, npm ci]"])
+@pytest.mark.parametrize("where", ["default", "global"])
+def test_a_job_that_repeats_the_shared_install_through_an_alias_keeps_its_depth(
+    tmp_path: Path, where: str, alias: str
+) -> None:
+    top = f"before_script: &shared\n  - &line {MAIN_SPAN}\n"
+    top = top if where == "global" else "default:\n  " + top.replace("\n  -", "\n    -")
+    job = f'\nlint:\n  variables: {{GIT_DEPTH: "1"}}\n  before_script: {alias}\n'
+    text = _shared(top, rest=job)
+    want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
+    assert _migrated(tmp_path, text) == want
+
+
+@pytest.mark.parametrize("top", ["default", "global"])
+@pytest.mark.parametrize("deep", [False, True], ids=["a-parent", "a-parents-parent"])
+def test_a_report_job_whose_template_adds_to_the_shared_install_gets_the_depth(
+    tmp_path: Path, top: str, deep: bool
+) -> None:
+    path = "[default, before_script]" if top == "default" else "[before_script]"
+    base = f".base:\n  before_script:\n    - !reference {path}\n    - npm ci\n\n"
+    base += ".mid:\n  extends: .base\n\n" if deep else ""
+    text = _shared(base + _SHARED_TOPS[top], f"  extends: {'.mid' if deep else '.base'}\n")
+    after = _migrated(tmp_path, text)
+    assert _DEPTH_BLOCK in after[after.index("acceptance-report:") :]
+    assert after.count("GIT_DEPTH") == 1
 
 
 def test_a_reference_to_itself_or_to_nothing_ends(tmp_path: Path) -> None:
