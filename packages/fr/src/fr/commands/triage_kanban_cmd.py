@@ -60,6 +60,7 @@ from fr.triage.batch_drive import (
     wave_group,
 )
 from fr.triage.check import clearing_rule
+from fr.triage.ci_none import ci_none_at
 from fr.triage.components import (
     page,
     pages_present,
@@ -371,8 +372,6 @@ def local_ci_none(facts: Facts) -> frozenset[str]:
     runs in when its origin is one of them: what the driver judges checks by, so the
     board asks for the approval label where the driver holds a PR (merge-train-safety
     p1-r2). Best effort: no clone, another repo or an unreadable one is none known."""
-    from fr.commands.triage_batch_cmd import ci_none_at  # it imports this module
-
     try:
         checkout = Checkout.at(None)
         origin = (checkout.origin_repo() or "").lower()

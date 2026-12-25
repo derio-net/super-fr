@@ -1515,21 +1515,3 @@ def render_command(
         repo=repo, org=org, dir_override=dir_override, workspace=workspace, open_=open_,
         matrix=matrix,
     )  # fmt: skip
-
-
-# The batch verbs live in `triage_batch_cmd` (spec 2026-09-25-triage-batches
-# §3.C names it as fr's second soft point for fr_dispatch). It reuses the
-# helpers above and registers its commands on `batch_app`, so it is imported
-# LAST: whichever of the two modules loads first, every name the other needs
-# already exists.
-import fr.commands.triage_admit_cmd  # noqa: E402, F401
-import fr.commands.triage_architecture_cmd  # noqa: E402, F401
-import fr.commands.triage_batch_cmd  # noqa: E402, F401
-import fr.commands.triage_claim_cmd  # noqa: E402, F401
-import fr.commands.triage_drive_cmd  # noqa: E402, F401
-import fr.commands.triage_history_cmd  # noqa: E402, F401
-import fr.commands.triage_issue_cmd  # noqa: E402, F401
-import fr.commands.triage_kanban_cmd  # noqa: E402, F401
-import fr.commands.triage_origins_cmd  # noqa: E402, F401
-import fr.commands.triage_queue_cmd  # noqa: E402, F401
-import fr.commands.triage_state_cmd  # noqa: E402, F401

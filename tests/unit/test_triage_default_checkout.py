@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd
+from fr.triage import ci_none
 from fr.triage.checkouts import checkout_map
 from fr.triage.model import Scope
 
@@ -90,7 +91,7 @@ def test_a_defaulted_driver_admits_a_delivered_pr(
 ) -> None:  # fmt: skip
     _pr_open(world, tmp_path)
     monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", lambda: checkout.path)
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: True)
     world.checks[101] = []
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
@@ -120,7 +121,7 @@ def test_without_the_default_a_delivered_pr_is_not_admitted(
     # the contrast to the test above: with no clone found, the same PR is not opened
     _pr_open(world, tmp_path)
     monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", lambda: None)
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: True)
     world.checks[101] = []
     code, out = _drive(tmp_path, "--once", "--yes")
     assert not _opened(world)

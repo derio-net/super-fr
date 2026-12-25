@@ -26,6 +26,7 @@ from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
 from fr.gh import GhError
 from fr.ghclient import BaseRules
 from fr.triage import (
+    ci_none,
     drive_lock,
     queue_exec,
     wave_driver_execute,
@@ -62,7 +63,7 @@ from tests.unit.test_triage_batch_dispatch import (
 )
 from tests.unit.triage_driver_helpers import make_driver
 
-REAL_CI_IS_NONE = triage_batch_cmd.ci_is_none
+REAL_CI_IS_NONE = ci_none.ci_is_none
 REAL_RECOLLECT = triage_batch_cmd.recollect
 
 REPO = "derio-net/super-fr"
@@ -560,7 +561,7 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
     monkeypatch.setattr(triage_batch_cmd, "_now", lambda: NOW)
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: False)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: False)
 
 
 class _Visibility:
@@ -1033,7 +1034,7 @@ def test_a_ci_none_repo_merges_on_non_draft_alone(
     _pr_open(world, tmp_path)
     world.checks[101] = []
     world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 3}
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: True)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _opened(world)
@@ -1079,7 +1080,7 @@ def test_a_ci_none_declared_mid_drive_reaches_the_merge_too(
         world.refuse_merge = None
         world.checks[101] = []
         world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 0}
-        monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+        monkeypatch.setattr(ci_none, "ci_is_none", lambda path: True)
         assert len(sleeps) < 5, "the loop did not end"
 
     monkeypatch.setattr(triage_batch_cmd, "_sleep", _declare_ci_none)
@@ -1805,7 +1806,7 @@ def test_ci_none_is_read_from_the_default_branch_not_the_working_tree(
 ) -> None:  # fmt: skip
     """rg-5: a clone on a feature branch whose tree declares `ci none` does not make
     the driver merge on non-draft alone; origin/main has CI."""
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", REAL_CI_IS_NONE)
+    monkeypatch.setattr(ci_none, "ci_is_none", REAL_CI_IS_NONE)
     _pr_open(world, tmp_path)
     world.checks[101] = []
     world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 2}
@@ -4181,7 +4182,7 @@ def test_the_drivers_board_asks_for_the_label_in_a_ci_none_repo(
     _pr_open(world, tmp_path, labels=[], delivered=False)
     world.checks[101] = []
     world.all_checks[101] = {"pass": 0, "fail": 0, "pending": 0}
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: True)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: True)
     code, out = _drive(tmp_path, "--once", "--yes")
     assert not _opened(world)
     assert "Not ready: not delivered" in _page(tmp_path)  # R7: the verdict says it
@@ -4197,11 +4198,11 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
             return REPO.upper()
 
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(lambda cls, p: Clone()))
-    monkeypatch.setattr(triage_batch_cmd, "ci_none_at", lambda checkout: True)
+    monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: True)
     facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
                   issues=[])  # fmt: skip
     assert triage_kanban_cmd.local_ci_none(facts) == frozenset({REPO})
-    monkeypatch.setattr(triage_batch_cmd, "ci_none_at", lambda checkout: False)
+    monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: False)
     assert triage_kanban_cmd.local_ci_none(facts) == frozenset()
 
 

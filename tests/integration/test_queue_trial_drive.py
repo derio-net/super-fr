@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 from fr.commands import triage_batch_cmd
-from fr.triage import queue_exec, queue_trial
+from fr.triage import ci_none, queue_exec, queue_trial
 from fr.triage.model import ConflictEvent, QueueBuiltEvent, load_judgements
 from fr.triage.queue_exec import slot_ref
 
@@ -57,7 +57,7 @@ def trial_fixture(
         (target / "facts.json").write_text(json.dumps(qw.facts().to_json()), "utf-8")
 
     monkeypatch.setattr(triage_batch_cmd, "recollect", recollect)
-    monkeypatch.setattr(triage_batch_cmd, "ci_is_none", lambda path: False)
+    monkeypatch.setattr(ci_none, "ci_is_none", lambda path: False)
     checkout = QueueCheckout(origin.clone)
     monkeypatch.setattr(triage_batch_cmd, "make_checkout", lambda path: checkout)
     runner = MessengerRunner()
