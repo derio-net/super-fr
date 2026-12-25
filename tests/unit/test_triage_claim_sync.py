@@ -160,6 +160,39 @@ def test_a_non_settle_op_still_needs_its_batch() -> None:
     assert cs.ClaimOp("settle", "super-fr#1", None).batch is None
 
 
+@pytest.mark.parametrize("kind", ["claim", "refresh", "settle", "release"])
+def test_every_kind_of_write_obeys_the_policy_of_the_command(me: str, kind: str) -> None:
+    """l-tests-r1 (R1): `execute` hands each write the command's policy; the forge's own
+    settings, which would allow it, are not asked."""
+    client = FakeGhClient()
+    client.comment_author = "operator"
+    client.add_issue(REPO, 10, state="CLOSED", labels={"fr:claimed", "fr:in-progress"})
+    env = cs.ClaimEnv(
+        me=me,
+        config=ScopeConfig(),
+        facts=_facts(me),
+        client_for=lambda r: client,
+        policy_of=lambda r: f"no policy for {r}",
+    )
+    op = cs.ClaimOp(kind, "super-fr#10", "mine")  # type: ignore[arg-type]
+
+    result = cs.execute(env, [op], NOW)
+
+    assert result.done == [] and [o for o, _ in result.failed] == [op]
+    assert f"no policy for {REPO}" in result.failed[0][1]
+    assert client.attempted_mutations == 0
+
+
+def test_an_unreadable_checkout_policy_is_a_reason_never_no_policy(tmp_path: Path) -> None:
+    """l-tests-r1 (R1): None would read the policy through the forge instead."""
+    from tests.unit.settings_repo import land_on_main, make_repo
+
+    checkout = make_repo(tmp_path)
+    land_on_main(checkout, "forge: [not, a, mapping]\n")
+    policy = cs.checkout_policy(checkout)(REPO)
+    assert isinstance(policy, str) and "forge policy is unknown" in policy
+
+
 @pytest.fixture
 def world(tmp_path: Path, me: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, FakeGhClient]:
     client = FakeGhClient()

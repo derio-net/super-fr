@@ -572,6 +572,45 @@ def test_a_failed_read_lists_nothing_and_says_so(env: Env) -> None:
     assert listing.closes == [] and "rate limited" in listing.notes[0]
 
 
+def _tracked_only_by_another_login(env: Env) -> FakeForge:
+    forge = FakeForge()
+    body = t.passed_tracker_body(DONE, "t", "tester", 41, repo_root=env.root)
+    forge.issues = [issue(1, body=body, author="fr-two")]
+    return forge
+
+
+def test_a_tracker_whose_comments_are_not_read_is_not_listed_to_close(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: an adoption may stand in the comments that fr could not read."""
+    from fr.archive import merge_evidence
+
+    forge = _tracked_only_by_another_login(env)
+    evidence = merge_evidence(env.root, fetch=False)
+    listing = list_closes(env.root, forge, evidence=evidence, authors=["fr-two"])
+    assert [c.ref for c in listing.closes] == [f"{REPO}#1"]  # readable, it is listed
+
+    def down(number: int) -> list[dict[str, Any]]:
+        raise OSError("HTTP 502: bad gateway")
+
+    monkeypatch.setattr(forge, "issue_comments", down)
+    listing = list_closes(env.root, forge, evidence=evidence, authors=["fr-two"])
+    assert listing.closes == []
+    (note,) = listing.notes
+    assert f"{REPO}#1: comments not read" in note and "502" in note
+
+
+def test_an_empty_viewer_login_lists_no_close_of_a_listed_login(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.archive import merge_evidence
+
+    forge = _tracked_only_by_another_login(env)
+    monkeypatch.setattr(forge, "viewer_login", lambda: "")
+    evidence = merge_evidence(env.root, fetch=False)
+    assert list_closes(env.root, forge, evidence=evidence, authors=["fr-two"]).closes == []
+
+
 # --- the phase 4 review -----------------------------------------------------------------------
 
 
@@ -789,6 +828,16 @@ def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_list
     assert result.exit_code == 0, result.output
     assert "gh issue close 8" in result.output
     assert env.closes() == [] and env.writes() == ["comment_issue"]
+
+
+def test_a_held_tracker_of_another_pr_authors_login_is_the_entry_s_tracker(env: Env) -> None:
+    """l-tests-r3 (R7): the dry run finds the second host's tracker, so `--yes` files none."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.fake.add_issue(REPO, 5, labels={"fr:owed"}, body=t.tracker_body(OWED, "t", "tester", 41))
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    (entry,) = [e for e in env.plan()["entries"] if e["key"] == OWED]
+    assert entry["tracker"]["ref"] == f"{REPO}#5"  # not only a look-alike to adopt
 
 
 def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env: Env) -> None:

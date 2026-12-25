@@ -302,7 +302,12 @@ def _move_lock(cache: Path) -> Iterator[None]:
     mover per scope on this host, and no S1 command holding it shared. A shared hold of this
     process's own is dropped first (the caller takes it again after the move). A second
     mover waits up to `MOVE_WAIT_SECONDS`, then refuses."""
-    from fr.file_lock import FileLockError, FileLockHeld, exclusive_file_lock
+    from fr.file_lock import (
+        FileLockError,
+        FileLockHeld,
+        FileLockUnconfirmed,
+        exclusive_file_lock,
+    )
     from fr.triage.operation_lock import LOCK_DIR_HINT
 
     path = _move_lock_path(cache)
@@ -315,6 +320,8 @@ def _move_lock(cache: Path) -> Iterator[None]:
         try:
             stack.enter_context(exclusive_file_lock(path))
             break
+        except FileLockUnconfirmed as exc:  # it may heal, so no other directory is advised
+            raise TriageError(f"cannot take {path}: {exc}; run the command again") from exc
         except OSError as exc:  # the lock directory or file cannot be made or opened
             raise TriageError(f"cannot take {path}: {exc}; {LOCK_DIR_HINT}") from exc
         except FileLockError as exc:

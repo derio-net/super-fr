@@ -660,6 +660,38 @@ def test_an_adoption_for_another_key_does_not_hide_the_issue_s_own(pr: int) -> N
     assert any("r-live" in line for line in rep.discharge)
 
 
+def test_a_failed_comment_read_closes_nothing_and_says_so() -> None:
+    """l-tests-r2: read as "no comments" the body would decide, and fr would close a tracker
+    that the operator adopted or kept."""
+    fake = _fake()
+    text = t.adopt_passed_comment(KEY, "tester", 41, repo_root=Path("/nonexistent"))
+    _adopted_before_trust(fake, 8, text, "held")
+
+    def down(repo: str, number: int) -> list[dict[str, object]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    fake.list_issue_comments = down  # type: ignore[method-assign]
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.closed == []
+    (error,) = rep.errors
+    assert "#8" in error and "502" in error
+
+
+def test_an_empty_viewer_login_closes_nothing_of_a_listed_login_either() -> None:
+    """l-tests-r6: `pr_authors` alone names trusted logins, but not who is closing."""
+    fake = FakeGhClient()
+    fake.comment_author = ""
+    _tracker(fake, 1)
+    fake.issue_authors[(REPO, 1)] = "fr-two"
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.closed == []
+    assert len(rep.errors) == 1 and "viewer" in rep.errors[0]
+
+
 def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
     fake = _fake()
     _adopted_before_trust(fake, 8, "just a comment")

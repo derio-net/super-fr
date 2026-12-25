@@ -473,9 +473,70 @@ def test_a_replacement_lock_that_cannot_be_used_names_the_variable(
         _plant_link(operation_lock.lock_root() / f"{operation_lock._key(target)}.lock")
     else:
         _blocked(tmp_path, monkeypatch)
-    with pytest.raises(TriageError, match="FR_TRIAGE_LOCK_DIR"):
+    path = operation_lock.lock_root() / f"{operation_lock._key(target)}.lock"
+    with pytest.raises(TriageError, match="FR_TRIAGE_LOCK_DIR") as raised:
         with operation_lock.replacement_scope_lock(target):
             pytest.fail("entered with no lock")
+    assert f"cannot take the scope replacement lock {path}: " in str(raised.value)
+
+
+def test_a_held_replacement_lock_names_the_other_fr_and_no_other_directory(
+    tmp_path: Path,
+) -> None:
+    """l-errors-r1: with another lock directory both replacements would run at once."""
+    from fr.triage.errors import TriageError
+
+    target = _state(tmp_path)
+    with operation_lock.replacement_scope_lock(target):
+        with pytest.raises(TriageError, match="another fr is replacing a batch") as raised:
+            with operation_lock.replacement_scope_lock(target):
+                pytest.fail("entered a held lock")
+    assert "FR_TRIAGE_LOCK_DIR" not in str(raised.value)
+
+
+@pytest.mark.parametrize("take", ["move_lock", "replacement"])
+def test_a_lock_that_cannot_be_confirmed_says_to_run_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, take: str
+) -> None:
+    import subprocess
+
+    from fr import file_lock
+    from fr.triage import state_home
+    from fr.triage.errors import TriageError
+
+    def slow(*_: object, **__: object) -> None:
+        raise subprocess.TimeoutExpired("probe", 5)
+
+    target = _state(tmp_path)
+    monkeypatch.setattr(file_lock.subprocess, "run", slow)
+    with pytest.raises(TriageError, match="cannot confirm the lock.*run the command again") as got:
+        with (
+            state_home._move_lock(tmp_path / "cache" / "scope")
+            if take == "move_lock"
+            else operation_lock.replacement_scope_lock(target)
+        ):
+            pytest.fail("entered an unconfirmed lock")
+    assert "FR_TRIAGE_LOCK_DIR" not in str(got.value)
+
+
+@pytest.mark.parametrize("take", ["move_lock", "replacement"])
+def test_an_error_of_the_work_under_the_lock_is_not_told_as_the_lock_s(
+    tmp_path: Path, take: str
+) -> None:
+    """l-tests-r5: a full disk during the move is no reason to change the lock directory."""
+    import errno
+
+    from fr.triage import state_home
+
+    target, full = _state(tmp_path), OSError(errno.ENOSPC, "No space left on device")
+    with pytest.raises(OSError) as raised:
+        with (
+            state_home._move_lock(tmp_path / "cache" / "scope")
+            if take == "move_lock"
+            else operation_lock.replacement_scope_lock(target)
+        ):
+            raise full
+    assert raised.value is full
 
 
 @pytest.mark.parametrize("why", ["unsafe", "oserror"])

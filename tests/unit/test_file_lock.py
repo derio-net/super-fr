@@ -316,6 +316,37 @@ def test_a_directory_of_the_user_s_own_it_cannot_write_is_the_os_error(native_he
         directory.chmod(0o700)
 
 
+def test_the_lock_file_is_open_for_reading_too(native_herdr_cache):
+    """p2-r1: NFSv4 refuses a shared lock (EBADF) on a descriptor open only for writing."""
+    fd = file_lock.open_lock_file(native_herdr_cache / "shared.lock")
+    try:
+        assert os.read(fd, 1) == b""
+        assert os.write(fd, b"x") == 1
+    finally:
+        os.close(fd)
+
+
+def test_reading_a_fifo_as_a_note_is_refused_without_blocking(native_herdr_cache):
+    """l-tests-r7: naming a lock's holder must not hang on what stands at the note's path."""
+    import threading
+
+    path = native_herdr_cache / "note"
+    os.mkfifo(path)
+    refused = []
+
+    def read() -> None:
+        try:
+            file_lock.read_own_file(path)
+        except file_lock.FileLockUnsafe as exc:
+            refused.append(exc)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(10)
+    assert not reader.is_alive(), "the read waits for a writer"
+    assert len(refused) == 1
+
+
 def test_reading_a_directory_as_a_note_is_refused_and_leaks_no_descriptor(
     native_herdr_cache, monkeypatch
 ):

@@ -71,8 +71,17 @@ def replacement_scope_lock(target: Path) -> Iterator[None]:
     stack = ExitStack()
     try:  # only the take is judged: the body's own errors pass through
         stack.enter_context(exclusive_file_lock(path))
+    except FileLockHeld as exc:  # another directory would be another lock: never advise one
+        raise TriageError(
+            f"another fr is replacing a batch in this scope ({path}); run the command again "
+            "when it is done"
+        ) from exc
+    except FileLockUnconfirmed as exc:
+        raise TriageError(f"scope replacement lock {path}: {exc}; run the command again") from exc
     except (FileLockError, OSError) as exc:
-        raise TriageError(f"scope replacement writer: {exc}; {LOCK_DIR_HINT}") from exc
+        raise TriageError(
+            f"cannot take the scope replacement lock {path}: {exc}; {LOCK_DIR_HINT}"
+        ) from exc
     with stack:
         yield
 

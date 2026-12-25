@@ -179,7 +179,9 @@ Comments carry these markers:
 
 A second `--yes` uses them to know what is already done, so it makes no forge write. Only the
 trackers and comments of this account, or of a login in the repo's `pr_authors`
-(`.fr/triage.yaml`, read as triage reads it), count. So a second host that runs as another
+(`.fr/triage.yaml` in the repo's configuration space: the `fr-config` branch under quiet, where
+the key counts only while that branch requires reviewed pull requests or an owner's grant covers
+it), count. So a second host that runs as another
 listed account files no second tracker and posts no second comment. The closing of trackers at
 a gate pass trusts the same logins. When fr cannot read `pr_authors`, it says so in one line
 and trusts this account alone.

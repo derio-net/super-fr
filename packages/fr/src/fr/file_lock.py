@@ -39,10 +39,11 @@ class FileLockUnsafe(FileLockError):  # noqa: N818 - reads as the state it names
     other may write in it): refused unchanged, never waited on."""
 
 
-_OPEN_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
-"""No link is followed, and a FIFO planted at the path fails the open (ENXIO), never hangs it."""
+_OPEN_FLAGS = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+"""Read and write: NFSv4 grants a shared lock only on a descriptor open for reading, an
+exclusive one only on one open for writing. No link is followed and no FIFO is waited on."""
 _UNSAFE_ERRNOS = frozenset({errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.EOPNOTSUPP})
-"""What an open of a link, a FIFO, a directory or a socket (macOS) at the path fails with."""
+"""What an open of a link, a FIFO, a directory or a socket (macOS) at the path can fail with."""
 _NO_FILE = "a link, a FIFO, a socket or a directory"
 
 
@@ -99,7 +100,7 @@ def _stands_in(dir_fd: int, name: str) -> bool:
 
 
 def open_lock_file(path: Path) -> int:
-    """A descriptor of the lock file *path*, open for writing: this user's own regular file
+    """A descriptor of the lock file *path*, open to read and write: this user's own regular file
     with one link, made 0600 (created so when missing). Its directory is judged first
     (`_open_dir`); the file is opened without following a link or waiting, then judged on
     the open descriptor before its mode changes. Anything else is `FileLockUnsafe`; any
@@ -113,7 +114,7 @@ def open_lock_file(path: Path) -> int:
                 raise _refuse_file(path, _NO_FILE) from exc
             if isinstance(exc, PermissionError) and _stands_in(dir_fd, path.name):
                 # another user's private file fails the open before it can be judged
-                raise _refuse_file(path, "a file this user cannot write") from exc
+                raise _refuse_file(path, "a file this user cannot open") from exc
             raise
     finally:
         os.close(dir_fd)

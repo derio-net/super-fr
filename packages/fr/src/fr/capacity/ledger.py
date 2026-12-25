@@ -41,7 +41,10 @@ from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclu
 LOCK_WAIT = 10.0
 LOCK_RETRY = 0.2
 MOVE_ASIDE = "nothing is reserved until it is repaired, or moved aside once its sessions have ended"
-MOVE_CACHE = "point FR_HOST_CACHE_DIR at a local directory for every fr on this host"
+MOVE_CACHE = (
+    "point FR_HOST_CACHE_DIR at a local directory you own, not shared with other users, for "
+    "every fr you run on this host"
+)
 LAUNCH_WINDOW = timedelta(minutes=15)
 """An `absent` asked this long after the reservation ends it without `launch_over`."""
 SILENT_HOUR = timedelta(hours=1)

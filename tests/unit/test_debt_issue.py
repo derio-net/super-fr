@@ -12,6 +12,7 @@ from fr.commands import debt_cmd
 from fr.debt import render
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
 from fr.ghclient import ListingCapped
+from fr.triage.config_trust import reviewed_config
 from fr.triage.errors import ConfigError
 from typer.testing import CliRunner
 
@@ -370,12 +371,31 @@ def _authors(monkeypatch: pytest.MonkeyPatch, *logins: str, error: Exception | N
     from fr.triage import config_trust
     from fr.triage.model import TriageConfig
 
-    def read(client: object, repo: str, root: object, **_: object) -> TriageConfig:
+    def read(client: object, repo: str, root: Path | None, **_: object) -> TriageConfig:
+        import os
+
+        assert repo == SLUG and root is not None and root.samefile(os.environ["FR_REPO_ROOT"])
         if error is not None:
             raise error
         return TriageConfig(pr_authors=list(logins))
 
     monkeypatch.setattr(config_trust, "reviewed_config", read)
+
+
+def test_the_pr_authors_are_those_of_the_repo_s_own_reviewed_configuration(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r4 (R6, R8): the real read, over the default branch of this repo."""
+    from fr.triage import config_trust
+
+    gh, _ = env
+    monkeypatch.setattr(config_trust, "reviewed_config", reviewed_config)
+    gh.remote_tree[(SLUG, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "fr-two"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
 
 
 @pytest.mark.parametrize("author", ["fr-two", "FR-Two"])

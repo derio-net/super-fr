@@ -1515,6 +1515,22 @@ def test_a_pass_closes_a_tracker_by_another_pr_authors_login(
     assert [c[1]["number"] for c in fake.calls if c[0] == "close_issue"] == closed
 
 
+def test_keep_takes_a_tracker_by_another_pr_authors_login(keep_forge: Any) -> None:
+    """l-tests-r3 (R7): the check before the pass knows the second host's tracker too."""
+    from fr.gatebackfill import trackers
+
+    fake = keep_forge(["gate:tester"])
+    _with_tracker(fake)
+    fake.issue_authors[(REPO, 12)] = "fr-two"
+    fake.remote_tree[(REPO, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+
+    result = _pass("--gate", "tester", "--keep", KEEP, "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert not [c for c in fake.calls if c[0] == "close_issue"]
+    assert trackers.fr_passed_marker(fake.issues[(REPO, 12)].body) == ("tester", 5)
+
+
 @pytest.mark.parametrize("broken", ["pr_authors: {not: a list}\n", None], ids=["invalid", "forge"])
 def test_unreadable_pr_authors_at_a_pass_say_so_once_and_trust_only_the_viewer(
     keep_forge: Any, monkeypatch: pytest.MonkeyPatch, broken: str | None
