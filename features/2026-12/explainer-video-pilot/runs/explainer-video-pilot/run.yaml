@@ -398,8 +398,12 @@ steps:
             code_tree: 3ce90d00ed856e3f3f2a9cf2f23f85dd1eaba38e33044e32f294c9b455f014c8
             changes: []
             predecessor: bf0c54b1ddc490d403887c79761c411922429c05c33df6585080c98b77a26188
-            revision: a603634e63cdc1fde3b65cf42096d0b5a29349acb40cb4faeace7bb901d1bd88
-            transitions: []
+            revision: 9a2afdec11ee277f2cc2a5c455c90849eefb2d2ed8c6499e3dc4997aada3fb23
+            transitions:
+            - predecessor: a603634e63cdc1fde3b65cf42096d0b5a29349acb40cb4faeace7bb901d1bd88
+              event: claim
+              results: {}
+          agent: PhaseOneB
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
