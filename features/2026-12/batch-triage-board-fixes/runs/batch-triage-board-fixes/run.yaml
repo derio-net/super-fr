@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-board-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-triage-board-fixes
 started: '2026-12-25T01:20:01+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-25T06:35:39+00:00'
+    state: done
+    at: '2026-12-25T06:51:06+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -178,12 +178,22 @@ steps:
             - predecessor: b479d6857d070f41b890a8aceee0bdb5e050ca1a69180e3f6cc92ded97116b61
               event: claim
               results: {}
+            receipt: 6b0d35855b493e54ba2ab95ccd66eb2553d94a04672d1463db4d5cfa2162986d
+            results:
+              spec: 3c01355c3a8a9a9ad30649671ef8fba4dad74848fcbb1895bff4e7c0dd12d60f
           agent: SpecPlanReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T06:50:20+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-1
+          reviewer: SpecPlanReviewer
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan-review:
     state: pending
   implement:
