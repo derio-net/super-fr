@@ -227,7 +227,59 @@ steps:
           reviewer: SmallGateReview9
           findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T12:12:09+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T12:12:09+00:00'
+          ticket:
+            id: 71278fb210e28caad5c50b683da2116b03efc5795919058b1866dfb860990bb5
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-small-gate-edges
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+              followup: followup:2026-12-batch-small-gate-edges
+            effect: agent
+            inputs:
+              debug: 68e67877f98563bdad74bf4d67d9965c93c781da98f0bb0e4c042e869a4f9c9b
+              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+            product_head: c57d28417c1dc7c94e3dff2438c4195be9a26cfb
+            code_tree: a8b29c5495059a9ecd62baed7f791f95ca66339cce3770b9c41b522b10c157fd
+            changes: []
+            predecessor: d88756a2913bae5c865b011c9de769ea69b88d34a54827b241ef629a8ec8cef6
+            revision: e83ed7a02f08c649e1dc0c39b6b629c851d4e7b90708e52bbf93e268a4ad7925
+            transitions: []
+          harness: omp
+          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
