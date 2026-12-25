@@ -620,6 +620,32 @@ def test_the_whole_refusal_reaches_the_terminal(
     assert "no other account's issues or comments count as fr's own" in text
 
 
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [(None, False), ("# nothing\n", False), ("pr_authors: [fr-two\n", True)],
+    ids=["missing", "empty", "malformed"],
+)
+def test_a_plain_forge_s_configuration_file_as_it_may_stand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None, said: bool
+) -> None:
+    """GitLab and Gitea read the file from the checkout: no file and an empty one are the
+    defaults, a malformed one is a line, and none is a traceback."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", lambda *_, **__: text)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and (line is not None) is said
+    assert line is None or ("check the default ref" in line and "fr-two" not in line)
+
+
 def test_an_unknown_default_ref_trusts_the_viewer_alone_and_says_what_to_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

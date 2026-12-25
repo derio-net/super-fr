@@ -257,6 +257,25 @@ def test_a_deletion_left_over_with_no_old_pr_asks_before_it(
     assert all(f"delete branch {OLD} on origin" in question for question in prompt.asked)
 
 
+@pytest.mark.parametrize("yes", [False, True], ids=["preview", "yes"])
+def test_a_session_already_on_the_batch_s_branch_asks_nothing(
+    world: Any, monkeypatch: pytest.MonkeyPatch, yes: bool
+) -> None:
+    """The adoption real placements serve: nothing is pushed, opened, closed or deleted, the
+    batch's own branch least of all, so nothing is asked and no terminal is needed."""
+    tmp_path, gh, _runner, checkout, _rename = world
+    checkout.local = {"main", NEW}
+    checkout.worktrees = {NEW: tmp_path / "wt"}
+    gh.remote_branches.clear()
+    gh.remote_branches.add((REPO, NEW))
+    prompt = FakePrompt(terminal=False)
+    _git(monkeypatch, prompt, push="ask", pr="ask")
+    code, out = _adopt(tmp_path, *_args(*(["--yes"] if yes else []), branch=NEW))
+    assert code == 0, out
+    assert "asks first" not in out and prompt.asked == []
+    assert checkout.published == [] and (REPO, NEW) in gh.remote_branches
+
+
 def test_only_the_close_and_the_delete_left_under_auto_ask_nothing(
     world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

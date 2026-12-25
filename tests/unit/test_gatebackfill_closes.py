@@ -843,6 +843,18 @@ def test_a_tracker_adopted_after_the_dry_run_is_not_closed(env: Env) -> None:
     assert env.closes() == []
 
 
+def test_a_tracker_of_another_key_since_the_dry_run_is_not_closed(env: Env) -> None:
+    """The evidence is for the key the plan names; the tracker holds one still owed now."""
+    env.tracked_only(5)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#5"]
+    env.fake.issues[(REPO, 5)].body = t.passed_tracker_body(
+        OWED, "t", "tester", 41, repo_root=env.root
+    )
+    env.yes()
+    assert env.closes() == []
+
+
 def test_a_tracker_whose_comments_fail_at_yes_is_not_closed(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
