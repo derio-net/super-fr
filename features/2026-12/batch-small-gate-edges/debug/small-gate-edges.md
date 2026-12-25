@@ -35,3 +35,8 @@ gitseam._run raises GitError with the whole command line in its message. push_le
 ### three-causes · discovery · The three members have three separate causes
 
 They share no code: an omp extractor, a freshness scan's stated limits, and a push-failure reader. The delivery rules ask to stop and ask the operator before fixing when there is more than one.
+
+<!-- fr:journal kind=decision scope=debug id=op-three-causes created=2026-12-25T09:30:49+00:00 decided_by=operator -->
+### op-three-causes · decision · Fix all three separate causes in this one PR; nothing to do before merge or after landing
+
+Operator, in the one question round: all three in one PR. Follow-up: none, since tests drive the built omp extension and a real git push.
