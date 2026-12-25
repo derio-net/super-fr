@@ -17,13 +17,14 @@ It is import-light on purpose (no runner, no git): the registry imports it.
 - **GitLab.** A file is the kind's when it has a top-level `acceptance-report:` job and
   a super-fr install line. A job is a column-0 key that holds a mapping and is none of
   GitLab's own keywords; its block is the lines up to the next column-0 key. It gets an
-  install when its block holds one, when an alias or a merge key brings one into its
-  scripts, or when a `before_script:` that all jobs share holds one and the job is
-  `acceptance-report` and takes it: the text cannot tell which other job runs `fr`.
+  install when its block holds one, or when an alias, a merge key or a `!reference` brings
+  one into its scripts that is no line of the `before_script:` all jobs share: the text
+  cannot tell which of those run `fr`. `acceptance-report` does, so it counts for every
+  install that it runs, the shared one and that of a job it `extends:` too.
   Such a job has full history when the `GIT_DEPTH` it gets is `0`: its own, one an anchor or
   a merge key brings, the nearest of the jobs it `extends:` (the last named first), else the
   top-level `variables:` unless its `inherit: variables:` keeps them out. A template that
-  holds the install is judged itself, and not the jobs that only `extends:` it. A `spec:`
+  holds the install is judged itself, and not another job that only `extends:` it. A `spec:`
   header, which GitLab lets stand before the pipeline as a document of its own, is left out.
   A text that is not YAML is read by its lines alone, to tell its version: a job's own
   install, and its own `variables:`, else the top-level ones. The migration refuses it.
