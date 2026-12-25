@@ -509,3 +509,8 @@ One of the items of #2254, which the operator chose to file as one issue.
 ### l-errors-r1-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-errors-r1: approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
 
 One of the items of #2254, which the operator chose to file as one issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved-2 created=2026-12-25T16:59:54+00:00 state=open resolves=l-errors-r2 tracked_by=derio-net/super-fr#2254 -->
+### l-errors-r2-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-errors-r2: operator_entries.py:304,309: the preapproval refusal keys hold no cause, and line 304 no PR number, so a later cause or another PR's refusal is never said
+
+One of the items of #2254, which the operator chose to file as one issue.
