@@ -5,3 +5,8 @@
 ### repro-validator · repro · validate-plans.sh judges by inputs that are not fr's answer
 
 No fr on PATH, scratch repo. (1) super-fr#2163: a .fr-isolation marker with placement stealth and no origin refs: the product plan is validated, exit 1. (2) super-fr#2164: a valid plan passes (exit 0), then fails as malformed (exit 1) once FR_PLAN_CONFIG_FILE names another repo's config.
+
+<!-- fr:journal kind=ruled-out scope=debug id=one-cause created=2026-12-25T14:07:31+00:00 -->
+### one-cause · ruled-out · One shared root cause for all ten issues
+
+Refuted. Three causes: the validator, the docs-check renderer, and prose that fell behind the engine. They share the files this batch owns, not a cause. super-fr#2201 is already corrected on main (AGENTS.md, 'Tests run past S1's transition gate'). super-fr#2152 is corrected there except the unqualified docs/fr/epics path. super-fr#2143 r13 and r14 were corrected by #2145.
