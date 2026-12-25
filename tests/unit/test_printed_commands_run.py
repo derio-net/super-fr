@@ -398,7 +398,7 @@ def test_the_command_a_blocked_planless_ops_pass_prints_closes_the_op(
 
 def _planless_pass(root: Path, fake: Any, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
     monkeypatch.chdir(root)
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
     argv = ["gate", "pass", "--repo", PLANLESS_REPO, "--pr", "5", "--run", "r", "--notes", "w"]
     return CliRunner().invoke(app, [*argv, *args, "--yes"])

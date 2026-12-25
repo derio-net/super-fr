@@ -278,7 +278,7 @@ def test_a_planless_tester_pass_behind_ops_post_names_the_commands_such_a_run_ac
     _commit(root)
     fake = _forge(root, SCOPED)
     published = _writes(fake)  # the obligations marker of the delivery
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
     argv = ["gate", "pass", "--repo", "derio-net/super-fr", "--pr", "5", "--run", "r",
             "--notes", "w", "--gate", "tester@staging", "--walks", "owed",
