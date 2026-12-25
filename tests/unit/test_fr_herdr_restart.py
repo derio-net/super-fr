@@ -405,7 +405,7 @@ def test_an_exit_dialog_fails_at_once_and_sends_nothing_further(
     )
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "exit-dialog")
-    assert outcome.resume == CD + "claude --model m --resume sess-1"
+    assert outcome.resume == CD + "command claude --model m --resume sess-1"
     assert len(fake.keys_sent()) == 2 and fake.now == 0.0
     assert "agent start" not in fake.verbs()
 
@@ -425,7 +425,7 @@ def test_a_taken_name_falls_back_to_send_text(monkeypatch: pytest.MonkeyPatch) -
     fake = _install(monkeypatch, {**OK_SCRIPT, "agent start": [taken]})
     assert restart.restart(PLAN).ok
     assert fake.keys_sent()[2:] == [
-        ["pane", "send-text", "w2:p9", "claude --model m --resume sess-1"],
+        ["pane", "send-text", "w2:p9", "command claude --model m --resume sess-1"],
         ["pane", "send-keys", "w2:p9", "enter"],
     ]
 
@@ -514,7 +514,7 @@ def test_an_unnamed_pane_is_relaunched_by_send_text(monkeypatch: pytest.MonkeyPa
     plan = restart.Plan("w2:p9", None, "sess-1", "/home/user/proj", ())
     assert restart.restart(plan).ok
     assert "agent start" not in fake.verbs()
-    assert fake.keys_sent()[2] == ["pane", "send-text", "w2:p9", "claude --resume sess-1"]
+    assert fake.keys_sent()[2] == ["pane", "send-text", "w2:p9", "command claude --resume sess-1"]
 
 
 def test_the_resume_wait_gives_up_after_ninety_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -522,7 +522,7 @@ def test_the_resume_wait_gives_up_after_ninety_seconds(monkeypatch: pytest.Monke
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "resume-timeout")
     assert 90 <= fake.now < 92
-    assert outcome.resume == "claude --model m --resume sess-1"
+    assert outcome.resume == "command claude --model m --resume sess-1"
 
 
 def test_a_herdr_error_becomes_a_step_failure_with_the_resume_line(
@@ -535,7 +535,7 @@ def test_a_herdr_error_becomes_a_step_failure_with_the_resume_line(
     outcome = restart.restart(PLAN)
     assert not outcome.ok
     assert outcome.reason == "agent start: agent_not_ready: blocked"
-    assert outcome.resume == "claude --model m --resume sess-1"
+    assert outcome.resume == "command claude --model m --resume sess-1"
 
 
 def test_a_failure_before_exit_was_sent_has_no_resume_line(
@@ -567,7 +567,7 @@ def test_r3_gone_needs_the_shell_in_front(monkeypatch: pytest.MonkeyPatch) -> No
     fake = _install(monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, nobody]})
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "exit-timeout (shell not in front)")
-    assert outcome.resume == CD + "claude --model m --resume sess-1"
+    assert outcome.resume == CD + "command claude --model m --resume sess-1"
     assert 30 <= fake.now < 32 and "agent start" not in fake.verbs()
     # the captured post-exit process-info (one process, pid == shell_pid) reads gone
     exited = _json("process-info-exited.json")
@@ -604,7 +604,7 @@ def test_r5_a_backgrounded_session_is_never_relaunched(monkeypatch: pytest.Monke
     )
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
-    assert outcome.resume == f"claude attach {BACKGROUND_ID}"
+    assert outcome.resume == f"command claude attach {BACKGROUND_ID}"
     assert "agent start" not in fake.verbs()
     assert len(fake.keys_sent()) == 2 and not _esc(fake)
 
@@ -698,11 +698,11 @@ def test_r7_each_failure_names_its_own_recovery(monkeypatch: pytest.MonkeyPatch)
             "pane read": [BACKGROUNDED],
         },
     )
-    assert restart.restart(PLAN).resume == f"claude attach {BACKGROUND_ID}"
+    assert restart.restart(PLAN).resume == f"command claude attach {BACKGROUND_ID}"
     _install(monkeypatch, {**OK_SCRIPT, "pane read": [{"raw": "loading..."}]})
-    assert restart.restart(PLAN).resume == "claude --model m --resume sess-1"
+    assert restart.restart(PLAN).resume == "command claude --model m --resume sess-1"
     _install(monkeypatch, {**OK_SCRIPT, "agent list": [_back(session="other")]})
-    assert restart.restart(PLAN).resume == "claude --model m --resume sess-1"
+    assert restart.restart(PLAN).resume == "command claude --model m --resume sess-1"
 
 
 # --- restart_idle ----------------------------------------------------------------
@@ -755,7 +755,7 @@ def _world(
     def keys(args: list[str]) -> dict[str, Any]:
         if args[1] == "send-text" and args[3] == "/exit":
             state["left"].add(args[2])
-        elif args[1] == "send-text" and args[3].startswith("claude "):
+        elif args[1] == "send-text" and args[3].startswith("command claude "):
             state["back"].add(args[2])
         return {}
 
@@ -831,7 +831,7 @@ def test_one_failed_pane_does_not_stop_the_next_and_panes_go_serially(
     assert [(ln.pane_id, ln.verdict) for ln in report.lines] == [("a", "fail"), ("b", "ok")]
     assert report.failed
     assert report.lines[0].detail == "exit-dialog"
-    assert report.lines[0].resume == CD + "claude --resume s-a"
+    assert report.lines[0].resume == CD + "command claude --resume s-a"
     sent = [c[2] for c in fake.keys_sent()]
     assert sent == ["a", "a", "b", "b", "b", "b"]  # /exit+enter for a, then all of b
 
@@ -960,7 +960,7 @@ def test_r5_a_non_herdr_error_after_exit_keeps_the_resume_line(
     _install(monkeypatch, {**OK_SCRIPT, "agent start": [OSError("boom")]})
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "agent start: boom")
-    assert outcome.resume == "claude --model m --resume sess-1"
+    assert outcome.resume == "command claude --model m --resume sess-1"
 
 
 def test_r5_run_herdr_always_returns_a_dict(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1044,13 +1044,18 @@ def test_r9_the_resume_line_carries_the_cd_unless_the_shell_is_known_to_be_there
         monkeypatch,
         {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, elsewhere], "agent start": [other]},
     )
-    assert restart.restart(PLAN).resume == "cd /home/user/proj && claude --model m --resume sess-1"
+    assert (
+        restart.restart(PLAN).resume
+        == "cd /home/user/proj && command claude --model m --resume sess-1"
+    )
     _install(monkeypatch, {**OK_SCRIPT, "agent start": [other]})
-    assert restart.restart(PLAN).resume == "claude --model m --resume sess-1"
+    assert restart.restart(PLAN).resume == "command claude --model m --resume sess-1"
     plan = restart.Plan("w2:p9", None, "sess-1", "/home/user/my proj", ())
     # claude left but the shell is not in front: the by-hand line is still handed over
     _install(monkeypatch, {**OK_SCRIPT, "pane process-info": [CLAUDE_UP, _procs(["node", "x"])]})
-    assert restart.restart(plan).resume == "cd '/home/user/my proj' && claude --resume sess-1"
+    assert (
+        restart.restart(plan).resume == "cd '/home/user/my proj' && command claude --resume sess-1"
+    )
 
 
 def test_r10_tab_list_shape_is_a_live_capture() -> None:
@@ -1215,7 +1220,7 @@ def test_p1_r1_a_newer_backgrounded_report_beats_an_older_clean_exit(
     )
     outcome = restart.restart(PLAN)
     assert (outcome.ok, outcome.reason) == (False, "moved-to-background")
-    assert outcome.resume == f"claude attach {BACKGROUND_ID}"
+    assert outcome.resume == f"command claude attach {BACKGROUND_ID}"
     assert "agent start" not in fake.verbs() and not _esc(fake)
 
 

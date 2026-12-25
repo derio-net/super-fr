@@ -16,13 +16,17 @@ Pure of the CLI: no `typer`, no console. A refusal is a `SettingsError`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.artifacts.layout import layout_for, layout_of
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.artifacts.clean_layout import CleanLayout
 
 
 class LedgerRefused(SettingsError):  # noqa: N818 - reads as the state it names
@@ -108,6 +112,85 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
     if merged_or_unknown(repo_root, space, [space.feature], shown, branch=branch) == []:
         return None
     return LedgerTarget(space, space.feature, branch)
+
+
+class FeatureUntold(LedgerRefused):  # noqa: N818 - reads as the state it names
+    """Which feature a pull request merged cannot be told: *features* are the candidates."""
+
+    def __init__(self, pr: int, branch: str, features: tuple[str, ...], *, several: bool) -> None:
+        self.features = features
+        named = ", ".join(features)
+        super().__init__(
+            f"which feature PR #{pr} of {branch!r} merged cannot be told: "
+            + (f"{named} all may be" if several else f"{named} merged through another one")
+        )
+
+
+def feature_of_pr(
+    layout: CleanLayout, pr: int, branch: str, shas: Iterable[str], *, fork: str | None = None
+) -> str | None:
+    """The id of the feature of *layout* that the merged PR *pr* of *branch* (of the fork of the
+    owner *fork*, when it is one's) delivered (gh#2214), or None when no feature is that PR's.
+    `FeatureUntold` when it cannot be told: a record is never filed under a guess, nor under a
+    new directory.
+
+    Only the features of *branch* are asked. It is the one whose merge record names the PR: its
+    number, or a commit of *shas* (the PR's merge commit and its merged head). Else it is the
+    only one whose record names no other PR. A record whose head is its merge names none, neither
+    this PR nor another: a conversion or a late close-out wrote the default branch's commit of
+    that moment. No other commit is evidence: a feature's first head may be another PR's merge,
+    and every feature of a branch used again has what the branch points at now. An invalid
+    `feature.yaml` that may be the branch's is refused, naming the file."""
+    from fr.placement.merged import parse_cache
+
+    asked = {s for s in shas if s}
+    layout.refuse_doubtful(branch, fork)
+    mine, matched, open_ = [], [], []
+    for feature in layout.features():
+        if not branch or (feature.branch, feature.fork) != (branch, fork):
+            continue
+        mine.append(feature.id)
+        records, _ = parse_cache(feature.records or "")
+        real = [r for r in records if r.pr is not None or r.head not in (None, r.merged)]
+        if any(r.pr == pr or {r.merged, r.head} & asked for r in real):
+            matched.append(feature.id)
+        elif not real:
+            open_.append(feature.id)
+    if not mine:
+        return None
+    found = matched or open_
+    if len(found) == 1:
+        return found[0]
+    raise FeatureUntold(pr, branch, tuple(found or mine), several=bool(found))
+
+
+def with_unpushed(repo_root: Path, fragment: Path) -> str | None:
+    """The pushed text of the after-merge *fragment* followed by the amendments that only this
+    checkout holds: ones committed whose push never happened. None when there is none. A writer
+    counts them (gh#2214): both go out with the next push, so a second amendment that named the
+    pushed revision would name the same base as the first and leave the row contested."""
+    from fr.acceptance.edit import append_amendment
+    from fr.acceptance.fragment import parse_fragment
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.artifacts.view import _cat_each
+
+    layout = layout_for(repo_root)
+    if not isinstance(layout, CleanLayout) or not fragment.is_file():
+        return None
+    here, name = fragment.read_text(encoding="utf-8"), layout.name_of(fragment)
+    repo, tip, base = layout._commit()
+    at = (tip, f"{base}/{name}" if base else name)
+    pushed = _cat_each(repo, [at]).get(at)
+    if pushed is None:
+        return here if parse_fragment(here, source=name).amendments else None
+    there = list(parse_fragment(pushed, source=name).amendments)
+    text = pushed
+    for amendment in parse_fragment(here, source=name).amendments:
+        if amendment in there:
+            there.remove(amendment)
+        else:
+            text = append_amendment(text, amendment)
+    return text if text != pushed else None
 
 
 def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
@@ -264,11 +347,13 @@ def _commit_quiet(repo_root: Path, fr_root: Path, written: list[Path], message: 
 
 
 __all__ = [
+    "FeatureUntold",
     "LedgerPushPending",
     "LedgerRefused",
     "LedgerTarget",
     "commit",
     "commit_stealth",
+    "feature_of_pr",
     "known_merged",
     "merged_or_unknown",
     "own_merged",

@@ -99,7 +99,7 @@ success.
 The worker enters isolation through the CLI (`fr isolation up`), so isolation never
 depends on the plugin's hooks. In a cloud session (`CLAUDE_CODE_REMOTE=true`), `fr
 isolation up` selects the docker-less host-worktree mode by default, as
-`FR_ISOLATION_TARGET=worktree` does.
+`FR_ISOLATION_TARGET=worktree` does. An `isolation:` in the host file wins over that default.
 
 ## The cloud driver
 

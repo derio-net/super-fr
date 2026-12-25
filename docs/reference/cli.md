@@ -288,11 +288,12 @@ A stale shared epic needs the whole migration, without `--path`.
   - `fr hosts check`: Name every binding and fallback on this host that cannot staff its station (exit 1).
 - `fr change`: Change fragments: the bump and release note of a feature.
   - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
-- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save).
+- `fr epic`: Epics: a charted design with decisions and sub-features (create, check, child, status, render, publish, close, edit, save).
   - `fr epic create`: Write an empty epic file and its journal.
   - `fr epic render`: Print the epic's issue index without writing it.
   - `fr epic publish`: Preview issue creation, links and index updates; publish only with --yes.
   - `fr epic check`: Fail (exit 1) when an epic has a problem.
+  - `fr epic child`: Print the epic child an issue is, from the charts that landed.
   - `fr epic status`: Print each sub-feature's issue, spec, plan and run.
   - `fr epic edit`: Copy an epic outside every checkout to edit it (quiet and stealth).
   - `fr epic save`: Check an edited copy and land it in one pushed commit (quiet and stealth).

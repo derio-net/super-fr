@@ -55,9 +55,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one port through which an issue's state enters, `OfflineIssues`, `delivered`,
     `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
     `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
-    spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
-    group (`create`, `check`, `status`, `render`, `publish`, `close`, `edit`, `save`) and
-    adapts the forge client to `IssueStates`. Under quiet and stealth every epic is in the
+    spec's `epic: <slug>#S<n>` key, R9), `intake.py` (which child an issue is, read from
+    what landed, for `fr epic child` and `fr run start --issue`; `ForgeIssues` adapts the
+    forge client to `IssueStates`) and `create.py`. `commands/epic_cmd.py` is the group
+    (`create`, `check`, `child`, `status`, `render`, `publish`, `close`, `edit`, `save`). Under quiet and stealth every epic is in the
     shared epic root on the placement branch, written through `fr.epic.root` (spec
     `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone). Under `repo`,
     `close --yes` reads `default_branch_answer`, where
@@ -1031,8 +1032,9 @@ outside a valid `.fr-isolation` workspace — editing this repo's own source is
 not exempt. Escapes, in preference order: enter isolation (`fr isolation up`),
 add an operator-managed path to `.fr/isolation-allow`, or set `FR_BASE_OK=1`
 for one deliberate base-clone edit. Two docker-less modes now exist alongside
-the default devcontainer mode: **host-worktree** (`FR_ISOLATION_TARGET=worktree`
-— fr worktree in the host env, no profile) and **external** (a preparer-written
+the default devcontainer mode: **host-worktree** (`FR_ISOLATION_TARGET=worktree`,
+else `isolation: worktree` in the host's `hosts.yaml`, the one answer being
+`fr.isolation.mode.creation_mode` — fr worktree in the host env, no profile) and **external** (a preparer-written
 `mode: external` marker fr adopts, validated by container evidence). Full
 decision tree in `plugins/super-fr/rules/fr-isolation-required.md`. (On both
 harnesses the shell is judged by the bash guard's decision while a pipeline is

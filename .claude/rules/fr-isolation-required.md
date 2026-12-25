@@ -41,8 +41,8 @@ guard's decision, and refuses `eval` (which names no path) in a base clone while
 is live. Outside a live pipeline, shell writes are the gap on every harness: make edits
 with the edit tools.
 
-`fr isolation up` selects the mode (`FR_ISOLATION_TARGET=worktree` for a
-docker-less host; a preparer-written `external` marker is adopted as-is) and
+`fr isolation up` selects the mode (`FR_ISOLATION_TARGET=worktree`, or `worktree` as
+the `isolation` key of `~/.config/fr/hosts.yaml`, for a docker-less host; a preparer-written `external` marker is adopted as-is) and
 writes the marker; devcontainer mode is the default.
 
 **Scope.** fr-isolation answers one question — *is this fr work happening in an

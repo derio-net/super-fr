@@ -420,6 +420,10 @@ class OmpFile:
         """Every child this session spawned with `task`, in order. A child is finished
         once the parent records its `job_result` as no longer running (omp-h5).
 
+        The children are those the task result's own `progress` lists, whatever its text says:
+        omp words one child and several differently (gh#2207). The wording for one is still
+        read, for a result with no `progress`.
+
         A child's agent and prompt come from ITS OWN `progress` entry (the `job_result`'s,
         else the task result's: `index`, `id`, `agent`), never from its position among the
         spawned children (l-security-r4): a task that failed to spawn, or children reported
@@ -434,7 +438,7 @@ class OmpFile:
             if item.tool != DISPATCH_TOOL:
                 continue
             result = results.get(item.call_id)
-            children = _SPAWNED.findall(item.output or "") if result is not None else []
+            children = _children(item) if result is not None else []
             tasks = item.input.get("tasks")
             planned = tasks if isinstance(tasks, list) else []
             for child in children:
@@ -553,6 +557,17 @@ class OmpFile:
     def subagent_files(self) -> list[Path]:
         folder = self.path.with_suffix("")
         return sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+
+
+def _children(item: ToolItem) -> list[str]:
+    """The ids of the children the `task` call *item* started, in omp's order. An entry that
+    the call's own result already says `failed` is a task omp could not start."""
+    progress = (item.details or {}).get("progress")
+    if not isinstance(progress, list) or not progress:
+        return _SPAWNED.findall(item.output or "")
+    started = [e for e in progress if isinstance(e, Mapping) and e.get("status") != "failed"]
+    ids = (e.get("id") for e in started)
+    return list(dict.fromkeys(i for i in ids if isinstance(i, str) and i))
 
 
 def _text(message: Mapping[str, Any]) -> str:

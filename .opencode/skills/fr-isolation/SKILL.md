@@ -19,11 +19,11 @@ commands in the profile's devcontainer, base repo untouched while the run is liv
 
 - Inside a git repo. **devcontainer mode** (default) needs ≥1 profile (`.devcontainer/<profile>/devcontainer.json`); missing →
   exit 2 pointing at fr-init. NEVER proceed unisolated; offer the fr-init interview (pause, resume).
-- **host-worktree** (`FR_ISOLATION_TARGET=worktree`, docker-less; the default in a Claude Code cloud session): host env as-is, NO profile/secrets; restart/stats refuse, stop/rebuild no-op.
+- **host-worktree** (`FR_ISOLATION_TARGET=worktree`, else `worktree` as the `isolation` key of the host's `~/.config/fr/hosts.yaml`, which refuses a named `--profile`; docker-less; the default in a Claude Code cloud session): host env as-is, NO profile/secrets; restart/stats refuse, stop/rebuild no-op.
 - **external** mode (valid preparer-written `.fr-isolation` marker, `mode:external`): fr adopts the container's checkout — `up --branch`
   ensures the branch in place; restart/stop/rebuild/stats refuse, gc reports (the container's owner runs them).
 - Any other `FR_ISOLATION_TARGET` value fails closed (`devcontainer|worktree`). **It selects the mode at `up` only:** every later command
-  follows the workspace's recorded mode, so agents, hooks and fresh shells need no env; only `up`, `gc`'s sweep and a reaped `verify-merge` read it.
+  follows the workspace's recorded mode, so agents, hooks and fresh shells need no env (a host file reaches a dispatched session, a variable does not); only `up`, `gc`'s sweep and a reaped `verify-merge` read it.
 
 ## Lifecycle
 
@@ -99,7 +99,7 @@ scripts). **OpenCode:** no status-line hook (anomalyco/opencode#37464); run `--f
 
 - **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down MERGED-PR and content-merged
   workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes, and (devcontainer only) reaps orphaned containers / `vsc-*` images.
-  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
+  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a workspace reopened after its branch landed (until new work in it lands), a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
 - **Ownership boundary.** gc acts only where fr ownership is provable (state record, cache, label); a foreign `git worktree add` is invisible.
 - **Post-merge cleanup is `fr pickup --branch <b>`'s brief** (verify-merge, archive, commit/push, PR; built from git alone), ending in **`down`, the immediate lever — never run alone in its place**: it verifies container + worktree gone before dropping state (never leaked);
   refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467).

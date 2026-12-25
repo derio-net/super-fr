@@ -34,8 +34,13 @@ worktree. One command, the exec-bridge, funnels everything runnable into the con
 You do not ask for isolation. It is the only door in.
 
 Two docker-less modes sit beside the default, for hosts and pods with no container
-runtime. The **host-worktree** mode (`FR_ISOLATION_TARGET=worktree`) has the worktree and
-the host's own environment, and no profile. In the **external** mode, the environment's
+runtime. The **host-worktree** mode has the worktree and the host's own environment, and no
+profile. Set it once per host with `isolation: worktree` in
+[`hosts.yaml`](../stations.md#a-host-without-docker), which every session on the host reads,
+or for one process with `FR_ISOLATION_TARGET=worktree`. In a host
+worktree, `fr isolation up --profile <name>` is refused: fr does not go on without the
+profile's access. Two cases accept that loss and go on: `FR_ISOLATION_TARGET=worktree` in the
+command's environment, and a cloud session whose host file has no `isolation:`. In the **external** mode, the environment's
 preparer writes the marker itself and fr adopts it. The worktree boundary and the edit gate
 are the same in all three.
 
@@ -118,6 +123,15 @@ about tools, credentials and working patterns, and scaffolds the profiles with
 `fr init scaffold`. You pay that once per repo. And `fr isolation down` refuses
 while the branch's PR is still open unless you pass `--force`, so cleanup cannot race your
 final pushes.
+
+`fr isolation gc` removes a workspace with no PR only when work committed in that
+workspace has landed. If you open one again on a branch that landed earlier, gc keeps it
+and prints a warning until new work in it lands or you run `fr isolation down`. When
+another sweep is already running, gc prints `sweep-running → skipped`: it looked at
+nothing, which is different from `no isolation workspaces`.
+
+`fr isolation down` also ends the pipeline of the session that held the workspace, from
+the base clone or from inside the workspace.
 
 `fr isolation verify-merge` and `down` distinguish missing work from work that
 landed and was later **superseded**. If a file was deleted and then re-created
