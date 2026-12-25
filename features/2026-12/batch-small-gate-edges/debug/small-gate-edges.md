@@ -260,3 +260,8 @@ The writing check allows 25 words a sentence. Under quiet a fragment in .changes
 
 <!-- fr:journal kind=finding scope=debug id=d-r19 created=2026-12-25T12:46:41+00:00 state=open review_scope=in -->
 ### d-r19 · finding [open] (reviewer: in scope) · docs/omp.md no longer names `file://` among the addresses refused in a base clone; it now appears only as a spelling omp reads as a path, though `file:///tmp/x` is still refused there
+
+<!-- fr:journal kind=finding scope=debug id=d-r19-resolved created=2026-12-25T12:47:01+00:00 state=fixed resolves=d-r19 -->
+### d-r19-resolved · finding [fixed] · resolves d-r19: docs/omp.md no longer names `file://` among the addresses refused in a base clone; it now appears only as a spelling omp reads as a path, though `file:///tmp/x` is still refused there
+
+file:// is back in the list of examples (3a4979da76); one word, no code.
