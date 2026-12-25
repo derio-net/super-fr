@@ -330,3 +330,424 @@ ForgeWritesPhase2Review read both fixes and every caller of the lock helper, and
 ### p2-r1-resolved · finding [out-of-scope] · resolves p2-r1: The lock file is opened write-only, so on Linux NFSv4 the shared move lock always fails with EBADF and triage commands refuse on a filesystem that can lock (phase 2)
 
 main opens the lock file write-only too; this change only turned the traceback into a refusal.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e1 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e1 · finding [open] (reviewer: in scope) · A held or unconfirmed replacement or move lock advises another FR_TRIAGE_LOCK_DIR, which would let two replacements run at once
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e2 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e2 · finding [open] (reviewer: in scope) · The replacement lock's refusal of a failed open names a hashed file name, not its path
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e3 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e3 · finding [open] (reviewer: in scope) · A failed read of .fr/triage.yaml during epic admission blames the children and the index, and hides the file, the cause and the remedy
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d1 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-d1 · finding [open] (reviewer: in scope) · herdr-control-sessions.md says every lock file is checked, but the pane locks are not
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d2 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-d2 · finding [open] (reviewer: in scope) · fr-triage.md says only the close and the delete belong to the unbuilt rename; the push and the new PR do too
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d3 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-d3 · finding [open] (reviewer: in scope) · host-capacity.md and the ledger's refusal advise any local directory, but a shared or foreign one is refused now
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d4 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-d4 · finding [open] (reviewer: in scope) · gate-backfill.md does not say where pr_authors is read under quiet, and that it needs a protected branch or a grant
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d5 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-d5 · finding [open] (reviewer: out of scope) · gate-backfill.md never says that fr gate backfill --yes and fr gate pass are refused under stealth
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d6 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-d6 · finding [open] (reviewer: in scope) · The first fix of fw-lens-d5 promises a preview of fr gate pass under stealth, which exits 2 too
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d7 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-d7 · finding [open] (reviewer: out of scope) · fr-triage.md leaves out adopt --branch <default>, and herdr-control-sessions.md implies that a branch you named yourself can be adopted
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t1 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t1 · finding [open] (reviewer: in scope) · No test fails when execute drops the command's policy for refresh or settle, or when an unreadable checkout policy is not refused
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t2 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t2 · finding [open] (reviewer: in scope) · No test covers a failed comment read on a trusted login's tracker
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t3 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t3 · finding [open] (reviewer: in scope) · pr_authors is untested through fr gate pass --keep and the backfill's candidate list
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t4 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t4 · finding [open] (reviewer: in scope) · The fr debt issue tests replace the configuration read and ignore which repo and checkout it is asked for
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t5 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t5 · finding [open] (reviewer: in scope) · No test keeps the error of the work under a lock from being told as the lock's
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t6 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t6 · finding [open] (reviewer: in scope) · The empty-viewer guards are untested with pr_authors set
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t7 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t7 · finding [open] (reviewer: in scope) · read_own_file has no FIFO test
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t8 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t8 · finding [open] (reviewer: in scope) · The shape file says the holder note is judged as the lock file is
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t9 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t9 · finding [open] (reviewer: in scope) · No test that backfill --yes spares a tracker adopted after the dry run
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t10 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t10 · finding [open] (reviewer: in scope) · --keep on a retried pass is untested for another listed login's tracker
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t11 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t11 · finding [open] (reviewer: in scope) · No test has two trusted logins' trackers for one key
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t12 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t12 · finding [open] (reviewer: in scope) · fr debt issue with an unreadable viewer and a pr_authors issue is untested
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t13 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t13 · finding [open] (reviewer: in scope) · An issue adopted for another key is untested with a tracked-only body
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t14 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t14 · finding [open] (reviewer: in scope) · An adopt decision for the comment's key, not the body's, is untested
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t15 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t15 · finding [open] (reviewer: in scope) · A lock directory reached through a link is untested
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t16 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t16 · finding [open] (reviewer: in scope) · The errno test takes its cases from the constant it checks
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t17 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t17 · finding [open] (reviewer: in scope) · No adopt test asks for the old branch's deletion when there is no old PR
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s1 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-s1 · finding [open] (reviewer: in scope) · The wider token mask replaces only the scheme word of giteaToken: token <hex>, so a credential that was masked before is printed
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e4 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e4 · finding [open] (reviewer: in scope) · A protection refusal of .fr/triage.yaml is told as a configuration to check, never with its reason
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t18 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t18 · finding [open] (reviewer: in scope) · No test covers a failed comment read in gate backfill --yes
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t19 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t19 · finding [open] (reviewer: in scope) · No test runs --keep on a trusted login's issue that was adopted earlier
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t20 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t20 · finding [open] (reviewer: in scope) · The test that evidence is not posted twice never reaches the apply step's own check
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d8 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-d8 · finding [open] (reviewer: out of scope) · adopt's refusal hint sends the operator to a rename that is always refused, and its help denies the default-branch case
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s2 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-s2 · finding [open] (reviewer: in scope) · A colour code or a bracket before the scheme still leaves the credential of a *token parameter in clear
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e5 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e5 · finding [open] (reviewer: in scope) · fr debt issue cuts the pr_authors-not-read line at 300 characters, so the remedy and the consequence are lost
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e6 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-e6 · finding [open] (reviewer: in scope) · On GitHub a refusal of the quiet switch (a grant to renew, a malformed settings file) loses its text
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d9 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-d9 · finding [open] (reviewer: out of scope) · The fr-triage skill still says that batch adopt renames the branch and supersedes an open PR
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s3 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-s3 · finding [open] (reviewer: in scope) · The fix of fw-lens-s2 takes exponential time on repeated terminal sequences after token:, so a crafted text hangs fr
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t21 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t21 · finding [open] (reviewer: in scope) · No test holds the order of the two token masks
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d10 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-d10 · finding [open] (reviewer: out of scope) · fr-debugging.md and 01-fr-goal.md list batch adopt and the removed batch closeout among the commands that ask under git.push or git.pr: ask
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s4 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-s4 · finding [open] (reviewer: in scope) · The wider token mask takes a nested parameter name for a value (InvalidToken: access_token: x), so a credential that was masked before is printed
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t22 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t22 · finding [open] (reviewer: in scope) · No test fails when --yes stops checking an adoption's key or state before it posts evidence
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t23 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t23 · finding [open] (reviewer: in scope) · No test refuses an adopt decision for a key the issue does not hold
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t24 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t24 · finding [open] (reviewer: in scope) · The timing rows for token names inside a value pass with the quadratic reading they guard against
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t25 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t25 · finding [open] (reviewer: in scope) · No test covers a gate comment by a listed bot, so its account type could be ignored or invented
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t26 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t26 · finding [open] (reviewer: in scope) · No test runs batch adopt under ask for a session already on the batch's branch
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t27 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t27 · finding [open] (reviewer: in scope) · No test stops gate backfill --yes from closing a tracker that holds another key since the dry run
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t28 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t28 · finding [open] (reviewer: in scope) · On a plain forge a missing, empty or malformed .fr/triage.yaml is untested
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t29 created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-lens-t29 · finding [open] (reviewer: out of scope) · No command test checks that gate backfill --yes obeys forge.comments: off
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t30 created=2026-12-25T21:00:21+00:00 state=open review_scope=in -->
+### fw-lens-t30 · finding [open] (reviewer: in scope) · The test of a session already on the batch's branch has no open PR, so its claim that nothing is closed checks nothing
+
+<!-- fr:journal kind=finding scope=plan id=fw-omp-batch-dispatch created=2026-12-25T21:00:21+00:00 state=open review_scope=out -->
+### fw-omp-batch-dispatch · finding [open] (reviewer: out of scope) · On omp fr sees only a reviewer dispatched alone: a task call with several tasks prints another line than _SPAWNED in run/omp_store.py reads, so their review is refused as never dispatched
+
+<!-- fr:journal kind=decision scope=plan id=fw-later-out-findings created=2026-12-25T21:00:21+00:00 -->
+### fw-later-out-findings · decision · A later lens finding outside this change goes to a follow-up issue without a question
+
+The operator's answer, given with the one on fw-lens-d9.
+
+<!-- fr:journal kind=review scope=plan id=review-lens created=2026-12-25T21:00:21+00:00 -->
+### review-lens · review · Thirteen lens rounds; security, tests, errors and docs-accuracy raise nothing on 868db41d06
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e1-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e1 -->
+### fw-lens-e1-resolved · finding [fixed] · resolves fw-lens-e1: A held or unconfirmed replacement or move lock advises another FR_TRIAGE_LOCK_DIR, which would let two replacements run at once
+
+Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e2-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e2 -->
+### fw-lens-e2-resolved · finding [fixed] · resolves fw-lens-e2: The replacement lock's refusal of a failed open names a hashed file name, not its path
+
+The refusal names the lock's full path; tested.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e3-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e3 -->
+### fw-lens-e3-resolved · finding [fixed] · resolves fw-lens-e3: A failed read of .fr/triage.yaml during epic admission blames the children and the index, and hides the file, the cause and the remedy
+
+guards._author_config names .fr/triage.yaml and the redacted cause; tested for four kinds of failed read.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d1-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d1 -->
+### fw-lens-d1-resolved · finding [fixed] · resolves fw-lens-d1: herdr-control-sessions.md says every lock file is checked, but the pane locks are not
+
+The sentences name the triage locks, and the page says that the pane locks are not checked.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d2-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d2 -->
+### fw-lens-d2-resolved · finding [fixed] · resolves fw-lens-d2: fr-triage.md says only the close and the delete belong to the unbuilt rename; the push and the new PR do too
+
+All four writes are named as the rename's.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d3-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d3 -->
+### fw-lens-d3-resolved · finding [fixed] · resolves fw-lens-d3: host-capacity.md and the ledger's refusal advise any local directory, but a shared or foreign one is refused now
+
+Both ask for a directory you own that is not shared.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d4-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d4 -->
+### fw-lens-d4-resolved · finding [fixed] · resolves fw-lens-d4: gate-backfill.md does not say where pr_authors is read under quiet, and that it needs a protected branch or a grant
+
+The page names the default branch, or fr-config and its guard.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d6-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d6 -->
+### fw-lens-d6-resolved · finding [fixed] · resolves fw-lens-d6: The first fix of fw-lens-d5 promises a preview of fr gate pass under stealth, which exits 2 too
+
+The sentence says that fr gate pass exits 2 with or without --yes.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t1-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t1 -->
+### fw-lens-t1-resolved · finding [fixed] · resolves fw-lens-t1: No test fails when execute drops the command's policy for refresh or settle, or when an unreadable checkout policy is not refused
+
+test_every_kind_of_write_obeys_the_policy_of_the_command and test_an_unreadable_checkout_policy_is_a_reason_never_no_policy.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t2-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t2 -->
+### fw-lens-t2-resolved · finding [fixed] · resolves fw-lens-t2: No test covers a failed comment read on a trusted login's tracker
+
+test_a_failed_comment_read_closes_nothing_and_says_so and test_a_tracker_whose_comments_are_not_read_is_not_listed_to_close.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t3-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t3 -->
+### fw-lens-t3-resolved · finding [fixed] · resolves fw-lens-t3: pr_authors is untested through fr gate pass --keep and the backfill's candidate list
+
+test_keep_takes_a_tracker_by_another_pr_authors_login and test_a_held_tracker_of_another_pr_authors_login_is_the_entry_s_tracker.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t4-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t4 -->
+### fw-lens-t4-resolved · finding [fixed] · resolves fw-lens-t4: The fr debt issue tests replace the configuration read and ignore which repo and checkout it is asked for
+
+One test makes the real read, and the double checks the repo and the checkout it gets.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t5-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t5 -->
+### fw-lens-t5-resolved · finding [fixed] · resolves fw-lens-t5: No test keeps the error of the work under a lock from being told as the lock's
+
+test_an_error_of_the_work_under_the_lock_is_not_told_as_the_lock_s, both locks.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t6-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t6 -->
+### fw-lens-t6-resolved · finding [fixed] · resolves fw-lens-t6: The empty-viewer guards are untested with pr_authors set
+
+One test for the gate pass and one for the listing.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t7-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t7 -->
+### fw-lens-t7-resolved · finding [fixed] · resolves fw-lens-t7: read_own_file has no FIFO test
+
+test_reading_a_fifo_as_a_note_is_refused_without_blocking.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t8-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t8 -->
+### fw-lens-t8-resolved · finding [fixed] · resolves fw-lens-t8: The shape file says the holder note is judged as the lock file is
+
+The shape line says what read_own_file checks.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t9-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t9 -->
+### fw-lens-t9-resolved · finding [fixed] · resolves fw-lens-t9: No test that backfill --yes spares a tracker adopted after the dry run
+
+test_a_tracker_adopted_after_the_dry_run_is_not_closed.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t10-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t10 -->
+### fw-lens-t10-resolved · finding [fixed] · resolves fw-lens-t10: --keep on a retried pass is untested for another listed login's tracker
+
+The --keep test runs on the first pass and on a retry.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t11-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t11 -->
+### fw-lens-t11-resolved · finding [fixed] · resolves fw-lens-t11: No test has two trusted logins' trackers for one key
+
+test_two_trusted_logins_trackers_for_one_key_both_close.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t12-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t12 -->
+### fw-lens-t12-resolved · finding [fixed] · resolves fw-lens-t12: fr debt issue with an unreadable viewer and a pr_authors issue is untested
+
+test_a_pr_authors_login_counts_where_the_viewer_cannot_be_read.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t13-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t13 -->
+### fw-lens-t13-resolved · finding [fixed] · resolves fw-lens-t13: An issue adopted for another key is untested with a tracked-only body
+
+test_an_adoption_for_another_key_leaves_the_discharged_one_listed.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t14-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t14 -->
+### fw-lens-t14-resolved · finding [fixed] · resolves fw-lens-t14: An adopt decision for the comment's key, not the body's, is untested
+
+test_an_adopt_decision_for_the_comment_s_key_still_applies.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t15-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t15 -->
+### fw-lens-t15-resolved · finding [fixed] · resolves fw-lens-t15: A lock directory reached through a link is untested
+
+test_a_directory_reached_through_a_link_is_judged_by_its_target.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t16-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t16 -->
+### fw-lens-t16-resolved · finding [fixed] · resolves fw-lens-t16: The errno test takes its cases from the constant it checks
+
+The four errnos are written out.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t17-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t17 -->
+### fw-lens-t17-resolved · finding [fixed] · resolves fw-lens-t17: No adopt test asks for the old branch's deletion when there is no old PR
+
+test_a_deletion_left_over_with_no_old_pr_asks_before_it.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s1-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-s1 -->
+### fw-lens-s1-resolved · finding [fixed] · resolves fw-lens-s1: The wider token mask replaces only the scheme word of giteaToken: token <hex>, so a credential that was masked before is printed
+
+A known scheme before the value is masked with it; tested for token, quoted, = and Bearer.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e4-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e4 -->
+### fw-lens-e4-resolved · finding [fixed] · resolves fw-lens-e4: A protection refusal of .fr/triage.yaml is told as a configuration to check, never with its reason
+
+The line and the epic refusal carry the protection's own text; tested on a plain forge.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t18-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t18 -->
+### fw-lens-t18-resolved · finding [fixed] · resolves fw-lens-t18: No test covers a failed comment read in gate backfill --yes
+
+One test for a close and one for an owed entry.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t19-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t19 -->
+### fw-lens-t19-resolved · finding [fixed] · resolves fw-lens-t19: No test runs --keep on a trusted login's issue that was adopted earlier
+
+test_keep_on_an_adopted_issue_of_a_trusted_login_comments_and_never_rewrites_it.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t20-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t20 -->
+### fw-lens-t20-resolved · finding [fixed] · resolves fw-lens-t20: The test that evidence is not posted twice never reaches the apply step's own check
+
+test_evidence_posted_by_the_other_host_after_the_dry_run_is_not_posted_again.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d5-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d5 -->
+### fw-lens-d5-resolved · finding [fixed] · resolves fw-lens-d5: gate-backfill.md never says that fr gate backfill --yes and fr gate pass are refused under stealth
+
+The operator asked for it here; the page says what each command does under stealth.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d7-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d7 -->
+### fw-lens-d7-resolved · finding [fixed] · resolves fw-lens-d7: fr-triage.md leaves out adopt --branch <default>, and herdr-control-sessions.md implies that a branch you named yourself can be adopted
+
+The operator asked for it here; both pages say which sessions adopt takes.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d8-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d8 -->
+### fw-lens-d8-resolved · finding [fixed] · resolves fw-lens-d8: adopt's refusal hint sends the operator to a rename that is always refused, and its help denies the default-branch case
+
+The operator asked for it here; the hint and the help name the two sessions adopt takes, and a test holds the hint.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved-2 created=2026-12-25T21:00:21+00:00 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved-2 · finding [fixed] · resolves p2-r1: The lock file is opened write-only, so on Linux NFSv4 the shared move lock always fails with EBADF and triage commands refuse on a filesystem that can lock
+
+The operator asked for it here; the lock file is opened O_RDWR, and test_the_lock_file_is_open_for_reading_too holds it.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s2-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-s2 -->
+### fw-lens-s2-resolved · finding [fixed] · resolves fw-lens-s2: A colour code or a bracket before the scheme still leaves the credential of a *token parameter in clear
+
+Any punctuation or colour code before the scheme is masked with it, and the Gitea word is masked first; tested for six forms.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e5-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e5 -->
+### fw-lens-e5-resolved · finding [fixed] · resolves fw-lens-e5: fr debt issue cuts the pr_authors-not-read line at 300 characters, so the remedy and the consequence are lost
+
+The line is printed whole; tested through the command with the real refusal text.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-e6-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-e6 -->
+### fw-lens-e6-resolved · finding [fixed] · resolves fw-lens-e6: On GitHub a refusal of the quiet switch (a grant to renew, a malformed settings file) loses its text
+
+SwitchError keeps its text through reviewed_config; tested for both cases.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d9-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d9 -->
+### fw-lens-d9-resolved · finding [fixed] · resolves fw-lens-d9: The fr-triage skill still says that batch adopt renames the branch and supersedes an open PR
+
+The operator asked for it here; the skill and fr-isolation.md name the two sessions adopt takes.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s3-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-s3 -->
+### fw-lens-s3-resolved · finding [fixed] · resolves fw-lens-s3: The fix of fw-lens-s2 takes exponential time on repeated terminal sequences after token:, so a crafted text hangs fr
+
+Each sequence has one reading; a timing test over seven repeated units and four endings.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t21-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t21 -->
+### fw-lens-t21-resolved · finding [fixed] · resolves fw-lens-t21: No test holds the order of the two token masks
+
+A row with a word before the scheme fails under the old order.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-d10-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-d10 -->
+### fw-lens-d10-resolved · finding [fixed] · resolves fw-lens-d10: fr-debugging.md and 01-fr-goal.md list batch adopt and the removed batch closeout among the commands that ask under git.push or git.pr: ask
+
+Not by this change: main took both commands off both lists in v11.7.7, and this branch has merged it.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-s4-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-s4 -->
+### fw-lens-s4-resolved · finding [fixed] · resolves fw-lens-s4: The wider token mask takes a nested parameter name for a value (InvalidToken: access_token: x), so a credential that was masked before is printed
+
+The names are found first and each masks what follows it, so no value can hide a name; a property test over names, separators and prefixes, and timing rows.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t22-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t22 -->
+### fw-lens-t22-resolved · finding [fixed] · resolves fw-lens-t22: No test fails when --yes stops checking an adoption's key or state before it posts evidence
+
+test_an_adoption_changed_after_the_dry_run_gets_no_evidence, both halves.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t23-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t23 -->
+### fw-lens-t23-resolved · finding [fixed] · resolves fw-lens-t23: No test refuses an adopt decision for a key the issue does not hold
+
+test_an_adopt_decision_for_a_key_the_issue_does_not_hold_is_refused.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t24-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t24 -->
+### fw-lens-t24-resolved · finding [fixed] · resolves fw-lens-t24: The timing rows for token names inside a value pass with the quadratic reading they guard against
+
+Four times the size under the same limit; the quadratic reading fails it.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t25-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t25 -->
+### fw-lens-t25-resolved · finding [fixed] · resolves fw-lens-t25: No test covers a gate comment by a listed bot, so its account type could be ignored or invented
+
+test_a_listed_bot_owns_only_a_bots_comments; ten more tests for lines the lens listed as unguarded, each checked by breaking the line.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t26-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t26 -->
+### fw-lens-t26-resolved · finding [fixed] · resolves fw-lens-t26: No test runs batch adopt under ask for a session already on the batch's branch
+
+test_a_session_already_on_the_batch_s_branch_asks_and_writes_nothing, preview and --yes.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t30-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t30 -->
+### fw-lens-t30-resolved · finding [fixed] · resolves fw-lens-t30: The test of a session already on the batch's branch has no open PR, so its claim that nothing is closed checks nothing
+
+The branch has an open PR that must stay open, under ask and auto; checked by breaking each of the three guards.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t27-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t27 -->
+### fw-lens-t27-resolved · finding [fixed] · resolves fw-lens-t27: No test stops gate backfill --yes from closing a tracker that holds another key since the dry run
+
+test_a_tracker_of_another_key_since_the_dry_run_is_not_closed.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t28-resolved created=2026-12-25T21:00:21+00:00 state=fixed resolves=fw-lens-t28 -->
+### fw-lens-t28-resolved · finding [fixed] · resolves fw-lens-t28: On a plain forge a missing, empty or malformed .fr/triage.yaml is untested
+
+test_a_plain_forge_s_configuration_file_as_it_may_stand, three cases.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t29-resolved created=2026-12-25T21:00:21+00:00 state=open resolves=fw-lens-t29 out_of_scope=true -->
+### fw-lens-t29-resolved · finding [out-of-scope] · resolves fw-lens-t29: No command test checks that gate backfill --yes obeys forge.comments: off
+
+The gap is older than this change, which only re-wrapped the line; to a follow-up issue (fw-later-out-findings).
+
+<!-- fr:journal kind=finding scope=plan id=fw-omp-batch-dispatch-resolved created=2026-12-25T21:00:21+00:00 state=open resolves=fw-omp-batch-dispatch out_of_scope=true -->
+### fw-omp-batch-dispatch-resolved · finding [out-of-scope] · resolves fw-omp-batch-dispatch: On omp fr sees only a reviewer dispatched alone: a task call with several tasks prints another line than _SPAWNED in run/omp_store.py reads, so their review is refused as never dispatched
+
+Same on main, and no part of this change; found when this step was refused. To a follow-up issue (fw-later-out-findings). Worked with one dispatch per call.
