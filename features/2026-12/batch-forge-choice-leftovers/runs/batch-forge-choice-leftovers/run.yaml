@@ -3,11 +3,13 @@ run: 2026-12-batch-forge-choice-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-forge-choice-leftovers
 started: '2026-12-25T14:06:20+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T14:06:47+00:00'
+    state: done
+    at: '2026-12-25T15:28:14+00:00'
+    emitted:
+      debug: debug/forge-choice-leftovers.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: b6f6b132ac74e7fa38713c1ff34192480099a6c367aa2b2bf85c0ed5ae5b5fcc
             revision: 397964a5d88fe48bfca6c447323eaf482c7546f0407f81b10f91a412ad56b67b
             transitions: []
+            receipt: 37ceba1e7ccc5417835646cf2e62e20d595bd890fb341526f471668f72372ffa
+            results: {}
           harness: omp
           session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
+          returned: '2026-12-25T15:28:14+00:00'
+          outcome: done
+        evidence:
+          followup: 2716702fe2bb624936423c45a9d4a139d86452c2a2fc15f4106c00f13aabf4cc
   review:
     state: pending
   deliver:

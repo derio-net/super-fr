@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-forge-choice-leftovers
+captures:
+- host: h-488b42cb
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T15:28:15+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 24318
+        cache_write: 263526
+        cache_read: 4726598
+        output: 43394
+        usd: 4.018679600000001
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.2411920083339798
+        turns: 10
+      other:
+        usd: 1.7143042284549612
+        turns: 30
+      paperwork:
+        usd: 1.0631833632110608
+        turns: 12
+    steps:
+      (outside run):
+        usd: 0.569738110636408
+        turns: 6
+        input: 4046
+        cache_write: 69511
+        cache_read: 263766
+        output: 1299
+      debug:
+        usd: 3.4489414893635932
+        turns: 33
+        input: 20272
+        cache_write: 194015
+        cache_read: 4462832
+        output: 42095
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.569738110636408
+          turns: 6
+          input: 4046
+          cache_write: 69511
+          cache_read: 263766
+          output: 1299
+        debug:
+          usd: 3.4489414893635932
+          turns: 33
+          input: 20272
+          cache_write: 194015
+          cache_read: 4462832
+          output: 42095
+    units:
+      step/debug:
+        orchestrator:
+          usd: 3.3760997525717262
+          turns: 30
+          input: 19521
+          cache_write: 188839
+          cache_read: 4369621
+          output: 41681

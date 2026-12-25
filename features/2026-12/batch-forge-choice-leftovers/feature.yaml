@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/batch-forge-choice-leftovers
 base: fc0ecb5c7ef3ac4131b2655a222617189b4afb00
+heads:
+- bd3e4ba3d46ce9bf4003396faa6f10eda6575832

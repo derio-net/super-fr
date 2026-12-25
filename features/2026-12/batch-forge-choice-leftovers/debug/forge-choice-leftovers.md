@@ -30,3 +30,18 @@ Same cause as cause-forge, in files neither issue names. fr.config.protection al
 ### two-causes · decision · Fix both causes in this one PR, and url-forge-siblings too
 
 Asked in one form. The operator chose: both causes here; fix url-forge-siblings here; nothing to do before the merge or after landing.
+
+<!-- fr:journal kind=finding scope=debug id=forge-fix created=2026-12-25T15:28:11+00:00 state=fixed review_scope=in -->
+### forge-fix · finding [fixed] (reviewer: in scope) · The gate, release and Definition of Done commands ask the forge the checkout declares
+
+fr.hostclient.client_for_target uses the checkout when the target is its own origin, else the bare URL. Pinned by tests/unit/test_forge_choice_target.py.
+
+<!-- fr:journal kind=finding scope=debug id=registration-fix created=2026-12-25T15:28:11+00:00 state=fixed review_scope=in -->
+### registration-fix · finding [fixed] (reviewer: in scope) · up clears the registration a deleted folder left, and nothing else
+
+fr.isolation.registrations, moved out of the quiet placement and shared by both. At the path up will use, the entry is removed; a deleted folder elsewhere has its entry detached, never deleted, and said on stderr. An existing folder, a locked entry, another branch's entry, and in a container a folder elsewhere or a relative record, are left alone. Pinned by tests/unit/test_isolation_leftover_registration.py.
+
+<!-- fr:journal kind=finding scope=debug id=url-forge-siblings-resolved created=2026-12-25T15:28:11+00:00 state=fixed resolves=url-forge-siblings answered_by=operator -->
+### url-forge-siblings-resolved · finding [fixed] · resolves url-forge-siblings: The configuration-change pull request (config/change.py, 3 calls) and the placement move (placement/move.py, 2 calls) also choose the forge from origin's bare URL, so a self-hosted GitLab reads as GitHub there too
+
+Fixed here on the operator's word. fr.hostclient.client_for_remote uses the checkout when the remote is its configured origin and it declares or resolves to another forge. A forge without the operation is refused by name, no longer a traceback.

@@ -1,0 +1,3 @@
+schema_version: 1
+none: The change is code covered by unit tests, needs no operation on any host, and
+  there is no self-hosted GitLab repo here to walk; the operator chose none.
