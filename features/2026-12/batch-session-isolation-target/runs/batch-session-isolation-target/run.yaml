@@ -3,540 +3,552 @@ run: 2026-12-batch-session-isolation-target
 workflow: fr-debugging@2
 branch: fix/batch-session-isolation-target
 started: '2026-12-25T03:31:44+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-25T06:34:56+00:00'
+    state: pending
     emitted:
       debug: debug/session-isolation-target.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-25T03:32:56+00:00'
-          ticket:
-            id: 9fce022bd10257afc23b4b681170d7ecd06c8f19d322c113282bd1cf09e29d0c
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
-            code_tree: 02841807ac452ddea8ba4267af8457194b494f80c30eb09fe985db0006201b28
-            changes: []
-            predecessor: e987ddc2c2b077f44390232bf64acb369731ae755a8879653e0a9731250754f9
-            revision: 15a8e57525ee448b5c82545ce2bbb30eaf729aef149c76f20b14e82e817aedf3
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T06:34:01+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T06:34:01+00:00'
-          ticket:
-            id: f8161e6dcc6429b0a33ff4a9bfccfad290636f71efb0270a92350076f7f7c1d4
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: ef20cfd6f143182d980daba7cd3b3d098364a073
-            code_tree: f467cf1c7700f519ce7fc6712f1a1179e8b023cdf3e44bb4b329311f547e5a2c
-            changes: []
-            predecessor: 186afd31b25b55f507929658e3a88f19b365cffe6752778593d7c9100d20fd09
-            revision: 6dcee2a13db6156fb9d15b63c379bb1e79d09208cf03344b326515d7a6703dd9
-            transitions: []
-            receipt: 3961167279c2f5efabd1ca2034a084948b86d93b448909f5e00efdee48c343ec
-            results: {}
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T06:34:56+00:00'
-          outcome: done
-        evidence:
-          followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
   review:
-    state: done
-    at: '2026-12-25T07:38:40+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T06:35:10+00:00'
-          ticket:
-            id: db38737e6f002b4143cae329b4d2873a31fbfc315df7b1a1fe53c8ffc7340469
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 5df5e0daec63bf314f5118a289ffec1640a584e95e7840439aa818c7ee33dc6c
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: ef20cfd6f143182d980daba7cd3b3d098364a073
-            code_tree: f467cf1c7700f519ce7fc6712f1a1179e8b023cdf3e44bb4b329311f547e5a2c
-            changes: []
-            predecessor: 2813193d0b1564fbe53d03e3d4680ca4a99648d782aab4d8a46424fcfef9b5ca
-            revision: 7900e8a3a36a7281cb6c61e049e4c21f8348982bf101345cc28e46b0a0afd1e0
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T06:55:54+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:10:17+00:00'
-          ticket:
-            id: 4b466e87f4f626278003fd884d6edda096bbfdb11ca9875502cbf7813826854d
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 1afb7e7cd6d7b30d49fb95afe94681905ee1787a5d864a9d90baf94204348bb2
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: 5ace9d39d7910b77dee31df9037acdb0d8504aac
-            code_tree: 9ffe4caae6d82b9b30203f8f55ec95a0af32acefa1195f5ca3b7d527eff0b391
-            changes: []
-            predecessor: 4dd1080fdb2fa7edf2886a8601e60bbb84f75465f9e33f3ecee38844170a1fa1
-            revision: 7fa537a9df93ef97c80d60161f6649c78b3b2aaa05c086d5a7405708b0c17b2f
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:11:10+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:11:31+00:00'
-          ticket:
-            id: 15a06090c3c1a5ce2ba2da99ebfce140afee0f7c35efa1b94c79f400c135adca
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 1afb7e7cd6d7b30d49fb95afe94681905ee1787a5d864a9d90baf94204348bb2
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: 41f32770c8e848513673018bcf7a9a52e950247e
-            code_tree: 8420090514c3f7bd76dddb965cbcecaf55b71b7eb8970aeec9e91d6486d6753e
-            changes: []
-            predecessor: b60603228c9b993b315abe47c829b952f9422413f23c0fee1fc97684e28c6414
-            revision: d2a694fe602f8b1a0b6ecf76bbbe4822fbc702b3014276173f41b13b4515e773
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:19:44+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:22:14+00:00'
-          ticket:
-            id: 69c92ad49536b0888541775c117f86c37db578a3f948555eeb6b96a9d4dad768
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 7e3b27406739a53ad42c9b107540135ea0aea75cdae442ec18447cf2308e0f4b
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: 6a5a7c9929632990382635921d5691048b6847fc
-            code_tree: 4fc728e51fa532a5e1d47b03921be00d85f88e9c1d6848d8fb0594ac345b8084
-            changes: []
-            predecessor: d7a493b430170e2b308fd10225aa2ad1a1ab14f1533918fd28acae9f6ef2fc25
-            revision: 6666893644e009a28d46336a2c3c0950a913950f1dc70ff870853c3cf0ed0602
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:27:28+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:30:05+00:00'
-          ticket:
-            id: 027b1bc711a074549d474e59501fae891bd35eff3fad4e7a0c5fadd992519246
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 99d6e33be7033fc7df18390a61123aa763de8081da93078721b66414b3e48c69
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: 0414f37c0ce4fe05898e4d568e2cbfc82971c002
-            code_tree: 24c5336d58d4fb0f92a497524e99c15e997f134943c190f4f6f1b5bbebce2eed
-            changes: []
-            predecessor: 650ce49c848fb8c2a87e7f62a4e308f5c4d24e42b957d7194b493fbaa80f17b7
-            revision: 503802ad9466f680c25daf2429c375f784a7ba20d3b23d9657c68637fe70a121
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:31:04+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:31:29+00:00'
-          ticket:
-            id: 17d3fb0b566673d876e1613044eaefa8084bf11cd346b7d328083f2aaf9a20bd
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 99d6e33be7033fc7df18390a61123aa763de8081da93078721b66414b3e48c69
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: 92844f414020b96acca07d563965fcb899bdac39
-            code_tree: 32172bdb6de377b7c1da5c8c1b26709f4b51dd41ba92ae9107894cd5e7216eef
-            changes: []
-            predecessor: 4c4a8ae6fa33058ebec2611dde6b947f0d74d0b7946aa73962fb0529e285a850
-            revision: f1d8c9b3d4dbff35fc0f69278dd4c72388595363b37370f573e5048c2a26855e
-            transitions: []
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:34:54+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:36:36+00:00'
-          ticket:
-            id: 254e0127b5f75f3a9d2ff3523b19278dcce281370e9e236257da6b26b8bcca7f
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 2296d729f2ada8580c8432bfd537b170edd4d5524769f750002e04f0fe13e847
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: f5e0c8fd9787a61bcad677a51b0dd696d5507317
-            code_tree: 8e1e76dfe7d5bc0f5dfa2ed5cdf2c8a548d73fc1fa0134b3fafebacfacc63514
-            changes: []
-            predecessor: b05cc5e9ecd630a18f4ebc0c59671d8cf34d76c39202c519d96f8b3d767ebeba
-            revision: d16d3536be581d5bfb554f3555b0515800d50080af2c10eb3685c3ea899d798e
-            transitions: []
-            receipt: 9b922ffdcb6ec8fefd7cffadd362d9fdcda244304e6c053274eebe24e5c0768f
-            results:
-              debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T07:38:39+00:00'
-          outcome: done
-        evidence:
-          review: review-debug
-          reviewer: IsolationTargetReviewFive
-          findings: fix-2069,fix-2067,d-r6,d-r1,d-r2,d-r3,d-r4,d-r5,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T07:38:55+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T07:38:55+00:00'
-          ticket:
-            id: c321bda4fbfe7958117d1bdaf0fa6c551b50d9bc4057bdd7d3781e36d44b5638
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-session-isolation-target
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
-              followup: followup:2026-12-batch-session-isolation-target
-            effect: agent
-            inputs:
-              debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
-              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
-            product_head: f5e0c8fd9787a61bcad677a51b0dd696d5507317
-            code_tree: 8e1e76dfe7d5bc0f5dfa2ed5cdf2c8a548d73fc1fa0134b3fafebacfacc63514
-            changes: []
-            predecessor: b02d46df2db5f1eae1f326691bf7252721022fea8d8b9d03ddd3cd4f4ee673e0
-            revision: 412aae4caf51a071c4c0bce83e370967c4c2b337929023eedf3d3d379c3206c7
-            transitions:
-            - predecessor: 496b21c06698b02f537749850185364ee49a5a566dc808301d005abe4a3807c5
-              event: journal
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-25T06:34:56+00:00'
+      emitted:
+        debug: debug/session-isolation-target.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-25T03:32:56+00:00'
+            ticket:
+              id: 9fce022bd10257afc23b4b681170d7ecd06c8f19d322c113282bd1cf09e29d0c
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
+              code_tree: 02841807ac452ddea8ba4267af8457194b494f80c30eb09fe985db0006201b28
+              changes: []
+              predecessor: e987ddc2c2b077f44390232bf64acb369731ae755a8879653e0a9731250754f9
+              revision: 15a8e57525ee448b5c82545ce2bbb30eaf729aef149c76f20b14e82e817aedf3
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T06:34:01+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T06:34:01+00:00'
+            ticket:
+              id: f8161e6dcc6429b0a33ff4a9bfccfad290636f71efb0270a92350076f7f7c1d4
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: ef20cfd6f143182d980daba7cd3b3d098364a073
+              code_tree: f467cf1c7700f519ce7fc6712f1a1179e8b023cdf3e44bb4b329311f547e5a2c
+              changes: []
+              predecessor: 186afd31b25b55f507929658e3a88f19b365cffe6752778593d7c9100d20fd09
+              revision: 6dcee2a13db6156fb9d15b63c379bb1e79d09208cf03344b326515d7a6703dd9
+              transitions: []
+              receipt: 3961167279c2f5efabd1ca2034a084948b86d93b448909f5e00efdee48c343ec
+              results: {}
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T06:34:56+00:00'
+            outcome: done
+          evidence:
+            followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+    review:
+      state: done
+      at: '2026-12-25T07:38:40+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T06:35:10+00:00'
+            ticket:
+              id: db38737e6f002b4143cae329b4d2873a31fbfc315df7b1a1fe53c8ffc7340469
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 5df5e0daec63bf314f5118a289ffec1640a584e95e7840439aa818c7ee33dc6c
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: ef20cfd6f143182d980daba7cd3b3d098364a073
+              code_tree: f467cf1c7700f519ce7fc6712f1a1179e8b023cdf3e44bb4b329311f547e5a2c
+              changes: []
+              predecessor: 2813193d0b1564fbe53d03e3d4680ca4a99648d782aab4d8a46424fcfef9b5ca
+              revision: 7900e8a3a36a7281cb6c61e049e4c21f8348982bf101345cc28e46b0a0afd1e0
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T06:55:54+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:10:17+00:00'
+            ticket:
+              id: 4b466e87f4f626278003fd884d6edda096bbfdb11ca9875502cbf7813826854d
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 1afb7e7cd6d7b30d49fb95afe94681905ee1787a5d864a9d90baf94204348bb2
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: 5ace9d39d7910b77dee31df9037acdb0d8504aac
+              code_tree: 9ffe4caae6d82b9b30203f8f55ec95a0af32acefa1195f5ca3b7d527eff0b391
+              changes: []
+              predecessor: 4dd1080fdb2fa7edf2886a8601e60bbb84f75465f9e33f3ecee38844170a1fa1
+              revision: 7fa537a9df93ef97c80d60161f6649c78b3b2aaa05c086d5a7405708b0c17b2f
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:11:10+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:11:31+00:00'
+            ticket:
+              id: 15a06090c3c1a5ce2ba2da99ebfce140afee0f7c35efa1b94c79f400c135adca
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 1afb7e7cd6d7b30d49fb95afe94681905ee1787a5d864a9d90baf94204348bb2
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: 41f32770c8e848513673018bcf7a9a52e950247e
+              code_tree: 8420090514c3f7bd76dddb965cbcecaf55b71b7eb8970aeec9e91d6486d6753e
+              changes: []
+              predecessor: b60603228c9b993b315abe47c829b952f9422413f23c0fee1fc97684e28c6414
+              revision: d2a694fe602f8b1a0b6ecf76bbbe4822fbc702b3014276173f41b13b4515e773
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:19:44+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:22:14+00:00'
+            ticket:
+              id: 69c92ad49536b0888541775c117f86c37db578a3f948555eeb6b96a9d4dad768
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 7e3b27406739a53ad42c9b107540135ea0aea75cdae442ec18447cf2308e0f4b
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: 6a5a7c9929632990382635921d5691048b6847fc
+              code_tree: 4fc728e51fa532a5e1d47b03921be00d85f88e9c1d6848d8fb0594ac345b8084
+              changes: []
+              predecessor: d7a493b430170e2b308fd10225aa2ad1a1ab14f1533918fd28acae9f6ef2fc25
+              revision: 6666893644e009a28d46336a2c3c0950a913950f1dc70ff870853c3cf0ed0602
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:27:28+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:30:05+00:00'
+            ticket:
+              id: 027b1bc711a074549d474e59501fae891bd35eff3fad4e7a0c5fadd992519246
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 99d6e33be7033fc7df18390a61123aa763de8081da93078721b66414b3e48c69
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: 0414f37c0ce4fe05898e4d568e2cbfc82971c002
+              code_tree: 24c5336d58d4fb0f92a497524e99c15e997f134943c190f4f6f1b5bbebce2eed
+              changes: []
+              predecessor: 650ce49c848fb8c2a87e7f62a4e308f5c4d24e42b957d7194b493fbaa80f17b7
+              revision: 503802ad9466f680c25daf2429c375f784a7ba20d3b23d9657c68637fe70a121
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:31:04+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:31:29+00:00'
+            ticket:
+              id: 17d3fb0b566673d876e1613044eaefa8084bf11cd346b7d328083f2aaf9a20bd
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 99d6e33be7033fc7df18390a61123aa763de8081da93078721b66414b3e48c69
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: 92844f414020b96acca07d563965fcb899bdac39
+              code_tree: 32172bdb6de377b7c1da5c8c1b26709f4b51dd41ba92ae9107894cd5e7216eef
+              changes: []
+              predecessor: 4c4a8ae6fa33058ebec2611dde6b947f0d74d0b7946aa73962fb0529e285a850
+              revision: f1d8c9b3d4dbff35fc0f69278dd4c72388595363b37370f573e5048c2a26855e
+              transitions: []
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:34:54+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:36:36+00:00'
+            ticket:
+              id: 254e0127b5f75f3a9d2ff3523b19278dcce281370e9e236257da6b26b8bcca7f
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 2296d729f2ada8580c8432bfd537b170edd4d5524769f750002e04f0fe13e847
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: f5e0c8fd9787a61bcad677a51b0dd696d5507317
+              code_tree: 8e1e76dfe7d5bc0f5dfa2ed5cdf2c8a548d73fc1fa0134b3fafebacfacc63514
+              changes: []
+              predecessor: b05cc5e9ecd630a18f4ebc0c59671d8cf34d76c39202c519d96f8b3d767ebeba
+              revision: d16d3536be581d5bfb554f3555b0515800d50080af2c10eb3685c3ea899d798e
+              transitions: []
+              receipt: 9b922ffdcb6ec8fefd7cffadd362d9fdcda244304e6c053274eebe24e5c0768f
               results:
-                debug: 7a731482ee78052682caa9ee8e9c11ce91b02325c8d53f1b9a549aaeebcee91e
-            - predecessor: d61b26dcb8590c2d5c6909a4f3713100cfbda1f889d72becdc09be697a4d1794
-              event: evidence
-              results:
-                pr: https://github.com/derio-net/super-fr/pull/2238
-          harness: omp
-          session: b36948f0-f2e8-48a2-b989-f216285777e6
-          returned: '2026-12-25T08:12:20+00:00'
-          outcome: abandoned
+                debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T07:38:39+00:00'
+            outcome: done
+          evidence:
+            review: review-debug
+            reviewer: IsolationTargetReviewFive
+            findings: fix-2069,fix-2067,d-r6,d-r1,d-r2,d-r3,d-r4,d-r5,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    deliver:
+      state: running
+      at: '2026-12-25T07:38:55+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T07:38:55+00:00'
+            ticket:
+              id: c321bda4fbfe7958117d1bdaf0fa6c551b50d9bc4057bdd7d3781e36d44b5638
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-session-isolation-target
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+                followup: followup:2026-12-batch-session-isolation-target
+              effect: agent
+              inputs:
+                debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
+                followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+              product_head: f5e0c8fd9787a61bcad677a51b0dd696d5507317
+              code_tree: 8e1e76dfe7d5bc0f5dfa2ed5cdf2c8a548d73fc1fa0134b3fafebacfacc63514
+              changes: []
+              predecessor: b02d46df2db5f1eae1f326691bf7252721022fea8d8b9d03ddd3cd4f4ee673e0
+              revision: 412aae4caf51a071c4c0bce83e370967c4c2b337929023eedf3d3d379c3206c7
+              transitions:
+              - predecessor: 496b21c06698b02f537749850185364ee49a5a566dc808301d005abe4a3807c5
+                event: journal
+                results:
+                  debug: 7a731482ee78052682caa9ee8e9c11ce91b02325c8d53f1b9a549aaeebcee91e
+              - predecessor: d61b26dcb8590c2d5c6909a4f3713100cfbda1f889d72becdc09be697a4d1794
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2238
+            harness: omp
+            session: b36948f0-f2e8-48a2-b989-f216285777e6
+            returned: '2026-12-25T08:12:20+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -583,5 +595,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.0
 pr: https://github.com/derio-net/super-fr/pull/2238
