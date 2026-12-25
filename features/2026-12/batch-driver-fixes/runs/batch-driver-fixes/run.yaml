@@ -3,7 +3,7 @@ run: 2026-12-batch-driver-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-driver-fixes
 started: '2026-12-25T02:18:02+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-25T06:29:19+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-25T06:29:50+00:00'
+    state: done
+    at: '2026-12-25T06:31:57+00:00'
+    emitted:
+      plan: plans/driver-fixes
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: a025d184f9435614c30f8b28a97cd43eb752669b868b8e80328c1abc294bdf02
+            receipt: f69961196c3831445829e624d99346daefbbfbd8c80052964ab45115cbd5e347
+            results:
+              spec: a025d184f9435614c30f8b28a97cd43eb752669b868b8e80328c1abc294bdf02
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T06:31:57+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
