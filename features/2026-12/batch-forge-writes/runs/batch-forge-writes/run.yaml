@@ -173,8 +173,12 @@ steps:
             code_tree: c096b182e60d8e1374d82645934cce049f927c937cbcfd02cb9b8971192433ac
             changes: []
             predecessor: 048e9e46f3a2973ab86e0bb25f365bd239d23d7f84587376d1e9da8fd97d27df
-            revision: e46baa8721b5d9297b43718a6af65897bbc798bb7859198cb606986147109a4c
-            transitions: []
+            revision: bff91da9f10859cfea2f885271fecf67c1353244c238f3d5339a5891db274bfe
+            transitions:
+            - predecessor: e46baa8721b5d9297b43718a6af65897bbc798bb7859198cb606986147109a4c
+              event: claim
+              results: {}
+          agent: ForgeWritesSpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
           tier: hard
