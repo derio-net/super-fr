@@ -1,0 +1,3 @@
+schema_version: 1
+none: The operator chose no manual step; offline tests cover the change and no live
+  GitLab gate is wanted.

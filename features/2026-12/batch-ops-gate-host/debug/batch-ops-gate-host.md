@@ -70,3 +70,38 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2242.
 ### bare-url-callers-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2243] · resolves bare-url-callers: gate_cmd, release_cmd and dod_cmd also choose the forge from a rebuilt bare URL
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2243.
+
+<!-- fr:journal kind=decision scope=debug id=six-causes-one-pr created=2026-12-25T11:09:42+00:00 -->
+### six-causes-one-pr · decision · Six independent causes, fixed together on the operator's answer
+
+The batch assumed one cause; the investigation found six (rc-2094, rc-1899, rc-2195, rc-2204, rc-2211, rc-2225). The operator chose to fix all six in one PR (scope-answers).
+
+<!-- fr:journal kind=finding scope=debug id=fix-2094 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-2094 · finding [fixed] (reviewer: in scope) · fr ops gate, fr tester gate and the post-merge ops check use the checkout's forge
+
+hostclient.client_for_repo chooses the client from the checkout and keeps a GitHub Enterprise host. RealGlabClient.pr_view reads one merge request with its exact head. --yes refuses before the first stage, naming the operations the adapter lacks, taken from the gate's own protocol. Writes that relied on pr_view failing on GitLab now ask for edit_pr_labels first. Tests: test_ops_gate_host.py, test_real_glabclient.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1899 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-1899 · finding [fixed] (reviewer: in scope) · Gate.remote is required
+
+A caller that passes no remote-write gate is a TypeError. Test: test_a_gate_cannot_be_built_without_its_remote_write_gate.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2195 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-2195 · finding [fixed] (reviewer: in scope) · The hand-off and the brief print a command the run is served
+
+run/closeout.ops_commands is the one place the commands are written; fr gate pass's refusal uses it too. A planless run with only post-merge ops is handed fr pickup, whose brief names its post-merge commands. Tests: test_ops_gate_host.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2204 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-2204 · finding [fixed] (reviewer: in scope) · A failed profile read is named
+
+ops_profiles raises ProfilesUnreadError; apply, attest, prove, seal and the gate refuse with it, status warns with it. Tests: test_ops_gate_host.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2211 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-2211 · finding [fixed] (reviewer: in scope) · Every op carrier is bounded before it is parsed
+
+yamlio.compose_foreign applies load_foreign's limits to the node tree; ops.yaml, phase files and the runbook use it. Tests: test_ops_load.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2225 created=2026-12-25T11:09:42+00:00 state=fixed review_scope=in -->
+### fix-2225 · finding [fixed] (reviewer: in scope) · Stage 3 refuses a merge commit with a change of its own
+
+rebase_onto compares each merge commit in the replay range with git's own merge (git show --remerge-diff) and refuses before the rebase, naming the commit, the files and the remedy. Tests: test_ops_gate_records.py.

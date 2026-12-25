@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-ops-gate-host
+captures:
+- host: h-be4552e6
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T11:09:45+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 2dceeddc-0a2d-4a3c-9955-fb37878f4879
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 14938
+        cache_write: 387582
+        cache_read: 7771209
+        output: 70482
+        usd: 6.124289800000001
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 2.2889033156687533
+        turns: 14
+      other:
+        usd: 1.426887132255545
+        turns: 22
+      paperwork:
+        usd: 2.4084993520757014
+        turns: 17
+    steps:
+      (outside run):
+        usd: 0.6897007450045474
+        turns: 8
+        input: 1542
+        cache_write: 78637
+        cache_read: 451578
+        output: 2442
+      debug:
+        usd: 5.4345890549954525
+        turns: 31
+        input: 13396
+        cache_write: 308945
+        cache_read: 7319631
+        output: 68040
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.6897007450045474
+          turns: 8
+          input: 1542
+          cache_write: 78637
+          cache_read: 451578
+          output: 2442
+        debug:
+          usd: 5.434589054995453
+          turns: 31
+          input: 13396
+          cache_write: 308945
+          cache_read: 7319631
+          output: 68040
+    units:
+      step/debug:
+        orchestrator:
+          usd: 4.644941205076002
+          turns: 28
+          input: 13390
+          cache_write: 218664
+          cache_read: 6918893
+          output: 62666
