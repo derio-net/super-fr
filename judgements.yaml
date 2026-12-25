@@ -34042,6 +34042,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T09:18:30.974028Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46076,6 +46083,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T09:18:36.765674Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -48047,6 +48061,16 @@ batches:
     pr: 2238
     head: 8eed3f4ef9e5fe898e6ab8251b0662b3a37c385e
     patch_id: f0260ecb7ab1a7e37e110d0501c48ad202f22bfa
+  - kind: closeout
+    at: '2026-12-25T09:19:02.715085Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-session-isolation-target
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T09:19:57.394180Z'
+    keys:
+    - super-fr#2067
+    - super-fr#2069
 - id: ops-gate-host
   title: The ops gate reaches a self-hosted forge
   ids:
@@ -48427,6 +48451,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T09:19:12.270804Z'
+    runner: herdr-core
+    handle: t1mf
+    branch: fix/batch-small-gate-edges
 features:
 - rank: 2
   title: "S4: stations and the Router"
@@ -52943,6 +52973,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T09:12:37.969682Z'
     detail: 'the train ends: landed session-isolation-target'
+  - kind: queue_merged
+    at: '2026-12-25T09:18:10.751465Z'
+    main: 2044aecf7a001e016f9c312f090c496ef451d371
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
