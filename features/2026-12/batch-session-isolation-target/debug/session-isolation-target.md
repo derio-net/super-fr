@@ -138,3 +138,8 @@ All four name fr.isolation.mode.
 
 <!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-25T07:29:22+00:00 state=open review_scope=out -->
 ### d-r12 · finding [open] (reviewer: out of scope) · after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-25T07:29:43+00:00 state=open resolves=d-r12 out_of_scope=true -->
+### d-r12-resolved · finding [out-of-scope] · resolves d-r12: after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
+
+True on main too: this change does not touch gc, reaping or the worktree add.
