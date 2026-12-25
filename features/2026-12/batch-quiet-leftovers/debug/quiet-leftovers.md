@@ -325,3 +325,8 @@ The operator chose to keep the fix here: push_check masks URL credentials. Pinne
 ### d-r26-resolved-2 · finding [fixed] · resolves d-r26: fr triage state fetch prints the --remote URL with its token
 
 The operator chose to keep the fix here: the command and state_ref.py name the remote without its credentials. Pinned by test_triage_state_fetch_names_the_remote_without_its_credential and test_the_state_refs_remote_is_named_without_its_credential.
+
+<!-- fr:journal kind=review scope=debug id=review-2 created=2026-12-25T09:51:06+00:00 -->
+### review-2 · review · Ninth review, on ab46ac6e41: no findings
+
+CI found a fixture whose plan-config.yaml held only a comment; it was changed. QuietLeftoversReviewNine reviewed the new head and raised nothing: that file was already invalid wherever fr looked at it. The follow-up (none) was accepted.
