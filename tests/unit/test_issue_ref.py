@@ -110,3 +110,19 @@ def test_a_well_formed_host_is_accepted(host: str) -> None:
 def test_a_malformed_host_is_refused(host: str) -> None:
     with pytest.raises(IssueRefError):
         check_host(host)
+
+
+@pytest.mark.parametrize(
+    ("text", "kwargs"),
+    [
+        ("https://me:opaque-secret@github.com/o/r/issues/1", {}),
+        ("http://me:opaque-secret@github.com/o/r", {}),
+        ("https://github.com/o/r/issues/1?access_token=opaque-secret", {}),
+        ("o/r#1", {"host": "me:opaque-secret@github.com"}),
+    ],
+)
+def test_a_refusal_never_repeats_a_credential(text: str, kwargs: dict[str, str]) -> None:
+    """l-security-r9."""
+    with pytest.raises(IssueRefError) as refused:
+        parse_issue_ref(text, **kwargs)
+    assert "opaque" not in str(refused.value)

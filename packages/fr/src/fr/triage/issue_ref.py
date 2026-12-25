@@ -51,6 +51,8 @@ class IssueRef:
 
 def check_host(host: str) -> str:
     """*host* when it is a well-formed host name with an optional port, else a refusal."""
+    if "@" in host:  # a login or a token may stand before it: never repeated
+        raise IssueRefError("a forge host name holds no `@`: give it without credentials")
     if not _HOST_RE.fullmatch(host):
         raise IssueRefError(f"{host!r} is not a forge host name")
     return host
@@ -68,6 +70,9 @@ def parse_issue_ref(text: str, *, repo: str | None = None, host: str | None = No
     or *host* given beside a reference that names its own must agree with it; a key with no
     *host* is on `DEFAULT_HOST`. Raises `IssueRefError` on anything else."""
     text = text.strip()
+    if "://" in text and re.search("[@?]", text):  # may carry a credential: never repeated
+        raise IssueRefError("the issue's URL holds an `@` or a query, which may be a credential: "
+                            "give https://host/owner/repo/issues/n alone")  # fmt: skip
     given_host = check_host(host.strip().lower()) if host is not None else None
     if repo is not None:
         check_repo(repo)

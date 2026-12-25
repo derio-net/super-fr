@@ -1064,3 +1064,25 @@ def test_a_merge_stop_is_a_need_while_the_driver_reruns_ci() -> None:
     assert build_board(f, jd, {}, reads=reads, stops=stops).card("x").needs_you
     needs = [n for n in needs_you(f, jd, stops=stops, reads=reads) if n.ref == "x"]
     assert any("the queue stopped on it" in n.text for n in needs), needs
+
+
+def test_the_queue_list_says_it_does_not_read_the_last_final(
+    board: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r18, l-docs-accuracy-r18: why a gated PR waits there, and where to look."""
+    from fr.cli import app
+    from fr.commands import triage_queue_cmd
+    from typer.testing import CliRunner
+
+    state, _ = board
+    facts_file = state / "facts.json"
+    text = facts_file.read_text("utf-8")
+    label = f'"{APPROVED_FR.name}"'
+    facts_file.write_text(text.replace(label, f'{label}, "gate:ops-post"'), "utf-8")
+    approved = BoardReads(approvals={"x": First("sha-20")})
+    monkeypatch.setattr(triage_queue_cmd, "board_reads", lambda *a, **kw: approved)
+    result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
+                                      str(state)])  # fmt: skip
+    said = " ".join(result.stdout.split())
+    assert "x waiting:" in said and "fr triage queue list does not read it" in said, said
+    assert "only from the clone it runs in" not in said
