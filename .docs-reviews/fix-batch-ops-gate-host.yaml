@@ -1,0 +1,9 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-exit-gates.md: "still true after fr gate pass names the ops command a planless run is served; the page names the planned run's command"
+  docs/explainers/fr-triage.md: "still true after the stage-3 rebase refuses a hand merge with a change of its own; triage does not use that rebase"
+  docs/explainers/index.md: "still true after a fix to the wording of one fr gate pass refusal; the index says nothing about it"
+  docs/gate-backfill.md: "still true after the backfill checks that the forge can label a pull request before its first write"
+  docs/reference/cli.md: "still true after the ops gate, tester gate and hand-off fixes; no command, option or help text changed"
+  docs/reference/workflow-shapes.md: "still true after deliver and fr pickup name the ops-pre unit of a planless run; no shape or step changed"
+  docs/verification-strategies.md: "still true after the label sync asks whether the forge can label a pull request before it creates a label"
