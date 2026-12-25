@@ -3,183 +3,16 @@ run: 2026-12-batch-gate-records
 workflow: fr-debugging@2
 branch: fix/batch-gate-records
 started: '2026-12-24T20:36:50+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-24T23:45:26+00:00'
+    state: pending
     emitted:
       debug: debug/batch-gate-records.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-24T23:44:44+00:00'
-          ticket:
-            id: 5b1af496427cae7c11986d0fab4e05caac5dfc9b5f63081c909457c6195af320
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-gate-records
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
-            code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
-            changes: []
-            predecessor: 6801aad04b5e17f32e76d1c4306a9220fa896b8e6ee1e55faa060988c1307d26
-            revision: f638bbbc5e4a661f6fbe1bf493eb8b127c24c5e516109b01b13eddef2586e08c
-            transitions: []
-            receipt: 334bce2a33ede0fa5ae711c075bba1e616484b5fac2d7cfde58effa6e133fb58
-            results: {}
-          harness: omp
-          session: 148f8c67-d1f9-499c-88d9-aff85da28a90
-          returned: '2026-12-24T23:45:26+00:00'
-          outcome: done
-        evidence:
-          followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
   review:
-    state: done
-    at: '2026-12-25T00:06:25+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T00:04:22+00:00'
-          ticket:
-            id: 4b70c725ede696b59fc7137767c078a7ccef400f24b10fd80bbbb66ad963e2ed
-            number: 10
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-gate-records
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-gate-records--batch-gate-records
-              followup: followup:2026-12-batch-gate-records
-            effect: agent
-            inputs:
-              debug: 5bf050967458111a7e36d981c676b3b39e6ce4280a2e3ff0a6ca4e92d94ead54
-              followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
-            product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
-            code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
-            changes: []
-            predecessor: d4977f95650c5d42d3bb479c317e2028dc8c16e4d76d438ba551c978b00a4d8e
-            revision: 59783e574a92369ac2e5ec866533f3fff604cba3948d63d34676b7670ffcc64b
-            transitions: []
-            receipt: a19f2f9e06a85d7e1b07ebc5643f35733e3919017da930522fce51e0d09eab27
-            results:
-              debug: 2f5e638382b3c1643fb294c2b8beee47c54b488d72ddde3a3ea94ed728d2100e
-          harness: omp
-          session: 148f8c67-d1f9-499c-88d9-aff85da28a90
-          returned: '2026-12-25T00:06:25+00:00'
-          outcome: done
-        evidence:
-          review: review-final
-          reviewer: FixReviewTwelve
-          findings: fix-2214,fix-unpushed-base,fix-2216,fix-2207,fix-2223,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-20
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T00:06:41+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T00:06:41+00:00'
-          ticket:
-            id: be3034192cdd6db722a9a12c49ed132cb0d62cfc4d8eaace764261ba31ce4941
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-gate-records
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-gate-records--batch-gate-records
-              followup: followup:2026-12-batch-gate-records
-            effect: agent
-            inputs:
-              debug: 2f5e638382b3c1643fb294c2b8beee47c54b488d72ddde3a3ea94ed728d2100e
-              followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
-            product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
-            code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
-            changes: []
-            predecessor: 72760c6d4164fa48a62366cb1036f010ec9cdaa4aafb41919228c256316ac5d4
-            revision: aae4902e655fe8e10f88804c590f114573c83a689f56bece085d29f7aabee608
-            transitions: []
-          harness: omp
-          session: 148f8c67-d1f9-499c-88d9-aff85da28a90
-          returned: '2026-12-25T01:06:49+00:00'
-          outcome: abandoned
+    state: pending
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
@@ -774,6 +607,184 @@ reshape_history:
             harness: omp
             session: 148f8c67-d1f9-499c-88d9-aff85da28a90
             returned: '2026-12-24T23:44:07+00:00'
+            outcome: abandoned
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-24T23:45:26+00:00'
+      emitted:
+        debug: debug/batch-gate-records.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-24T23:44:44+00:00'
+            ticket:
+              id: 5b1af496427cae7c11986d0fab4e05caac5dfc9b5f63081c909457c6195af320
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-gate-records
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
+              code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
+              changes: []
+              predecessor: 6801aad04b5e17f32e76d1c4306a9220fa896b8e6ee1e55faa060988c1307d26
+              revision: f638bbbc5e4a661f6fbe1bf493eb8b127c24c5e516109b01b13eddef2586e08c
+              transitions: []
+              receipt: 334bce2a33ede0fa5ae711c075bba1e616484b5fac2d7cfde58effa6e133fb58
+              results: {}
+            harness: omp
+            session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+            returned: '2026-12-24T23:45:26+00:00'
+            outcome: done
+          evidence:
+            followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
+    review:
+      state: done
+      at: '2026-12-25T00:06:25+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T00:04:22+00:00'
+            ticket:
+              id: 4b70c725ede696b59fc7137767c078a7ccef400f24b10fd80bbbb66ad963e2ed
+              number: 10
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-gate-records
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-gate-records--batch-gate-records
+                followup: followup:2026-12-batch-gate-records
+              effect: agent
+              inputs:
+                debug: 5bf050967458111a7e36d981c676b3b39e6ce4280a2e3ff0a6ca4e92d94ead54
+                followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
+              product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
+              code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
+              changes: []
+              predecessor: d4977f95650c5d42d3bb479c317e2028dc8c16e4d76d438ba551c978b00a4d8e
+              revision: 59783e574a92369ac2e5ec866533f3fff604cba3948d63d34676b7670ffcc64b
+              transitions: []
+              receipt: a19f2f9e06a85d7e1b07ebc5643f35733e3919017da930522fce51e0d09eab27
+              results:
+                debug: 2f5e638382b3c1643fb294c2b8beee47c54b488d72ddde3a3ea94ed728d2100e
+            harness: omp
+            session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+            returned: '2026-12-25T00:06:25+00:00'
+            outcome: done
+          evidence:
+            review: review-final
+            reviewer: FixReviewTwelve
+            findings: fix-2214,fix-unpushed-base,fix-2216,fix-2207,fix-2223,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-20
+    deliver:
+      state: running
+      at: '2026-12-25T00:06:41+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T00:06:41+00:00'
+            ticket:
+              id: be3034192cdd6db722a9a12c49ed132cb0d62cfc4d8eaace764261ba31ce4941
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-gate-records
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-gate-records--batch-gate-records
+                followup: followup:2026-12-batch-gate-records
+              effect: agent
+              inputs:
+                debug: 2f5e638382b3c1643fb294c2b8beee47c54b488d72ddde3a3ea94ed728d2100e
+                followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
+              product_head: b05f616ec52160569fdd5b9090c7b1459e9e7ed8
+              code_tree: 9d6abd9deeb0716a77ed34bceda20efa6ce3017a14da077beb07ae1d20e751b3
+              changes: []
+              predecessor: 72760c6d4164fa48a62366cb1036f010ec9cdaa4aafb41919228c256316ac5d4
+              revision: aae4902e655fe8e10f88804c590f114573c83a689f56bece085d29f7aabee608
+              transitions: []
+            harness: omp
+            session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+            returned: '2026-12-25T01:06:49+00:00'
             outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
