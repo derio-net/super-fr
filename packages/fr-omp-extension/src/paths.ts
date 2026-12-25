@@ -257,16 +257,14 @@ const REWRITES: ReadonlyArray<(path: string) => string> = [
   },
 ];
 
-/** Every path to judge for the paths an input names: each as written, whatever omp's rewrites
- * make of it, in any order and as often as they apply, and the entries *split* finds in it. As
- * written, most of these spellings look relative, so a path outside a workspace would be judged
- * inside it (d-r4). A rewrite omp would not make only adds a path to judge, so it can refuse
- * more, never less. */
-function everyReading(paths: Iterable<string>, split?: (path: string) => string[]): string[] {
+/** Every path to judge for the paths an input names: each as written, and whatever omp's rewrites
+ * make of it, in any order and as often as they apply. As written, most of these spellings look
+ * relative, so a path outside a workspace would be judged inside it (d-r4). A rewrite omp would
+ * not make only adds a path to judge, so it can refuse more, never less. */
+function everyReading(paths: Iterable<string>): string[] {
   const out = new Set(paths);
   for (const path of out) {
     for (const rewrite of REWRITES) out.add(rewrite(path));
-    for (const entry of split?.(path) ?? []) out.add(entry);
   }
   out.delete("");
   return [...out];
@@ -285,15 +283,17 @@ function isThere(path: string, base: string | undefined): boolean {
   );
 }
 
+/** A list or a list entry as omp takes it: trimmed, then one pair of double quotes off. */
+const bare = (text: string) => text.trim().replace(/^"(.*)"$/, "$1");
+
 /** The entries omp makes of one `ast_edit` path (d-r5), by its own rule: none when the whole is
  * there (a glob never is); else split on `;`; else on `,` when some part is there; else on
  * spaces, or on both, when every part is. So a name with a space or a comma stays one path
- * (d-r10). An entry is trimmed and its double quotes come off before omp uses it, so it is never
- * judged with them on (d-r14). */
-function listEntries(path: string, base: string | undefined): string[] {
+ * (d-r10). Entries come out as omp uses them, never with a space or quotes around (d-r14). */
+function listEntries(list: string, base: string | undefined): string[] {
+  const path = bare(list);
   if (!/[;,\s]/.test(path) || (!/[*?[{]/.test(path) && isThere(path, base))) return [];
-  const cut = (separator: string | RegExp) =>
-    path.split(separator).map((entry) => entry.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  const cut = (separator: string | RegExp) => path.split(separator).map(bare).filter(Boolean);
   const there = (entry: string) => isThere(entry, base);
   if (path.includes(";")) return cut(";");
   if (path.includes(",") && cut(",").some(there)) return cut(",");
@@ -310,8 +310,9 @@ export function writeTargets(toolName: unknown, input: unknown, base?: string): 
     const found = args ? extract(args) : undefined;
     if (found === "no-file") return { kind: "skip" };
     if (!found?.length) return { kind: "unreadable" };
-    const split = toolName === "ast_edit" ? (path: string) => listEntries(path, base) : undefined;
-    return { kind: "paths", paths: everyReading(found, split) };
+    // omp splits only what `paths` holds: a `// a; b` in an op's pattern is code (d-r17)
+    const lists = toolName === "ast_edit" ? [args?.paths].flat().filter(isPath) : [];
+    return { kind: "paths", paths: everyReading([...found, ...lists.flatMap((list) => listEntries(list, base))]) };
   }
   const found = new Set<string>();
   scanned(args, undefined, found);

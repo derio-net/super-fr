@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:1bb2afe1a0d573e39ecec5b7c261962fb092214b5c31744ddea4acb23fa676c8 body:6589d0a3be10166e36603c79668ffd59246c1fadc27282f097d9e6aa1fb4be6d
+// fr-omp-extension sha256:3fabe8f0d375b031a978bfaa0f131169549c16225ef2b422c2f649ae53c7ca99 body:0a3a0bbae2735d4171872752ca5bbc84c42fcf3ed139805eccdf8fd5875f7f6b
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1774,13 +1774,11 @@ var REWRITES = [
     }
   }
 ];
-function everyReading(paths, split) {
+function everyReading(paths) {
   const out = new Set(paths);
   for (const path of out) {
     for (const rewrite of REWRITES)
       out.add(rewrite(path));
-    for (const entry of split?.(path) ?? [])
-      out.add(entry);
   }
   out.delete("");
   return [...out];
@@ -1793,10 +1791,12 @@ function isThere(path, base) {
     return isAbsolute7(fixed) ? existsSync6(fixed) : base === undefined || existsSync6(resolve7(base, fixed));
   }));
 }
-function listEntries(path, base) {
+var bare = (text) => text.trim().replace(/^"(.*)"$/, "$1");
+function listEntries(list, base) {
+  const path = bare(list);
   if (!/[;,\s]/.test(path) || !/[*?[{]/.test(path) && isThere(path, base))
     return [];
-  const cut = (separator) => path.split(separator).map((entry) => entry.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  const cut = (separator) => path.split(separator).map(bare).filter(Boolean);
   const there = (entry) => isThere(entry, base);
   if (path.includes(";"))
     return cut(";");
@@ -1815,8 +1815,8 @@ function writeTargets(toolName, input, base) {
       return { kind: "skip" };
     if (!found2?.length)
       return { kind: "unreadable" };
-    const split = toolName === "ast_edit" ? (path) => listEntries(path, base) : undefined;
-    return { kind: "paths", paths: everyReading(found2, split) };
+    const lists = toolName === "ast_edit" ? [args?.paths].flat().filter(isPath) : [];
+    return { kind: "paths", paths: everyReading([...found2, ...lists.flatMap((list) => listEntries(list, base))]) };
   }
   const found = new Set;
   scanned(args, undefined, found);

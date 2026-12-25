@@ -260,7 +260,12 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
       toolCallId: "t",
       input: { input: `[${repos.workspace}/hello.txt#1A2B]\nMV ${quote}${repos.workspace}/my new.txt${quote}` },
     }));
-    for (const event of [...edits, ...moves, scripted]) {
+    // d-r17: an op's pattern and replacement are code, whatever they look like
+    const comments = [
+      { pat: "// TODO: drop this; see #12", out: "x" },
+      { pat: "a", out: "// removed: foo, bar" },
+    ].map((op) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [op], paths: [`${ws}/hello.txt`] } }));
+    for (const event of [...edits, ...moves, scripted, ...comments]) {
       expect(await answerIn(repos.base, event)).toBeUndefined();
       const host = fakeHost();
       createExtension({ identify: async () => undefined })(host.api);
