@@ -14,6 +14,7 @@ from fr.docs.check import Finding, check
 from fr.docs.gate import evaluate
 from fr.docs.load import DocsEnvError, load_config
 from fr.docs.model import DocsConfig, Page, PageError
+from fr.docs.placement import placement_findings
 from fr.docs.stamps import Review, Stamp, StampError, latest, parse_stamps
 from typer.testing import CliRunner
 
@@ -186,6 +187,42 @@ def test_a_mix_escapes_file_names_that_would_forge_a_line() -> None:
                                       one_change=True))  # fmt: skip
     assert text.startswith("mixed-stamps: ")
     assert "\x1b" not in text and "\n::error" not in text
+
+
+FORGED = "a\n::error::forged\x1b[31m\x9b2J.py"
+
+
+@pytest.mark.parametrize("where", ["stale", "stale-page", "uncovered", "dead-glob", "bad-page"])
+def test_no_finding_prints_a_control_character_of_a_name(where: str) -> None:
+    """A pull request author names the files (super-fr#2221)."""
+    src, bad = f"src/{FORGED}", f"docs/{FORGED}.md"
+    page = Page(bad, ("src/*",), None)
+    got = {
+        "stale": lambda: check([Page("docs/a.md", ("src/*",), None)], [], [src], [src], []),
+        "stale-page": lambda: check([page], [], [src], [src], []),
+        "uncovered": lambda: check([], [], [src], None, ["src/*"]),
+        "dead-glob": lambda: check([page], [], [bad], None, []),
+        "bad-page": lambda: check([], [PageError(bad, f"no {FORGED}")], [bad], None, []),
+    }[where]()
+    assert got and got[0].kind == where.removesuffix("-page" if where == "stale-page" else "")
+    for text in (render.findings_text(got), *(f.message for f in got)):
+        assert "\x1b" not in text and "\x9b" not in text and "\n::error" not in text
+        assert "forged" in text  # still named, escaped
+
+
+def test_a_placement_finding_escapes_the_page_and_the_path() -> None:
+    got = placement_findings(
+        f"docs/{FORGED}.md", f"Read {ARTIFACT_ROOT}/x\x1b[31m.md.\n", "quiet", ()
+    )
+    assert kinds(got) == ["placement"]
+    text = render.findings_text(got)
+    assert "\x1b" not in text and "\x9b" not in text and "\n::error" not in text
+
+
+def test_status_escapes_what_a_page_names() -> None:
+    page = Page(f"docs/{FORGED}.md", (f"src/{FORGED}",), "2026-12-01 a \x1b[31mnote")
+    text = render.status_text([page], [PageError(f"docs/{FORGED}", f"bad {FORGED}")], [])
+    assert "\x1b" not in text and "\x9b" not in text and "\n::error" not in text
 
 
 def test_a_page_with_only_old_stamps_names_the_latest_one() -> None:

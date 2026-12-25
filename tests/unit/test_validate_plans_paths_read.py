@@ -3,6 +3,7 @@ repo literals only for an absent or too-old `fr`; a refusal from `fr` is the scr
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
@@ -460,3 +461,95 @@ def test_a_plan_named_on_the_command_line_is_validated_under_an_unknown_placemen
     assert res.returncode == 1, (res.stdout, res.stderr)
     assert "2026-01-01-stale" in res.stderr
     assert "ignored under placement" not in res.stderr
+
+
+# --- super-fr#2163, #2164: the workspace marker, and an exported format file -----------------
+
+
+def _marker(root: Path, placement: str | None, indent: int | None = 2) -> None:
+    """The `.fr-isolation` marker `fr isolation up` writes."""
+    data = {"toplevel": str(root), "branch": "feat/x", "mode": "worktree", "target": "worktree"}
+    if placement is not None:
+        data["placement"] = placement
+    (root / ".fr-isolation").write_text(json.dumps(data, indent=indent) + "\n")
+
+
+@pytest.mark.parametrize("placement", ["stealth", "quiet"])
+@pytest.mark.parametrize("body", NO_ANSWER.values(), ids=NO_ANSWER.keys())
+def test_a_marker_off_the_product_reads_no_product_plans_and_says_so(
+    repo: Path, tmp_path: Path, script: Path, body: str | None, placement: str
+) -> None:
+    """Stealth leaves no ref in the product: only the marker tells (super-fr#2163)."""
+    stale = _stale_plans(repo)
+    _marker(repo, placement)
+    res = _run_script(script, repo, _bindir(tmp_path, body))
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert not [name for name in stale if name in res.stdout + res.stderr]
+    said = [ln for ln in res.stderr.splitlines() if "ignored under placement unknown" in ln]
+    assert len(said) == 1, res.stderr
+    assert ".fr-isolation" in said[0] and placement in said[0]
+
+
+def test_a_one_line_marker_is_read_too(repo: Path, script: Path) -> None:
+    _stale_plans(repo)
+    _marker(repo, "stealth", indent=None)
+    assert _run_script(script, repo, None).returncode == 0
+
+
+@pytest.mark.parametrize("placement", ["repo", None], ids=["repo", "no-placement"])
+def test_a_marker_of_the_repo_placement_keeps_the_product_plans(
+    repo: Path, script: Path, placement: str | None
+) -> None:
+    stale = _stale_plans(repo)
+    _marker(repo, placement)
+    res = _run_script(script, repo, None)
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert [name for name in stale if name in res.stderr] == stale
+
+
+def test_fr_s_answer_wins_over_the_marker(repo: Path, tmp_path: Path, script: Path) -> None:
+    _stale_plans(repo)
+    _marker(repo, "stealth")
+    res = _run_script(script, repo, _bindir(tmp_path, "echo FR_PLACEMENT=repo\n"))
+    assert res.returncode == 1, (res.stdout, res.stderr)
+
+
+@pytest.mark.parametrize("product_branch", [False, True], ids=["no-ref", "product-is-quiet"])
+def test_a_plan_named_in_a_stealth_workspace_is_not_judged_by_the_product_s_format(
+    repo: Path, tmp_path: Path, script: Path, product_branch: bool
+) -> None:
+    """The format of a stealth plan is in the tracking repo: without fr it cannot be read."""
+    _marker(repo, "stealth")
+    if product_branch:
+        _fetched_ref(repo, "fr-config")
+    (repo / ".fr").mkdir()
+    (repo / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# x\n\n**Status:** Draft\n")
+    res = _run_script(script, repo, None, str(plan))
+    assert res.returncode == 2, (res.stdout, res.stderr)
+    assert "cannot read the plan format" in res.stderr and "--profile" in res.stderr
+    default = tmp_path / "format.yaml"
+    default.write_text("header:\n  required:\n    - Status\n")
+    res = _run_script(script, repo, None, "--profile", str(default), str(plan))
+    assert res.returncode == 0, (res.stdout, res.stderr)  # judged by the named format alone
+
+
+@pytest.mark.parametrize("body", NO_ANSWER.values(), ids=NO_ANSWER.keys())
+@pytest.mark.parametrize("own", [False, True], ids=["default-format", "own-format"])
+def test_an_exported_plan_format_never_selects_the_rules(
+    repo: Path, tmp_path: Path, script: Path, body: str | None, own: bool
+) -> None:
+    """Only fr's answer or this repo's own file names the format (super-fr#2164)."""
+    other = tmp_path / "other.yaml"
+    other.write_text(OLD_PROFILE)
+    name = "2026-01-01-x"
+    if own:  # the repo asks for a layer, the exported file does not
+        (repo / ".fr").mkdir()
+        (repo / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
+        other.write_text('plan:\n  filename: "YYYY-MM-DD-{name}.md"\n')
+        name = "2026-01-01--gitops--x"
+    (repo / ARTIFACT_ROOT / f"plans/{name}.md").write_text("# x\n\n**Status:** Draft\n")
+    exported = {"FR_PLAN_CONFIG_FILE": str(other)}
+    res = _run_script(script, repo, _bindir(tmp_path, body), exported=exported)
+    assert res.returncode == 0, (res.stdout, res.stderr)
