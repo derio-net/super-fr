@@ -299,3 +299,30 @@ def test_a_hold_speaks_only_for_a_pr_nothing_else_stops() -> None:
     a = plan.readiness["a"]
     assert a.kind == "queue-held" and a.facts.whose_move == "the session, working"
     assert "red at head-a: lint" in a.facts.next_action
+
+
+def test_a_held_train_member_shows_what_else_stops_it() -> None:
+    """triage-board-fixes review p1e-r1: a train open when the settings turned to ask does not
+    hide its member's own red, conflict or running CI behind the hold."""
+    qs = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"),
+              _built(3, "s3", "c", parent="s2"))  # fmt: skip
+    live = {"a": _live(100, "head-a", checks="failing", failing=("unit",)),
+            "b": _live(101, "head-b", mergeable="CONFLICTING"),
+            "c": _live(102, "head-c", checks="pending")}  # fmt: skip
+    held = replace(qs, live=live, config=replace(qs.config, hold="git.push: ask"))
+    assert states(held) == {"a": "red at head-a: unit", "b": "conflicts: paths unknown",
+                            "c": "waiting: CI running"}  # fmt: skip
+
+
+def test_a_held_pr_that_waits_on_more_than_the_hold_keeps_its_mover() -> None:
+    """triage-board-fixes review p1e-r2."""
+    from fr.triage.readiness import batch_readiness, held_readiness
+
+    qs = _abc()
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    free = batch_readiness(qs.batches[0], qs)
+    only = held_readiness("a", held, "waiting: git.push: ask")
+    more = held_readiness("a", held, "waiting: gates of wave 1")
+    assert only.facts.whose_move != free.facts.whose_move
+    assert more.kind == "queue-held" and more.facts.whose_move == free.facts.whose_move
+    assert more.facts.next_action == "none: waiting: gates of wave 1"

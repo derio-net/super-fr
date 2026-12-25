@@ -547,6 +547,10 @@ def _in_merge_queue(plan: Pass) -> frozenset[str]:
     return frozenset(k for q in plan.queues for k in (*q.entries, *q.waiting))
 
 
+def _queue_held(verdict: Readiness | None) -> bool:
+    return verdict is not None and verdict.kind == "queue-held"
+
+
 def _only_held(plan: Pass) -> frozenset[str]:
     """The PRs that only their repo's hold stops, by their queue state (triage-board-fixes R3)."""
     views = [q.view for q in plan.queues if q.view is not None and q.view.hold]
@@ -798,6 +802,8 @@ def _card(
         hint = HINT_QUEUE_UNCONFIGURED  # the queue holds this repo: never "merge ready"
     elif batch.id in queued or batch.id in ready or batch.id in awaiting:
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
+    elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
+        hint = ""  # approved, and stopped by more than the hold: the verdict says it
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
     pr = batch_pr(batch, facts)

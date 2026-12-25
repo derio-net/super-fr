@@ -1519,9 +1519,11 @@ def _state_of(
     batches: Mapping[str, Batch],
     others: frozenset[str],
     wait: Mapping[str, str] | None = None,
+    in_train: bool = True,
 ) -> str | None:
     """*key*'s one state (R31), first match wins; None for a PR the queue no longer knows
-    (closed or merged unlanded, p5-r1)."""
+    (closed or merged unlanded, p5-r1). Without *in_train* a train member reads as its own
+    readiness does: a held repo's train does not move (triage-board-fixes R3)."""
     from fr.triage.readiness import batch_readiness, operator_readiness
 
     if key.startswith("legacy#"):
@@ -1533,7 +1535,7 @@ def _state_of(
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
     eject = _eject_at(key, head, index)
-    if eject is None and pr is not None:
+    if in_train and eject is None and pr is not None:
         for combo in rep.combos.values():
             if key in combo.chain and combo.heads[combo.chain.index(key)] == head:
                 return f"in train {combo.base[:12]} slot {combo.slot}"
@@ -1576,9 +1578,8 @@ def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[
     board read as held, a PR that only the hold stops waits for it, and any other keeps the
     state it has without the hold (triage-board-fixes R3). Pure: no clock, no forge, no git;
     the record is read once (`_index`)."""
-    if qs.config.hold:
-        return {k: f"waiting: {qs.config.hold}" if state_kind(s) in ("ready", "in train") else s
-                for k, s in states(unheld(qs), leaving).items()}  # fmt: skip
+    hold = qs.config.hold
+    qs = unheld(qs) if hold else qs
     record = current_record(qs)
     rep = replay(record) if record is not None else replay(_EMPTY)
     index = _index(record)
@@ -1595,9 +1596,9 @@ def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[
     for key in dict.fromkeys(order):
         if key in qs.removed:
             continue
-        state = _state_of(key, qs, rep, index, leaving, batches, others, wait)
+        state = _state_of(key, qs, rep, index, leaving, batches, others, wait, not hold)
         if state is not None:
-            out[key] = state
+            out[key] = f"waiting: {hold}" if hold and state == "ready" else state
     return out
 
 

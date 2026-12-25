@@ -522,8 +522,9 @@ def merge_refusal(names: Sequence[str], plan: Pass) -> str:
 def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     """The verdict of entry *key* in a repo the board read as held (`QueueConfig.hold`,
     triage-board-fixes R3): the hold only where nothing else stops the PR, else the verdict it
-    has without it, so the card names who really moves next. *state* is its queue state: a PR
-    the queue ejected waits for its session, held or not."""
+    has without it, so the card names who really moves next. *state* is its queue state: the
+    operator moves only when that is the hold itself; a PR the queue ejected waits for its
+    session, and one that waits for something else keeps its mover."""
     batch = next((b for b in qs.batches if b.id == key), None)
 
     def judged(at: QueueSnapshot) -> Readiness:
@@ -533,11 +534,12 @@ def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
     if not free.admits and free.kind not in ("merges-next", "queued-behind"):
         return free
     held = judged(qs)
-    if batch is None or state_kind(state) not in ("red", "conflicts"):
+    if batch is None or state == f"waiting: {qs.config.hold}":
         return held
-    facts = replace(held.facts, whose_move=_whose_move("session", batch, qs),
-                    next_action=f"answer the queue's eject: {state}")  # fmt: skip
-    return replace(held, facts=facts)
+    move, action = free.facts.whose_move, f"none: {state}"
+    if state_kind(state) in ("red", "conflicts"):
+        move, action = _whose_move("session", batch, qs), f"answer the queue's eject: {state}"
+    return replace(held, facts=replace(held.facts, whose_move=move, next_action=action))
 
 
 def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:

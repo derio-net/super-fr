@@ -774,3 +774,22 @@ def test_a_hold_is_the_operators_move_only_for_a_pr_it_alone_stops() -> None:
     card = build_board(f2, jd, {f"{REPO}/run/batch-x": "working"}, reads=held).card("x")
     assert not card.needs_you and HOLD not in card.hint
     assert card.wait is not None and card.wait.party == "agent"
+
+
+def test_a_held_ejected_pr_waits_for_its_session_and_is_not_awaiting_review() -> None:
+    """p1d-r1, p1e-r2: an approved PR the queue ejected at its head, in a held repo."""
+    from fr.triage.kanban import build_board
+    from fr.triage.scope_config import scope_id
+
+    f, jd = _world(labels=[APPROVED_FR.name])
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 17}
+    raw["queues"] = [{"repo": REPO, "scope": scope_id(f.scope), "base": "a" * 40, "events": [
+        {"kind": "queue_open", "at": "2026-10-01T12:10:00Z"},
+        {"kind": "queue_eject", "at": "2026-10-01T13:00:00Z", "entry": {"batch": "x"},
+         "reason": "red", "head": "sha-20", "checks": ["ci-ok"]}]}]  # fmt: skip
+    held = BoardReads(approvals={"x": First("sha-20")}, holds={REPO: HOLD})
+    board = build_board(f, Judgements.model_validate(raw), {f"{REPO}/run/batch-x": "working"},
+                        reads=held)  # fmt: skip
+    card = board.card("x")
+    assert not card.needs_you and card.hint == ""
+    assert card.wait is not None and card.wait.party == "agent"
