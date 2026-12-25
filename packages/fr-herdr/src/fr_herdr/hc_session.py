@@ -152,8 +152,8 @@ def drop_brief(address: str) -> None:
 
 def brief_line(checkout: str, argv: list[str], flag: str, brief: Path, cd: bool) -> str:
     """`[cd <checkout> &&] p=$(<brief) && command <argv> <flag> "$p"`: the brief reaches the
-    harness as one word read by the shell (OpenCode's `--prompt`, the positional prompt after `--` for
-    Claude and omp); none of it is on the line, so none of it reaches the shell's history.
+    harness as one word read by the shell (OpenCode's `--prompt`, the positional prompt after
+    `--` for Claude and omp); none of it is on the line, so none of it reaches the shell's history.
     Every step is chained with `&&`, so a failed cd or brief read launches nothing. The shell
     drops the brief's trailing newlines, as every command substitution does."""
     head = f"cd {shell_word(checkout)} && " if cd else ""
