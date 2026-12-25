@@ -746,3 +746,18 @@ PlacementTextLensDocs5 raised l-docs-accuracy-r24 to r26, PlacementTextLensError
 ### l-docs-accuracy-r26-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r26: docs/tester-gate.md:60-61 says the preview lists the gate instances on the PR; a planless preview shows only its one tester instance, or exits 2 when an ops-post instance is owed first (tester/post.py:363-370,445-467); text and behaviour are older than this change
 
 The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r27 created=2026-12-25T19:56:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r27 · finding [open] (reviewer: in scope) · docs/tester-gate.md:166-167 says a planless walk takes `stop` and (179-180) asks again on a wrong answer; the pre-merge walk of lines 30-37 does neither: `stop` exits 2 with a validation error and the answers already confirmed are lost (tester/pre.py:47,210-234)
+
+Raised by PlacementTextLensDocs6, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r28 created=2026-12-25T19:56:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r28 · finding [open] (reviewer: in scope) · docs/tester-gate.md:358-376 tells every reader to run `fr ops gate` first, that the last walker archives, and to use --reset-step; a planless fix is refused both commands and archives nothing (ops_gate_cmd.py:642-649, tester_cmd.py:65-66), against lines 48-50 and 119-126
+
+Raised by PlacementTextLensDocs6, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-6 created=2026-12-25T19:56:33+00:00 -->
+### lens-review-6 · review · Sixth lens review: errors clean, docs-accuracy with 2 wording findings
+
+PlacementTextLensDocs6 raised l-docs-accuracy-r27 and r28, PlacementTextLensErrors6 nothing. The fixes of the fifth round hold. What is left is two sentences in docs/tester-gate.md.
