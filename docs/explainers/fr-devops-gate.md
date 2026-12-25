@@ -26,10 +26,11 @@ reviewed `followup` in the full record. For such a run, `fr ops gate`
 serves only the pre-merge unit: preview `fr ops gate --run <id> --gate
 ops-pre` without a terminal; the preview creates no workspace, runs no
 probes and grants no trust. Any other unit is refused. After the merge,
-work through one environment at a time, in the declared order. Run
-`fr ops apply <op> --run <id> --yes` in an ops workspace for each of its ops,
-pass the instance with `fr gate pass --pr <n> --gate ops-post[@<env>] --run <id>`, then walk its tester
-steps, if it has any. Those ops wait until the PR merged at a head its ops-pre pass
+work through one environment at a time, in the declared order. If it has
+post-merge ops, run `fr ops apply <op> --run <id> --yes` in an ops
+workspace for each one. Then, on the host, from the worktree of that
+workspace, pass the instance with `fr gate pass --pr <n> --gate
+ops-post[@<env>] --run <id>`. If it has tester steps, walk them next. Those ops wait until the PR merged at a head its ops-pre pass
 covers and no PR that landed earlier still owes post-merge ops in the
 same instance, by its label or its published obligations. Changes still need an operator at a terminal.
 

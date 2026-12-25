@@ -213,6 +213,7 @@ def test_a_planless_runs_hand_off_and_brief_name_the_unit(
     brief = devops_brief(tmp_path, state)
     assert "    fr ops gate --run r1 --gate ops-pre" in brief.splitlines()
     assert "one environment at a time" in brief and "fr gate pass --pr 1 " in brief
+    assert "from that workspace's worktree" in brief  # under `repo` only it has the evidence
     assert "--phase post-merge" not in brief  # it runs every environment's ops at once
 
 
@@ -228,6 +229,31 @@ def test_a_planless_run_with_only_post_merge_ops_is_handed_the_pickup(
     assert lines[-1].strip() == "fr pickup --run r1"
     brief = devops_brief(tmp_path, state)
     assert "fr ops gate" not in brief and "fr ops apply <op> --run r1 --yes" in brief
+
+
+def test_a_planless_run_with_only_pre_merge_ops_is_told_of_no_later_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr gate pass` refuses an instance the run does not owe."""
+    from fr.run.closeout import devops_brief
+
+    brief = devops_brief(tmp_path, _with_gates(monkeypatch, ["ops-pre"]))
+    assert "--gate ops-pre" in brief and "After the PR merges" not in brief
+
+
+@pytest.mark.parametrize(("placement", "said"), [("stealth", "publishes no obligations"),
+                                                ("quiet", "one environment at a time")])  # fmt: skip
+def test_the_gates_refusal_of_a_planless_unit_fits_the_placement(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], placement: str, said: str
+) -> None:
+    import typer
+
+    with pytest.raises(typer.Exit):
+        ops_gate_cmd._planless_journal(
+            tmp_path, _planless(), None, False, placement=placement, pr=1
+        )
+    err = capsys.readouterr().err
+    assert said in err and ("fr ops apply" in err) is (placement != "stealth")
 
 
 def test_a_stealth_planless_run_is_told_why_nothing_can_pass(

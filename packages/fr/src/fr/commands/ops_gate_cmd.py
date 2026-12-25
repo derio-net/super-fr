@@ -562,7 +562,11 @@ def gate(
         _refuse(f"run {run} recorded no PR: deliver it first")
     plan_rel = emitted.get("plan")
     debug_journal = (
-        None if plan_rel else _planless_journal(root, state, unit, artifact_pin is not None)
+        None
+        if plan_rel
+        else _planless_journal(
+            root, state, unit, artifact_pin is not None, placement=located.placement, pr=pr
+        )
     )
     repo, host = resolve_target(None, None, root)
     chosen = _profile(root, profile)
@@ -620,7 +624,9 @@ def gate(
     raise typer.Exit(code=result.code)
 
 
-def _planless_journal(root: Path, state: Any, unit: str | None, pin_only: bool) -> str:
+def _planless_journal(
+    root: Path, state: Any, unit: str | None, pin_only: bool, *, placement: str, pr: int
+) -> str:
     """The debug journal of a run that recorded no plan, for its `ops-pre` unit (spec
     2026-12-batch-workflow-solo §D: the existing pre unit serves a planless fix's pinned
     operations). Refuses (exit 2) a run that is no planless fix, a pin that does not hold,
@@ -628,10 +634,13 @@ def _planless_journal(root: Path, state: Any, unit: str | None, pin_only: bool) 
     through `fr ops apply --run` and pass through `fr gate pass`."""
     from fr.ops.source import SourceError, run_source
     from fr.run.followup import after_merge_route, is_debug
+    from fr.verification.lifecycle import stealth_unpublished
 
     if not is_debug(state):
         _refuse(f"run {state.run} recorded no plan")
     if unit != "ops-pre" and not pin_only:
+        if placement == "stealth":
+            _refuse(stealth_unpublished(state.run, pr))
         _refuse(
             f"run {state.run} has no plan: `fr ops gate` serves only its pre-merge unit "
             f"(`fr ops gate --run {state.run} --gate ops-pre`). After the merge, do its "
