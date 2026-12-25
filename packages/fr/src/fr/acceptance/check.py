@@ -298,9 +298,10 @@ def _workflow_coverage_warnings(matrix: Matrix, root: Path, own: str) -> list[st
     except yaml.YAMLError:
         return [f"{wf_path.name}: unparseable YAML — path-filter coverage not verified"]
     # YAML 1.1 parses the `on:` key as boolean True.
-    triggers = doc.get("on", doc.get(True)) or {}
-    pr = triggers.get("pull_request") or {}
-    globs = pr.get("paths") or []
+    triggers = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
+    # `on: push` and `on: [push, pull_request]` name triggers with no path filter
+    pr = triggers.get("pull_request") if isinstance(triggers, dict) else None
+    globs = (pr.get("paths") if isinstance(pr, dict) else None) or []
     if not globs:
         return []
     from fr.acceptance.logical import as_path_ref
