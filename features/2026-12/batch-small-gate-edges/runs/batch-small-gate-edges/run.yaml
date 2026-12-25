@@ -3,7 +3,7 @@ run: 2026-12-batch-small-gate-edges
 workflow: fr-debugging@2
 branch: fix/batch-small-gate-edges
 started: '2026-12-25T09:21:46+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -104,8 +104,8 @@ steps:
         evidence:
           followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
   review:
-    state: running
-    at: '2026-12-25T09:45:36+00:00'
+    state: done
+    at: '2026-12-25T11:50:57+00:00'
     units:
       step/review:
         attempts:
@@ -462,8 +462,17 @@ steps:
             predecessor: cdd1cefa49eedd0d7448f020767dcaafa1983df83f761a950f430ca6b9846d71
             revision: 1e86a07b136e0d97cbe88e0b6f34811b765fe803835d084e8686a7d62657e9d5
             transitions: []
+            receipt: 5aa34855bb5a2363f44f0010257ece5f852bc1f898019b6763c778f156871135
+            results:
+              debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
           harness: omp
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+          returned: '2026-12-25T11:50:57+00:00'
+          outcome: done
+        evidence:
+          review: review-7
+          reviewer: SmallGateReview7
+          findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17
   deliver:
     state: pending
 execution:
