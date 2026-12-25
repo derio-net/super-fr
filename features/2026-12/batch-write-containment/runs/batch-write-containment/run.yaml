@@ -3,811 +3,823 @@ run: 2026-12-batch-write-containment
 workflow: fr-debugging@2
 branch: fix/batch-write-containment
 started: '2026-12-24T23:25:16+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-24T23:52:51+00:00'
+    state: pending
     emitted:
       debug: debug/batch-write-containment.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-24T23:27:06+00:00'
-          ticket:
-            id: d40d48ab043eba82e62073557b01da6d725db2cb51271eeb069eeb265294b01d
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 0b7a364c9ffc83c1652f5239282e5d18a1875135
-            code_tree: c8a500e64c3367c8630d7502369db555715ee7e32aa357c89a634737be0b666f
-            changes: []
-            predecessor: b64689e177c2a82a187347068040218b2a1f3919baec83dd93999c0ae0f724b3
-            revision: da1b2f3d6a2b29a6a79bcefacbb801bd232aa131c266e206c3d1af2003d4ff14
-            transitions: []
-            receipt: 7f69da02fcf486c7c554e7aa127f86c1be4ec8a98a6a9d07363a47471ad3ba08
-            results: {}
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-24T23:52:50+00:00'
-          outcome: done
-        evidence:
-          followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
   review:
-    state: done
-    at: '2026-12-25T08:33:27+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-24T23:53:07+00:00'
-          ticket:
-            id: 194094bf806bd920128c03c4a32deddfcadd35e935c1694dccded2e22377f66d
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: ff100ecc9f64f45c2d0fc10a39284fc3bf8d9eb8
-            code_tree: 3cac20efdaaa1c77a193f3481a954c3246b5f69bfe84de60583876e9e35023f4
-            changes: []
-            predecessor: 0b67c6b609b3b651551504fedf5512a65ed7be0a83b631fe27c36d2206990e64
-            revision: e4a36e6817609a57ffd2fd1f781c208c0f97ede39df1dc6e24c1397162271bab
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T00:23:38+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T00:23:38+00:00'
-          ticket:
-            id: 79ed5d2f0641a3fc49825ff1ee54472fdcc5a99b3a1f084bd6b5fd2f594fa2c0
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: ed9c88da9017f5c79743e55e9882fba3d5a4d45d
-            code_tree: a7121f0fc6143e995bdebf73caa146f3ba84f6819cb00f7d979f2f2da2851911
-            changes: []
-            predecessor: 06789da7f82be1f5cc7b13f1bd5a291fa2d383ce2ac0c252947d941bd8df0e1f
-            revision: 857992a9a5697c7f718928e5a77693c6aed2e0d9637d771842a1363e48fd15da
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T00:37:13+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T00:37:13+00:00'
-          ticket:
-            id: b4f4451fc2781198f68b0a6745e20bcb45c6a6c19b1f5d5a6523d889b918825b
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 7227142316227bea0096c87bda898223afae5518
-            code_tree: d0b47bd2e827ce6e1514b4267fb8ca3d2f8074464a7ae47e29337b34bfe71490
-            changes: []
-            predecessor: 3af952e89047874c6176b1066e973a05baa411535267fa0d6a9bc757b43f1309
-            revision: 17a37b8155f1ab1dc77e3356a66650c76c7d9ab9cc03603e24ae8930e62b3aa0
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T00:37:47+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T00:37:47+00:00'
-          ticket:
-            id: d862659819dbf3580d85adeb44c3f24e32ad333ddd63992d99d784f64b411d6d
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: b495a20cc800f9538eed9c8f9458f6cf93cb89ec
-            code_tree: 863bdf9563975c1c76a034345d6f5c94225c6757aaaad8e2373f801cb1ee5ef6
-            changes: []
-            predecessor: cd483572bc630e74b282a5ca8353859522977715f48fba9322d1550bf963d696
-            revision: 813d3443901d2d27b82d59bf2359b0103276b4d5eec60fefa0312d5d376f8584
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T01:13:24+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T01:13:24+00:00'
-          ticket:
-            id: f52df303f025c81cb6a16acf50b8d05135dcbe4de197cad24cd7851e8e4df448
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 994921d5b9acdab5c078b4b9c659b2674ef32020
-            code_tree: 3159aeb5ae14287cc84a7f0cb72a01aa5c307d91e1c3dca0d02f8831486a7c68
-            changes: []
-            predecessor: 98f6335c968aabffc95c3748e1546de234cae74e4901efc028aba510124ecf64
-            revision: 7d3c2ed0832f2a29674497e59c87f180308bb8a87b2505589a64f746384af2b8
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T02:00:52+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T02:00:52+00:00'
-          ticket:
-            id: 8b75ef8ff55c002bbff3adf5b544dd5427e31504096012fc37e57cbaea6b314a
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 25238dc83299f1d88e5c5764308b11de74365cb0
-            code_tree: 913218940e6f48ca2846c2f742d2fb01ad0dee86cc6c817ca650294f0ec0981d
-            changes: []
-            predecessor: ae7cb735bf2d7396cde6ba8e9873bc111e7d488b5a278f7ec5fb3f8b9fd27afe
-            revision: c4d24b91bb41068c21b3a96fa29b9a5f3fbe5bbdb8c8a9b48891b353d7f1f546
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T06:41:55+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T06:41:55+00:00'
-          ticket:
-            id: 3f7a326c29be9f7ce0d5ae5ef93f65ecbe6ddc890d1b84b11b4d17b246562159
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: c1472873802bdaa1142cda20b8cd8f1e31979d49
-            code_tree: f4ebdcffbbee2cfcf7b44f6c75b6039a9fd840b4c747f15449c2bb470ad13d99
-            changes: []
-            predecessor: aeae46c8b3d78ec71969eee718b1131ddd255914d7c4871f0104c83a782d0ea2
-            revision: fb3d9047b1daf1121bc9fb3cb91f0710c79d7cc3e78c5f6e5ca813f0af35f273
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T07:02:49+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:02:49+00:00'
-          ticket:
-            id: 3e5ee27f1423003c9e6645ce2de26034ce8f0cd8ef4a9c5766a274369e2ec6a1
-            number: 8
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: af2acaed5f6ed354eea486b45ef5e502117d980f
-            code_tree: 22182a56d2882b0e442ceb14fb803749c52611e3267f23bcf46ac1e3c8fb97e8
-            changes: []
-            predecessor: cb32f2e01cc9fced69784b1f5d659c0056ec24544755f86e3775d8d08c3893d5
-            revision: 3155979093397a97b44ca5af1121fbc63d87784ad1d557dca384b7d5bf86b68b
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T07:36:27+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:36:27+00:00'
-          ticket:
-            id: 696ad7c904e499b61e7ea7f0f4c68cc56a603881066797d6aaf2ab805208410c
-            number: 9
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 0d9bec2dc7e20e34537be06675d8c769b18a85fc
-            code_tree: 75385243f84079fb3bc38cd8940d22ad0dbd726e5420fee178a56e0febf4f43c
-            changes: []
-            predecessor: 6411d5e2eb4b6e416ac5566edeb893183521fa8f78d68fb2ef62120886007df6
-            revision: fb880d922131f2fac9bdc0910b7640075097dd58554cffc3c3fe8d65dd007394
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T07:48:05+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:48:05+00:00'
-          ticket:
-            id: b26182a94acbdf8a6507b0542f14e9cc18cf511e3bd0d5920bac04da70685695
-            number: 10
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 5d534fdd40a458e79cd7433d0191647096b302c9
-            code_tree: 6e50a0c54de21ea0c69703a498e515fffc387d9acd29b7c736304f945aad0b5a
-            changes: []
-            predecessor: 904d91d999c3bdfe944ff1eeb1a9c14096678e8d2f6f2cd51e6fc0e3cf815020
-            revision: ffd4b2525b798a2d67c1091a3eb01906adbbcc6871819a7877a05d7b6010ebf2
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T07:48:56+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:48:56+00:00'
-          ticket:
-            id: 536af6293eb50b27491a3a867951a3cb69bb0c50aab3b90eba0a1bc1bbec5deb
-            number: 11
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 89a8fcaa7d32b18b5db3c40fde6def59086dd1cf
-            code_tree: d7f07d7b019e5dd98c9973936602f1509082ca6c8a074a2ca53da764412eb850
-            changes: []
-            predecessor: 45b057d2b72529bd10f4d34dcac51d0c41bd46fafefdb83a70b050cb46a71695
-            revision: d1f42073ccaf87449fa2468e86f53341e6cc11fb02e9e2fa680fea0b24f58153
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T08:18:16+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:18:16+00:00'
-          ticket:
-            id: e195d0e37c32a7e877cada0a10cadd885bd1e4961682c20e3a28568868e6599b
-            number: 12
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: b278d0e787ee1611e80fe5f4701990c011f207f4
-            code_tree: 5a6d83888ecf04b6eeccc07a42b226dbdb1299fdc39537e440f548c3fdb700a8
-            changes: []
-            predecessor: e0ba6880301a4f65c5d80d5b434f3b4bd866db3aec367b32c9241b7f05033bd7
-            revision: e7a0f4cab3ec6011763dc795751b7e3e62d40a9320a2a6d90eff9204359207ab
-            transitions: []
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T08:26:21+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:26:21+00:00'
-          ticket:
-            id: 065a3a1fea23fb9c07f4892792f1a4372e0e966a3b5a77b05d2196ff2c0fbba9
-            number: 13
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 2dbeb6ba09a58e9d307b09bfb48810883a6cb670
-            code_tree: 98a415b11f56a541a0c06e788fe612af06f824e6c9fc8ff7d49ccc929d6d8891
-            changes: []
-            predecessor: 0377da53be6210db34064171981acd2c7918083d5893125609f1c532fd4f28de
-            revision: 6b2a50e18f222368f0784ddb634d108b72050c4034198a9c47570d9954ad4fb6
-            transitions: []
-            receipt: a60c60e750fa0af192cdb79643966ba3887fe24423178519042aadbf672786d9
-            results:
-              debug: 46560a1da681c24bbf30e011fa34ef18f7ec4c82f80f14510e971d01980da27b
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T08:33:27+00:00'
-          outcome: done
-        evidence:
-          review: review-13
-          reviewer: ContainmentReviewThirteen
-          findings: wc-2027-nested-links,wc-1829-plan-path,wc-1828-dropped-link,wc-1995-moved-journal,wc-1832-control-chars,wc-rev-1,wc-rev-2,wc-rev-3,wc-rev-4,wc-rev-5,wc-rev-6,wc-rev-7,wc-rev-8,wc-rev-9,wc-rev-10,wc-rev-11,wc-rev-12,wc-rev-13,wc-rev-14,wc-rev-15,wc-rev-16,wc-rev-17,wc-rev-18,wc-rev-19,wc-rev-20,wc-rev-21,wc-rev-22,wc-rev-23,wc-rev-24,wc-rev-25,wc-rev-26,wc-rev-27,wc-rev-28,wc-rev-29,wc-rev-30,wc-rev-31,wc-rev-32,wc-rev-33,wc-rev-34,wc-rev-35,wc-rev-36
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T08:33:42+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T08:33:42+00:00'
-          ticket:
-            id: 98c03c862e92d02fd158ab32f53fe6fe85a8452e00bcf7018be7bc7cd52370c3
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-write-containment
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-write-containment--batch-write-containment
-              followup: followup:2026-12-batch-write-containment
-            effect: agent
-            inputs:
-              debug: 46560a1da681c24bbf30e011fa34ef18f7ec4c82f80f14510e971d01980da27b
-              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
-            product_head: 2dbeb6ba09a58e9d307b09bfb48810883a6cb670
-            code_tree: 98a415b11f56a541a0c06e788fe612af06f824e6c9fc8ff7d49ccc929d6d8891
-            changes: []
-            predecessor: cf28f4c762690d115a69c96c2c49874021fcc2d8f03b33660deeb98074c18c93
-            revision: e4001afb26f721e6be281109788cf041ec55574de4fc3bebdceabf67f9955450
-            transitions:
-            - predecessor: a0d5b11170c49d3e46e0fb87cc77b6c039a48c0e7007f5f7e536f8ac00d21274
-              event: journal
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-24T23:52:51+00:00'
+      emitted:
+        debug: debug/batch-write-containment.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-24T23:27:06+00:00'
+            ticket:
+              id: d40d48ab043eba82e62073557b01da6d725db2cb51271eeb069eeb265294b01d
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 0b7a364c9ffc83c1652f5239282e5d18a1875135
+              code_tree: c8a500e64c3367c8630d7502369db555715ee7e32aa357c89a634737be0b666f
+              changes: []
+              predecessor: b64689e177c2a82a187347068040218b2a1f3919baec83dd93999c0ae0f724b3
+              revision: da1b2f3d6a2b29a6a79bcefacbb801bd232aa131c266e206c3d1af2003d4ff14
+              transitions: []
+              receipt: 7f69da02fcf486c7c554e7aa127f86c1be4ec8a98a6a9d07363a47471ad3ba08
+              results: {}
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-24T23:52:50+00:00'
+            outcome: done
+          evidence:
+            followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+    review:
+      state: done
+      at: '2026-12-25T08:33:27+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-24T23:53:07+00:00'
+            ticket:
+              id: 194094bf806bd920128c03c4a32deddfcadd35e935c1694dccded2e22377f66d
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: ff100ecc9f64f45c2d0fc10a39284fc3bf8d9eb8
+              code_tree: 3cac20efdaaa1c77a193f3481a954c3246b5f69bfe84de60583876e9e35023f4
+              changes: []
+              predecessor: 0b67c6b609b3b651551504fedf5512a65ed7be0a83b631fe27c36d2206990e64
+              revision: e4a36e6817609a57ffd2fd1f781c208c0f97ede39df1dc6e24c1397162271bab
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T00:23:38+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T00:23:38+00:00'
+            ticket:
+              id: 79ed5d2f0641a3fc49825ff1ee54472fdcc5a99b3a1f084bd6b5fd2f594fa2c0
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: ed9c88da9017f5c79743e55e9882fba3d5a4d45d
+              code_tree: a7121f0fc6143e995bdebf73caa146f3ba84f6819cb00f7d979f2f2da2851911
+              changes: []
+              predecessor: 06789da7f82be1f5cc7b13f1bd5a291fa2d383ce2ac0c252947d941bd8df0e1f
+              revision: 857992a9a5697c7f718928e5a77693c6aed2e0d9637d771842a1363e48fd15da
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T00:37:13+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T00:37:13+00:00'
+            ticket:
+              id: b4f4451fc2781198f68b0a6745e20bcb45c6a6c19b1f5d5a6523d889b918825b
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 7227142316227bea0096c87bda898223afae5518
+              code_tree: d0b47bd2e827ce6e1514b4267fb8ca3d2f8074464a7ae47e29337b34bfe71490
+              changes: []
+              predecessor: 3af952e89047874c6176b1066e973a05baa411535267fa0d6a9bc757b43f1309
+              revision: 17a37b8155f1ab1dc77e3356a66650c76c7d9ab9cc03603e24ae8930e62b3aa0
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T00:37:47+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T00:37:47+00:00'
+            ticket:
+              id: d862659819dbf3580d85adeb44c3f24e32ad333ddd63992d99d784f64b411d6d
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: b495a20cc800f9538eed9c8f9458f6cf93cb89ec
+              code_tree: 863bdf9563975c1c76a034345d6f5c94225c6757aaaad8e2373f801cb1ee5ef6
+              changes: []
+              predecessor: cd483572bc630e74b282a5ca8353859522977715f48fba9322d1550bf963d696
+              revision: 813d3443901d2d27b82d59bf2359b0103276b4d5eec60fefa0312d5d376f8584
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T01:13:24+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T01:13:24+00:00'
+            ticket:
+              id: f52df303f025c81cb6a16acf50b8d05135dcbe4de197cad24cd7851e8e4df448
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 994921d5b9acdab5c078b4b9c659b2674ef32020
+              code_tree: 3159aeb5ae14287cc84a7f0cb72a01aa5c307d91e1c3dca0d02f8831486a7c68
+              changes: []
+              predecessor: 98f6335c968aabffc95c3748e1546de234cae74e4901efc028aba510124ecf64
+              revision: 7d3c2ed0832f2a29674497e59c87f180308bb8a87b2505589a64f746384af2b8
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T02:00:52+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T02:00:52+00:00'
+            ticket:
+              id: 8b75ef8ff55c002bbff3adf5b544dd5427e31504096012fc37e57cbaea6b314a
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 25238dc83299f1d88e5c5764308b11de74365cb0
+              code_tree: 913218940e6f48ca2846c2f742d2fb01ad0dee86cc6c817ca650294f0ec0981d
+              changes: []
+              predecessor: ae7cb735bf2d7396cde6ba8e9873bc111e7d488b5a278f7ec5fb3f8b9fd27afe
+              revision: c4d24b91bb41068c21b3a96fa29b9a5f3fbe5bbdb8c8a9b48891b353d7f1f546
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T06:41:55+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T06:41:55+00:00'
+            ticket:
+              id: 3f7a326c29be9f7ce0d5ae5ef93f65ecbe6ddc890d1b84b11b4d17b246562159
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: c1472873802bdaa1142cda20b8cd8f1e31979d49
+              code_tree: f4ebdcffbbee2cfcf7b44f6c75b6039a9fd840b4c747f15449c2bb470ad13d99
+              changes: []
+              predecessor: aeae46c8b3d78ec71969eee718b1131ddd255914d7c4871f0104c83a782d0ea2
+              revision: fb3d9047b1daf1121bc9fb3cb91f0710c79d7cc3e78c5f6e5ca813f0af35f273
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T07:02:49+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:02:49+00:00'
+            ticket:
+              id: 3e5ee27f1423003c9e6645ce2de26034ce8f0cd8ef4a9c5766a274369e2ec6a1
+              number: 8
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: af2acaed5f6ed354eea486b45ef5e502117d980f
+              code_tree: 22182a56d2882b0e442ceb14fb803749c52611e3267f23bcf46ac1e3c8fb97e8
+              changes: []
+              predecessor: cb32f2e01cc9fced69784b1f5d659c0056ec24544755f86e3775d8d08c3893d5
+              revision: 3155979093397a97b44ca5af1121fbc63d87784ad1d557dca384b7d5bf86b68b
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T07:36:27+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:36:27+00:00'
+            ticket:
+              id: 696ad7c904e499b61e7ea7f0f4c68cc56a603881066797d6aaf2ab805208410c
+              number: 9
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 0d9bec2dc7e20e34537be06675d8c769b18a85fc
+              code_tree: 75385243f84079fb3bc38cd8940d22ad0dbd726e5420fee178a56e0febf4f43c
+              changes: []
+              predecessor: 6411d5e2eb4b6e416ac5566edeb893183521fa8f78d68fb2ef62120886007df6
+              revision: fb880d922131f2fac9bdc0910b7640075097dd58554cffc3c3fe8d65dd007394
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T07:48:05+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:48:05+00:00'
+            ticket:
+              id: b26182a94acbdf8a6507b0542f14e9cc18cf511e3bd0d5920bac04da70685695
+              number: 10
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 5d534fdd40a458e79cd7433d0191647096b302c9
+              code_tree: 6e50a0c54de21ea0c69703a498e515fffc387d9acd29b7c736304f945aad0b5a
+              changes: []
+              predecessor: 904d91d999c3bdfe944ff1eeb1a9c14096678e8d2f6f2cd51e6fc0e3cf815020
+              revision: ffd4b2525b798a2d67c1091a3eb01906adbbcc6871819a7877a05d7b6010ebf2
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T07:48:56+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:48:56+00:00'
+            ticket:
+              id: 536af6293eb50b27491a3a867951a3cb69bb0c50aab3b90eba0a1bc1bbec5deb
+              number: 11
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 89a8fcaa7d32b18b5db3c40fde6def59086dd1cf
+              code_tree: d7f07d7b019e5dd98c9973936602f1509082ca6c8a074a2ca53da764412eb850
+              changes: []
+              predecessor: 45b057d2b72529bd10f4d34dcac51d0c41bd46fafefdb83a70b050cb46a71695
+              revision: d1f42073ccaf87449fa2468e86f53341e6cc11fb02e9e2fa680fea0b24f58153
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T08:18:16+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:18:16+00:00'
+            ticket:
+              id: e195d0e37c32a7e877cada0a10cadd885bd1e4961682c20e3a28568868e6599b
+              number: 12
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: b278d0e787ee1611e80fe5f4701990c011f207f4
+              code_tree: 5a6d83888ecf04b6eeccc07a42b226dbdb1299fdc39537e440f548c3fdb700a8
+              changes: []
+              predecessor: e0ba6880301a4f65c5d80d5b434f3b4bd866db3aec367b32c9241b7f05033bd7
+              revision: e7a0f4cab3ec6011763dc795751b7e3e62d40a9320a2a6d90eff9204359207ab
+              transitions: []
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T08:26:21+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:26:21+00:00'
+            ticket:
+              id: 065a3a1fea23fb9c07f4892792f1a4372e0e966a3b5a77b05d2196ff2c0fbba9
+              number: 13
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 2dbeb6ba09a58e9d307b09bfb48810883a6cb670
+              code_tree: 98a415b11f56a541a0c06e788fe612af06f824e6c9fc8ff7d49ccc929d6d8891
+              changes: []
+              predecessor: 0377da53be6210db34064171981acd2c7918083d5893125609f1c532fd4f28de
+              revision: 6b2a50e18f222368f0784ddb634d108b72050c4034198a9c47570d9954ad4fb6
+              transitions: []
+              receipt: a60c60e750fa0af192cdb79643966ba3887fe24423178519042aadbf672786d9
               results:
-                debug: f08ff47d7dd58643ea3fc607ddd828f1730c2c2cf81d3754fa54ac396f660657
-            - predecessor: b7a38a12c2b922367d09abb9155b98429abbf0e7e2de116c036a3a28e2972744
-              event: journal
-              results:
-                debug: 85fbaa3e816f030dc5fb9b9b9b8a676a3ee6bae217960e106f4f2781029cc881
-            - predecessor: 137209ea02e1d7b100163f3facd0630d3bc2dfb5d3dd44fcabdabe6dba8a988a
-              event: journal
-              results:
-                debug: 18572512305448a66771be0ac616dd1930c09d95d18139d46ad41f9e5f418804
-            - predecessor: 33dacb238e067c68144eeacd2d6cc737c190eea8a899f077d2a7e4638bc85640
-              event: evidence
-              results:
-                pr: https://github.com/derio-net/super-fr/pull/2239
-          harness: omp
-          session: 408bca9d-0a38-45b3-9869-f8c390c22604
-          returned: '2026-12-25T09:21:57+00:00'
-          outcome: abandoned
+                debug: 46560a1da681c24bbf30e011fa34ef18f7ec4c82f80f14510e971d01980da27b
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T08:33:27+00:00'
+            outcome: done
+          evidence:
+            review: review-13
+            reviewer: ContainmentReviewThirteen
+            findings: wc-2027-nested-links,wc-1829-plan-path,wc-1828-dropped-link,wc-1995-moved-journal,wc-1832-control-chars,wc-rev-1,wc-rev-2,wc-rev-3,wc-rev-4,wc-rev-5,wc-rev-6,wc-rev-7,wc-rev-8,wc-rev-9,wc-rev-10,wc-rev-11,wc-rev-12,wc-rev-13,wc-rev-14,wc-rev-15,wc-rev-16,wc-rev-17,wc-rev-18,wc-rev-19,wc-rev-20,wc-rev-21,wc-rev-22,wc-rev-23,wc-rev-24,wc-rev-25,wc-rev-26,wc-rev-27,wc-rev-28,wc-rev-29,wc-rev-30,wc-rev-31,wc-rev-32,wc-rev-33,wc-rev-34,wc-rev-35,wc-rev-36
+    deliver:
+      state: running
+      at: '2026-12-25T08:33:42+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T08:33:42+00:00'
+            ticket:
+              id: 98c03c862e92d02fd158ab32f53fe6fe85a8452e00bcf7018be7bc7cd52370c3
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-write-containment
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-write-containment--batch-write-containment
+                followup: followup:2026-12-batch-write-containment
+              effect: agent
+              inputs:
+                debug: 46560a1da681c24bbf30e011fa34ef18f7ec4c82f80f14510e971d01980da27b
+                followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+              product_head: 2dbeb6ba09a58e9d307b09bfb48810883a6cb670
+              code_tree: 98a415b11f56a541a0c06e788fe612af06f824e6c9fc8ff7d49ccc929d6d8891
+              changes: []
+              predecessor: cf28f4c762690d115a69c96c2c49874021fcc2d8f03b33660deeb98074c18c93
+              revision: e4001afb26f721e6be281109788cf041ec55574de4fc3bebdceabf67f9955450
+              transitions:
+              - predecessor: a0d5b11170c49d3e46e0fb87cc77b6c039a48c0e7007f5f7e536f8ac00d21274
+                event: journal
+                results:
+                  debug: f08ff47d7dd58643ea3fc607ddd828f1730c2c2cf81d3754fa54ac396f660657
+              - predecessor: b7a38a12c2b922367d09abb9155b98429abbf0e7e2de116c036a3a28e2972744
+                event: journal
+                results:
+                  debug: 85fbaa3e816f030dc5fb9b9b9b8a676a3ee6bae217960e106f4f2781029cc881
+              - predecessor: 137209ea02e1d7b100163f3facd0630d3bc2dfb5d3dd44fcabdabe6dba8a988a
+                event: journal
+                results:
+                  debug: 18572512305448a66771be0ac616dd1930c09d95d18139d46ad41f9e5f418804
+              - predecessor: 33dacb238e067c68144eeacd2d6cc737c190eea8a899f077d2a7e4638bc85640
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2239
+            harness: omp
+            session: 408bca9d-0a38-45b3-9869-f8c390c22604
+            returned: '2026-12-25T09:21:57+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -854,5 +866,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.1
 pr: https://github.com/derio-net/super-fr/pull/2239
