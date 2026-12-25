@@ -144,3 +144,8 @@ unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hi
 
 <!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-25T10:53:51+00:00 state=open review_scope=in -->
 ### d-r10 · finding [open] (reviewer: in scope) · ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-25T10:54:12+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
+
+1
