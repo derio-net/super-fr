@@ -241,8 +241,10 @@ def test_a_planless_run_with_only_pre_merge_ops_is_told_of_no_later_work(
     assert "--gate ops-pre" in brief and "After the PR merges" not in brief
 
 
-@pytest.mark.parametrize(("placement", "said"), [("stealth", "publishes no obligations"),
-                                                ("quiet", "one environment at a time")])  # fmt: skip
+@pytest.mark.parametrize(
+    ("placement", "said"),
+    [("stealth", "publishes no obligations"), ("quiet", "one environment at a time")],
+)
 def test_the_gates_refusal_of_a_planless_unit_fits_the_placement(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], placement: str, said: str
 ) -> None:

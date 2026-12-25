@@ -315,8 +315,7 @@ def _closeout_handoff_lines(repo_root: Path, state: RunState, *, committed: bool
     base = closeout_checkout(repo_root)
     run_id = state.run
     try:
-        # None too for a planless run with nothing to do before the merge (gh#2195): its
-        # `fr pickup` brief says what follows
+        # None too for a planless run with nothing to do before the merge (gh#2195)
         command = ops_gate_command(repo_root, state) if devops_gated(repo_root, state) else None
     except Exception:  # noqa: BLE001 — a hand-off line never fails `deliver`; the
         command = None  # pickup line stays right: `fr pickup` routes to the DevOps brief

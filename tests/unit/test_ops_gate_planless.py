@@ -300,11 +300,11 @@ def test_every_other_unit_of_a_planless_run_refuses_naming_its_route(stage, unit
 
     root, *_ = stage
     with pytest.raises(typer.Exit) as raised:
-        _planless_journal(root, _state(root), unit, False)
+        _planless_journal(root, _state(root), unit, False, placement="quiet", pr=5)
     assert raised.value.exit_code == 2
     err = capsys.readouterr().err
     assert "--gate ops-pre" in err and "fr ops apply <op> --run r --yes" in err
-    assert _planless_journal(root, _state(root), "ops-pre", False) == "bug"
+    assert _planless_journal(root, _state(root), "ops-pre", False, placement="quiet", pr=5) == "bug"
 
 
 def test_a_planned_run_without_a_plan_is_still_refused(stage, capsys) -> None:
@@ -313,7 +313,7 @@ def test_a_planned_run_without_a_plan_is_still_refused(stage, capsys) -> None:
     root, *_ = stage
     planned = _state(root).model_copy(update={"workflow": "fr-goal@2"})
     with pytest.raises(typer.Exit):
-        _planless_journal(root, planned, "ops-pre", False)
+        _planless_journal(root, planned, "ops-pre", False, placement="quiet", pr=5)
     assert "recorded no plan" in capsys.readouterr().err
 
 
