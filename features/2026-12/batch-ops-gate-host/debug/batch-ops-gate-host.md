@@ -15,3 +15,8 @@ ops_gate_cmd._forge(https://host/repo) calls client_for_url, which has no MR pat
 ### rc-1899 · root-cause · #1899: Gate.remote is optional and None means no question
 
 approve_remote returns when remote is None. batch_closeout.execute is gone on main, so only the Gate half remains. Both commands pass a gate today.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2195 created=2026-12-25T10:40:02+00:00 -->
+### rc-2195 · root-cause · #2195: two printers build the command by hand
+
+_closeout_handoff_lines (run_cmd) and devops_brief (run/closeout) print fr ops gate --run <id> with no unit; a planless run is served only --gate ops-pre.
