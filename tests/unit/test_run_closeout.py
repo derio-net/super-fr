@@ -679,12 +679,12 @@ def test_the_brief_names_no_tester_walker_without_a_tester_instance(tmp_path: Pa
     assert "fr tester gate" not in closeout_brief(tmp_path, _state())
 
 
-# --- #2148: the repo placement's brief is the text it was ---------------------
+# --- #2148: the repo placement's brief, byte by byte --------------------------
 
 
-def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
-    """The quiet and stealth brief now hands over to `fr closeout feature`; under `repo` the
-    brief keeps every byte it had, findings, Test Plan steps and tester gate included."""
+def test_the_repo_brief_byte_by_byte(tmp_path: Path) -> None:
+    """Under `repo` the brief names each command of the close-out, findings, Test Plan steps
+    and tester gate included; only quiet and stealth hand over to `fr closeout feature`."""
     import subprocess
 
     from fr.run.closeout import RunExtras, branch_closeout_brief

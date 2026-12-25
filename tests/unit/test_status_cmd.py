@@ -164,8 +164,8 @@ def test_status_json_mirrors_apply_shape(tmp_path, monkeypatch):
 
 
 def test_status_help_shows_the_full_description_and_no_artifact_path() -> None:
-    """#2149: the registered help used to hide the buckets; the plans live where the
-    placement keeps them, so the help names no path under docs/fr/."""
+    """#2149: the help names every bucket. The plans live where the placement keeps them, so
+    it names no path under docs/fr/."""
     result = CliRunner().invoke(app, ["status", "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())

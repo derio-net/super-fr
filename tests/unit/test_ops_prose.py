@@ -163,7 +163,7 @@ def test_spec_prose_refusal_reads_the_file(tmp_path: Path) -> None:
 def test_a_spec_that_is_not_utf8_or_cannot_be_opened_is_refused_naming_why(
     tmp_path: Path,
 ) -> None:
-    """#1895: an unreadable spec used to pass here and fail later on a missing section."""
+    """#1895: the refusal names the read error, not a section the spec may well have."""
     from fr.shape import spec_shape_problem
 
     undecodable = tmp_path / "bad.md"
