@@ -62,3 +62,6 @@ fr_herdr/restart.py:545,622 types claude ... --resume into the interactive shell
 
 <!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-25T06:58:53+00:00 state=open review_scope=in -->
 ### d-r4 · finding [open] (reviewer: in scope) · docs/stations.md says a bad host file stops only `up` and `run start`; it also stops `gc`, `verify-merge` on a reaped branch and batch adopt
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-25T06:59:32+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · the fr-brainstorming skill's no-profile HARD STOP exemption, the .claude/rules mirror and AGENTS.md still name only FR_ISOLATION_TARGET, not the hosts.yaml setting
