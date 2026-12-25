@@ -1,0 +1,97 @@
+WEBVTT
+
+00:00:00.900 --> 00:00:02.440
+It's the end of the day.
+
+00:00:02.440 --> 00:00:05.375
+You have a feature in mind, and somewhere
+else to be.
+
+00:00:07.900 --> 00:00:09.680
+So you hand over the outcome.
+
+00:00:09.680 --> 00:00:11.040
+Not the steps.
+
+00:00:11.040 --> 00:00:13.377
+Just what should be true when you come
+back.
+
+00:00:15.000 --> 00:00:19.540
+Before anything is built, fr-goal opens a
+separate workspace.
+
+00:00:19.540 --> 00:00:22.141
+The work never happens in your own
+checkout.
+
+00:00:23.400 --> 00:00:25.460
+It studies the project first.
+
+00:00:25.460 --> 00:00:28.510
+Then it brings you the decisions that are
+really yours.
+
+00:00:28.510 --> 00:00:30.090
+One round of questions.
+
+00:00:30.090 --> 00:00:31.352
+Rarely two.
+
+00:00:33.400 --> 00:00:34.270
+You answer.
+
+00:00:34.270 --> 00:00:35.400
+And you go.
+
+00:00:38.900 --> 00:00:43.375
+Now it writes the design down, and cuts
+the work into small pieces.
+
+00:00:46.000 --> 00:00:48.570
+For each piece, a failing test first.
+
+00:00:48.570 --> 00:00:50.624
+Then the code that makes it pass.
+
+00:00:54.000 --> 00:00:55.270
+Then a review.
+
+00:00:55.270 --> 00:00:59.003
+When it finds a real problem, the piece
+goes back, gets fixed,
+
+00:00:59.003 --> 00:01:00.267
+and is checked again.
+
+00:01:03.600 --> 00:01:05.740
+Every step goes into a record.
+
+00:01:05.740 --> 00:01:09.205
+If the chat ends, the run can pick up
+where it stopped.
+
+00:01:10.700 --> 00:01:13.650
+And when you come back, a pull request is
+waiting.
+
+00:01:13.650 --> 00:01:14.720
+What was found.
+
+00:01:14.720 --> 00:01:15.770
+What was fixed.
+
+00:01:15.770 --> 00:01:17.180
+What is left for you.
+
+00:01:18.800 --> 00:01:20.200
+It is still a draft.
+
+00:01:20.200 --> 00:01:22.763
+The last decision was never the agent's.
+
+00:01:26.000 --> 00:01:27.450
+One conversation.
+
+00:01:27.450 --> 00:01:29.536
+Then a reviewed pull request.

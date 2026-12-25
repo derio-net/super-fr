@@ -2,6 +2,7 @@
   "voice": "af_heart",
   "speed": 0.92,
   "lang": "en-us",
+  "poster": 5,
   "lines": [
     { "id": "s01-desk", "text": "It's the end of the day. You have a feature in mind, and somewhere else to be." },
     { "id": "s02-order", "text": "So you hand over the outcome. Not the steps. Just what should be true when you come back." },

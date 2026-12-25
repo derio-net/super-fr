@@ -1,22 +1,85 @@
 <template>
+  <!--
+    The record. Steps write themselves in while the line works behind the book. When the chat ends the
+    power goes: every light but the book's. The bar under "implement" stops where it is, and goes on from
+    there when the run resumes. Nothing may move between STOP and GO.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
-    .s09-row { display: flex; justify-content: space-between; border-bottom: 2px solid var(--rule); padding: 13px 0; }
+    .s09-row { position: relative; display: flex; justify-content: space-between; border-bottom: 2px solid var(--rule); padding: 13px 0; }
+    #s09-bar { position: absolute; left: 0; bottom: -4px; width: 100%; height: 6px; background: var(--you); transform-origin: 0 0; }
   </style>
   <div id="root" class="shot" data-composition-id="s09-record" data-width="1920" data-height="1080">
-    <div class="paint" id="s09-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/station-logbook.webp" alt="" style="top:-760px" /></div>
-    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,0) 40%, rgba(11,12,16,.93) 66%)"></div>
-    <h2 class="h" id="s09-title" style="left:1090px;top:96px;font-size:92px">Every step,<br />written down</h2>
-    <div class="mono" id="s09-log" style="position:absolute;left:1090px;top:372px;width:720px;font-size:42px;line-height:1.3">
-      <div class="s09-row" id="s09-r1"><span>brainstorm</span><span class="run">done</span></div>
-      <div class="s09-row" id="s09-r2"><span>spec-review</span><span class="run">done</span></div>
-      <div class="s09-row" id="s09-r3"><span>plan</span><span class="run">done</span></div>
-      <div class="s09-row" id="s09-r4"><span>plan-review</span><span class="run">done</span></div>
-      <div class="s09-row" id="s09-r5"><span>implement</span><span class="you">running</span></div>
+    <div class="cam" data-layout-allow-overflow id="s09-cam">
+      <svg viewBox="0 0 1086 1448">
+        <defs>
+          <filter id="s09-soft"><feGaussianBlur stdDeviation="10" /></filter>
+          <mask id="s09-round"><rect width="1086" height="1448" fill="#fff" /><path d="M84,576 292,562 300,576 458,566 616,752 610,790 206,842 62,622Z" fill="#000" stroke="#000" stroke-width="14" filter="url(#s09-soft)" /></mask>
+        </defs>
+        <image href="assets/art/station-logbook.webp" width="1086" height="1448" />
+      </svg>
+      <canvas id="s09-sparks" class="light" width="1086" height="1448"></canvas>
+      <svg viewBox="0 0 1086 1448"><rect id="s09-dark" width="1086" height="1448" fill="#040508" mask="url(#s09-round)" /></svg>
     </div>
-    <div class="note" id="s09-gap" style="left:1090px;top:860px;width:720px;font-size:44px">The chat ended here.<br /><span class="run">The run resumes here.</span></div>
+    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,0) 40%, rgba(11,12,16,.93) 66%)"></div>
+    <div id="s09-words">
+      <h2 class="h" id="s09-title" style="left:1090px;top:96px;font-size:92px"><span id="s09-h1">Every step,</span><br /><span id="s09-h2">written down</span></h2>
+      <div class="mono" id="s09-log" style="position:absolute;left:1090px;top:372px;width:720px;font-size:42px;line-height:1.3">
+        <div class="s09-row" id="s09-r1"><span>brainstorm</span><span class="run">done</span></div>
+        <div class="s09-row" id="s09-r2"><span>spec-review</span><span class="run">done</span></div>
+        <div class="s09-row" id="s09-r3"><span>plan</span><span class="run">done</span></div>
+        <div class="s09-row" id="s09-r4"><span>plan-review</span><span class="run">done</span></div>
+        <div class="s09-row" id="s09-r5"><span>implement</span><span class="you">running</span><i id="s09-bar"></i></div>
+      </div>
+    </div>
+    <div class="note" id="s09-gap" style="left:1090px;top:860px;width:720px;font-size:44px"><span id="s09-ended">The chat ended here.</span><br /><span class="run" id="s09-resumes">The run resumes here.</span></div>
+    <div class="light" id="s09-flood" data-layout-allow-overflow style="position:absolute;left:-960px;top:0;width:3840px;height:1080px;background:radial-gradient(circle at 1580px 560px, #a8ffc0 0, #6bf093 26%, #1f9a45 58%, #0a3a1a 100%)"></div>
+    <div class="shade" id="s09-out" style="background:var(--ground)"></div>
   </div>
   <script>
-    window.__timelines["s09-record"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const STOP = 3.95, GO = 5.3;
+      gsap.set("#s09-cam", { x: 0, y: -760, scale: 1920 / 1086 });
+
+      // The gate's green light settles into the book's.
+      tl.fromTo("#s09-flood", { x: 810 }, { x: 0, duration: 0.8, ease: "power2.inOut" }, 0);
+      tl.fromTo("#s09-flood", { opacity: 1 }, { opacity: 0, duration: 0.9, ease: "power1.out" }, 0);
+
+      // "Every step goes into a record."
+      const ink = (el, at) => tl.fromTo(film.words(document.querySelector(el)), { opacity: 0.0 }, { opacity: 1, duration: 0.08, stagger: 0.1, ease: "none" }, at);
+      ink("#s09-h1", 1.1);
+      ink("#s09-h2", 1.95);
+      [0.6, 1.2, 1.8, 2.4, 3.0].forEach((at, i) => {
+        const row = `#s09-r${i + 1}`;
+        tl.fromTo(row, { clipPath: "inset(-10% 100% -20% 0%)" }, { clipPath: "inset(-10% 0% -20% 0%)", duration: 0.26, ease: "power1.inOut" }, at);
+        tl.fromTo(`${row} > span + span`, { opacity: 0 }, { opacity: 1, duration: 0.01 }, at + 0.36);
+      });
+
+      // Work goes on: the bar, and the station behind the book. Both stop dead, and go on from there.
+      tl.fromTo("#s09-bar", { scaleX: 0 }, { scaleX: 0.34, duration: STOP - 3.3, ease: "none" }, 3.3);
+      tl.to("#s09-bar", { scaleX: 0.92, duration: 7.4 - GO, ease: "none" }, GO);
+      film.welds(tl, 7.5, document.getElementById("s09-sparks"), [
+        { x: 571, y: 506, from: 0.9, to: 1.7, seed: 91, size: 0.6 },
+        { x: 571, y: 506, from: 2.3, to: 3.3, seed: 92, size: 0.6 },
+        { x: 571, y: 506, from: GO + 0.15, to: 6.9, seed: 93, size: 0.6 },
+      ], 1);
+
+      // "If the chat ends": the power goes, but the book stays lit.
+      tl.fromTo("#s09-dark", { opacity: 0 }, { opacity: 0.9, duration: 0.05, ease: "none" }, STOP);
+      tl.fromTo("#s09-words", { opacity: 1 }, { opacity: 0.4, duration: 0.05, ease: "none" }, STOP);
+      tl.set("#s09-ended, #s09-resumes", { opacity: 0 }, 0);
+      tl.set("#s09-ended", { opacity: 1 }, STOP + 0.2);
+
+      // "the run can pick up where it stopped"
+      tl.set("#s09-resumes", { opacity: 1 }, GO);
+      [0.3, 0.75, 0.1, 0.4, 0].forEach((opacity, i) => tl.set("#s09-dark", { opacity }, GO + [0, 0.06, 0.11, 0.17, 0.24][i]));
+      tl.set("#s09-words", { opacity: 1 }, GO);
+
+      // The night is over: lights out before the doors open.
+      tl.fromTo("#s09-out", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.in" }, 7.18);
+
+      window.__timelines["s09-record"] = tl;
+    })();
   </script>
 </template>

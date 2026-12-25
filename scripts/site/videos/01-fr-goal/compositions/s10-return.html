@@ -1,24 +1,76 @@
 <template>
+  <!--
+    Morning. The dock is dark and its shutter is down behind the car; it goes up and the light comes out
+    round the car. The dock's own lamp waits in brass, the reader's colour: it turns green in shot 11, on
+    their click. Then the pull request fills in, a line for each thing the voice names.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
-    /* the dock's light waits in brass, the reader's colour; it turns green in s11 on their click */
-    #s10-art img { filter: url(#s10-wait); }
+    #s10-dock { filter: url(#s10-lamp); }
     .s10-row { margin-top: 30px; font-size: 38px; color: var(--dim); }
     .s10-row b { display: block; font-family: var(--display); font-weight: 600; font-size: 46px; color: var(--ink); }
   </style>
   <div id="root" class="shot" data-composition-id="s10-return" data-width="1920" data-height="1080">
-    <svg width="0" height="0" style="position:absolute"><filter id="s10-wait" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 5 -1 0 -0.3" /><feColorMatrix in="SourceGraphic" result="c" values="0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0" /><feComposite in="c" in2="m" operator="in" result="r" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge></filter></svg>
-    <div class="paint" id="s10-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/outbound-dock.webp" alt="" style="top:-470px" /></div>
+    <div class="cam" data-layout-allow-overflow id="s10-cam">
+      <svg viewBox="0 0 1086 1448" id="s10-dock">
+        <defs>
+          <!-- finds the dock's green light and gives it another colour -->
+          <filter id="s10-lamp" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+            <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.3" />
+            <feColorMatrix id="s10-colour" in="SourceGraphic" result="c" values="0 0.12 0 0 0  0 0.13 0 0 0  0 0.14 0 0 0  0 0 0 1 0" />
+            <feComposite in="c" in2="m" operator="in" result="r" />
+            <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+          </filter>
+          <path id="s10-outline" d="M927,688 912,677 905,668 900,658 895,654 893,650 883,639 883,636 874,627 863,620 853,616 813,612 772,612 767,617 733,617 730,615 721,615 712,617 700,617 698,619 692,620 684,619 676,620 672,624 664,628 647,645 624,675 619,676 617,680 610,686 610,688 601,696 594,698 593,700 588,700 579,710 572,730 572,735 575,735 578,738 578,744 574,748 574,763 577,763 583,769 585,779 588,780 588,784 592,789 592,798 596,799 596,809 594,812 594,821 591,825 562,826 562,841 565,841 568,843 572,853 587,853 590,856 590,859 626,858 637,854 646,854 658,866 697,870 735,870 739,871 740,873 762,874 768,876 788,876 805,879 813,879 817,882 845,881 849,885 856,885 877,871 887,871 890,874 893,874 926,851 938,847 939,843 945,839 945,822 941,821 941,805 945,803 945,789 946,788 945,756 935,746 935,728 934,727 935,716 933,714 933,711 928,699Z" />
+          <clipPath id="s10-car"><use href="#s10-outline" /></clipPath>
+          <clipPath id="s10-door"><path d="M636,400 946,382V840H590V700H636Z" /></clipPath>
+          <pattern id="s10-slats" width="40" height="22" patternUnits="userSpaceOnUse" patternTransform="skewY(-3.3)"><rect width="40" height="22" fill="#14171e" /><rect width="40" height="4" fill="#232833" /><rect y="18" width="40" height="4" fill="#090a0e" /></pattern>
+          <linearGradient id="s10-floorlight" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffb14d" stop-opacity=".85" /><stop offset="1" stop-color="#ffb14d" stop-opacity="0" /></linearGradient>
+        </defs>
+        <image href="assets/art/outbound-dock.webp" width="1086" height="1448" />
+        <g clip-path="url(#s10-door)"><g id="s10-shutter"><rect x="580" y="300" width="380" height="560" fill="url(#s10-slats)" /><rect x="580" y="858" width="380" height="9" fill="#ffc46b" /></g></g>
+        <path id="s10-night" fill-rule="evenodd" d="M0,0H1086V1448H0Z M636,400 946,382V840H590V700H636Z" fill="#040509" />
+        <image href="assets/art/outbound-dock.webp" width="1086" height="1448" clip-path="url(#s10-car)" />
+        <use href="#s10-outline" id="s10-shadow" fill="#040509" />
+      </svg>
+    </div>
     <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.9) 30%, rgba(11,12,16,0) 62%)"></div>
     <div class="panel" id="s10-pr" style="left:110px;top:150px;width:800px;height:780px;padding:46px 52px">
       <div class="mono" id="s10-tag" style="font-size:36px;color:var(--dim)">Pull request, draft</div>
-      <div style="font-family:var(--display);font-weight:600;font-size:58px;line-height:1.08;margin-top:14px">Import and export saved dashboard filters</div>
-      <div class="s10-row" id="s10-r1"><b>Found</b>review findings, each one listed</div>
-      <div class="s10-row" id="s10-r2"><b>Fixed</b>what changed because of them</div>
-      <div class="s10-row" id="s10-r3"><b style="color:var(--you)">Left for you</b>the steps only a person can do</div>
+      <div id="s10-name" style="font-family:var(--display);font-weight:600;font-size:58px;line-height:1.08;margin-top:14px">Import and export saved dashboard filters</div>
+      <div class="s10-row" id="s10-r1"><b>Found</b><span>review findings, each one listed</span></div>
+      <div class="s10-row" id="s10-r2"><b>Fixed</b><span>what changed because of them</span></div>
+      <div class="s10-row" id="s10-r3"><b style="color:var(--you)">Left for you</b><span>the steps only a person can do</span></div>
     </div>
   </div>
   <script>
-    window.__timelines["s10-return"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const BASE = { x: 0, y: -470, scale: 1920 / 1086 };
+
+      // "And when you come back": the door goes up, and the light with it.
+      const rise = { duration: 1.5, ease: "power1.inOut" };
+      tl.fromTo("#s10-cam", film.cam(700, 640, 2.05, 1180, 600), { ...BASE, duration: 2.4, ease: "sine.inOut" }, 0);
+      tl.fromTo("#s10-shutter", { y: 0 }, { y: -500, ...rise }, 0.15);
+      tl.fromTo("#s10-night", { opacity: 0.9 }, { opacity: 0, ...rise }, 0.3);
+      tl.fromTo("#s10-shadow", { opacity: 0.88 }, { opacity: 0, duration: 1.2, ease: "power1.inOut" }, 0.65);
+      const lamp = (values, t) => tl.set("#s10-colour", { attr: { values } }, t);
+      const OFF = "0 0.12 0 0 0  0 0.13 0 0 0  0 0.14 0 0 0  0 0 0 1 0";
+      const BRASS = "0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0";
+      lamp(OFF, 0); lamp(BRASS, 1.62); lamp(OFF, 1.67); lamp(BRASS, 1.76);
+
+      // "a pull request is waiting"
+      tl.fromTo("#s10-pr", { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.5, ease: "power3.inOut" }, 1.95);
+      tl.fromTo("#s10-tag", { opacity: 0 }, { opacity: 1, duration: 0.1, ease: "none" }, 2.3);
+      tl.fromTo(film.words(document.getElementById("s10-name")), { opacity: 0 }, { opacity: 1, duration: 0.08, stagger: 0.06, ease: "none" }, 2.42);
+
+      // "What was found." "What was fixed." "What is left for you."
+      [["#s10-r1", 3.95], ["#s10-r2", 5.05], ["#s10-r3", 6.1]].forEach(([row, at]) => {
+        tl.fromTo(`${row} b`, { opacity: 0 }, { opacity: 1, duration: 0.05, ease: "none" }, at);
+        tl.fromTo(`${row} span`, { clipPath: "inset(-10% 100% -20% 0%)" }, { clipPath: "inset(-10% 0% -20% 0%)", duration: 0.32, ease: "power1.inOut" }, at + 0.08);
+      });
+
+      window.__timelines["s10-return"] = tl;
+    })();
   </script>
 </template>

@@ -1,16 +1,131 @@
 <template>
+  <!--
+    The card lands on the car. The test fails and the card's light goes red; the arms come down and
+    weld; the same test passes and the light is green again. The forearms are cut out of the painting
+    and turn at the elbow. The painted weld light is taken out of the painting (its blue turned to steel)
+    and comes back only while an arc burns, on the car too.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
+    #s07-card { left: 0; top: 0; width: 173px; height: 240px; transform-origin: 0 0; filter: drop-shadow(0 0 5px rgba(61, 220, 107, .8)); }
   </style>
   <div id="root" class="shot" data-composition-id="s07-build" data-width="1920" data-height="1080">
-    <div class="paint" id="s07-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-robots.webp" alt="" style="top:-360px" /></div>
-    <div class="shade" style="background:linear-gradient(to top, rgba(11,12,16,.94) 6%, rgba(11,12,16,0) 48%)"></div>
+    <div id="s07-art" style="position:absolute;inset:0">
+      <div class="cam" data-layout-allow-overflow id="s07-cam">
+        <svg viewBox="0 0 1086 1448">
+          <defs>
+            <path id="s07-left" d="M267,362 267,365 269,366 269,372 272,375 272,381 268,384 268,390 269,391 269,407 270,413 272,414 272,416 275,416 288,427 301,427 309,435 309,439 311,439 315,443 321,446 339,462 344,463 344,471 347,471 351,475 355,475 358,479 361,479 362,483 364,484 371,484 384,497 387,497 391,502 395,502 399,504 402,507 402,509 405,509 413,517 419,518 423,522 427,521 429,519 429,514 426,511 423,504 423,495 421,492 419,492 415,488 413,484 413,474 407,466 401,460 398,459 393,446 381,437 375,428 371,427 369,416 365,413 365,408 363,406 360,406 355,400 353,400 346,395 342,389 340,380 330,371 327,365 319,360 314,353 305,350 299,344 292,345 281,357 274,357Z" />
+            <path id="s07-mid" d="M522,290 522,303 515,313 522,341 522,351 512,361 512,383 514,385 514,391 518,394 518,396 529,398 531,401 534,402 535,420 537,421 537,424 540,426 541,439 543,443 545,444 545,452 547,454 547,460 553,466 553,475 562,475 562,461 565,459 565,450 568,449 567,432 569,430 569,426 572,420 572,409 570,407 570,400 574,395 578,395 581,390 580,360 576,357 575,352 558,319 557,313 553,309 553,305 551,304 551,301 541,290 535,291Z" />
+            <path id="s07-right" d="M862,387 848,388 844,390 843,392 841,392 836,398 833,398 819,406 813,406 810,409 790,410 784,417 776,421 775,424 766,433 758,436 756,439 753,440 753,442 748,446 748,448 744,451 744,453 731,465 731,469 727,472 727,475 724,476 724,482 714,495 713,511 708,524 708,530 704,538 705,542 707,543 707,546 711,545 715,540 718,540 720,533 722,531 725,531 735,519 738,519 745,513 745,511 759,499 760,493 768,493 771,488 773,488 776,485 783,485 784,483 787,483 788,479 795,478 799,472 803,471 818,460 830,459 837,453 838,450 847,449 853,446 857,442 857,416 860,411 860,408 858,406 858,399 861,396 863,396Z" />
+            <path id="s07-folder" d="M502,524 502,532 528,546 554,565 558,569 558,575 574,575 576,573 590,574 593,571 652,571 652,568 654,567 654,563 656,561 656,557 653,554 645,550 610,524 603,524 595,518 552,520 545,519 543,517 543,514 540,514 540,516 537,518 524,518 522,520 508,520 506,523Z" />
+            <path id="s07-air" d="M352,470H500V536L470,538 425,541 398,552 352,574ZM500,440H640V512L610,514 530,514 500,512ZM655,480H775V640L735,588 706,569 662,560Z" /><!-- where painted sparks fly -->
+            <clipPath id="s07-behind"><use href="#s07-air" /></clipPath>
+            <clipPath id="s07-cl"><use href="#s07-left" /></clipPath>
+            <clipPath id="s07-cc"><use href="#s07-mid" /></clipPath>
+            <clipPath id="s07-cr"><use href="#s07-right" /></clipPath>
+            <clipPath id="s07-elbows"><circle cx="262" cy="393" r="27" /><circle cx="865" cy="418" r="27" /></clipPath>
+            <clipPath id="s07-round"><path d="M470,500H690V592H470Z" /></clipPath>
+            <!-- blue light to steel -->
+            <filter id="s07-cold" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+              <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -8 0 9 0 -0.5" />
+              <feColorMatrix in="SourceGraphic" result="c" values="0.45 0.05 0 0 0.01  0.45 0.06 0 0 0.015  0.45 0.06 0.03 0 0.03  0 0 0 1 0" />
+              <feComposite in="c" in2="m" operator="in" result="r" />
+              <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+            </filter>
+            <!-- fills a hole from what is round it: blur, then make the blurred edge solid -->
+            <filter id="s07-fill" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="36" /><feComponentTransfer><feFuncA type="linear" slope="9" /></feComponentTransfer></filter>
+            <filter id="s07-soft"><feGaussianBlur stdDeviation="4" /></filter>
+            <mask id="s07-arms"><g fill="#fff" stroke="#fff" stroke-width="7" filter="url(#s07-soft)"><use href="#s07-left" /><use href="#s07-mid" /><use href="#s07-right" /><use href="#s07-air" /></g></mask>
+            <mask id="s07-rest"><rect width="1086" height="1448" fill="#fff" /><g fill="#000" stroke="#000" stroke-width="12"><use href="#s07-left" /><use href="#s07-mid" /><use href="#s07-right" /><circle cx="440" cy="539" r="16" /><circle cx="557" cy="494" r="16" /><circle cx="697" cy="563" r="16" /><use href="#s07-air" /><use href="#s07-folder" stroke-width="50" /><path d="M330,590 400,556 470,542 640,560 720,585 780,660V760H330Z" /></g></mask>
+            <radialGradient id="s07-r"><stop offset=".55" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+            <mask id="s07-points"><g fill="url(#s07-r)"><circle cx="440" cy="539" r="78" /><circle cx="557" cy="490" r="74" /><circle cx="697" cy="563" r="78" /></g></mask>
+            <radialGradient id="s07-spill"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+            <mask id="s07-m0"><circle cx="440" cy="545" r="230" fill="url(#s07-spill)" /></mask>
+            <mask id="s07-m1"><circle cx="560" cy="505" r="210" fill="url(#s07-spill)" /></mask>
+            <mask id="s07-m2"><circle cx="697" cy="568" r="230" fill="url(#s07-spill)" /></mask>
+            <filter id="s07-flash" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="0.7 0.2 0.2 0 -0.08  0.6 0.6 0.4 0 -0.08  0.8 0.8 1.2 0 -0.06  0 0 0 1 0" /></filter>
+            <filter id="s07-red" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+              <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.3" />
+              <feColorMatrix in="SourceGraphic" result="c" values="0 1.05 0 0 0  0.4 0.05 0 0 0  0.12 0.02 0.2 0 0  0 0 0 1 0" />
+              <feComposite in="c" in2="m" operator="in" />
+            </filter>
+          </defs>
+          <image href="assets/art/up-robots.webp" width="1086" height="1448" />
+          <image href="assets/art/up-robots.webp" width="1086" height="1448" transform="translate(2172 0) scale(-1 1)" filter="url(#s07-cold)" /><!-- what the pan at the end passes -->
+          <g mask="url(#s07-points)"><image href="assets/art/up-robots.webp" width="1086" height="1448" filter="url(#s07-cold)" /></g>
+          <g mask="url(#s07-arms)"><rect x="180" y="250" width="720" height="400" fill="#13100b" /><g filter="url(#s07-fill)"><g mask="url(#s07-rest)"><image href="assets/art/up-robots.webp" width="1086" height="1448" filter="url(#s07-cold)" /></g></g><path d="M340,462 780,474M372,440V600M407,440V600M468,440V600M607,440V600M644,440V600M728,440V640M764,440V640" fill="none" stroke="#6b4b10" stroke-width="7" opacity=".6" clip-path="url(#s07-behind)" /></g>
+          <image href="assets/art/up-robots.webp" width="1086" height="1448" clip-path="url(#s07-round)" filter="url(#s07-red)" id="s07-stop" />
+          <g id="s07-dark"><use href="#s07-folder" fill="#17191d" stroke="#0c0d10" stroke-width="9" stroke-linejoin="round" /></g>
+          <g class="light">
+            <g mask="url(#s07-m0)" id="s07-f0"><image href="assets/art/up-robots.webp" width="1086" height="1448" filter="url(#s07-flash)" /></g>
+            <g mask="url(#s07-m1)" id="s07-f1"><image href="assets/art/up-robots.webp" width="1086" height="1448" filter="url(#s07-flash)" /></g>
+            <g mask="url(#s07-m2)" id="s07-f2"><image href="assets/art/up-robots.webp" width="1086" height="1448" filter="url(#s07-flash)" /></g>
+          </g>
+          <g id="s07-a0"><image href="assets/art/up-robots.webp" width="1086" height="1448" clip-path="url(#s07-cl)" /></g>
+          <g id="s07-a1"><image href="assets/art/up-robots.webp" width="1086" height="1448" clip-path="url(#s07-cc)" /></g>
+          <g id="s07-a2"><image href="assets/art/up-robots.webp" width="1086" height="1448" clip-path="url(#s07-cr)" /></g>
+          <image href="assets/art/up-robots.webp" width="1086" height="1448" clip-path="url(#s07-elbows)" />
+        </svg>
+        <canvas id="s07-sparks" class="light" width="2172" height="2896"></canvas>
+        <svg id="s07-card" viewBox="472 260 173 240"><defs><clipPath id="s07-cm"><path d="M472,270 497,268 536,267 538,261 577,260 579,266 624,264 645,497 522,500Z" /></clipPath></defs><image href="assets/art/route-cards.webp" width="1086" height="1448" clip-path="url(#s07-cm)" /></svg>
+      </div>
+      <div class="shade" id="s07-shade" style="background:linear-gradient(to top, rgba(11,12,16,.94) 6%, rgba(11,12,16,0) 48%)"></div>
+    </div>
     <div class="panel mono" id="s07-term" style="left:110px;top:760px;width:1700px;height:216px;padding:34px 44px;font-size:42px;line-height:1.75">
-      <div id="s07-t1"><span class="fault">FAILED</span>&ensp;import keeps existing filters</div>
-      <div id="s07-t2"><span class="run">PASSED</span>&ensp;import keeps existing filters</div>
+      <div id="s07-t1"><span class="fault" id="s07-failed">FAILED</span>&ensp;<span id="s07-n1">import keeps existing filters</span></div>
+      <div id="s07-t2"><span class="run" id="s07-passed">PASSED</span>&ensp;<span id="s07-n2">import keeps existing filters</span></div>
     </div>
   </div>
   <script>
-    window.__timelines["s07-build"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const NEAR = film.cam(578, 520, 2.5, 960, 470);
+      const BASE = { x: 0, y: -360, scale: 1920 / 1086 };
+
+      // The import card, from the end of shot 6 to its place on the roof; the folder lights when it lands.
+      const held = film.seen(film.cam(558, 380, 3.9), film.box(472, 260, 173, 240));
+      const inside = held.map(([x, y]) => [(x - NEAR.x) / NEAR.scale, (y - NEAR.y) / NEAR.scale]);
+      film.lay(tl, 7, document.getElementById("s07-card"), 173, 240, inside, [
+        { at: 0, for: 0.58, to: [[537, 517], [612, 520], [656, 554], [559, 567]], ease: "power3.inOut" },
+      ]);
+      tl.fromTo("#s07-card", { opacity: 1 }, { opacity: 0, duration: 0.06, ease: "none" }, 0.58);
+      tl.fromTo("#s07-dark", { opacity: 1 }, { opacity: 0, duration: 0.04, ease: "none" }, 0.58);
+      tl.fromTo("#s07-art > .cam > svg:first-child, #s07-shade", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 0);
+      tl.fromTo("#s07-cam", NEAR, { ...BASE, duration: 0.9, ease: "power2.inOut" }, 0.5);
+
+      // "a failing test first"
+      const type = (id, at) => tl.fromTo(film.letters(document.getElementById(id)), { opacity: 0 }, { opacity: 1, duration: 0.01, stagger: 0.016 }, at);
+      tl.fromTo("#s07-term", { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 0.95);
+      type("s07-n1", 1.05);
+      tl.set("#s07-failed", { opacity: 0 }, 0);
+      tl.set("#s07-failed", { opacity: 1 }, 1.65);
+      tl.fromTo("#s07-stop", { opacity: 0 }, { opacity: 1, duration: 0.03, ease: "none" }, 1.65);
+
+      // "Then the code": the arms come down, weld, and lift.
+      const welds = [
+        { x: 440, y: 541, from: 3.02, to: 4.3, seed: 71, size: 1 },
+        { x: 557, y: 492, from: 3.2, to: 4.42, seed: 72, size: 0.85 },
+        { x: 697, y: 565, from: 3.1, to: 4.36, seed: 73, size: 1 },
+      ];
+      film.welds(tl, 7, document.getElementById("s07-sparks"), welds);
+      const flash = [0, 1, 2].map((i) => document.getElementById(`s07-f${i}`));
+      film.onTime(tl, 7, (t) => flash.forEach((el, i) => { el.style.opacity = 0.85 * film.arc(welds[i], t); }));
+      [["#s07-a0", -9, "262 393"], ["#s07-a1", 7, "548 300"], ["#s07-a2", 8, "865 418"]].forEach(([arm, up, svgOrigin], i) => {
+        tl.fromTo(arm, { rotation: up, svgOrigin }, { rotation: 0, svgOrigin, duration: 0.5, ease: "power2.inOut" }, 2.5 + i * 0.07);
+        tl.to(arm, { rotation: up * 0.7, duration: 0.6, ease: "power2.inOut" }, 4.5 + i * 0.05);
+      });
+
+      // "that makes it pass": the same test.
+      type("s07-n2", 3.95);
+      tl.set("#s07-passed", { opacity: 0 }, 0);
+      tl.set("#s07-passed", { opacity: 1 }, 4.5);
+      tl.set("#s07-stop", { opacity: 0 }, 4.5);
+
+      // On along the line, to the next station.
+      tl.to("#s07-term", { x: -2100, filter: "blur(10px)", duration: 0.42, ease: "power3.in" }, 6.54);
+      tl.to("#s07-art", { x: -1700, filter: "blur(16px)", duration: 0.42, ease: "power3.in" }, 6.57);
+
+      window.__timelines["s07-build"] = tl;
+    })();
   </script>
 </template>

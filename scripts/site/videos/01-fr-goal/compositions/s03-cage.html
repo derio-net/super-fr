@@ -1,18 +1,100 @@
 <template>
+  <!--
+    The order flies to the fence and hangs there as its clipboard, and that is what lights the fence,
+    panel by panel, round the car. Unlit, a panel is the painting with its green light turned to steel;
+    lit, it is the painting. Your own car stands outside, in brass, and nothing touches it.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
+    #s03-unlit { filter: url(#s03-off); }
+    #s03-bloom { filter: url(#s03-only) blur(16px); }
+    #s03-sheet { left: 0; top: 0; width: 1380px; height: 630px; padding: 84px 100px; transform-origin: 0 0; }
   </style>
   <div id="root" class="shot" data-composition-id="s03-cage" data-width="1920" data-height="1080">
-    <div class="paint" id="s03-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-cage.webp" alt="" style="top:-620px" /></div>
+    <div class="cam" data-layout-allow-overflow id="s03-cam">
+      <svg viewBox="0 0 1086 1448" id="s03-unlit">
+        <defs>
+          <filter id="s03-off" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+            <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.2" />
+            <feColorMatrix in="SourceGraphic" result="c" values="0.25 0.1 0 0 0  0.25 0.11 0 0 0  0.25 0.12 0.05 0 0  0 0 0 1 0" />
+            <feComposite in="c" in2="m" operator="in" result="r" />
+            <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+          </filter>
+          <filter id="s03-only" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -6 8 -2 0 -0.3" /></filter>
+          <filter id="s03-soft"><feGaussianBlur stdDeviation="7" /></filter>
+          <radialGradient id="s03-pool" cx="835" cy="582" r="125" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1 0 0 .62 0 221)"><stop offset="0" stop-color="#fff" /><stop offset=".6" stop-color="#fff" stop-opacity=".8" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+          <mask id="s03-outside"><path d="M700,470H960V570H890V584H864V615H722V606H700Z" fill="url(#s03-pool)" /></mask>
+          <filter id="s03-brass" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="1.9 1.9 1.2 0 -0.04  1.3 1.4 0.9 0 -0.05  0.5 0.7 0.6 0 -0.04  0 0 0 1 0" /></filter>
+        </defs>
+        <image href="assets/art/up-cage.webp" width="1086" height="1448" />
+      </svg>
+      <!-- one lit panel each, in the order the light travels: from the clipboard round to the left -->
+      <svg viewBox="0 0 1086 1448" id="s03-panels"></svg>
+      <svg viewBox="0 0 1086 1448" id="s03-bloom" class="light"><image href="assets/art/up-cage.webp" width="1086" height="1448" /></svg>
+      <svg viewBox="0 0 1086 1448" id="s03-other"><g mask="url(#s03-outside)"><image href="assets/art/up-cage.webp" width="1086" height="1448" filter="url(#s03-brass)" /></g></svg>
+    </div>
     <div class="shade" style="background:linear-gradient(to bottom, rgba(11,12,16,.9), rgba(11,12,16,0) 34%)"></div>
     <h2 class="h" id="s03-title" style="left:110px;top:56px;font-size:104px">A workspace of its own</h2>
     <svg id="s03-lines" width="1920" height="1080" style="position:absolute;inset:0" fill="none" stroke-width="3">
-      <path id="s03-l1" d="M1500 350 L1500 262" stroke="#e0a24e" />
+      <path id="s03-l1" d="M1500 350 L1500 262" stroke="#e0a24e" stroke-dasharray="88" />
     </svg>
     <div class="note you" id="s03-yours" style="left:1200px;top:196px;width:600px;text-align:center;font-size:50px">your checkout, untouched</div>
     <div class="note run" id="s03-run" style="left:114px;top:180px;width:900px;font-size:50px">the run stays inside the fence</div>
+    <div class="sheet" id="s03-sheet">
+      <div class="mono" style="font-size:44px;font-weight:600;color:#1f6b36">/fr-goal</div>
+      <div style="font-family:var(--display);font-weight:600;font-size:104px;line-height:1.04;letter-spacing:-.02em;margin-top:28px">Add import and export of saved dashboard filters.</div>
+      <div style="font-size:46px;line-height:1.32;margin-top:44px;color:#45423a">Preserve existing filters, use a documented JSON format, and include migration tests.</div>
+      <svg viewBox="-100 -100 200 200" width="190" height="190" style="position:absolute;left:1146px;top:44px;transform:rotate(-11deg)" fill="none" stroke="#a8690f" opacity=".9"><circle r="88" stroke-width="9" /><circle r="70" stroke-width="3" stroke-dasharray="3 7" /><path d="M-34,2 -8,30 38,-28" stroke-width="15" /></svg>
+    </div>
   </div>
   <script>
-    window.__timelines["s03-cage"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const NS = "http://www.w3.org/2000/svg";
+      const BASE = { x: 0, y: -620, scale: 1920 / 1086 };
+      const CLOSE = film.cam(906, 742, 2.5, 1500, 600); // on the clipboard
+      const CLIPBOARD = [[917, 666], [984, 666], [987, 799], [917, 802]];
+
+      // Panels in painting pixels: the clipboard's own, the back of the fence from right to left, the left one.
+      const panels = [
+        [0.72, "M862,560H1086V1448H862Z"],
+        [1.12, "M700,590H866V1020H700Z"],
+        [1.5, "M436,590H704V1060H436Z"],
+        [1.88, "M268,590H440V1060H268Z"],
+        [2.24, "M160,590H272V1060H160Z"],
+        [2.62, "M0,470H196V1448H0Z"],
+      ];
+      panels.forEach(([at, d], i) => {
+        const panel = document.createElementNS(NS, "g");
+        panel.innerHTML = `<mask id="s03-m${i}"><path d="${d}" fill="#fff" filter="url(#s03-soft)" /></mask><image href="assets/art/up-cage.webp" width="1086" height="1448" mask="url(#s03-m${i})" />`;
+        panel.id = `s03-p${i}`;
+        document.getElementById("s03-panels").append(panel);
+        gsap.set(panel, { opacity: 0 });
+        film.flicker(tl, panel, at, 30 + i);
+      });
+
+      // The order carries us here and lands as the clipboard.
+      tl.fromTo("#s03-cam", CLOSE, { ...BASE, duration: 2.5, ease: "power2.inOut" }, 0.55);
+      tl.fromTo("#s03-cam", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 0);
+      film.lay(tl, 8.5, document.getElementById("s03-sheet"), 1380, 630, film.box(270, 220, 1380, 630), [
+        { at: 0.04, for: 0.66, to: film.seen(CLOSE, CLIPBOARD), ease: "power3.inOut" },
+      ]);
+      tl.fromTo("#s03-sheet", { opacity: 1 }, { opacity: 0, duration: 0.1, ease: "none" }, 0.7);
+
+      // The fence closes: one surge of light, and the title is lit from the panel that closed it.
+      tl.fromTo("#s03-bloom", { opacity: 0 }, { opacity: 0.95, duration: 0.1, ease: "none" }, 2.82);
+      tl.to("#s03-bloom", { opacity: 0, duration: 1.1, ease: "power2.out" }, 2.92);
+      tl.fromTo("#s03-title", { clipPath: "inset(-10% 100% -20% 0%)" }, { clipPath: "inset(-10% -2% -20% 0%)", duration: 0.55, ease: "power2.inOut" }, 2.95);
+      tl.fromTo("#s03-run", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "none" }, 3.9);
+
+      // "your own checkout": the other car, outside.
+      gsap.set("#s03-other", { opacity: 0 });
+      film.flicker(tl, "#s03-other", 5.55, 9, 0.9);
+      tl.fromTo("#s03-l1", { strokeDashoffset: 88 }, { strokeDashoffset: 0, duration: 0.3, ease: "power2.out" }, 5.85);
+      tl.fromTo(film.words(document.getElementById("s03-yours")), { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.09 }, 6.05);
+
+      tl.to("#s03-title, #s03-run, #s03-yours, #s03-lines, #s03-other", { opacity: 0, duration: 0.18, ease: "power1.in" }, 8.25);
+      window.__timelines["s03-cage"] = tl;
+    })();
   </script>
 </template>

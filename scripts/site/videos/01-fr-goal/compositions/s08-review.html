@@ -1,20 +1,139 @@
 <template>
+  <!--
+    The hero move: the scan, the red stop, the car rolling back behind the post, the repair, the second
+    scan and the green release. The car is cut out of the painting and rolls along the conveyor by
+    scaling about the conveyor's vanishing point. The plate under it is the painting's own pixels: the
+    conveyor repeated towards that same point, and the gate's right post moved down.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
-    /* the gate's light turned red: only pixels greener than they are red change, so the lamps keep their colour */
-    #s08-red img { filter: url(#s08-fault); }
+    #s08-gate { filter: url(#s08-lamp); }
   </style>
   <div id="root" class="shot" data-composition-id="s08-review" data-width="1920" data-height="1080">
-    <svg width="0" height="0" style="position:absolute"><filter id="s08-fault" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 5 -1 0 -0.3" /><feColorMatrix in="SourceGraphic" result="c" values="0 1.05 0 0 0  0.7 0.12 0 0 0  0 0.12 0.3 0 0  0 0 0 1 0" /><feComposite in="c" in2="m" operator="in" result="r" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge></filter></svg>
-    <div class="paint fade-left" id="s08-art" style="left:720px;top:0;width:1300px;height:1080px"><img src="assets/art/up-gate.webp" alt="" style="top:-110px" /></div>
-    <div class="paint fade-left" id="s08-red" style="left:720px;top:0;width:1300px;height:1080px"><img src="assets/art/up-gate.webp" alt="" style="top:-110px" /></div>
-    <h2 class="h" id="s08-title" style="left:110px;top:150px;font-size:112px">Checked,<br />then checked<br />again</h2>
+    <div class="paint fade-left" id="s08-art" style="left:720px;top:0;width:1200px;height:1080px">
+      <div class="cam" data-layout-allow-overflow id="s08-cam">
+        <div id="s08-gate">
+          <svg viewBox="0 0 1086 1448" style="position:absolute;left:0;top:0;overflow:visible">
+            <defs>
+              <!-- The gate's lamp: the first matrix finds the painting's green light, the second colours it. -->
+              <filter id="s08-lamp" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+                <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.3" />
+                <feColorMatrix id="s08-colour" in="SourceGraphic" result="c" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+                <feComposite in="c" in2="m" operator="in" result="r" />
+                <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+              </filter>
+              <path id="s08-outline" d="M314,653 314,665 319,666 319,674 314,683 314,854 319,855 318,871 314,875 314,893 317,893 319,895 319,905 321,907 321,919 316,924 316,927 314,928 314,943 324,948 327,948 330,951 330,955 336,961 337,968 342,978 341,999 333,1000 333,1019 347,1025 359,1025 362,1020 390,1021 414,996 424,996 427,997 430,1001 434,1001 436,999 440,999 443,997 449,997 451,994 473,993 483,1003 488,1003 501,1016 501,1037 497,1045 498,1065 504,1069 505,1073 509,1074 510,1078 521,1082 571,1081 571,1046 572,1045 572,1034 575,1031 581,1031 588,1037 606,1038 608,1036 610,1028 613,1025 626,1024 633,1022 635,1020 646,1020 649,1017 659,1016 699,1016 700,1020 711,1022 714,1028 721,1030 727,1036 742,1037 748,1041 769,1043 778,1052 785,1053 787,1055 790,1055 793,1058 803,1058 814,1069 834,1069 839,1071 845,1071 846,1075 885,1074 886,1046 887,1045 886,1027 895,1026 895,1015 907,1013 909,1005 916,1005 921,1003 922,946 926,945 933,938 940,934 956,931 956,906 952,903 947,902 947,896 949,885 949,875 957,868 962,868 962,859 957,847 957,842 955,839 954,832 950,821 949,813 947,811 947,806 940,797 916,782 881,768 854,760 850,760 839,755 836,755 835,753 831,752 829,750 829,747 826,746 822,742 811,738 806,733 804,728 795,717 795,715 777,695 777,687 761,670 761,667 733,642 721,634 699,624 675,619 667,619 666,621 660,621 652,617 642,617 639,614 605,610 590,610 583,608 556,608 555,607 536,607 535,606 458,606 457,607 428,608 402,612 392,612 367,617 350,623 346,628 345,632 327,641Z" />
+              <clipPath id="s08-car-clip"><use href="#s08-outline" /></clipPath>
+              <mask id="s08-hole"><use href="#s08-outline" fill="#fff" stroke="#fff" stroke-width="24" /></mask>
+              <clipPath id="s08-belt"><path d="M500,1092 890,1078 1086,1095 1086,1430 700,1290Z" /></clipPath>
+              <clipPath id="s08-post"><path d="M803,480H968V722H803Z" /></clipPath>
+              <clipPath id="s08-front"><path d="M0,0H314V1036H345V1448H0Z" /></clipPath>
+              <linearGradient id="s08-dark" x1="0" y1="600" x2="0" y2="1040" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a1c1f" /><stop offset=".5" stop-color="#060f14" /><stop offset="1" stop-color="#030509" /></linearGradient>
+              <radialGradient id="s08-cone" cx="595" cy="360" r="640" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3ddc6b" stop-opacity=".75" /><stop offset="1" stop-color="#3ddc6b" stop-opacity=".3" /></radialGradient>
+              <linearGradient id="s08-band" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#1cff5e" stop-opacity="0" /><stop offset=".5" stop-color="#1cff5e" /><stop offset="1" stop-color="#1cff5e" stop-opacity="0" /></linearGradient>
+              <radialGradient id="s08-fault"><stop offset="0" stop-color="#ff5a4d" stop-opacity=".95" /><stop offset=".45" stop-color="#ff3a2d" stop-opacity=".5" /><stop offset="1" stop-color="#ff3a2d" stop-opacity="0" /></radialGradient>
+            </defs>
+            <image href="assets/art/up-gate.webp" width="1086" height="1448" />
+            <g mask="url(#s08-hole)" id="s08-plate">
+              <rect x="290" y="580" width="700" height="520" fill="url(#s08-dark)" />
+              <path d="M320,601 830,640M320,745 830,790M392,604V760M468,608V770M546,614V778M625,620V784M700,626V790M772,634V796" fill="none" stroke="#6e4a10" stroke-width="6" opacity=".4" />
+              <g id="s08-rows"></g>
+              <g transform="translate(0 200)"><image href="assets/art/up-gate.webp" width="1086" height="1448" clip-path="url(#s08-post)" /></g>
+              <g transform="translate(0 270)"><image href="assets/art/up-gate.webp" width="1086" height="1448" clip-path="url(#s08-post)" /></g>
+              <path d="M595,360 L408,612 330,1010 880,1010 792,740Z" fill="url(#s08-cone)" opacity=".07" />
+              <g id="s08-rays" stroke="url(#s08-cone)" stroke-width="1.6"></g>
+            </g>
+            <g id="s08-car">
+              <image href="assets/art/up-gate.webp" width="1086" height="1448" clip-path="url(#s08-car-clip)" />
+              <g clip-path="url(#s08-car-clip)">
+                <ellipse id="s08-mark" cx="725" cy="790" rx="150" ry="62" fill="url(#s08-fault)" class="light" />
+                <rect id="s08-scan" x="280" y="590" width="130" height="470" fill="url(#s08-band)" class="light" />
+              </g>
+            </g>
+          </svg>
+          <canvas id="s08-sparks" class="light" width="1086" height="1448" style="position:absolute;left:0;top:0"></canvas>
+          <svg viewBox="0 0 1086 1448" style="position:absolute;left:0;top:0"><image href="assets/art/up-gate.webp" width="1086" height="1448" clip-path="url(#s08-front)" /></svg>
+        </div>
+      </div>
+    </div>
+    <div class="shade light" id="s08-flood" style="background:radial-gradient(circle at 1430px 560px, #a8ffc0 0, #6bf093 26%, #1f9a45 58%, #0a3a1a 100%)"></div>
+    <h2 class="h" id="s08-title" style="left:110px;top:150px;font-size:112px"><span id="s08-once">Checked,</span><br /><span id="s08-twice">then checked<br />again</span></h2>
     <div class="panel" id="s08-card" style="left:110px;top:610px;width:630px;height:300px;padding:38px 42px;border-color:var(--fault)">
-      <div class="mono fault" id="s08-state" style="font-size:40px;font-weight:600">finding: open</div>
+      <div class="mono fault" id="s08-open" style="font-size:40px;font-weight:600">finding: open</div>
+      <div class="mono run" id="s08-fixed" style="position:absolute;left:42px;top:38px;font-size:40px;font-weight:600">finding: fixed</div>
       <div id="s08-body" style="font-size:46px;line-height:1.25;margin-top:20px">An import silently replaces a filter with the same name.</div>
     </div>
   </div>
   <script>
-    window.__timelines["s08-review"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const svg = (name, attrs, parent) => {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+        return parent.appendChild(el);
+      };
+      const VANISH = [-265, 794]; // where the conveyor's rails meet
+      const about = (k) => `translate(${VANISH[0] * (1 - k)} ${VANISH[1] * (1 - k)}) scale(${k})`;
+      for (const k of [0.34, 0.45, 0.6, 0.8]) {
+        const row = svg("g", { transform: about(k) }, document.getElementById("s08-rows"));
+        svg("image", { href: "assets/art/up-gate.webp", width: 1086, height: 1448, "clip-path": "url(#s08-belt)" }, row);
+      }
+      for (let i = 0; i <= 22; i++) svg("line", { x1: 560 + i * 3.2, y1: 366, x2: 300 + i * 27, y2: 1000 }, document.getElementById("s08-rays"));
+
+      const GREEN = "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0";
+      const RED = "0 1.05 0 0 0  0.4 0.05 0 0 0  0.12 0.02 0.2 0 0  0 0 0 1 0";
+      const DIM = "0.05 0.12 0 0 0  0.05 0.15 0 0 0  0.05 0.13 0 0 0  0 0 0 1 0";
+      const lamp = (values, t) => tl.set("#s08-colour", { attr: { values } }, t);
+      const roll = (k, t, duration, ease) => tl.to("#s08-car", { scale: k, duration, ease }, t);
+      const scan = (t, duration, to = 960) => {
+        tl.fromTo("#s08-scan", { attr: { x: 200 } }, { attr: { x: to }, duration, ease: "sine.inOut", immediateRender: false }, t);
+        tl.fromTo("#s08-scan", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none", immediateRender: false }, t);
+        tl.to("#s08-scan", { opacity: 0, duration: 0.12, ease: "none" }, t + duration - 0.12);
+      };
+
+      gsap.set("#s08-cam", { x: 0, y: -110, scale: 1300 / 1086 });
+      gsap.set("#s08-car", { svgOrigin: VANISH.join(" "), scale: 0.62 });
+      gsap.set("#s08-scan, #s08-mark, #s08-fixed", { opacity: 0 });
+
+      // In from the station before, at the speed shot 7 left it.
+      tl.fromTo("#s08-art", { x: 620, filter: "blur(16px)" }, { x: 0, filter: "blur(0px)", duration: 0.55, ease: "power3.out" }, 0);
+
+      // "Then a review": the car arrives, and the first scan runs until it finds something.
+      const land = (id, at) => tl.fromTo(id, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power2.out" }, at);
+      lamp(DIM, 0);
+      land("#s08-once", 1.85);
+      roll(1, 0.1, 1.15, "power2.out");
+      lamp(GREEN, 1.3); lamp(DIM, 1.36); lamp(GREEN, 1.44);
+      scan(1.55, 2.0, 640);
+
+      // "a real problem": red. The lamp snaps, the fault stays lit on the car, and the finding is opened.
+      lamp(RED, 3.5); lamp(DIM, 3.56); lamp(RED, 3.63);
+      tl.set("#s08-mark", { opacity: 1 }, 3.5);
+      tl.fromTo("#s08-card", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.28, ease: "power3.out" }, 3.63);
+      tl.fromTo(film.words(document.getElementById("s08-body")), { opacity: 0 }, { opacity: 1, duration: 0.06, stagger: 0.045, ease: "none" }, 3.8);
+
+      // Back behind the post, where it is repaired.
+      roll(0.66, 4.25, 0.95, "power2.inOut");
+      film.welds(tl, 10, document.getElementById("s08-sparks"), [{ x: 330, y: 845, from: 5.0, to: 5.6, seed: 8, size: 1.5 }], 1);
+      tl.to("#s08-mark", { opacity: 0, duration: 0.3 }, 5.2);
+
+      // "and is checked again": the same check, and the release.
+      land("#s08-twice", 5.95);
+      roll(1, 5.75, 0.95, "power2.out");
+      scan(6.55, 0.65);
+      lamp(DIM, 7.16); lamp(GREEN, 7.22); lamp(DIM, 7.28); lamp(GREEN, 7.34);
+      tl.set("#s08-open", { opacity: 0 }, 7.34);
+      tl.set("#s08-fixed", { opacity: 1 }, 7.34);
+      tl.set("#s08-card", { borderColor: "#3ddc6b" }, 7.34);
+      tl.fromTo("#s08-flood", { opacity: 0 }, { opacity: 0.5, duration: 0.07, ease: "none" }, 7.34);
+      tl.to("#s08-flood", { opacity: 0, duration: 0.9, ease: "power2.out" }, 7.41);
+
+      // Through the gate and past us; its light fills the frame.
+      roll(1.75, 8.95, 1.02, "power2.in");
+      tl.to("#s08-title, #s08-card", { opacity: 0, filter: "blur(6px)", duration: 0.2, ease: "power1.in" }, 9.35);
+      tl.to("#s08-flood", { opacity: 1, duration: 0.5, ease: "power1.in" }, 9.44);
+
+      window.__timelines["s08-review"] = tl;
+    })();
   </script>
 </template>

@@ -1,18 +1,91 @@
 <template>
+  <!--
+    Your call. The pull request of shot 10 folds down into one button. The reader presses it, and only
+    then does the dock's lamp turn from brass to green. The camera goes on into the light.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
-    #s11-wait img { filter: url(#s11-brass); }
+    #s11-dock { filter: url(#s11-lamp); }
+    #s11-bloom { filter: url(#s11-only) blur(16px); }
+    .s11-row { margin-top: 30px; font-size: 38px; color: var(--dim); }
+    .s11-row b { display: block; font-family: var(--display); font-weight: 600; font-size: 46px; color: var(--ink); }
+    #s11-fold { left: 0; top: 0; width: 640px; height: 130px; transform-origin: 0 0; border-radius: 3px; }
   </style>
   <div id="root" class="shot" data-composition-id="s11-draft" data-width="1920" data-height="1080">
-    <div class="paint" id="s11-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/outbound-dock.webp" alt="" style="top:-470px" /></div>
-    <svg width="0" height="0" style="position:absolute"><filter id="s11-brass" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 5 -1 0 -0.3" /><feColorMatrix in="SourceGraphic" result="c" values="0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0" /><feComposite in="c" in2="m" operator="in" result="r" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge></filter></svg>
-    <div class="paint" id="s11-wait" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/outbound-dock.webp" alt="" style="top:-470px" /></div>
-    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.92) 34%, rgba(11,12,16,.1) 70%)"></div>
-    <h2 class="h" id="s11-title" style="left:110px;top:250px;font-size:128px">The last call<br />is <span class="you">yours</span></h2>
-    <div id="s11-btn" style="position:absolute;left:110px;top:620px;width:640px;height:130px;border-radius:10px;background:var(--you);color:#17120a;font-family:var(--display);font-weight:600;font-size:54px;display:flex;align-items:center;justify-content:center">Ready for review</div>
+    <div class="cam" data-layout-allow-overflow id="s11-cam">
+      <svg viewBox="0 0 1086 1448" id="s11-dock">
+        <defs>
+          <filter id="s11-lamp" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+            <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.3" />
+            <feColorMatrix id="s11-colour" in="SourceGraphic" result="c" values="0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0" />
+            <feComposite in="c" in2="m" operator="in" result="r" />
+            <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+          </filter>
+          <filter id="s11-only" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -6 8 -2 0 -0.3" /></filter>
+        </defs>
+        <image href="assets/art/outbound-dock.webp" width="1086" height="1448" />
+      </svg>
+      <svg viewBox="0 0 1086 1448" id="s11-bloom" class="light"><image href="assets/art/outbound-dock.webp" width="1086" height="1448" /></svg>
+    </div>
+    <div class="shade" id="s11-was" style="background:linear-gradient(to right, rgba(11,12,16,.9) 30%, rgba(11,12,16,0) 62%)"></div>
+    <div class="shade" id="s11-is" style="background:linear-gradient(to right, rgba(11,12,16,.92) 34%, rgba(11,12,16,.1) 70%)"></div>
+    <h2 class="h" id="s11-title" style="left:110px;top:250px;font-size:128px"><span id="s11-t1">The last call</span><br /><span id="s11-t2">is <span class="you">yours</span></span></h2>
+    <div id="s11-fold" style="position:absolute"></div>
+    <div class="panel" id="s11-pr" style="left:110px;top:150px;width:800px;height:780px;padding:46px 52px">
+      <div class="mono" id="s11-tag" style="font-size:36px;color:var(--dim)">Pull request, <span id="s11-word">draft</span></div>
+      <div style="font-family:var(--display);font-weight:600;font-size:58px;line-height:1.08;margin-top:14px">Import and export saved dashboard filters</div>
+      <div class="s11-row"><b>Found</b>review findings, each one listed</div>
+      <div class="s11-row"><b>Fixed</b>what changed because of them</div>
+      <div class="s11-row"><b style="color:var(--you)">Left for you</b>the steps only a person can do</div>
+    </div>
+    <div id="s11-btn" style="position:absolute;left:110px;top:620px;width:640px;height:130px;border-radius:10px;background:var(--you);color:#17120a;font-family:var(--display);font-weight:600;font-size:54px;display:flex;align-items:center;justify-content:center"><span id="s11-label">Ready for review</span></div>
     <svg id="s11-cur" width="70" height="90" viewBox="0 0 35 45" style="position:absolute;left:640px;top:700px"><path d="M3 2 L3 34 L11 27 L17 41 L23 38 L17 25 L28 25 Z" fill="#fff" stroke="#0b0c10" stroke-width="2.5" stroke-linejoin="round" /></svg>
+    <div class="shade" id="s11-sun" style="background:radial-gradient(circle at 1653px 361px, #fff6df 0, #ffd489 24%, #f3a550 62%, #b86a2a 100%)"></div>
   </div>
   <script>
-    window.__timelines["s11-draft"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const BASE = { x: 0, y: -470, scale: 1920 / 1086 };
+      const CLICK = 3.98;
+      gsap.set("#s11-cam", BASE);
+
+      // "It is still a draft."
+      tl.fromTo("#s11-word", { color: "#c3bda7" }, { color: "#e0a24e", duration: 0.12, ease: "none" }, 0.85);
+
+      // The pull request folds into the one thing left to do.
+      tl.fromTo("#s11-pr", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power1.in" }, 1.3);
+      film.lay(tl, 6, document.getElementById("s11-fold"), 640, 130, film.box(110, 150, 800, 780), [
+        { at: 1.4, for: 0.45, to: film.box(110, 620, 640, 130), ease: "power3.inOut" },
+      ]);
+      tl.fromTo("#s11-fold", { backgroundColor: "rgba(11,12,16,0.92)" }, { backgroundColor: "rgba(224,162,78,1)", duration: 0.25, ease: "power1.in" }, 1.6);
+      tl.fromTo("#s11-was", { opacity: 1 }, { opacity: 0, duration: 0.45, ease: "none" }, 1.4);
+      tl.fromTo("#s11-is", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "none" }, 1.4);
+      tl.set("#s11-btn", { opacity: 0 }, 0);
+      tl.set("#s11-btn", { opacity: 1 }, 1.85);
+      tl.set("#s11-fold", { opacity: 0 }, 1.88);
+      tl.fromTo("#s11-label", { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 1.88);
+
+      // "The last decision was never the agent's."
+      tl.fromTo(film.words(document.getElementById("s11-t1")), { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.1, ease: "power2.out" }, 1.95);
+      tl.fromTo(film.words(document.getElementById("s11-t2")), { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.16, ease: "power2.out" }, 2.6);
+
+      // The click. Nothing on the dock changes before it.
+      tl.fromTo("#s11-cur", { x: 420, opacity: 0 }, { x: 0, opacity: 1, duration: 0.75, ease: "power3.out" }, 3.0);
+      tl.fromTo("#s11-cur", { y: 330 }, { y: 0, duration: 0.75, ease: "power2.inOut" }, 3.0);
+      tl.fromTo("#s11-btn", { scale: 1, filter: "brightness(1)" }, { scale: 0.965, filter: "brightness(.8)", duration: 0.05, repeat: 1, yoyo: true, repeatDelay: 0.05, ease: "none", immediateRender: false }, CLICK);
+      const lamp = (values, t) => tl.set("#s11-colour", { attr: { values } }, t);
+      const BRASS = "0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0";
+      const GREEN = "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0";
+      lamp(BRASS, 0); lamp(GREEN, CLICK + 0.13); lamp(BRASS, CLICK + 0.18); lamp(GREEN, CLICK + 0.25);
+      tl.fromTo("#s11-bloom", { opacity: 0 }, { opacity: 1, duration: 0.06, ease: "none" }, CLICK + 0.25);
+      tl.to("#s11-bloom", { opacity: 0.25, duration: 0.9, ease: "power2.out" }, CLICK + 0.31);
+
+      // Released: into the light at the end of the dock.
+      tl.to("#s11-title, #s11-btn, #s11-cur, #s11-is", { opacity: 0, duration: 0.22, ease: "power1.in" }, 5.18);
+      tl.fromTo("#s11-cam", BASE, { ...film.cam(790, 520, 5.5, 1240, 500), duration: 0.85, ease: "power3.in", immediateRender: false }, 5.13);
+      tl.fromTo("#s11-sun", { opacity: 0 }, { opacity: 1, duration: 0.42, ease: "power2.in" }, 5.55);
+
+      window.__timelines["s11-draft"] = tl;
+    })();
   </script>
 </template>

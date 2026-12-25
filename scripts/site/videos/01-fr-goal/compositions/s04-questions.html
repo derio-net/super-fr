@@ -1,31 +1,96 @@
 <template>
+  <!--
+    The run studies the project: its light crosses the frame, wipes the workshop away to the desk, and
+    goes over the car behind the glass. Then it brings one sheet of questions up from the desk. The run
+    writes the questions; every answer is the reader's, in brass.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
+    #s04-sheet { left: 0; top: 0; width: 1080px; height: 840px; transform-origin: 0 0; }
     .s04-q { position: absolute; left: 84px; width: 930px; }
     .s04-ask { font-family: var(--display); font-weight: 600; font-size: 46px; line-height: 1.1; }
     .s04-a { font-size: 42px; margin-top: 12px; color: #8a5200; font-weight: 600; }
+    .s04-beam { position: absolute; top: 0; width: 360px; height: 1080px; background: linear-gradient(to right, transparent, rgba(61, 220, 107, .3) 60%, #b8ffcb 97%, #fff 99%, transparent); }
   </style>
   <div id="root" class="shot" data-composition-id="s04-questions" data-width="1920" data-height="1080">
-    <div class="paint" id="s04-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-paperwork.webp" alt="" style="top:-560px" /></div>
-    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.35), rgba(11,12,16,.86) 52%)"></div>
-    <h2 class="h" id="s04-title" style="left:110px;top:120px;font-size:104px">One round.<br /><span class="you">Yours.</span></h2>
-    <div class="sheet" id="s04-sheet" style="left:730px;top:110px;width:1080px;height:840px">
+    <div class="cam" data-layout-allow-overflow id="s04-cam">
+      <svg viewBox="0 0 1086 1448">
+        <defs>
+          <clipPath id="s04-car"><path d="M813,397 807,394 802,394 799,391 799,388 790,382 781,372 778,372 777,369 757,352 749,352 739,341 729,338 720,338 717,334 704,334 702,331 699,330 684,330 683,328 666,328 665,326 652,326 651,325 624,326 623,324 592,324 591,326 552,325 551,328 534,327 517,330 508,330 507,332 500,332 479,340 466,348 462,352 460,352 446,365 446,371 419,396 411,396 409,398 404,398 399,401 383,404 365,413 364,416 368,420 368,429 364,432 364,436 362,438 362,447 360,448 360,454 356,457 356,479 358,480 358,483 361,485 361,490 364,494 364,503 372,508 372,510 376,514 376,519 383,523 384,527 386,528 386,543 390,546 391,555 399,555 401,557 430,558 431,557 431,526 438,519 447,519 452,521 497,523 499,525 535,525 558,528 582,528 586,530 605,531 607,533 616,535 620,539 624,539 636,550 636,555 640,556 640,563 638,566 638,571 640,572 640,576 643,576 644,578 655,578 657,581 667,581 667,578 672,577 674,572 683,571 683,568 685,567 686,535 689,529 697,521 715,521 726,532 726,539 728,541 733,542 737,545 750,545 752,540 757,535 761,535 768,531 800,530 803,527 804,521 814,520 814,403Z" /></clipPath>
+          <linearGradient id="s04-band" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#3ddc6b" stop-opacity="0" /><stop offset=".8" stop-color="#3ddc6b" stop-opacity=".75" /><stop offset=".97" stop-color="#d5ffe0" /><stop offset="1" stop-color="#3ddc6b" stop-opacity="0" /></linearGradient>
+        </defs>
+        <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
+        <path d="M222,0H812V622L788,632 800,645 812,650V714L222,664V526L250,516 270,508 290,502 292,497 282,480 270,460 255,440 240,424 222,411Z M872,0H1086V398L973,402 966,535 915,535 905,570 872,566Z" fill="#05070b" opacity=".48" />
+        <g clip-path="url(#s04-car)"><rect id="s04-scan" x="200" y="310" width="110" height="280" fill="url(#s04-band)" class="light" /></g>
+      </svg>
+    </div>
+    <div class="shade" id="s04-shade" style="background:linear-gradient(to right, rgba(11,12,16,.35), rgba(11,12,16,.86) 52%)"></div>
+    <h2 class="h" id="s04-title" style="left:110px;top:120px;font-size:104px"><span id="s04-one">One round.</span><br /><span class="you" id="s04-yours">Yours.</span></h2>
+    <div class="sheet" id="s04-sheet">
       <div class="s04-q" id="s04-q1" style="top:72px">
-        <div class="s04-ask">Two filters share a name. Which one wins?</div>
+        <div class="s04-ask" id="s04-w1">Two filters share a name. Which one wins?</div>
         <div class="s04-a" id="s04-a1">&#10003;&ensp;Keep the existing one</div>
       </div>
       <div class="s04-q" id="s04-q2" style="top:318px">
-        <div class="s04-ask">Export one filter, or all of them?</div>
+        <div class="s04-ask" id="s04-w2">Export one filter, or all of them?</div>
         <div class="s04-a" id="s04-a2">&#10003;&ensp;Either, from the same menu</div>
       </div>
       <div class="s04-q" id="s04-q3" style="top:564px">
-        <div class="s04-ask">Who may import?</div>
+        <div class="s04-ask" id="s04-w3">Who may import?</div>
         <div class="s04-a" id="s04-a3">&#10003;&ensp;Anyone who can edit the dashboard</div>
       </div>
     </div>
     <div class="note" id="s04-ex" style="left:110px;top:912px;width:520px;font-size:34px">Example questions</div>
+    <!-- the workshop of shot 3, until the light has crossed it -->
+    <div id="s04-before" style="position:absolute;inset:0;overflow:hidden">
+      <div class="cam" data-layout-allow-overflow id="s04-cage"><svg viewBox="0 0 1086 1448"><image href="assets/art/up-cage.webp" width="1086" height="1448" /></svg></div>
+      <div class="shade" style="background:linear-gradient(to bottom, rgba(11,12,16,.9), rgba(11,12,16,0) 34%)"></div>
+    </div>
+    <div class="s04-beam light" id="s04-beam" data-layout-allow-overflow style="left:-360px"></div>
   </div>
   <script>
-    window.__timelines["s04-questions"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const CAM = { x: 0, y: -560, scale: 1920 / 1086 };
+      const ORDER = film.seen(CAM, [[487, 857], [762, 888], [636, 1101], [253, 1030]]);
+      gsap.set("#s04-cam", CAM);
+      gsap.set("#s04-cage", { x: 0, y: -620, scale: 1920 / 1086 });
+
+      // The light crosses the frame; the desk is behind it.
+      tl.fromTo("#s04-beam", { x: 0 }, { x: 2290, duration: 0.95, ease: "power1.inOut" }, 0.05);
+      tl.fromTo("#s04-before", { clipPath: "inset(0px 0px 0px 0px)" }, { clipPath: "inset(0px 0px 0px 2290px)", duration: 0.95, ease: "power1.inOut" }, 0.05);
+
+      // "It studies the project first": there and back over the car.
+      tl.fromTo("#s04-scan", { attr: { x: 230 } }, { attr: { x: 830 }, duration: 0.9, ease: "sine.inOut" }, 1.0);
+      tl.set("#s04-scan", { attr: { x: -940 }, transformOrigin: "0 0", scaleX: -1 }, 1.9); // turned round
+      tl.to("#s04-scan", { attr: { x: -330 }, duration: 0.6, ease: "sine.inOut" }, 1.92);
+
+      // The questions come up from the desk, one by one.
+      tl.fromTo("#s04-shade", { opacity: 0 }, { opacity: 1, duration: 0.7, ease: "power1.inOut" }, 2.3);
+      tl.fromTo("#s04-sheet", { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, 2.3);
+      film.lay(tl, 10, document.getElementById("s04-sheet"), 1080, 840, ORDER, [
+        { at: 2.32, for: 0.75, to: film.box(730, 110, 1080, 840), ease: "power3.inOut" },
+        { at: 9.32, for: 0.62, to: ORDER, ease: "power3.inOut" },
+      ]);
+      [[1, 3.0], [2, 3.75], [3, 4.5]].forEach(([n, at]) => {
+        tl.fromTo(film.words(document.getElementById(`s04-w${n}`)), { opacity: 0 }, { opacity: 1, duration: 0.08, stagger: 0.055, ease: "none" }, at);
+      });
+      tl.fromTo("#s04-ex", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none" }, 3.6);
+
+      // "One round of questions": and the answers, each written in from the left.
+      tl.fromTo("#s04-one", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power2.out" }, 5.5);
+      [[1, 6.25], [2, 7.05], [3, 7.8]].forEach(([n, at]) => {
+        tl.fromTo(`#s04-a${n}`, { clipPath: "inset(-10% 100% -10% 0%)" }, { clipPath: "inset(-10% 0% -10% 0%)", duration: 0.42, ease: "power1.inOut" }, at);
+      });
+      tl.set("#s04-yours", { opacity: 0 }, 0);
+      film.flicker(tl, "#s04-yours", 6.25, 12);
+
+      // Answered: the sheet goes back down, and the desk is as it was.
+      tl.to("#s04-title, #s04-ex", { opacity: 0, filter: "blur(6px)", duration: 0.2, ease: "power1.in" }, 9.3);
+      tl.to("#s04-shade", { opacity: 0, duration: 0.6, ease: "power1.inOut" }, 9.36);
+      tl.to("#s04-sheet", { opacity: 0, duration: 0.08, ease: "none" }, 9.9);
+
+      window.__timelines["s04-questions"] = tl;
+    })();
   </script>
 </template>

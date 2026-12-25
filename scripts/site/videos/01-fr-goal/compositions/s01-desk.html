@@ -1,12 +1,72 @@
 <template>
+  <!--
+    The desk at the end of the day. Two planes: the factory beyond the glass, and the room with holes
+    cut where the glass is, so the camera's drift moves them at different speeds. The hall lights go out
+    one by one; the work order lights up when the voice says you have something in mind.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
+    #s01-unlit { filter: url(#s01-off); }
   </style>
   <div id="root" class="shot" data-composition-id="s01-desk" data-width="1920" data-height="1080">
-    <div class="paint fade-left" id="s01-art" style="left:600px;top:0;width:1400px;height:1080px"><img src="assets/art/up-paperwork.webp" alt="" style="top:-440px" /></div>
+    <div class="cam" data-layout-allow-overflow id="s01-cam">
+      <svg viewBox="0 0 1086 1448">
+        <defs>
+          <!-- finds the painting's green light and turns it into dull card -->
+          <filter id="s01-off" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+            <feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -6 8 -2 0 -0.3" />
+            <feColorMatrix in="SourceGraphic" result="c" values="0.5 0.1 0 0 0  0.4 0.12 0 0 0  0.28 0.06 0.06 0 0  0 0 0 1 0" />
+            <feComposite in="c" in2="m" operator="in" result="r" />
+            <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge>
+          </filter>
+          <clipPath id="s01-room"><path clip-rule="evenodd" d="M0,0H1086V1448H0Z M222,0H812V622L788,632 800,645 812,650V714L222,664V526L250,516 270,508 290,502 292,497 282,480 270,460 255,440 240,424 222,411Z M872,0H1086V398L973,402 966,535 915,535 905,570 872,566Z" /></clipPath>
+          <clipPath id="s01-order"><path d="M170,820H830V1240H170Z" /></clipPath>
+          <linearGradient id="s01-floor" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#16171a" /><stop offset="1" stop-color="#0b0c0f" /></linearGradient>
+          <filter id="s01-soft"><feGaussianBlur stdDeviation="9" /></filter>
+        </defs>
+        <g id="s01-far">
+          <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
+          <g id="s01-lamps" fill="#090c13" filter="url(#s01-soft)"></g>
+          <rect id="s01-dusk" width="1086" height="800" fill="#05070b" />
+        </g>
+        <g id="s01-near" clip-path="url(#s01-room)">
+          <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
+          <g id="s01-unlit"><image href="assets/art/up-paperwork.webp" width="1086" height="1448" clip-path="url(#s01-order)" /></g>
+          <image id="s01-lit" href="assets/art/up-paperwork.webp" width="1086" height="1448" clip-path="url(#s01-order)" />
+        </g>
+      </svg>
+    </div>
+    <div class="shade" style="background:linear-gradient(to right, var(--ground) 600px, transparent 964px)"></div>
     <h1 class="h" id="s01-title" style="left:110px;top:330px;font-size:136px">While you<br />were away</h1>
   </div>
   <script>
-    window.__timelines["s01-desk"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+
+      // Down from the window to the work order. The factory is further away, so it moves less.
+      tl.fromTo("#s01-cam", { x: 600, y: -40, scale: 1400 / 1086 }, { y: -440, duration: 4.6, ease: "sine.inOut" }, 0.1);
+      tl.fromTo("#s01-far", { y: -26 }, { y: 0, duration: 4.6, ease: "sine.inOut" }, 0.1);
+
+      // "It's the end of the day": the hall lights go out, from the near ones to the far ones.
+      const lamps = [[[337, 42, 62], [1075, 105, 50]], [[700, 125, 50], [903, 114, 36]], [[394, 158, 46], [1037, 194, 44]], [[697, 220, 42], [553, 227, 36], [233, 178, 24], [233, 238, 24]]];
+      gsap.set("#s01-dusk", { opacity: 0 });
+      lamps.forEach((row, i) => {
+        for (const [x, y, r] of row) {
+          const cover = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+          for (const [key, value] of Object.entries({ cx: x, cy: y, rx: r + 14, ry: 26, opacity: 0 })) cover.setAttribute(key, value);
+          document.getElementById("s01-lamps").append(cover);
+          tl.set(cover, { opacity: 1 }, 0.95 + i * 0.34);
+        }
+        tl.set("#s01-dusk", { opacity: 0.12 * (i + 1) }, 0.95 + i * 0.34);
+      });
+
+      // "You have a feature in mind": the order lights up, and its light finds the title.
+      gsap.set("#s01-lit", { opacity: 0 });
+      film.flicker(tl, "#s01-lit", 2.5, 4);
+      tl.fromTo(film.words(document.getElementById("s01-title")), { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, stagger: 0.11, ease: "power2.out" }, 2.62);
+      tl.to("#s01-title", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power2.in" }, 6.72);
+
+      window.__timelines["s01-desk"] = tl;
+    })();
   </script>
 </template>

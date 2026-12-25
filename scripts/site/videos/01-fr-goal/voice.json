@@ -1,14 +1,14 @@
 {
-  "s01-desk": 4.075,
-  "s02-order": 5.077,
-  "s03-cage": 6.741,
-  "s04-questions": 7.552,
-  "s05-leave": 1.6,
-  "s06-plan": 4.075,
-  "s07-build": 4.224,
-  "s08-review": 5.867,
-  "s09-record": 5.205,
-  "s10-return": 6.08,
-  "s11-draft": 3.563,
-  "s12-close": 3.136
+  "s01-desk": {"duration": 4.075, "pauses": [[1.1, 1.54]]},
+  "s02-order": {"duration": 5.077, "pauses": [[1.45, 1.78], [2.69, 3.14]]},
+  "s03-cage": {"duration": 6.741, "pauses": [[4.01, 4.54]]},
+  "s04-questions": {"duration": 7.552, "pauses": [[1.65, 2.06], [4.75, 5.11], [6.36, 6.69]]},
+  "s05-leave": {"duration": 1.6, "pauses": [[0.73, 0.87]]},
+  "s06-plan": {"duration": 4.075, "pauses": []},
+  "s07-build": {"duration": 4.224, "pauses": [[2.15, 2.57]]},
+  "s08-review": {"duration": 5.867, "pauses": [[0.77, 1.27]]},
+  "s09-record": {"duration": 5.205, "pauses": [[1.69, 2.14]]},
+  "s10-return": {"duration": 6.08, "pauses": [[2.51, 2.95], [3.71, 4.02], [4.81, 5.07]]},
+  "s11-draft": {"duration": 3.563, "pauses": [[1.05, 1.4]]},
+  "s12-close": {"duration": 3.136, "pauses": [[1.09, 1.45]]}
 }

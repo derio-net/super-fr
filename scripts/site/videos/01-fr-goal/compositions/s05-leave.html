@@ -1,13 +1,90 @@
 <template>
+  <!--
+    The quiet one. The camera comes up to the glass, the lamp goes out, and with the room dark the
+    line behind the window starts: lights first, then the cars. Then the camera goes through the glass.
+    Planes: the factory (its cars cut out, so that they can move), and the room with the window as a hole.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
   </style>
   <div id="root" class="shot" data-composition-id="s05-leave" data-width="1920" data-height="1080">
-    <div class="paint" id="s05-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-paperwork.webp" alt="" style="top:-400px" /></div>
-    <!-- the lamp goes out: only the factory beyond the glass stays lit -->
-    <div class="shade" id="s05-dark" style="background:radial-gradient(ellipse 760px 520px at 180px 470px, rgba(6,7,11,.96), rgba(6,7,11,.9) 45%, transparent 100%), linear-gradient(to top, rgba(6,7,11,.82) 30%, rgba(6,7,11,0) 62%)"></div>
+    <div class="cam" data-layout-allow-overflow id="s05-far">
+      <svg viewBox="0 0 1086 1448">
+        <defs>
+          <path id="s05-outline" d="M813,397 807,394 802,394 799,391 799,388 790,382 781,372 778,372 777,369 757,352 749,352 739,341 729,338 720,338 717,334 704,334 702,331 699,330 684,330 683,328 666,328 665,326 652,326 651,325 624,326 623,324 592,324 591,326 552,325 551,328 534,327 517,330 508,330 507,332 500,332 479,340 466,348 462,352 460,352 446,365 446,371 419,396 411,396 409,398 404,398 399,401 383,404 365,413 364,416 368,420 368,429 364,432 364,436 362,438 362,447 360,448 360,454 356,457 356,479 358,480 358,483 361,485 361,490 364,494 364,503 372,508 372,510 376,514 376,519 383,523 384,527 386,528 386,543 390,546 391,555 399,555 401,557 430,558 431,557 431,526 438,519 447,519 452,521 497,523 499,525 535,525 558,528 582,528 586,530 605,531 607,533 616,535 620,539 624,539 636,550 636,555 640,556 640,563 638,566 638,571 640,572 640,576 643,576 644,578 655,578 657,581 667,581 667,578 672,577 674,572 683,571 683,568 685,567 686,535 689,529 697,521 715,521 726,532 726,539 728,541 733,542 737,545 750,545 752,540 757,535 761,535 768,531 800,530 803,527 804,521 814,520 814,403Z" />
+          <clipPath id="s05-car"><use href="#s05-outline" /></clipPath>
+          <!-- what the cars uncover: the car's outline, the window's right strip and the next car -->
+          <mask id="s05-gap"><use href="#s05-outline" fill="#fff" stroke="#fff" stroke-width="8" /><path d="M200,318H346V548H200Z M806,318H925V552H806Z" fill="#fff" /></mask>
+          <pattern id="s05-mesh" width="11" height="11" patternUnits="userSpaceOnUse"><path d="M0,0H11M0,0V11" stroke="#5a4214" stroke-width="2.4" /></pattern>
+          <clipPath id="s05-post"><path d="M337,318H358V546H337Z" /></clipPath>
+          <clipPath id="s05-bay"><path d="M284,318H339V416H284Z" /></clipPath>
+          <clipPath id="s05-rail"><path d="M432,546H500V604H432Z" /></clipPath>
+        </defs>
+        <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
+        <g mask="url(#s05-gap)"><rect x="200" y="410" width="730" height="150" fill="#12120f" /><rect x="200" y="410" width="730" height="138" fill="url(#s05-mesh)" /><path d="M200,434H930M200,519H930" stroke="#8a5f14" stroke-width="7" /><g id="s05-fence"></g></g>
+        <g id="s05-line">
+          <g transform="translate(-556 6)"><image href="assets/art/up-paperwork.webp" width="1086" height="1448" clip-path="url(#s05-car)" /></g>
+          <image href="assets/art/up-paperwork.webp" width="1086" height="1448" clip-path="url(#s05-car)" />
+        </g>
+        <rect id="s05-dusk" width="1086" height="800" fill="#05070b" />
+        <!-- the painted room is still under this plane; the glass must not show it as we go through -->
+        <path d="M-50,0H214V676L812,714 872,566 960,530 973,400 1086,398H1200V1448H-50Z" fill="#06070b" />
+      </svg>
+      <canvas id="s05-weld" class="light" width="1086" height="1448"></canvas>
+    </div>
+    <div class="cam" data-layout-allow-overflow id="s05-near">
+      <svg viewBox="0 0 1086 1448">
+        <defs>
+          <clipPath id="s05-room"><path clip-rule="evenodd" d="M0,0H1086V1448H0Z M222,0H812V622L788,632 800,645 812,650V714L222,664V526L250,516 270,508 290,502 292,497 282,480 270,460 255,440 240,424 222,411Z M872,0H1086V398L973,402 966,535 915,535 905,570 872,566Z" /></clipPath>
+          <radialGradient id="s05-bulb" cx="180" cy="520" r="130" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1 0 0 .5 0 260)"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".9" /><stop offset="1" stop-color="#ff7a1c" stop-opacity="0" /></radialGradient>
+        </defs>
+        <image href="assets/art/up-paperwork.webp" width="1086" height="1448" clip-path="url(#s05-room)" />
+        <g clip-path="url(#s05-room)"><path id="s05-night" d="M0,0H1086V1448H0Z" fill="#06070b" /></g>
+        <ellipse id="s05-ember" cx="180" cy="520" rx="130" ry="65" fill="url(#s05-bulb)" class="light" />
+      </svg>
+    </div>
   </div>
   <script>
-    window.__timelines["s05-leave"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const svg = (attrs, parent) => {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", "image");
+        for (const [key, value] of Object.entries({ href: "assets/art/up-paperwork.webp", width: 1086, height: 1448, ...attrs })) el.setAttribute(key, value);
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.append(el);
+        parent.append(g);
+        return g;
+      };
+      // The fence behind the cars is one bay of the painting's own fence, repeated.
+      const fence = document.getElementById("s05-fence");
+      for (let i = -2; i < 12; i++) if (i) svg({ "clip-path": "url(#s05-bay)" }, fence).setAttribute("transform", `translate(${i * 55} ${i * 0.4})`);
+      for (const x of [-120, 118, 236, 354, 472, 570]) svg({ "clip-path": "url(#s05-post)" }, fence).setAttribute("transform", `translate(${x} 0)`);
+      for (const x of [-60, 206]) svg({ "clip-path": "url(#s05-rail)" }, fence).setAttribute("transform", `translate(${x} ${x * 0.1})`);
+
+      const FROM = { x: 0, y: -560, scale: 1920 / 1086 };
+      const UP = { x: 0, y: -400, scale: 1920 / 1086 };
+      const lift = { duration: 1.7, ease: "sine.inOut" };
+      tl.fromTo("#s05-near", FROM, { ...UP, ...lift }, 0);
+      tl.fromTo("#s05-far", { ...FROM, y: -545 }, { ...UP, ...lift }, 0);
+
+      // "And you go": the lamp. The bulb holds a little heat.
+      tl.fromTo("#s05-night", { opacity: 0 }, { opacity: 0.9, duration: 0.07, ease: "none" }, 2.0);
+      tl.fromTo("#s05-ember", { opacity: 0 }, { opacity: 0.5, duration: 0.05, ease: "none" }, 2.0);
+      tl.to("#s05-ember", { opacity: 0, duration: 0.9, ease: "power2.out" }, 2.06);
+
+      // The line wakes up, and moves.
+      tl.set("#s05-dusk", { opacity: 0.48 }, 0);
+      [0.3, 0.42, 0.16, 0.24, 0].forEach((opacity, i) => tl.set("#s05-dusk", { opacity }, 2.75 + [0, 0.07, 0.4, 0.47, 0.85][i]));
+      tl.fromTo("#s05-line", { x: 0 }, { x: 78, duration: 2.7, ease: "power2.in" }, 2.8);
+      film.welds(tl, 5.5, document.getElementById("s05-weld"), [{ x: 640, y: 258, from: 3.75, to: 4.2, seed: 5, size: 0.45 }], 1);
+
+      // Through the glass: the frame passes us faster than the factory comes closer.
+      const through = { duration: 1.13, ease: "power2.in" };
+      tl.fromTo("#s05-near", UP, { ...film.cam(530, 400, 9), ...through, immediateRender: false }, 4.35);
+      tl.fromTo("#s05-far", UP, { ...film.cam(566, 420, 3.2), ...through, immediateRender: false }, 4.35);
+      tl.fromTo("#s05-far, #s05-near", { filter: "blur(0px)" }, { filter: "blur(4px)", duration: 0.35, ease: "power2.in", immediateRender: false }, 5.15);
+
+      window.__timelines["s05-leave"] = tl;
+    })();
   </script>
 </template>

@@ -1,17 +1,59 @@
 <template>
+  <!--
+    The painted order lifts off the desk and turns to face us until it is the frame. The goal is typed on
+    it, then its constraints, and the reader's own seal, in brass, hands it over.
+  -->
   <style>
     #root { position: absolute; inset: 0; }
+    #s02-sheet { left: 0; top: 0; width: 1380px; height: 630px; padding: 84px 100px; transform-origin: 0 0; }
   </style>
   <div id="root" class="shot" data-composition-id="s02-order" data-width="1920" data-height="1080">
-    <div class="paint" id="s02-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-paperwork.webp" alt="" style="top:-1010px" /></div>
-    <div class="shade" style="background:rgba(11,12,16,.55)"></div>
-    <div class="sheet" id="s02-sheet" style="left:270px;top:220px;width:1380px;height:630px;padding:84px 100px">
+    <div class="cam" data-layout-allow-overflow id="s02-cam">
+      <svg viewBox="0 0 1086 1448">
+        <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
+        <path d="M222,0H812V622L788,632 800,645 812,650V714L222,664V526L250,516 270,508 290,502 292,497 282,480 270,460 255,440 240,424 222,411Z M872,0H1086V398L973,402 966,535 915,535 905,570 872,566Z" fill="#05070b" opacity=".48" />
+      </svg>
+    </div>
+    <div class="shade" id="s02-left" style="background:linear-gradient(to right, var(--ground) 600px, transparent 964px)"></div>
+    <div class="shade" id="s02-shade" style="background:rgba(11,12,16,.55)"></div>
+    <div class="sheet" id="s02-sheet">
       <div class="mono" id="s02-cmd" style="font-size:44px;font-weight:600;color:#1f6b36">/fr-goal</div>
       <div id="s02-goal" style="font-family:var(--display);font-weight:600;font-size:104px;line-height:1.04;letter-spacing:-.02em;margin-top:28px">Add import and export of saved dashboard filters.</div>
       <div id="s02-rules" style="font-size:46px;line-height:1.32;margin-top:44px;color:#45423a">Preserve existing filters, use a documented JSON format, and include migration tests.</div>
+      <svg id="s02-seal" viewBox="-100 -100 200 200" width="190" height="190" style="position:absolute;left:1146px;top:44px" fill="none" stroke="#a8690f"><circle r="88" stroke-width="9" /><circle r="70" stroke-width="3" stroke-dasharray="3 7" /><path d="M-34,2 -8,30 38,-28" stroke-width="15" /></svg>
     </div>
   </div>
   <script>
-    window.__timelines["s02-order"] = gsap.timeline({ paused: true });
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      const DESK = { x: 600, y: -440, scale: 1400 / 1086 }; // where shot 1 leaves the camera
+      const ORDER = [[487, 857], [762, 888], [636, 1101], [253, 1030]]; // the painted sheet's corners
+
+      // The object becomes the frame.
+      tl.fromTo("#s02-cam", DESK, { x: 0, y: -1010, scale: 1920 / 1086, duration: 1.0, ease: "power2.inOut" }, 0);
+      tl.fromTo("#s02-left", { opacity: 1 }, { opacity: 0, duration: 0.8, ease: "power1.inOut" }, 0.1);
+      tl.fromTo("#s02-shade", { opacity: 0 }, { opacity: 1, duration: 0.7, ease: "power1.inOut" }, 0.2);
+      tl.fromTo("#s02-sheet", { opacity: 0 }, { opacity: 1, duration: 0.14, ease: "none" }, 0);
+      film.lay(tl, 7.5, document.getElementById("s02-sheet"), 1380, 630, film.seen(DESK, ORDER), [
+        { at: 0.06, for: 0.92, to: film.box(270, 220, 1380, 630), ease: "power3.inOut" },
+      ]);
+
+      // Written as the voice says it: the command, "the outcome", then "what should be true".
+      const type = (id, at, each) => tl.fromTo(film.letters(document.getElementById(id)), { opacity: 0 }, { opacity: 1, duration: 0.01, stagger: each }, at);
+      type("s02-cmd", 0.95, 0.05);
+      type("s02-goal", 1.5, 0.045);
+      type("s02-rules", 4.1, 0.022);
+
+      // The seal: down hard, and the sheet gives a little under it.
+      tl.set("#s02-seal", { opacity: 0 }, 0);
+      tl.fromTo("#s02-seal", { scale: 1.9, rotation: -4 }, { scale: 1, rotation: -11, duration: 0.13, ease: "power3.in", transformOrigin: "50% 50%" }, 6.42);
+      tl.fromTo("#s02-seal", { opacity: 0 }, { opacity: 0.9, duration: 0.05, immediateRender: false }, 6.46);
+      tl.fromTo("#s02-cam", { y: -1010 }, { y: -1004, duration: 0.04, repeat: 1, yoyo: true, immediateRender: false }, 6.55);
+
+      // The desk goes dark round the sheet, which stays where it is: shot 3 starts from it.
+      tl.to("#s02-cam", { opacity: 0, duration: 0.35, ease: "power1.in" }, 7.1);
+
+      window.__timelines["s02-order"] = tl;
+    })();
   </script>
 </template>
