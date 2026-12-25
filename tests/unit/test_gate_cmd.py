@@ -1515,11 +1515,13 @@ def test_a_pass_closes_a_tracker_by_another_pr_authors_login(
     assert [c[1]["number"] for c in fake.calls if c[0] == "close_issue"] == closed
 
 
-def test_keep_takes_a_tracker_by_another_pr_authors_login(keep_forge: Any) -> None:
-    """l-tests-r3 (R7): the check before the pass knows the second host's tracker too."""
+@pytest.mark.parametrize("retry", [False, True])
+def test_keep_takes_a_tracker_by_another_pr_authors_login(keep_forge: Any, retry: bool) -> None:
+    """R7: the check before the pass knows the second host's tracker too, and so does the one
+    of a retry over a gate that passed already."""
     from fr.gatebackfill import trackers
 
-    fake = keep_forge(["gate:tester"])
+    fake = _gate_passed_by_fr(keep_forge) if retry else keep_forge(["gate:tester"])
     _with_tracker(fake)
     fake.issue_authors[(REPO, 12)] = "fr-two"
     fake.remote_tree[(REPO, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"

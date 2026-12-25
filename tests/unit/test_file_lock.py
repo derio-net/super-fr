@@ -258,6 +258,16 @@ def test_the_user_s_own_sticky_directory_nobody_else_writes_is_accepted(native_h
     assert _mode(directory) == 0o1700
 
 
+def test_a_directory_reached_through_a_link_is_judged_by_its_target(native_herdr_cache):
+    target, link = native_herdr_cache / "target", native_herdr_cache / "link"
+    target.mkdir()
+    target.chmod(0o775)
+    link.symlink_to(target)
+    with file_lock.exclusive_file_lock(link / "shared.lock"):
+        pass
+    assert _mode(target) == 0o755 and (target / "shared.lock").is_file()
+
+
 def test_the_user_s_own_loose_file_becomes_private(native_herdr_cache):
     path = native_herdr_cache / "shared.lock"
     path.write_text("")

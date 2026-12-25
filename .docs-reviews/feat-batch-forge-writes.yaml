@@ -1,6 +1,6 @@
 reviewed: 2026-12-25
 pages:
-  docs/epics.md: "still true: the epic author trust read moved to triage.config_trust.reviewed_config, unchanged in effect"
+  docs/epics.md: "still true: the epic author trust read moved to triage.config_trust.reviewed_config; only the refusal's text changed, which now names a failed read"
   docs/explainers/fr-acceptance.md: "still true: acceptance comment now knows the workflow bot by its account type; no command or flag changed"
   docs/explainers/fr-debugging.md: "still true: journal resolve still trusts only the account it runs as"
   docs/explainers/fr-devops-gate.md: "still true: gate pass adds the repo's pr_authors to the trackers it closes, documented in gate-backfill.md"

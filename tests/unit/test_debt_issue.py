@@ -411,6 +411,25 @@ def test_a_debt_issue_by_a_pr_authors_login_is_refreshed(
     assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
 
 
+def test_a_pr_authors_login_counts_where_the_viewer_cannot_be_read(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r4: the token of a workflow may not read `/user`; no duplicate is opened."""
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "fr-two"
+
+    def forbidden() -> str:
+        raise RuntimeError("HTTP 403: Resource not accessible by integration (user)")
+
+    gh.authenticated_login = forbidden  # type: ignore[method-assign]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
+
+
 def test_a_debt_issue_by_a_pr_authors_login_is_closed_at_zero_debt(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

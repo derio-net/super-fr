@@ -153,6 +153,35 @@ def test_plain_forge_still_checks_author_of_valid_index(issue_forge, trusted: bo
         assert not why
 
 
+@pytest.mark.parametrize("cause", ["rules", "tip", "forge", "raw"])
+def test_a_failed_read_of_the_trust_configuration_names_its_file_and_cause(
+    issue_forge, monkeypatch: pytest.MonkeyPatch, cause: str
+) -> None:
+    """l-errors-r1: the issue and its index were read, so the refusal does not blame them; it
+    carries what the failed read said, with no credential in it."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
+    from fr.epic.guards import admission_refusal
+    from fr.triage.errors import ForgeError
+
+    from tests.unit.fakes import FakeGhError, valid_epic_index
+
+    kinds = {
+        "rules": ProtectionReadError,
+        "tip": UncheckedTipError,
+        "forge": ForgeError,
+        "raw": FakeGhError,
+    }
+
+    def down(*_: object) -> None:
+        raise kinds[cause]("HTTP 502 from https://me:hunter2@example.invalid/x")
+
+    monkeypatch.setattr("fr.triage.collect.read_config_lenient", down)
+    issue_forge.issues["acme/widgets", 123].body = valid_epic_index()
+    why = admission_refusal(issue_forge, "acme/widgets", 123)
+    assert why.startswith("acme/widgets#123: cannot read .fr/triage.yaml for epic author trust: ")
+    assert "HTTP 502" in why and "hunter2" not in why
+
+
 @pytest.mark.parametrize("case", ["children", "index", "failed", "incomplete"])
 def test_parent_or_unknown_issue_refuses_start_before_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, issue_forge, case: str

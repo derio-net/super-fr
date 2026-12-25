@@ -746,6 +746,21 @@ def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(
     assert ("is an fr-owned tracker" in rep.lines()[0]) is not adopted, rep.lines()
 
 
+def test_an_adopt_decision_for_the_comment_s_key_still_applies() -> None:
+    """l-tests-r6: the body holds another key than the one the plan adopts the issue for."""
+    other = "row:r-one"
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(other, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(other, decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 0
+    assert "is an fr-owned tracker" not in rep.lines()[0], rep.lines()
+
+
 @pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
 def test_a_link_comment_by_another_pr_authors_login_is_not_posted_twice(
     author: str, posted: int

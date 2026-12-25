@@ -44,6 +44,9 @@ specs, plans, journals and runs of every feature there, not only those of this c
 6. **Close** — after key discharge, `--yes` closes eligible tracked-only trackers listed
    under `Trackers to close` in the preview.
 
+Under stealth only the dry run and the preview of a pass work. `--yes` exits 2 before any write,
+for `fr gate backfill` and `fr gate pass` alike, because fr writes nothing to that repo's forge.
+
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
 triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker
 names that PR and gate. It closes each one with the comment "Gate <g> passed on #<pr>: <notes>".
@@ -179,10 +182,10 @@ Comments carry these markers:
 
 A second `--yes` uses them to know what is already done, so it makes no forge write. Only the
 trackers and comments of this account, or of a login in the repo's `pr_authors`
-(`.fr/triage.yaml` in the repo's configuration space: the `fr-config` branch under quiet, where
-the key counts only while that branch requires reviewed pull requests or an owner's grant covers
-it), count. So a second host that runs as another
-listed account files no second tracker and posts no second comment. The closing of trackers at
+(`.fr/triage.yaml` on the repo's default branch, or under quiet on `fr-config`, where the key
+counts only while that branch requires reviewed pull requests or an owner's grant covers it),
+count. So a second host that runs as another listed account files no second tracker and posts no
+second comment. The closing of trackers at
 a gate pass trusts the same logins. When fr cannot read `pr_authors`, it says so in one line
 and trusts this account alone.
 

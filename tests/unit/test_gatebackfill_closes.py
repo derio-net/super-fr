@@ -830,6 +830,45 @@ def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_list
     assert env.closes() == [] and env.writes() == ["comment_issue"]
 
 
+def test_a_tracker_adopted_after_the_dry_run_is_not_closed(env: Env) -> None:
+    """l-tests-r1: the plan file still names it as one to close."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#5"]
+    text = t.adopt_passed_comment(DONE, "tester", 41, repo_root=env.root)
+    env.fake.issue_comments[(REPO, 5)] = [{"author": ME, "body": text}]
+    env.yes()
+    assert env.closes() == []
+
+
+def test_two_trusted_logins_trackers_for_one_key_both_close(env: Env) -> None:
+    """l-tests-r3 (R7): the duplicate two hosts filed; neither holds the key against the
+    other."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.tracked_only(6)
+    env.fake.issue_authors[(REPO, 6)] = "fr-two"
+    env.dry()
+    assert sorted(c["ref"] for c in env.plan()["closes"]) == [f"{REPO}#5", f"{REPO}#6"]
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert sorted(env.closes()) == [5, 6]
+
+
+def test_an_adoption_for_another_key_leaves_the_discharged_one_listed(env: Env) -> None:
+    """l-tests-r5: the body tracks DONE as tracked only, the comment adopts OWED."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.fake.issue_comments[(REPO, 5)] = [
+        {"author": ME, "body": t.adopt_comment(OWED, "tester", 41)}
+    ]
+    env.dry()
+    assert [(c["key"], c["ref"]) for c in env.plan()["closes"]] == [(DONE, f"{REPO}#5")]
+
+
 def test_a_held_tracker_of_another_pr_authors_login_is_the_entry_s_tracker(env: Env) -> None:
     """l-tests-r3 (R7): the dry run finds the second host's tracker, so `--yes` files none."""
     env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
