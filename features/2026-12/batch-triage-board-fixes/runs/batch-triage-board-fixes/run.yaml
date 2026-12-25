@@ -195,7 +195,52 @@ steps:
           reviewer: SpecPlanReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T06:51:49+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-25T06:51:49+00:00'
+          ticket:
+            id: 6784256fe15c9ed3b49290dc2a766f4905ed2ff7ec35f5b719c882313d2c44fd
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-board-fixes
+              plan: plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+            effect: command
+            inputs:
+              spec: 3c01355c3a8a9a9ad30649671ef8fba4dad74848fcbb1895bff4e7c0dd12d60f
+              plan: d5c2dee32c9a6fa6aad34486f44bf16c74dfeaa45b208bffac7fa4538595231a
+            product_head: 0b7e2c496f868a3a250e6789409c6504fffdc351
+            code_tree: 10e90f375a24827971a0759a5108dc91cf4dd8e1ce5664896030601c740a4f8e
+            changes: []
+            predecessor: a1778d1379a0d2eee6e9d1fbeff25b584b868c898055d72cf90732d7ffed4497
+            revision: 63dbba6dc0e6adea6eb9ead4b6d0e2ce484c2bd37883853a9c660be03b02a18a
+            transitions: []
   implement:
     state: pending
     members:
