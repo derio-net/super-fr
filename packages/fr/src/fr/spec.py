@@ -749,5 +749,42 @@ def declares_nothing_to_walk(step: Step) -> bool:
     return _NOTHING_TO_WALK_RE.match(step.text.strip()) is not None
 
 
+_NONE_RE: Final = re.compile(r"none\s*(?:[:—–]|\.?\s*$)", re.IGNORECASE)
+"""How a list item that means "there is no step" reads: the word alone, or the word and a colon
+or a dash. `None of the pages may break` and `None (the default) is selected` are steps."""
+
+
+def test_plan_refusal(text: str, spec_rel: str) -> str | None:
+    """Why the spec *text*'s Test Plan is not one fr can close out (gh#2216), or None: a section
+    with no list item that does not declare `Nothing to walk`, or a listed step no gate owns
+    that says `None: ...`. fr reads both as an open step, which holds the close-out after the
+    merge until a person records it, so the author is told before delivery
+    (`fr.ops.prose.spec_test_plan_refusal`). A near-miss heading is another check's."""
+    try:
+        steps = test_plan_steps(text)
+    except TestPlanHeadingError:
+        return None
+    unread = [
+        s
+        for s in steps
+        if not declares_nothing_to_walk(s)
+        and (
+            s.line is None
+            or (s.gate is None and s.op is None and not s.probes and _NONE_RE.match(s.text))
+        )
+    ]
+    if not unread:
+        return None
+    said = unread[0].text
+    said = said if len(said) <= 80 else f"{said[:79]}…"  # noqa: PLR2004
+    return (
+        f"{spec_rel}: its `{TEST_PLAN_HEADING}` says {said!r}, which fr reads as an open step "
+        "that holds the close-out after the merge. Write each check as a list item "
+        "(`1. <what to do and see>`), or, when nothing is left to check after the merge, the one "
+        "line `Nothing to walk: <reason>`"
+    )
+
+
+test_plan_refusal.__test__ = False  # type: ignore[attr-defined]  # not a pytest test
 test_plan_steps.__test__ = False  # type: ignore[attr-defined]  # not a pytest test
 test_plan_section.__test__ = False  # type: ignore[attr-defined]

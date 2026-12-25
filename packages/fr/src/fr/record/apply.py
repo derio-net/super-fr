@@ -1007,9 +1007,14 @@ class _Amending:
     record gives none), and the row each amendment leaves, so a second amendment of
     one row in the same record builds on the first."""
 
-    def __init__(self, repo_root: Path, feature: str | None) -> None:
+    def __init__(
+        self, repo_root: Path, feature: str | None, ledger: tuple[str, Path] | None = None
+    ) -> None:
         self.repo_root = repo_root
         self._feature = feature
+        self._ledger = ledger
+        """The merged feature an after-merge write goes to, and its fragment there: what this
+        checkout committed to it and did not push counts (`fr.placement.ledger.with_unpushed`)."""
         self._merged: frozenset[str] | None = None
         self._current: Any = None
         self.rows: dict[str, Any] = {}
@@ -1022,12 +1027,21 @@ class _Amending:
 
     def _fold(self) -> Any:
         if self._current is None:
-            from fr.acceptance.fold import effective
+            from fr.acceptance.fold import effective, fold_outside_with
             from fr.acceptance.model import AcceptanceError
+            from fr.placement.ledger import with_unpushed
+            from fr.settings import SettingsError
 
             try:
-                self._current = effective(self.repo_root)
-            except AcceptanceError as e:
+                text = with_unpushed(self.repo_root, self._ledger[1]) if self._ledger else None
+                if self._ledger is None or text is None:
+                    self._current = effective(self.repo_root)
+                else:
+                    fid, path = self._ledger
+                    name = layout_for(self.repo_root).name_of(path)
+                    held = {fid: {name: text}}
+                    self._current = fold_outside_with(self.repo_root, None, ledger=held)
+            except (AcceptanceError, SettingsError) as e:
                 raise RecordRefusedError(f"the acceptance fragments do not fold: {e}") from e
             self.rows = {r.id: r for r in self._current.matrix.rows}
         return self._current
@@ -1510,7 +1524,11 @@ def _acceptance_writes(
         if any(getattr(item, "status", None) == "ci" for item in record.acceptance)
         else None
     )
-    amending = _Amending(repo_root, default_feature)
+    amending = _Amending(
+        repo_root,
+        default_feature,
+        (ledger.feature, place("")) if ledger is not None else None,
+    )
     amending.by_spec = not outside
     if outside:
         # Under quiet and stealth "merged on the default ref" is a row another feature's

@@ -258,16 +258,21 @@ def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> Non
 
 def deliver_prose_gate(repo_root: Path, state: RunState) -> None:
     """Spec 2026-12-01-post-merge-steps R3: refuse a run whose spec writes a post-merge
-    operator step as prose, with the message `brainstorm` and spec-review give, before the
-    PR body is rendered. A run with no spec, or a spec file that is not there, passes."""
+    operator step as prose, or whose Test Plan the close-out could not read (gh#2216), with
+    the message `brainstorm` and spec-review give, before the PR body is rendered. A run with
+    no spec, or a spec file that is not there, passes."""
     from fr.artifacts.paths import emitted_path
-    from fr.ops.prose import spec_prose_refusal
+    from fr.ops.prose import spec_prose_refusal, spec_test_plan_refusal
     from fr.requirements import run_spec
 
     spec_rel = run_spec(state)
     if spec_rel is None:
         return
-    if (refusal := spec_prose_refusal(spec_rel, emitted_path(repo_root, spec_rel))) is not None:
+    spec = emitted_path(repo_root, spec_rel)
+    refusal = spec_prose_refusal(spec_rel, spec) or spec_test_plan_refusal(
+        repo_root, spec_rel, spec
+    )
+    if refusal is not None:
         raise RunRefusal((Say(f"refused: {refusal}", markup=False, soft_wrap=True),), 2)
 
 
