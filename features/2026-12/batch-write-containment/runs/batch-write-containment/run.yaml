@@ -6,9 +6,54 @@ started: '2026-12-24T23:25:16+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-25T09:40:49+00:00'
     emitted:
       debug: debug/batch-write-containment.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-25T09:40:49+00:00'
+          ticket:
+            id: 53c23f61a7623e7d6ba4c8b92e3ba6ba07cd1dfdb6c82adb71f8bc87a9238792
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-write-containment
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 6c141f1852d16f594931a7c530ec034d9a86c4be
+            code_tree: f56566ed03c0c09670ae5ff8b0011a5490be6528d2e12c0987aff2cd58a05deb
+            changes: []
+            predecessor: abe4341bae62df13ced0dc73bb7ad69f348dcb62e668cc0b67b88b7bbddf5068
+            revision: 947c2620305b086114c4bcaf99cf02e29c3212b8c941757bd9fc14fbe7a88961
+            transitions: []
+          harness: omp
+          session: 408bca9d-0a38-45b3-9869-f8c390c22604
   review:
     state: pending
   deliver:
