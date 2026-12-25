@@ -494,3 +494,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2254.
 ### l-docs-accuracy-r1-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r1: fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
 
 One of the items of #2254, which the operator chose to file as one issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved-2 created=2026-12-25T16:59:12+00:00 state=open resolves=l-docs-accuracy-r2 tracked_by=derio-net/super-fr#2254 -->
+### l-docs-accuracy-r2-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r2: docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
+
+One of the items of #2254, which the operator chose to file as one issue.
