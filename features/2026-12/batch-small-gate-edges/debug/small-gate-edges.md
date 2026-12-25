@@ -116,3 +116,8 @@ unauthorized is the only denial with no space in it, so the only one a name can 
 ### d-r2-resolved · finding [fixed] · resolves d-r2: Push errors are built without output=, so .output holds the echoed command again; refusal_reason still matches GH006/GH013 in a branch name, and GitError's docstring is false
 
 All push errors carry output=exc.output; refusal_reason and is_check_pending read it. Git's status line prints the ref too, so the protection codes match with the colon the forge prints, which a ref cannot hold. A real refused push of fix/GH006 pins it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-25T10:45:33+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: newest_code_mtime's staged-only limit says "unstaged and removed", but a plain rm of a staged file still in the index is missed too, and plain git diff names it
+
+The docstring now says: only ever staged, then removed, unstaged first or not, and names git diff <base or HEAD>.
