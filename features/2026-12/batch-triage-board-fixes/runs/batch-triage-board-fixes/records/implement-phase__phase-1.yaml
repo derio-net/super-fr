@@ -1,0 +1,69 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-12-batch-triage-board-fixes --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-triage-board-fixes/runs/batch-triage-board-fixes/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 14
+run: 2026-12-batch-triage-board-fixes
+step: implement-phase
+item: phase/1
+ticket: da693f7a072f76080c731216b4caa9cc8358502816f4f2df512ddba57c28bc7f
+outcome: blocked
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T5.S3, P1.T5.S4, P1.T5.S5]
+refactor:
+  P1.T1: "the registration move is itself the clean-up; ci_none_at/ci_is_none/SERVICE_PATHS moved to fr.triage.ci_none and triage_queue_cmd's function-level kanban imports went to the top"
+  P1.T2: "the change deletes _KEY_RE, _URL_RE, _REPO_RE, _checked and both _fail helpers; nothing left to fold"
+  P1.T3: "suffix lookup replaces the pairwise comprehension in place; batch.same_file is no longer imported by path_match"
+  P1.T4: "the three copies of the driver-holds-the-lock check in _watch became one helper (driver_holds/yield_to_driver)"
+journal:
+  - kind: decision
+    id: p1-board-reads-conftest-stub
+    phase: 1
+    title: tests/conftest.py stubs the board's live reads (read_board) with the facts' own answers
+    body: |
+      write_board, write_backlog and queue list now build BoardReads through
+      triage_kanban_cmd.read_board, which would call the real forge client and read the
+      settings of the clone the test runs in (super-fr itself). An autouse fixture replaces
+      it with a facts-only BoardReads (every first label counts); tests that exercise the
+      reads re-install the real read_board.
+  - kind: decision
+    id: p1-held-card-needs-you
+    phase: 1
+    title: a card of a held repo (QueueConfig.hold) is needs_you with hint "needs you: queue held: <reason>"
+    body: |
+      wait_of's last row is Wait("queue"); R3 forbids "waiting for the queue", so a held
+      repo's open-PR card is needs_you (Wait you). Admission is refused in readiness._admission
+      (2 lines, outside the design shape) and plan_queue returns one queue-held action.
+  - kind: decision
+    id: p1-history-report-width
+    phase: 1
+    title: History CSS gives the wave report's .wave-scroll width 0 / min-width min(100%, 100vw - 32px)
+    body: |
+      In the waves table cell an overflow box still widened the table (560px to 690px at
+      390px viewport); the rule keeps the report out of the table's sizing so it scrolls in
+      its own box. Measured in Chromium at 390px.
+  - kind: finding
+    id: p1-scenarios-docs-not-done
+    phase: 1
+    state: open
+    review_scope: in
+    title: T6 not done - scenarios, docs/AGENTS.md, change fragment, full quality gate and fast tier
+    body: |
+      The run stopped at its request budget after T5. Owed: tests/scenarios/triage-issue-ref.sh
+      and triage-board-truth.sh (+ registration in tests/integration/test_scenarios.py; the
+      merge-train-label-gate fake gh already serves issue events, permission, check-runs and
+      pulls), docs/explainers/fr-triage.md and AGENTS.md updates, `fr docs check` stamp,
+      `fr change add` (patch), ruff/mypy over the whole tree, mirror syncs, and the fast tier.
+      Acceptance row levels are not set.
+  - kind: lens
+    lens: tests
+    title: conftest stubs read_board for every test; check no surface test depends on live reads by accident
+evidence: {}
+visual:
+  - row: queue-report-fits-phone
+    script: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/report_390.py
+    shots:
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/batches-report-390.png, shows: [batches-report-390]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/batches-report-390-report.png, shows: [batches-report-390]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/batches-report-390-report-scrolled.png, shows: [report-table-scroll]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/history-report-390.png, shows: [history-report-390]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/history-report-390-report.png, shows: [history-report-390]}
+      - {path: /var/folders/dr/4tnkgxrd5gv_j0njc75yd9q00000gp/T/tbf-shots/history-report-390-report-scrolled.png, shows: [report-table-scroll]}
