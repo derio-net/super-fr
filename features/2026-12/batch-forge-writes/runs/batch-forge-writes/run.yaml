@@ -3,7 +3,7 @@ run: 2026-12-batch-forge-writes
 workflow: fr-goal-light@2
 branch: feat/batch-forge-writes
 started: '2026-12-25T11:01:20+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -249,8 +249,8 @@ steps:
           returned: '2026-12-25T11:27:52+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-25T14:55:23+00:00'
+    state: done
+    at: '2026-12-25T14:58:14+00:00'
     members:
     - implement-phase
     - review-phase
@@ -860,7 +860,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T14:55:23+00:00'
           ticket:
@@ -916,9 +916,20 @@ steps:
             - predecessor: bd7251b19e557e588353feb522285300243a8b9c0cf59af0a587a22afd6840f8
               event: claim
               results: {}
+            receipt: 9b20d5965bb5142f1e31db40903562c06f74de7ac2ca9d696304bcf43a5698eb
+            results:
+              journal:plan: 3d2bbfb6ec6c56c659c2076125c653c06c0a9c602518c1847ecd37456b5dd04e
           agent: ForgeWritesPhase2Review
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
+          returned: '2026-12-25T14:58:12+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: ForgeWritesPhase2Review
+          visual: none
+          findings: p2-r1,plan/2026-12-batch-forge-writes--forge-writes/fw-move-lock-flock,plan/2026-12-batch-forge-writes--forge-writes/fw-shared-own-directory
   journal-check:
     state: pending
   lens-review:

@@ -315,3 +315,18 @@ the fix is one except arm and a local helper that gives both refusals of hold_sh
 ### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
 
 the fix is one guard before the tighten in _open_dir; docstrings and the doc passage were updated with it, nothing else to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-25T14:58:04+00:00 phase=2 state=open review_scope=out -->
+### p2-r1 · finding [open] (reviewer: out of scope) · The lock file is opened write-only, so on Linux NFSv4 the shared move lock always fails with EBADF and triage commands refuse on a filesystem that can lock (phase 2)
+
+file_lock._OPEN_FLAGS has O_WRONLY; state_home.hold_shared takes LOCK_SH on it. main opened the file write-only too. Fix: O_RDWR; a FIFO that then opens is still refused by the S_ISREG check. Read from the kernel source, not seen on a live mount.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-25T14:58:04+00:00 phase=2 -->
+### review-p2 · review · Independent review of phase 2: ready, one finding outside the change (p2-r1) (phase 2)
+
+ForgeWritesPhase2Review read both fixes and every caller of the lock helper, and ran 111 tests in the container.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-25T14:58:04+00:00 phase=2 state=open resolves=p2-r1 out_of_scope=true -->
+### p2-r1-resolved · finding [out-of-scope] · resolves p2-r1: The lock file is opened write-only, so on Linux NFSv4 the shared move lock always fails with EBADF and triage commands refuse on a filesystem that can lock (phase 2)
+
+main opens the lock file write-only too; this change only turned the traceback into a refusal.
