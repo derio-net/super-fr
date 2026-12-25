@@ -7,6 +7,7 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/stations/**
+  - packages/fr/src/fr/isolation/mode.py
   - packages/fr/src/fr/commands/hosts_cmd.py
   - plugins/super-fr/defaults/stations/**
 ---
@@ -23,6 +24,7 @@ Two files describe stations, and one command checks them against each other:
 - `fr hosts check` reads both and names every binding that cannot work.
 
 Nothing is dispatched from these files yet. They declare. A later change routes work by them.
+Two keys of the host file already act: `isolation:` and `slots:`.
 
 ## The repo's stations
 
@@ -128,6 +130,7 @@ else `~/.config/fr/hosts.yaml`. It is never in a repo.
 schema_version: 1
 spaces: [example-org/demo, example-org/track@main]
 profiles: [dev]
+isolation: devcontainer
 slots: 4
 bindings:
   developer:
@@ -150,6 +153,8 @@ bindings:
 - `spaces:` on a binding limits it to some of the host's spaces. In another repo the check
   skips it and says so.
 - `profiles:` lists the profiles this host can enter.
+- `isolation:` is how a new workspace on this host isolates, `devcontainer` or `worktree`
+  ([A host without docker](#a-host-without-docker)). Without it nothing changes.
 - `slots:` is the most agent sessions on the host at once
   ([Host capacity](host-capacity.md)).
 - `spaces:` lists the spaces the host serves: `<owner>/<repo>`, or `<owner>/<repo>@<branch>`
@@ -157,6 +162,33 @@ bindings:
 
 `model:` is the model of the station's session. `fr models` still picks the model of each
 agent that session starts. Neither file overrides the other.
+
+### A host without docker
+
+A host with no docker says so once:
+
+```yaml
+schema_version: 1
+isolation: worktree
+```
+
+Every new workspace on the host is then a host worktree, also in a session that another
+program started. A herdr-core terminal, for example, does not get the environment of the
+driver, so a variable you export never reaches the session. This file does.
+
+- `FR_ISOLATION_TARGET` wins over the file, for the one process that has it.
+- A host worktree has the host's own environment and no profile's access. So `fr isolation up
+  --profile <name>` is refused on such a host. The message names the two values of
+  `FR_ISOLATION_TARGET` that settle it. With no profile named, fr uses the host worktree and says on
+  stderr which profiles of the repo do not apply.
+- A workspace that exists keeps the mode it was made in. When it is a host worktree, a named
+  profile is refused, also with `FR_ISOLATION_TARGET=devcontainer`: remove the workspace first.
+  With `FR_ISOLATION_TARGET=worktree` you accept a workspace without that profile's access.
+- When fr cannot read or use the file, each command that must pick a mode stops and names it.
+  Examples are `fr isolation up`, `fr run start` and `fr triage batch adopt` for a new
+  workspace, and `fr isolation gc`. With `FR_ISOLATION_TARGET` set, fr
+  does not read the file for this.
+- An fr older than this key refuses a host file that has it. Upgrade fr on the host first.
 
 ## fr hosts check
 
@@ -170,6 +202,7 @@ and every fallback the same way. It refuses a binding when:
 - the runner says it cannot start the harness;
 - the binding does not provide a capability the station requires;
 - the repo does not have the station's profile, or the host does not list it;
+- the station names a profile, and the host has `isolation: worktree`;
 - the station names no profile, and fr cannot tell the default one;
 - the profile's `reach:` is malformed;
 - the model's provider no longer serves it.
