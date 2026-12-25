@@ -34,14 +34,15 @@ from fr.acceptance.ci import SCAFFOLD_PATHS
 from fr.acceptance.pin import PIN_RE
 
 SUPER_FR_LINE = re.compile(
-    r"git\+https://github\.com/derio-net/super-fr(?:\.git)?@[^#\s\"]+#subdirectory=packages/fr"
+    r"git\+https://github\.com/derio-net/super-fr(?:\.git)?@(?P<ref>[^#\s\"]+)"
+    r"#subdirectory=packages/fr"
 )
 """A super-fr git install, pinned or not, with or without `.git` (R2)."""
 
-_INSTALL_URL = re.compile(
-    r"uv tool install(?:\s+[^\s\"'#]+)*\s+\"(?P<url>git\+https://github\.com/derio-net/"
-    r"super-fr(?:\.git)?@[^#\s\"]+#subdirectory=packages/fr)\""
-)
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+_INSTALL = "uv tool install"
+_FLAGS = re.compile(r"[^\"'#]*\s\"")
+"""What stands between `uv tool install` and the URL: flags, and the URL's opening quote."""
 
 
 @dataclass(frozen=True)
@@ -79,15 +80,19 @@ def install_parts(line: str) -> InstallParts | None:
     """The parts of a super-fr install *line*, or None when the edit cannot be placed safely:
     a quote open at its end, a `#` after the URL that is no comment, or a line continued on
     the next one."""
-    m = _INSTALL_URL.search(line)
+    m = SUPER_FR_LINE.search(line)
     at = _comment_at(line)
-    if m is None or at == -1:
+    if m is None or at == -1 or line[m.end() : m.end() + 1] != '"':
+        return None
+    before = line[: m.start()]
+    command = before.rfind(_INSTALL)
+    if command == -1 or not _FLAGS.fullmatch(before, command + len(_INSTALL)):
         return None
     end = len(line) if at is None else at
-    rest = line[m.end("url") : end]
-    if end < m.end("url") or "#" in rest or rest.rstrip().endswith("\\"):
+    rest = line[m.end() : end]
+    if end < m.end() or "#" in rest or rest.rstrip().endswith("\\"):
         return None
-    return InstallParts(line[: m.start("url")], rest)
+    return InstallParts(before, rest)
 
 
 DEPTH_COMMENT = " # check judges merged rows against the default branch's history"
@@ -213,12 +218,19 @@ class PipelineFacts:
         return 1 if self.unpinned or self.shallow else 2
 
 
+def _pinned(line: str) -> bool:
+    """Whether every super-fr install on the line names a commit, the last with its tag."""
+    return PIN_RE.search(line) is not None and all(
+        _COMMIT.fullmatch(m["ref"]) for m in SUPER_FR_LINE.finditer(line)
+    )
+
+
 def consumer_pipeline_facts(text: str, ci_type: str) -> PipelineFacts:
     """The facts of a pipeline's `text` at `ci_type`'s scaffold path. Pure."""
     # A BOM before line 1 would hide the `name:` header (review p1-r3).
     lines = tuple(line.rstrip("\r") for line in text.removeprefix("\ufeff").split("\n"))
     installs = tuple(
-        InstallLine(i, PIN_RE.search(line) is not None)
+        InstallLine(i, _pinned(line))
         for i, line in enumerate(lines)
         if not line.lstrip().startswith("#") and SUPER_FR_LINE.search(line)
     )

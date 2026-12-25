@@ -609,6 +609,11 @@ def test_two_fr_urls_on_one_line_refuse(tmp_path: Path) -> None:
     _refused(tmp_path, "github-actions", _steps(f"run: {_FORCE} && {_FORCE}"))
 
 
+def test_a_pinned_url_does_not_hide_an_unpinned_one_on_its_line(tmp_path: Path) -> None:
+    line = f"{_FORCE} && {_pin().install_line()}"
+    _refused(tmp_path, "github-actions", _steps(f"run: {line}"))
+
+
 @pytest.mark.parametrize(
     ("ci_type", "text"),
     [

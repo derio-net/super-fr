@@ -5,8 +5,8 @@
 `refs/remotes/origin/fr-config`, by the commit that ref names, never a working tree, and
 fetches it with `origin/fr` at `fr isolation up` and `fr run start` (`fetch_switch`),
 refusing both when `origin` is unreachable. The old location, `settings.yaml` at the root
-of `fr`, is refused since fr 9.2. A
-repo with no `origin` is `repo`, whatever local branches it has.
+of `fr`, is refused since fr 9.2. A repo with no `origin` is `repo`, whatever local
+branches it has.
 
 **The worktree.** Under quiet every artifact lives in a second worktree of `fr`, at
 `~/.cache/fr/worktrees/<repo>/fr`, below `features/<YYYY-MM>/<name>/`
