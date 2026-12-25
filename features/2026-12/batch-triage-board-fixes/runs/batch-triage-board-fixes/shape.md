@@ -20,8 +20,11 @@ fr triage batches, backlog, queue list, and the pages the driver writes
       triage_issue_cmd.py       # reads its ref through issue_ref
       triage_kanban_cmd.py      # board_reads; the watch looks for a driver at every step
       triage_queue_cmd.py       # queue list uses board_reads, notes on stderr
+    debt/render.py, reason_text.py  # a token right after a terminal sequence is masked
     triage/
 +     board_reads.py            # BoardReads and read_board
+      approval.py               # first_refusal: who added the label, and at which head
+      wave_driver_snapshot.py   # the driver queues by first_refusal, as it records
 +     ci_none.py                # ci_none_at, ci_is_none, out of triage_batch_cmd
 +     issue_ref.py              # IssueRef, parse_issue_ref, check_host
       views.py, kanban.py       # take reads
