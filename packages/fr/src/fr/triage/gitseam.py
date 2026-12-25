@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 from fr.safe_spawn import fr_argv, safe_fr_env
 from fr.triage.errors import TriageError
@@ -111,18 +112,20 @@ def _run(
         )
     except subprocess.TimeoutExpired as exc:
         took = f"timed out after {timeout:g}s"
-        raise GitError(f"`{shlex.join(argv)}` {took} in {cwd}", output=took) from exc
+        said = without_url_creds(f"`{shlex.join(argv)}` {took} in {cwd}")
+        raise GitError(said, output=took) from exc
     except OSError as exc:
         raise GitError(f"cannot run {argv[0]}: {exc}") from exc
     if coded:
-        return result.returncode, f"{result.stdout or ''}{result.stderr or ''}"
+        return result.returncode, f"{result.stdout or ''}{without_url_creds(result.stderr or '')}"
     if result.returncode not in ok:
         err, out = result.stderr, result.stdout
         words = (err.decode("utf-8", "replace") if isinstance(err, bytes) else err).strip()
         if not words:
             words = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out).strip()
         words = words or f"exit {result.returncode}"
-        raise GitError(f"`{shlex.join(argv)}` failed in {cwd}: {words}", output=words)
+        said = f"`{shlex.join(argv)}` failed in {cwd}: {words}"
+        raise GitError(without_url_creds(said), output=without_url_creds(words))
     return result.stdout
 
 
@@ -201,7 +204,9 @@ def git_ok(args: list[str], cwd: Path) -> bool:
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(
-            f"`{shlex.join(['git', *args])}` timed out after {GIT_TIMEOUT_SECONDS:g}s in {cwd}"
+            without_url_creds(
+                f"`{shlex.join(['git', *args])}` timed out after {GIT_TIMEOUT_SECONDS:g}s in {cwd}"
+            )
         ) from exc
     except OSError as exc:
         raise GitError(f"cannot run git: {exc}") from exc

@@ -13,6 +13,7 @@ import json
 import re
 from typing import Any
 
+from fr._hosts import without_url_creds
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
 from fr.inert import inert_cell
 from fr.settings import DISABLED
@@ -27,7 +28,6 @@ CELL_LIMIT = 200
 _FIGURES_RE = re.compile(r"<!-- fr-debt-figures:([A-Za-z0-9+/=]*) -->")
 
 
-_URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
 _TOKENS = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
 )
@@ -76,7 +76,7 @@ def redact(text: str) -> str:
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
-    text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
+    text = without_url_creds(text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)
     text = _TOKEN_WORD.sub("token ***", text)

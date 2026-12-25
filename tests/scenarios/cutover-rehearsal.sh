@@ -164,7 +164,7 @@ printf 'pages:\n  - docs/*.md\n' > .fr/docs.yaml
 printf -- '---\ntitle: A\ncovers:\n  - src/*.py\nreviewed: 2026-11-11 first\n---\n# A\n' > docs/a.md
 printf 'schema: 2\nplacement: repo\nforge:\n  report_comment: off\n' > .fr/settings.yaml
 printf 'data/**\n' > .fr/isolation-allow
-printf '# plan-config\n' > .fr/plan-config.yaml
+printf 'plan: {}\n' > .fr/plan-config.yaml
 printf '#!/bin/sh\nexit 0\n' > .fr/candidate-install
 chmod +x .fr/candidate-install
 # An archived feature (spec, plan, journals) and two epics, one of them archived beside the live one.

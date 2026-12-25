@@ -9,6 +9,7 @@ copy that differs in any file, or holds a file the other lacks, still refuses.""
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import placement as ops_placement
 from fr.ops.gate import GateTarget, StageFailed
 from fr.run.model import RunState, StepRecord
+from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git
 
@@ -109,3 +111,46 @@ def test_a_differing_copy_in_the_workspace_still_refuses(
         ops_placement.plan_dir(_target(feature), workspace)
     assert "differs" in str(caught.value)
     assert caught.value.code == 2
+
+
+# --- a plan path that leaves the workspace (gh#1829) ---------------------------------------
+
+
+def _repo_target(tmp_path: Path, plan_rel: str) -> GateTarget:
+    target = _target(tmp_path / "features/2026-12/x")
+    return dataclasses.replace(target, placement="repo", plan_rel=plan_rel)
+
+
+@pytest.mark.parametrize("plan_rel", ["../outside", "docs/../../outside", "{tmp}/outside", "."])
+def test_a_cursors_plan_outside_the_workspace_is_refused(tmp_path: Path, plan_rel: str) -> None:
+    (tmp_path / "ws/docs").mkdir(parents=True)
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside/probes.yaml").write_text("schema_version: 1\nprobes: []\n")
+    target = _repo_target(tmp_path, plan_rel.format(tmp=tmp_path))
+    with pytest.raises(StageFailed, match="not a path inside") as caught:
+        ops_placement.plan_dir(target, tmp_path / "ws")
+    assert caught.value.code == 2
+
+
+def test_a_plan_directory_linked_out_of_the_workspace_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    at = tmp_path / "ws" / PLAN
+    at.parent.mkdir(parents=True)
+    at.symlink_to(tmp_path / "outside", target_is_directory=True)
+    with pytest.raises(StageFailed, match="leads out of") as caught:
+        ops_placement.plan_dir(_repo_target(tmp_path, PLAN), tmp_path / "ws")
+    assert caught.value.code == 2
+
+
+def test_a_plan_inside_the_workspace_is_read_there(tmp_path: Path) -> None:
+    assert ops_placement.plan_dir(_repo_target(tmp_path, PLAN), tmp_path) == tmp_path / PLAN
+
+
+def test_a_plan_directory_linked_on_the_placement_branch_is_refused(
+    roots: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    feature, plan, workspace = roots
+    plan.rename(tmp_path / "elsewhere")
+    plan.symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    with pytest.raises((StageFailed, SettingsError), match="is a link"):
+        ops_placement.plan_dir(_target(feature), workspace)

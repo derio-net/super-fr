@@ -95,6 +95,17 @@ def test_a_dead_connection_is_transient_whatever_the_branch_is_called(
         gitseam.push_ref_cas(w.clone, "origin", sha, ref, expected_old=None)
 
 
+def test_the_words_a_push_error_keeps_apart_hold_no_credentials(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    w.fetch()
+    git(w.clone, "remote", "set-url", "origin", "http://bot:s3cret@127.0.0.1:1/x.git")
+    ref = "refs/heads/fix/x"
+    with pytest.raises(TransientPushError) as lost:
+        w.checkout.push_leased([(w.main(), ref)], {ref: None}, atomic=True)
+    assert "127.0.0.1" in lost.value.output
+    assert "s3cret" not in lost.value.output and "s3cret" not in str(lost.value)
+
+
 def test_a_push_past_its_timeout_is_transient_whatever_the_branch_is_called(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -25,6 +25,7 @@ This module is one of the few that decides where an artifact is
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -1275,6 +1276,20 @@ class CleanLayout:
 
     def linked_out(self) -> Mapping[str, Path]:
         return {fid: self.top / rel for fid, rel in self.index.linked_out.items()}
+
+    def links(self, feature: str | None = None) -> list[Path]:
+        """Every link below the root's own directories, or in *feature*'s alone, sorted, none
+        followed: no artifact is read or written through one, and whoever reports problems
+        names them."""
+        found: list[Path] = []
+        tops = [self.top / name for name in (FEATURES, EPICS, REPO_DIR)]
+        for top in tops if feature is None else [self.place(feature)]:
+            if top.is_symlink():
+                found.append(top)
+                continue
+            for here, dirs, files in os.walk(top):
+                found += [p for n in (*dirs, *files) if (p := Path(here) / n).is_symlink()]
+        return sorted(found)
 
     def problems(self) -> dict[str, list[str]]:
         """What is wrong with the features, by id (or by the name that is none), each message

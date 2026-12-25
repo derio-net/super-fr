@@ -70,7 +70,7 @@ from fr.models import (
     binding_layer,
     default_models_path,
     load_models,
-    repo_models_path,
+    load_repo_models,
     resolved_config,
 )
 from fr.run import deliver, publication, returns, solo, staffing, tickets, units
@@ -733,7 +733,7 @@ def _guard_dispatch_binding(
     prober = fr.bindings.prober_for(harness)
     if prober is None:
         return
-    repo_cfg = load_models(repo_models_path(repo_root))
+    repo_cfg = load_repo_models(repo_root)
     user_cfg = load_models(default_models_path())
     bound = resolved_config(repo_cfg=repo_cfg, user_cfg=user_cfg).get(harness, {})
     model = bound.get(tier)

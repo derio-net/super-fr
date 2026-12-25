@@ -986,3 +986,34 @@ def test_a_pin_in_the_old_layout_still_excludes_what_it_carries(
     ex = ops_placement.exclusions(gate, tree)
     assert _walk_evidence(ex.walks) == {"at the pin"}
     assert "test-plan-step-1" in ex.entries_spec and "op-pre-1" in ex.entries_plan
+
+
+@pytest.mark.parametrize("converted", [False, True], ids=["not yet", "between pin and read"])
+@pytest.mark.parametrize("recorded", [False, True], ids=["journal", "after the merge"])
+def test_a_pin_in_the_old_layout_excludes_a_spec_journal_the_move_filed_under_moved(
+    ops_root: Path, tmp_path: Path, converted: bool, recorded: bool
+) -> None:
+    """gh#1995: the move filed a spec no run named under `moved/<spec>`, its journal with it.
+    An outcome recorded there before the pin is not the stage's own."""
+    git(tmp_path, "init", "-q", "-b", "fr", str(checkout := tmp_path / "old-wt"))
+    moved = "moved__2026-10-22-s"
+    home = f"{'ledger' if recorded else 'features'}/{moved}/{ARTIFACT_ROOT}"
+    files = {
+        f"{OLD}/OWNER": "feat/x\n",
+        f"{OLD}/{ARTIFACT_ROOT}/plans/p/_meta.yaml": "slug: p\nspec: 2026-10-22-s\n",
+        f"features/{moved}/OWNER": "moved/2026-10-22-s\n",
+        f"features/{moved}/{ARTIFACT_ROOT}/specs/2026-10-22-s-design.md": "# S\n",
+        f"{home}/journals/specs/2026-10-22-s.md": _entry_text(
+            tmp_path, "spec", "2026-10-22-s", "test-plan-step-1"
+        ),
+    }
+    for rel, body in files.items():
+        pin = _commit(checkout, rel, body)
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=checkout / OLD
+    )
+    gate.state.set_artifact_pin(pin)
+    if converted:
+        _convert(checkout)
+    assert "test-plan-step-1" in ops_placement.exclusions(gate, tree).entries_spec

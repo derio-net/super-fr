@@ -39,7 +39,7 @@ from __future__ import annotations
 import shlex
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
 from pathlib import Path
@@ -54,7 +54,9 @@ from fr.artifacts.registry import (
     UnknownArtifactKindError,
     artifact_kind,
     iter_paths_of,
+    placement_links,
 )
+from fr.forge_body import escape_hidden
 
 if TYPE_CHECKING:
     from fr.placement.merged import MergedPrs
@@ -72,12 +74,12 @@ class ValidationIssue:
         return f"{self.path}: {self.message}"
 
     def rendered(self, repo_root: Path) -> str:
-        """Repo-relative rendering, for CLI output."""
+        """Repo-relative rendering, for CLI output: what a file says is shown escaped."""
         try:
             rel: Path | str = self.path.relative_to(repo_root)
         except ValueError:  # pragma: no cover — every artifact is under the root
             rel = self.path
-        return f"{rel}: {self.message}"
+        return escape_hidden(f"{rel}: {self.message}", keep=frozenset({"\n", "\t"}))
 
 
 @dataclass(frozen=True)
@@ -237,12 +239,16 @@ def validate_artifact(
             f"version {kind.current_version} — {hint}"
         )
 
+    return _structure_issues(kind, path)
+
+
+def _structure_issues(kind: ArtifactKind, path: Path) -> tuple[ValidationIssue, ...]:
     try:
         problems = kind.validate(path)
     except UnicodeDecodeError as e:
-        return issue(f"is not valid UTF-8 and cannot be read: {e}")
+        problems = [f"is not valid UTF-8 and cannot be read: {e}"]
     except OSError as e:
-        return issue(f"cannot be read: {e}")
+        problems = [f"cannot be read: {e}"]
     return tuple(
         ValidationIssue(kind=kind.name, path=path, message=message) for message in problems
     )
@@ -254,13 +260,70 @@ WORKFLOW_LABEL = "workflow"
 see the module docstring."""
 
 
+def _fetched_config_issues(
+    repo_root: Path, kinds: Sequence[ArtifactKind], *, shapes: bool
+) -> tuple[int, list[ValidationIssue]]:
+    """How many files the fetched configuration branch holds, and what is wrong with them, where
+    the clone has no checkout of it (a fresh clone, CI): the locators find nothing there, which
+    is not "no configuration" (gh#2197). *shapes*: the workflow shapes' own check too."""
+    from fr.config import degraded
+    from fr.config.migrate import fetched_files
+    from fr.config.space import SPACE_DIR, config_space
+    from fr.settings import SettingsError
+
+    space = config_space(repo_root)
+    if space.checked_out or degraded.lacks_configuration(space):
+        return 0, []
+    checked, out = 0, []
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp).resolve()
+        try:
+            space.snapshot(top)
+            _with_origin_of(repo_root, top)
+        except SettingsError as exc:
+            degraded._say(f"the repo's configuration was not validated: {exc}")
+            return 0, []
+        found: list[ValidationIssue] = []
+        for kind in kinds:
+            paths, stamped = fetched_files(kind.name, top / SPACE_DIR)
+            for path in paths:
+                judge = validate_artifact if stamped else _structure_issues
+                found.extend(judge(kind, path))
+            checked += len(paths)
+        if shapes:
+            found.extend(_shape_issues(top / SPACE_DIR / "workflows", repo_root))
+        for issue in found:
+            name = space.tree_path(issue.path.relative_to(top / SPACE_DIR).as_posix())
+            shown = f"{space.ref}:{name}"
+            message = issue.message.replace(str(issue.path), shown)
+            out.append(ValidationIssue(issue.kind, Path(shown), message))
+    return checked, out
+
+
+def _with_origin_of(repo_root: Path, top: Path) -> None:
+    """Make *top* a repository with *repo_root*'s origin: a profiles file that declares no forge
+    is judged against the origin's. The URL is there to be read, so without its credentials."""
+    from fr._hosts import redact_url
+    from fr.git import git_answer
+
+    origin = git_answer(repo_root, "remote", "get-url", "origin")
+    if origin.returncode == 0:
+        git_answer(top, "init", "-q")
+        git_answer(top, "remote", "add", "origin", redact_url(origin.stdout.strip()))
+
+
 def _workflow_issues(repo_root: Path) -> list[ValidationIssue]:
-    from fr.workflow.check import check_workflow
-    from fr.workflow.model import WorkflowError, parse_manifest
     from fr.workflow.resolve import repo_workflows_dir
 
+    return _shape_issues(repo_workflows_dir(repo_root), repo_root)
+
+
+def _shape_issues(directory: Path, repo_root: Path) -> list[ValidationIssue]:
+    from fr.workflow.check import check_workflow
+    from fr.workflow.model import WorkflowError, parse_manifest
+
     out: list[ValidationIssue] = []
-    for path in sorted(repo_workflows_dir(repo_root).glob("*.yaml")):
+    for path in sorted(directory.glob("*.yaml")):
         if not path.is_file():
             continue
         try:
@@ -281,9 +344,21 @@ FEATURE_LABEL = "feature"
 
 def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     """A feature directory that is a link out of the features directory: readers leave it
-    out, and this names it (the placement branch is pushed by others)."""
+    out, and this names it (the placement branch is pushed by others), as it names every other
+    link there: nothing at or below one is judged."""
     layout = layout_for(repo_root, read_only=True)
-    return [
+    outside = set(layout.linked_out().values())
+    nested = [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=path,
+            message="is a link: fr reads and writes nothing through one on the placement branch, "
+            "so remove it",
+        )
+        for path in placement_links(repo_root)
+        if path not in outside
+    ]
+    return nested + [
         ValidationIssue(
             kind=FEATURE_LABEL,
             path=path,
@@ -303,7 +378,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
     if not isinstance(layout, CleanLayout):
         return []
     try:
-        strays = layout.stray_files()
+        strays, links = layout.stray_files(), set(layout.links())
     except SettingsError as e:
         message = f"cannot tell whether a feature holds a file that is not its own: {e}"
         return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
@@ -314,6 +389,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
             message="is no file of a feature: fr reads nothing from it, so remove it",
         )
         for rel in strays
+        if layout.top / rel not in links  # named as a link
     ]
 
 
@@ -377,12 +453,19 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     parked there was invisible here, got committed, and reached `main`: the
     dir is fr's, and fr empties it, but only of what it put there."""
     from fr.record.pr_body import PR_BODY_NAME
+    from fr.settings import SettingsError
 
     out: list[ValidationIssue] = []
     layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
     ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
-    homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
+    homes: list[Path] = []
+    for fid in ids:
+        try:
+            homes += layout.held("records", feature=fid).values()
+        except SettingsError as e:
+            if not any(str(link) in str(e) for link in placement_links(repo_root)):
+                raise  # a link is named by `_linked_feature_issues`, and is no reason to stop
     for home in sorted(homes):
         if not home.is_dir():
             continue
@@ -464,6 +547,7 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     """Validation sees every feature; migration only writes the caller's unmerged one."""
     from fr.artifacts.layout import Layout
     from fr.placement.merged import merged_features
+    from fr.settings import SettingsError
 
     @cache
     def layout() -> Layout:
@@ -472,7 +556,10 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     @cache
     def owners() -> dict[str, str]:
         here = layout()
-        frozen = {f.feature for f in merged_features(here, repo_root).features}
+        try:
+            frozen = {f.feature for f in merged_features(here, repo_root).features}
+        except SettingsError as e:  # a linked merge record, which is named on its own
+            return {f.id: f"whose it is cannot be told: {e}" for f in here.features()}
         hints = {}
         for feature in here.features():
             if feature.id in frozen or feature.records is not None:
@@ -554,8 +641,12 @@ def validate_repo(
                     flown.append(found)
                 else:
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
+    fetched, wrong = _fetched_config_issues(repo_root, kinds, shapes=kind_name is None)
+    checked += fetched
+    issues.extend(wrong)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
+    if any(kind.clean for kind in kinds):  # it lives on the placement branch
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
         issues.extend(_stray_file_issues(repo_root))
