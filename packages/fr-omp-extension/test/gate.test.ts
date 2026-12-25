@@ -250,18 +250,38 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
       toolCallId: "t",
       input: { ops: [{ pat: "a", out: "b" }], paths: [path] },
     }));
+    const scripted = {
+      toolName: "edit",
+      toolCallId: "t",
+      input: { input: `[${ws}/hello.txt#1A2B]\nPUT 1:\n+set -e\nmv a.txt b.txt` }, // d-r15: content
+    };
     const moves = ['"', "'", ""].map((quote) => ({
       toolName: "edit",
       toolCallId: "t",
       input: { input: `[${repos.workspace}/hello.txt#1A2B]\nMV ${quote}${repos.workspace}/my new.txt${quote}` },
     }));
-    for (const event of [...edits, ...moves]) {
+    for (const event of [...edits, ...moves, scripted]) {
       expect(await answerIn(repos.base, event)).toBeUndefined();
       const host = fakeHost();
       createExtension({ identify: async () => undefined })(host.api);
       const orphan = { ...event, parentToolCallId: "toolu_never_seen" }; // no known directory
       expect(await host.answer("tool_call", orphan, ctxFor(repos.base))).toBeUndefined();
     }
+  });
+
+  test("the rename of a patch edit is a target (d-r16)", async () => {
+    const patch = (rename: string | null) => ({
+      toolName: "edit",
+      toolCallId: "t",
+      input: { path: `${repos.workspace}/hello.txt`, edits: [{ op: "update", rename, diff: "@@\n-hello\n+bye\n" }] },
+    });
+    const blocked = async (cwd: string, rename: string | null) =>
+      ((await answerIn(cwd, patch(rename))) as { block?: boolean } | undefined)?.block ?? false;
+    expect(await blocked(repos.base, "bye.txt")).toBe(true);
+    expect(await blocked(repos.workspace, `@${repos.base}/bye.txt`)).toBe(true);
+    expect(await blocked(repos.base, `${repos.workspace}/bye.txt`)).toBe(false);
+    expect(await blocked(repos.workspace, "bye.txt")).toBe(false);
+    expect(await blocked(repos.base, null)).toBe(false);
   });
 
   test("an ast_edit list reaches a base clone whose path has a space (d-r11)", async () => {

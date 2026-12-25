@@ -69,6 +69,7 @@ const PATH_KEYS = new Set([
   "newPath",
   "old_path",
   "new_path",
+  "rename", // where a `patch` edit moves its file (d-r16)
 ]);
 
 const MAX_PATH_BYTES = 4096;
@@ -89,6 +90,7 @@ const CONTENT_KEYS = new Set(["input", "content", "old_string", "new_string"]);
 function keyedPaths(input: Record<string, unknown>): string[] | undefined {
   const out: string[] = [];
   const visit = (value: unknown, key: string | undefined): boolean => {
+    if (key === "rename" && value === null) return true; // an optional field left out
     if (key !== undefined && PATH_KEYS.has(key)) {
       const values = Array.isArray(value) ? value : [value];
       for (const item of values) {
@@ -144,15 +146,16 @@ const TEXT_SHAPES: readonly TextShape[] = [
 
 /** The paths an `edit` text (its `input`, or a patch item's `diff`) names, in whichever of the
  * three text shapes it is; undefined when a line looks like a header but is not a strict one.
- * A hashline section also names where an `MV <path>` line moves its file (d-r8): its content
- * lines all start with `+`, so such a line is never content there. */
+ * A hashline section also names where an `MV <path>` line moves its file (d-r8). omp reads that
+ * line as a move wherever it stands, and only in capitals: it takes a content line without its
+ * `+` too, so a script's `mv a b` is content (d-r15). */
 function textPaths(text: string): string[] | undefined {
   const out: string[] = [];
   let hashline = false;
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\r$/, "");
     // omp always takes one pair of quotes off the destination: never judge it with them on (d-r13)
-    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/i.exec(line) : null;
+    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/.exec(line) : null;
     if (moved) {
       out.push(moved[1] ?? moved[2] ?? moved[3]);
       continue;

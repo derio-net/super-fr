@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:70accea272f40d714582bba50ac86f07483f83fa8b216bb0c368e2bc1b247512 body:90880a4e589a30caba80662a7e0dd117096e068da86a7f99778e7ab6909a85b0
+// fr-omp-extension sha256:1bb2afe1a0d573e39ecec5b7c261962fb092214b5c31744ddea4acb23fa676c8 body:6589d0a3be10166e36603c79668ffd59246c1fadc27282f097d9e6aa1fb4be6d
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1626,7 +1626,8 @@ var PATH_KEYS = new Set([
   "oldPath",
   "newPath",
   "old_path",
-  "new_path"
+  "new_path",
+  "rename"
 ]);
 var MAX_PATH_BYTES = 4096;
 function isPath(value) {
@@ -1637,6 +1638,8 @@ var CONTENT_KEYS = new Set(["input", "content", "old_string", "new_string"]);
 function keyedPaths(input) {
   const out = [];
   const visit = (value, key) => {
+    if (key === "rename" && value === null)
+      return true;
     if (key !== undefined && PATH_KEYS.has(key)) {
       const values = Array.isArray(value) ? value : [value];
       for (const item of values) {
@@ -1684,7 +1687,7 @@ function textPaths(text) {
   for (const raw of text.split(`
 `)) {
     const line = raw.replace(/\r$/, "");
-    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/i.exec(line) : null;
+    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/.exec(line) : null;
     if (moved) {
       out.push(moved[1] ?? moved[2] ?? moved[3]);
       continue;
