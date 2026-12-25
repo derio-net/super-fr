@@ -268,3 +268,28 @@ The name test is gone; the merge-base comparison alone decides. Commit 1af07feec
 ### reopened-for-main · discovery · Reopened to shorten the guide's sentences and merge main; the causes and the followup are unchanged
 
 CI's writing-standards check refused six sentences of docs/epics.md. They are shorter now, AGENTS.md names epic/intake.py, and origin/main (v11.5.4, batch gate-records) is merged without a conflict.
+
+<!-- fr:journal kind=review scope=debug id=review-merged-head created=2026-12-25T02:25:57+00:00 -->
+### review-merged-head · review · Independent review of the merged head: no findings
+
+EpicIntakeWordingReview read the head 1cdbcdc36c and raised nothing. EpicIntakeMergedReview read the merge of origin/main and the shortened guide just before it, found the merge clean and raised two guide sentences, rework-21 and rework-22. Both agree that no work remains before merge or after landing.
+
+<!-- fr:journal kind=finding scope=debug id=rework-21 created=2026-12-25T02:25:57+00:00 state=open review_scope=in -->
+### rework-21 · finding [open] (reviewer: in scope) · The guide said status always prints every row, but an unparseable merged.yaml or closed.yaml refuses
+
+Raised by EpicIntakeMergedReview.
+
+<!-- fr:journal kind=finding scope=debug id=rework-22 created=2026-12-25T02:25:57+00:00 state=open review_scope=in -->
+### rework-22 · finding [open] (reviewer: in scope) · The guide said fr epic child names a live spec's branch, which holds only under quiet and stealth
+
+Raised by EpicIntakeMergedReview.
+
+<!-- fr:journal kind=finding scope=debug id=rework-21-resolved created=2026-12-25T02:25:57+00:00 state=fixed resolves=rework-21 -->
+### rework-21-resolved · finding [fixed] · resolves rework-21: The guide said status always prints every row, but an unparseable merged.yaml or closed.yaml refuses
+
+The sentence names the cases in which every row still prints. Commit 1cdbcdc36c.
+
+<!-- fr:journal kind=finding scope=debug id=rework-22-resolved created=2026-12-25T02:25:57+00:00 state=fixed resolves=rework-22 -->
+### rework-22-resolved · finding [fixed] · resolves rework-22: The guide said fr epic child names a live spec's branch, which holds only under quiet and stealth
+
+The sentence says under which placements and until when the branch is named. Commit 1cdbcdc36c.

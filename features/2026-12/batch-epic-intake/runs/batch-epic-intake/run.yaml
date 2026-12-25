@@ -3,7 +3,7 @@ run: 2026-12-batch-epic-intake
 workflow: fr-debugging@2
 branch: fix/batch-epic-intake
 started: '2026-12-25T00:19:29+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
   review:
-    state: running
-    at: '2026-12-25T02:21:42+00:00'
+    state: done
+    at: '2026-12-25T02:26:00+00:00'
     units:
       step/review:
         attempts:
@@ -164,8 +164,17 @@ steps:
             predecessor: 8ccfe6837c5d9352950f1727f150389bad56075a77dbacb75cd516f499d3f790
             revision: 635258796e7fe3213b600a75f03263fd6f0aa55395e5a4a0d7f9f993494cea5d
             transitions: []
+            receipt: 3edacecb2de4f016eb7d7a59873868c716a0a43457f4f5c656c568532b9ff05a
+            results:
+              debug: fc1950b75fac3d726eb81d7c135a69c84ee0895dd9696434861bbb8c024b53c4
           harness: omp
           session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+          returned: '2026-12-25T02:26:00+00:00'
+          outcome: done
+        evidence:
+          review: review-merged-head
+          reviewer: EpicIntakeWordingReview
+          findings: rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,rework-14,rework-15,rework-16,rework-17,rework-18,rework-19,rework-20,rework-21,rework-22
   deliver:
     state: pending
 reshape_history:
