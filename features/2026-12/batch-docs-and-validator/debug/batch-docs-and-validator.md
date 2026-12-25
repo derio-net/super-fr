@@ -55,3 +55,8 @@ scripts/validate-plans.sh:178. An unknown placement with origin/fr but no origin
 ### d-r2 · finding [open] (reviewer: in scope) · The --after help still says a batch must be merged first
 
 commands/triage_batch_cmd.py:493: the statement super-fr#2143 r9 corrects.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-25T15:03:45+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · The settled entry overstates stage merged for a parent issue
+
+docs/explainers/fr-triage.md:241. derive_stage drops merged while a child is open or the child list is incomplete.
