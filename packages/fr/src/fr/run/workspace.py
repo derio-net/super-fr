@@ -118,9 +118,13 @@ def _same_stealth(placement: object, recorded: str | None, stealth: Any, where: 
     if stealth is None:
         return
     if placement != "stealth" or recorded != stealth.text:
-        now = f"placement {placement or 'repo'}" + (f" on {recorded}" if recorded else "")
+        from fr.placement.stealth import command_ref, shown_ref
+
+        now = f"placement {placement or 'repo'}" + (
+            f" on {shown_ref(recorded)}" if recorded else ""
+        )
         raise RunWorkspaceError(
-            f"the workspace {where} was set up under {now}, not stealth on {stealth.text}; "
+            f"the workspace {where} was set up under {now}, not stealth on {stealth.shown}; "
             "a workspace never changes placement (R23 sticky). Start the run on a new "
-            f"branch, or `fr isolation up --stealth {stealth.text}` one"
+            f"branch, or `fr isolation up --stealth {command_ref(stealth.text)}` one"
         )

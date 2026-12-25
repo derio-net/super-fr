@@ -23,6 +23,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 from fr.git_policy.templates import (
     fr_commit_kind,
@@ -68,7 +69,7 @@ def run_git(
     stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """The one git runner `fr push` and `fr pr create` use (tests record its argv)."""
-    return subprocess.run(
+    done = subprocess.run(
         ["git", *args],
         cwd=cwd,
         env=git_env({"GIT_TERMINAL_PROMPT": "0"}, env),
@@ -78,6 +79,8 @@ def run_git(
         timeout=_TIMEOUT,
         check=False,
     )
+    done.stderr = without_url_creds(done.stderr or "")
+    return done
 
 
 def _git(

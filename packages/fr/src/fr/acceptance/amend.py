@@ -308,6 +308,7 @@ def _has_remote(repo_root: Path) -> bool:
 def fetch_default(repo_root: Path, ref: str) -> str | None:
     """`git fetch <remote> <branch>` for the default ref *ref*; None on success,
     else why it failed."""
+    from fr._hosts import without_url_creds
     from fr.git import git_argv, git_env
 
     remote, _, branch = ref.partition("/")
@@ -325,7 +326,9 @@ def fetch_default(repo_root: Path, ref: str) -> str | None:
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         return str(e)
-    return None if done.returncode == 0 else (done.stderr.strip() or f"exit {done.returncode}")
+    if done.returncode == 0:
+        return None
+    return without_url_creds(done.stderr.strip()) or f"exit {done.returncode}"
 
 
 def branch_refusals(repo_root: Path, *, fetch: bool = True) -> BranchCheck:

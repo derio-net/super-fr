@@ -78,12 +78,16 @@ def _read_config(repo_root: Path, *, lenient: bool) -> dict[str, Any] | None:
             if config is None:
                 return None
         else:
-            if not cfg.is_file() and (
-                not branch_fetched(space) or space.at_default(PROFILES) is None
-            ):
+            if not cfg.is_file() and branch_fetched(space) and space.at_default(PROFILES) is None:
                 return None
-            # Read-only callers take the degraded view when protection is unknown.
-            config = profiles_config(repo_root, unknown_ok=True)
+            # Read-only callers take the degraded view when protection is unknown. It says so
+            # when the file cannot be looked for (a missing clone, a partial one). A `repo`
+            # file that may be an old one of a quiet repo refuses: dropping what it declares
+            # (`ci: none`) would allow what it forbids. Only a lenient caller goes on.
+            degrade = lenient or space.ref is not None or not cfg.is_file()
+            config = profiles_config(repo_root, unknown_ok=degrade)
+        if not config and not cfg.is_file() and not branch_fetched(space):
+            return None
     except Exception as exc:  # noqa: BLE001 — lenient never raises; strict refuses by name
         if lenient:
             return None

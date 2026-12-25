@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 from fr.settings import SettingsError
 
@@ -119,14 +120,14 @@ def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> 
     request whose head *head* lives in the target repo itself (`open_pr_in_repo`, never a
     fork's same-named branch) and that merges into *base* (lens review l-security-r4, the
     same tests `_earlier_proposal` makes). One into another base refuses."""
-    from fr._hosts import slug_from_url
+    from fr._hosts import redact_url, slug_from_url
     from fr.hostclient import FORGE_ERRORS, client_for_url
 
     slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
     if not slug:
         raise SettingsError(
-            f"fr cannot open a pull request on {remote}: it is no forge URL. The change is "
-            f"pushed as `{head}`; open a pull request from it into `{base}` yourself"
+            f"fr cannot open a pull request on {redact_url(remote)}: it is no forge URL. The "
+            f"change is pushed as `{head}`; open a pull request from it into `{base}` yourself"
         )
     try:
         client = client_for_url(remote)
@@ -340,9 +341,11 @@ def _timed(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
     """`subprocess.run(argv, timeout=_TIMEOUT_S)`, a timeout refused as a `SettingsError`
     that says nothing was changed (lens review l-errors-r4), never a traceback."""
     try:
-        return subprocess.run(
+        done = subprocess.run(
             argv, capture_output=True, text=True, timeout=_TIMEOUT_S, check=False, **kw
         )
+        done.stderr = without_url_creds(done.stderr or "")
+        return done
     except subprocess.TimeoutExpired as e:
         shown = " ".join(a for a in argv if not a.startswith("safe.directory="))
         raise SettingsError(

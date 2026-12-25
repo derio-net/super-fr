@@ -13,6 +13,7 @@ import json
 import re
 from typing import Any
 
+from fr._hosts import without_url_creds
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
 from fr.inert import inert_cell
 from fr.settings import DISABLED
@@ -27,7 +28,6 @@ CELL_LIMIT = 200
 _FIGURES_RE = re.compile(r"<!-- fr-debt-figures:([A-Za-z0-9+/=]*) -->")
 
 
-_URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
 _ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]*[0-Z\\^-~])")
 _EDGE = "\ue000"
 """Put after a terminal sequence while the masks run: its last letter (`ESC[31m`) would else
@@ -87,7 +87,7 @@ def redact(text: str) -> str:
 
 
 def _masks(text: str) -> str:
-    text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
+    text = without_url_creds(text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)
     text = _TOKEN_WORD.sub("token ***", text)

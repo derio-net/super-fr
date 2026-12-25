@@ -337,6 +337,7 @@ def test_under_stealth_a_missing_clone_is_not_a_profile_file_that_declares_nothi
     assert read_profiles(found, cfg, unknown_ok=True) == {}
     assert "reading no profile declarations" in capsys.readouterr().err
     git(tmp_path / "track.git", "update-ref", "-d", "refs/heads/main-config")
+    protection.forget()  # the tracking repo is asked once per command
     assert read_profiles(found, cfg) == {}
 
 

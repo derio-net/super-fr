@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fr._hosts import without_url_creds
 from fr.artifacts.layout import Layout, layout_at, layout_for, repo_rel
 from fr.artifacts.paths import outside_repo, plan_id, spec_id
 from fr.git import (
@@ -205,7 +206,7 @@ def _describe_fetch_failure(e: Exception) -> str:
     if isinstance(e, subprocess.TimeoutExpired):
         return f"git fetch timed out after {e.timeout:g}s"
     if isinstance(e, subprocess.CalledProcessError):
-        detail = e.stderr.strip() if isinstance(e.stderr, str) else ""
+        detail = without_url_creds(e.stderr.strip()) if isinstance(e.stderr, str) else ""
         return f"git fetch failed (exit {e.returncode})" + (f": {detail}" if detail else "")
     return f"git fetch could not run: {e}"
 

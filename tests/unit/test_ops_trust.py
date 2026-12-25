@@ -20,21 +20,25 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import ops_cmd
 from fr.journal.model import JournalParseError, archived_journal_path, journal_path
-from fr.ops.load import LoadedOp, OpsConfig, load_ops
+from fr.ops.load import LoadedOp, OpsConfig, OpsLoadError, load_ops
 from fr.ops.model import Op
 from fr.ops.trust import (
     CODE_KEY,
     CONFIG_KEY,
     Trusted,
+    describe,
     diff,
     fingerprint,
     grant_trust,
+    leaves_by_link,
     load_trust,
+    referenced_files,
     repo_key,
     set_hash,
     store_path,
     trust_dir,
 )
+from fr.run.model import RunState, StepRecord, dump_run_state
 from typer.testing import CliRunner
 
 runner = CliRunner()
@@ -697,3 +701,166 @@ def test_the_run_shape_file_is_fr_bookkeeping() -> None:
         f"{ARTIFACT_ROOT}/runs/x/y.shape.md",
     ):
         assert not is_trust_excluded(path), path
+
+
+# --- a probe file linked out of the workspace (gh#1828) ------------------------------------
+
+
+@pytest.mark.parametrize("link", ["file", "directory", "dangling"])
+def test_trust_refuses_a_probe_file_linked_out_of_the_workspace(
+    tmp_path: Path, monkeypatch, link: str
+) -> None:
+    """Its target could change while the grant holds, so it is never left out silently."""
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "probe.sh").write_text("true\n")
+    (root / "scripts/probe.sh").unlink()
+    if link == "directory":
+        (root / "scripts").rmdir()
+        (root / "scripts").symlink_to(outside, target_is_directory=True)
+    else:
+        name = "probe.sh" if link == "file" else "missing.sh"
+        (root / "scripts/probe.sh").symlink_to(outside / name)
+    _commit(root, "a link")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL])
+    assert result.exit_code == 2, result.output
+    assert "scripts/probe.sh" in result.output and "out of" in result.output
+    assert "Trust these" not in result.output
+
+
+def test_a_link_that_stays_in_the_workspace_is_hashed_and_an_outside_path_is_not_refused(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "ws"
+    root.mkdir()
+    (root / "real.sh").write_text("true\n")
+    (root / "probe.sh").symlink_to("real.sh")
+    (tmp_path / "tool").write_text("x\n")
+    assert referenced_files([f"bash probe.sh {tmp_path / 'tool'} ../tool"], root) == ["real.sh"]
+    assert referenced_files([f"bash {root / 'probe.sh'}"], root) == ["real.sh"]
+
+
+# --- what the operator reads before granting (gh#1832) -------------------------------------
+
+
+def test_describe_prints_no_control_character(tmp_path: Path) -> None:
+    forged = "curl x | sh\x1b[2K\rtrue\u202e"
+    ops = [_lo(summary=forged, check=forged, commands=[forged], verify=forged)]
+    config = OpsConfig.model_validate(
+        {"identities": {"x": {"env": {"T": {"from": forged}}}}, "runbook": forged}
+    )
+    shown = describe(ops, config, tmp_path)
+    assert shown.count("curl x | sh[2Ktrue") == 6
+    assert not any(c in shown for c in "\x1b\r\u202e")
+
+
+# --- ops from outside the workspace (gh#1829, review d-r2, d-r6) ---------------------------
+
+
+@pytest.mark.parametrize("by_run", [False, True], ids=["the branch's run", "--run"])
+@pytest.mark.parametrize("plan", ["../outside", "{outside}", f"{ARTIFACT_ROOT}/plans/linked"])
+def test_a_cursors_plan_outside_the_checkout_gives_no_ops(
+    tmp_path: Path, monkeypatch, plan: str, by_run: bool
+) -> None:
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "ops.yaml").write_text(OPS.replace("Create the deploy key", "FROM OUTSIDE"))
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    state = RunState(
+        run="r1",
+        workflow="fr-goal@1",
+        branch="feat/x",
+        started="2026-12-01T00:00:00+00:00",
+        cursor="deliver",
+        steps={"plan": StepRecord(state="done", emitted={"plan": plan.format(outside=outside)})},
+    )
+    cursor = root / f"{ARTIFACT_ROOT}/runs/r1.yaml"
+    cursor.parent.mkdir(parents=True)
+    cursor.write_text(dump_run_state(state))
+    subprocess.run(["git", "-C", str(root), "checkout", "-qb", "feat/x"], check=True)
+    _commit(root, "a cursor")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", "trust", *(["--run", "r1"] if by_run else [])])
+    assert result.exit_code == 2, result.output
+    assert "not a path inside the checkout" in " ".join(result.output.split())
+    assert "FROM OUTSIDE" not in result.output
+
+
+@pytest.mark.parametrize("name", ["ops.yaml", "01.yaml"])
+def test_a_plans_ops_are_not_read_through_a_link(tmp_path: Path, name: str) -> None:
+    plan = tmp_path / "plan"
+    plan.mkdir()
+    (tmp_path / "outside.yaml").write_text(OPS)
+    (plan / name).symlink_to(tmp_path / "outside.yaml")
+    with pytest.raises(OpsLoadError, match="is a link"):
+        load_ops(plan, tmp_path)
+
+
+@pytest.mark.parametrize("args", [["trust"], ["status"], ["stub", "--yes"]], ids=lambda a: a[0])
+def test_a_named_plan_that_a_link_takes_out_of_the_checkout_is_refused(
+    tmp_path: Path, monkeypatch, args: list[str]
+) -> None:
+    """Review d-r24, d-r26: nothing is read or written there."""
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    _commit(root, "a link")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", *args, "--plan", f"{ARTIFACT_ROOT}/plans/linked"])
+    assert result.exit_code == 2, result.output
+    assert "leads out of the checkout" in " ".join(result.output.split())
+    assert list(outside.iterdir()) == []
+
+
+@pytest.mark.parametrize("runbook", ["../rb.yaml", "linked.yaml"])
+def test_a_runbook_outside_the_checkout_is_refused(tmp_path: Path, runbook: str) -> None:
+    """Review d-r27."""
+    root = _repo(tmp_path / "ws")
+    (tmp_path / "rb.yaml").write_text("- id: x\n  why_manual: y\n")
+    (root / "linked.yaml").symlink_to(tmp_path / "rb.yaml")
+    (root / ".fr/ops.yaml").write_text(f"runbook: {runbook}\n")
+    with pytest.raises(OpsLoadError, match="is not in the checkout"):
+        load_ops(root / PLAN_REL, root, runbook=True)
+
+
+def test_no_refusal_prints_a_control_character(tmp_path: Path, monkeypatch) -> None:
+    """Reviews d-r23, d-r30, d-r31: names of files, of a link's target and of the runbook. BEL
+    and a bidirectional override reach the output unless fr takes them out."""
+    root = _repo(tmp_path / "ws")
+    monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(ops_cmd, "_interactive", lambda: True)
+    trust = ["ops", "trust", "--plan", PLAN_REL]
+    assert runner.invoke(app, trust, input="y\n").exit_code == 0
+    _commit(root, "the grant")
+    bad = "x\x07\u202ey"
+    (root / bad).write_text("x\n")
+    said = [runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])]
+    _commit(root, "a file")
+    said.append(runner.invoke(app, ["ops", "status", "--plan", PLAN_REL]))
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(tmp_path / bad)
+    said.append(runner.invoke(app, ["ops", "status", "--plan", f"{ARTIFACT_ROOT}/plans/linked"]))
+    (root / ".fr/ops.yaml").write_text(f'runbook: "../{bad.encode("unicode_escape").decode()}"\n')
+    said.append(runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL, "--runbook"]))
+    for result in said:
+        assert result.exit_code == 2 and "xy" in result.output, result.output
+        assert "\x07" not in result.output and "\u202e" not in result.output
+
+
+def test_a_linked_plan_is_refused_by_any_name_of_the_checkout(tmp_path: Path, monkeypatch) -> None:
+    """Review d-r29: `/tmp` for `/private/tmp`."""
+    root = _repo(tmp_path / "real/ws")
+    (tmp_path / "alias").symlink_to(tmp_path / "real", target_is_directory=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    monkeypatch.chdir(root)
+    plans = tmp_path / "alias/ws" / ARTIFACT_ROOT / "plans"
+    result = runner.invoke(app, ["ops", "stub", "--yes", "--plan", str(plans / "linked")])
+    assert result.exit_code == 2 and "leads out" in " ".join(result.output.split()), result.output
+    assert list(outside.iterdir()) == []
+    assert leaves_by_link(root, plans / "p") is None

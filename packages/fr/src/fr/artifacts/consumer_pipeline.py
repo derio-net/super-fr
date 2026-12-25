@@ -184,6 +184,29 @@ def _resolve_install_line() -> str:
     return pin.resolve_fr_pin(fr.__version__, ls_remote=pin.default_ls_remote).install_line()
 
 
+def _default_branchs(path: Path, text: str, rel: str) -> str | None:
+    """The default branch's pipeline, when it is migrated already and this branch has only the
+    *text* it was cut with. Migrating that text here would pin another release and make a
+    conflict with the default branch that the branch did not have (gh#2198)."""
+    from fr.config.migrate import _default_commit, merge_base
+    from fr.settings import SettingsError
+    from fr.settings.load import show_at_commit
+
+    root = path.parents[len(Path(rel).parts) - 1]
+    try:
+        found = _default_commit(root)
+        base = None if found is None else merge_base(root, found[1])
+        if found is None or base is None or show_at_commit(root, base, rel) != text:
+            return None
+        theirs = show_at_commit(root, found[1], rel)
+        facts = None if theirs is None else facts_of_file(path, theirs)
+        if facts is None or not facts.owned or facts.unpinned:
+            return None
+        return theirs if theirs is not None and migrated_text(path, theirs, rel) is None else None
+    except SettingsError, OSError, ValueError:
+        return None
+
+
 def migrate_1_to_2(path: Path) -> None:
     from fr.acceptance.ci import SCAFFOLD_PATHS
     from fr.artifacts.pipeline_text import ci_type_of
@@ -191,9 +214,11 @@ def migrate_1_to_2(path: Path) -> None:
     bom, text = read_verbatim(path)
     ci_type = ci_type_of(path)
     rel = SCAFFOLD_PATHS[ci_type] if ci_type is not None else str(path)
-    new = migrated_text(path, text, rel)
+    new = _default_branchs(path, bom + text, rel) if ci_type is not None else None
+    if new is None and (mine := migrated_text(path, text, rel)) is not None:
+        new = bom + mine
     if new is not None:
-        write_text_atomic(path, bom + new)
+        write_text_atomic(path, new)
 
 
 MIGRATIONS.register(

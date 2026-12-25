@@ -75,6 +75,26 @@ def test_quiet_finds_the_run_on_a_branch_nobody_converted(tmp_path: Path) -> Non
     assert (found.feature_root, found.feature_branch) == (old, "feat/x")
 
 
+def test_ops_evidence_on_a_branch_nobody_converted_is_not_written_through_a_link(
+    tmp_path: Path,
+) -> None:
+    """gh#2027: `fr ops` still writes the plan journal there."""
+    from fr.artifacts.paths import KIND_DIRS
+    from fr.ops.placement_writes import ops_journal
+    from fr.settings import SettingsError
+
+    root, fr_wt = quiet_base(tmp_path)
+    old = plant_old(fr_wt, "feat/x", {f"{KIND_DIRS['plan']}/p/_meta.yaml": "slug: p\n"})
+    git(root, "checkout", "-q", "-b", "feat/x")
+    journal = ops_journal(root, "p")
+    assert journal.is_relative_to(old)
+    (tmp_path / "outside").mkdir()
+    journal.parent.parent.mkdir(parents=True, exist_ok=True)
+    journal.parent.symlink_to(tmp_path / "outside")
+    with pytest.raises(SettingsError, match="is a link"):
+        ops_journal(root, "p")
+
+
 def test_quiet_refuses_a_run_two_features_hold(tmp_path: Path) -> None:
     root, fr_wt = quiet_base(tmp_path)
     _put(fr_wt, "x", _state(), "feat/x")

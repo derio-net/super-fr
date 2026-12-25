@@ -90,6 +90,21 @@ def place_of(repo_root: Path, rel: str) -> str:
         return rel
 
 
+def inside(layout: Layout, rel: str, what: str) -> Path:
+    """The file or directory *rel* that a run cursor names, refused (`AcceptanceError` naming
+    *what*) when it is not in the checkout: a cursor is input, and what is read there may be
+    offered to the operator to run (gh#1829). Under quiet and stealth the layout judges it."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.view import unsafe_path
+
+    if not layout.archives:
+        return layout.emitted(rel)
+    path = layout.emitted(rel)
+    if unsafe_path(rel.rstrip("/")) or not path.resolve().is_relative_to(layout.root.resolve()):
+        raise AcceptanceError(f"{what} is not a path inside the checkout; it is not read")
+    return path
+
+
 def file_of_run(layout: Layout, rels: Sequence[str], what: str) -> Path | None:
     """The run's artifact that the first of *rels* names (the others are its archived places
     under `repo`), from any checkout; None when there is none. Under quiet and stealth the name
@@ -98,7 +113,7 @@ def file_of_run(layout: Layout, rels: Sequence[str], what: str) -> Path | None:
     from fr.acceptance.model import AcceptanceError
 
     if layout.archives:
-        return next((p for rel in rels if (p := layout.emitted(rel)).exists()), None)
+        return next((p for rel in rels if (p := inside(layout, rel, what)).exists()), None)
     try:
         path = layout.emitted(rels[0])
     except AmbiguousArtifactError as e:
@@ -108,4 +123,4 @@ def file_of_run(layout: Layout, rels: Sequence[str], what: str) -> Path | None:
     return path if path.exists() else None
 
 
-__all__ = ["emitted_in", "file_of_run", "kept", "named", "place_of"]
+__all__ = ["emitted_in", "file_of_run", "inside", "kept", "named", "place_of"]

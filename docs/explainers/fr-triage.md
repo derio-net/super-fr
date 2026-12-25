@@ -335,7 +335,9 @@ forge only with `--yes`; without it they print the plan. A `cancel` of a batch t
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
 
 `dispatch` reads the target repo's model bindings and your user bindings before starting
-the runner. A missing `models.yaml` supplies no bindings. An unreadable file, invalid UTF-8
+the runner. A missing `models.yaml` supplies no bindings. A clone that
+cannot tell whether the repo has one (it is shallow, or fetches some branches only) stops
+dispatch and names the fetch to run. An unreadable file, invalid UTF-8
 or malformed YAML stops dispatch with exit 2. The message names the file and problem,
 including the YAML line and column when available. Fix the file and retry; the batch has
 not been marked in progress.
