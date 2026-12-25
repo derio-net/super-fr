@@ -1,0 +1,194 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Small wave driver fixes (R1-R15)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - finished-batch-closes-conflict-sessions
+  - drift-rehomes-done-sessions
+  - issue-citations-are-not-paths
+  - unrelated-scope-never-blocks-a-move
+  - queue-change-wakes-the-driver
+  - train-result-wakes-the-driver
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/commands/triage_cmd.py
+  - packages/fr/src/fr/commands/placement_cmd.py
+  - tests/unit/*
+  - docs/*
+  - .docs-reviews/*
+  - AGENTS.md
+  - .test_durations
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: Finished batches close their conflict sessions (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED. In tests/unit/test_triage_batch_conflict.py, pure: `fresh_sessions("o/r", batch)` returns, in event order, `o/r/run/conflict-<id>-1` and `-2` for two `conflict` events delivered `fresh` with a re-dispatch between them (numbered over the whole batch, each with the runner of the `dispatch` before it), `o/r/run/archive-conflict-<id>-1` for a fresh `archive_conflict` (the runner of the close-out before it; None when that runner is `hand`), and nothing for `session` or `held` deliveries. On the fake drive (the module that holds the existing close tests, found with `grep -rn '"close"' tests/unit/test_triage_batch_drive*.py`): a finished batch with a fresh conflict event and a live conflict session has that session closed, through the runner it was started on; one the runner answers `busy` for stays open and is tried again next pass; a conflict session of an unfinished batch is not closed; one that is not live is not named. FAIL: no `fresh_sessions`, the session is never closed.
+  - id: P1.T1.S2
+    text: |-
+      GREEN. `fresh_sessions(repo, batch) -> tuple[tuple[str, str | None], ...]` in handback_rules.py, built from `conflict_item_id` and `archive_conflict_item_id`. `ReadsMixin._sessions` (wave_driver_reads.py) adds a run-unit probe per entry under its runner, `_session_runner(batch, last_dispatch(batch))` for None, with the same payload keys the two existing probes carry (`probe_item`), so herdr finds and closes it by its label. Step 5 of `drive_pass` adds the ids to `items`. batch_drive.py is a budgeted module (test_tripwire_module_budget.py): keep the edit there to a line or two. Commit.
+  - id: P1.T1.S3
+    text: |-
+      REFACTOR: `_sessions` builds its probes in one loop over (item id, runner), not in two copies. Same tests green. Commit.
+- number: 2
+  title: A done session is re-homed (R3)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED. In tests/unit/test_triage_drift.py: `plan_drift` over the statuses `idle`, `done`, `working`, `blocked`, `absent`, `unknown` re-homes exactly the first two. FAIL for `done`.
+  - id: P1.T2.S2
+    text: |-
+      GREEN. `plan_drift` uses `handback_rules.takes_message` (check the import makes no cycle); the module docstring and the comment beside it say idle or done. Commit.
+- number: 3
+  title: Issue citations are not paths (R4, R5, R6)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED. In tests/unit/test_wave_overlap.py, one parametrised test of `cited_paths(text, repos)`. Dropped: `derio-net/super-fr#2049` (the issue's own sentence gives only `greet.sh`), the same in parentheses, in backticks and before a full stop; a bare `derio-net/super-fr` when the text also cites `Derio-Net/super-fr#1`, and when `repos` holds it in another case; `origin/main`, `origin/feat/x`. Kept: a bare `docs/fr` no rule names; `docs/x.md#12`, as `docs/x.md`; `a/b/c#3`, as `a/b/c` (more than two components); `origin/readme.md`; `b/c.py`. And through `expected_paths`, `overlap_brief_lines` and `suggest`: two batches whose bodies mention the same repo share no path; two that also name `greet.sh` share only that. FAIL on each dropped token.
+  - id: P1.T3.S2
+    text: |-
+      GREEN. `cited_paths(text: str, repos: Iterable[str] = ())` in batch.py. One constant holds the file extensions that `_PATH` lists, used by `_PATH`, the citation rule and the `origin/` rule. `suggest` and `wave_overlap.expected_paths` pass `facts.repos`. Commit.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: read `cited_paths` once more; the rules are named expressions with a comment each, no step repeats another's work. Same tests green. Commit.
+- number: 4
+  title: One clone lookup, one clock, one boundary (R7, R8, R9)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED. (a) tests/unit/test_triage_default_checkout.py: `_drive("--once", "--yes")` on a single-repo scope with no `--checkout` calls `_default_toplevel` once, and the single-pass notice names `--checkout <repo>=<that clone>`; with an explicit `--checkout` it is not called. (b) tests/unit/test_tripwire_drive_pass_boundary.py: `operator_entries.py` is in SOURCES; its top-level functions with a parameter named `driver` are guarded; `driver.ports.fail(...)` in such a function is an offence and `driver.other.fail(...)` is not. (c) in the same module: no `datetime.now`, `datetime.utcnow` or `time.time` call in `wave_driver*.py` or `operator_entries.py`, with a sample that shows it is seen. (d) on the fake drive with a fixed clock: the `post_merge` event of a batch another landing covered carries the port's time, and a stop recorded in merge-stops.json does too. FAIL: two calls; the rule is absent; three sites (wave_driver_recovery.py, wave_driver_archive.py, wave_driver_execute.py).
+  - id: P1.T4.S2
+    text: |-
+      GREEN. `batch_drive_command` calls `build_driver`, then sets `driver.single_pass` from `loop_command(..., toplevel=driver.checkout_paths.get(scope.target.lower()) if scope.kind == "repo" else None)`; delete `quiet_toplevel` and `_names_repo`. The `also` branch of `_post_merge` uses `self.ports.now_after(other)`; the two stops use `self.ports.now()`; unused `datetime` imports go. triage_batch_cmd's `_now_after` reads the module's `_now()` so both clock ports are one clock. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: the two `MergeStop` stamps share one helper if that removes a line, else leave them. Same tests green. Commit.
+- number: 5
+  title: Only a scope that covers the product can block a move (R10, R11)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED. In tests/unit/test_placement_move_blockers.py. `covers(directory, repo)`, parametrised for `derio-net/widgets`: yes for `derio-net--widgets` in any case of the repo, `derio-net`, a group name with that part, `derio-net--widgets.pre-s1`, a cut group name (80 characters ending in a hash) whose facts.json lists the repo, a directory `mine` whose facts.json lists it; no for `derio-net--other`, `elsewhere`, a group without it, `derio-net--widgets-extra`, a cut name whose facts do not list it; None for a cut name with no facts or unreadable ones. `busy(SLUG, product=..., state_remote=...)`: an unrelated scope whose recorded state repo is gone gives no line, and its state repo is not asked for; an unrelated scope with an unreadable judgements.yaml or scope-durable.yaml gives none; a covering scope whose state repo is gone gives a line that names its directory and how to retire it; two covering scopes with one gone state repo are both named; a gone state repo the product's settings declare is named with `triage.state_repo`; an unknown scope is read. And the `_inventory` answer holds only covering scopes' state repos. FAIL on each unrelated case and on the texts.
+  - id: P1.T5.S2
+    text: |-
+      GREEN. `covers` and the filter in `cache_dirs` (move_blockers.py), reusing `Scope.name`, `SCOPE_NAME_LIMIT` and state_home's `PRE_S1`, never a second copy of the naming rule. facts.json is read as plain JSON for `kind`, `scope` and `repos` only: `load_facts` refuses other schemas, and an old file still says what it covers. `cached_state_repos` returns `dict[str, list[Path]]` and the unread lines; `_state_repos` and placement_cmd's `_inventory` follow, the inventory's JSON keeping its shape. `_branch_lines` takes the remedy text. Commit.
+  - id: P1.T5.S3
+    text: |-
+      REFACTOR: the module docstring says which scopes are read; every message is built in one place. Same tests, plus tests/unit/test_fr_adopt_quiet*.py, green. Commit.
+- number: 6
+  title: A queue change or a train's result wakes the driver (R12 to R15)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED, pure, in tests/unit/test_triage_probe.py and test_triage_pacer.py. `queue_marks(judgements, scope)` differs after any event on the repo's record and after a queue request, is the same for equal judgements, ignores another scope's record and another repo's. `plan_pass` reads a repo whose mark changed on an otherwise quiet pass (partial, only that repo), on a partial and on an essential-only pass. `Pacer`: a mark is stored by `record_summary` only for a repo that was read; carried, skipped and unread repos keep the old one; a pass that fails before `record_summary` keeps it; pacing.json round-trips the marks, one without them loads, and one with a malformed value does not reset the rest. `train_tips` gives the tips (the release commit when the slot carries one) of an open PR train, and nothing for no record, an ended train, a release-only train, another scope's record. `probe_set` adds `checks_probes` for them and is unchanged with none; an essential-only pass reads such a repo when its probe changed, also when the train holds only operator entries. A board plan passes neither. `replay(...).retried`: true after a plain `--retry`, false after a `release_train`, a slot built with a release, a `release_blocked`, a `release_refused` or a cancel follows it. FAIL: none of these exist.
+  - id: P1.T6.S2
+    text: |-
+      RED, on the fake drive (tests/unit/test_release_train_drive.py and the pacing tests of the drive): with an unchanged forge and a full pass under 15 minutes old, a driver started after `queue release <repo> --retry --yes` forms the release train on its first pass and does not exit 0 (the throwaway test of super-fr#2194's report, kept); the same for `queue retry` on a halted queue and for `queue add`; when the program answers that no release is owed, the pass after it is quiet again; when the repo cannot be read, the drive stays pending and, after RELEASE_TRIES passes, blocked. With an open train and nothing else changed, a pass is quiet and sends the slot probes; once a slot's checks answer changed, the next pass lands the train, and a red one hands back. With no train open and no queue change, the probes sent are exactly those of today. FAIL: the drive exits 0, or stays quiet.
+  - id: P1.T6.S3
+    text: |-
+      GREEN. probe.py (`queue_marks`, `train_tips`, `probe_set` and `plan_pass` taking them, `PassPlan.marks`), pacing_state.py (`queue_marks: dict[str, str]`), pacing.py (`plan`, `record_summary`), triage_cmd.plan_paced_pass (computed from the judgements it loaded, not for the board), wave_driver_queue.py (`_settled` owes an unread retry; `_record_pass` says which repos were read), wave_queue.Replay.retried. wave_driver_queue.py and the other driver modules stay under 1,000 lines (test_triage_driver_layering.py). Commit.
+  - id: P1.T6.S4
+    text: |-
+      REFACTOR: the repos a pass must read whatever its kind (closing, deadline, releasing, changed queues) are one set by the time `plan_pass` sees them, if that makes its signature smaller without losing what each test names. Same tests green. Commit.
+- number: 7
+  title: Texts, fragment and the last run
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      TEXTS. Run `uv run fr docs check --base origin/main`. Edit the pages that describe changed behaviour (docs/explainers/fr-wave-driver.md, docs/explainers/fr-triage.md, docs/herdr-control-sessions.md: conflict sessions close with their batch, a queue verb acts on the next pass, a train's result is probed; the page on `fr placement move`: which scopes count and how to retire one). For a page that is still true add one stamp file `.docs-reviews/feat-batch-driver-fixes.yaml`, whose notes name this change. AGENTS.md: the lines on `fr/triage` that this changes, and nothing else. Write the change fragment, `bump: patch`, where `.changes/README.md` puts it under the quiet placement (the feature's change.yaml on `fr`). Set each of the six rows to `passing-in-ci`-equivalent status only through this record, naming its tests as unit levels. The docs check passes. Commit.
+  - id: P1.T7.S2
+    text: |-
+      `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, mypy with AGENTS.md's command, then, last and after the last commit, the fast tier of the brief with `-n 2`. All green. Commit any formatting before the fast tier, never after.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

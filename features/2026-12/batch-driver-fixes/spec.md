@@ -171,3 +171,9 @@ R7, R8 and R9 change no behaviour a user sees, so they have tests and no row.
 - Reading the default branch's own commit in the probes.
 - Closing sessions that no event of the batch records.
 - `fr triage` commands that read the system clock outside the driver's modules.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-driver-fixes--driver-fixes | `derio-net/super-fr` | `2026-12-batch-driver-fixes--driver-fixes` | — |
