@@ -45,3 +45,8 @@ RealGlabClient declares pr_checks, pr_required_checks, edit_pr_labels, viewer_lo
 ### bare-url-callers · finding [open] (reviewer: out of scope) · gate_cmd, release_cmd and dod_cmd also choose the forge from a rebuilt bare URL
 
 fr gate pass, fr gate backfill, fr release status and the planless Definition of Done call client_for_url(https://host/repo) with a checkout in hand, so a self-hosted GitLab reads as GitHub there too. Those files are outside this batch's area.
+
+<!-- fr:journal kind=decision scope=debug id=scope-answers created=2026-12-25T10:48:38+00:00 decided_by=operator -->
+### scope-answers · decision · Fix all six causes in one PR; #2094 is client selection, the MR read and an early refusal
+
+The operator answered one form: fix all six in one PR; #2094 covers selection, the merge request read for the preview, and a refusal by name before --yes acts; file gitlab-gate-acting and bare-url-callers as follow-ups; no manual step before the merge or after landing.
