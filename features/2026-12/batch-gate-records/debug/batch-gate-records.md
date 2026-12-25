@@ -261,3 +261,8 @@ The checkout's own layout is asked: test_an_order_skip_is_found_under_stealth. T
 ### fragment-on-fr · discovery · CI refused the change fragment on the product branch
 
 Under quiet it lives on the fr branch: fr change add wrote it there, and .changes/fix-batch-gate-records.yaml is removed. origin/main (v11.5.1) is merged in, with no conflict. That is all that changed since the last review.
+
+<!-- fr:journal kind=review scope=debug id=review-final created=2026-12-25T00:06:21+00:00 -->
+### review-final · review · Independent review of the final head and its declaration: nothing raised
+
+FixReviewTwelve read origin/main...b05f616ec5, recomputed the merge of v11.5.1 and found it unedited, and read the follow-up declaration (none), which it found right. No findings.
