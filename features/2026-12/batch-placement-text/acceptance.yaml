@@ -14,9 +14,13 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R1
     - spec:2026-12-batch-placement-text#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_move.py#test_move_to_quiet_copies_verifies_switches_and_removes
+      - super-fr:tests/unit/test_placement_move.py#test_move_back_to_repo_copies_through_a_branch_and_switches_by_a_new_commit
+      - super-fr:tests/unit/test_placement_quiet_up.py#test_the_help_of_run_start_no_fetch_names_both_branches_it_reads
+    status: ci
+    notes: CI moves a repo to quiet and back and reads the file each message names.
     verify: none
   - id: conversion-check-sees-lost-provenance
     capability: Placement
@@ -25,9 +29,12 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R17
     - spec:2026-12-batch-placement-text#R18
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_convert_check.py
+    status: ci
+    notes: CI converts repos whose open plan loses or changes its branch or its last
+      activity; the check reports each before the push.
     verify: none
   - id: help-names-the-placements-own-place
     capability: CLI help
@@ -36,9 +43,13 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R3
     - spec:2026-12-batch-placement-text#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_status_cmd.py#test_status_help_shows_the_full_description_and_no_artifact_path
+      - super-fr:tests/unit/test_acceptance_cmd.py#test_help_names_the_repo_placement_before_each_repo_path
+      - super-fr:tests/unit/test_acceptance_cmd.py#test_add_feature_help_names_the_feature_file_under_quiet_and_stealth
+    status: ci
+    notes: CI reads the help of the three commands.
     verify: none
   - id: quiet-brief-hands-over-to-closeout-feature
     capability: Close-out
@@ -47,9 +58,13 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R5
     - spec:2026-12-batch-placement-text#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_quiet.py#test_the_quiet_brief_lists_the_findings_above_closeout_feature_and_the_command_closes
+      - super-fr:tests/unit/test_closeout_quiet.py#test_the_stealth_brief_hands_over_to_closeout_feature_which_closes
+    status: ci
+    notes: CI prints the brief under quiet and stealth and runs the command it names,
+      which closes the feature out.
     verify: none
   - id: planless-gate-refusals-name-working-commands
     capability: Gates
@@ -58,9 +73,12 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R7
     - spec:2026-12-batch-placement-text#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_pass_order.py#test_a_planless_tester_pass_behind_ops_post_names_the_commands_such_a_run_accepts
+      - super-fr:tests/unit/test_printed_commands_run.py#test_the_command_a_blocked_planless_tester_pass_prints_records_its_steps
+    status: ci
+    notes: CI runs the refused passes and then the commands they print.
     verify: none
   - id: reowed-step-is-one-debt
     capability: Owed work
@@ -70,18 +88,26 @@ rows:
     - spec:2026-12-batch-placement-text#R9
     - spec:2026-12-batch-placement-text#R10
     - spec:2026-12-batch-placement-text#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_journal_owed.py
+      - super-fr:tests/unit/test_closeout_outcome.py#test_a_step_owed_again_after_its_filing_is_closed_by_one_discharge
+      - super-fr:tests/unit/test_debt_owed.py#test_a_step_owed_three_times_is_one_debt_carrying_the_first_entrys_issue
+    status: ci
+    notes: CI owes a step two and three times, files it, and discharges it once.
     verify: none
   - id: unreadable-spec-is-refused
     capability: Delivery
     acceptance: A run whose spec cannot be read is refused with the reason, not passed
     origin:
     - spec:2026-12-batch-placement-text#R12
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_prose.py#test_a_spec_that_is_not_utf8_or_cannot_be_opened_is_refused_naming_why
+      - super-fr:tests/unit/test_spec_post_merge_prose_gate.py#test_deliver_prose_gate_refuses_an_unreadable_spec_naming_the_read_error
+    status: ci
+    notes: CI refuses a run at brainstorm, spec review and deliver over a spec that
+      cannot be read.
     verify: none
   - id: hand-written-pipelines-are-pinned
     capability: Consumer pipelines
@@ -93,9 +119,13 @@ rows:
     - spec:2026-12-batch-placement-text#R14
     - spec:2026-12-batch-placement-text#R15
     - spec:2026-12-batch-placement-text#R16
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_consumer_pipeline_migration.py
+      - super-fr:tests/unit/test_consumer_pipeline_repin.py
+    status: ci
+    notes: CI migrates pipelines with flags, following commands and every way a GitLab
+      job gets its depth, and compares every other byte.
     verify: none
   - id: scaffold-leaves-nothing-half-made
     capability: Isolation
@@ -104,9 +134,14 @@ rows:
     origin:
     - spec:2026-12-batch-placement-text#R19
     - spec:2026-12-batch-placement-text#R20
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_init_scaffold.py#test_an_empty_profiles_key_is_no_profiles
+      - super-fr:tests/unit/test_init_scaffold.py#test_profiles_that_are_not_a_mapping_are_refused_before_any_write
+      - super-fr:tests/unit/test_init_scaffold.py#test_malformed_declarations_are_refused_by_name_and_nothing_is_written
+      - super-fr:tests/unit/test_scaffold_config_target.py#test_an_empty_profiles_key_on_the_branch_gives_the_proposal
+    status: ci
+    notes: CI scaffolds with an empty key, and with declarations that cannot be used.
     verify: none
   - id: profile-names-print-clean
     capability: Isolation
@@ -114,7 +149,10 @@ rows:
       shows above a trust question
     origin:
     - spec:2026-12-batch-placement-text#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_isolation_hostworktree.py#test_a_profile_name_with_control_characters_prints_clean_in_the_notice
+      - super-fr:tests/unit/test_isolation_hostworktree.py#test_a_profile_name_with_control_characters_prints_clean_in_the_refusals
+    status: ci
+    notes: CI prints profile directories whose names hold control characters.
     verify: none

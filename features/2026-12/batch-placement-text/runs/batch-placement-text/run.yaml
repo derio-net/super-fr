@@ -1076,8 +1076,10 @@ steps:
           findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-errors-r8,l-errors-r9,l-errors-r10,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-errors-r11,l-errors-r12,l-errors-r13,l-docs-accuracy-r18,l-docs-accuracy-r19,l-docs-accuracy-r20,l-docs-accuracy-r21,l-docs-accuracy-r22,l-docs-accuracy-r23,l-errors-r14,l-errors-r15,l-docs-accuracy-r24,l-docs-accuracy-r25,l-docs-accuracy-r26,l-errors-r16,l-docs-accuracy-r27,l-docs-accuracy-r28
           lenses: docs-accuracy=34:none;errors=35:none
   deliver:
-    state: running
-    at: '2026-12-25T21:11:15+00:00'
+    state: done
+    at: '2026-12-25T21:44:04+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2256
     units:
       step/deliver:
         attempts:
@@ -1243,8 +1245,19 @@ steps:
             predecessor: 1746f24220d8ba38a81d522e44575ea0dd2f06a049f87adfc56904c6f725f197
             revision: 75817df51ff53ba7f1dd41d737924792396222016fdfb837cb1cd980ae3ac665
             transitions: []
+            receipt: 0335f8b294dd3df2e67ee8abde577f077bea7f2e1716ca91641fb1bcfe0a0da6
+            results: {}
           harness: omp
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T21:40:26+00:00'
+          outcome: done
+        evidence:
+          tests: ci:f13d391b3f187caea1357a298ba341a8a0cb0d79+1f15870fc410884bc5930406f50041691e867056;proof=53100fb7c9aa4ec93365e519f020aea5a82a5d29.d7b58fff46d46dcb9f6fae5788f31264882113df58b04170f6c395900e760698;tree=04178119eaa79ede4ad71eee6ec71b6d58079458dbe8e9eeb37c463ab3afaa41
+          walk: 20261225T213411Z.log@1edc0a5e9a41
+          proportionality: 1f15870fc410884bc5930406f50041691e867056:2a1690255277d32449ad3d675e5d6fce18d595e5dae7ed08f168a01782802981
+          docs: 1f15870fc410884bc5930406f50041691e867056:364602f0fece7474346647291c367490b10e7f7deb7ffbef22de71365f58475e
+          visual: none
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
