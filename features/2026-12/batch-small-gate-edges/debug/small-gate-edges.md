@@ -239,3 +239,6 @@ SmallGateReview7 read the whole branch and raised nothing. Six earlier reviewers
 ### merge-main · decision · Merged origin/main (a4549bd96a): one conflict, in gitseam._run
 
 Batch quiet-leftovers (PR 2240) landed first and masks URL credentials in GitError's message. Both kept: the message is masked as on main, and output, git's words apart from the command, is masked too. A push to a URL holding a password pins it. Follow-up unchanged: none.
+
+<!-- fr:journal kind=finding scope=debug id=d-r18 created=2026-12-25T12:08:01+00:00 state=open review_scope=in -->
+### d-r18 · finding [open] (reviewer: in scope) · the merge's new credential test passes with masking switched off (git strips the password from that message itself and the command names only origin), so nothing pins the masking of GitError.output
