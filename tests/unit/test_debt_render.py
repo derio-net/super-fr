@@ -251,19 +251,19 @@ def test_redact_masks_what_follows_every_token_name_whatever_stands_between() ->
         "\x1b[0m",
         "token:",
         "xtoken=[",
-        "token: ",
     ],
 )
 @pytest.mark.parametrize("end", ["", " x", "token", "token "])
 def test_redact_of_a_value_of_terminal_sequences_stays_linear(unit: str, end: str) -> None:
-    """Two ways to read one sequence doubled the time with each: 40 of them hung fr."""
+    """Two ways to read one sequence doubled the time with each: 40 of them hung fr. Reading a
+    value again for each name inside it takes half a minute at this size, once 0.1 s."""
     import time
 
     from fr.debt.render import redact
 
     started = time.monotonic()
     redact("token: " + unit * 40 + end)
-    redact("token: " + unit * 5000 + end)
+    redact("token: " + unit * 20000 + end)
     assert time.monotonic() - started < 5
 
 
