@@ -45,3 +45,8 @@ fr.isolation.registrations, moved out of the quiet placement and shared by both.
 ### url-forge-siblings-resolved · finding [fixed] · resolves url-forge-siblings: The configuration-change pull request (config/change.py, 3 calls) and the placement move (placement/move.py, 2 calls) also choose the forge from origin's bare URL, so a self-hosted GitLab reads as GitHub there too
 
 Fixed here on the operator's word. fr.hostclient.client_for_remote uses the checkout when the remote is its configured origin and it declares or resolves to another forge. A forge without the operation is refused by name, no longer a traceback.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-7 created=2026-12-25T15:50:43+00:00 state=open review_scope=out -->
+### earlier-7 · finding [open] (reviewer: out of scope) · An SCP-style GitHub Enterprise origin without forge.host still sends configuration-change and move calls to github.com
+
+Raised as d-r7 by ForgeChoiceReview on an earlier version of this branch.
