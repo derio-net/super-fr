@@ -34705,6 +34705,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T21:48:07.439511Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -47348,6 +47355,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T21:48:14.322984Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -49620,6 +49634,11 @@ batches:
     runner: herdr-core
     handle: t1mk
     branch: feat/batch-placement-text
+  - kind: approval
+    at: '2026-12-25T21:46:23.812573Z'
+    pr: 2256
+    head: f13d391b3f187caea1357a298ba341a8a0cb0d79
+    patch_id: 86fc6117ac169ad605e205e5cd9e4c711e013847
 - id: docs-and-validator
   title: Docs and the plan validator match quiet
   ids:
