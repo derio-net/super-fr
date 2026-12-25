@@ -76,9 +76,13 @@ rows:
     origin:
     - spec:2026-12-batch-driver-fixes#R12
     - spec:2026-12-batch-driver-fixes#R13
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_release_train_drive.py#test_a_restarted_drive_retries_the_release_the_operator_just_retried
+      - super-fr:tests/unit/test_release_train_drive.py#test_a_queue_verb_acts_on_the_next_pass
+      - super-fr:tests/unit/test_release_train_drive.py#test_a_retry_that_cannot_be_read_keeps_the_drive_until_it_is_the_operators
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: train-result-wakes-the-driver
     capability: wave merge queue
