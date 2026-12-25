@@ -1,10 +1,11 @@
 """A text model of a consumer's acceptance pipeline (spec 2026-12-02-consumer-ci-pin R2-R4).
 
 `fr acceptance init` scaffolds the pipeline at one of `fr.acceptance.ci.SCAFFOLD_PATHS`.
-This module reads one as lines, never through a YAML parser: the `consumer-pipeline`
-kind's owner and stamp reader (`fr.artifacts.registry`), its 1 -> 2 migration
-(`fr.artifacts.consumer_pipeline`), its validator and `fr acceptance check` all read the
-same facts, and the migration edits the same lines it read, leaving every other byte.
+This module reads one as lines: the `consumer-pipeline` kind's owner and stamp reader
+(`fr.artifacts.registry`), its 1 -> 2 migration (`fr.artifacts.consumer_pipeline`), its
+validator and `fr acceptance check` all read the same facts, and the migration edits the
+same lines it read, leaving every other byte. Only the `GIT_DEPTH` a GitLab job gets is
+read through a YAML parser as well, because anchors, merge keys and `extends:` bring it.
 
 It is import-light on purpose (no runner, no git): the registry imports it.
 
@@ -14,15 +15,18 @@ It is import-light on purpose (no runner, no git): the registry imports it.
   `-`. It has full history when that block sets `fetch-depth: 0`.
 - **GitLab.** A file is the kind's when it has a top-level `acceptance-report:` job and
   a super-fr install line. A job is a column-0 key; its block is the lines up to the next
-  column-0 key. A job holding an install line has full history when its own
-  `variables:` sets `GIT_DEPTH: "0"`, or, when it sets none, the top-level `variables:`
-  does.
+  column-0 key. A job holding an install line has full history when the `GIT_DEPTH` it
+  gets is `0`: its own, one an anchor or a merge key brings, the nearest of the jobs it
+  `extends:` (the last named first), else the top-level `variables:` unless its
+  `inherit: variables:` keeps them out. A text that is not YAML is read by its lines: the
+  job's own `variables:`, else the top-level ones.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from fr.acceptance.ci import SCAFFOLD_PATHS
@@ -33,12 +37,58 @@ SUPER_FR_LINE = re.compile(
 )
 """A super-fr git install, pinned or not, with or without `.git` (R2)."""
 
-UNPINNED_INSTALL = re.compile(
-    r"uv tool install \"git\+https://github\.com/derio-net/super-fr(?:\.git)?@[^#\s\"]+"
-    r"#subdirectory=packages/fr\"(?:\s+#.*)?$"
+_INSTALL_URL = re.compile(
+    r"uv tool install(?:\s+[^\s\"'#]+)*\s+\"(?P<url>git\+https://github\.com/derio-net/"
+    r"super-fr(?:\.git)?@[^#\s\"]+#subdirectory=packages/fr)\""
 )
-"""The span of a super-fr install line the migration replaces with the pinned line: the
-`uv tool install` command and any trailing comment, never the key or list marker before it."""
+
+
+@dataclass(frozen=True)
+class InstallParts:
+    """A super-fr install line taken apart, so the migration moves the URL and the comment
+    alone. `before` ends in `uv tool install`, its flags and the URL's opening quote; `rest`
+    runs from the closing quote to the comment, which starts at its `#` (empty: none)."""
+
+    before: str
+    url: str
+    rest: str
+    comment: str
+
+
+def _comment_at(line: str) -> int | None:
+    """Where the line's comment starts: the first `#` after a blank, or at the start, that is
+    outside every quote, read from the start of the line. -1 when a quote is still open at
+    its end, so where the line ends cannot be told."""
+    quote = None
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote == '"' and c == "\\":
+            i += 2
+            continue
+        if quote is not None:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or line[i - 1] in " \t"):
+            return i
+        i += 1
+    return -1 if quote is not None else None
+
+
+def install_parts(line: str) -> InstallParts | None:
+    """The parts of a super-fr install *line*, or None when the edit cannot be placed safely:
+    a quote open at its end, a `#` after the URL that is no comment, or a line continued on
+    the next one."""
+    m = _INSTALL_URL.search(line)
+    at = _comment_at(line)
+    if m is None or at == -1:
+        return None
+    end = len(line) if at is None else at
+    rest = line[m.end("url") : end]
+    if end < m.end("url") or "#" in rest or rest.rstrip().endswith("\\"):
+        return None
+    return InstallParts(line[: m.start("url")], m["url"], rest, line[end:])
 
 DEPTH_COMMENT = " # check judges merged rows against the default branch's history"
 """The comment the scaffold writes beside `fetch-depth: 0` and `GIT_DEPTH: "0"`."""
@@ -121,6 +171,8 @@ class GitlabJob:
     variables_flow: bool
     depth_index: int | None
     depth: str | None
+    merged_variables: bool = False
+    """Its whole `variables:` comes through a merge key: one of its own would replace it."""
 
 
 @dataclass(frozen=True)
@@ -134,8 +186,13 @@ class PipelineFacts:
     jobs: tuple[GitlabJob, ...]
     top_depth: str | None
     """`GIT_DEPTH` of GitLab's top-level `variables:`, or None."""
+    depths: dict[str, str | None] | None = None
+    """The `GIT_DEPTH` each GitLab job gets, read through YAML; None when the text is not
+    YAML, and the lines alone are read."""
 
     def job_full(self, job: GitlabJob) -> bool:
+        if self.depths is not None and job.name in self.depths:
+            return _zero(self.depths[job.name])
         return _zero(job.depth) if job.depth is not None else _zero(self.top_depth)
 
     @property
@@ -166,9 +223,19 @@ def consumer_pipeline_facts(text: str, ci_type: str) -> PipelineFacts:
         if not line.lstrip().startswith("#") and SUPER_FR_LINE.search(line)
     )
     if ci_type == "gitlab-ci":
+        parsed = _gitlab_depths(text)
         jobs, top_depth = _gitlab_jobs(lines, {i.index for i in installs})
+        if parsed is not None:
+            depths, with_variables = parsed
+            jobs = tuple(
+                replace(j, merged_variables=j.variables_index is None and j.name in with_variables)
+                for j in jobs
+            )
         owned = bool(installs) and any(_GITLAB_JOB.match(line) for line in lines)
-        return PipelineFacts(ci_type, lines, owned, installs, (), jobs, top_depth)
+        return PipelineFacts(
+            ci_type, lines, owned, installs, (), jobs, top_depth,
+            depths if parsed is not None else None,
+        )  # fmt: skip
     owned = bool(installs) and any(_HEADER.match(line) for line in lines)
     return PipelineFacts(ci_type, lines, owned, installs, _checkouts(lines), (), None)
 
@@ -324,3 +391,82 @@ def _gitlab_jobs(
             )
         )
     return tuple(jobs), top_depth
+
+
+_UNSET = object()
+
+
+def _depth_in(variables: object) -> object:
+    """The `GIT_DEPTH` a `variables:` mapping sets (a scalar, or the `value:` of a mapping),
+    as text; `_UNSET` when it sets none."""
+    if not isinstance(variables, dict) or "GIT_DEPTH" not in variables:
+        return _UNSET
+    value = variables["GIT_DEPTH"]
+    if isinstance(value, dict):
+        value = value.get("value")
+    return None if value is None else str(value)
+
+
+def _nearest(doc: dict, name: str, read: Callable[[dict], object], seen: frozenset[str]) -> object:
+    """What *read* finds in job *name*, else in the jobs it `extends:`, the last named first
+    and each with its own parents before the next, as GitLab merges them. A parent that is
+    not in the file, or that names one on the way to it, gives nothing."""
+    job = doc.get(name)
+    if not isinstance(job, dict):
+        return _UNSET
+    found = read(job)
+    if found is not _UNSET:
+        return found
+    parents = job.get("extends")
+    names = [parents] if isinstance(parents, str) else parents if isinstance(parents, list) else []
+    for parent in reversed(names):
+        if isinstance(parent, str) and parent not in seen:
+            found = _nearest(doc, parent, read, seen | {name})
+            if found is not _UNSET:
+                return found
+    return _UNSET
+
+
+def _inherit(job: dict) -> object:
+    inherit = job.get("inherit")
+    if isinstance(inherit, dict) and "variables" in inherit:
+        return inherit["variables"]
+    return _UNSET
+
+
+def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
+    """`({job: the GIT_DEPTH it gets}, {jobs whose mapping holds variables:})`, read through
+    YAML with merge keys and aliases resolved and unknown tags (`!reference`) read as nothing.
+    None when the text is not a YAML mapping."""
+    import yaml
+
+    from fr.yamlio import load_foreign
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    try:
+        doc = load_foreign(text, Loader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    top = _depth_in(doc.get("variables"))
+    depths: dict[str, str | None] = {}
+    with_variables: set[str] = set()
+    for name, job in doc.items():
+        if not isinstance(name, str) or not isinstance(job, dict):
+            continue
+        if "variables" in job:
+            with_variables.add(name)
+        own = _nearest(doc, name, lambda j: _depth_in(j.get("variables")), frozenset())
+        if own is not _UNSET:
+            depths[name] = own  # type: ignore[assignment]
+            continue
+        inherit = _nearest(doc, name, _inherit, frozenset())
+        takes = inherit is _UNSET or inherit is True or (
+            isinstance(inherit, list) and "GIT_DEPTH" in inherit
+        )
+        depths[name] = top if takes and top is not _UNSET else None  # type: ignore[assignment]
+    return depths, with_variables

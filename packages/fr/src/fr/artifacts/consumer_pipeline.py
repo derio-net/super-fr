@@ -4,9 +4,10 @@ A consumer's acceptance pipeline scaffolded before the pin installs fr from `@ma
 one scaffolded before #1408 checks out shallow. This hop edits the file as text and
 changes only what the kind's version reads (`fr.artifacts.pipeline_text`):
 
-- each unpinned super-fr install line becomes the running fr's pinned line
-  (`FrPin.install_line()`), keeping its indentation and its key or list marker; a line
-  already pinned stays as it is;
+- each unpinned super-fr install line gets the running fr's pinned URL and `  # <tag>` in
+  place of its URL and its comment (`fr.artifacts.pipeline_text.install_parts`), keeping
+  every other byte: its indentation, key or list marker, flags and the command after the
+  URL; a line already pinned stays as it is;
 - each GitHub or Gitea `actions/checkout` step gets `fetch-depth: 0` (inside its
   `with:`, which is added when absent), and each GitLab job holding an install line
   gets `GIT_DEPTH: "0"` in its own `variables:` (added after `stage:`/`image:`).
@@ -22,14 +23,15 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from fr.acceptance.pin import FrPin
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.pipeline_text import (
     DEPTH_COMMENT,
-    UNPINNED_INSTALL,
     CheckoutStep,
     GitlabJob,
     PipelineFacts,
     facts_of_file,
+    install_parts,
 )
 from fr.artifacts.registry import read_verbatim, split_lines
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
@@ -91,6 +93,14 @@ def _gitlab_edit(
         return {}
     if job.variables_flow:
         raise ValueError(_ways_out(rel, f"job {job.name} (`variables:` in flow style)"))
+    if job.merged_variables:
+        raise ValueError(
+            _ways_out(
+                rel,
+                f"job {job.name} (its `variables:` comes whole through a merge key, which a "
+                "`variables:` of its own would replace)",
+            )
+        )
     if job.depth_index is not None:
         lines[job.depth_index] = _set_value(lines[job.depth_index], '"0"', rel, f"job {job.name}")
         return {}
@@ -148,21 +158,21 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
         for step in facts.checkouts:
             inserts.update(_checkout_edit(step, rel, lines))
     if facts.unpinned:
-        install = _resolve_install_line()
+        pin = _resolve_pin()
         for inst in facts.installs:
             if inst.pinned:
                 continue
-            current = lines[inst.index]
-            m = UNPINNED_INSTALL.search(current)
-            if m is None:
+            parts = install_parts(lines[inst.index])
+            if parts is None:
                 raise ValueError(
                     _ways_out(
                         rel,
-                        f"the fr install at line {inst.index + 1} (not a "
-                        '`uv tool install "git+…"` line)',
+                        f"the fr install at line {inst.index + 1} (not a one-line "
+                        '`uv tool install … "git+…"` command with nothing but a comment after '
+                        "a `#`)",
                     )
                 )
-            lines[inst.index] = current[: m.start()] + install
+            lines[inst.index] = f"{parts.before}{pin.url()}{parts.rest.rstrip()}  # {pin.tag}"
     out: list[str] = []
     for i, line in enumerate(lines):
         out.append(line + endings[i])
@@ -175,13 +185,13 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
     return None if new == text else new
 
 
-def _resolve_install_line() -> str:
-    """The running fr's pinned install line, read through the module so a test that
-    replaces `fr.acceptance.pin.default_ls_remote` never meets the network (R7)."""
+def _resolve_pin() -> FrPin:
+    """The running fr's pin, read through the module so a test that replaces
+    `fr.acceptance.pin.default_ls_remote` never meets the network (R7)."""
     import fr
     from fr.acceptance import pin
 
-    return pin.resolve_fr_pin(fr.__version__, ls_remote=pin.default_ls_remote).install_line()
+    return pin.resolve_fr_pin(fr.__version__, ls_remote=pin.default_ls_remote)
 
 
 def _default_branchs(path: Path, text: str, rel: str) -> str | None:

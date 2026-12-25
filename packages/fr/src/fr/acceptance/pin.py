@@ -20,8 +20,13 @@ from fr.git import git_env
 FR_REPO_URL = "https://github.com/derio-net/super-fr"
 
 # One format, written by the scaffold and read back by `fr acceptance check`.
-INSTALL_LINE = 'uv tool install "git+' + FR_REPO_URL + '@{sha}#subdirectory=packages/fr"  # {tag}'
-PIN_RE = re.compile(r'super-fr@(?P<sha>[0-9a-f]{40})#subdirectory=packages/fr"\s+#\s*(?P<tag>v\S+)')
+INSTALL_URL = "git+" + FR_REPO_URL + "@{sha}#subdirectory=packages/fr"
+INSTALL_LINE = 'uv tool install "' + INSTALL_URL + '"  # {tag}'
+PIN_RE = re.compile(
+    r'super-fr@(?P<sha>[0-9a-f]{40})#subdirectory=packages/fr"[^#\n]*?\s#\s*(?P<tag>v\S+)'
+)
+"""A pinned install line: the commit in the URL and the tag in the comment, with the rest of
+a hand-written command (`&& fr --version`, a closing quote) between them on the same line."""
 
 _RC = re.compile(r"^(\d+\.\d+\.\d+)(?:rc(\d+))?$")
 _LS_REMOTE_TIMEOUT = 30
@@ -40,6 +45,9 @@ class FrPin:
 
     def install_line(self) -> str:
         return INSTALL_LINE.format(sha=self.sha, tag=self.tag)
+
+    def url(self) -> str:
+        return INSTALL_URL.format(sha=self.sha)
 
 
 def tag_for_version(version: str) -> str:
@@ -269,9 +277,8 @@ def repin(
     if not targets:
         return []
     pin = resolve_fr_pin(running, ls_remote=ls_remote or default_ls_remote)
-    # Only the pin's own span moves (`super-fr@<sha>#subdirectory=packages/fr"  # <tag>`);
-    # the command, key, list marker and anything after the tag stay as they are.
-    moved = f'super-fr@{pin.sha}#subdirectory=packages/fr"  # {pin.tag}'
+    # Only the commit and the tag move: the command, its flags, what follows the URL, the
+    # key, the list marker and anything after the tag stay as they are.
     writes: list[tuple[Path, str]] = []
     for path, indexes in targets:
         bom, text = read_verbatim(path)
@@ -282,7 +289,14 @@ def repin(
             m = PIN_RE.search(body)
             if m is None:
                 continue
-            raw[i] = body[: m.start()] + moved + body[m.end() :] + ending
+            raw[i] = (
+                body[: m.start("sha")]
+                + pin.sha
+                + body[m.end("sha") : m.start("tag")]
+                + pin.tag
+                + body[m.end("tag") :]
+                + ending
+            )
         new = "".join(raw)
         if new != text:
             writes.append((path, bom + new))

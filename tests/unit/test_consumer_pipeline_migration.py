@@ -329,11 +329,214 @@ def test_only_the_shallow_checkouts_change_among_several(tmp_path: Path) -> None
     assert _kind().read_version(path) == 2
 
 
-def test_an_unmatchable_install_line_refuses_byte_identically(tmp_path: Path) -> None:
-    """p1-r6: an install line the edit cannot place refuses and leaves the file as it was."""
+# --- hand-written install lines (#1930) ----------------------------------------------
+
+MAIN_URL = "git+https://github.com/derio-net/super-fr@main#subdirectory=packages/fr"
+
+
+def _github_run(run: str) -> str:
+    """The github-2026-main scaffold with its install step's `run:` value replaced."""
     body = (FIXTURES / "github-2026-main.yml").read_text()
-    text = body.replace(MAIN_SPAN, MAIN_SPAN.replace("install ", "install --force ") + " && true")
+    return body.replace(f"run: {MAIN_SPAN}", f"run: {run}")
+
+
+def _pinned_url() -> str:
+    p = _pin()
+    return f"git+https://github.com/derio-net/super-fr@{p.sha}#subdirectory=packages/fr"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            f'uv tool install --force "{MAIN_URL}"',
+            'uv tool install --force "{url}"  # {tag}',
+        ),
+        (
+            f'uv tool install --python 3.12 "{MAIN_URL}"',
+            'uv tool install --python 3.12 "{url}"  # {tag}',
+        ),
+        (
+            f'uv tool install "{MAIN_URL}" && fr --version',
+            'uv tool install "{url}" && fr --version  # {tag}',
+        ),
+        (
+            f'uv tool install --force --python 3.12 "{MAIN_URL}" && fr --version',
+            'uv tool install --force --python 3.12 "{url}" && fr --version  # {tag}',
+        ),
+        (
+            f'uv tool install "{MAIN_URL}"   # the latest fr',
+            'uv tool install "{url}"  # {tag}',
+        ),
+        (
+            f"'uv tool install \"{MAIN_URL}\" && fr --version'",
+            "'uv tool install \"{url}\" && fr --version'  # {tag}",
+        ),
+    ],
+    ids=["force", "python", "command-after", "both", "comment", "single-quoted"],
+)
+def test_a_hand_written_install_line_is_pinned_keeping_every_other_byte(
+    tmp_path: Path, before: str, after: str
+) -> None:
+    from fr.acceptance.pin import stale_pin_warning
+
+    text = _github_run(before)
+    path = _seed(tmp_path, "github-actions", text)
+
+    report = _migrate(tmp_path)
+
+    assert report.ok, report.failed
+    want = after.format(url=_pinned_url(), tag=_pin().tag)
+    assert path.read_text() == text.replace(f"run: {before}", f"run: {want}")
+    assert _kind().read_version(path) == 2
+    assert _kind().validate(path) == []
+    warned = stale_pin_warning(tmp_path, "999.0.0")
+    assert warned is not None and _pin().tag in warned
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        f'uv tool install "{MAIN_URL}" \\',
+        f'uv tool install "{MAIN_URL}" && echo "#1"',
+        f"'uv tool install \"{MAIN_URL}\" # note'",
+        f'uv tool install "{MAIN_URL}" \'unclosed',
+    ],
+    ids=["continues", "hash-in-command", "comment-inside-quotes", "open-quote"],
+)
+def test_an_install_line_the_edit_cannot_place_refuses_byte_identically(
+    tmp_path: Path, run: str
+) -> None:
+    text = _github_run(run)
     path = _seed(tmp_path, "github-actions", text)
     report = _migrate(tmp_path)
     assert not report.ok
     assert path.read_text() == text
+
+
+def test_repin_moves_only_the_commit_and_tag_of_a_line_with_flags_and_a_command(
+    tmp_path: Path,
+) -> None:
+    old = FrPin(sha="a" * 40, tag="v1.0.0")
+    url = f"git+https://github.com/derio-net/super-fr@{old.sha}#subdirectory=packages/fr"
+    line = f'uv tool install --force "{url}" && fr --version  # {old.tag}'
+    text = _github_run(line)
+    path = _seed(tmp_path, "github-actions", text)
+    assert _kind().read_version(path) == 2  # pinned, though a command follows the URL
+
+    moved = pin.repin(tmp_path, fr.__version__, ls_remote=pin.default_ls_remote)
+
+    assert moved == [SCAFFOLD_PATHS["github-actions"]]
+    want = f'uv tool install --force "{_pinned_url()}" && fr --version  # {_pin().tag}'
+    assert path.read_text() == text.replace(line, want)
+
+
+# --- the GIT_DEPTH a GitLab job gets (#1931) -----------------------------------------
+
+_GL_JOB = (
+    "acceptance-report:\n"
+    "  stage: acceptance\n"
+    "{body}"
+    "  script:\n"
+    + _GL_INSTALL
+)
+
+
+def _gl(top: str, body: str = "") -> str:
+    return _GL_HEAD + top + _GL_JOB.format(body=body)
+
+
+ZERO = '    GIT_DEPTH: "0"\n'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _gl(".full:\n  variables:\n" + ZERO + "\n", "  extends: .full\n"),
+        _gl(".full:\n  variables:\n" + ZERO + "\n.other:\n  tags: [x]\n\n",
+            "  extends: [.other, .full]\n"),
+        _gl(".full:\n  variables:\n" + ZERO + "\n.mid:\n  extends: .full\n\n",
+            "  extends: .mid\n"),
+        _gl(".vars: &vars\n  GIT_DEPTH: \"0\"\n\n", "  variables: *vars\n"),
+        _gl(".base: &base\n  variables:\n" + ZERO + "\n", "  <<: *base\n"),
+        _gl(".vars: &vars\n  GIT_DEPTH: \"0\"\n\n", "  variables:\n    <<: *vars\n"),
+        _gl("variables:\n  GIT_DEPTH: \"0\"\n\n", "  inherit:\n    variables: [GIT_DEPTH]\n"),
+        _gl(".full:\n  variables:\n" + ZERO + "\n.shallow:\n  variables:\n"
+            '    GIT_DEPTH: "1"\n\n', "  extends: [.shallow, .full]\n"),
+    ],
+    ids=["extends", "extends-list", "extends-chain", "variables-alias", "job-merge-key",
+         "merge-key-in-variables", "inherit-list-with-depth", "last-parent-wins"],
+)  # fmt: skip
+def test_a_gitlab_job_that_gets_depth_zero_is_version_2_and_unchanged(
+    tmp_path: Path, text: str
+) -> None:
+    text = text.replace(_GL_INSTALL, "    - " + FrPin("b" * 40, "v99.0.0").install_line() + "\n")
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _kind().read_version(path) == 2
+    assert _migrate(tmp_path).ok
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _gl(".a:\n  extends: .b\n\n.b:\n  extends: .a\n\n", "  extends: .a\n"),
+        _gl("", "  extends: .nowhere\n"),
+        _gl("variables:\n  GIT_DEPTH: \"0\"\n\n", "  inherit:\n    variables: false\n"),
+        _gl("variables:\n  GIT_DEPTH: \"0\"\n\n", "  inherit:\n    variables: [OTHER]\n"),
+        _gl(".full:\n  variables:\n" + ZERO + "\n", "  extends: .full\n  variables:\n"
+            '    GIT_DEPTH: "5"\n'),
+    ],
+    ids=["cycle", "missing-parent", "inherit-false", "inherit-list-without-depth",
+         "own-depth-wins"],
+)  # fmt: skip
+def test_a_gitlab_job_that_gets_no_depth_zero_gets_its_own_key(tmp_path: Path, text: str) -> None:
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _kind().read_version(path) == 1
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    after = path.read_text()
+    job = after[after.index("acceptance-report:") :]
+    assert 'GIT_DEPTH: "0"' in job
+    assert _kind().read_version(path) == 2
+
+
+def test_a_nonzero_depth_from_a_parent_gets_the_jobs_own_key(tmp_path: Path) -> None:
+    text = _gl(".shallow:\n  variables:\n    GIT_DEPTH: \"1\"\n\n", "  extends: .shallow\n")
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _migrate(tmp_path).ok
+    after = path.read_text()
+    job = after[after.index("acceptance-report:") :]
+    assert f'  stage: acceptance\n  variables:\n    GIT_DEPTH: "0"{COMMENT}\n' in job
+    assert '.shallow:\n  variables:\n    GIT_DEPTH: "1"\n' in after  # the parent is not edited
+    assert _kind().read_version(path) == 2
+
+
+def test_variables_brought_whole_by_a_merge_key_with_a_nonzero_depth_refuse(
+    tmp_path: Path,
+) -> None:
+    """A `variables:` of the job's own would replace the whole merged mapping."""
+    text = _gl(".base: &base\n  variables:\n    GIT_DEPTH: \"1\"\n    FOO: bar\n\n",
+               "  <<: *base\n")  # fmt: skip
+    path = _seed(tmp_path, "gitlab-ci", text)
+    report = _migrate(tmp_path)
+    assert not report.ok
+    assert "merge key" in str(report.failed)
+    assert path.read_text() == text
+
+
+def test_a_reference_tag_is_read_as_nothing(tmp_path: Path) -> None:
+    text = _gl(".full:\n  variables:\n" + ZERO + "\n",
+               "  extends: .full\n  rules:\n    - !reference [.rules, x]\n")  # fmt: skip
+    text = text.replace(_GL_INSTALL, "    - " + FrPin("b" * 40, "v99.0.0").install_line() + "\n")
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _kind().read_version(path) == 2
+
+
+def test_text_that_is_not_yaml_is_read_by_its_lines(tmp_path: Path) -> None:
+    """The lines see the top-level depth the job does not override; YAML would refuse."""
+    text = _gl("variables:\n  GIT_DEPTH: \"0\"\n\n", "  tags: [unclosed\n")
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _migrate(tmp_path).ok
+    assert 'GIT_DEPTH: "0"' not in path.read_text()[path.read_text().index("acceptance-report:") :]
+    assert _kind().read_version(path) == 2
