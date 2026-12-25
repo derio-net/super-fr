@@ -162,6 +162,26 @@ def test_a_status_restated_by_hand_still_takes_the_walk_back(quiet: Product) -> 
     assert _st(_fold(quiet.root, _forge(quiet, sha, PASSED))) == "not-implemented"
 
 
+@pytest.mark.parametrize("first", [True, False], ids=["first ledger write", "a later one"])
+def test_an_amendment_committed_and_never_pushed_counts_in_the_next_base(
+    quiet: Product, first: bool
+) -> None:
+    """gh#2214: `amend` was stopped between its commit and its push; the next write of the row
+    goes out with it, so naming the pushed revision would contest the row."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    to_clean(quiet)
+    if not first:
+        _ledger_write(quiet, "a", [_amend(ROW, 0, "unwired")])
+    _ledger_write(quiet, "a", [_amend(ROW, 0 if first else 1, "walk-owed")], push=False)
+
+    _set_status(quiet, "--status", "not-implemented", "--notes", "again")
+
+    folded = _fold(quiet.root)
+    assert ROW not in folded.contested
+    assert folded.revisions[ROW] == (2 if first else 3)
+    assert _st(folded) == "not-implemented"
+
+
 def test_a_second_link_keeps_the_first(quiet: Product) -> None:
     sha = _merged_a(quiet, f"gate: {ROW}=devops")
     _record_walk(quiet, "one")

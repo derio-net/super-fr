@@ -154,3 +154,42 @@ def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
         return None
     steps = post_merge_prose(text)
     return prose_refusal(spec_rel, steps) if steps else None
+
+
+def spec_test_plan_refusal(repo_root: Path, spec_rel: str, spec: Path) -> str | None:
+    """`fr.spec.test_plan_refusal` for the spec at *spec* (gh#2216), asked where
+    `spec_prose_refusal` is. None for an unreadable spec, under `artifacts.test_plan: off`,
+    where the close-out reads no Test Plan, and for a spec that already merged: its author is
+    gone and it may be frozen, so it keeps `fr closeout outcome --na`."""
+    from fr.settings import disabled
+    from fr.spec import test_plan_refusal
+
+    try:
+        text = spec.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+    if disabled(repo_root, "test_plan"):
+        return None
+    why = test_plan_refusal(text, spec_rel)
+    return None if why is None or _merged_spec(repo_root, spec, text) else why
+
+
+def _merged_spec(repo_root: Path, spec: Path, text: str) -> bool:
+    """Whether the spec at *spec* merged as it reads now: its feature's merge is known under
+    quiet and stealth, and the default branch holds this *text* under `repo`."""
+    from fr.artifacts.layout import layout_for
+    from fr.git import GitUnavailableError, git_answer
+    from fr.placement.ledger import known_merged
+    from fr.workflow.reachability import ORIGIN_HEAD
+
+    home = layout_for(repo_root, read_only=True).home_of(spec)
+    if home is not None:
+        return known_merged(repo_root, home.feature)
+    if not spec.resolve().is_relative_to(repo_root.resolve()):
+        return False
+    rel = spec.resolve().relative_to(repo_root.resolve()).as_posix()
+    try:
+        there = git_answer(repo_root, "show", f"{ORIGIN_HEAD}:{rel}")
+    except GitUnavailableError:
+        return False
+    return there.returncode == 0 and there.stdout == text

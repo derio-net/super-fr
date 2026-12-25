@@ -177,6 +177,7 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   deploy re-checks every time). With `forge.report_comment: on`, `fr acceptance
   comment --pr N --yes` keeps one marker comment on the PR.
 - Never hand-edit a fragment: `add` and `set-status` are the writers.
-- CI: `.github/workflows/acceptance-report.yml` gates every PR and every push to main,
+- CI: `.github/workflows/acceptance-report.yml` gates every PR (a draft only once it
+  carries `ci:run`; marking it ready runs it) and every push to main,
   writes a Markdown summary to each Actions run (PR, main), uploads the
   GitHub-linked report artifact, and upserts the weekly "Acceptance debt" issue.

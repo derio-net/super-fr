@@ -151,8 +151,9 @@ def home_sandbox(
     operator_home: Path,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Write `<home>/.gitconfig` (only the operator's identity) and return the
-    environment that makes `home` the sandbox: `HOME`, `GIT_CONFIG_GLOBAL`, and the
+    """Write `<home>/.gitconfig` (the operator's identity, and git's automatic maintenance
+    off: it goes on in the background and rewrites a repository a test is cloning) and
+    return the environment that makes `home` the sandbox: `HOME`, `GIT_CONFIG_GLOBAL`, and the
     uv cache and managed Pythons the real home lends the toolchain."""
     environ = os.environ if environ is None else environ
     gitconfig = home / ".gitconfig"
@@ -162,7 +163,10 @@ def home_sandbox(
         quoted = value.replace("\\", "\\\\").replace('"', '\\"')
         sections.setdefault(section, []).append(f'\t{name} = "{quoted}"')
     gitconfig.write_text(
-        "".join(f"[{section}]\n" + "\n".join(lines) + "\n" for section, lines in sections.items()),
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n"
+        + "".join(
+            f"[{section}]\n" + "\n".join(lines) + "\n" for section, lines in sections.items()
+        ),
         encoding="utf-8",
     )
     env = {"HOME": str(home), "GIT_CONFIG_GLOBAL": str(gitconfig)}

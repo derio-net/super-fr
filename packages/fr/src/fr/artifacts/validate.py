@@ -331,6 +331,31 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
     ]
 
 
+def _records_alone_issues(repo_root: Path) -> list[ValidationIssue]:
+    """A directory that holds what was recorded after a merge and no feature (gh#2214): the
+    feature that merged never sees those records."""
+    from fr.artifacts.clean_layout import CleanLayout
+
+    layout = layout_for(repo_root, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return []
+    entries = layout.index.entries
+    out = []
+    for fid in sorted(layout.records_alone):
+        alike = [e.rel for e in entries.values() if e.name == entries[fid].name and e.file]
+        out.append(
+            ValidationIssue(
+                kind=FEATURE_LABEL,
+                path=layout.place(fid),
+                message="holds only what was recorded after a merge, and no feature: move its "
+                "files to the after-merge/ of the feature that merged"
+                + (f" ({' or '.join(alike)}?)" if alike else "")
+                + ", then commit and push the placement branch",
+            )
+        )
+    return out
+
+
 def _frozen_issues(repo_root: Path) -> list[ValidationIssue]:
     """The files of a merged feature that are not as they were at its merge (spec
     2026-12-12-fr-branch-layout R5): what comes after a merge is in `after-merge/`."""
@@ -560,6 +585,7 @@ def validate_repo(
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
         issues.extend(_stray_file_issues(repo_root))
+        issues.extend(_records_alone_issues(repo_root))
         issues.extend(_frozen_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
         issues.extend(_agents_set_issues(repo_root))

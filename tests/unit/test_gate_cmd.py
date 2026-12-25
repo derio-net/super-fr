@@ -1204,6 +1204,7 @@ def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
     repo = make_repo(tmp_path / "q")
     push_quiet_switch(repo, QUIET)
     git(repo, "checkout", "-q", "-b", "feat/view")
+    _start_x(repo)
     monkeypatch.chdir(repo)
     monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
     fake = forge(["gate:tester"])
@@ -1225,6 +1226,18 @@ def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
     report = validate_repo(repo)
     assert report.issues == (), [str(i) for i in report.issues]
     assert any(p.name == "gate-passes.yaml" for p in _gate_pass_paths(repo))
+
+
+def _start_x(repo: Path) -> None:
+    """The feature of `feat/x`, whose merge nobody recorded yet, on the `fr` branch."""
+    from fr.artifacts.paths import space_for
+
+    from tests.unit.settings_repo import git, plant
+
+    top = space_for(repo).root
+    plant(top, "x", "feat/x")
+    git(top, "add", "-A", ".")
+    git(top, "commit", "-qm", "chore(fr): start x")
 
 
 def _passes() -> str:
@@ -1284,6 +1297,7 @@ def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_
     repo = make_repo(tmp_path / "q")
     push_quiet_switch(repo, QUIET)
     git(repo, "checkout", "-q", "-b", "feat/view")
+    _start_x(repo)
     monkeypatch.chdir(repo)
     monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
     fake = forge(["gate:tester"])

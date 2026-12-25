@@ -313,8 +313,9 @@ class ExecuteMixin(DriverState):
                                 f"git command: {exc}; the pass is skipped and read again",
                                 code=2,
                             ) from exc
-                        for line in self._queue_comments(facts, qplan):
-                            self.ports.say(line)
+                        if not executor.cut_short:  # d-r8: a comment repeats the plan's ejects
+                            for line in self._queue_comments(facts, qplan):
+                                self.ports.say(line)
             for action in plan.actions:
                 if not self.yes:
                     self.ports.say(action_line(action))

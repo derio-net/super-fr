@@ -49,7 +49,6 @@ from fr.triage.errors import TriageError
 from fr.triage.model import (
     Facts,
     Judgements,
-    PullRequest,
     QueueAddEvent,
     QueueRemoveEvent,
     Scope,
@@ -111,18 +110,6 @@ def _batch_of(repo: str, number: int, facts: Facts, judgements: Judgements) -> s
             if p.number == number:
                 return batch.id
     return None
-
-
-def _known_pr(repo: str, number: int, facts: Facts) -> PullRequest | None:
-    """PR *number* of *repo* as collect read it, from the pool `batch_pr` reads: the PRs
-    linked to an issue (a Closes line files a batch PR under its members), the unlinked
-    open PRs and the head-branch lookups (gh#1741). A record whose author and origin were
-    read wins over one where they were not."""
-    pool = [p for issue in facts.issues for p in issue.prs]
-    pool += [*facts.prs, *facts.batch_prs]
-    found = [p for p in pool if p.repo == repo and p.number == number]
-    read = [p for p in found if p.author is not None and p.cross_repo is not None]
-    return next(iter(read or found), None)
 
 
 def _refuse(repo: str, number: int, why: str) -> NoReturn:
@@ -209,7 +196,7 @@ def queue_add_command(
     if why := placement_gate.refusal(owner_repo, where):
         fail(f"{why}; nothing written")
     client = _client(facts, owner_repo)
-    authority = ForgeLoginAuthority(client_for=lambda _repo: client)
+    authority = ForgeLoginAuthority(client_for=lambda r: _client(facts, r))
     try:
         view = client.pr_view(owner_repo, number)
         default = client.repo_default_branch(owner_repo)
@@ -223,7 +210,7 @@ def queue_add_command(
     if (base := str(view.get("base_ref") or "")) != default:
         _refuse(owner_repo, number, f"its base {base!r} is not the default branch {default!r}")
     batch = _batch_of(owner_repo, number, facts, judgements)
-    known = _known_pr(owner_repo, number, facts)
+    known = facts.find_pr(owner_repo, number)
     # A batch's PR was trusted by `batch_pr` itself; any other PR on the same read (gh#1741).
     if batch is None and (
         why := distrust(

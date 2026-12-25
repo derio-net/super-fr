@@ -76,6 +76,8 @@ def test_attempt_two_running_waits() -> None:
 def test_an_unfinished_run_at_attempt_one_is_red_not_rerun() -> None:
     checks = [*CANCELLED_ONLY, check("slow", "", status="in_progress")]
     assert rerun_verdict(checks, GATES).kind == "red"
+    going = [{**c, "run_status": "in_progress"} for c in checks]  # as the forge says it (d-r12)
+    assert rerun_verdict(going, GATES).kind == "red"
 
 
 def test_no_cancelled_sibling_is_red() -> None:
@@ -118,6 +120,26 @@ def test_one_run_not_cancelled_only_makes_the_head_red() -> None:
         check("test", "success", run_id=2),
     ]
     assert rerun_verdict(checks, ["ci-ok", "other-gate"]).kind == "red"
+
+
+def test_a_gate_whose_run_is_still_going_waits_though_every_check_finished() -> None:
+    """Review d-r10: a re-run's last job is done and its new gate has not started, so the
+    commit still shows the first attempt's gate, under the run's own status."""
+    checks = [
+        {**check("ci-ok", "failure", attempt=2), "run_status": "in_progress"},
+        {**check("test", "success", attempt=2), "run_status": "in_progress"},
+    ]
+    assert rerun_verdict(checks, GATES) == RerunVerdict("wait")
+    ended = [{**c, "run_status": "completed"} for c in checks]
+    assert rerun_verdict(ended, GATES).kind == "red"
+
+
+def test_a_red_read_while_the_run_goes_on_is_not_kept_as_final() -> None:
+    going = [{**c, "run_status": "in_progress"} for c in CANCELLED_ONLY]
+    client, memo, said = Client([*going, check("lint", "failure")]), RerunMemo(), []
+    assert _read(client, memo, said) == RerunVerdict("red")
+    _read(client, memo, said)
+    assert client.reads == ["h1", "h1"]
 
 
 # --- the read (R14) ---------------------------------------------------------------------
@@ -309,3 +331,17 @@ def test_an_already_running_refusal_waits_instead_of_handing_back() -> None:
     verdict = read_verdict(client, "o/r", action.head, lambda: GATES, memo, said.append)
     assert verdict == RerunVerdict("wait")
     assert any("already re-running" in line for line in said)
+
+
+# --- a queue combination's run (super-fr#1816) ------------------------------------------
+
+
+def _pushed() -> list[dict[str, Any]]:
+    """`ci.yml` on a push to `fr-queue/**`: its gate failed only because a job was cancelled."""
+    return [check("ci-ok", "failure", event="push"), check("test", "cancelled", event="push")]
+
+
+def test_a_push_run_is_rerun_only_for_a_caller_that_asks_for_push_runs() -> None:
+    assert rerun_verdict(_pushed(), GATES).kind == "red"
+    assert rerun_verdict(_pushed(), GATES, event="push") == RerunVerdict("rerun", (1,))
+    assert rerun_verdict(CANCELLED_ONLY, GATES, event="push").kind == "red"

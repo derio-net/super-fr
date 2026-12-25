@@ -7,6 +7,9 @@ the merge commit it tested, and the `base_sha` it reports is the PR's base as it
 the witness pins time instead: `main` only moves forward, so if the queue recorded `main` at
 the parent at T and `main` reads the parent now, it read the parent the whole time between,
 and a `pull_request` run created at or after T was triggered while the base was the parent.
+That `main` only moves forward is the caller's to establish: `queue_exec.merge_ref_trust_allowed`
+turns the witness off unless a ruleset blocks force-pushes now (super-fr#1861). A bypass actor's
+rewind, or one made before the rule was added, is not seen.
 GitHub recomputes the merge ref asynchronously after a base push (and on a retarget), so the
 run must also be created at or after the committer date of the merge-ref commit it is
 matched against: GitHub writes that commit, so a run created after it checked out it, or a

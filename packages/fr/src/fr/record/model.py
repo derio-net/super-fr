@@ -61,6 +61,7 @@ __all__ = [
     "VisualShot",
     "allowed_sections",
     "load_record",
+    "own_record",
     "parse_record",
     "present_sections",
     "record_path",
@@ -483,6 +484,17 @@ def records_dir(repo_root: Path, run_id: str) -> Path:
     from fr.artifacts.layout import layout_for
 
     return layout_for(repo_root).path("records", run_id)
+
+
+def own_record(home: Path, record_file: Path) -> Path | None:
+    """*record_file* as its path below the records directory *home*, with no `..` and no link
+    in it (gh#2223): the one spelling every later check compares. None when it lies elsewhere,
+    and for a record that is itself a link, whatever it points at."""
+    real, folder = home.resolve(), record_file.parent.resolve()
+    if record_file.name == ".." or not folder.is_relative_to(real):
+        return None
+    path = home / folder.relative_to(real) / record_file.name
+    return None if path.is_symlink() else path
 
 
 def record_path(repo_root: Path, run_id: str, step: str, item: str | None = None) -> Path:

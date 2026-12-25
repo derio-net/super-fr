@@ -176,7 +176,8 @@ walk run after the merge, goes to `after-merge/acceptance.yaml` in that folder i
 one part of it that may still change. It holds amendments only.
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any
 branch. For a feature that has not merged yet, it refuses and names that feature's own
-branch, because the change belongs in its folder.
+branch, because the change belongs in its folder. If an earlier change of that feature was
+committed here and its push never happened, the new change counts it and both go out together.
 
 Every view folds that file after the feature's frozen amendments, ordered by when
 each one was recorded. One more rule protects the gate. When a gate after the merge (a
@@ -343,7 +344,7 @@ keeps one PR comment with the Markdown report. CI finds the comment by its marke
 it in place only when this identity wrote it.
 
 CI runs the gate on every pull request and every branch push. Super-fr narrows pushes to
-`main` and `fr-queue/**`. Under quiet, the queue check folds the unmerged features of
+`main` and `fr-queue/**`, and skips a draft that does not carry its `ci:run` label. Under quiet, the queue check folds the unmerged features of
 **all** the pull requests in the slot, in landing order. If a previous entry or a change
 already on `main` made an amendment stale, the slot fails before landing.
 A weekly run upserts one `<repo>: Technical debt`

@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -5569,13 +5570,16 @@ def _drive_the_group(repo: Path, shipped: Path) -> list[str]:
     raise AssertionError("the group never completed")
 
 
+@dataclass(frozen=True)
 class _Advance:
-    """The advance `_walk_to_implement` ended on, as a template carries it."""
+    """The advance `_walk_to_implement` ended on, as a template carries it: every field of a
+    CLI `Result` a test here may read, so one from a template answers as one just run does."""
 
-    def __init__(self, exit_code: int, output: str) -> None:
-        self.exit_code = exit_code
-        self.output = output
-        self.stdout = output
+    exit_code: int
+    output: str
+    stdout: str
+    stderr: str
+    exception: None = None
 
 
 def _fr_goal_at_implement(repo: Path, shipped: Path):
@@ -5591,13 +5595,14 @@ def _fr_goal_at_implement(repo: Path, shipped: Path):
     shutil.rmtree(root / "base")
     shutil.rmtree(repo)
     got = fixture_templates.current().copy("run_cli:at_implement", _build_at_implement, root)
-    return _Advance(got["exit_code"], got["output"])
+    return _Advance(**got)
 
 
 def _build_at_implement(directory: Path) -> dict[str, object]:
     _build_repo(directory, "b")
     briefed = _walk_to_implement(directory / "workspace", directory / "shipped")
-    return {"exit_code": briefed.exit_code, "output": briefed.output}
+    assert briefed.exception is None, briefed.output
+    return {key: getattr(briefed, key) for key in ("exit_code", "output", "stdout", "stderr")}
 
 
 def _walk_to_implement(repo: Path, shipped: Path):

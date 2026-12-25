@@ -55,9 +55,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one port through which an issue's state enters, `OfflineIssues`, `delivered`,
     `undelivered`, `ready`: R10, R19 share them), `status.py` (R11, stores nothing),
     `close.py` (`close_plan`/`apply_close`: R19's offline half), `speclink.py` (the
-    spec's `epic: <slug>#S<n>` key, R9) and `create.py`. `commands/epic_cmd.py` is the
-    group (`create`, `check`, `status`, `render`, `publish`, `close`, `edit`, `save`) and
-    adapts the forge client to `IssueStates`. Under quiet and stealth every epic is in the
+    spec's `epic: <slug>#S<n>` key, R9), `intake.py` (which child an issue is, read from
+    what landed, for `fr epic child` and `fr run start --issue`; `ForgeIssues` adapts the
+    forge client to `IssueStates`) and `create.py`. `commands/epic_cmd.py` is the group
+    (`create`, `check`, `child`, `status`, `render`, `publish`, `close`, `edit`, `save`). Under quiet and stealth every epic is in the
     shared epic root on the placement branch, written through `fr.epic.root` (spec
     `2026-12-09-epics-off-repo`; `edit` and `save` are for these alone). Under `repo`,
     `close --yes` reads `default_branch_answer`, where
@@ -1108,7 +1109,9 @@ release until `fr triage queue release --retry` (`release_retry`). Before the la
 release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
 notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
 record is on the state branch, which is not reviewed), and a queue that is not `train` with
-`land: push` lands no recorded release commit. With no PR ready and no block the driver asks the
+`land: push` lands no recorded release commit. Each combination under it is proven the same way
+(`fr.triage.queue_tree_proof`: its entries merged again, the trees compared); a halt for either
+ends the train, so a retry builds it again. With no PR ready and no block the driver asks the
 program whether a release is owed and forms a release-only train (`release_train`, R52;
 `--version X` asks for that number; a refused ask is a `release_refused` event and a Need, PR trains
 go on, and `--cancel` drops it; a landed release with no tag yet is not owed again,

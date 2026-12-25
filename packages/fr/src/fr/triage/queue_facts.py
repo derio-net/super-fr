@@ -62,13 +62,23 @@ def tried(records: Sequence[QueueRecord]) -> set[tuple[str, str]]:
     return {(head, target) for (_k, head, target) in durable_trials(records)}
 
 
+PROOF = "proof:"
+PROVEN = "proven:"
+RERUN = "rerun:"
+"""What a `queue_wait` that is not a push's waits on, before its sha (super-fr#2081, #1816): a
+proof of the combination's tree that could not be made, that proof made after all (which ends
+the wait), and cancelled CI asked to run again. Each has a clock of its own (review d-r7, d-r9)."""
+
+
 def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
     """Landing tip sha -> when its push first waited on a check the default branch requires
-    (gh#1905). A landing or a halt ends every wait: a later wait on the same sha starts its
-    clock again."""
+    (gh#1905), and `PROOF` or `RERUN` and a sha -> when that wait began. A landing or a halt
+    ends every wait: a later wait on the same sha starts its clock again."""
     out: dict[str, datetime] = {}
     for event in _events(records):
-        if isinstance(event, QueueWaitEvent):
+        if isinstance(event, QueueWaitEvent) and event.sha.startswith(PROVEN):
+            out.pop(PROOF + event.sha.removeprefix(PROVEN), None)
+        elif isinstance(event, QueueWaitEvent):
             out.setdefault(event.sha, event.at)
         elif isinstance(event, QueueLandEvent | QueueHaltEvent):
             out.clear()

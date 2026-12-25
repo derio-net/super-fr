@@ -36,7 +36,7 @@ READS: Final = frozenset(
         "cloud doctor", "cloud setup-script",
         "debt", "debt issue",
         "docs check", "docs status",
-        "epic check", "epic render", "epic status",
+        "epic check", "epic child", "epic render", "epic status",
         "gate backfill",
         "harness parity", "hermes install", "hermes uninstall",
         "hosts capacity", "hosts release",  # The ledger is the host's, under ~/.cache/fr/host.

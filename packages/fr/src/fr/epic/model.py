@@ -170,7 +170,7 @@ def _front_matter(text: str) -> tuple[dict[str, Any], int]:
         raise EpicError("line 1: an epic starts with a `---` front matter block")
     try:
         data = yaml.safe_load(m.group(1))
-    except yaml.YAMLError as e:
+    except Exception as e:  # YAML's constructors raise whatever they meet: a date that is none
         raise EpicError(f"line 1: the front matter is not valid YAML: {e}") from e
     if data is None:
         data = {}

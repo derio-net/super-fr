@@ -21,14 +21,22 @@ import typer
 
 from fr._hosts import origin_slug
 from fr.artifacts.layout import layout_for
-from fr.artifacts.paths import outside_repo
+from fr.artifacts.paths import STEALTH, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic import publish
 from fr.epic.check import check_epic, check_spec_links, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
+from fr.epic.intake import (
+    ForgeIssues,
+    child_of,
+    judged_offline,
+    landed_view,
+    run_intake,
+    work_on,
+)
 from fr.epic.model import EpicError
-from fr.epic.ready import IssueStates, OfflineIssues, State
+from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.status import NO_STATE, status
 from fr.git import default_branch_answer
 from fr.settings import SettingsError
@@ -37,8 +45,8 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
 
 epic_app = typer.Typer(
-    help="Epics: a charted design with decisions and sub-features (create, check, status, "
-    "render, publish, close, edit, save).",
+    help="Epics: a charted design with decisions and sub-features (create, check, child, "
+    "status, render, publish, close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -59,38 +67,8 @@ def _die(message: str) -> NoReturn:
     raise typer.Exit(2)
 
 
-class _ForgeIssues:
-    """`IssueStates` over the forge client's `view_issue`. An issue it cannot read, for any
-    reason, is `None`: the caller says so and refuses, never guesses."""
-
-    def __init__(self, root: Path) -> None:
-        self._own = origin_slug(root)
-        self._client: GhClient | None = None
-        self._failed = False
-
-    def _gh(self) -> GhClient | None:
-        if self._client is None and not self._failed:
-            try:
-                self._client = _make_gh_client()
-            except Exception:
-                self._failed = True
-        return self._client
-
-    def state(self, ref: str) -> State | None:
-        repo, _, number = ref.rpartition("#")
-        repo = repo or (self._own or "")
-        client = self._gh()
-        if not repo or not number.isdigit() or client is None:
-            return None
-        try:
-            raw = str(client.view_issue(repo, int(number)).get("state", "")).lower()
-        except Exception:
-            return None
-        return "closed" if raw == "closed" else "open" if raw == "open" else None
-
-
 def _issues(root: Path, offline: bool) -> IssueStates:
-    return OfflineIssues() if offline else _ForgeIssues(root)
+    return OfflineIssues() if offline else ForgeIssues(origin_slug(root), _make_gh_client)
 
 
 @epic_app.command("create")
@@ -182,6 +160,72 @@ def _live_slugs(root: Path) -> list[str]:
     return live_slugs(root)
 
 
+@epic_app.command("child")
+def child_cmd(
+    issue: Annotated[str, typer.Argument(help="An issue: 12, '#12' or owner/repo#12.")],
+    no_fetch: Annotated[
+        bool, typer.Option("--no-fetch", help="Read the charts as last fetched.")
+    ] = False,
+) -> None:
+    """Print the epic child an issue is, from the charts that landed."""
+    from fr import _hosts
+
+    root = resolve_repo_root()
+    try:
+        view = landed_view(root, fetch=not no_fetch)
+        child = child_of(root, issue, _hosts.origin_slug(root), view)
+        work = work_on(root, child, view) if child is not None else None
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    if child is None or work is None:
+        typer.echo(f"fr epic child: {issue} is not an epic child")
+        return
+    typer.echo(f"epic: {child.key}")
+    for spec in work.live:
+        on = f" on branch {work.elsewhere[spec]}" if spec in work.elsewhere else ""
+        typer.echo(f"already started: resume {spec}{on}")
+    offline = " --offline" if judged_offline(root, child) else ""
+    typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}{offline}")
+
+
+def admit_run_issue(root: Path, number: int) -> None:
+    """Refuse (exit 2) a run on an issue the forge or its index says is a parent."""
+    from fr.epic.guards import run_issue_refusal
+
+    if why := run_issue_refusal(root, number):
+        _die_plain(why)
+
+
+def admit_run_child(
+    root: Path,
+    number: int,
+    branch: str,
+    *,
+    fetch: bool,
+    base: Path | None = None,
+    to: object = None,
+) -> None:
+    """Refuse (exit 2) a run of *branch* on an epic child that is not ready or is under way on
+    another branch; name the epic of one that may start. *base*: *root* is the workspace just
+    made for the run from there, judged only when its epics are not where *base*'s are. *to*: the
+    stealth ref asked for; the epics are then in a tracking clone, which only the workspace has."""
+    if to is not None and outside_repo(root) != STEALTH:
+        return
+    if base is not None and outside_repo(root) == outside_repo(base):
+        return
+    why, notice = run_intake(root, number, branch, fetch=fetch)
+    if why:
+        kept = f"; the workspace {root} is kept, and no run was started in it" if base else ""
+        _die_plain(why + kept)
+    if notice:
+        typer.echo(f"fr: {notice}", err=True)
+
+
+def _die_plain(message: str) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(2)
+
+
 @epic_app.command("status")
 def status_cmd(
     slug: Annotated[str, typer.Argument(help="An epic's slug.")], offline: OFFLINE = False
@@ -214,6 +258,12 @@ def status_cmd(
         typer.echo(
             f"fr epic status: cannot read run {run}; a sub-feature shown without a run may have "
             "this one",
+            err=True,
+        )
+    for spec in found.unreadable_specs:
+        typer.echo(
+            f"fr epic status: cannot read spec {spec}; a sub-feature shown without a spec may "
+            "have this one",
             err=True,
         )
 
