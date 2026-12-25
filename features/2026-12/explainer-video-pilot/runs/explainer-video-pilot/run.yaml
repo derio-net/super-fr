@@ -292,8 +292,8 @@ steps:
           returned: '2026-12-25T20:23:28+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-25T20:57:58+00:00'
+    state: failed
+    at: '2026-12-25T21:04:51+00:00'
     members:
     - implement-phase
     - review-phase
@@ -418,7 +418,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: failed
         attempts:
         - dispatched: '2026-12-25T20:49:27+00:00'
           ticket:
@@ -526,8 +526,14 @@ steps:
             predecessor: 22070e7edf11d481f5ee074122cdd2129821a15c695222fdeb3457ed0a14d2fe
             revision: b2906ba204997a972e390a3c9385d93e474e72f8787ab1ee41c2dcedaf77e1dd
             transitions: []
+            receipt: d1f8eee7fecadc6e9c6e7575523a79d52cbadea02393a5e7917e6abd27954ac9
+            results:
+              journal:plan: ac9719c56fc786d8680d07af838f09f1f5e5a4faf19ea1c4222d8a6e057561b1
+            refusal: failed
           harness: omp
           session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
+          returned: '2026-12-25T21:04:51+00:00'
+          outcome: failed
   journal-check:
     state: pending
   lens-review:

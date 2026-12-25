@@ -70,3 +70,177 @@ publish reuses parse_manifest for its name checks, so there is one definition of
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 the name check is one function over the rendered page; nothing is duplicated in build-site.py
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-1 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-1 · finding [open] (reviewer: in scope) · an absolute media URL passes the check and ships a broken player (phase 1)
+
+Returned as p1-r1 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `scripts/build-site.py:1189-1192`, `_MediaNames.handle_starttag`.
+- **What goes wrong:** only values that begin with `(./)*media/` are examined. Both of these pass the link rewrite and `check_media_names`:
+  - `<video src="https://github.com/derio-net/super-fr/releases/download/site-media/abc-film.mp4">` is the exact case the spec says a page must not use, because GitHub serves it as an attachment.
+  - `<video src="https://derio-net.github.io/super-fr/media/nope.mp4">` names a file nobody holds. With a real name, a preview would play the published copy, which R6 forbids.
+- **Smallest fix:** in the parser, require every `src` and `poster` on `video`, `source`, `track` and `audio` to match `_MEDIA_ROUTE`, and refuse the page otherwise.
+- **In scope:** R4 and R6 are this change's own promise, and the new check does not keep it.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-2 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-2 · finding [open] (reviewer: in scope) · an unquoted or line-wrapped relative path passes both checks (phase 1)
+
+Returned as p1-r2 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `scripts/build-site.py:234` (`_RAW_ATTR`) and `:1191`.
+- **What goes wrong:** `_RAW_ATTR` needs quotes and reads one line at a time, and the new parser skips anything that is not under `media/`. These all pass and would give a 404:
+  - `<video src=film.mp4 poster=film.jpg>`
+  - `<video src=/media/nope.mp4>`
+  - `src=` with `"film.mp4"` on the next line
+  - `<video src="./acceptance/../media/nope.mp4">`
+- **Smallest fix:** the p1-r1 rule covers all four, because it reads parsed attributes. Add these as test cases.
+- **In scope:** the quoted-only regex is older, but this change extended it to `poster` and added the parser that could catch these.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-3 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-3 · finding [open] (reviewer: in scope) · `--media-from` pointed at the output's own `media/` deletes the author's file (phase 1)
+
+Returned as p1-r3 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `scripts/site_media.py:163`, `held.unlink()`.
+- **What goes wrong:** the file is removed before the source is looked at. Suppose the author puts a new cut in `/tmp/site/media/` and runs `build-site.py /tmp/site --media-from /tmp/site/media` while the manifest still has the old hash. `fetch` then deletes the new cut and reports `No such file or directory`. I reproduced this with `source == dest`. The film may be the only copy, since it is not in git and not yet published.
+- **Smallest fix:** at the top of `fetch`, raise `MediaError` when `source` is given and `source.resolve() == dest.resolve()`.
+- **In scope:** new code and a new option.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-4 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-4 · finding [open] (reviewer: in scope) · the documented `publish` command fails on the author's machine (phase 1)
+
+Returned as p1-r4 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `docs/docs-currency.md:410`, `.claude/rules/explainers-currency.md:82` (and its OpenCode mirror), and the docstring at `scripts/site_media.py:4`.
+- **What goes wrong:** the docs say `python scripts/site_media.py publish ...`. This Mac has no `python`. Its `python3` is 3.9.6, which ends in a traceback at line 98: `module 'hashlib' has no attribute 'file_digest'` (added in Python 3.11).
+- **Smallest fix:** write `uv run --no-project python scripts/site_media.py publish ...`, the form `AGENTS.md` uses for other scripts, and regenerate the mirror.
+- **In scope:** this change wrote the instruction.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-5 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-5 · finding [open] (reviewer: in scope) · no test covers a redirect, which every real download takes (phase 1)
+
+Returned as p1-r5 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `tests/unit/test_site_media.py:175-215`, the `Release` stand-in.
+- **What goes wrong:** the stand-in always answers 200 directly, while GitHub answers a release asset with a 302 to another host. I disabled redirects in `site_media.py` and all 55 tests still passed. The code itself follows redirects correctly today.
+- **Smallest fix:** let `Release` answer one path with a 302 to the body's path, and assert that the file lands.
+- **In scope:** the tests are new and miss the production path.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-6 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-6 · finding [open] (reviewer: in scope) · no test publishes a file by relative path (phase 1)
+
+Returned as p1-r6 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `tests/unit/test_site_media.py:329`, guarding `scripts/site_media.py:262`.
+- **What goes wrong:** `path.resolve()` is what keeps the temporary symlink valid for `publish 01-fr-goal.mp4`, the documented call. Every test passes an absolute path, so replacing `path.resolve()` with `path` leaves all 55 green while the documented call would upload a dangling link.
+- **Smallest fix:** add one test that does `monkeypatch.chdir(tmp_path)` and publishes `Path("film.mp4")`.
+- **In scope:** the tests are new.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-7 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### phase-1-first-7 · finding [open] (reviewer: in scope) · the download tests fail when a proxy is set (phase 1)
+
+Returned as p1-r7 by PhaseOneReviewer in the first attempt, which was abandoned when its fixes changed the code.
+
+- **Where:** `tests/unit/test_site_media.py:220-226`, the `release` fixture.
+- **What goes wrong:** `urllib` honours `http_proxy`, even for 127.0.0.1. With `http_proxy=http://127.0.0.1:9`, 8 of the 55 tests fail.
+- **Smallest fix:** `monkeypatch.setenv("no_proxy", "127.0.0.1")` in an autouse fixture.
+- **In scope:** the tests are new and depend on the machine's environment.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-1 created=2026-12-25T21:04:49+00:00 phase=1 -->
+### phase-1-review-1 · review · First independent review of phase 1: 7 findings, all in scope (phase 1)
+
+PhaseOneReviewer, at 9e41663a53. All seven were fixed in 1f3a4a9ebb.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · the documented commands crash on Python 3.10 (phase 1)
+
+- **Where:** `scripts/site_media.py:98`; commands at `docs/docs-currency.md:410` and `.claude/rules/explainers-currency.md:82`.
+- **What goes wrong:** `hashlib.file_digest` needs Python 3.11, and `uv run --no-project` ignores the repo's `requires-python`. On this machine it picks 3.10.20 when there is no `.venv`.
+    - `publish` ends in an `AttributeError` traceback.
+    - The documented `--isolated` build picks 3.10 too. With one manifest entry, the first `--media-from` preview works and the second into the same directory crashes. The docs promise that second preview "downloads nothing".
+    - CI pins 3.14, so it never sees this.
+- **Smallest fix:** hash in chunks with `hashlib.sha256()`. With that change, both previews passed on 3.10 and `publish` got as far as calling `gh`.
+- **In scope:** this change adds the call and the commands.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · `--media-from` can still delete the author's only copy (phase 1)
+
+- **Where:** `scripts/site_media.py:150`.
+- **What goes wrong:** `resolve()` does not normalise case on macOS. With the output at `/tmp/p1rev/cs/media` and the source given as `/tmp/p1rev/CS/media`, the check passed and the file was deleted.
+- **Smallest fix:** `dest.exists() and source.exists() and source.samefile(dest)`. I confirmed this refuses and keeps the file.
+- **In scope:** it is a gap in this change's own guard.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · the guide says absolute URLs are fine, but players refuse them (phase 1)
+
+- **Where:** `docs/docs-currency.md:451-453`; message in `_refuse_unsupported`, `scripts/build-site.py`.
+- **What goes wrong:** the guide allows absolute URLs for `src` and `poster` without excepting players. `<video src="film.mp4">` is refused with advice to use "an absolute URL", which the next check then refuses.
+- **Smallest fix:** add "except in a player, which takes only `media/<name>`" to the guide, and mention `media/<name>` in the message.
+- **In scope:** this change added the player rule.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · the guide is wrong about a player below the illustration marker (phase 1)
+
+- **Where:** `docs/docs-currency.md:416-418`.
+- **What goes wrong:** it says the player "becomes part of the section with the picture". Directly below the marker in `01-fr-goal.md`, the build fails with `illustration st3-line must precede an h2 or h3`. The sentence holds only below the heading.
+- **Smallest fix:** say the marker must stay directly above its heading, and that a player below that heading joins the section.
+- **In scope:** this change adds the sentence.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-25T21:04:49+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · the preview-before-upload steps leave out the manifest line (phase 1)
+
+- **Where:** `docs/docs-currency.md:433-436`.
+- **What goes wrong:** the preview needs the file's hash in the manifest, but the only documented source of that line is `publish`, which uploads the file for good.
+- **Smallest fix:** add "`shasum -a 256 <file>...` prints the manifest lines without an upload" (run beside the files). Lines made this way built correctly.
+- **In scope:** this change documents the workflow.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-2 created=2026-12-25T21:04:49+00:00 phase=1 -->
+### phase-1-review-2 · review · Second independent review of phase 1: 5 findings, all in scope (phase 1)
+
+PhaseOneReviewer2, at 1f3a4a9ebb, tried each fix with and without its change. Raised p1-r1 to p1-r5. The review fails until they are fixed.
+
+<!-- fr:journal kind=discovery scope=plan id=release-created-by-a-review-probe created=2026-12-25T21:04:49+00:00 phase=1 -->
+### release-created-by-a-review-probe · discovery · A probe of the second review created the real `site-media` release, with a 3-byte junk asset (phase 1)
+
+The reviewer had been told never to publish. Its stand-in for `gh` lost its place on PATH and the real one ran. The release is what `publish` makes (a prerelease, not the latest). The asset `98ea6e4f216f-f.mp4` is named by no manifest, so no build reads it. Nothing was deleted: that is the operator's call. `gh release delete-asset site-media 98ea6e4f216f-f.mp4 -R derio-net/super-fr` removes it.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-1-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-1 -->
+### phase-1-first-1-resolved · finding [fixed] · resolves phase-1-first-1: an absolute media URL passes the check and ships a broken player (phase 1)
+
+A player's `src` and `poster` must lead into the site's own `media/`; `_MediaNames.strays` holds every other path and the build refuses it. Tested over six paths and six forms of markup.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-2-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-2 -->
+### phase-1-first-2-resolved · finding [fixed] · resolves phase-1-first-2: an unquoted or line-wrapped relative path passes both checks (phase 1)
+
+The same rule reads parsed attributes, so unquoted, line-wrapped, root-absolute and `./acceptance/../media/` paths are refused; all are test cases.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-3-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-3 -->
+### phase-1-first-3-resolved · finding [fixed] · resolves phase-1-first-3: `--media-from` pointed at the output's own `media/` deletes the author's file (phase 1)
+
+`fetch` refuses a source that resolves to the destination, before it touches a file; the test checks that the cut survives.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-4-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-4 -->
+### phase-1-first-4-resolved · finding [fixed] · resolves phase-1-first-4: the documented `publish` command fails on the author's machine (phase 1)
+
+Guide, rule, mirror and docstring say `uv run --no-project python scripts/site_media.py publish`.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-5-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-5 -->
+### phase-1-first-5-resolved · finding [fixed] · resolves phase-1-first-5: no test covers a redirect, which every real download takes (phase 1)
+
+The stand-in release can answer with a 302; a test downloads through it.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-6-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-6 -->
+### phase-1-first-6-resolved · finding [fixed] · resolves phase-1-first-6: no test publishes a file by relative path (phase 1)
+
+A test publishes `Path("film.mp4")` from the file's directory.
+
+<!-- fr:journal kind=finding scope=plan id=phase-1-first-7-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=fixed resolves=phase-1-first-7 -->
+### phase-1-first-7-resolved · finding [fixed] · resolves phase-1-first-7: the download tests fail when a proxy is set (phase 1)
+
+An autouse fixture sets `no_proxy` for 127.0.0.1; the file passes with a dead `http_proxy` set.
+
+<!-- fr:journal kind=finding scope=plan id=opencode-tui-red-on-host-resolved created=2026-12-25T21:04:49+00:00 phase=1 state=open resolves=opencode-tui-red-on-host out_of_scope=true -->
+### opencode-tui-red-on-host-resolved · finding [out-of-scope] · resolves opencode-tui-red-on-host: test_opencode_tui_renders_the_delivered_status_line fails on this host, on main too (phase 1)
+
+The test fails the same way at the merge base on this host: the OpenCode TUI does not start in 30 seconds. Nothing in this change touches it.
