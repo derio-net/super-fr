@@ -190,3 +190,8 @@ scripts/validate-plans.sh:192. Under an unknown placement PROFILE stayed at the 
 ### d-r13-resolved · finding [fixed] · resolves d-r13: A named plan is judged by the product's format file when the fetched origin/fr-config holds none
 
 No format on that branch now means the default one. The new test failed before the fix, with and without a marker, in both copies.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-25T16:36:28+00:00 state=open review_scope=in -->
+### d-r14 · finding [open] (reviewer: in scope) · A plan is judged by the product's format file when fr names a path with an apostrophe
+
+scripts/validate-plans.sh:_fr_answer dropped a path that shlex writes with an escaped apostrophe, so the product's format file filled in and the plans directories were not read. Older than this change, but it breaks the rule this fix sets.
