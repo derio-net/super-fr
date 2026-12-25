@@ -68,7 +68,7 @@ class BoardReads:
     """The driver's three live answers for one render: each queued batch's judged approval
     (*approvals*) and red PR's re-run verdict (*reruns*), each at the head in *heads*; each
     held repo's reason (*holds*); and what could not be read (*notes*, one line per repo and
-    cause). Every text in it is clean."""
+    cause). Every text it gives out is clean: an approval's reason is cleaned by `counted`."""
 
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     reruns: Mapping[str, RerunVerdict] = field(default_factory=dict)

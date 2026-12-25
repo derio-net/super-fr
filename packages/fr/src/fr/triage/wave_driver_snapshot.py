@@ -58,7 +58,6 @@ from fr.triage.batch_preflight import _replace as _replace
 from fr.triage.board_reads import (
     NO_CLONE,
     BoardReads,
-    _cleaned,
     clean,
     held_candidates,
     settings_hold,
@@ -449,9 +448,8 @@ class SnapshotMixin(DriverState):
             if why:
                 holds[repo] = clean(why)
         self._board_reads = self._board_last = BoardReads(
-            {k: _cleaned(v) for k, v in approvals.items()}, reruns, holds,
-            tuple(clean(n) for n in notes), heads,
-        )  # fmt: skip
+            approvals, reruns, holds, tuple(clean(n) for n in notes), heads
+        )
 
     def board_reads(self) -> BoardReads | None:
         """The answers this pass's snapshot left for the pages the driver writes, None when
