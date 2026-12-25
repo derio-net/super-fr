@@ -35,3 +35,8 @@ ensure_artifacts_current ran the ordinary migration on a branch from before quie
 ### cause-printed-text · root-cause · Text from a file, a remote URL or git is printed as it came
 
 Dropped key names and validator values kept terminal controls (#2205); stealth and protection messages kept a credential of the tracking URL (#2206). Fix: escape_hidden and redact at the printing site; StealthRef.shown for messages, text for git. Pinned by tests/unit/test_printed_text_is_safe.py.
+
+<!-- fr:journal kind=decision scope=debug id=followup-none created=2026-12-25T06:24:57+00:00 -->
+### followup-none · decision · No manual work before or after the merge
+
+Asked the operator what someone must change or check before the merge or after landing; the answer was: nothing, the tests and CI are enough. fr could not verify the claim, because the three root-cause entries were recorded between the answer and this entry, so it is not marked as answered by the operator.
