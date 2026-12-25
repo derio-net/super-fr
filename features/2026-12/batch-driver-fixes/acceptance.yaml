@@ -29,9 +29,11 @@ rows:
       is idle or done, and never while it is working, blocked or unknown.
     origin:
     - spec:2026-12-batch-driver-fixes#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_drift.py#test_a_drifted_session_is_rehomed_only_when_it_takes_a_message
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: issue-citations-are-not-paths
     capability: triage-batches
