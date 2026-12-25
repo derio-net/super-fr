@@ -681,8 +681,8 @@ steps:
           returned: '2026-12-25T17:23:34+00:00'
           outcome: done
   lens-review:
-    state: failed
-    at: '2026-12-25T18:33:25+00:00'
+    state: running
+    at: '2026-12-25T18:39:25+00:00'
     units:
       step/lens-review:
         attempts:
@@ -851,6 +851,56 @@ steps:
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
           returned: '2026-12-25T18:33:25+00:00'
           outcome: failed
+        - dispatched: '2026-12-25T18:39:25+00:00'
+          ticket:
+            id: 85ba235d36632054bb6d7bdaa9cbf02c81f4d022b90c7aabacd13dbc42894740
+            number: 4
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-placement-text
+            station: reviewer
+            terms:
+              step: lens-review
+              kind: agent
+              agent: null
+              tier: standard
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:plan
+              evidence:
+              - lenses
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-placement-text
+              plan: plan:2026-12-batch-placement-text--placement-text
+            effect: agent
+            inputs:
+              spec: 1f321ab9b0ff8eea61bcb861459ce9c12bbff5e45637044af478d6e5c45f1f59
+              plan: 63a5dffbedf8405bfc5776a67dff946926471f0e921e59eb2d5d5121e0f0831a
+            product_head: ca8f8009ecdf656a5f3cc47e689fbdb8411cd4bd
+            code_tree: 6d3187144ae0a914ec45b62e3352a3cd9d0c766ac7e8aa8b2ea7f015555a2e02
+            changes: []
+            predecessor: 9c8d046a153ae199d1fee21e867bd183df9ae91f136efce6d3af540292012c99
+            revision: d148388fefbccd26e9d17e53bfab31a035276ab2c86e71ed0127b6a7b7273603
+            transitions: []
+          harness: omp
+          session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
   deliver:
     state: pending
 execution:
