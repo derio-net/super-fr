@@ -1049,7 +1049,7 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
         scope=None, target=tmp_path, scope_args=[], workspace_prefix="p",
         adapter=SimpleNamespace(kind="host"), runner=None, _ci={},
         checkout_paths=checkouts, board_failures=set(), publish_failures=set(),
-        ports=triage_batch_cmd.command_ports(),
+        ports=triage_batch_cmd.command_ports(), board_reads=lambda: None,
     )  # fmt: skip
     WaveDriver._write_board(driver)  # type: ignore[arg-type]
     assert seen["checkouts"] is checkouts

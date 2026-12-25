@@ -74,6 +74,7 @@ from fr.triage.views import (
 
 if TYPE_CHECKING:
     from fr.triage.batch import MergeStep
+    from fr.triage.board_reads import BoardReads
     from fr.triage.components import Moment
     from fr.triage.dedupe import CandidateGroup
     from fr.triage.gated_merged import GatedInputs
@@ -1007,11 +1008,12 @@ def _needs_section(
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> str:
     rows = needs_you(
         facts, judgements, session_notes, ci_none=ci_none, stops=stops,
         driver=driver[0], last_pass=driver[1], sessions=sessions, final_envs=final_envs,
-        gated=gated,
+        gated=gated, reads=reads,
     )  # fmt: skip
 
     def section(body: str, count: int | None) -> str:
@@ -1423,6 +1425,7 @@ def _sections(
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> _Sections:
     show_repo = facts.kind != "repo"
     linker = Linker.from_facts(facts)
@@ -1499,6 +1502,7 @@ def _sections(
             sessions,
             final_envs,
             gated,
+            reads,
         ),
         "next-up": lambda: _next_section(facts, judgements, linker),
         "waves": lambda: _waves_section(facts, judgements, linker),
@@ -1571,6 +1575,7 @@ def render_backlog(
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> str:
     """The Backlog, the decisions (triage-pages-ux R4): same inputs, same bytes.
 
@@ -1589,11 +1594,13 @@ def render_backlog(
     under Needs you now (batch-train-truth R8). *sessions* are the batch sessions' statuses
     by batch id, where they were read: an owed hand-back's Need names its session's.
     *gated* is the waiting list's window and vouch reader, read as the driver reads them
-    (review t8 leftovers B1, A2).
+    (review t8 leftovers B1, A2), and *reads* the driver's live answers Needs you now judges
+    by (`views.needs_you`, triage-board-fixes R1-R3).
     """
     sections = _sections(
         facts, judgements, since, board=board, session_notes=session_notes, ci_none=ci_none,
         stops=stops, driver=driver, sessions=sessions, final_envs=final_envs, gated=gated,
+        reads=reads,
     )  # fmt: skip
     return _page(
         "backlog", facts, judgements, sections,

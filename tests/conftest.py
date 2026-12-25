@@ -427,6 +427,25 @@ def _graphql_forge_api_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_board_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The board's live answers (spec 2026-12-batch-triage-board-fixes R4) read the forge and
+    the clone the test runs in: a test reads neither unless it installs `read_board` again.
+    Here every first label counts and nothing else is known, as the facts alone say."""
+    from fr.commands import triage_kanban_cmd
+    from fr.triage.approval import First
+    from fr.triage.batch import pr_open_queue
+    from fr.triage.board_reads import BoardReads
+    from fr.triage.views import fact_approvals
+
+    def facts_only(facts: Any, judgements: Any, *_: Any, **__: Any) -> BoardReads:
+        queue = pr_open_queue(judgements.batches, facts, judgements.issues)
+        firsts = {k: v for k, v in fact_approvals(queue).items() if isinstance(v, First)}
+        return BoardReads(approvals=firsts)
+
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", facts_only)
+
+
+@pytest.fixture(autouse=True)
 def _no_live_rate_limit_read(monkeypatch: pytest.MonkeyPatch) -> None:
     """Answer the drive's `/rate_limit` read with an ample budget (spec 2026-10-12-quota-pacing).
 

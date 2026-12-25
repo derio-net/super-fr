@@ -523,7 +523,8 @@ def test_add_on_a_green_clean_pr_says_nothing_more(monkeypatch: Any, tmp_path: P
 
 def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path: Path) -> None:
     """R31: `fr triage queue list` is read-only and prints the states the board and the queue
-    line print, from the collected facts alone (no forge read)."""
+    line print, from the collected facts (its live answers, triage-board-fixes R4, are the
+    facts' own here: `tests/conftest.py` reads none)."""
     from fr.triage.model import CursorPosition
     from fr.triage.wave_queue import state_kind
 

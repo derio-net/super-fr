@@ -55,6 +55,7 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_types import LivePr
 from fr.triage.batch_preflight import _find as _find
 from fr.triage.batch_preflight import _replace as _replace
+from fr.triage.board_reads import BoardReads, clean
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
 from fr.triage.ci_rerun import batch_handed_back
@@ -329,7 +330,7 @@ class SnapshotMixin(DriverState):
         )  # R36a
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
-        return Snapshot(
+        self._board_snap = Snapshot(  # its answers are the board's too (`board_reads`)
             gated_merged=gated_merged,
             gated_unread=gated_unread,
             final_envs=final_envs,
@@ -387,6 +388,24 @@ class SnapshotMixin(DriverState):
             **queue_reads,
             **claim_plan,
         )
+        return self._board_snap
+
+    def board_reads(self) -> BoardReads | None:
+        """The board's live answers from this driver's last snapshot (spec
+        2026-12-batch-triage-board-fixes R4): its judged approvals, each red PR's re-run
+        verdict and the repos it holds under `ask`, so the pages it writes agree with its pass
+        and read nothing again. None before any snapshot."""
+        snap = self._board_snap
+        if snap is None:
+            return None
+        approvals = {
+            k: Unlabelled(clean(v.why)) if isinstance(v, Unlabelled) and v.why else v
+            for k, v in snap.approvals.items()
+        }
+        reruns = {k: pr.rerun for k, pr in snap.live.items() if pr.rerun is not None}
+        holds = {r: clean(why) for r in sorted(set(snap.repos.values()))
+                 if (why := self._under_ask.get(r.lower()))}  # fmt: skip
+        return BoardReads(approvals=approvals, reruns=reruns, holds=holds)
 
     def _lifecycles(
         self, facts: Facts, batches: Any, stages: Mapping[str, str]

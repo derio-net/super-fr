@@ -437,11 +437,10 @@ class ExecuteMixin(DriverState):
                 self.target,
                 scope_args=self.scope_args,
                 prefix=self.workspace_prefix,
-                # The cloud driver reads its own runners only, its mailbox already open
-                # (p4-o2); the host's board loads as it always did (R10).
+                # the cloud driver reads its own runners only (p4-o2), the host as always (R10)
                 loader=self.runner if self.adapter.kind == "cloud" else None,
-                # the repos this pass judged `ci none`, as the walk did (p1-r2)
-                ci_none=frozenset(r for r, none in self._ci.items() if none),
+                ci_none=frozenset(r for r, none in self._ci.items() if none),  # as walked (p1-r2)
+                reads=self.board_reads(),  # the pass's own answers (triage-board-fixes R4)
                 checkouts=self.checkout_paths,
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
@@ -535,11 +534,11 @@ class ExecuteMixin(DriverState):
                 self.target,
                 now=now,
                 warn=warn("backlog"),
-                # The cloud driver reads its own runners only, its mailbox already open
-                # (p4-o2); the host's pages load as they always did (R10).
+                # the cloud driver reads its own runners only (p4-o2), the host as always (R10)
                 loader=self.runner if self.adapter.kind == "cloud" else None,
                 prefix=self.workspace_prefix,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
+                reads=self.board_reads(),  # the pass's own answers (triage-board-fixes R4)
                 matrix=clone.path if clone is not None else None,
             )
             snap = written.snapshot

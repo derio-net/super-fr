@@ -2,8 +2,10 @@
 
 `lane_of` is the ONE function `kanban.column_of` and `views.needs_you` both call, so
 "Needs you now" and the four columns cannot disagree. It reads the run cursor at the
-batch PR's head (`PullRequest.cursor`), the approval verdict, a live merge stop and the
-merged PR's gate labels; never session status (that stays a secondary hint on the card).
+batch PR's head (`PullRequest.cursor`), the approval verdict (the caller's judged one when it
+has it, so a label whose adder may not approve keeps the card here: triage-board-fixes R1),
+a live merge stop and the merged PR's gate labels; never session status (that stays a
+secondary hint on the card).
 A card leaves a lane through the person's own act: answering, approving, recording a pass.
 """
 
@@ -24,7 +26,14 @@ from fr.labels import (
     malformed_holds,
     pre_merge_held,
 )
-from fr.triage.approval import Waiting, approval_verdict, conflict_waits, is_approved
+from fr.triage.approval import (
+    ApprovalVerdict,
+    Unlabelled,
+    Waiting,
+    approval_verdict,
+    conflict_waits,
+    is_approved,
+)
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
 from fr.triage.merge_stops import MergeStop, live_stop
@@ -39,9 +48,15 @@ class LaneVerdict:
     reason: str  # what the person owes, in the words a Need and a card hint share
 
 
-def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVerdict | None:
+def lane_of(
+    batch: Batch,
+    facts: Facts,
+    stop: MergeStop | None = None,
+    approval: ApprovalVerdict | None = None,
+) -> LaneVerdict | None:
     """The lane *batch* sits in, or None. *stop* is the batch's live merge stop (the
-    caller judged it live against the PR head)."""
+    caller judged it live against the PR head). *approval* is the batch PR's approval as
+    the caller judged it (`Snapshot.approvals`); None judges it from the facts here."""
     if not batch.events:
         return None
     stage = derive_batch_stage(batch, facts)
@@ -83,10 +98,17 @@ def lane_of(batch: Batch, facts: Facts, stop: MergeStop | None = None) -> LaneVe
                 why += f"; an old gate label holds it because {doubt}"
             return LaneVerdict("needs-devops", why)
         if cursor is not None and cursor.kind == "deliver-done":
-            waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
-            verdict = approval_verdict(batch.events, pr.number, pr.head_oid, pr.labels, waits=waits)
+            verdict = approval
+            if verdict is None:
+                waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)
+                verdict = approval_verdict(
+                    batch.events, pr.number, pr.head_oid, pr.labels, waits=waits
+                )
             if not is_approved(verdict) and not isinstance(verdict, Waiting):
-                return LaneVerdict("needs-reviewer", f"PR #{pr.number} is delivered: approve it")
+                why = (f"; label not counted: {verdict.why}"
+                       if isinstance(verdict, Unlabelled) and verdict.why else "")  # fmt: skip
+                reason = f"PR #{pr.number} is delivered: approve it{why}"
+                return LaneVerdict("needs-reviewer", reason)
         return None
     if stage in LANDED and closeout_event(batch) is None:
         ledger = fact_ledgers([batch], facts, {batch.id: stage}).get(batch.id)

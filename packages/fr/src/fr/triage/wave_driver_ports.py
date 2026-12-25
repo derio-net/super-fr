@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
     from fr.triage.batch_merge import MergeConflictError, MergeContext, MergeStopError
+    from fr.triage.board_reads import BoardReads
     from fr.triage.ci_rerun import RerunMemo
     from fr.triage.claim_sync import ClaimEnv, SyncResult
     from fr.triage.code_identity import CodeIdentity, IdentityUnread
@@ -210,6 +211,7 @@ class DriverState(Protocol):
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
     _trust: dict[str, TrustReader]  # per pass: who added a label (release-app-hardening-2 R1)
+    _board_snap: Snapshot | None = None  # the last snapshot: the board's answers (`board_reads`)
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
@@ -439,6 +441,8 @@ class DriverState(Protocol):
         now: datetime,
         carried: frozenset[str] = frozenset(),
     ) -> Snapshot: ...
+
+    def board_reads(self) -> BoardReads | None: ...
 
 
 @dataclass(frozen=True)

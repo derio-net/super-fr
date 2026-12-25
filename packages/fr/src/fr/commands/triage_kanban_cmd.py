@@ -59,6 +59,7 @@ from fr.triage.batch_drive import (
     event_item_id,
     wave_group,
 )
+from fr.triage.board_reads import BoardReads, read_board
 from fr.triage.check import clearing_rule
 from fr.triage.ci_none import ci_none_at
 from fr.triage.components import (
@@ -426,7 +427,7 @@ def board_gated(facts: Facts) -> GatedInputs:
         return GatedInputs()
     if repo is None:
         return GatedInputs()
-    host = next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
+    host = _host_of(facts, repo)
     clients: dict[str, Any] = {}
 
     def vouch(at: str, number: int, labels: Sequence[str]) -> Sequence[str]:
@@ -442,6 +443,30 @@ def board_gated(facts: Facts) -> GatedInputs:
         return GatedInputs(since=since, vouch=vouch, typed=typed)
     except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
         return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch, typed=typed)
+
+
+def _host_of(facts: Facts, repo: str) -> str:
+    """The forge host *repo*'s issues live on, github.com when the facts show none."""
+    return next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
+
+
+def board_reads(facts: Facts, judgements: Judgements, ci_none: Collection[str] = ()) -> BoardReads:
+    """The driver's live answers for a page this command renders (spec
+    2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
+    command runs in for the repo its origin is (`board_reads.read_board`). Never raises."""
+    try:
+        checkout: Checkout | None = Checkout.at(None)
+        origin = ((checkout.origin_repo() if checkout else None) or "").lower()
+    except Exception:  # noqa: BLE001 — no clone here: each repo's settings are a note
+        checkout, origin = None, ""
+
+    def clone_for(repo: str) -> Path | None:
+        return checkout.path if checkout is not None and repo.lower() == origin else None
+
+    def client_for(repo: str) -> Any:
+        return make_client(f"https://{_host_of(facts, repo)}/{repo}")
+
+    return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none)
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -522,6 +547,7 @@ def write_board(
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     writer: bool | None = None,
+    reads: BoardReads | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
     judgements on disk now, with live session statuses, and remove the page's old-named
@@ -532,10 +558,14 @@ def write_board(
     render and stored only by its one writer: *writer* True (the driver holding
     `drive.lock`, or its supervisor), or None while no driver runs anywhere
     (`_no_driver_anywhere`). False, or None beside a driver here or on another host,
-    observes in memory and leaves `dwell.json` alone, so nothing new reaches the ref push."""
+    observes in memory and leaves `dwell.json` alone, so nothing new reaches the ref push.
+
+    *reads* are the driver's live answers the board judges by (triage-board-fixes R1-R4):
+    the driver passes its own pass's, so its page reads nothing again; None reads them now
+    (`board_reads`), and what could not be read is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
-    reads = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
-    statuses, notes = reads.statuses, reads.notes
+    sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
+    statuses, notes = sessions.statuses, sessions.notes
     rendered_at = now or datetime.now(UTC)
     # The wall clock by default: session status is read live above, so idle minutes are real.
     try:
@@ -556,15 +586,20 @@ def write_board(
     except Exception as exc:  # noqa: BLE001
         notes.append(f"plan overlap not checked: {one_line(exc)}")
         card_overlaps = {}
+    ci_none = local_ci_none(facts) if ci_none is None else ci_none
+    if reads is None:
+        reads = board_reads(facts, judgements, ci_none)
+    notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
-        notes=reads.session_notes,
-        ci_none=local_ci_none(facts) if ci_none is None else ci_none,
+        notes=sessions.session_notes,
+        ci_none=ci_none,
         scope_args=scope_args,
         final_envs=board_final_envs(facts),
         gated=board_gated(facts),
         overlaps=card_overlaps,
-        background=reads.background,
+        background=sessions.background,
+        reads=reads,
     )  # fmt: skip
     ledger, dwell_note = dwell.load(target)
     if dwell_note is not None:

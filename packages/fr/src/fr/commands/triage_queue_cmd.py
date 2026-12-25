@@ -31,10 +31,12 @@ from fr.commands.triage_cmd import (
     _load_state,
     _scope,
     console,
+    err_console,
     fail,
     push_now,
     triage_app,
 )
+from fr.commands.triage_kanban_cmd import board_reads, local_ci_none
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.triage import placement_gate
@@ -287,7 +289,6 @@ def _own_head(
     (re-read after them). The paths are known when a conflict was met at that head; else they
     are `paths unknown` until the driver trial-merges it."""
     from fr.checkstate import bucket_verdict
-    from fr.commands.triage_kanban_cmd import local_ci_none
     from fr.triage.batch_drive import checks_verdict
     from fr.triage.mergeability import conflicting
     from fr.triage.model import ConflictEvent
@@ -322,15 +323,20 @@ def queue_list_command(
 ) -> None:
     """Print each PR the merge queue knows, in queue order, with its one state (R31).
 
-    Read-only, from the collected facts: the states the board and the driver's queue line
-    print. Run `fr triage collect` first for a fresh read."""
-    from fr.commands.triage_kanban_cmd import local_ci_none
+    From the collected facts and the driver's live answers the board reads too (a label's
+    adder, a cancelled-only red PR, a repo whose git settings ask; triage-board-fixes R4):
+    the states the board and the driver's queue line print. What could not be read is one
+    line per cause on stderr. Writes nothing. Run `fr triage collect` first for a fresh read."""
     from fr.triage.kanban import _default_plan
     from fr.triage.views import facts_scope_args
 
     scope = _scope(repo, org)
     _, facts, judgements = _load_state(scope, dir_override, workspace, read_only=True)
-    _, plan = _default_plan(facts, judgements, local_ci_none(facts), facts_scope_args(facts))
+    ci_none = local_ci_none(facts)
+    reads = board_reads(facts, judgements, ci_none)
+    for note in reads.notes:
+        err_console.print(f"note: {note}", markup=False, soft_wrap=True)
+    _, plan = _default_plan(facts, judgements, ci_none, facts_scope_args(facts), reads=reads)
     if not plan.queues:
         console.print("no merge queue in this scope", markup=False)
         return
