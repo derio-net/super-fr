@@ -130,6 +130,13 @@ and prints a warning until new work in it lands or you run `fr isolation down`. 
 another sweep is already running, gc prints `sweep-running → skipped`: it looked at
 nothing, which is different from `no isolation workspaces`.
 
+If you delete a workspace's folder by hand, gc retires fr's record of it and leaves git's
+own registration. `fr isolation up` on that branch clears a registration at the path it is
+about to use. When the deleted folder was somewhere else, it detaches that registration and
+says where it was. A folder that still exists, a locked worktree and another branch's
+registration are never touched. In a container fr leaves a missing folder elsewhere alone,
+because it may be the host's.
+
 `fr isolation down` also ends the pipeline of the session that held the workspace, from
 the base clone or from inside the workspace.
 
