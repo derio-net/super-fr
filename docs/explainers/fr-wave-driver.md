@@ -690,7 +690,7 @@ driver tries again. When two pull requests conflict on the same file, only the f
 order is handed back on a pass; the second keeps its place and is judged again on the next
 pass, so their sessions are not told about the same file at once. A clean try changes
 nothing. A try that git could not run is said once, with git's reason, the pull request waits as if it were
-clean, and the driver tries again on the next pass. Only batches are tried, and only when the queue lands by push with `merge` or
+clean, and the driver tries again on a later pass that reads the repo, within 15 minutes. Only batches are tried, and only when the queue lands by push with `merge` or
 `squash`.
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
