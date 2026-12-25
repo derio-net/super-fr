@@ -127,6 +127,10 @@ def _names(issue: dict[str, Any]) -> set[str]:
     }
 
 
+def _adopted_for(states: trackers.AdoptStates | None, key: str) -> bool:
+    return any(k == key for k, _gate, _pr in states or ())
+
+
 class _Apply:
     def __init__(
         self, root: Path, client: GhClient, repo: str, report: ApplyReport,
@@ -140,6 +144,7 @@ class _Apply:
         self.trusted: frozenset[str] = frozenset()  # whose trackers and comments are fr's own
         self.open: list[dict[str, Any]] = []
         self._runs: dict[str, list[str]] | None = None
+        self._adoptions: dict[int, trackers.AdoptStates | None] = {}
 
     def run_for(self, head_ref: str) -> str | None:
         """The run naming *head_ref*; the cursors are read once per apply (p2-r8)."""
@@ -159,9 +164,29 @@ class _Apply:
                 "exists yet, and would file duplicates"
             )
 
-    def owned_all(self, key: str) -> list[dict[str, Any]]:
+    def adoptions(self, issue: dict[str, Any]) -> trackers.AdoptStates | None:
+        """`trackers.adoptions` of an open issue, its comments read once per apply."""
+        n = int(issue["number"])
+        if n not in self._adoptions:
+            self._adoptions[n] = trackers.adoptions(
+                owned_owed_key(issue, self.trusted),
+                self.trusted,
+                lambda: self.client.list_issue_comments(self.repo, n),
+            )
+        return self._adoptions[n]
+
+    def _of_key(self, key: str) -> list[dict[str, Any]]:
         hits = [i for i in self.open if owned_owed_key(i, self.trusted) == key]
         return sorted(hits, key=lambda i: int(i["number"]))
+
+    def owned_all(self, key: str) -> list[dict[str, Any]]:
+        """fr's own trackers of *key*, the ones it may rewrite and close: an adopted issue is
+        none, whoever wrote it."""
+        return [i for i in self._of_key(key) if self.adoptions(i) is None]
+
+    def adopted_own(self, key: str) -> dict[str, Any] | None:
+        """The issue by a trusted login that was adopted for *key* before its author was."""
+        return next((i for i in self._of_key(key) if _adopted_for(self.adoptions(i), key)), None)
 
     def owned(self, key: str) -> dict[str, Any] | None:
         hits = self.owned_all(key)
@@ -205,20 +230,17 @@ class _Apply:
 
     def _target(self, e: PlanEntry, ref: str) -> tuple[dict[str, Any] | None, str]:
         """`(open adopt target, why not)`; an fr-owned tracker is never one (R8, R15), unless
-        it was adopted for this key before its author was trusted (`trackers.by_comment`)."""
+        it was adopted for this key before its author was trusted (`trackers.adoptions`)."""
         m = _REF.match(ref)
         if m is None or m.group("repo").lower() != self.repo.lower():
             return None, f"adopt target {ref} is not in {self.repo}"
         n = int(m.group("n"))
         for i in self.open:
             if i.get("number") == n:
-                key = owned_owed_key(i, self.trusted)
-                if key is None:
+                if owned_owed_key(i, self.trusted) is None:
                     return i, ""
-                if trackers.by_comment(key, str(i.get("body") or ""), self.trusted):
-                    comments = self.client.list_issue_comments(self.repo, n)
-                    if any(k == e.key for k, _, _ in trackers.adopt_states(comments, self.trusted)):
-                        return i, ""
+                if _adopted_for(self.adoptions(i), e.key):
+                    return i, ""
                 return None, f"adopt target {ref} is an fr-owned tracker"
         try:
             state = str(self.client.view_issue(self.repo, n).get("state") or "").upper()
@@ -244,6 +266,8 @@ class _Apply:
             if target is None:
                 res.skipped = why
                 return
+        elif tracked and (adopted := self.adopted_own(e.key)) is not None:
+            target = adopted  # it stays adopted: never rewritten, never closed (p1-r14)
         elif tracked and existing is not None:
             old = str(existing.get("body") or "")
             held = trackers.fr_gate_marker(old)
@@ -436,7 +460,11 @@ class _Apply:
             self._close_adopted(c, n, issue, evidence, res)
             return
         body = str(issue.get("body") or "")
-        if owned_owed_key(issue, self.trusted) != c.key or trackers.fr_passed_marker(body) is None:
+        if (
+            owned_owed_key(issue, self.trusted) != c.key
+            or trackers.fr_passed_marker(body) is None
+            or self.adoptions(issue) is not None
+        ):
             res.skipped = f"{c.ref} is not an fr-owned tracked-only tracker of this key"
             return
         self.w.close(n, f"Discharged, closed by the gate backfill: {evidence}")
@@ -445,8 +473,7 @@ class _Apply:
     def _close_adopted(
         self, c: PlanClose, n: int, issue: dict[str, Any], evidence: str, res: EntryResult
     ) -> None:
-        key = owned_owed_key(issue, self.trusted)
-        if not trackers.by_comment(key, str(issue.get("body") or ""), self.trusted):
+        if self.adoptions(issue) is None:
             res.skipped = f"{c.ref} is not an adopted issue"
             return
         comments = self.client.list_issue_comments(self.repo, n)

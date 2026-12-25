@@ -653,15 +653,54 @@ def test_an_adopt_comment_by_another_pr_authors_login_is_not_posted_twice(
     assert len([1 for n, _ in c.calls if n == "comment_issue"]) == posted
 
 
-@pytest.mark.parametrize("adopted", [True, False])
-def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(adopted: bool) -> None:
-    """p1-r13: the plan file keeps `adopt o/r#8`; the issue is fr's own now, and an adoption
-    already on it is no reason to skip the entry. Without one it is an fr-owned tracker."""
+def _filed_elsewhere(held: bool) -> str:
     from fr.archive_followups import owed_marker
 
+    if held:
+        return t.tracker_body(KEY, "x", "ops-post", 41)
+    return f"Owed: x\n\n{owed_marker(KEY)}"
+
+
+@pytest.mark.parametrize("held", [True, False])
+@pytest.mark.parametrize("decision", [f"adopt {REPO}#8", "owed"])
+def test_an_issue_adopted_before_its_author_was_listed_is_never_rewritten(
+    decision: str, held: bool
+) -> None:
+    """p1-r14: with no earlier plan file the entry is a plain `owed`; the adopted issue still
+    tracks it, so nothing is filed, rewritten or closed."""
     c = client()
     c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
-    tracker(c, 8, f"Owed: x\n\n{owed_marker(KEY)}")
+    tracker(c, 8, _filed_elsewhere(held))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(decision=decision), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 0
+
+
+def test_adopting_an_issue_closes_no_adopted_one_as_its_duplicate() -> None:
+    c = client()
+    foreign(c, 9)
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    run2(c, entry(decision=f"adopt {REPO}#9"), authors=frozenset({OTHER}))
+    assert "close_issue" not in names(c)
+
+
+@pytest.mark.parametrize("held", [True, False])
+@pytest.mark.parametrize("adopted", [True, False])
+def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(
+    adopted: bool, held: bool
+) -> None:
+    """p1-r13: the plan file keeps `adopt o/r#8`; the issue is fr's own now, and an adoption
+    already on it is no reason to skip the entry. Without one it is an fr-owned tracker."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(held))
     c.issue_authors[(REPO, 8)] = OTHER
     text = t.adopt_comment(KEY, "ops-post", 41) if adopted else "hello"
     c.issue_comments[(REPO, 8)] = [{"body": text, "author": c.comment_author}]

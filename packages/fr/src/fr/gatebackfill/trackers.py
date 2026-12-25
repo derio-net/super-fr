@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any, Literal
 
@@ -60,17 +60,6 @@ def is_ours(issue: dict[str, object], trusted: Collection[str]) -> bool:
     from fr.archive_followups import is_owned_issue
 
     return is_owned_issue(issue, trusted)
-
-
-def by_comment(key: str | None, body: str, trusted: Collection[str]) -> bool:
-    """Whether an open `fr:owed` issue is tracked by its adopt comments and not by its body.
-    *key* is its `owned_owed_key`: None is a foreign issue, always so. An issue by a trusted
-    login whose body names no gate is too: a host that did not trust its author yet may have
-    adopted it, and that adoption stands (2026-12-batch-forge-writes, p1-r13). One account
-    alone never adopts its own issue, so with a single trusted login nothing more is read."""
-    if key is None:
-        return True
-    return len(trusted) > 1 and fr_gate_marker(body) is None and fr_passed_marker(body) is None
 
 
 _ADOPT_MARKER = re.compile(
@@ -150,6 +139,26 @@ def adopt_states(
         elif passed is not None:
             states[passed] = "passed"
     return states
+
+
+AdoptStates = dict[tuple[str, str, int], Literal["held", "passed"]]
+
+
+def adoptions(
+    key: str | None, trusted: Collection[str], comments: Callable[[], list[dict[str, Any]]]
+) -> AdoptStates | None:
+    """What decides an open `fr:owed` issue, *key* being its `owned_owed_key`: its
+    `adopt_states`, or None when its body does.
+
+    A foreign issue (no key) is decided by its comments, adopted or not. So is an issue by a
+    trusted login that carries an adopt comment: a host that did not trust its author yet
+    adopted it, and that adoption stands, whatever its body says (2026-12-batch-forge-writes,
+    p1-r13, p1-r14). One account alone never adopts its own tracker, so with a single trusted
+    login the comments are not read."""
+    if key is not None and len(trusted) < 2:
+        return None
+    states = adopt_states(comments(), trusted)
+    return states if key is None or states else None
 
 
 def adopt_discharged(

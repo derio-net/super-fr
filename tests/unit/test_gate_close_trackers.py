@@ -5,6 +5,7 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
+import pytest
 from fr.gatebackfill import trackers as t
 from fr.gatebackfill.close import CloseReport, held_keys, read_trackers
 from fr.verification.labels import close_gate_trackers
@@ -588,22 +589,36 @@ def test_a_gate_pass_closes_a_tracker_by_another_pr_authors_login_only() -> None
     assert _closes(fake) == [1] and rep.closed == [1]
 
 
-def _adopted_before_trust(fake: FakeGhClient, n: int, text: str) -> None:
-    """An issue `fr archive` filed on another host (an owed marker, no gate), which this
-    account adopted by comment while its author was a stranger to it."""
+def _bodies() -> dict[str, str]:
+    """What another host left in the issue: `fr archive` names no gate, its backfill does."""
     from fr.archive_followups import owed_marker
 
-    fake.add_issue(REPO, n, labels={"fr:owed"}, body=f"Owed: x\n\n{owed_marker(KEY)}")
+    return {
+        "no gate": f"Owed: x\n\n{owed_marker(KEY)}",
+        "held": t.tracker_body(KEY, "t", "tester", 41),
+        "held for another PR": t.tracker_body(KEY, "t", "tester", 99),
+        "tracked only": t.passed_tracker_body(
+            KEY, "t", "tester", 41, repo_root=Path("/nonexistent")
+        ),
+    }
+
+
+def _adopted_before_trust(fake: FakeGhClient, n: int, text: str, body: str = "no gate") -> None:
+    """An issue another host filed, which this account adopted by comment while its author
+    was a stranger to it."""
+    fake.add_issue(REPO, n, labels={"fr:owed"}, body=_bodies()[body])
     fake.issue_authors[(REPO, n)] = "fr-two"
     fake.issue_comments[(REPO, n)] = [{"author": ME, "body": text}]
 
 
-def test_an_adoption_from_before_its_author_was_listed_still_stands() -> None:
-    """p1-r13: the issue counts as fr's own now, and its adopt comment is still what tracks
-    it: the pass prints its close command, never closes it, and `--keep` finds its key."""
+@pytest.mark.parametrize("body", list(_bodies()))
+def test_an_adoption_from_before_its_author_was_listed_still_stands(body: str) -> None:
+    """p1-r13, p1-r14: the issue counts as fr's own now, and its adopt comment is still what
+    tracks it, whatever its body says: the pass prints its close command, never closes it,
+    and `--keep` finds its key."""
     two = frozenset({"fr-two"})
     fake = _fake()
-    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41))
+    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41), body)
     assert held_keys(read_trackers(fake, REPO, two), 41, "tester") == {KEY}
 
     rep = close_gate_trackers(
@@ -612,6 +627,19 @@ def test_an_adoption_from_before_its_author_was_listed_still_stands() -> None:
     assert _closes(fake) == [] and rep.errors == []
     (cmd,) = rep.adopt_commands
     assert cmd.startswith(f"gh issue close 8 --repo {REPO} --comment ") and rep.discharge
+
+
+@pytest.mark.parametrize("body", list(_bodies()))
+def test_a_tracker_kept_by_comment_is_not_closed_once_its_author_is_listed(body: str) -> None:
+    """p1-r14: `--keep` turned the adoption into tracked only and left the body as it was; a
+    retried pass must not read the body and close what the operator kept."""
+    fake = _fake()
+    text = t.adopt_passed_comment(KEY, "tester", 41, repo_root=Path("/nonexistent"))
+    _adopted_before_trust(fake, 8, text, body)
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
 
 
 def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:

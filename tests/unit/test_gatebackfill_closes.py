@@ -769,8 +769,9 @@ def test_a_tracked_only_tracker_of_another_pr_authors_login_closes_when_discharg
     assert env.closes() == closed
 
 
+@pytest.mark.parametrize("held", [True, False])
 def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_listed(
-    env: Env,
+    env: Env, held: bool
 ) -> None:
     """p1-r13: the dry run lists it and `--yes` posts the evidence and prints the close
     command; fr never closes an adopted issue itself."""
@@ -778,7 +779,9 @@ def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_list
 
     env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
     env.adopted(8)
-    env.fake.issues[(REPO, 8)].body = f"Owed: x\n\n{owed_marker(DONE)}"
+    env.fake.issues[(REPO, 8)].body = (
+        t.tracker_body(DONE, "x", "tester", 41) if held else f"Owed: x\n\n{owed_marker(DONE)}"
+    )
     env.fake.issue_authors[(REPO, 8)] = "fr-two"
     env.dry()
     assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]

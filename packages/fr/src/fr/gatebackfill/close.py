@@ -15,7 +15,7 @@ import shlex
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -407,10 +407,12 @@ def _one(run: _Pass, issue: dict[str, Any]) -> None:
     if not isinstance(number, int) or isinstance(number, bool):
         return
     key = owned_owed_key(issue, run.trusted)
-    body = str(issue.get("body") or "")
-    if key is None or trackers.by_comment(key, body, run.trusted):  # one read, adopt only
-        _adopted(run, number)
-    elif trackers.fr_gate_marker(body) == (run.gate, run.pr):
+    states = trackers.adoptions(key, run.trusted, lambda: run.read.comments(number))
+    if states is not None:
+        _adopted(run, number, states)
+    elif key is not None and (
+        trackers.fr_gate_marker(str(issue.get("body") or "")) == (run.gate, run.pr)
+    ):
         if key in run.keep:
             _keep_owned(run, issue, number, key)
         else:
@@ -456,8 +458,8 @@ def _keep_owned(run: _Pass, issue: dict[str, Any], number: int, key: str) -> Non
     run.discharge(key)
 
 
-def _adopted(run: _Pass, number: int) -> None:
-    here = _adopt_states_for(run.read.comments(number), run.trusted, run.gate, run.pr)
+def _adopted(run: _Pass, number: int, states: trackers.AdoptStates) -> None:
+    here = _of_gate(states, run.gate, run.pr)
     to_keep = [k for k, state in here.items() if state == "held" and k in run.keep]
     if to_keep:
         _keep_adopted(run, number, to_keep)
@@ -489,14 +491,8 @@ def _keep_adopted(run: _Pass, number: int, keys: list[str]) -> None:
     run.report.kept.append(number)
 
 
-def _adopt_states_for(
-    comments: list[dict[str, Any]], trusted: Collection[str], gate: str, pr: int
-) -> dict[str, str]:
-    return {
-        key: state
-        for (key, g, n), state in trackers.adopt_states(comments, trusted).items()
-        if (g, n) == (gate, pr)
-    }
+def _of_gate(states: trackers.AdoptStates, gate: str, pr: int) -> dict[str, str]:
+    return {key: state for (key, g, n), state in states.items() if (g, n) == (gate, pr)}
 
 
 def close_command(number: int, repo: str, comment: str) -> str:
@@ -513,10 +509,13 @@ def held_keys(read: TrackerRead, pr: int, gate: str) -> set[str]:
     for issue in read.issues:
         key = owned_owed_key(issue, read.trusted)
         body = str(issue.get("body") or "")
-        if key is None or trackers.by_comment(key, body, read.trusted):
-            comments = read.comments(int(issue["number"]))
-            found |= set(_adopt_states_for(comments, read.trusted, gate, pr))
-        elif (gate, pr) in (trackers.fr_gate_marker(body), trackers.fr_passed_marker(body)):
+        number = int(issue["number"])
+        states = trackers.adoptions(key, read.trusted, partial(read.comments, number))
+        if states is not None:
+            found |= set(_of_gate(states, gate, pr))
+        elif key is not None and (
+            (gate, pr) in (trackers.fr_gate_marker(body), trackers.fr_passed_marker(body))
+        ):
             found.add(key)
     return found
 
@@ -588,20 +587,22 @@ def list_closes(
     for i in issues:
         ref = str(i.get("ref"))
         key = owned_owed_key(i, trusted)
-        body = str(i.get("body") or "")
-        if key is not None and not trackers.by_comment(key, body, trusted):
-            if trackers.fr_passed_marker(body) is not None:
-                owned.append((key, i))
-            continue
         if FR_OWED.name not in i.get("labels", []):
             continue
+        comments: list[dict[str, Any]] = []
         try:
-            comments = forge.issue_comments(int(i["number"]))
+            if key is None or len(trusted) > 1:
+                comments = forge.issue_comments(int(i["number"]))
         except Exception as exc:  # noqa: BLE001 — one unreadable issue, the rest go on
             out.notes.append(f"{ref}: comments not read: {type(exc).__name__}: {exc}")
             continue
+        states = trackers.adoptions(key, trusted, partial(list, comments))
+        if states is None:  # its body decides
+            if key is not None and trackers.fr_passed_marker(str(i.get("body") or "")) is not None:
+                owned.append((key, i))
+            continue
         posted = trackers.adopt_discharged(comments, trusted)
-        for (k, _gate, pr), state in trackers.adopt_states(comments, trusted).items():
+        for (k, _gate, pr), state in states.items():
             if state == "passed":
                 out.adopted_refs.add(ref)
                 adopted.setdefault((k, ref), (pr, i, posted))  # one per key and issue
