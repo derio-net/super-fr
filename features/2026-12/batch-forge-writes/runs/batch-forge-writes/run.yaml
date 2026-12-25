@@ -745,7 +745,7 @@ steps:
           visual: none
           findings: fw-fragment-needs-origin-fr,fw-rev-1,fw-rev-2,fw-rev-3,fw-rev-4,fw-rev-5,fw-rev-6,fw-move-lock-flock,fw-rev-8,fw-rev-9,fw-rev-10,fw-rev-11,fw-rev-12,fw-rev-13,fw-rev-14,fw-rev-15,fw-rev-16,fw-rev-17,fw-shared-own-directory
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T14:46:40+00:00'
           ticket:
@@ -845,12 +845,20 @@ steps:
             - predecessor: 63e1855d942f82083f57d632ff46caef794a7fee187f14b7b1a2a8c1f81e13f3
               event: claim
               results: {}
+            receipt: 885ec511954ece8895e9aeb7cca55f41a5374d45ad90197bdc73dbcf37d314bf
+            results:
+              plan: 550933e4cfa680ca2e0612c1bbd00c255cbe025d8c0a34df3559719727259f2e
           agent: ForgeWritesPhase2
           agent_type: super-fr:fr-phase-executor
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: standard
           bound: anthropic/claude-opus-5-5
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
+          returned: '2026-12-25T14:54:57+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

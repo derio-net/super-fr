@@ -271,3 +271,47 @@ Reopened: carried to the leftovers phase 2, which fixes it.
 ### fw-shared-own-directory-reopen-1 · finding [open] · resolves fw-shared-own-directory: A lock directory of the user's own that is shared on purpose (mode 1777) loses other users' write (phase 2)
 
 Reopened: carried to the leftovers phase 2, which fixes it.
+
+<!-- fr:journal kind=discovery scope=plan id=fw-p2-exclusive-side-already-refuses created=2026-12-25T14:54:52+00:00 phase=2 -->
+### fw-p2-exclusive-side-already-refuses · discovery · Every exclusive_file_lock caller already ends a non-contention flock OSError in a refusal (phase 2)
+
+`exclusive_file_lock` lets an `OSError` other than `BlockingIOError` from `flock`
+propagate, and every caller catches `OSError` into its own refusal: `_move_lock`
+(TriageError), `replacement_scope_lock` (TriageError), `state_write_lock`
+(StateLockUnenforced) and the capacity ledger (CapacityError). Only `hold_shared`,
+which calls `flock` itself, tracebacked. `open_lock_file` has no other caller.
+
+<!-- fr:journal kind=finding scope=plan id=fw-move-lock-flock-resolved-2 created=2026-12-25T14:54:52+00:00 phase=2 state=fixed resolves=fw-move-lock-flock -->
+### fw-move-lock-flock-resolved-2 · finding [fixed] · resolves fw-move-lock-flock: hold_shared turns only BlockingIOError from flock into its own error, so a filesystem without locks gives a traceback (phase 2)
+
+`triage/state_home.py` `hold_shared` now catches any other `OSError` from `flock`
+(ENOLCK, ENOTSUP), closes the handle and raises `TriageError` in the words of its
+failed open (`cannot take the move lock <path>: <exc>; <LOCK_DIR_HINT>`) at once,
+with no wait. Pinned by `tests/unit/test_triage_state_write_lock.py::
+test_a_filesystem_that_cannot_lock_is_a_refusal_at_once`, which patches `flock` to
+raise `OSError(errno.ENOTSUP, ...)` for hold_shared, `_move_lock`, the replacement
+lock and the state-write lock, fails any sleep, and checks no descriptor leaks.
+
+<!-- fr:journal kind=finding scope=plan id=fw-shared-own-directory-resolved-2 created=2026-12-25T14:54:52+00:00 phase=2 state=fixed resolves=fw-shared-own-directory -->
+### fw-shared-own-directory-resolved-2 · finding [fixed] · resolves fw-shared-own-directory: A lock directory of the user's own that is shared on purpose (mode 1777) loses other users' write (phase 2)
+
+`file_lock._open_dir` refuses (FileLockUnsafe) an existing directory of the user's own
+that has the sticky bit and group or other write, before anything is created in it and
+with its mode unchanged: "the lock directory <dir> is shared with other users; use a
+directory you own that is not shared". A sticky directory nobody else writes is
+accepted; a loose one without the sticky bit is still tightened. Docstrings of
+`_open_dir` and `FileLockUnsafe` and docs/herdr-control-sessions.md updated. Pinned by
+`tests/unit/test_file_lock.py::test_the_user_s_own_shared_sticky_directory_is_refused_and_left_as_it_is`
+(1777, 1770), `::test_the_user_s_own_sticky_directory_nobody_else_writes_is_accepted`
+(1700) and the existing `::test_the_user_s_own_loose_directory_loses_group_and_other_write`
+(0777 → 0755).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-25T14:54:52+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the fix is one except arm and a local helper that gives both refusals of hold_shared the same words; nothing else to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-25T14:54:52+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the fix is one guard before the tighten in _open_dir; docstrings and the doc passage were updated with it, nothing else to clean
