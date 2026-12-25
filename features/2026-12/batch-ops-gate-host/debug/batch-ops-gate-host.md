@@ -30,3 +30,8 @@ Its callers cannot tell no ops profile from an unread file, so _require_ops_prof
 ### rc-2211 · root-cause · #2211: _compose parses the text before load_foreign bounds it
 
 _ops_yaml_data, _step_blocks and _runbook call plain yaml.compose first (or only), so the size and node limits come after the cost.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2225 created=2026-12-25T10:40:55+00:00 -->
+### rc-2225 · root-cause · #2225: the replay drops merge commits without looking at their own content
+
+rebase_onto runs git rebase --no-rebase-merges: a merge commit's change against its automatic merge is replayed nowhere and nothing reports it.
