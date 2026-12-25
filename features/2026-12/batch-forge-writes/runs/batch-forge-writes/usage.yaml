@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-forge-writes
+captures:
+- host: h-341f1b0e
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T11:11:06+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: bc452028-dbc8-40ee-b6de-2faff192ef45
+    unavailable: reader failed

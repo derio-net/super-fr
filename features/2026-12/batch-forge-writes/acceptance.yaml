@@ -1,0 +1,77 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-forge-writes
+repo: derio-net/super-fr
+rows:
+  - id: claims-follow-the-commands-policy
+    capability: Triage claims
+    acceptance: A batch claim is written or refused by the same forge settings as the
+      other writes of the command or driver that makes it, also when a given checkout's
+      settings differ from the ones on the forge
+    origin:
+    - spec:2026-12-batch-forge-writes#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: lock-files-are-private
+    capability: Triage driver
+    acceptance: Another user of the host cannot redirect, hold or mislabel fr's lock;
+      a lock directory another user owns is refused with the setting to change, and
+      one the user owns keeps working
+    origin:
+    - spec:2026-12-batch-forge-writes#R2
+    - spec:2026-12-batch-forge-writes#R3
+    - spec:2026-12-batch-forge-writes#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: adopt-asks-before-close-and-delete
+    capability: Triage batches
+    acceptance: Where the repo's git settings ask, batch adopt names the closing of
+      the old PR and the deletion of the old remote branch in its plan and in its one
+      question, and a no writes nothing
+    origin:
+    - spec:2026-12-batch-forge-writes#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: debt-writes-trust-pr-authors
+    capability: Debt and gate backfill
+    acceptance: Two hosts running as different accounts listed in the repo's pr_authors
+      share one debt issue and one set of backfill trackers and comments instead of
+      filing their own
+    origin:
+    - spec:2026-12-batch-forge-writes#R6
+    - spec:2026-12-batch-forge-writes#R7
+    - spec:2026-12-batch-forge-writes#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: debt-bot-is-known-by-account-type
+    capability: Debt and gate backfill
+    acceptance: A person whose login is github-actions is never taken for the workflow's
+      bot, while the bot is recognised in every spelling the forge gives it
+    origin:
+    - spec:2026-12-batch-forge-writes#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: camel-case-tokens-are-masked
+    capability: Redaction
+    acceptance: A token given as refreshToken, apiToken or accessToken is masked in
+      everything fr prints or publishes from a forge or a subprocess
+    origin:
+    - spec:2026-12-batch-forge-writes#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
