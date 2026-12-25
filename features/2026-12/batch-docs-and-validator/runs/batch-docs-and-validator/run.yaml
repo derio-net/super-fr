@@ -3,441 +3,453 @@ run: 2026-12-batch-docs-and-validator
 workflow: fr-debugging@2
 branch: fix/batch-docs-and-validator
 started: '2026-12-25T14:05:27+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-25T14:50:20+00:00'
+    state: pending
     emitted:
       debug: debug/batch-docs-and-validator.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-25T14:06:38+00:00'
-          ticket:
-            id: da1e8d8a775e06768f8658182d5cdda970ed51613ee61ae96ac393f4a73354ae
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: fc0ecb5c7ef3ac4131b2655a222617189b4afb00
-            code_tree: 8cde1214f9da19e2eb3687ab685c9d806d7407e3fa42956e2407da71b30876e5
-            changes: []
-            predecessor: 7c0a355536351db8302ee55e121160ff7af331817332061bc2110e0a556a314e
-            revision: 3518f4f33d279c9bed4a5cef7f84da6ffab8cd9852bc0e06d33571ba712d6f7e
-            transitions: []
-            receipt: d57ff81f98377a635b5684fda28cbbd5f08b7e241274d3057cc024dbe5772877
-            results: {}
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T14:50:20+00:00'
-          outcome: done
-        evidence:
-          followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
   review:
-    state: done
-    at: '2026-12-25T16:40:06+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T14:50:36+00:00'
-          ticket:
-            id: e56d9535b7390249d30537164350fa3baec346c8e640e2eed0ec76dbf39193bc
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: 4e7755717835fbce899a97957393fe1eedfe56ef815d3d044e9a2bf93ee969b1
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: d5b4e07ef526916838f977b34c8dd60a2b89ef06
-            code_tree: cd41ccf680bbd7ecfd621c727a7543d465ebc6f8c19bd2fb119f8e9c97da8db9
-            changes: []
-            predecessor: 8ec71ee0c2c933099c9a21dcba8df5e49a2a03de47c16104087d5b424c5a48fc
-            revision: 677616e6c4a493b4b8257611d18e747f875ec0083ae16cb3d18d5a259cc96159
-            transitions: []
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T15:02:31+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T15:26:21+00:00'
-          ticket:
-            id: 13c7f1072adb2740afc2d856b75792f91ed1dc43de547d62aa16fcd274879c07
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: 7fd228ed53fd20c8c98c74948b6346136da8d236a82b9f07ee6b613b11c85857
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: 7b5e95ce078df71fda6cf7de91b86fc5219658f4
-            code_tree: c158ada0c4acb8992befd55b101d1e18f028d9f4a61c9d52b0fe613082374b85
-            changes: []
-            predecessor: d9a86afb69530bf62766d861f0bcbc325b063b1fc1cbc61ffc6daaa87dd829fc
-            revision: bb5d0284db988a85c425ffa6f2d8b9d107c1c9306aa57adb24c4854d1105a33a
-            transitions: []
-          harness: omp
-          returned: '2026-12-25T15:34:09+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T16:15:52+00:00'
-          ticket:
-            id: be4db7638f630c104f396c55e54fd18f9b93964a2c71de9a8d846fb673b3f6f5
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: f4fbd9f05b43bbd51c8c1367bb238afd5bfa2763e6d3a7fa4598933de7e85124
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: a7016016d1a00462c998440541e6920a4b349fc2
-            code_tree: 30dcd881c578593e992f041273fc0d2c7f73ec87fe700adbeb0517a9ff0f47bc
-            changes: []
-            predecessor: 6a2c1ea0826d99ace52402973e99c2b59cc00868dec839c38ab8ea6b1379a4c0
-            revision: 71763f1456c79a3359888a374545494075cbf84850dfd9cde227f472ad6a4abc
-            transitions: []
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T16:23:24+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T16:27:01+00:00'
-          ticket:
-            id: ee710734ff42c652312a25b0b1434d8f7b54aa357d27292d912a59202df56e4d
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: 2e1f8d53d2f260bb04a61f1a44e8b92cb6738e231c955671159d990c1572f65c
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: 4df181d797ad42cd044c6ccf32892681901b0c9f
-            code_tree: e9a7760c7b361696613a3ffa4c91a763b525e9c11b4ef867dc8f91e951894926
-            changes: []
-            predecessor: 8c29dc816ab0241f521dfd7d6a56ec9125398ead526138dc10fe6e651c287268
-            revision: 9f5171b1ace6d6821591673f4cd9779534b76ac76f6d1833a2819c2325d6f8f0
-            transitions: []
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T16:30:11+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T16:31:18+00:00'
-          ticket:
-            id: 5a30866d703b001f16133e4fee7e1cf5b1eaf3c1a3d5171c6fbfc5a7e87fc7ed
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: 8bf94ea477f035eadac5e7947218b9a8f260a9d8c244967a5a566e00019e39e5
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: b447d1f0eb11fc40b5b7ae7a15ef490488d181e7
-            code_tree: 39202060e790f5d39c5a9b90a659b988d2bc56f9725ae3dbb53b4920da60ba9b
-            changes: []
-            predecessor: 5fb31beb6e25fdf2fe949bab94be920564b2dd14d19cd6535dc9b28219a06ae0
-            revision: c412116ffe1c68a745236500f077694cf4bcd903a91e95104cb203f674bca3b7
-            transitions: []
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T16:35:44+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T16:37:13+00:00'
-          ticket:
-            id: 147d0c4b0a7b0cb6ae57ddba7dd455669f84569e2b0e3d7cb7459309a5e2d0b6
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: 61f014a930905748d5d7668a7394cb3b85feca6328af19d249d1249c5e74a354
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: b25d70dff144e62a2c55cc483dfe82b3fe56d490
-            code_tree: 61cc0c627f91704bdfa3a701fade8e4ccf9fba480c3514ffba09a031eff9e409
-            changes: []
-            predecessor: b01ccb126ae3f1946127fb66735902d6e6ceb5b2f1570434b06b0e87a94d4779
-            revision: 0ea2f77bc653d182d1a4b4b0f1b320f47762d76816d6ecc3ad25a26203311340
-            transitions: []
-            receipt: 4de5bf774d77951c4c3dd84ef943653985c1083bb95c8ee0a2c8dc230d8aaa32
-            results:
-              debug: b1b052f3b7307ef3f18db8e41e3704b099ff21a9c6d7fc9839215283fed56e45
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T16:40:06+00:00'
-          outcome: done
-        evidence:
-          review: d-review
-          reviewer: LastHead
-          findings: fix-validator,fix-docs-check,fix-prose,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T16:40:19+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T16:40:19+00:00'
-          ticket:
-            id: 68a0e263c5fc2e6eef02c8db4df36857eb1fafd312bf41cd4c1ae6c902bfc2b2
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-docs-and-validator
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
-              followup: followup:2026-12-batch-docs-and-validator
-            effect: agent
-            inputs:
-              debug: b1b052f3b7307ef3f18db8e41e3704b099ff21a9c6d7fc9839215283fed56e45
-              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
-            product_head: b25d70dff144e62a2c55cc483dfe82b3fe56d490
-            code_tree: 61cc0c627f91704bdfa3a701fade8e4ccf9fba480c3514ffba09a031eff9e409
-            changes: []
-            predecessor: 944c4a5063ad424eecea92153b844606a82fe0c992074aa66b0919e1e67cb3c8
-            revision: f9fed62cdcde22a74e0a45481f8ddcfa59d5ce52441256434daa3b3545909693
-            transitions:
-            - predecessor: b1bf09f4c8eed37353ee1ace47f475f08a96ef4d37c21a5e373456f1a492c5ce
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-25T14:50:20+00:00'
+      emitted:
+        debug: debug/batch-docs-and-validator.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-25T14:06:38+00:00'
+            ticket:
+              id: da1e8d8a775e06768f8658182d5cdda970ed51613ee61ae96ac393f4a73354ae
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: fc0ecb5c7ef3ac4131b2655a222617189b4afb00
+              code_tree: 8cde1214f9da19e2eb3687ab685c9d806d7407e3fa42956e2407da71b30876e5
+              changes: []
+              predecessor: 7c0a355536351db8302ee55e121160ff7af331817332061bc2110e0a556a314e
+              revision: 3518f4f33d279c9bed4a5cef7f84da6ffab8cd9852bc0e06d33571ba712d6f7e
+              transitions: []
+              receipt: d57ff81f98377a635b5684fda28cbbd5f08b7e241274d3057cc024dbe5772877
+              results: {}
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T14:50:20+00:00'
+            outcome: done
+          evidence:
+            followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+    review:
+      state: done
+      at: '2026-12-25T16:40:06+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T14:50:36+00:00'
+            ticket:
+              id: e56d9535b7390249d30537164350fa3baec346c8e640e2eed0ec76dbf39193bc
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: 4e7755717835fbce899a97957393fe1eedfe56ef815d3d044e9a2bf93ee969b1
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: d5b4e07ef526916838f977b34c8dd60a2b89ef06
+              code_tree: cd41ccf680bbd7ecfd621c727a7543d465ebc6f8c19bd2fb119f8e9c97da8db9
+              changes: []
+              predecessor: 8ec71ee0c2c933099c9a21dcba8df5e49a2a03de47c16104087d5b424c5a48fc
+              revision: 677616e6c4a493b4b8257611d18e747f875ec0083ae16cb3d18d5a259cc96159
+              transitions: []
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T15:02:31+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T15:26:21+00:00'
+            ticket:
+              id: 13c7f1072adb2740afc2d856b75792f91ed1dc43de547d62aa16fcd274879c07
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: 7fd228ed53fd20c8c98c74948b6346136da8d236a82b9f07ee6b613b11c85857
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: 7b5e95ce078df71fda6cf7de91b86fc5219658f4
+              code_tree: c158ada0c4acb8992befd55b101d1e18f028d9f4a61c9d52b0fe613082374b85
+              changes: []
+              predecessor: d9a86afb69530bf62766d861f0bcbc325b063b1fc1cbc61ffc6daaa87dd829fc
+              revision: bb5d0284db988a85c425ffa6f2d8b9d107c1c9306aa57adb24c4854d1105a33a
+              transitions: []
+            harness: omp
+            returned: '2026-12-25T15:34:09+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T16:15:52+00:00'
+            ticket:
+              id: be4db7638f630c104f396c55e54fd18f9b93964a2c71de9a8d846fb673b3f6f5
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: f4fbd9f05b43bbd51c8c1367bb238afd5bfa2763e6d3a7fa4598933de7e85124
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: a7016016d1a00462c998440541e6920a4b349fc2
+              code_tree: 30dcd881c578593e992f041273fc0d2c7f73ec87fe700adbeb0517a9ff0f47bc
+              changes: []
+              predecessor: 6a2c1ea0826d99ace52402973e99c2b59cc00868dec839c38ab8ea6b1379a4c0
+              revision: 71763f1456c79a3359888a374545494075cbf84850dfd9cde227f472ad6a4abc
+              transitions: []
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T16:23:24+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T16:27:01+00:00'
+            ticket:
+              id: ee710734ff42c652312a25b0b1434d8f7b54aa357d27292d912a59202df56e4d
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: 2e1f8d53d2f260bb04a61f1a44e8b92cb6738e231c955671159d990c1572f65c
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: 4df181d797ad42cd044c6ccf32892681901b0c9f
+              code_tree: e9a7760c7b361696613a3ffa4c91a763b525e9c11b4ef867dc8f91e951894926
+              changes: []
+              predecessor: 8c29dc816ab0241f521dfd7d6a56ec9125398ead526138dc10fe6e651c287268
+              revision: 9f5171b1ace6d6821591673f4cd9779534b76ac76f6d1833a2819c2325d6f8f0
+              transitions: []
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T16:30:11+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T16:31:18+00:00'
+            ticket:
+              id: 5a30866d703b001f16133e4fee7e1cf5b1eaf3c1a3d5171c6fbfc5a7e87fc7ed
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: 8bf94ea477f035eadac5e7947218b9a8f260a9d8c244967a5a566e00019e39e5
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: b447d1f0eb11fc40b5b7ae7a15ef490488d181e7
+              code_tree: 39202060e790f5d39c5a9b90a659b988d2bc56f9725ae3dbb53b4920da60ba9b
+              changes: []
+              predecessor: 5fb31beb6e25fdf2fe949bab94be920564b2dd14d19cd6535dc9b28219a06ae0
+              revision: c412116ffe1c68a745236500f077694cf4bcd903a91e95104cb203f674bca3b7
+              transitions: []
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T16:35:44+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T16:37:13+00:00'
+            ticket:
+              id: 147d0c4b0a7b0cb6ae57ddba7dd455669f84569e2b0e3d7cb7459309a5e2d0b6
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: 61f014a930905748d5d7668a7394cb3b85feca6328af19d249d1249c5e74a354
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: b25d70dff144e62a2c55cc483dfe82b3fe56d490
+              code_tree: 61cc0c627f91704bdfa3a701fade8e4ccf9fba480c3514ffba09a031eff9e409
+              changes: []
+              predecessor: b01ccb126ae3f1946127fb66735902d6e6ceb5b2f1570434b06b0e87a94d4779
+              revision: 0ea2f77bc653d182d1a4b4b0f1b320f47762d76816d6ecc3ad25a26203311340
+              transitions: []
+              receipt: 4de5bf774d77951c4c3dd84ef943653985c1083bb95c8ee0a2c8dc230d8aaa32
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2252
-          harness: omp
-          session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
-          returned: '2026-12-25T17:00:23+00:00'
-          outcome: abandoned
+                debug: b1b052f3b7307ef3f18db8e41e3704b099ff21a9c6d7fc9839215283fed56e45
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T16:40:06+00:00'
+            outcome: done
+          evidence:
+            review: d-review
+            reviewer: LastHead
+            findings: fix-validator,fix-docs-check,fix-prose,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
+    deliver:
+      state: running
+      at: '2026-12-25T16:40:19+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T16:40:19+00:00'
+            ticket:
+              id: 68a0e263c5fc2e6eef02c8db4df36857eb1fafd312bf41cd4c1ae6c902bfc2b2
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-docs-and-validator
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+                followup: followup:2026-12-batch-docs-and-validator
+              effect: agent
+              inputs:
+                debug: b1b052f3b7307ef3f18db8e41e3704b099ff21a9c6d7fc9839215283fed56e45
+                followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+              product_head: b25d70dff144e62a2c55cc483dfe82b3fe56d490
+              code_tree: 61cc0c627f91704bdfa3a701fade8e4ccf9fba480c3514ffba09a031eff9e409
+              changes: []
+              predecessor: 944c4a5063ad424eecea92153b844606a82fe0c992074aa66b0919e1e67cb3c8
+              revision: f9fed62cdcde22a74e0a45481f8ddcfa59d5ce52441256434daa3b3545909693
+              transitions:
+              - predecessor: b1bf09f4c8eed37353ee1ace47f475f08a96ef4d37c21a5e373456f1a492c5ce
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2252
+            harness: omp
+            session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+            returned: '2026-12-25T17:00:23+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -484,5 +496,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.0
 pr: https://github.com/derio-net/super-fr/pull/2252
