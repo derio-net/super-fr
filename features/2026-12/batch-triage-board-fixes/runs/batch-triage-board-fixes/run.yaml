@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-board-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-triage-board-fixes
 started: '2026-12-25T01:20:01+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -195,8 +195,12 @@ steps:
           reviewer: SpecPlanReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15
   plan-review:
-    state: running
-    at: '2026-12-25T06:51:49+00:00'
+    state: done
+    at: '2026-12-25T06:53:19+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-triage-board-fixes--triage-board-fixes'\
+      \ is\n57 chars (>50); it will be truncated + hashed for GitHub. Consider a shorter\
+      \ \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -241,6 +245,10 @@ steps:
             predecessor: a1778d1379a0d2eee6e9d1fbeff25b584b868c898055d72cf90732d7ffed4497
             revision: 63dbba6dc0e6adea6eb9ead4b6d0e2ce484c2bd37883853a9c660be03b02a18a
             transitions: []
+            receipt: 63bac918f4cdd293a4925d3e953e323853a37cbfccc0bad1ced8d94695d384c5
+            results: {}
+          returned: '2026-12-25T06:53:19+00:00'
+          outcome: done
   implement:
     state: pending
     members:
