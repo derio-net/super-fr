@@ -55,6 +55,7 @@ from fr.artifacts.registry import (
     artifact_kind,
     iter_paths_of,
 )
+from fr.forge_body import escape_hidden
 
 if TYPE_CHECKING:
     from fr.placement.merged import MergedPrs
@@ -72,12 +73,12 @@ class ValidationIssue:
         return f"{self.path}: {self.message}"
 
     def rendered(self, repo_root: Path) -> str:
-        """Repo-relative rendering, for CLI output."""
+        """Repo-relative rendering, for CLI output: what a file says is shown escaped."""
         try:
             rel: Path | str = self.path.relative_to(repo_root)
         except ValueError:  # pragma: no cover — every artifact is under the root
             rel = self.path
-        return f"{rel}: {self.message}"
+        return escape_hidden(f"{rel}: {self.message}", keep=frozenset({"\n", "\t"}))
 
 
 @dataclass(frozen=True)

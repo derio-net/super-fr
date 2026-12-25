@@ -636,7 +636,7 @@ def _place(ctx: Ctx) -> move_write.Place:
     if ctx.to == paths.STEALTH:
         ref, wt, target = _tracking(ctx)
         tip = _sha(wt, stealth._remote_ref(ref)) or ""
-        return move_write.Place(ctx.to, wt, ref.branch, target, tip, f"{ref.text} ({target}/)")
+        return move_write.Place(ctx.to, wt, ref.branch, target, tip, f"{ref.shown} ({target}/)")
     remote = _remote_branch(root, quiet.QUIET_BRANCH)
     if remote is not None:
         _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
@@ -1738,7 +1738,7 @@ def _remove_run(ctx: Ctx) -> None:
     )
     if not (outcome.committed or outcome.unchanged):
         raise MoveError(f"fr placement move: {outcome.reason}")
-    ctx.emit(f"removed {prefix}/ from {ref.text}; its history still holds the run")
+    ctx.emit(f"removed {prefix}/ from {ref.shown}; its history still holds the run")
 
 
 # --- the steps, as data ---------------------------------------------------------------------

@@ -88,6 +88,24 @@ def _yaml_problem(exc: yaml.YAMLError | ValueError | OverflowError, text: str) -
     return first
 
 
+def load_repo_models(repo_root: Path) -> ModelsConfig:
+    """The repo's own bindings for the product checkout *repo_root*, ``{}`` when it has none. In
+    a clone with no configuration checkout they are the fetched branch's, and one that cannot
+    tell whether the repo has any is an error (`fr.config.space.ConfigSpace.text`)."""
+    from fr.config.space import config_space
+    from fr.settings import SettingsError
+
+    path = repo_models_path(repo_root)
+    space = config_space(Path(repo_root))
+    if path.exists() and (space.checked_out or not path.is_relative_to(space.dir)):
+        return load_models(path)
+    try:
+        text = space.text(path.name)
+    except SettingsError as exc:
+        raise ModelsError(str(exc)) from exc
+    return {} if text is None else parse_models(text, path)
+
+
 def load_models(path: Path) -> ModelsConfig:
     """Parse a ``harness → tier → model`` mapping. A missing file yields ``{}``."""
     try:
@@ -98,6 +116,11 @@ def load_models(path: Path) -> ModelsConfig:
         raise ModelsError(f"{path}: not valid UTF-8: {exc.reason} at byte {exc.start}") from exc
     except OSError as exc:
         raise ModelsError(f"{path}: cannot read: {exc.strerror or exc}") from exc
+    return parse_models(text, path)
+
+
+def parse_models(text: str, path: Path) -> ModelsConfig:
+    """The ``harness → tier → model`` mapping *text*, read from *path*."""
     try:
         raw = yaml.safe_load(text)
     except (KeyError, IndexError, AttributeError) as exc:

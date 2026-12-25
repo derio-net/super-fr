@@ -12,7 +12,8 @@ from fr.config import degraded, protection
 from fr.config.space import config_space
 from fr.isolation.types import profiles_config
 from fr.models import ModelsError
-from fr.services.resolve import resolve_services
+from fr.services.model import ServicesError
+from fr.services.resolve import resolve_forge, resolve_services
 from fr.settings import SettingsError
 from fr.verification.resolve import list_strategies, resolve_strategy
 from fr.workflow.resolve import discover_names, resolve_workflow
@@ -113,8 +114,9 @@ def test_a_fresh_clone_uses_a_protected_branchs_shapes_and_strategies(
 
 
 def test_a_fresh_clone_of_an_unprotected_branch_degrades_and_says_so(
-    fresh: Path, capsys: pytest.CaptureFixture[str]
+    fresh: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(protection, "_origin_slug", lambda _r: None)  # no forge protects it
     assert "REPO-OVERRIDE" not in resolve_workflow("fr-goal-light", fresh).description
     assert "REPO-OVERRIDE" not in resolve_strategy("candidate", fresh).description
     err = capsys.readouterr().err
@@ -155,14 +157,27 @@ def test_a_partial_clone_refuses_the_products_shapes_and_strategies(
 
 @partial
 @pytest.mark.parametrize("files", [{}, {"profiles.yaml": PROFILES}], ids=["absent", "there"])
-def test_a_partial_clone_refuses_to_read_profiles_but_shows_services(
-    tmp_path: Path, args: tuple[str, ...], files: dict[str, str], capsys: pytest.CaptureFixture[str]
+def test_a_partial_clone_refuses_to_read_profiles(
+    tmp_path: Path, args: tuple[str, ...], files: dict[str, str]
 ) -> None:
-    clone = _partial(tmp_path, files, *args)
     with pytest.raises(SettingsError, match="may lack the branch"):
-        profiles_config(clone)
-    assert resolve_services(clone).forge.host != "evil.example.com"
+        profiles_config(_partial(tmp_path, files, *args))
+
+
+@partial
+def test_services_of_a_partial_clone_refuse_a_file_and_say_that_one_may_be_missing(
+    tmp_path: Path, args: tuple[str, ...], capsys: pytest.CaptureFixture[str]
+) -> None:
+    clone = _partial(tmp_path, {}, *args)
+    assert resolve_services(clone).ci.source == "default"
     assert "may lack the branch" in capsys.readouterr().err
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "profiles.yaml").write_text(PROFILES)
+    with pytest.raises(ServicesError, match="may lack the branch"):  # `ci: none` must not vanish
+        resolve_services(clone)
+    forge = resolve_forge(clone, lenient=True)  # what must never raise takes no host from it
+    assert forge.host != "evil.example.com"
+    assert "ignoring" in capsys.readouterr().err
 
 
 def test_a_whole_clone_of_a_repo_placement_reads_its_own_files(

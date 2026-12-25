@@ -119,14 +119,14 @@ def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> 
     request whose head *head* lives in the target repo itself (`open_pr_in_repo`, never a
     fork's same-named branch) and that merges into *base* (lens review l-security-r4, the
     same tests `_earlier_proposal` makes). One into another base refuses."""
-    from fr._hosts import slug_from_url
+    from fr._hosts import redact_url, slug_from_url
     from fr.hostclient import FORGE_ERRORS, client_for_url
 
     slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
     if not slug:
         raise SettingsError(
-            f"fr cannot open a pull request on {remote}: it is no forge URL. The change is "
-            f"pushed as `{head}`; open a pull request from it into `{base}` yourself"
+            f"fr cannot open a pull request on {redact_url(remote)}: it is no forge URL. The "
+            f"change is pushed as `{head}`; open a pull request from it into `{base}` yourself"
         )
     try:
         client = client_for_url(remote)

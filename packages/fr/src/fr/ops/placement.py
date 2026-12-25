@@ -124,7 +124,7 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
         top = stealth.worktree_path(root, ref) / stealth.target_dir(root)
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
-    return _held(root, top, paths.STEALTH, run_id, ref, f"the stealth ref {ref.text}")
+    return _held(root, top, paths.STEALTH, run_id, ref, f"the stealth ref {ref.shown}")
 
 
 def _repo(root: Path, run_id: str) -> Located:

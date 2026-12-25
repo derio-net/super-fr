@@ -366,7 +366,7 @@ def _placement_branch(root: Path, placement: str) -> Place:
         top, base = space.root.parent, space.root.name
         found = stealth.marker_tracking(root)
         assert found is not None  # noqa: S101 — its marker is what says stealth
-        branch, name = found[0].branch, f"{base}/ of {found[0].text}"
+        branch, name = found[0].branch, f"{base}/ of {found[0].shown}"
     return Place(placement, top, branch, base, _sha(top, "HEAD") or "", name)
 
 

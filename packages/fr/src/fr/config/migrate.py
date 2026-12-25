@@ -1044,13 +1044,55 @@ def kept_copy(path: Path) -> bool:
     return False
 
 
+def left_behind(path: Path) -> bool:
+    """Whether the old-locator *path* is a file this branch only inherited: under quiet, with
+    the bytes of the merge base, while the default branch moved it to the configuration branch
+    since. It is no change of this branch and goes when the default branch is merged, so there
+    is nothing to migrate (gh#2198). Any failure to tell reads as not left behind."""
+    from fr.artifacts.paths import QUIET
+    from fr.config.space import branch_fetched, config_space
+    from fr.settings import SettingsError
+    from fr.settings.load import show_at_commit
+
+    path = Path(path)
+    for entry in all_moved():
+        if not entry.across or not path.full_match(f"**/{entry.old}"):
+            continue
+        product = entry.product_of(path)
+        try:
+            if placement_of(product) != QUIET or not branch_fetched(config_space(product)):
+                return False
+            rel_path = refuse_link(product, path)
+            found = _default_commit(product)
+            if found is None or show_at_commit(product, found[1], rel_path) is not None:
+                return False
+            base = merge_base(product, found[1])
+            return base is not None and show_at_commit(product, base, rel_path) == path.read_text()
+        except SettingsError, OSError, UnicodeDecodeError:
+            return False
+    return False
+
+
+def merge_base(product: Path, sha: str) -> str | None:
+    """The commit where HEAD of *product* left *sha*'s history, or None."""
+    done = subprocess.run(
+        ["git", "-C", str(product), "merge-base", "HEAD", sha],
+        env=git_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip() or None if done.returncode == 0 else None
+
+
 def moved_owns(kind: str) -> Callable[[Path], bool]:
-    """`ArtifactKind.owns` of a moved kind: every match but a stealth-kept copy."""
+    """`ArtifactKind.owns` of a moved kind: every match but a stealth-kept copy and a file the
+    branch only inherited."""
     entry = moved(kind)
 
     def owns(path: Path) -> bool:
         if not entry.across or not Path(path).full_match(f"**/{entry.old}"):
             return True
-        return not kept_copy(path)
+        return not (kept_copy(path) or left_behind(path))
 
     return owns

@@ -388,15 +388,15 @@ def init_stealth(root: Path, text: str) -> str:
         from fr.placement.quiet import SYNC_COMMAND
 
         raise SettingsError(
-            f"fr settings init --stealth: {cref.text} holds {target}/{stealth.TARGET_SETTINGS} "
-            f"but {ref.text} has no {target}/{stealth.LEGACY_TARGET_SETTINGS}: an earlier "
+            f"fr settings init --stealth: {cref.shown} holds {target}/{stealth.TARGET_SETTINGS} "
+            f"but {ref.shown} has no {target}/{stealth.LEGACY_TARGET_SETTINGS}: an earlier "
             "write stopped before the old file, which an older fr reads. Finish it from a "
-            f"stealth workspace: `fr isolation up --stealth {ref.text} --branch <branch>`, "
+            f"stealth workspace: `fr isolation up --stealth {ref.shown} --branch <branch>`, "
             f"then `{SYNC_COMMAND}` to preview it and `{SYNC_COMMAND} --yes --expect <tip>`"
         )
     if new is not None:
         raise SettingsError(
-            f"fr settings init --stealth: {cref.text} already holds {target}/"
+            f"fr settings init --stealth: {cref.shown} already holds {target}/"
             f"{stealth.TARGET_SETTINGS}; fr never overwrites it (edit it there instead)"
         )
     message = fr_message(root, f"chore(fr): stealth settings for {target}")
@@ -406,27 +406,27 @@ def init_stealth(root: Path, text: str) -> str:
         # is created here, holding the old file's bytes; the old file stays in step (R6).
         url = write_settings(space, old, message=message)
         if url is not None:
-            return f"opened {url}: it adds {target}/{stealth.TARGET_SETTINGS} to {cref.text}"
+            return f"opened {url}: it adds {target}/{stealth.TARGET_SETTINGS} to {cref.shown}"
         stays = (
             "the old file stays, in step, for older fr (R6)"
             if transition.keeps_old_copy()
             else "the old file is left as it is; this fr no longer reads it"
         )
         return (
-            f"moved {target}/{stealth.LEGACY_TARGET_SETTINGS} on {ref.text} to {target}/"
-            f"{stealth.TARGET_SETTINGS} on {cref.text} (byte for byte); {stays}"
+            f"moved {target}/{stealth.LEGACY_TARGET_SETTINGS} on {ref.shown} to {target}/"
+            f"{stealth.TARGET_SETTINGS} on {cref.shown} (byte for byte); {stays}"
         )
     url = write_settings(space, render_init("stealth"), message=message)
     if url is not None:
-        return f"opened {url}: it adds {target}/{stealth.TARGET_SETTINGS} to {cref.text}"
+        return f"opened {url}: it adds {target}/{stealth.TARGET_SETTINGS} to {cref.shown}"
     also = (
-        f" and {target}/{stealth.LEGACY_TARGET_SETTINGS} to {ref.text}"
+        f" and {target}/{stealth.LEGACY_TARGET_SETTINGS} to {ref.shown}"
         if transition.keeps_old_copy()
         else ""
     )
     return (
-        f"pushed {target}/{stealth.TARGET_SETTINGS} to {cref.text}{also}: start a run with "
-        f"`fr isolation up --stealth {ref.text}` (stealth is chosen per run)"
+        f"pushed {target}/{stealth.TARGET_SETTINGS} to {cref.shown}{also}: start a run with "
+        f"`fr isolation up --stealth {ref.shown}` (stealth is chosen per run)"
     )
 
 

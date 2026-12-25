@@ -157,6 +157,25 @@ done
 
 if [ -z "$PROFILE" ]; then
   PROFILE="$FR_PLAN_CONFIG_FILE"
+  # Under quiet a fresh clone and CI have no `fr-config` worktree: the format is the fetched
+  # branch's then, and a file missing from a missing checkout is not "no format" (gh#2197).
+  _fr_space="${FR_PLAN_CONFIG_FILE%/.fr/plan-config.yaml}"
+  if [ "$FR_PLACEMENT_SEEN" = quiet ] && [ ! -e "$_fr_space/.git" ]; then
+    _fr_blob="refs/remotes/origin/fr-config:.fr/plan-config.yaml"
+    if ! git -C "$REPO_ROOT" rev-parse --verify -q "${_fr_blob%%:*}^{commit}" >/dev/null 2>&1; then
+      echo "fr: cannot read the plan format: origin/fr-config was not fetched; run git fetch origin fr-config:refs/remotes/origin/fr-config, then validate again" >&2
+      exit 2
+    fi
+    if git -C "$REPO_ROOT" cat-file -e "$_fr_blob" 2>/dev/null; then
+      PROFILE="$(mktemp)"
+      trap 'rm -f "$PROFILE"' EXIT
+      git -C "$REPO_ROOT" cat-file blob "$_fr_blob" > "$PROFILE"
+    fi
+  elif [ "$FR_PLACEMENT_SEEN" = stealth ] && [ "$_fr_space" != "$REPO_ROOT" ] \
+    && [ ! -e "${_fr_space%/*}/.git" ]; then
+    echo "fr: cannot read the plan format: the stealth configuration clone ${_fr_space%/*} does not exist; fr isolation up makes it" >&2
+    exit 2
+  fi
 fi
 
 if [ -f "$PROFILE" ]; then

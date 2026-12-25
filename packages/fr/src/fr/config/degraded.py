@@ -34,6 +34,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from fr.forge_body import escape_hidden
+
 if TYPE_CHECKING:
     from fr.config.protection import Answer, NotEnforced
     from fr.config.space import ConfigSpace
@@ -46,6 +48,14 @@ PROFILE_KEPT_ENTRY: Final = ("purpose",)
 _SAID: set[str] = set()
 """Lines this process has said, so a command says each once."""
 
+_TIP_FILES: dict[tuple[Path, str | None], frozenset[str]] = {}
+"""`_tip_files` by product checkout and branch; cleared by `fr.config.protection` when it
+fetches a tip or forgets its answers."""
+
+_WHOLE: set[Path] = set()
+"""Product checkouts `usable_bytes` found to lack no branch. A refusal is never kept: the
+remedy it names is a fetch."""
+
 _BUILDING_CLIENT: ContextVar[bool] = ContextVar("fr_config_degraded_client", default=False)
 """True while the protection read itself builds the forge client: that client resolves the
 forge from `profiles.yaml`, and must take the degraded view (an unprotected `forge.host`
@@ -53,9 +63,10 @@ must never choose the forge that answers whether the branch is protected)."""
 
 
 def _say(line: str) -> None:
+    """*line* once, as one line: it may hold a name or a message of a file nobody reviewed."""
     if line not in _SAID:
         _SAID.add(line)
-        print(f"fr: {line}", file=sys.stderr)
+        print(f"fr: {escape_hidden(line)}", file=sys.stderr)
 
 
 def _old_path_reason(space: ConfigSpace) -> str:
@@ -154,16 +165,25 @@ def usable_text(space: ConfigSpace, name: str, what: str) -> str | None:
 
 def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
     """The bytes of the repo workflow shape or strategy *path* to use, or None: ignore it and
-    use the shipped one (said once). Under `repo`, the file. Under quiet and stealth, the
+    use the shipped one (said once). Under `repo`, the file, never in a clone that may lack the
+    configuration branch, where it refuses as `usable_text` does; a file that is not there asks
+    nothing, so a shipped one resolves in every clone. Under quiet and stealth, the
     fetched tip's bytes when the configuration branch is enforced; None when it is not, when
     the file is not on the tip (the checkout's copy is not reviewed), or when *path* is an
-    old path in the product. A failed fetch or protection read refuses (`ProtectionError`)."""
+    old path in the product. With no configuration checkout the fetched branch says whether
+    there is a file. A failed fetch or protection read refuses (`ProtectionError`)."""
     from fr.config import protection
     from fr.config.space import _REPO, config_space
+    from fr.settings import SettingsError
 
     space = config_space(Path(root))
     if space.placement == _REPO:
-        return path.read_bytes() if path.is_file() else None
+        if not path.is_file():
+            return None
+        if space.product not in _WHOLE:  # a fold resolves a strategy per row: git is asked once
+            space.require_whole_clone(f"{path.parent.name}/{path.name}", guarded=True)
+            _WHOLE.add(space.product)
+        return path.read_bytes()
     if not path.is_relative_to(space.dir):
         if not path.is_file():
             return None
@@ -173,6 +193,14 @@ def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
     granted, text = _granted(space, below)
     if granted:
         return text.encode() if text is not None else None
+    if not space.checked_out:
+        try:
+            if below not in _tip_files(space):
+                return None
+        except SettingsError:
+            pass  # `usable_text` says what an unreadable branch means here
+        text = usable_text(space, below, what)
+        return None if text is None else text.encode()
     if not path.is_file():
         return None
     answer = _answer(space, what)
@@ -187,16 +215,57 @@ def usable_bytes(root: Path, path: Path, what: str) -> bytes | None:
     return text.encode()
 
 
+def _tip_files(space: ConfigSpace) -> frozenset[str]:
+    """Every file of the configuration branch's fetched tip, relative to `.fr/`: none when the
+    branch is known not to exist. Asked of git once until something is fetched, for a fold
+    looks a strategy up per row. Raises `SettingsError` when the tip cannot be read."""
+    from fr.config.space import branch_fetched
+
+    key = (space.product, space.tracking or space.ref)
+    if key not in _TIP_FILES:
+        lacks = not branch_fetched(space) and _origin_lacks_branch(space)
+        _TIP_FILES[key] = frozenset(() if lacks else space.names_at_default(""))
+    return _TIP_FILES[key]
+
+
+def _tip_manifests(space: ConfigSpace, below: str) -> set[str]:
+    """The manifests of the directory *below* on the fetched tip, for a space with no checkout.
+    No names when the branch is known not to exist; one that cannot be read refuses, unless it is
+    not protected: its files are ignored then, whatever they are."""
+    from fr.config import protection
+    from fr.settings import SettingsError
+
+    try:
+        files = _tip_files(space)
+    except SettingsError as exc:
+        answer = _answer(space, f"list {below}")
+        if not isinstance(answer, protection.NotEnforced):
+            raise
+        _say(
+            f"cannot list {below} on {space.ref} ({exc}), and {answer.branch} on {answer.repo} "
+            f"is not protected ({answer.reason}); the shipped ones are used"
+        )
+        return set()
+    paths = (Path(name) for name in files)
+    return {p.stem for p in paths if p.parent == Path(below) and p.suffix == ".yaml"}
+
+
 def manifest_listing(root: Path, repo_dir: Path, shipped: list[Path]) -> list[tuple[str, Path]]:
-    """An owner grant makes the authorized tree, not the checkout, the repo inventory."""
+    """The names of a manifest kind and where each comes from. An owner grant makes the
+    authorized tree, not the checkout, the repo inventory; with no configuration checkout the
+    fetched tip is."""
     from fr import _shipped
     from fr.config import protection, trust
     from fr.config.space import config_space
 
     space = config_space(root)
-    if not repo_dir.is_relative_to(space.dir) or (grant := trust.snapshot(space)) is None:
+    if not repo_dir.is_relative_to(space.dir):
         return _shipped.listing(repo_dir, shipped)
-    prefix = space.tree_path(repo_dir.relative_to(space.dir).as_posix()) + "/"
+    below = repo_dir.relative_to(space.dir).as_posix()
+    if (grant := trust.snapshot(space)) is None:
+        found = None if space.checked_out else _tip_manifests(space, below)
+        return _shipped.listing(repo_dir, shipped, repo_names=found)
+    prefix = space.tree_path(below) + "/"
     names = protection._git_out(
         root, "--no-replace-objects", "ls-tree", "-z", "--name-only", grant.sha, "--", prefix
     )
@@ -256,6 +325,36 @@ def _origin_lacks_branch(space: ConfigSpace) -> bool:
     return probe.returncode == 2
 
 
+def product_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) -> Any:
+    """The profile declarations *cfg* under `repo`. In a clone that may lack the configuration
+    branch the repo may be a quiet one and the file an old, unreviewed one: that refuses, or,
+    with *unknown_ok* (read-only callers), keeps only what an unprotected branch keeps, with the
+    reason said."""
+    import yaml
+
+    from fr.config.space import PROFILES
+    from fr.settings import SettingsError
+
+    there = cfg.is_file()
+    unknown: SettingsError | None = None
+    try:
+        space.require_whole_clone(PROFILES, guarded=there)
+    except SettingsError as exc:
+        if not unknown_ok:
+            raise
+        unknown = exc
+    data = (yaml.safe_load(cfg.read_text()) or {}) if there else {}
+    if unknown is None:
+        return data
+    kept, dropped = degrade_profiles(data) if isinstance(data, dict) else ({}, [PROFILES])
+    if not _BUILDING_CLIENT.get():
+        if dropped:
+            _say(f"ignoring {', '.join(dropped)} in {cfg}: {unknown}")
+        elif not there:
+            _say(f"reading no profile declarations: {unknown}")
+    return kept
+
+
 def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) -> Any:
     """The profile declarations *cfg* under quiet or stealth (see the module docstring): the
     fetched tip's file in the configuration space, or an old path's file as the product's
@@ -291,10 +390,15 @@ def read_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) ->
                 _say(f"reading no profile declarations: protection unknown ({exc})")
                 return {}
             unknown = str(exc)
-        except protection.ProtectionError:
-            pass  # no forge protects the branch, so fr never fetches it: the last fetched tip
-        if not branch_fetched(space):
-            return {}
+        except protection.ProtectionError as exc:
+            # No forge protects the branch, so fr never fetches it: the last fetched tip.
+            if not known:
+                if _origin_lacks_branch(space):
+                    return {}
+                if not unknown_ok:
+                    raise
+                _say(f"reading no profile declarations: {space.ref} was never fetched ({exc})")
+                return {}
         text = space.at_default(PROFILES)
         where = f"{PROFILES} on {space.ref}"
     else:
