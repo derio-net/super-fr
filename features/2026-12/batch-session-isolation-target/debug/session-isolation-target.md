@@ -35,3 +35,8 @@ Chosen in the same form. With isolation: worktree on the host, fr isolation up -
 ### followup-none · decision · No step before merge or after landing
 
 Chosen in the same form. Hosts without the key behave as before; tests run the launch line in real bash and zsh.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2069 created=2026-12-25T06:32:50+00:00 state=fixed -->
+### fix-2069 · finding [fixed] · hosts.yaml's isolation: picks the mode of a new workspace
+
+fr.isolation.mode.creation_mode is the one answer (variable, host file, cloud default, devcontainer) for fr isolation up, fr run start and the gates. Pinned by tests/unit/test_isolation_host_setting.py, red before the change.
