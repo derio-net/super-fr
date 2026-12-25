@@ -207,3 +207,8 @@ _fr_answer decodes the one escape shlex writes. The new test failed before the f
 LastHead read the whole diff and the no-follow-up declaration at head b25d70dff1 and raised nothing.
 Earlier reviews of earlier heads raised d-r1 to d-r14. Thirteen are fixed here, each with the operator's
 answer where it was out of scope (d-r6, d-r9); d-r12 is filed as super-fr#2250.
+
+<!-- fr:journal kind=finding scope=debug id=ci-first-run created=2026-12-25T17:02:04+00:00 state=fixed -->
+### ci-first-run · finding [fixed] · The first CI run was red for the change fragment and two long sentences
+
+Under quiet a product branch adds no .changes file, so the fragment now lies on the fr branch (fr change add). Two sentences of docs/reference/dispatch-lifecycle.md were over the 25-word limit and are split. Product commit 99acacadc8.
