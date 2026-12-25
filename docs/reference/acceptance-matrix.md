@@ -335,18 +335,18 @@ is `false` or a list without `GIT_DEPTH`. A file that is not one YAML document i
 line: the job's own `variables:`, else the top-level ones.
 
 `fr migrate artifacts --yes` (or the CLI-entry gate) moves a version 1 pipeline to
-version 2. It changes only those lines. The depth goes into the job, never into `default:`. `fr acceptance check` reports an error for each
-version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
+version 2. It changes only those lines. The depth goes into the job, never into `default:`.
+`fr acceptance check` reports an error for each version 1 pipeline at `HEAD`, and names
+`fr migrate artifacts --yes`.
 
 An install line written by hand can have flags before the quoted `fr` URL
-(`uv tool install --python "3.12" "git+…"`), a command after it (`&& fr --version`), or both. The
-migration replaces the URL and the trailing comment with the pinned URL and `# <tag>`,
-and keeps the rest of the line. It refuses, and writes nothing, for an install line that
+(`uv tool install --python "3.12" "git+…"`), a command after it (`&& fr --version`), or
+both. The migration replaces the URL and the trailing comment with the pinned URL and
+`# <tag>`, and keeps the rest of the line. It refuses, and writes nothing, for an install line that
 continues on the next line, a line with a `#` after the URL that is not a comment outside
 every quote, a quoted flag with a `#` or an escaped quote, or a line with a quote that does
-not close. It also refuses a GitLab job that
-gets its whole `variables:` through a merge key and whose depth is not `0`: a `variables:`
-of the job's own would replace that whole mapping. If the job merges a template that gets the
+not close. It also refuses a GitLab job that gets its whole `variables:` through a merge key
+and whose depth is not `0`: a `variables:` of the job's own would replace that whole mapping. If the job merges a template that gets the
 depth, the job has the depth from there.
 
 Before it writes, the migration reads the new text beside the old one. It refuses, and
