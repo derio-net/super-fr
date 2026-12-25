@@ -270,3 +270,8 @@ file:// is back in the list of examples (3a4979da76); one word, no code.
 ### d-r20 · finding [open] (reviewer: out of scope) · docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
 
 Suggested text: The extension blocks a write to a base clone, whether or not a pipeline is live.
+
+<!-- fr:journal kind=finding scope=debug id=d-r20-resolved created=2026-12-25T12:47:45+00:00 state=open resolves=d-r20 out_of_scope=true -->
+### d-r20-resolved · finding [out-of-scope] · resolves d-r20: docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
+
+There before this branch. The operator said to file any later gap of that kind and deliver this PR.
