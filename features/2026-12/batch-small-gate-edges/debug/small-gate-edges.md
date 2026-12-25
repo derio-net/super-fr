@@ -30,3 +30,8 @@ In an ambiguous directory a removal is counted only through _deleted_code_paths,
 ### cause-2233 · root-cause · The denial pattern is run over the echoed command, not git's output
 
 gitseam._run raises GitError with the whole command line in its message. push_leased and push_ref_cas pass str(exc) to _push_failure, so _DENIED (and _STALE_LEASE, _NO_ATOMIC, _TRANSPORT) also match branch names and the directory. f41d57085e added the word unauthorized to _DENIED.
+
+<!-- fr:journal kind=discovery scope=debug id=three-causes created=2026-12-25T09:28:21+00:00 -->
+### three-causes · discovery · The three members have three separate causes
+
+They share no code: an omp extractor, a freshness scan's stated limits, and a push-failure reader. The delivery rules ask to stop and ask the operator before fixing when there is more than one.
