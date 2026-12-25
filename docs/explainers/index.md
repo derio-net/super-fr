@@ -145,7 +145,7 @@ Merging is not the end of the work, and one goal is not a backlog. These two sec
 
 **How.**
 
-- `fr triage` ranks the issues and groups related ones into batches, and each batch is one fr-goal run.
+- `fr triage` ranks the issues and groups related ones into batches, and each batch is one fr-goal run, or one fr-debugging run for a debug batch.
 - `fr triage batch drive` dispatches the batches in waves, with at most four in flight by default.
 - It merges a green batch pull request only once you label it `approved-fr`, and what it decides on is written down, so you can stop it and start it again.
 

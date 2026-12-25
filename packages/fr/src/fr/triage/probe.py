@@ -215,8 +215,8 @@ def run_probes(
     forge: Prober, probes: Mapping[str, Iterable[str]], state: PacingState, *, full: bool
 ) -> tuple[set[str], Pending]:
     """Send every probe, conditionally unless *full* (R11). The changed repos (any probe
-    not a 304, a failure or a missing ETag included) and the PENDING ETags, which only
-    `promote` may store."""
+    the forge does not answer as unchanged: a 304, or a commit it does not hold) and the
+    PENDING ETags, which only `promote` may store."""
     changed: set[str] = set()
     pending: Pending = {}
     for repo, paths in probes.items():
