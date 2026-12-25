@@ -14,6 +14,60 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2237":
+    tier: 4
+    theme: isolation
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "After a workspace folder is deleted by hand and cleaned up, its branch cannot be opened again until git worktree prune is run."
+    note: "Wave 37, forge-choice-leftovers. Found while fixing #2069."
+  "super-fr#2241":
+    tier: 4
+    theme: placement
+    cx: XS
+    severity: low
+    kind: defect
+    verified: false
+    detail: "Folder names in the repository are printed with hidden characters above a trust question."
+    note: "Wave 37, placement-text. Found while fixing #1832."
+  "super-fr#2242":
+    tier: 3
+    theme: gates
+    cx: L
+    severity: med
+    kind: feature
+    verified: true
+    detail: "The ops gate and PR settling cannot act on GitLab: checks, labels, comments and post-merge steps are missing. The preview works after #2248."
+    note: "Not in wave 37. Needs the operator to say whether he needs it soon."
+  "super-fr#2243":
+    tier: 3
+    theme: gates
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Gate pass, gate backfill, release status and the definition of done still choose GitHub for a self-hosted GitLab repository."
+    note: "Wave 37, forge-choice-leftovers. Same cause as #2094."
+  "super-fr#2246":
+    tier: 4
+    theme: gates
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "A refusal tells a fix with no plan to run an ops gate command that refuses it."
+    note: "Wave 37, placement-text."
+  "super-fr#2247":
+    tier: 4
+    theme: gates
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "A blocked tester pass for a fix with no plan names two commands that cannot close its steps."
+    note: "Wave 37, placement-text."
   "super-fr#2225":
     tier: 4
     theme: gates
@@ -48625,6 +48679,7 @@ batches:
   - super-fr#2166
   - super-fr#1819
   - super-fr#1895
+  - super-fr#2241
   rationale: Owns placement/move.py, quiet.py, convert_check.py, artifacts/pipeline_text.py, consumer_pipeline.py,
     run/closeout.py, and the status, acceptance and closeout commands. The sweep evidence per issue (verdict,
     files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect
@@ -48857,6 +48912,11 @@ batches:
     handle: t1mf
     branch: fix/batch-small-gate-edges
 features:
+- rank: 7
+  title: "Deliver on GitLab end to end"
+  ids: ["super-fr#2242"]
+  why: "The ops gate can preview a GitLab merge request but cannot act on it."
+  start: "Ask the operator whether a GitLab delivery is needed soon; proving it needs a live GitLab."
 - rank: 2
   title: "S4: stations and the Router"
   ids: ["super-fr#2185", "super-fr#2186", "super-fr#2187", "super-fr#2188", "super-fr#2189", "super-fr#2212"]
