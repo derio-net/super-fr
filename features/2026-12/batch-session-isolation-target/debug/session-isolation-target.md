@@ -5,3 +5,8 @@
 ### repro-1 · repro · Both members reproduce
 
 #2069: a repo with no devcontainer profile, FR_ISOLATION_TARGET unset: fr isolation up refuses; no host or repo setting exists, and hc run gives a new terminal the hc server's environment. #2067: the exact eval form was run in interactive bash 5.3 and zsh 5.9 with stub harnesses: an alias added its flag and a function replaced the binary, for claude, opencode and omp.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-2067 created=2026-12-25T03:33:34+00:00 -->
+### root-cause-2067 · root-cause · The launch line names the harness as a bare word
+
+hc_session.shell_line builds the line run by an interactive shell, so alias and function lookup come before PATH. With 'command' before the harness word all 12 combinations (2 shells, 3 harnesses, alias and function) ran the PATH binary with fr's exact argv.
