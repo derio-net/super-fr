@@ -21,6 +21,7 @@ from fr.triage.errors import TriageError
 from fr.triage.model import (
     FACTS_READS,
     FACTS_SCHEMA,
+    PLANLESS_UNREAD,
     CursorAnswer,
     CursorPosition,
     PullRequest,
@@ -242,8 +243,9 @@ def test_the_drivers_reader_never_caches_an_unread_head_and_says_its_cause_once(
     assert err.count("network down") == 1 and f"{REPO}#41" in err
 
 
+@pytest.mark.parametrize("doubt", ["a read failed (OSError)", PLANLESS_UNREAD])
 def test_the_drivers_reader_never_keeps_a_failed_plan_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, doubt: str
 ) -> None:
     """The cursor was read and its plan was not: kept, that answer would hold an approved PR
     at `gate:ops-pre` until its head moves or the driver restarts."""
@@ -252,7 +254,7 @@ def test_the_drivers_reader_never_keeps_a_failed_plan_read(
     driver = _driver(tmp_path)
     driver.checkout_paths = {REPO: tmp_path}
     driver._reader = lambda repo: FakeCheckout({})  # type: ignore[method-assign]
-    failed = DONE.model_copy(update={"pre_ops": True, "pre_ops_unread": "a read failed (OSError)"})
+    failed = DONE.model_copy(update={"pre_ops": True, "pre_ops_unread": doubt})
     answers = [CursorAnswer(failed, "read"), CursorAnswer(DONE, "read")]
     monkeypatch.setattr(wave_driver_reach, "answer_at", lambda *a, **kw: answers.pop(0))
     assert driver.cursor_at(_pr()).position == failed

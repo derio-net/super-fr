@@ -1589,7 +1589,7 @@ defaults.
   configuration change asks under `git.pr` only: the branch it pushes is fr's
   own, so `git.push` does not ask for it. Some
   commands push or open a pull request outside any run: `fr placement move` and
-  `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt
+  `migrate-branch`, `fr triage batch adopt`, `fr debt
   archive-pr`, `fr ops gate` and `fr tester gate`. Under `ask` each of them asks
   you once, on the terminal, before its first write whose setting is `ask`, and
   names every push and pull request it will make. For `fr ops gate` and `fr tester
@@ -1601,7 +1601,7 @@ defaults.
   scheduled job stays green. The
   unattended triage driver never asks. In a repo under `ask` it pushes no branch
   and opens no pull request (it still pushes its own lease and state): it holds the repo's merge queue, and the repo's
-  close-outs and state export wait, each with the reason. `fr triage batch
+  close-outs wait, each with the reason. `fr triage batch
   merge` holds the queue the same way.
 
 - **Squashing what you never pushed.** Under `git.history: squash-unpushed`, `fr

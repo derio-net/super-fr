@@ -452,9 +452,10 @@ READ_FAILED = "a read failed"
 
 
 def plan_read_failed(position: CursorPosition | None) -> bool:
-    """Whether *position* holds the merge only because a read of its plan failed: the next
-    read may pass, so nobody keeps the answer."""
-    return position is not None and (position.pre_ops_unread or "").startswith(READ_FAILED)
+    """Whether *position* holds the merge only because a read behind it failed, of its plan or
+    of what a planless fix's review covers: the next one may pass, so nobody keeps the answer."""
+    doubt = (position.pre_ops_unread if position is not None else None) or ""
+    return doubt == PLANLESS_UNREAD or doubt.startswith(READ_FAILED)
 
 
 def _has_pre_op(

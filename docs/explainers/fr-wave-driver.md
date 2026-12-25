@@ -372,11 +372,15 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
       approval could not be read. After ten tries
       in a row with no change to the queue, the driver tries it every 15 minutes, unless the
       quota is low.
-    - A close-out or a release there is not finished, or a close-out has become due.
+    - A release there is not finished, a close-out has just become due, or one that an older
+      driver started is not archived. A close-out that was refused waits for the next pass that
+      reads the repo.
 
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
-    the first pass after a low quota held the dispatches. A pass that finds none of this is quiet: it does nothing.
+    the first pass after a low quota held the dispatches. After a pass that failed once it had read the
+    forge, the next one reads every repo again, or, while the quota is low, those with a live
+    batch. A pass that finds none of this is quiet: it does nothing.
 
     While the forge quota is below `--quota-floor`, the driver waits four times as long between
     passes and dispatches nothing. It then reads a repo that changed only when that repo has a
