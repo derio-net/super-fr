@@ -215,9 +215,17 @@ def _to_loaded(parsed: Op | LegacyOp, path: Path, line: int, *, runbook: bool) -
 # --- carriers ----------------------------------------------------------------
 
 
+def _own_file(path: Path) -> Path:
+    """*path*, a file of the plan, refused when it is a link: what an op runs is read from the
+    plan itself, as its `probes.yaml` is (gh#1829)."""
+    if path.is_symlink():
+        raise OpsLoadError(f"{path} is a link: a plan's ops are read from the plan itself")
+    return path
+
+
 def _ops_yaml_data(plan_dir: Path) -> tuple[Path, yaml.Node | None, dict[str, Any]] | None:
     """The plan's `ops.yaml` as read, its keys checked; `None` when there is none."""
-    path = plan_dir / OPS_FILE
+    path = _own_file(plan_dir / OPS_FILE)
     if not path.is_file():
         return None
     root = _compose(path.read_text(), path)
@@ -335,7 +343,7 @@ def manual_operation_blocks(text: str) -> Iterator[tuple[int, str]]:
 
 def _step_blocks(plan_dir: Path) -> list[LoadedOp]:
     out: list[LoadedOp] = []
-    for path in _phase_files(plan_dir):
+    for path in map(_own_file, _phase_files(plan_dir)):
         text = path.read_text()
         if MARKER not in text:
             continue

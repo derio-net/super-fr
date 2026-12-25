@@ -325,12 +325,19 @@ def test_a_file_of_a_copy_this_process_read_is_judged_in_that_copy(
     assert in_flight(quiet.root, path) == InFlight(quiet.feature_id("a"), "feat/a")
 
 
-def test_a_link_is_named_from_a_detached_checkouts_copy_too(quiet: Product, tmp_path: Path) -> None:
-    """gh#2027: the copy CI judges holds no link, so the commit it is from is asked."""
+@pytest.mark.parametrize("link", ["debug", "debug/d.md", "runs/a/run.yaml", "spec-journal.md"])
+def test_a_link_is_named_from_a_detached_checkouts_copy_too(
+    quiet: Product, tmp_path: Path, link: str
+) -> None:
+    """gh#2027: the copy CI judges holds no link, nor its text as an artifact (review d-r5), so
+    the commit it is from is asked."""
     quiet.feature("a")
     (tmp_path / "outside").mkdir()
-    (quiet.feature_root("a") / "debug").symlink_to(tmp_path / "outside")
+    at = quiet.feature_root("a") / link
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.symlink_to(tmp_path / "outside")
     quiet.fr_commit("a", "chore(fr): a link")
     git(quiet.root, "checkout", "-q", "--detach", "origin/main")
+    git(quiet.root, "worktree", "remove", "--force", str(quiet.space.root))
     (issue,) = validate_repo(quiet.root).issues
-    assert issue.path.name == "debug" and "is a link" in issue.message
+    assert issue.path.name == at.name and "is a link" in issue.message

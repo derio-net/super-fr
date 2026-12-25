@@ -589,6 +589,7 @@ def merged_features(
         return _VIEWS[key]
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.refhistory import Ancestry
+    from fr.settings import SettingsError
 
     if tip is None:
         return MergedView(ref, (), ids, ())
@@ -610,12 +611,20 @@ def merged_features(
     line = _Line(git, ref, graph, refs, known)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
 
+    def records_of(f: Feature) -> str:
+        """How a message names *f*'s merge records. A link there is not read (*f* has none
+        then), and must not stop the judging of every other feature (gh#2027)."""
+        try:
+            return layout.name_of(layout.after_merge(f.id, MERGED))
+        except SettingsError:
+            return layout.name_of(f.root)
+
     judge = _Judge(line, forge, [])
     merged: list[MergedFeature] = []
     unmerged: list[str] = []
     for f in features:
         own = f.branch != default_branch
-        feature = judge(f, layout.name_of(layout.after_merge(f.id, MERGED))) if own else None
+        feature = judge(f, records_of(f)) if own else None
         if feature is None:
             unmerged.append(f.id)
         else:

@@ -45,7 +45,7 @@ from fr.artifacts.bookkeeping import is_full_sha
 from fr.artifacts.clean_layout import FEATURES, CleanLayout, _names_in, clean_over
 from fr.artifacts.feature_kind import parse_feature
 from fr.artifacts.layout import FEATURE_FILE
-from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, view_for
+from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, links_at, view_for
 from fr.placement import refhistory
 from fr.placement.convert import ENGINE, IDENTITY, _unusable, build
 from fr.placement.forms import (
@@ -391,11 +391,14 @@ def forget_copy(top: Path) -> None:
 
 def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     """The files of the placement's root at *commit*, in a directory of this process, whose
-    history is that of *pushed* (`paths.snapshot_source`)."""
+    history is that of *pushed* (`paths.snapshot_source`). A link is left out: its text is a
+    path, which would read as an artifact (gh#2027)."""
     key = (str(repo), commit, base, pushed)
     if key in _LAYOUTS and _LAYOUTS[key].is_dir():
         return _LAYOUTS[key]
-    names = _ls(repo, commit, base)
+    prefix = f"{base}/" if base else ""
+    links = {f"{prefix}{n}" for n in links_at(repo, commit, base)}
+    names = [n for n in _ls(repo, commit, base) if n not in links]
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)
     if absent is not None:
@@ -404,7 +407,6 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     _COPIES.add(tmp)
     if (made := MADE.get()) is not None:
         made.append(tmp)
-    prefix = f"{base}/" if base else ""
     for name, text in texts.items():
         target = tmp / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)

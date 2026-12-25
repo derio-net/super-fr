@@ -217,3 +217,56 @@ def test_validation_names_a_nested_link_and_judges_nothing_behind_it(
     at, _ = _linked(fr_root, tmp_path, "other", link)
     (issue,) = validate_repo(wt).issues
     assert issue.path == at and "is a link" in issue.message
+
+
+@pytest.mark.parametrize("link", ["after-merge", "after-merge/merged.yaml"])
+def test_another_features_linked_merge_records_stop_no_workspace(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    """Judging what merged reads every feature's records (review d-r1)."""
+    from fr.artifacts.runner import is_stale
+    from fr.artifacts.validate import validate_repo
+
+    wt, fr_root = ws
+    at, outside = _linked(fr_root, tmp_path, "other", link)
+    assert not is_stale(wt)
+    mine = _stale_plan(fr_root, "q", "a")
+    assert is_stale(wt)
+    report = run_migrations(wt, dry_run=False)
+    assert report.failed == () and report.changed_paths == (mine,)
+    assert outside.read_text() == STALE_JOURNAL
+    assert [i.path for i in validate_repo(wt).issues if "is a link" in i.message] == [at]
+
+
+@pytest.mark.parametrize("feature", ["q", "other"])
+@pytest.mark.parametrize("kind", [None, "feature", "record"])
+def test_validation_names_every_link_wherever_it_is(
+    ws: tuple[Path, Path], tmp_path: Path, feature: str, kind: str | None
+) -> None:
+    """One link hides no other, nor stops the run (review d-r3, d-r4)."""
+    from fr.artifacts.validate import validate_repo
+
+    wt, fr_root = ws
+    here = make(fr_root, "2026-11", feature, branch=f"feat/{feature}")
+    (tmp_path / "outside").mkdir()
+    links = [here / n for n in ("runs/r/records", "runs/s", "debug", "evidence", "spec.md", "x")]
+    for link in links:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(tmp_path / "outside")
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "links")
+    git(fr_root, "push", "-q", "origin", "fr")
+    issues = validate_repo(wt, kind_name=kind).issues
+    assert sorted(i.path for i in issues) == sorted(links), issues
+    assert all("is a link" in i.message for i in issues)
+
+
+def test_validation_of_the_own_features_linked_runs_folder_goes_on(
+    ws: tuple[Path, Path], tmp_path: Path
+) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    wt, fr_root = ws
+    at, _ = _linked(fr_root, tmp_path, "q", "runs")
+    (issue,) = validate_repo(wt).issues
+    assert issue.path == at and "is a link" in issue.message

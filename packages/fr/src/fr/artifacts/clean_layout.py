@@ -1282,17 +1282,10 @@ class CleanLayout:
         from a commit the links are the commit's: a copy holds none."""
         found: list[Path] = []
         if self.pushed is not None or paths.snapshot_source(self.top) is not None:
-            from fr.artifacts.view import _git
+            from fr.artifacts.view import links_at
 
             repo, tip, base = self._commit()
-            prefix = f"{base}/" if base else ""
-            tops = [f"{prefix}{name}" for name in (FEATURES, EPICS, REPO_DIR)]
-            listing = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", tip, "--", *tops])
-            for raw in listing.split(b"\0"):
-                meta, _, name = raw.decode("utf-8", "surrogateescape").partition("\t")
-                if meta.startswith("120000 "):
-                    found.append(self.top / name.removeprefix(prefix))
-            return sorted(found)
+            return [self.top / n for n in links_at(repo, tip, base, (FEATURES, EPICS, REPO_DIR))]
         for name in (FEATURES, EPICS, REPO_DIR):
             top = self.top / name
             if top.is_symlink():

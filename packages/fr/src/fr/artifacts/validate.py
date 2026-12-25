@@ -366,12 +366,19 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     parked there was invisible here, got committed, and reached `main`: the
     dir is fr's, and fr empties it, but only of what it put there."""
     from fr.record.pr_body import PR_BODY_NAME
+    from fr.settings import SettingsError
 
     out: list[ValidationIssue] = []
     layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
     ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
-    homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
+    homes: list[Path] = []
+    for fid in ids:
+        try:
+            homes += layout.held("records", feature=fid).values()
+        except SettingsError as e:
+            if not any(str(link) in str(e) for link in placement_links(repo_root)):
+                raise  # a link is named by `_linked_feature_issues`, and is no reason to stop
     for home in sorted(homes):
         if not home.is_dir():
             continue
@@ -545,6 +552,7 @@ def validate_repo(
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
+    if kind_name in (None, RECORD_KIND, FEATURE_LABEL):
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
         issues.extend(_stray_file_issues(repo_root))

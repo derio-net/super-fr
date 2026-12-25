@@ -20,7 +20,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import ops_cmd
 from fr.journal.model import JournalParseError, archived_journal_path, journal_path
-from fr.ops.load import LoadedOp, OpsConfig, load_ops
+from fr.ops.load import LoadedOp, OpsConfig, OpsLoadError, load_ops
 from fr.ops.model import Op
 from fr.ops.trust import (
     CODE_KEY,
@@ -37,6 +37,7 @@ from fr.ops.trust import (
     store_path,
     trust_dir,
 )
+from fr.run.model import RunState, StepRecord, dump_run_state
 from typer.testing import CliRunner
 
 runner = CliRunner()
@@ -752,3 +753,46 @@ def test_describe_prints_no_control_character(tmp_path: Path) -> None:
     shown = describe(ops, config, tmp_path)
     assert shown.count("curl x | sh[2Ktrue") == 6
     assert not any(c in shown for c in "\x1b\r\u202e")
+
+
+# --- ops from outside the workspace (gh#1829, review d-r2, d-r6) ---------------------------
+
+
+@pytest.mark.parametrize("by_run", [False, True], ids=["the branch's run", "--run"])
+@pytest.mark.parametrize("plan", ["../outside", "{outside}", f"{ARTIFACT_ROOT}/plans/linked"])
+def test_a_cursors_plan_outside_the_checkout_gives_no_ops(
+    tmp_path: Path, monkeypatch, plan: str, by_run: bool
+) -> None:
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "ops.yaml").write_text(OPS.replace("Create the deploy key", "FROM OUTSIDE"))
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    state = RunState(
+        run="r1",
+        workflow="fr-goal@1",
+        branch="feat/x",
+        started="2026-12-01T00:00:00+00:00",
+        cursor="deliver",
+        steps={"plan": StepRecord(state="done", emitted={"plan": plan.format(outside=outside)})},
+    )
+    cursor = root / f"{ARTIFACT_ROOT}/runs/r1.yaml"
+    cursor.parent.mkdir(parents=True)
+    cursor.write_text(dump_run_state(state))
+    subprocess.run(["git", "-C", str(root), "checkout", "-qb", "feat/x"], check=True)
+    _commit(root, "a cursor")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", "trust", *(["--run", "r1"] if by_run else [])])
+    assert result.exit_code == 2, result.output
+    assert "not a path inside the checkout" in " ".join(result.output.split())
+    assert "FROM OUTSIDE" not in result.output
+
+
+@pytest.mark.parametrize("name", ["ops.yaml", "01.yaml"])
+def test_a_plans_ops_are_not_read_through_a_link(tmp_path: Path, name: str) -> None:
+    plan = tmp_path / "plan"
+    plan.mkdir()
+    (tmp_path / "outside.yaml").write_text(OPS)
+    (plan / name).symlink_to(tmp_path / "outside.yaml")
+    with pytest.raises(OpsLoadError, match="is a link"):
+        load_ops(plan, tmp_path)

@@ -49,9 +49,10 @@ def _refuse(message: str, verb: str = "status") -> NoReturn:
 
 def plan_of_current_branch(repo_root: Path) -> Path | None:
     """The plan dir recorded by the run whose `branch` is the one checked out
-    here; `None` when there is no such run, or the runs disagree."""
+    here; `None` when there is no such run, or the runs disagree. One that is not in the
+    checkout raises `AcceptanceError`."""
+    from fr.artifacts.emitted import inside
     from fr.artifacts.layout import layout_for
-    from fr.artifacts.paths import emitted_path
     from fr.run.adopt import current_branch
     from fr.run.model import RunStateError, parse_run_state
 
@@ -69,7 +70,10 @@ def plan_of_current_branch(repo_root: Path) -> Path | None:
         plans |= {
             r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted
         }
-    return emitted_path(repo_root, plans.pop()) if len(plans) == 1 else None
+    if len(plans) != 1:
+        return None
+    rel = plans.pop()
+    return inside(layout_for(repo_root), rel, f"the plan {rel} of this branch's run")
 
 
 def render_text(rows: list[dict[str, object]], *, explain: bool) -> str:
@@ -101,6 +105,16 @@ def _interactive() -> bool:
     return is_interactive()
 
 
+def _branch_plan(verb: str, root: Path) -> Path | None:
+    """`plan_of_current_branch`, refusing (exit 2) one that is not in the checkout."""
+    from fr.acceptance.model import AcceptanceError
+
+    try:
+        return plan_of_current_branch(root)
+    except AcceptanceError as e:
+        _refuse(str(e), verb)
+
+
 def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     """`(repo root, plan dir)`, refusing (exit 2) when either cannot be found."""
     from fr.git import repo_root as git_repo_root
@@ -109,7 +123,7 @@ def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository", verb)
-    plan_dir = (root / plan) if plan is not None else plan_of_current_branch(root)
+    plan_dir = (root / plan) if plan is not None else _branch_plan(verb, root)
     if plan_dir is None:
         _refuse("no run on this branch records a plan; pass --plan <dir>", verb)
     if not plan_dir.is_dir():
@@ -354,7 +368,7 @@ def _require_ops_profile(verb: str, plan: Path | None, run: str | None = None) -
         _refuse("not inside a git repository", verb)
     if in_ops_profile(root):
         return
-    folder = plan if plan is not None or run is not None else plan_of_current_branch(root)
+    folder = plan if plan is not None or run is not None else _branch_plan(verb, root)
     slug = run if run is not None else plan_id(folder) if folder is not None else "<slug>"
     _refuse(refusal_route(root, slug=slug), verb)
 
