@@ -572,7 +572,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     from `rules/branches/<b>`, cached per command; it cannot see bypass actors. `tip.py`
     exports the fetched, reviewed tip to a private directory for a guarded program to run;
     `degraded.py` is what an unprotected branch's workflows, strategies and `profiles.yaml`
-    degrade to; `change.py` opens the pull request for every change after creation
+    degrade to; a file that is not where a reader looks is never "no configuration" by itself:
+    `ConfigSpace.checked_out` false (a fresh clone, CI) means read the fetched tip, and
+    `require_whole_clone` refuses in a `repo` clone that may be a quiet one lacking `fr-config`;
+    `change.py` opens the pull request for every change after creation
     (`fr-config-change/<kind>-<hash>`); `migrate.py` is the moved-kinds table and the
     cross-space move (configuration branch first, then the product). Before fr 9.2 the old
     settings copy is brought in step only by `fr settings sync` (preview, `--yes --expect <tip>`).

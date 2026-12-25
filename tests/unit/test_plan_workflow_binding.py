@@ -20,6 +20,7 @@ Two invariants this module exists to keep honest:
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -56,10 +57,9 @@ def _plan_dir(tmp_path: Path, *, workflow: str | None = None) -> Path:
     unquoted date, which would make the byte-stability assertion about YAML
     scalar styles rather than about this field.
     """
-    # `fr.parser._find_repo_root` is filesystem-only (walks up looking for
-    # `.git`), so a marker directory is enough to give the plan a repo root
-    # — which is where repo-authored shapes are searched.
-    (tmp_path / ".git").mkdir(exist_ok=True)
+    # A real repository: it gives the plan a repo root, which is where repo-authored
+    # shapes are searched, and git is asked whether the clone may lack one.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(MINIMAL, plan_dir)

@@ -29,7 +29,7 @@ from fr.bindings.wording import proposal_text
 from fr.harness.detect import detect_harness
 from fr.harness.long_commands import long_command_rule
 from fr.harness.model import HarnessError
-from fr.models import default_models_path, load_models, repo_models_path
+from fr.models import default_models_path, load_models, load_repo_models
 from fr.run import units
 from fr.run.evidence.lenses import lens_set_or_refuse
 from fr.run.evidence.target import EvidenceTarget, evidence_target
@@ -207,7 +207,7 @@ def binding_health(
         return None
     report = check_bindings(
         harness,
-        load_models(repo_models_path(repo_root)),
+        load_repo_models(repo_root),
         load_models(default_models_path()),
         prober,
         tiers=tiers,
@@ -369,10 +369,10 @@ def resolved_model(repo_root: Path, harness: str | None, tier: str | None) -> st
     turning a sentinel into a model name by coincidence."""
     if tier is None or tier == PHASE_TIER_SENTINEL or harness is None:
         return None
-    from fr.models import default_models_path, load_models, repo_models_path
+    from fr.models import default_models_path, load_models, load_repo_models
     from fr.models import resolve as resolve_model
 
-    repo_cfg = load_models(repo_models_path(repo_root))
+    repo_cfg = load_repo_models(repo_root)
     user_cfg = load_models(default_models_path())
     return resolve_model(harness, tier, repo_cfg=repo_cfg, user_cfg=user_cfg)
 

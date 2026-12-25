@@ -168,6 +168,17 @@ def quiet_roots(repo_root: Path, index: int) -> list[Path]:
     return [Path(repo_root)] if index == 0 else [space_root(repo_root)]
 
 
+def fetched_files(kind: str, space_dir: Path) -> tuple[list[Path], bool]:
+    """The files of *kind* in *space_dir*, a copy of the configuration branch's `.fr/`, and
+    whether a copy has their stamp: `quiet-config`'s is the checkout it is in."""
+    for entry in all_moved():
+        if entry.kind == kind and entry.across:
+            return sorted(space_dir.glob(entry.new)), True
+    if kind != "quiet-config":
+        return [], True
+    return [p for name in sorted(QUIET_FILES) if (p := space_dir / name).is_file()], False
+
+
 def quiet_owns(path: Path) -> bool:
     """A product `.fr/` file of R11 is `quiet-config`'s until the configuration space holds
     it with the same bytes: then it is already carried, and only its removal from the product
@@ -178,15 +189,21 @@ def quiet_owns(path: Path) -> bool:
         return False
     if quiet_stamp(path) == 2:
         return True
-    return not _carried(path)
+    return not (_carried(path) or _only_inherited(path.parent.parent, path))
 
 
 def _carried(path: Path) -> bool:
-    """Whether the configuration space holds product file *path* with the same bytes."""
+    """Whether the configuration space holds product file *path* with the same bytes: its
+    checkout, or the fetched branch where there is none (a fresh clone, CI)."""
+    from fr.config.space import config_space
     from fr.settings import SettingsError
 
     try:
-        there = space_root(path.parent.parent) / SPACE_DIR / path.name
+        space = config_space(path.parent.parent)
+        if not space.checked_out:
+            held = space.at_default(path.name)
+            return held is not None and held.encode() == path.read_bytes()
+        there = space.file(path.name)
         return there != path and there.is_file() and there.read_bytes() == path.read_bytes()
     except OSError, ValueError, SettingsError:
         return False  # unknown is not carried: the file stays owned, and stale
@@ -948,7 +965,7 @@ def move_across(
             f"both {source} and {tree_path} on the configuration branch exist, with "
             "different contents: fr will not choose between them. Keep the one you "
             "want (a pull request to the configuration branch, or delete the product "
-            "file) and run `fr migrate artifacts --yes` again (S1 R12)"
+            f"file) and run `fr migrate artifacts --yes` again (S1 R12){branch_remedy(source)}"
         )
     writer.refresh()
     if space.placement == _STEALTH_PLACEMENT:
@@ -1044,13 +1061,90 @@ def kept_copy(path: Path) -> bool:
     return False
 
 
+def left_behind(path: Path) -> bool:
+    """Whether the old-locator *path* is a file this branch only inherited: under quiet, with
+    the bytes of the merge base, while the default branch moved it to the configuration branch
+    since. It is no change of this branch and goes when the default branch is merged, so there
+    is nothing to migrate (gh#2198)."""
+    path = Path(path)
+    for entry in all_moved():
+        if entry.across and path.full_match(f"**/{entry.old}"):
+            return _only_inherited(entry.product_of(path), path)
+    return False
+
+
+def _only_inherited(product: Path, path: Path) -> bool:
+    """`left_behind`'s question of any configuration file *path* of the checkout *product*. The
+    file and HEAD must both be the merge base's: a committed change is the branch's even when
+    the file on disk was put back. Any failure to tell reads as no."""
+    from fr.artifacts.paths import QUIET
+    from fr.config.space import branch_fetched, config_space
+    from fr.settings import SettingsError
+    from fr.settings.load import show_at_commit
+
+    try:
+        if placement_of(product) != QUIET or not branch_fetched(config_space(product)):
+            return False
+        rel_path = refuse_link(product, path)
+        found = _default_commit(product)
+        if found is None or show_at_commit(product, found[1], rel_path) is not None:
+            return False
+        base = merge_base(product, found[1])
+        if base is None:
+            return False
+        then = show_at_commit(product, base, rel_path)
+        return then == path.read_text() and then == show_at_commit(product, "HEAD", rel_path)
+    except SettingsError, OSError, UnicodeDecodeError:
+        return False
+
+
+def branch_remedy(source: Path) -> str:
+    """What to add to a refusal over the product file *source* that the configuration branch
+    also holds: under quiet a branch's own change is proposed, not thrown away (gh#2198)."""
+    from fr.artifacts.paths import QUIET
+    from fr.settings import SettingsError
+
+    source = Path(source)
+    entries = [e for e in all_moved() if e.across and source.full_match(f"**/{e.old}")]
+    products = [entry.product_of(source) for entry in entries]
+    if source.parent.name == SPACE_DIR and source.name in QUIET_FILES:
+        products.append(source.parent.parent)
+    try:
+        if not products or placement_of(products[0]) != QUIET:
+            return ""
+    except SettingsError:
+        return ""
+    if entries and entries[0].kind == "profiles":
+        return (
+            ". If a branch changed the file, run `fr placement migrate-branch` in its workspace: "
+            "that proposes the change to the configuration branch"
+        )
+    return (
+        ". If a branch changed the file, propose the change in a pull request to the configuration "
+        "branch first, then take the default branch's version of the file on that branch"
+    )
+
+
+def merge_base(product: Path, sha: str) -> str | None:
+    """The commit where HEAD of *product* left *sha*'s history, or None."""
+    done = subprocess.run(
+        ["git", "-C", str(product), "merge-base", "HEAD", sha],
+        env=git_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip() or None if done.returncode == 0 else None
+
+
 def moved_owns(kind: str) -> Callable[[Path], bool]:
-    """`ArtifactKind.owns` of a moved kind: every match but a stealth-kept copy."""
+    """`ArtifactKind.owns` of a moved kind: every match but a stealth-kept copy and a file the
+    branch only inherited."""
     entry = moved(kind)
 
     def owns(path: Path) -> bool:
         if not entry.across or not Path(path).full_match(f"**/{entry.old}"):
             return True
-        return not kept_copy(path)
+        return not (kept_copy(path) or left_behind(path))
 
     return owns

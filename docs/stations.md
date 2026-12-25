@@ -244,11 +244,11 @@ profiles:
 ```
 
 `fr validate artifacts` reports a malformed entry, naming the profile and the entry. Under
-quiet and stealth it reads the local configuration worktree. In a clone without one it checks
-no profiles and says nothing about them.
+quiet and stealth it reads the local configuration worktree. In a clone without one it reads
+the configuration branch as last fetched. When it cannot read that branch, it says that the
+configuration was not validated.
 `fr hosts check` refuses the bindings of a station whose profile has one. Nothing connects to
 these endpoints yet.
 
 On an unprotected configuration branch the profile reader drops `reach:` with the other
-guarded keys and says so. There only `fr validate artifacts` sees it, with that worktree
-present.
+guarded keys and says so. There only `fr validate artifacts` sees it.

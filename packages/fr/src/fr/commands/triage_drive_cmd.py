@@ -33,6 +33,7 @@ import typer
 from rich.markup import escape
 
 import fr.commands.triage_cmd as triage_cmd
+from fr._hosts import without_url_creds
 from fr.commands.triage_cmd import (
     DirOpt,
     OrgOpt,
@@ -240,7 +241,7 @@ def _install_release(release: str, *, remote: str | None = None) -> None:
             )  # fmt: skip
             return done.stdout
         except subprocess.CalledProcessError as exc:
-            said = " ".join((exc.stderr or exc.stdout or "").split())
+            said = without_url_creds(" ".join((exc.stderr or exc.stdout or "").split()))
             raise RuntimeError(
                 f"`{label or ' '.join(argv[:3])}` exited {exc.returncode}: {said or 'no output'}"
             ) from exc

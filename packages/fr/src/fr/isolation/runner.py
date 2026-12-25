@@ -14,6 +14,7 @@ import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -86,6 +87,8 @@ def subprocess_runner(
             return subprocess.CompletedProcess(
                 argv, result.returncode, os.fsdecode(result.stdout), os.fsdecode(result.stderr)
             )
+        if result.stderr and Path(argv[0]).name == "git":
+            result.stderr = without_url_creds(result.stderr)
         return result
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(

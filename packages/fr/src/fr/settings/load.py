@@ -346,6 +346,7 @@ def _stealth(root: Path) -> EffectiveSettings | None:
         LEGACY_TARGET_SETTINGS,
         QUIET_FORGE,
         TARGET_SETTINGS,
+        command_ref,
         config_ref,
         marker_tracking,
         worktree_path,
@@ -361,8 +362,8 @@ def _stealth(root: Path) -> EffectiveSettings | None:
     sha = _commit_of(wt, qualified) if (wt / ".git").exists() else None
     if sha is None:
         raise SettingsError(
-            f"placement stealth: cannot read the tracking ref {ref.text} in {wt}; re-run "
-            f"`fr isolation up --stealth {ref.text}` (R24 fail-fast)"
+            f"placement stealth: cannot read the tracking ref {ref.shown} in {wt}; re-run "
+            f"`fr isolation up --stealth {command_ref(ref.text)}` (R24 fail-fast)"
         )
     old_text = _show(wt, sha, old_rel)
     cref = config_ref(ref)
@@ -380,15 +381,15 @@ def _stealth(root: Path) -> EffectiveSettings | None:
         settle_differing_target(root, ref, target, new_text, f"{new_sha or ''}"[:12], sha[:12])
     text: str | None
     if new_text is not None and new_sha is not None:
-        text, rel_path, sha, source = new_text, new_rel, new_sha, f"{cref.text}:{new_rel}"
+        text, rel_path, sha, source = new_text, new_rel, new_sha, f"{cref.shown}:{new_rel}"
         qualified = f"refs/remotes/origin/{cref.branch}"
     else:
         from fr.config import transition
 
         if old_text is not None and transition.refuses_old_read():
             # Past the end of S1's transition (spec 2026-11-28-s1-followups R4).
-            raise transition.old_path_refusal(f"{ref.text}:{old_rel}", f"{cref.text}:{new_rel}")
-        text, rel_path, source = old_text, old_rel, f"{ref.text}:{old_rel}"
+            raise transition.old_path_refusal(f"{ref.shown}:{old_rel}", f"{cref.shown}:{new_rel}")
+        text, rel_path, source = old_text, old_rel, f"{ref.shown}:{old_rel}"
     data, settings = parse_target_text(text, source)
     contrary = tuple(
         f"forge.{key}"

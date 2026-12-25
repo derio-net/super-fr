@@ -966,9 +966,12 @@ def both_paths_refusal(
             return None
     except OSError:
         pass
+    from fr.config.migrate import branch_remedy
+
     return (
         f"both {source} and {destination} exist: fr will not choose between them. Keep the "
         f"one you want, delete the other, and run `fr migrate artifacts --yes` again (S1 R12)"
+        f"{branch_remedy(source)}"
     )
 
 
