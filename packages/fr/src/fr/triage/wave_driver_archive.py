@@ -11,8 +11,6 @@ effect they take is read through `self.ports`. This module imports no command mo
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from fr.triage.batch import batch_workflow
 from fr.triage.batch_dispatch import archive_conflict_brief
 from fr.triage.batch_drive import (
@@ -113,7 +111,7 @@ class ArchiveConflictMixin(DriverState):
             self._append(
                 judgements, facts, batch, self._archive_conflict_event(action, batch, "held")
             )
-            stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            stamp = self.ports.now().isoformat(timespec="seconds")
             reason = f"archive PR #{action.pr} conflicts"
             stop = MergeStop(action.head, reason, stamp)
             record_stop(self.target, archive_stop_key(batch.id), stop)

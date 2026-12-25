@@ -22,6 +22,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     _opened,
     _pr_open,
     _proposed,
+    _state,
     checkout_fixture,
     runner_fixture,
     world_fixture,
@@ -239,3 +240,42 @@ def test_a_defaulted_driver_reads_its_policy_from_a_real_clone_over_the_forge_co
     from fr.settings.remote import remote_policy
 
     assert remote_policy(world, REPO).first_block("comments") is None  # the forge's `on`
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_one_pass_resolves_the_working_directorys_clone_at_most_once(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, named: bool,
+) -> None:  # fmt: skip
+    """#1864: the single-pass notice names the clone the driver itself found."""
+    _proposed(world, tmp_path, 1)
+    asked: list[Path] = []
+
+    def toplevel() -> Path:
+        asked.append(checkout.path)
+        return checkout.path
+
+    monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", toplevel)
+    given = ["--checkout", f"{REPO}={checkout.path}"] if named else []
+    code, out = _drive(tmp_path, "--once", "--yes", *given)
+    assert code == 2 and "single pass" in out
+    assert f"--checkout {REPO}={checkout.path.resolve()}" in "".join(out.split("\n"))
+    assert len(asked) == (0 if named else 1)
+
+
+def test_the_notice_never_names_a_clone_the_driver_would_refuse(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A clone of another repo is no default: with no batch to drive the pass still runs."""
+    world.issues[1] = "open"
+    _state(tmp_path, world)
+    monkeypatch.setattr(checkout, "origin_repo", lambda: "elsewhere/other")
+    monkeypatch.setattr(triage_batch_cmd, "_default_toplevel", lambda: checkout.path)
+    seen: list[list[str]] = []
+    real = triage_batch_cmd.single_pass_notice
+    monkeypatch.setattr(
+        triage_batch_cmd, "single_pass_notice", lambda argv: seen.append(argv) or real(argv)
+    )
+    _drive(tmp_path, "--once", "--yes")
+    (argv,) = seen
+    assert "--checkout" not in argv

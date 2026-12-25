@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from rich.markup import escape
@@ -529,7 +528,7 @@ class RecoveryMixin(DriverState):
         if also:
             write = self.ports.event_writer(self.target, facts, read_errors=True)
             for other in also:
-                write(other, PostMergeEvent(kind="post_merge", at=datetime.now(UTC)))
+                write(other, PostMergeEvent(kind="post_merge", at=self.ports.now()))
         # a driver with no start identity never restarts: read nothing for it (p1-r2)
         what = None
         if self.start_code is not None:

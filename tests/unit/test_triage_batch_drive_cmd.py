@@ -1299,6 +1299,34 @@ def test_a_failing_post_merge_is_said_and_retried_every_pass(
     assert "post_merge" not in _events(tmp_path, "b1")
 
 
+def test_what_the_driver_records_is_stamped_by_its_clock_port(
+    tmp_path: Path, world: World, checkout: DriveCheckout, train: type[RecordingQueue]
+) -> None:
+    """#1801: the other batches of a landing, a recorded stop and the queue's events, which
+    each read the system clock."""
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    world.issues.update({1: "open", 2: "closed"})
+    world.pr(101, "feat/batch-b1", [1])
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, events=_dispatch_event("b2")))  # fmt: skip
+    train.script[101] = _conflict_error()
+    _drive(tmp_path, "--once", "--yes")
+    assert load_stops(tmp_path)["b1"].at == NOW.isoformat(timespec="seconds")
+    assert train.ports.now() == NOW
+
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    judgements = load_judgements(tmp_path / "judgements.yaml")
+    line, ran = driver._post_merge(
+        world.facts(), judgements, judgements.batches[0], REPO, also=["b2"]
+    )
+    assert ran, line
+    done = {b.id: b.events[-1] for b in load_judgements(tmp_path / "judgements.yaml").batches}
+    assert [(e.kind, e.at) for e in done.values()] == [("post_merge", NOW)] * 2
+
+
 def test_a_kill_after_post_merge_does_not_rerun_it(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
@@ -5058,6 +5086,7 @@ def test_archive_conflict_held_records_a_stop_and_raises_the_need(
     assert (held.head, held.delivered, held.handle) == ("sha-201", "held", None)
     stop = load_stops(tmp_path)["archive:b1"]
     assert (stop.head, stop.reason) == ("sha-201", "archive PR #201 conflicts")
+    assert (held.at, stop.at) == (NOW, NOW.isoformat(timespec="seconds"))  # the port's clock
     assert "b1" not in load_stops(tmp_path)  # never the batch PR's key (p2-r2)
     facts = load_facts(tmp_path / "facts.json")
     rows = needs_you(facts, load_judgements(tmp_path / "judgements.yaml"))

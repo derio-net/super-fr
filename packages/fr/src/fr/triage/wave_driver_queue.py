@@ -108,7 +108,7 @@ class QueueMixin(DriverState):
             post_merge=(lambda keys: self._queue_post_merge(facts, repo, keys))
             if runs_post_merge else None,
             hand_back=lambda action: self._queue_hand_back(action, facts, repo),
-            owe=lambda action: self._owe(action, facts, repo),
+            owe=lambda action: self._owe(action, facts, repo), now=self.ports.now,
             mirrors=tuple(tuple(m) for m in config.mirrors), generated=tuple(config.generated),
             trial=trial_port(self.checkout(repo), ctx.version, generated=tuple(config.generated),
                              mirrors=bool(config.mirrors), warn=lambda w: self._report_once(w, w))

@@ -116,12 +116,3 @@ def cwd_toplevel(make: Callable[[Path | None], Any]) -> Path | None:
     except NotAClone:
         return None
     return path
-
-
-def quiet_toplevel(toplevel: Callable[[], Path | None]) -> Path | None:
-    """*toplevel()*, or None when git could not read the clone: for a caller that only
-    names the default, where `default_clone` says the reason."""
-    try:
-        return toplevel()
-    except TriageError:
-        return None

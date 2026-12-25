@@ -69,12 +69,11 @@ class WaveDriver(
         driver: Driver = HOST,
         statuses: Any = None,
         lease: LeaseTerms | None = None,
-        single_pass: SinglePass | None = None,
         ports: DriverPorts,
     ) -> None:
         self.ports = ports  # every command-layer effect the driver reads (R1, R3)
         self.scope, self.target, self.named = scope, target, named
-        self.single_pass = single_pass  # `--once --yes` on the host only (gh#1127)
+        self.single_pass: SinglePass | None = None  # `--once --yes` on the host only (gh#1127)
         self.planned_dispatch = False  # the last pass's plan held a dispatch
         self._single_pass_warned = False
         self.adapter = driver  # the runner and post_merge of where this runs (R10, R20)

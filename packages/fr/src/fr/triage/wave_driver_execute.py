@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 
 from rich.markup import escape
@@ -981,7 +980,7 @@ class ExecuteMixin(DriverState):
         at, so the board shows it as needing you (#1008)."""
         if failed:
             self.failed_write = True
-        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        stamp = self.ports.now().isoformat(timespec="seconds")
         record_stop(self.target, batch.id, MergeStop(action.head, str(exc), stamp))
         # a stop's cause is its reason: another reason at the same head is another stop
         return self._once(

@@ -170,7 +170,7 @@ from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
 from fr.triage.batch_preflight import check_member_issues, refuse_workflow_release
-from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
+from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -467,7 +467,7 @@ def event_writer(target: Path, facts: Facts, *, read_errors: bool = False) -> Ev
 def _now_after(batch: Batch) -> datetime:
     """Now, or the batch's last event time if the clock is behind it: a skewed
     clock never breaks the time-order load rule."""
-    now = datetime.now(UTC)
+    now = _now()
     return max(now, batch.events[-1].at) if batch.events else now
 
 
@@ -1928,10 +1928,6 @@ def loop_command(
     return [*argv, "--yes"]
 
 
-def _names_repo(checkout: list[str] | None, repo: str) -> bool:
-    return repo.lower() in {v.partition("=")[0].lower() for v in checkout or []}
-
-
 def _default_toplevel() -> Path | None:
     """The clone a single-repo scope's defaulted `--checkout` names: the working
     directory's git toplevel, None when it is in none; git's refusal raises."""
@@ -2305,7 +2301,6 @@ def build_driver(
     adapter: Driver = HOST,
     statuses: Any = None,
     lease: LeaseTerms | None = None,
-    single_pass: SinglePass | None = None,
 ) -> WaveDriver:
     """The one `WaveDriver` both adapters run (cloud-triage R10, R13): the batches to drive,
     their clones, and the adapter, lease and statuses of where it runs."""
@@ -2341,7 +2336,6 @@ def build_driver(
         driver=adapter,
         statuses=statuses,
         lease=lease or (_host_lease(scope, target, DEFAULT_INTERVAL) if yes else None),  # R34a
-        single_pass=single_pass,
         ports=command_ports(),
     )
 
@@ -2451,22 +2445,6 @@ def batch_drive_command(
                          keep_sessions=keep_sessions, checkout=checkout,
                          quota_floor=quota_floor)  # fmt: skip
     pacer = make_pacer(target, quota_floor=quota_floor, interval_s=interval)  # refuses a bad floor
-    guard: SinglePass | None = None
-    if once and yes:
-        command = loop_command(
-            batch_ids=batch_ids,
-            scope=scope,
-            scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
-            max_inflight=max_inflight,
-            interval=interval,
-            workspace_prefix=workspace_prefix,
-            keep_sessions=keep_sessions,
-            checkout=checkout,
-            toplevel=quiet_toplevel(_default_toplevel)
-            if scope.kind == "repo" and not _names_repo(checkout, scope.target)
-            else None,
-        )
-        guard = SinglePass(single_pass_notice(command), allowed=single_pass)
     driver = build_driver(
         scope,
         target,
@@ -2478,8 +2456,20 @@ def batch_drive_command(
         keep_sessions=keep_sessions,
         scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
         lease=_host_lease(scope, target, interval) if yes else None,
-        single_pass=guard,
     )
+    if once and yes:
+        command = loop_command(
+            batch_ids=batch_ids,
+            scope=scope,
+            scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
+            max_inflight=max_inflight,
+            interval=interval,
+            workspace_prefix=workspace_prefix,
+            keep_sessions=keep_sessions,
+            checkout=checkout,
+            toplevel=driver.checkout_paths.get(scope.target.lower()),  # the driver's own
+        )
+        driver.single_pass = SinglePass(single_pass_notice(command), allowed=single_pass)
     _run_driver(driver, scope=scope, target=target, dir_override=dir_override, once=once,
                 yes=yes, interval=interval, pacer=pacer,
                 supervised_by=supervised_by)  # fmt: skip
