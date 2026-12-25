@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: on omp a message to a running agent is no longer refused as a file edit in a base checkout, and a base-checkout path in any spelling omp takes, or as the target of a move, no longer passes the edit gate; a dropped connection during a push is retried whatever the branch is called
