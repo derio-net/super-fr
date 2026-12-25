@@ -1,8 +1,9 @@
 <template>
   <!--
     The light at the end of the dock is the sun. The finished car pulls away down the road; the line
-    lands and holds. The car is cut out and drives by scaling about the road's vanishing point. The road
-    under it is the painting's left edge, repeated towards that point, so rail, verge and lines all join.
+    lands and holds. The car is cut out and drives by scaling about the road's vanishing point. Under it,
+    the fence is a narrow row of its own, stretched down; rail, verge and lane lines are a thin strip of the painting's left edge, carried in to that point;
+    the lane itself is drawn: asphalt, tyre tracks, the start line and the dashes, on the same lines.
   -->
   <style>
     #root { position: absolute; inset: 0; }
@@ -13,24 +14,27 @@
         <defs>
           <path id="s12-outline" d="M645,773 637,765 623,759 607,756 591,758 587,753 586,748 582,747 563,721 563,715 561,715 551,704 541,696 534,695 532,690 514,683 493,682 488,680 442,677 441,676 354,675 348,666 343,665 342,673 340,675 304,676 297,678 284,678 267,681 252,681 245,683 230,684 228,687 218,690 201,699 193,705 191,705 173,723 168,731 150,752 146,758 146,765 143,770 139,770 133,776 130,776 113,790 106,790 98,794 93,794 88,798 87,804 82,804 78,808 78,813 75,816 72,828 72,843 70,848 68,865 66,871 66,879 62,882 61,892 58,898 61,1000 64,1016 68,1027 72,1033 81,1041 136,1041 153,1024 159,1006 159,1002 161,1000 173,999 174,997 193,997 196,1001 215,1001 218,999 247,999 256,1001 260,1005 456,1005 460,1007 473,1007 508,1043 545,1043 554,1035 558,1029 558,1026 560,1023 560,1011 563,1008 563,1000 582,983 603,983 604,982 624,981 626,979 631,979 640,973 642,969 645,955 646,923 647,922 647,857 646,856 645,836 644,832 638,831 638,825 641,819 629,802 625,798 622,798 616,794 616,787 617,786 631,786 638,784 642,780 642,777 645,775Z" />
           <clipPath id="s12-body"><use href="#s12-outline" /></clipPath>
-          <clipPath id="s12-strip"><path d="M0,560H54V1020H0Z" /></clipPath>
-          <linearGradient id="s12-low" x1="0" x2="0" y1="960" y2="1018" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
-          <mask id="s12-fade"><rect y="500" width="60" height="700" fill="url(#s12-low)" /></mask>
-          <linearGradient id="s12-tar" x1="60" x2="660" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1e3550" /><stop offset="1" stop-color="#3a4a5b" /></linearGradient>
-          <linearGradient id="s12-side" x1="440" x2="600" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#fff" /></linearGradient>
-          <mask id="s12-right"><rect x="430" y="790" width="240" height="400" fill="url(#s12-side)" /></mask>
+          <clipPath id="s12-strip"><path d="M44,694H52.6V1200H44Z" /></clipPath>
+          <clipPath id="s12-fence"><path d="M60,648H640V655.4H60Z" /></clipPath>
+          <!-- above this line from the vanishing point the strip is copied, below it the lane is drawn -->
+          <linearGradient id="s12-to-lane" x1="0" y1="0" x2="26" y2="80" gradientUnits="userSpaceOnUse" gradientTransform="translate(430 832)"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+          <mask id="s12-verge"><rect x="-40" y="500" width="1000" height="700" fill="url(#s12-to-lane)" /></mask>
+          <linearGradient id="s12-tar" x1="60" x2="700" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22374f" /><stop offset=".55" stop-color="#2c4257" /><stop offset="1" stop-color="#3f4d5a" /></linearGradient>
+          <filter id="s12-even" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="3 0" /></filter>
+          <filter id="s12-wide" x="-60%" y="-40%" width="220%" height="180%"><feGaussianBlur stdDeviation="26" /></filter>
           <filter id="s12-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7" /></filter>
           <filter id="s12-shade" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="14 7" /></filter>
-          <mask id="s12-gone"><g filter="url(#s12-soft)" fill="#fff" stroke="#fff" stroke-width="26"><use href="#s12-outline" /><path d="M60,980 640,960 560,1080 60,1080Z" /></g></mask>
+          <mask id="s12-gone"><g filter="url(#s12-soft)" fill="#fff" stroke="#fff" stroke-width="38"><use href="#s12-outline" /><path d="M60,980 640,960 560,1080 60,1080Z" /></g><path d="M480,900H690V1140H480Z" fill="#fff" filter="url(#s12-wide)" /></mask>
           <radialGradient id="s12-red"><stop offset="0" stop-color="#ff4a2a" stop-opacity=".8" /><stop offset="1" stop-color="#ff2a1a" stop-opacity="0" /></radialGradient>
           <radialGradient id="s12-glow" cx="935" cy="600" r="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff3d0" stop-opacity=".95" /><stop offset=".12" stop-color="#ffd27a" stop-opacity=".55" /><stop offset="1" stop-color="#ff9a3c" stop-opacity="0" /></radialGradient>
         </defs>
         <image href="assets/art/testtrack.webp" width="1086" height="1448" />
         <g mask="url(#s12-gone)">
-          <rect y="640" width="700" height="600" fill="url(#s12-tar)" />
+          <rect y="640" width="780" height="600" fill="url(#s12-tar)" />
           <g id="s12-tracks"></g>
-          <g mask="url(#s12-right)" opacity=".3"><image href="assets/art/testtrack.webp" width="1086" height="1448" transform="translate(1312 0) scale(-1 1)" /></g>
-          <g id="s12-road"></g>
+          <image href="assets/art/testtrack.webp" width="1086" height="1448" clip-path="url(#s12-fence)" transform="translate(0 -3492.2) scale(1 6.4)" />
+          <g mask="url(#s12-verge)"><g id="s12-road" filter="url(#s12-even)"></g></g>
+          <path d="M380,848.4 662,847.5 662,850 372,851Z" fill="#9fb0bd" opacity=".8" />
         </g>
         <g id="s12-car">
           <path d="M70,1000 640,955 610,1040 90,1062Z" fill="#050b14" opacity=".9" filter="url(#s12-shade)" />
@@ -50,12 +54,12 @@
       const [VX, VY] = [855, 702]; // where the road meets the horizon
       gsap.set("#s12-cam", { x: 0, y: -700, scale: 1920 / 1086 });
 
-      // The road where the car stands: 54 painting pixels of its left edge, each copy nearer the horizon.
+      // The road where the car stands: 8 painting pixels of its left edge, each copy nearer the horizon.
       const road = document.getElementById("s12-road");
-      const next = (VX - 54) / VX;
-      for (let i = 22; i > 0; i--) {
+      const next = (VX - 52) / (VX - 44);
+      for (let i = 170; i >= 0; i--) {
         const k = next ** i;
-        road.insertAdjacentHTML("beforeend", `<g transform="translate(${VX * (1 - k)} ${VY * (1 - k)}) scale(${k * 1.004} ${k})"><image href="assets/art/testtrack.webp" width="1086" height="1448" clip-path="url(#s12-strip)" mask="url(#s12-fade)" /></g>`);
+        road.insertAdjacentHTML("beforeend", `<g transform="translate(${VX * (1 - k)} ${VY * (1 - k)}) scale(${k})"><image href="assets/art/testtrack.webp" width="1086" height="1448" clip-path="url(#s12-strip)" /></g>`);
       }
 
       // Tyre tracks on the asphalt between them.

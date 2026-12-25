@@ -1,7 +1,7 @@
 <template>
   <!--
-    The desk at the end of the day. Two planes: the factory beyond the glass, and the room with holes
-    cut where the glass is, so the camera's drift moves them at different speeds. The hall lights go out
+    The desk at the end of the day. Two layers: the factory beyond the glass, and the room with holes
+    cut where the glass is, so that the hall can go dark while the desk stays lit. The hall lights go out
     one by one; the work order lights up when the voice says you have something in mind.
   -->
   <style>
@@ -43,9 +43,8 @@
     (() => {
       const tl = gsap.timeline({ paused: true });
 
-      // Down from the window to the work order. The factory is further away, so it moves less.
+      // Down from the window to the work order.
       tl.fromTo("#s01-cam", { x: 600, y: -40, scale: 1400 / 1086 }, { y: -440, duration: 4.6, ease: "sine.inOut" }, 0.1);
-      tl.fromTo("#s01-far", { y: -26 }, { y: 0, duration: 4.6, ease: "sine.inOut" }, 0.1);
 
       // "It's the end of the day": the hall lights go out, from the near ones to the far ones.
       const lamps = [[[337, 42, 62], [1075, 105, 50]], [[700, 125, 50], [903, 114, 36]], [[394, 158, 46], [1037, 194, 44]], [[697, 220, 42], [553, 227, 36], [233, 178, 24], [233, 238, 24]]];

@@ -31,7 +31,7 @@
         <g clip-path="url(#s10-door)"><g id="s10-shutter"><rect x="580" y="300" width="380" height="560" fill="url(#s10-slats)" /><rect x="580" y="858" width="380" height="9" fill="#ffc46b" /></g></g>
         <path id="s10-night" fill-rule="evenodd" d="M0,0H1086V1448H0Z M636,400 946,382V840H590V700H636Z" fill="#040509" />
         <image href="assets/art/outbound-dock.webp" width="1086" height="1448" clip-path="url(#s10-car)" />
-        <use href="#s10-outline" id="s10-shadow" fill="#040509" />
+        <use href="#s10-outline" id="s10-shadow" fill="#040509" stroke="#040509" stroke-width="12" />
       </svg>
     </div>
     <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.9) 30%, rgba(11,12,16,0) 62%)"></div>
@@ -53,7 +53,7 @@
       tl.fromTo("#s10-cam", film.cam(700, 640, 2.05, 1180, 600), { ...BASE, duration: 2.4, ease: "sine.inOut" }, 0);
       tl.fromTo("#s10-shutter", { y: 0 }, { y: -500, ...rise }, 0.15);
       tl.fromTo("#s10-night", { opacity: 0.9 }, { opacity: 0, ...rise }, 0.3);
-      tl.fromTo("#s10-shadow", { opacity: 0.88 }, { opacity: 0, duration: 1.2, ease: "power1.inOut" }, 0.65);
+      tl.fromTo("#s10-shadow", { opacity: 0.94 }, { opacity: 0, duration: 1.2, ease: "power1.inOut" }, 0.65);
       const lamp = (values, t) => tl.set("#s10-colour", { attr: { values } }, t);
       const OFF = "0 0.12 0 0 0  0 0.13 0 0 0  0 0.14 0 0 0  0 0 0 1 0";
       const BRASS = "0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0";

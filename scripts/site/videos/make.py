@@ -1,7 +1,8 @@
 """Make a film for the site: scripts/site/videos/<film>/ to an MP4, a poster and captions.
 
     uv run --no-project python scripts/site/videos/make.py assets 01-fr-goal --blog-craft <checkout>
-    uv run --no-project --with kokoro-onnx --with soundfile \\
+    uv run --no-project --python 3.12 --with kokoro-onnx==0.6.1 --with onnxruntime==1.32.0 \\
+      --with numpy==2.5.5 --with soundfile==0.14.0 \\
       python scripts/site/videos/make.py voice 01-fr-goal
     uv run --no-project python scripts/site/videos/make.py captions 01-fr-goal
     uv run --no-project python scripts/site/videos/make.py render 01-fr-goal
@@ -38,6 +39,7 @@ FONTS = {
     "newsreader-latin-roman-0aa0ffe3.woff2",
 }
 MAX_BYTES = 40_000_000
+CRF = "20"  # H.264 quality: a higher number gives a smaller file
 LINE = 42  # characters in a caption line; a cue has at most two lines
 # A WebVTT cue setting that script.json's `caption` may hold. A line is a count from the top or,
 # when negative, from the bottom. It may not be a per cent: in Chrome a cue with such a line ignored
@@ -303,14 +305,20 @@ def captions(film: Path) -> str:
     index = read_index(film)
     script = {line["id"]: line for line in _json(film / "script.json")["lines"]}
     timings = _json(film / "voice.json")
-    shots = {shot.id: shot for shot in index.shots}
     blocks = ["WEBVTT"]
-    for clip in index.voice:
-        shot, timing, line = shots[clip.line], timings[clip.line], script[clip.line]
+    for number, clip in enumerate(index.voice):
+        if clip.line not in script or clip.line not in timings:
+            raise SystemExit(f"{clip.line}: a line needs that id in script.json and in voice.json")
+        timing, line = timings[clip.line], script[clip.line]
+        # The line's last cue ends with its shot, or where the shot's next line starts.
+        ends = [s.start + s.duration for s in index.shots if 0 <= clip.start - s.start < s.duration]
+        if not ends:
+            raise SystemExit(f"{clip.line}: no shot is on screen at {clip.start} s")
+        ends += [later.start for later in index.voice[number + 1 :]]
         place = _cue_place(line)
         # A cue stays up through the pause after it, and the last one a little past the voice.
         starts = [0.0, *(end for _, end in timing["pauses"])]
-        last = min(timing["duration"] + 0.4, shot.start + shot.duration - clip.start)
+        last = min(timing["duration"] + 0.4, min(ends) - clip.start)
         for sentence, start, end in zip(sentences(line["text"]), starts, [*starts[1:], last]):
             pieces = list(_cue_texts(sentence))
             at, each = clip.start + start, (end - start) / sum(map(len, pieces))
@@ -345,7 +353,7 @@ def render(film: Path) -> None:
         "--fps",
         "30",
         "--crf",
-        "20",
+        CRF,
         "--no-best-effort",
     ]
     subprocess.run([*command, "--output", str(raw.relative_to(film))], cwd=film, check=True)
@@ -357,7 +365,7 @@ def render(film: Path) -> None:
     raw.unlink()
     if final.stat().st_size > MAX_BYTES:
         raise SystemExit(
-            f"{final} has {final.stat().st_size:,} bytes, over {MAX_BYTES:,}: raise --crf"
+            f"{final} has {final.stat().st_size:,} bytes, over {MAX_BYTES:,}: raise CRF in make.py"
         )
     print(final)
 

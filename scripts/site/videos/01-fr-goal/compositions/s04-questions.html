@@ -21,7 +21,7 @@
         </defs>
         <image href="assets/art/up-paperwork.webp" width="1086" height="1448" />
         <path d="M222,0H812V622L788,632 800,645 812,650V714L222,664V526L250,516 270,508 290,502 292,497 282,480 270,460 255,440 240,424 222,411Z M872,0H1086V398L973,402 966,535 915,535 905,570 872,566Z" fill="#05070b" opacity=".48" />
-        <g clip-path="url(#s04-car)"><rect id="s04-scan" x="200" y="310" width="110" height="280" fill="url(#s04-band)" class="light" /></g>
+        <g clip-path="url(#s04-car)"><rect id="s04-scan" x="200" y="310" width="110" height="226" fill="url(#s04-band)" class="light" /><g transform="scale(-1 1)"><rect id="s04-back" x="-940" y="310" width="110" height="226" fill="url(#s04-band)" class="light" /></g></g>
       </svg>
     </div>
     <div class="shade" id="s04-shade" style="background:linear-gradient(to right, rgba(11,12,16,.35), rgba(11,12,16,.86) 52%)"></div>
@@ -62,8 +62,7 @@
 
       // "It studies the project first": there and back over the car.
       tl.fromTo("#s04-scan", { attr: { x: 230 } }, { attr: { x: 830 }, duration: 0.9, ease: "sine.inOut" }, 1.0);
-      tl.set("#s04-scan", { attr: { x: -940 }, transformOrigin: "0 0", scaleX: -1 }, 1.9); // turned round
-      tl.to("#s04-scan", { attr: { x: -330 }, duration: 0.6, ease: "sine.inOut" }, 1.92);
+      tl.fromTo("#s04-back", { attr: { x: -940 } }, { attr: { x: -330 }, duration: 0.6, ease: "sine.inOut" }, 1.92);
 
       // The questions come up from the desk, one by one.
       tl.fromTo("#s04-shade", { opacity: 0 }, { opacity: 1, duration: 0.7, ease: "power1.inOut" }, 2.3);

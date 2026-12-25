@@ -10,7 +10,8 @@ scenes, the storyboard and the timings. The MP4 and the poster are assets of the
 
 ```bash
 uv run --no-project python scripts/site/videos/make.py assets 01-fr-goal --blog-craft /path/to/blog-craft
-uv run --no-project --with kokoro-onnx --with soundfile \
+uv run --no-project --python 3.12 --with kokoro-onnx==0.6.1 --with onnxruntime==1.32.0 \
+  --with numpy==2.5.5 --with soundfile==0.14.0 \
   python scripts/site/videos/make.py voice 01-fr-goal
 uv run --no-project python scripts/site/videos/make.py captions 01-fr-goal
 uv run --no-project python scripts/site/videos/make.py render 01-fr-goal
@@ -26,7 +27,8 @@ uv run --no-project python scripts/site/videos/make.py poster 01-fr-goal
 | `poster` | saves the frame at `script.json`'s `poster` second as a JPEG | no, `renders/` |
 
 You need `uv`, Node 22 or later with `npx`, Google Chrome, and `ffmpeg` with `ffprobe` on the `PATH`.
-The same model, voice, text and speed give the same WAV files again, byte for byte.
+With these versions of Python and the packages, the `voice` step makes the film's WAV files again, byte
+for byte. Other versions give slightly different files and timings.
 
 ## Where the inputs come from
 
@@ -118,11 +120,13 @@ usual place.
 { "id": "s09-record", "caption": "line:0 position:29% size:54%", "text": "..." }
 ```
 
-- `line:0` is the first line at the top. `line:-5` is five lines up from the bottom, above the control
-  bar. Give a count, not a per cent: with `line:3%`, Chrome ignored `position` on the built page.
+- `line:0` is the first line at the top. A negative number counts from the bottom. On a phone the
+  control bar covers the lower third of the picture, so all captions of this film are at the top. Give a
+  count, not a per cent: with `line:3%`, Chrome ignored `position` on the built page.
 - `position` and `size` are per cents of the width, and `align` is `start`, `center` or `end`.
 
-Look at each shot that has words in it, in a browser, with the captions on and the control bar visible.
+Look at each shot in a browser, on a wide window and at 390 px, with the captions on and the control bar
+visible.
 
 ## Look at a film while you work
 
@@ -145,13 +149,18 @@ A painting is 1086 by 1448 pixels, and a scene places its layers in those pixels
 most of the work:
 
 - **Switch a light:** an SVG filter finds the green pixels of a painting and gives them another colour.
-  So one painting has a lamp that is off, red, brass or green (shots 3, 7, 8, 10 and 11).
-- **Move an object:** a path cuts it out of the painting, and it scales about the vanishing point of its
-  road or conveyor (shots 5, 8 and 12).
-- **Fill what it uncovers** with pixels of the same painting: a strip of road or conveyor, copied
-  towards the vanishing point, joins without a seam (shots 8 and 12).
-- **Go through a window:** the room is a plane with a hole where the glass is, and it moves faster than
-  the factory behind it (shots 1 and 5).
+  So one painting has a lamp that is off, red, brass or green (shots 1, 3, 7, 8, 10 and 11).
+- **Move an object:** a path cuts it out of the painting. A car scales about the vanishing point of its
+  road or conveyor (shots 8 and 12), and a robot's arm turns at the elbow (shot 7).
+- **Fill what it uncovers** with the painting itself, or with little enough light that nobody looks there.
+  A road is a thin strip of its edge, copied towards the vanishing point (shot 12). Where the gate's car
+  was, the beam goes off (shot 8). A short move uncovers a sliver, and the painting moved along by the
+  same amount fills it (shot 5).
+- **Hide the parts nobody painted.** A car that stands behind a post has no rear, so it never comes out.
+
+Stop the rendered film at full size where a plane moves, and look at the edge and at the place it left.
+
+An effect has to start at least 0.1 s before its hit. `data-media-start` close to the hit loses it.
 
 ## Start the next film
 
@@ -160,7 +169,8 @@ most of the work:
    `meta.json`.
 3. Plan the shots in `STORYBOARD.md`, with one still for each. Get the script and the stills approved
    before you animate.
-4. Run `assets` and `voice`. Put each clip inside its shot in `index.html`, then time each beat to the
+4. Run `assets` and `voice`. Each line has an `id`, which is the name of its WAV file. A shot may have
+   more than one line. Put each clip inside its shot in `index.html`, then time each beat to the
    word that says it. `voice.json` gives the pauses.
 5. Run `captions`, `render` and `poster`, and look at the result on a phone too. `REVIEW.md` in
    `01-fr-goal/` shows what to check.

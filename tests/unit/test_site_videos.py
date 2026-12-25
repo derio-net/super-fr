@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -45,6 +46,30 @@ def cues(film: Path) -> list[tuple[float, float, str, list[str]]]:
         end, _, place = rest.partition(" ")
         found.append((seconds(start), seconds(end), place, lines))
     return found
+
+
+class Span(NamedTuple):
+    start: float
+    end: float
+
+
+def shot_at(index, time: float) -> Span:
+    """The one shot on screen at that time."""
+    (span,) = [
+        Span(shot.start, shot.start + shot.duration)
+        for shot in index.shots
+        if shot.start <= time < shot.start + shot.duration
+    ]
+    return span
+
+
+def spans(index) -> list[Span]:
+    """Where each line's cues belong: from its clip to its shot's end or the next line."""
+    starts = [clip.start for clip in index.voice]
+    return [
+        Span(start, min(shot_at(index, start).end, later))
+        for start, later in zip(starts, [*starts[1:], index.duration], strict=True)
+    ]
 
 
 def test_there_is_a_film() -> None:
@@ -95,13 +120,11 @@ def test_every_line_is_spoken_once_inside_its_own_shot(film: Path) -> None:
     index = mk.read_index(film)
     lines = [line["id"] for line in json.loads((film / "script.json").read_text())["lines"]]
     timings = json.loads((film / "voice.json").read_text())
-    shots = {shot.id: shot for shot in index.shots}
     assert [clip.line for clip in index.voice] == lines == list(timings)
     for clip in index.voice:
-        length, shot = timings[clip.line]["duration"], shots[clip.line]
+        length = timings[clip.line]["duration"]
         assert clip.duration == pytest.approx(length)
-        assert shot.start <= clip.start
-        assert clip.start + length <= shot.start + shot.duration
+        assert clip.start + length <= shot_at(index, clip.start).end
 
 
 @each_film
@@ -121,11 +144,11 @@ def test_captions_say_the_script_inside_its_shots_and_fit(film: Path) -> None:
         clock = end
         assert 1 <= len(lines) <= 2
         assert all(len(line) <= 42 for line in lines), lines
-    for line, shot in zip(script["lines"], index.shots, strict=True):
+    for line, span in zip(script["lines"], spans(index), strict=True):
         inside = [
             " ".join(text)
             for start, end, _, text in shown
-            if shot.start <= start and end <= shot.start + shot.duration
+            if span.start <= start and end <= span.end
         ]
         assert " ".join(inside) == line["text"]
 
@@ -135,14 +158,13 @@ def test_a_line_s_caption_place_is_well_formed_and_reaches_each_of_its_cues(film
     index = mk.read_index(film)
     lines = json.loads((film / "script.json").read_text())["lines"]
     shown = cues(film)
-    for line, shot in zip(lines, index.shots, strict=True):
+    for line, span in zip(lines, spans(index), strict=True):
         place = line.get("caption", "")
         settings = place.split()
         assert all(SETTING.fullmatch(setting) for setting in settings), place
         names = [setting.partition(":")[0] for setting in settings]
         assert len(names) == len(set(names)), place
-        end = shot.start + shot.duration
-        assert {at for start, _, at, _ in shown if shot.start <= start < end} == {place}
+        assert {at for start, _, at, _ in shown if span.start <= start < span.end} == {place}
 
 
 def _one_line_film(tmp_path: Path, line: dict[str, str]) -> Path:
@@ -175,6 +197,32 @@ def test_a_line_that_is_read_differently_is_captioned_as_written(tmp_path: Path)
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.250 line:0 size:50%\nRun fr-goal.\n\n"
         "00:00:02.250 --> 00:00:03.400 line:0 size:50%\nGo.\n"
     )
+
+
+def _add_clip(film: Path, line: str, start: float) -> None:
+    index = film / "index.html"
+    clip = f'<audio src="assets/voice/{line}.wav" data-start="{start}" data-duration="0.5"></audio>'
+    index.write_text(index.read_text() + clip)
+
+
+def test_a_shot_may_have_two_lines_and_their_cues_do_not_overlap(tmp_path: Path) -> None:
+    film = _one_line_film(tmp_path, {"text": "One. Two."})
+    _add_clip(film, "b", 3.25)
+    lines = [{"id": "a", "text": "One. Two."}, {"id": "b", "text": "Three."}]
+    (film / "script.json").write_text(json.dumps({"lines": lines}))
+    timings = json.loads((film / "voice.json").read_text())
+    (film / "voice.json").write_text(json.dumps({**timings, "b": {"duration": 0.5, "pauses": []}}))
+    assert mk.captions(film).endswith(
+        "00:00:02.250 --> 00:00:03.250\nTwo.\n\n00:00:03.250 --> 00:00:04.000\nThree.\n"
+    )
+
+
+@pytest.mark.parametrize(("line", "start"), [("b", 3.0), ("a", 9.0)])
+def test_a_clip_with_no_line_or_no_shot_is_named(tmp_path: Path, line: str, start: float) -> None:
+    film = _one_line_film(tmp_path, {"text": "One. Two."})
+    _add_clip(film, line, start)
+    with pytest.raises(SystemExit, match=f"^{line}: "):
+        mk.captions(film)
 
 
 def test_an_effect_with_the_wrong_hash_is_refused(tmp_path: Path) -> None:

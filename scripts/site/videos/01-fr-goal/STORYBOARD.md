@@ -74,8 +74,8 @@ back down when it is answered.
 - reads: the lamp goes out (35s); behind the glass the lights come on and the line starts to move (35.8-38.4s)
 - sound: the room, the lamp switch, then a very low factory hum
 
-The one quiet moment. No words on screen. At the end the camera goes through the glass: the window
-frame passes us faster than the factory comes closer.
+The one quiet moment. No words on screen. Behind the glass the car on the line begins to
+roll. At the end the camera goes through the window, and its frame passes us on every side.
 
 ## Frame 6: The plan (38.5-45.5s)
 
@@ -110,8 +110,9 @@ the passing one. The painting's own weld light shows only while an arc burns.
 - sound: a low stop on red; a short weld behind the post; a relay on green
 
 The film's hero move: the loop, seen once in full. "Checked," lands on the first scan and "then checked
-again" on the second. A red patch marks the fault on the car until it is repaired. At the end the car
-rolls out past us and the green light fills the frame.
+again" on the second. A red patch marks the fault on the car until it is repaired. The beam is on only
+while the car stands under it. At the end the camera goes on into the gate's light, and green fills
+the frame.
 
 ## Frame 9: The record (62.5-70s)
 
