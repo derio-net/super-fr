@@ -177,7 +177,54 @@ steps:
           reviewer: SpecReviewer2
           findings: first-review-1,first-review-2,first-review-3,first-review-4,first-review-5,first-review-6,first-review-7,first-review-8,first-review-9,first-review-10,first-review-11,s12,s13
   plan:
-    state: pending
+    state: running
+    at: '2026-12-25T20:17:19+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-25T20:17:19+00:00'
+          ticket:
+            id: db29ecddf12733cd232dfc03c23cc00b2a75864faa2586121a46708c3339ff1f
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-explainer-video-pilot
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-explainer-video-pilot
+            effect: agent
+            inputs:
+              spec: f2fdb1a3dd29e3b12c24c5f9340745bff6e60455de29e1a4c9144c78ff192963
+            product_head: acec00d3fd99cf1c2acb2e55436413d9f2c5bdec
+            code_tree: 764ae3880b7a8dabaf421691284b6f6351a9c9b721eec4cd00d37746b2b66314
+            changes: []
+            predecessor: 495890f6f455559fad3eea43b2c79edfee2f02c5fe24c2fabe7618d522f473e8
+            revision: 7f29bc2407d5d2ab4b4fce6854344efa609c7dfa86925a901503abe2437d8a8b
+            transitions: []
+          harness: omp
+          session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
   plan-review:
     state: pending
   implement:
