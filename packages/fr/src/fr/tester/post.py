@@ -332,6 +332,7 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
     from fr.verification.exit import run_exit
+    from fr.run.followup import ops_post_route
     from fr.verification.labels import walker_command
     from fr.verification.lifecycle import ObligationsUnknownError, missing_post
 
@@ -357,9 +358,7 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
         how = (
             f"`{walker_command(earlier, run)}`"
             if gate_of(earlier) == "tester"
-            else f"`fr ops apply <op> --run {run} --yes` in an ops workspace for each of its ops, "
-            f"then, on the host from that workspace's worktree, `fr gate pass --pr {w.pr} "
-            f"--gate {earlier} --run {run} --notes '<what passed it>' --yes`"
+            else ops_post_route(run, w.pr, earlier)
         )
         raise PostWalkError(f"{earlier} is owed and comes before {mine}; pass it first: {how}")
     return mine

@@ -207,18 +207,20 @@ def _refuse_on_blockers(
     if blockers:
         from fr.run.followup import is_planless
 
-        planless = devops and is_planless(state)
-        stage = (
-            f"with `fr ops apply <op> --run {state.run} --yes` in an ops workspace"
-            if planless
-            else f"through the DevOps stage (`fr ops gate --run {state.run}`)"
-        )
+        planless = is_planless(state)
+        if devops and planless:
+            where = f"with `fr ops apply <op> --run {state.run} --yes` in an ops workspace"
+        elif devops:
+            where = f"through the DevOps stage (`fr ops gate --run {state.run}`)"
+        elif planless:  # its steps are recorded by the walk alone, bound to the landing
+            where = f"with `fr tester gate --run {state.run} --yes`, which records its steps"
+        else:
+            where = "(`fr closeout outcome`, `fr acceptance set-status --walk`)"
         lines = "\n".join(f"  {b}" for b in blockers)
-        where = stage if devops else "(`fr closeout outcome`, `fr acceptance set-status --walk`)"
         _refuse(
             f"run {state.run}'s {gate} gate is still held by its recorded evidence "
             f"(nothing was probed):\n{lines}\nclose them {where}, then pass again"
-            + (" on the host, from that workspace's worktree" if planless else "")
+            + (" on the host, from that workspace's worktree" if devops and planless else "")
         )
     owns = (
         "every op, ops-post step and ops-post row"
@@ -697,7 +699,11 @@ def pass_command(
     scoped = sorted(g for g in held_gates(labels) | {gate} if GateInstance.parse(g).env)
     envs = _run_envs(pr_run, scoped)
     run_id = pr_run.run if pr_run is not None else None
-    if (out_of_order := order_refusal(labels, envs, gate, run=run_id)) is not None:
+    from fr.run.followup import is_planless
+
+    planless = pr_run is not None and is_planless(pr_run)
+    out_of_order = order_refusal(labels, envs, gate, run=run_id, planless=planless, pr=pr)
+    if out_of_order is not None:
         _refuse(out_of_order)
     read = _check_keep(client, repo, pr, gate, kept)
     life, qualifier = _typed_pass(client, repo, pr, gate, pr_run, view, walks=walks)
@@ -714,8 +720,8 @@ def pass_command(
                 raise typer.Exit(code=1)
         try:
             owing = pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
-                              envs=envs, run=run_id, walks=walks, tracker=tracker,
-                              qualifier=qualifier, life=life)  # fmt: skip
+                              envs=envs, run=run_id, planless=planless, walks=walks,
+                              tracker=tracker, qualifier=qualifier, life=life)  # fmt: skip
         except GateOrderRefused as exc:
             _refuse(str(exc))
         except _FORGE_FAILURES as exc:
