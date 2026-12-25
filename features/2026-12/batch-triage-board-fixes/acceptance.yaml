@@ -34,9 +34,13 @@ rows:
       page does not scroll sideways, on the Batches and the History page
     origin:
     - spec:2026-12-batch-triage-board-fixes#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_kanban_render.py#test_the_report_table_scrolls_inside_its_own_box
+      - super-fr:tests/unit/test_triage_history.py#test_the_history_report_table_scrolls_inside_its_own_box
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1); browser check
+      at 390px in the phase record
     verify: none
     visual:
       states:
