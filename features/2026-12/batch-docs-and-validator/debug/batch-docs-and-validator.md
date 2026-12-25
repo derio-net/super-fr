@@ -130,3 +130,8 @@ tests/conftest.py:434 imports fr.commands.triage_kanban_cmd before fr.commands.t
 ### d-r9-resolved · finding [out-of-scope] · resolves d-r9: The cli.md sync tests fail when they run without the rest of the suite
 
 Older than this change. The operator is asked whether to fix it here or file it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-25T16:14:36+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: The adopt text promises to supersede an open PR, which no served placement can reach
+
+The docstring, the skill and its mirrors no longer promise it, and the help names the default-branch case.
