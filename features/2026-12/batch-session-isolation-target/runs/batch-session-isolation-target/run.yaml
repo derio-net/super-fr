@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: db8fee209f699c0d6da2c7110c8ac5d63a8b2baa89a40128ec0504373c65bb74
   review:
-    state: pending
+    state: running
+    at: '2026-12-25T08:17:41+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-25T08:17:41+00:00'
+          ticket:
+            id: 2c4d725cc6dcaa0881a5ebee5e3346d1bac401e174f145ec9eea0314d27821d7
+            number: 8
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-isolation-target
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+              followup: followup:2026-12-batch-session-isolation-target
+            effect: agent
+            inputs:
+              debug: 7a731482ee78052682caa9ee8e9c11ce91b02325c8d53f1b9a549aaeebcee91e
+              followup: db8fee209f699c0d6da2c7110c8ac5d63a8b2baa89a40128ec0504373c65bb74
+            product_head: 3d03a0eb03491b36c9584b0f43f81823c14584b7
+            code_tree: e25c88dd4d1244dd64687dcac11a51ddafacd2b4df5b1206dcef1256cd8e5a3d
+            changes: []
+            predecessor: d28f2eed0ab3ffc686d62abfb8e357742f1cf3a25cdb9f252b2042670bf7f95a
+            revision: 2d588f2020e8a7898387389b723a7f69becda96b47ec1bfd188dd9bdf7f21a51
+            transitions: []
+          harness: omp
+          session: b36948f0-f2e8-48a2-b989-f216285777e6
   deliver:
     state: pending
 reshape_history:
