@@ -151,9 +151,9 @@ def drop_brief(address: str) -> None:
 
 
 def brief_line(checkout: str, argv: list[str], flag: str, brief: Path, cd: bool) -> str:
-    """`[cd <checkout> &&] p=$(<brief) && <argv> <flag> "$p"`: the brief reaches the harness as
-    one word read by the shell (OpenCode's `--prompt`, the positional prompt after `--` for
-    Claude and omp); none of it is on the line, so none of it reaches the shell's history.
+    """`[cd <checkout> &&] p=$(<brief) && command <argv> <flag> "$p"`: the brief reaches the
+    harness as one word read by the shell (OpenCode's `--prompt`, the positional prompt after
+    `--` for Claude and omp); none of it is on the line, so none of it reaches the shell's history.
     Every step is chained with `&&`, so a failed cd or brief read launches nothing. The shell
     drops the brief's trailing newlines, as every command substitution does."""
     head = f"cd {shell_word(checkout)} && " if cd else ""
@@ -554,7 +554,10 @@ def shell_word(text: str) -> str:
 
 
 def shell_line(argv: list[str]) -> str:
-    return " ".join(shell_word(a) for a in argv)
+    """*argv* as the line that runs it. The terminal's shell is interactive, so a bare program
+    name would be looked up among the user's aliases and functions first; `command` runs the
+    program on PATH with exactly these arguments (#2067, measured under bash and zsh)."""
+    return " ".join(["command", *(shell_word(a) for a in argv)])
 
 
 def typable(line: str) -> list[str]:

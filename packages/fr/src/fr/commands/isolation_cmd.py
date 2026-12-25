@@ -15,13 +15,13 @@ from typing import Any, Protocol, cast
 
 import typer
 
-from fr import cloud
 from fr.artifacts.paths import KIND_DIRS
 from fr.isolation import sessions as _sessions
 from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
+from fr.isolation.mode import WORKTREE, creation_mode
 from fr.isolation.preserve import NO_PRESERVE, TeardownReport
 from fr.isolation.reap import GcAction
 from fr.isolation.routing import target_for_state
@@ -61,24 +61,19 @@ def _target(repo: Path) -> Target:
     1. a valid `external` marker at `repo`'s toplevel → `ExternalTarget`,
        regardless of any other configuration — a prepared container is a
        recognize-and-adopt, not a second isolation attempt;
-    2. else `FR_ISOLATION_TARGET` (selects the mode at creation, never a
-       per-call flag — spec §B): unset/"devcontainer" → the local
-       worktree+devcontainer target (unchanged default — but unset in a Claude
-       Code cloud session, which has no docker, is "worktree", gh#1098); "worktree" →
-       HostWorktreeTarget (fr worktree, host env, no docker); anything else
-       fails closed so a broken docker can't be silently routed around."""
+    2. else `fr.isolation.mode.creation_mode`: `FR_ISOLATION_TARGET` (selects the
+       mode at creation, never a per-call flag — spec §B), else the host file's
+       `isolation:` (gh#2069), else the default. "devcontainer" → the local
+       worktree+devcontainer target; "worktree" → HostWorktreeTarget (fr worktree,
+       host env, no docker); anything else fails closed so a broken docker can't be
+       silently routed around."""
     root = repo.resolve()
     external = ExternalTarget.detect(root, runner=_runner)
     if external is not None:
         return external
-    mode = os.environ.get("FR_ISOLATION_TARGET")
-    if mode in (None, "") and cloud.detect():
-        mode = "worktree"
-    if mode in (None, "", "devcontainer"):
-        return LocalWorktreeDevcontainerTarget(root, runner=_runner, gc_spawner=_gc_spawner)
-    if mode == "worktree":
+    if creation_mode().mode == WORKTREE:
         return HostWorktreeTarget(root, runner=_runner, gc_spawner=_gc_spawner)
-    raise IsolationError(f"unknown FR_ISOLATION_TARGET {mode!r} — valid: devcontainer | worktree")
+    return LocalWorktreeDevcontainerTarget(root, runner=_runner, gc_spawner=_gc_spawner)
 
 
 def _target_for(root: Path, state: IsolationState) -> Target:
