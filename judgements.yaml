@@ -48680,6 +48680,7 @@ batches:
   - super-fr#1819
   - super-fr#1895
   - super-fr#2241
+  - super-fr#2246
   rationale: Owns placement/move.py, quiet.py, convert_check.py, artifacts/pipeline_text.py, consumer_pipeline.py,
     run/closeout.py, and the status, acceptance and closeout commands. The sweep evidence per issue (verdict,
     files, effect, checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect
