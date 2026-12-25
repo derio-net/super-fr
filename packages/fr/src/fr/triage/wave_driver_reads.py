@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from rich.markup import escape
@@ -20,6 +21,7 @@ from fr.triage.batch import (
     BatchStage,
     allowed_authors,
     batch_branch,
+    batch_item_id,
     batch_workflow,
     distrust,
     last_dispatch,
@@ -33,6 +35,7 @@ from fr.triage.batch_drive import (
     checks_verdict,
     closeout_event,
     closeout_item_id,
+    event_item_id,
     housekeeping_branch,
     idle_session,
     is_archived,
@@ -42,10 +45,11 @@ from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
 from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
-from fr.triage.drive_errors import DriverRefusal, classify
+from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import Typed, Vouch
 from fr.triage.gitseam import Checkout, GitError
+from fr.triage.handback_rules import fresh_sessions
 from fr.triage.model import (
     Batch,
     CloseoutEvent,
@@ -115,6 +119,31 @@ def _viewed(pr: LivePr, view: Mapping[str, Any]) -> LivePr:
 def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
     """The reader for a repo whose clone cannot be read: every approval by `reaches`."""
     return None
+
+
+class _NotedPatchIds:
+    """*reader*, whose unread answers are *noted*: an approval is held on either of them. It
+    keeps the reader's `clean_since`: without one, an approval is judged with no succession
+    check at all."""
+
+    def __init__(self, reader: PatchIdOf, noted: Callable[[], None]) -> None:
+        self._reader, self._noted = reader, noted
+        since = getattr(reader, "clean_since", None)
+        self.clean_since = None if since is None else partial(self._since, since)
+
+    def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
+        found = self._reader(pr, head, fresh=fresh)
+        if not found:
+            self._noted()
+        return found
+
+    def _since(
+        self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
+    ) -> bool | None:
+        clean = since(pr, approved, head)
+        if clean is None:
+            self._noted()
+        return clean
 
 
 class ReadsMixin(DriverState):
@@ -189,16 +218,17 @@ class ReadsMixin(DriverState):
 
     def _patch_id_of(self, facts: Facts, repo: str) -> PatchIdOf:
         """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
-        fetched once per pass; one per repo per pass, so each head is read once."""
+        fetched once per pass; one per repo per pass, so each head is read once. An approval may
+        wait on an id that could not be read, so the next pass reads the repo again (R14a)."""
         if repo not in self._patch_ids:
+            reader: PatchIdOf = _no_patch_id
             try:
                 checkout = self._fetched_reader(repo)
             except GitError:
-                self._patch_ids[repo] = _no_patch_id
+                pass
             else:
-                self._patch_ids[repo] = self.ports.patch_id_reader(
-                    checkout, self.ports.pr_branches(facts, repo)
-                )
+                reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
+            self._patch_ids[repo] = _NotedPatchIds(reader, lambda: self._queue_again.add(repo))
         return self._patch_ids[repo]
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
@@ -223,6 +253,7 @@ class ReadsMixin(DriverState):
                 self._ci[repo] = self.ports.ci_none_at(checkout)
             except TriageError as exc:
                 self._ci[repo] = False  # an unreadable declaration is not `none`
+                self._ci_unread[repo] = str(exc)
                 self._unreadable(repo, exc)
         return self._ci[repo]
 
@@ -507,7 +538,8 @@ class ReadsMixin(DriverState):
     ) -> frozenset[str]:
         """The sessions of finished batches that a closing runner holds live: each
         item against the runner its own event recorded (the batch's last dispatch,
-        the close-out's own; a `hand` close-out has no session). One preflight and
+        the close-out's own; a `hand` close-out has no session), and each fresh conflict
+        session against the one it was started on (`fresh_sessions`). One preflight and
         one `existing_dispatches` per runner; a runner that cannot load, cannot close,
         or refuses is skipped, never an exit (R10)."""
         if not finished:
@@ -517,16 +549,26 @@ class ReadsMixin(DriverState):
         for b in finished:
             repo = repos[b.id]
             dispatch, closeout = last_dispatch(b), closeout_event(b)
-            wanted = [(False, dispatch.runner if dispatch else None)]
+            wanted: list[tuple[str, str | None]] = []
+            if dispatch is not None:
+                wanted.append((batch_item_id(repo, b.id), dispatch.runner))
             if closeout is not None and closeout.runner != "hand":
-                wanted.append((True, closeout.runner))
-            for is_closeout, name in wanted:
-                if not name:
-                    continue
-                probe = self.ports.probe_item(
-                    repo, b, closeout=is_closeout, prefix=self.workspace_prefix
-                )
-                by_runner.setdefault(str(name), []).append(probe)
+                wanted.append((event_item_id(repo, b.id, closeout), closeout.runner))
+            for item_id, name in (*wanted, *fresh_sessions(repo, b)):
+                if name is None:  # a fresh session, started on the runner `_launch` resolves
+                    try:
+                        name = str(self._launch(facts, b, repo).runner)
+                    except (DriverRefusal, TransientPassFailure) as exc:  # the pass goes on
+                        self._report_once(
+                            f"closing\0{item_id}\0{exc}",
+                            f"cannot tell which runner holds {item_id}, so it is not closed: {exc}",
+                        )
+                        continue
+                probe = self.ports.work_item(
+                    id=item_id, unit="run", workflow=batch_workflow(b), repo=repo, parent=None,
+                    inputs=(), payload={"group": self.group_of(b)}, tracking=None,
+                )  # fmt: skip
+                by_runner.setdefault(name, []).append(probe)
         for name, probes in by_runner.items():
             runner = self._try_runner(name)
             if runner is None or not self.ports.session_supports(runner, "closer"):
@@ -698,7 +740,7 @@ class ReadsMixin(DriverState):
             return done  # every cause reported already: only what closed is news
         parts = [done] if done else []
         if busy:
-            parts.append(f"busy, retried next pass: {', '.join(busy)}")
+            parts.append(f"busy, retried later: {', '.join(busy)}")
         if failed:
             parts.append(f"failed to close {'; '.join(f'{i}: {e}' for i, e in failed)}")
         return "; ".join(parts)

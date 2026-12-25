@@ -350,7 +350,7 @@ PLANLESS_MOVED = (
 """Why a delivered planless fix is held at a head its review does not cover (gh#2174)."""
 PLANLESS_UNREAD = (
     "git could not tell whether the planless fix's review covers the PR's head; it is read again "
-    "on the next pass"
+    "on a later pass"
 )
 PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD})
 """The doubts `fr ops gate` cannot settle: whoever prints a hold says these instead."""
@@ -1447,9 +1447,9 @@ class CloseoutHandbackEvent(_Strict):
 class CloseoutHoldEvent(_Strict):
     """A close-out of this batch was held (*item*: the feature id, or an older collected
     close-out's item), as *reason* says (exit-gates R15; metadata-off-product-branch R9).
-    The driver's in-process close-out tries it again once the feature's inputs change (or
-    each pass for a refusal); one the removed `fr triage batch closeout` verb wrote reads
-    the same. Needs judgements schema 10. Written by the engine only."""
+    The driver's in-process close-out tries it again once the feature's inputs change (a
+    refusal, on each pass that reads the repo); one the removed `fr triage batch closeout` verb
+    wrote reads the same. Needs judgements schema 10. Written by the engine only."""
 
     kind: Literal["closeout_hold"]
     at: AwareDatetime
@@ -1789,7 +1789,9 @@ class QueueWaitEvent(_Strict):
     requires and that has not reported on it yet (gh#1905); after `queue.check_wait_minutes`
     the queue is held. Durable since 2026-12-09-gates-and-queue R34. A landing or a halt ends
     every wait. A *sha* behind a prefix of `fr.triage.queue_facts` (`PROOF`, `PROVEN`, `RERUN`)
-    is another wait on that commit. Needs judgements schema 17. Written by the engine only."""
+    is another wait on that commit. Behind `PUSHED` it is no wait: `resume` pushed that slot
+    commit at `at`, which a landing or a halt does not undo. Needs judgements schema 17.
+    Written by the engine only."""
 
     kind: Literal["queue_wait"]
     at: AwareDatetime

@@ -199,6 +199,12 @@ class BaseRules:
     strict_checks: bool = False
 
 
+def no_such_commit(exc: Exception) -> bool:
+    """Whether GitHub refused a read because it does not hold the commit asked about (a 422)."""
+    said = (str(exc), getattr(exc, "stdout", ""), getattr(exc, "stderr", ""))
+    return any("No commit found for SHA" in (text or "") for text in said)
+
+
 class UnsupportedForgeOperation(Exception):  # noqa: N818 — the name the spec (§3.J) fixes
     """A `GhClient` method this backend declares it does not implement.
 
@@ -756,8 +762,9 @@ class GhClient(Protocol):
 
     def probe(self, path: str, etag: str | None) -> tuple[bool, str | None]:
         """A conditional REST read of *path* sent with *etag*: `(changed, etag)`, where a
-        304 is `(False, etag)`, a 200 `(True, its ETag)` and anything else, a failure
-        included, `(True, None)` (spec 2026-10-12-quota-pacing R8). Never raises."""
+        304 is `(False, etag)`, a 200 `(True, its ETag)`, a commit the forge does not hold
+        `(False, None)`, and anything else, any other failure included,
+        `(True, None)` (spec 2026-10-12-quota-pacing R8). Never raises."""
         ...
 
     def view_issue_record(self, repo: str, number: int, *, native: bool = False) -> dict[str, Any]:

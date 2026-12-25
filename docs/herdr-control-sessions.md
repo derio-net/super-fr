@@ -253,7 +253,8 @@ accept that a draft is discarded. A recovery needs no flag, because the source p
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
 The driver does not restart a session that it started in this pass or in the last 10
 minutes. Such a session is a dispatch, a close-out, a fresh conflict session or a
-replacement.
+replacement. When a batch is finished, the driver closes all of these that it started for
+the batch, a conflict session too. It leaves one that is working or blocked for a later pass.
 `fr-herdr restart-idle` also skips a Claude pane whose `claude` process is younger than 10
 minutes, and reports `fresh`. When it cannot read the age of the process, it skips the pane
 and reports `age unreadable`. Use `--grace SECONDS` to change the time, or `--grace 0` to
@@ -342,7 +343,9 @@ counts these panes on its `restart:` line and writes `restart: name not restored
 <reason>` for each, because a runner finds a session by its name.
 
 When the merge queue ejects a pull request for a conflict or a red combination, it records the
-hand-back as owed first. A message that fails is sent again on each pass until the hand-back is recorded. After
+hand-back as owed first. A message that fails is sent again on each pass that
+reads the repo, until the hand-back is recorded. Unless the quota is low, that is at least
+every 15 minutes. After
 30 minutes the board shows a "Hand-back owed" Need, which names the session's status when the
 board could read it.
 

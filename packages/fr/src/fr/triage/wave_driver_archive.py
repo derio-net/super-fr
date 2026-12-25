@@ -11,8 +11,6 @@ effect they take is read through `self.ports`. This module imports no command mo
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from fr.triage.batch import batch_workflow
 from fr.triage.batch_dispatch import archive_conflict_brief
 from fr.triage.batch_drive import (
@@ -56,14 +54,14 @@ class ArchiveConflictMixin(DriverState):
         what it names (l-errors-r14), and the close-out's notices are printed (r7). A refusal
         writes nothing on the placement branch: it is recorded as a hold whose reason starts
         `refused: ` (once while that reason stands), so it is a Need, and is tried again
-        each pass (l-errors-r7)."""
+        on each pass that reads the repo (l-errors-r7)."""
         from fr.closeout import CloseOutRefused
         from fr.settings import SettingsError
         from fr.triage.batch_closeout import REFUSED_HOLD, hold_text
         from fr.triage.batch_drive import closeout_hold
 
         if (path := self.path_of(repo)) is None:
-            return f"no clone of {repo}: its close-out is planned again next pass", False
+            return f"no clone of {repo}: its close-out is planned again later", False
         try:
             result = self.ports.close_out_here(path, feature=action.key)
         except SettingsError as exc:  # CloseOutRefused, ViewUnreachable: nothing written
@@ -78,7 +76,7 @@ class ArchiveConflictMixin(DriverState):
                 self._append(judgements, facts, batch, CloseoutHoldEvent(
                     kind="closeout_hold", at=self.ports.now_after(batch),
                     item=_slug(action.key), reason=reason))  # fmt: skip
-            return f"close-out of {action.key} {reason}; tried again next pass", True
+            return f"close-out of {action.key} {reason}; tried again later", True
         filed = "".join(f"; filed {url}" for _, url in getattr(result, "filed", ()))
         notes = "".join(f"\n  note: {n}" for n in getattr(result, "notices", ()))
         if result.state == "held":
@@ -113,7 +111,7 @@ class ArchiveConflictMixin(DriverState):
             self._append(
                 judgements, facts, batch, self._archive_conflict_event(action, batch, "held")
             )
-            stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            stamp = self.ports.now().isoformat(timespec="seconds")
             reason = f"archive PR #{action.pr} conflicts"
             stop = MergeStop(action.head, reason, stamp)
             record_stop(self.target, archive_stop_key(batch.id), stop)
@@ -158,7 +156,7 @@ class ArchiveConflictMixin(DriverState):
         )  # fmt: skip
         status, failure = self._offer(name, target, brief)
         if status == "failed":
-            return f"hand-back to {target.id} failed, retried next pass: {failure}", False
+            return f"hand-back to {target.id} failed, retried later: {failure}", False
         if takes_message(status):
             self._append(
                 judgements, facts, batch,
@@ -168,7 +166,7 @@ class ArchiveConflictMixin(DriverState):
                 return f"handed-back (pending) to its close-out session {target.id}", True
             return f"handed back to its close-out session {target.id}", True
         if status not in (None, "absent"):
-            return f"its close-out session is {status}: nothing sent, retried next pass", False
+            return f"its close-out session is {status}: nothing sent, retried later", False
         fresh = sum(
             1 for e in batch.events
             if isinstance(e, ArchiveConflictEvent) and e.delivered == "fresh"

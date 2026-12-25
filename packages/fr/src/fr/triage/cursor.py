@@ -30,7 +30,8 @@ from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS
-from fr.artifacts.view import ArtifactView
+from fr.artifacts.view import ArtifactView, ViewUnreachable
+from fr.git import GitUnavailableError
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -168,7 +169,7 @@ def read_cursor(
                         pin = cutover() if callable(cutover) else cutover
                         if not pin or (pin != commit and _at_cutover(view, pin, pr) != proof):
                             proof = None
-    except (TriageError, SettingsError) as exc:
+    except (TriageError, SettingsError, GitUnavailableError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
@@ -195,7 +196,9 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         ):
             return None
         return _planless_debug(view, pin, pr, name, doc)
-    except OSError, ValueError, SettingsError, TriageError, yaml.YAMLError:
+    except OSError as exc:
+        raise ViewUnreachable(f"the run at the cutover could not be read: {exc}") from exc
+    except ValueError, yaml.YAMLError:
         return None
 
 
@@ -332,7 +335,9 @@ def _planless_debug(
         return None
     try:
         shape = recorded_workflow(state.workflow, view.product)
-    except WorkflowError, OSError, UnicodeError:
+    except OSError as exc:
+        raise ViewUnreachable(f"the workflow shape could not be read: {exc}") from exc
+    except WorkflowError, UnicodeError:
         return None
     # The shipped schema-2 debug step also records the typed declaration (`followup`).
     debug_emits = ("debug", "journal:debug", *(("followup",) if is_debug(state) else ()))
@@ -349,7 +354,6 @@ def _planless_debug(
     ):
         return None
     if is_debug(state):
-        from fr.git import GitUnavailableError
         from fr.run.code_tree import code_tree
         from fr.run.followup import delivered
         from fr.run.ticket_inputs import digest
@@ -383,7 +387,10 @@ def _planless_debug(
             source.declaration.policy(view.product)
             if "ops-pre" in source.gates:
                 return None
-        except ValueError, OSError, SettingsError, GitUnavailableError:
+        except (GitUnavailableError, OSError, SettingsError) as exc:  # a failed read is no
+            # answer: the cursor is unread. A refusal of the fix is a `ValueError`.
+            raise ViewUnreachable(f"the planless fix could not be judged: {exc}") from exc
+        except ValueError:
             return None
     elif view.files("followup", branch=branch, commit=commit):
         return None
@@ -448,6 +455,16 @@ def plan_pre_ops_read(
     return False, None
 
 
+READ_FAILED = "a read failed"
+
+
+def plan_read_failed(position: CursorPosition | None) -> bool:
+    """Whether *position* holds the merge only because a read behind it failed, of its plan or
+    of what a planless fix's review covers: the next one may pass, so nobody keeps the answer."""
+    doubt = (position.pre_ops_unread if position is not None else None) or ""
+    return doubt == PLANLESS_UNREAD or doubt.startswith(READ_FAILED)
+
+
 def _has_pre_op(
     view: ArtifactView, branch: str, commit: str | None, slug: str
 ) -> tuple[bool, str | None]:
@@ -470,7 +487,7 @@ def _has_pre_op(
                 (plan_dir / name).write_text(text, encoding="utf-8")
             gates, unknown = load.plan_op_promotion(Path(tmp), plan_dir)
     except Exception as exc:  # noqa: BLE001 - fail closed: an unread plan holds the merge
-        return True, f"a read failed ({type(exc).__name__})"  # the class alone: no raw text
+        return True, f"{READ_FAILED} ({type(exc).__name__})"  # the class alone: no raw text
     if unknown:
         return True, "the plan could not be parsed"
     return PRE_MERGE_GATE in gates, None

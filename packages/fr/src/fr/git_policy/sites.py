@@ -8,8 +8,8 @@ to its `Posture`:
 - `run-ask`: approved through the run's journal (`fr.git_policy.ask`);
 - `terminal-ask`: approved by the remote-write gate (`fr.git_policy.writer.RemoteWriteGate`),
   on the operator's terminal;
-- `unattended-refused`: the unattended triage driver, which writes nothing to a repo whose
-  settings ask (`fr.git_policy.writer.refuse_unattended_under_ask`, R8);
+- `unattended-refused`: the unattended triage driver, which pushes no queue slot and lands
+  nothing in a repo whose settings ask (`fr.git_policy.writer.refuse_unattended_under_ask`, R8);
 - `exempt`: no product branch or product PR, for the reason it gives;
 - `shared`: a primitive reached by callers that ask differently, each listed with its own
   posture.

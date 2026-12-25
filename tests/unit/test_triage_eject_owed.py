@@ -304,7 +304,7 @@ def test_a_failed_messenger_leaves_the_owed_handback_planned_until_one_is_delive
     monkeypatch.setattr(messenger, "message", flaky)
 
     code, out = _drive(tmp_path, "--once", "--yes")
-    assert len(_lines(out, "eject-handback")) == 1 and "retried next pass" in out, out
+    assert len(_lines(out, "eject-handback")) == 1 and "retried later" in out, out
     assert messenger.messages == [] and not [
         e for e in _b1_events(tmp_path) if e.kind == "red_handback"
     ]

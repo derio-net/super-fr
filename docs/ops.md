@@ -142,9 +142,8 @@ A step that someone must do after a PR merges has one tracked place: an op in th
 `ops.yaml`. Give it `phase: post-merge`. The op adds the `ops-post` gate, and the PR body shows
 it under `## Manual operations`.
 
-Some steps change only the wave driver's own triage state. The driver does these steps
-itself. After a queue landing, it reads the paths that the landing changed under its
-export path. It then does an import of those paths into its state.
+The wave driver does not import a change to a repo copy of its triage state. After the landing
+of such a change, run `fr triage state import --from <dir> --only <path>`.
 
 Do not write a post-merge step as prose. fr refuses it in two places:
 

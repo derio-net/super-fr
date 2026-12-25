@@ -10,10 +10,9 @@
   without it, it prints what it would do and writes nothing.
 - `suggest` prints candidate groupings and writes nothing.
 - `adopt` puts a session already running (started by hand) under the wave
-  driver as an existing batch: the session must be on the batch's branch, or on
-  the default branch, where it gets a workspace of its own (no branch is renamed
-  under quiet and stealth). It labels the runner tab, records a dispatch and
-  marks the members (spec 2026-10-06-triage-batch-adopt).
+  driver as an existing batch: one on the batch branch, or one on the default
+  branch, which it moves to a new fr workspace. It labels the runner tab, records
+  a dispatch and marks the members (spec 2026-10-06-triage-batch-adopt).
 - `dispatch` hands a batch to a run-capable runner as one `unit="run"` item
   (§3.C), reserving its version (§3.D) and making it visible on the forge
   (§3.E); `--repair` redoes only the forge writes.
@@ -166,7 +165,7 @@ from fr.triage.batch_preflight import _refuse_held as _refuse_held_of
 from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
 from fr.triage.batch_preflight import check_member_issues, refuse_workflow_release
-from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
+from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone
 from fr.triage.ci_none import ci_none_at as ci_none_at
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, SyncResult, checkout_policy, execute
 from fr.triage.claims import Claim, expired, held_line, held_map, held_members, taken_keys
@@ -459,7 +458,7 @@ def event_writer(target: Path, facts: Facts, *, read_errors: bool = False) -> Ev
 def _now_after(batch: Batch) -> datetime:
     """Now, or the batch's last event time if the clock is behind it: a skewed
     clock never breaks the time-order load rule."""
-    now = datetime.now(UTC)
+    now = _now()
     return max(now, batch.events[-1].at) if batch.events else now
 
 
@@ -1719,10 +1718,10 @@ def batch_adopt_command(
 ) -> None:
     """Put a running session under the wave driver as an existing batch; launches nothing.
 
-    The session must already be on the batch branch, or on the default branch, where it gets a
-    new workspace: a rename is not built under quiet or stealth, the only placements served.
-    Labels its tab and agent as the batch's and
-    records a dispatch. Not the driver's `adopt` action (a close-out started by hand).
+    The session must be on the batch branch, or on the default branch, from which it moves to
+    a new fr workspace: a rename is not built under quiet or stealth, the only placements
+    served. Labels its tab and agent as the batch's and records a dispatch. Not the driver's
+    `adopt` action (a close-out started by hand).
     """
     if list_sessions:
         _list_sessions(to, _scope_driver(repo, org, dir_override, workspace))
@@ -1920,10 +1919,6 @@ def loop_command(
     if scope.kind == "repo" and scope.target.lower() not in named and toplevel is not None:
         argv += ["--checkout", f"{scope.target}={toplevel.resolve()}"]
     return [*argv, "--yes"]
-
-
-def _names_repo(checkout: list[str] | None, repo: str) -> bool:
-    return repo.lower() in {v.partition("=")[0].lower() for v in checkout or []}
 
 
 def _default_toplevel() -> Path | None:
@@ -2282,7 +2277,6 @@ def build_driver(
     adapter: Driver = HOST,
     statuses: Any = None,
     lease: LeaseTerms | None = None,
-    single_pass: SinglePass | None = None,
 ) -> WaveDriver:
     """The one `WaveDriver` both adapters run (cloud-triage R10, R13): the batches to drive,
     their clones, and the adapter, lease and statuses of where it runs."""
@@ -2318,7 +2312,6 @@ def build_driver(
         driver=adapter,
         statuses=statuses,
         lease=lease or (_host_lease(scope, target, DEFAULT_INTERVAL) if yes else None),  # R34a
-        single_pass=single_pass,
         ports=command_ports(),
     )
 
@@ -2374,7 +2367,7 @@ def batch_drive_command(
         bool,
         typer.Option(
             "--keep-sessions",
-            help="Leave a finished batch's batch and close-out sessions open.",
+            help="Leave a finished batch's sessions open.",
         ),
     ] = False,
     yes: Annotated[
@@ -2428,22 +2421,6 @@ def batch_drive_command(
                          keep_sessions=keep_sessions, checkout=checkout,
                          quota_floor=quota_floor)  # fmt: skip
     pacer = make_pacer(target, quota_floor=quota_floor, interval_s=interval)  # refuses a bad floor
-    guard: SinglePass | None = None
-    if once and yes:
-        command = loop_command(
-            batch_ids=batch_ids,
-            scope=scope,
-            scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
-            max_inflight=max_inflight,
-            interval=interval,
-            workspace_prefix=workspace_prefix,
-            keep_sessions=keep_sessions,
-            checkout=checkout,
-            toplevel=quiet_toplevel(_default_toplevel)
-            if scope.kind == "repo" and not _names_repo(checkout, scope.target)
-            else None,
-        )
-        guard = SinglePass(single_pass_notice(command), allowed=single_pass)
     driver = build_driver(
         scope,
         target,
@@ -2455,8 +2432,20 @@ def batch_drive_command(
         keep_sessions=keep_sessions,
         scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
         lease=_host_lease(scope, target, interval) if yes else None,
-        single_pass=guard,
     )
+    if once and yes:
+        command = loop_command(
+            batch_ids=batch_ids,
+            scope=scope,
+            scope_args=triage_kanban_cmd.scope_args(repo, org, dir_override, workspace),
+            max_inflight=max_inflight,
+            interval=interval,
+            workspace_prefix=workspace_prefix,
+            keep_sessions=keep_sessions,
+            checkout=checkout,
+            toplevel=driver.checkout_paths.get(scope.target.lower()),  # the driver's own
+        )
+        driver.single_pass = SinglePass(single_pass_notice(command), allowed=single_pass)
     _run_driver(driver, scope=scope, target=target, dir_override=dir_override, once=once,
                 yes=yes, interval=interval, pacer=pacer,
                 supervised_by=supervised_by)  # fmt: skip

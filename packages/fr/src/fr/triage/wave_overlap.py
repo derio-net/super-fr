@@ -56,9 +56,9 @@ def expected_paths(
         found = set()
         for key in batch.ids:
             if (j := judgements.issues.get(key)) is not None:
-                found |= cited_paths(j.detail)
+                found |= cited_paths(j.detail, facts.repos)
             if key not in distrusted:
-                found |= cited_paths(bodies.get(key, ""))
+                found |= cited_paths(bodies.get(key, ""), facts.repos)
     repo = batch_repo(batch, facts)
     config = facts.config_for(repo) if repo else None
     generated = config.generated if config else []

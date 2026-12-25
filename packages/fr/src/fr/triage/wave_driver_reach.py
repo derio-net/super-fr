@@ -33,7 +33,7 @@ from fr.triage.batch_dispatch import (
 from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
 from fr.triage.batch_preflight import _host_of as _host_of
-from fr.triage.cursor import answer_at
+from fr.triage.cursor import answer_at, plan_read_failed
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
@@ -201,7 +201,8 @@ class ReachMixin(DriverState):
         # workflow override, which can move without either of these two commits moving.
         pos = got.position
         reconsider = pos is not None and pos.kind == "deliver-done" and pos.pre_ops_unread
-        if got.read == "read" and tip is not None and not (tip and reconsider):
+        keeps = got.read == "read" and not plan_read_failed(pos)
+        if keeps and tip is not None and not (tip and reconsider):
             self._cursors[key] = got
         return got
 
@@ -211,8 +212,13 @@ class ReachMixin(DriverState):
         return self._clients[repo]
 
     def trust(self, facts: Facts, repo: str) -> TrustReader:
-        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3)."""
-        return self._trust.setdefault(repo, TrustReader(self.client(facts, repo), repo))
+        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3). An
+        approval waits on a read that failed, so the next pass reads the repo again (R14a)."""
+        if repo not in self._trust:
+            self._trust[repo] = TrustReader(
+                self.client(facts, repo), repo, failed=lambda: self._queue_again.add(repo)
+            )
+        return self._trust[repo]
 
     def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle:
         """The typed obligations and passes trusted writers left on PR #*number* (§D).
@@ -278,7 +284,7 @@ class ReachMixin(DriverState):
         return policy if isinstance(policy, str) else policy.ledger_block(kind)
 
     def unattended_hold(self, repo: str) -> str | None:
-        """Why this driver writes nothing to *repo* this pass, None when it may (spec
+        """Why this driver runs no queue in *repo* this pass, None when it may (spec
         2026-11-30-push-settings-gate R8): its effective settings, read from the checkout
         the driver pushes from, say `ask` for git.push or git.pr. Read once per pass, and
         only after this pass's fetch (review p3-r2): the settings come from the clone's

@@ -277,6 +277,8 @@ def test_below_the_floor_a_forced_full_pass_reads_only_the_live_batch_repos(
     assert "below floor 20%: essential-only pass" in " ".join(out.split())
     assert (issues_probe(OTHER), None) in rig.forge.probe_calls, "a full pass's probes"
     assert not [c for c in world.calls if OTHER in c], "no live read for the carried repo"
+    state = pacing_state.load(tmp_path)[0]
+    assert state.essential_at == NOW and state.full_at is None, "no full pass, but its stand-in"
 
 
 def test_the_cloud_pass_below_the_floor_is_the_same_essential_only_pass(

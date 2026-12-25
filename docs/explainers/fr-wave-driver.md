@@ -5,8 +5,7 @@ draft: false
 tldr: |
   Triage turns a backlog into batches, each one run and one pull request. The wave driver
   is the loop that takes those batches through to merged: it dispatches them in waves up to
-  a cap, merges what you approved, and closes out what landed. It keeps no state of its own,
-  so you can stop it and start it again.
+  a cap, merges what you approved, and closes out what landed. What it decides on is written down, so you can stop it and start it again.
 standalone: true
 standalone_style: broadsheet
 covers:
@@ -21,6 +20,8 @@ covers:
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
+  - packages/fr/src/fr/triage/pacing.py
+  - packages/fr/src/fr/triage/probe.py
   - docs/cloud-setup.md
 ---
 
@@ -103,8 +104,9 @@ request and head. The order moves nothing between waves.
 
 ## What does one pass do?
 
-The driver runs in passes. Each pass starts by re-reading the forge, so it works from what
-is true now, not from what it remembers. In order, a pass:
+The driver runs in passes. A pass of a looping driver, or of the cloud driver, starts by asking the forge what changed,
+and reads again the repos that did (see **What wakes the driver** below). `--once`, and a run
+without `--yes`, read every repo. In order, a pass that is not quiet:
 
 1. **Reports what it will not touch.** The driver leaves alone a batch holding an issue that
    another scope has claimed. It also leaves alone a pull request on a batch branch that is
@@ -218,7 +220,7 @@ is true now, not from what it remembers. In order, a pass:
     under `mirrors:` or `version:` changed since the build, or does not write the same output
     each time. `fr triage queue retry` then builds and tests the train again. When a merge
     cannot be made for another reason, such as a failed git command, nothing lands in that pass
-    and the next one tries again. After `queue.check_wait_minutes` of such tries the queue halts
+    and a later one tries again (see **What wakes the driver**). After `queue.check_wait_minutes` of such tries the queue halts
     and names the cause.
 
     When no pull request is ready and no release is blocked, the driver asks the program
@@ -266,8 +268,8 @@ is true now, not from what it remembers. In order, a pass:
     unmoved although a run tested the pull request on another commit. The driver cannot see
     who may bypass the ruleset, and it does not read classic branch protection for this. With
     `--yes` it records this once as a
-    `queue_trusted` event, a record only: the driver checks the proof again on every pass
-    and never takes the event as proof by itself. If any read fails, the combination waits
+    `queue_trusted` event, a record only: the driver checks the proof again on each pass that
+    reads the repo and never takes the event as proof by itself. If any read fails, the combination waits
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
     batch's pull request, and a pull request you add yourself (below). Both enter under one
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
@@ -279,8 +281,9 @@ is true now, not from what it remembers. In order, a pass:
     rather than putting its archive in the queue. When the checks of a combination fail twice, or the
     pull request conflicts, it leaves the queue and the driver hands it back to the batch's
     session if that session is idle or done, at most twice per dispatch. A done session has
-    finished a turn and still takes a message. If the session is gone, or
-    after those two hand-backs, the pull request shows under **Needs you now**. A cancelled
+    finished a turn and still takes a message. If the session is gone, a
+    conflict goes to a fresh session on the batch's branch, and failed checks show under **Needs
+    you now**. So does either one after those two hand-backs. A cancelled
     check does not count as failed. CI cancels a run when a newer run replaces it, so the
     driver waits for the new run. If no new run comes within `queue.check_wait_minutes`, the
     check shows under **Needs you now**, the same as a check that never reported. When the
@@ -317,7 +320,8 @@ is true now, not from what it remembers. In order, a pass:
     until every `ops-post` instance of that batch's PR has passed. After it lands, **Needs you
     now** names `fr ops gate --run <id>`, where the id is the name of the run's cursor file.
 
-    **How you see the queue.** Each pass prints one line per repo: the base, then each
+    **How you see the queue.** Each pass prints one line for each repo it reads that has a batch or a pull request you
+    added: the base, then each
     pull request the queue knows with exactly one state, then what has landed. The states
     are a closed set:
 
@@ -357,11 +361,42 @@ is true now, not from what it remembers. In order, a pass:
     command only prints what it would do. The next pass builds again. A refusal that
     persists halts the queue anew. One refusal is not a halt: a push refused only because a
     check the base branch requires has not yet reported on that commit, when no other rule
-    refused it. The driver tries the push again on each pass. If the check still has not
+    refused it. The driver tries the push again on the next passes (see
+    **What wakes the driver**). If the check still has not
     reported after `check_wait_minutes`, counted from the first refusal the record holds,
     the queue halts and **Needs you now** says why. A push that a rule or a permission
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
     change of `queue.land`, lifts it.
+
+    **What wakes the driver.** Unless the quota is low, every 15 minutes a pass of a looping
+    driver, or of the cloud driver, reads every repo. Between those, a pass first asks the forge what changed, which costs almost nothing. It
+    reads the repos that changed, and also a repo in these cases:
+
+    - Its queue changed. So `fr triage queue add`, `remove`, `retry` and `release` act on the
+      next pass, also when you start the driver again. If that pass cannot read the repo, a
+      later one does, and a driver that still owes a retried release does not end as done.
+    - An open train has a result. While a train is testing, the driver asks for the checks of
+      each combination and of its pull requests. The first pass after the result lands the
+      train, builds a red slot once more, or hands a pull request back.
+    - Work on its queue did not go through, for example because a push failed or an
+      approval could not be read. After ten tries
+      in a row with no change to the queue, the driver tries it every 15 minutes, unless the
+      quota is low.
+    - A release there is not finished, a close-out has just become due, or one that an older
+      driver started is not archived. A close-out that was refused waits for the next pass that
+      reads the repo.
+
+    A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
+    driver: the next pass plans again and may dispatch, without reading a repo for it. So does
+    the first pass after a low quota held the dispatches. After a pass that failed once it had read the
+    forge, the next one reads every repo again, or, while the quota is low, those with
+    open work. A pass that finds none of this is quiet: it does nothing.
+
+    While the forge quota is below `--quota-floor`, the driver waits four times as long between
+    passes and dispatches nothing. It then reads a repo that changed only when work is open
+    there: a live batch, an open train, or an open close-out or archive pull request. It still
+    reads the repos in the cases above. The read every 15 minutes covers only the repos with
+    such work.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
@@ -476,7 +511,7 @@ is true now, not from what it remembers. In order, a pass:
 
     A close-out can also be refused, for example when the forge cannot be read. A refused
     close-out writes nothing, so the driver shows the refusal under Needs you now and tries
-    again on each pass. If the driver cannot read where a repo keeps fr's files, it starts
+    again on each pass that reads the repo, at least every 15 minutes unless the quota is low. If the driver cannot read where a repo keeps fr's files, it starts
     no close-out of any kind there, and it shows the read failure under Needs you now. If
     it cannot tell whether a held close-out's files changed, it says so and does not try
     again until it can.
@@ -516,7 +551,9 @@ is true now, not from what it remembers. In order, a pass:
    it starts the next batch by wave, then merge order, then id. It skips any batch with an
    `after` that is not met (see above). A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
-5. **Tidies.** The driver closes a finished batch's sessions, and a close-out session that
+5. **Tidies.** The driver closes a finished batch's sessions: its own, its close-out's, and
+   each session it started to resolve a conflict. One that is still working or blocked stays
+   open until a later pass. It also closes a close-out session that
    an older driver started, once every batch it closed out is finished. When it sees a wave go from
    unfinished to finished while duplicate candidates exist, it prints one `dedupe` line
    naming the `fr triage check` command to judge them.
@@ -534,7 +571,9 @@ A looping driver sorts every failure into one of two kinds.
   push that the remote refused (a permission or a hook), a git error. The pass ends and the
   driver waits. The wait starts at `--interval` and doubles after each failed pass in a row,
   up to 15 minutes (or `--interval`, if that is longer). The first pass that works resets it. After ten failed passes in a row,
-  the driver stops, as if it had met a refusal.
+  the driver stops, as if it had met a refusal. A pass that meets the forge's rate limit is
+  neither kind and does not count toward the ten: the driver waits until the limit resets or,
+  when the forge gives no reset time, for `--interval`, doubling up to 15 minutes.
 - A **refusal** is one that only you can fix: another writer moved the state ref, another
   driver holds the scope, the forge cannot do what the driver asked, or a setting fr reads
   strictly is wrong. The driver stops with exit 2 and keeps its lease. It writes the
@@ -628,9 +667,9 @@ It refuses to guess. When a push alters a batch's diff, fr removes the label, an
 it again: you approved those changes, not a branch.
 
 The driver hands a real merge conflict back to the batch's session when that session is
-idle, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. Each pass it tries every open batch
+idle or done. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
-request that the queue holds in a slot is left to the queue, which rebases or ejects it. The try is a trial merge with the default
+request that the queue holds in a slot is left to the queue, which builds its combination again or ejects it. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules
 for version files and lock files, so one that the driver would resolve is not a conflict. It
 also sorts the conflicts as the queue's build does: a `reviewed:` stamp is not a conflict.
@@ -642,11 +681,12 @@ A pull request that has been handed back for its current head is not shown as aw
 approval: its card says it is conflicting and handed back. The brief says to merge the base without
 rebasing, and to regenerate generated files rather than resolve them by hand. A batch gets
 two hand-backs; after that it sits in the board's **Needs you now** until you resolve it. A batch
-with no session to take the conflict, because it has no dispatch and no named runner, goes there at once.
+whose session is gone goes there at once. Only a conflict that the queue itself ejects can go
+to a fresh session on the batch's branch, when the batch was dispatched or names a runner.
 
 When the queue ejects a batch's pull request for a conflict or a red combination, it writes
 down that the session is owed a hand-back before it writes the eject. If the message then
-fails, for example because herdr is down, the next pass sends it again. It stops once a
+fails, for example because herdr is down, a later pass sends it again, within 15 minutes unless the quota is low. It stops once a
 hand-back of the same kind is recorded at that head, whatever it delivered (to the session, to a
 fresh session, held for you, or to no one), or when the head changes. A hand-back
 still owed after 30 minutes shows under **Needs you now** as "Hand-back owed", with the pull
@@ -677,8 +717,8 @@ pull request ahead of it to reach the build before it looks for a conflict. On a
 builds, rebuilds and lands nothing, it tries to merge that batch's head onto the commit a
 hand-back would name now, in a scratch checkout. The try pushes nothing. Its result is
 recorded in the queue's record in the scope's state, so it is tried once for each head and
-commit, whichever driver runs the pass: `--once` and the cloud driver, which start a new
-process for each pass, use a result the same way a driver that keeps running does.
+commit, also with `--once`, which starts a new process for each pass. The cloud driver makes
+no such try: it uses a result a host driver recorded, and otherwise meets the conflict at build.
 On a later pass, if the head and that commit are still the same and the try left a conflict,
 the queue ejects the pull request and hands it back as it would for a conflict met at build.
 The line says `found by a trial merge onto <commit> ahead of the build`. If either moved, the
@@ -686,7 +726,7 @@ driver tries again. When two pull requests conflict on the same file, only the f
 order is handed back on a pass; the second keeps its place and is judged again on the next
 pass, so their sessions are not told about the same file at once. A clean try changes
 nothing. A try that git could not run is said once, with git's reason, the pull request waits as if it were
-clean, and the driver tries again on the next pass. Only batches are tried, and only when the queue lands by push with `merge` or
+clean, and the driver tries again on a later pass that reads the repo, within 15 minutes unless the quota is low. Only batches are tried, and only when the queue lands by push with `merge` or
 `squash`.
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
@@ -711,20 +751,21 @@ first-parent log cannot see them.
 The driver cannot answer a question, so it does not push to a repo that asks before a push.
 When a repo's settings, read from the driver's clone of it, set `git.push: ask` or
 `git.pr: ask`, the driver pushes no branch and opens no pull request in that repo. It still
-pushes its own lease and state ref, which hold no work of the repo. Its merge
-queue is held, and the queue line names the setting. Its close-out waits, and the close-out
-line says why. Settings that fr cannot read hold
+pushes its own lease and state ref, and, when it closes a landed feature out, fr's own
+bookkeeping branch. Its merge queue is held, and the queue line names the setting. Settings that fr cannot read hold
 the repo too, because they might say `ask`. The other repos of the scope go on as usual.
 `fr triage batch merge` runs the same queue and holds the repo the same way. Under `ask` you
-land those pull requests and run `fr closeout feature --feature <id>` yourself, at a terminal.
+land those pull requests yourself, at a terminal.
 `fr settings check` reports the conflict when `.fr/triage.yaml` sets `queue`, `post_merge`,
 `version` or `post_merge_restart` under `git.push: ask` or `git.pr: ask`, and
 names the setting that asks.
 
 ## Why can you stop it and start it again?
 
-The driver keeps nothing of its own. It reads the dispatch, merge and close-out events
-recorded in the scope's `judgements.yaml`, and the forge. Kill it between any two actions
+The driver decides on what is written down: the dispatch, merge and close-out events in the
+scope's `judgements.yaml`, and what the forge shows. Beside those it keeps small files of its
+own, which say what it read and drew last, what failed, and which runs it asked to move to a
+new release. Kill it between any two actions
 and run it again: it repeats nothing the files can show. The one thing that can run twice is
 `post_merge`, which is at-least-once; a command that is safe to repeat is a good
 `post_merge`.
@@ -750,7 +791,7 @@ last push did not carry. If it does, or if it cannot tell, the stop says so and 
 `fr triage state push`.
 
 In loop mode it waits `--interval` seconds between passes (the flag's default applies when
-you give none), and reads the forge again at the start of each. A lock file in the scope's
+you give none), and asks the forge what changed at the start of each. A lock file in the scope's
 state directory refuses a second driver on the same host. The scope's drive lease refuses a
 driver on another host, naming the holder, before that driver reads the queue: there is one
 driver per scope. The merge queue runs only under the lease. `fr triage batch merge` takes
@@ -785,8 +826,9 @@ We built the driver around the few moments that are yours:
 - **Pass a gate.** A merged pull request holding `gate:tester` or `gate:ops-post` (or an
   environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps
-  and operations close it too. Otherwise it reports `gate-held`, once, naming each open item
-  and the walker command.
+  and operations close it too. When the rows are walked and something else is still open, it
+  reports `gate-held`, once, naming each open item and the walker command. An ops-post gate that the plan's operations hold is never the
+  driver's to pass or to report: `fr ops gate --run <id>` passes it.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.

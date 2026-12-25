@@ -197,3 +197,51 @@ def test_archive_conflict_item_id_names_the_batch_and_the_count() -> None:
     assert archive_conflict_item_id("derio-net/super-fr", "b1", 2) == (
         "derio-net/super-fr/run/archive-conflict-b1-2"
     )
+
+
+# ------------------------------------- fresh_sessions (batch-driver-fixes R1, R2)
+
+
+def _batch_of(*events: Any) -> Any:
+    from fr.triage.model import Batch
+
+    return Batch.model_validate(
+        {"id": "b1", "title": "b1", "ids": ["super-fr#1"], "events": list(events)}
+    )
+
+
+def _on(runner: str, event: Any) -> Any:
+    return event.model_copy(update={"runner": runner})
+
+
+def test_fresh_sessions_names_each_with_the_runner_it_was_started_on() -> None:
+    from fr.triage.handback_rules import fresh_sessions
+
+    batch = _batch_of(
+        _on("one", _dispatch()),
+        _conflict("sha-1", "session", _t(1)),
+        _conflict("sha-2", "fresh", _t(2)),
+        CancelEvent(kind="cancel", at=_t(3)),
+        _on("two", _dispatch(_t(4))),
+        _conflict("sha-3", "fresh", _t(5)),
+        _conflict("sha-4", "held", _t(6)),
+        _on("three", _closeout(_t(7))),
+        _archive_conflict("sha-5", "fresh", _t(8)),
+        _archive_conflict("sha-6", "session", _t(9)),
+        _on("hand", _closeout(_t(10))),
+        _archive_conflict("sha-7", "fresh", _t(11)),
+    )
+    # numbered over the whole batch, never again from 1 after a new dispatch or close-out
+    assert fresh_sessions("o/r", batch) == (
+        ("o/r/run/conflict-b1-1", "one"),
+        ("o/r/run/conflict-b1-2", "two"),
+        ("o/r/run/archive-conflict-b1-1", "three"),
+        ("o/r/run/archive-conflict-b1-2", None),  # a close-out by hand names no runner
+    )
+
+
+def test_fresh_sessions_of_a_batch_handed_back_to_its_own_session_are_none() -> None:
+    from fr.triage.handback_rules import fresh_sessions
+
+    batch = _batch_of(_dispatch(), _conflict("sha-1", "session", _t(1)))
+    assert fresh_sessions("o/r", batch) == ()

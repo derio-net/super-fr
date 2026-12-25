@@ -271,3 +271,26 @@ def archive_conflict_item_id(repo: str, batch_id: str, n: int) -> str:
     """`<OWNER>/<REPO>/run/archive-conflict-<batch-id>-<n>`: the *n*th fresh session
     started for the batch's conflicting archive PR."""
     return f"{repo}/run/archive-conflict-{batch_id}-{n}"
+
+
+def fresh_sessions(repo: str, batch: Batch) -> tuple[tuple[str, str | None], ...]:
+    """`(item id, runner)` of every fresh conflict and archive-conflict session *batch*'s
+    events record, oldest first, numbered over the whole batch as the driver numbered them.
+    The runner is the one of the dispatch, or the close-out, before the event; None when
+    that names none (no such event, or a close-out made by hand)."""
+    out: list[tuple[str, str | None]] = []
+    dispatched: str | None = None
+    closed: str | None = None
+    conflicts = archives = 0
+    for event in batch.events:
+        if isinstance(event, DispatchEvent):
+            dispatched = event.runner
+        elif isinstance(event, CloseoutEvent):
+            closed = None if event.runner == "hand" else event.runner
+        elif isinstance(event, ConflictEvent) and event.delivered == "fresh":
+            conflicts += 1
+            out.append((conflict_item_id(repo, batch.id, conflicts), dispatched))
+        elif isinstance(event, ArchiveConflictEvent) and event.delivered == "fresh":
+            archives += 1
+            out.append((archive_conflict_item_id(repo, batch.id, archives), closed))
+    return tuple(out)

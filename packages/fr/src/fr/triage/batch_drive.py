@@ -79,6 +79,7 @@ from fr.triage.handback_rules import (  # noqa: F401 - re-exported, wave-queue-g
     conflict_decision,
     conflict_item_id,
     fresh_conflicts,
+    fresh_sessions,
     handbacks_since,
     held_archive_conflict,
     held_conflict,
@@ -694,8 +695,8 @@ def _collected_marker_of(
 
 def closeout_hold(batch: Batch) -> CloseoutHoldEvent | None:
     """The batch's `closeout_hold` since its last dispatch with no close-out after it: the
-    driver's in-process close-out tries it again only once the feature's inputs changed, or
-    each pass for a refusal (`batch_closeout.quiet_closeout`)."""
+    driver's in-process close-out tries it again only once the feature's inputs changed; a
+    refusal, on each pass that reads the repo (`batch_closeout.quiet_closeout`)."""
     for event in reversed(batch.events):
         if isinstance(event, (DispatchEvent, CloseoutEvent)):
             return None
@@ -1352,6 +1353,7 @@ def drive_pass(snap: Snapshot) -> Pass:
             if repo in refused or not finished(batch.id):
                 continue
             items = [batch_item_id(repo, batch.id), closeout_item_id(repo, batch.id)]
+            items += [item for item, _ in fresh_sessions(repo, batch)]
             # gh#1494: the collected close-out's session, once its PR merged and every
             # batch it planned or carried is finished (a held one keeps it open).
             carrier = _collected_marker_of(batch, snap.closeouts)

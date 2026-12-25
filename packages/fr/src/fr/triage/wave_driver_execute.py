@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 
 from rich.markup import escape
@@ -73,7 +72,7 @@ _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "wa
 
 _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
-planned again next pass, never fatal to the pass."""
+planned again later, never fatal to the pass."""
 
 _LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
@@ -202,7 +201,7 @@ class ExecuteMixin(DriverState):
         self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
-        self._patch_ids = {}
+        self._patch_ids, self._queue_again = {}, set()
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
             if voided:  # what the forge says now: this pass's views never show them approved
@@ -213,7 +212,7 @@ class ExecuteMixin(DriverState):
                 )
             if wrote:
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
-        self._ci, self._held = {}, 0
+        self._ci, self._ci_unread, self._held = {}, {}, 0
         self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
         self._rules = {}
         self._policies = {}
@@ -340,14 +339,15 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary, releasing, unmade = self._settled(plan, facts, judgements, left)
+            unread = self._unread_repos(facts, carried)
+            summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
-        self._record_pass(paced, summary, releasing)
+        self._record_pass(paced, summary, releasing, unread)
         if self.yes:
             if paced is None or paced.kind != "essential":
                 self._write_board()  # an essential-only pass keeps the last board (R14)
@@ -664,7 +664,7 @@ class ExecuteMixin(DriverState):
         if action.kind == "ci-rerun":  # batch-driver-resilience R12: the executor is ci_rerun's
             did = ci_rerun.execute(self.client(facts, repo), repo, action, self.ports.say,
                                    self._rerun_memo)  # fmt: skip
-            return ("re-ran" if did else "not re-run; handed back next pass"), did, in_flight
+            return ("re-ran" if did else "not re-run; handed back later"), did, in_flight
         if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
             line, did = self._eject_handback(action, facts, batch, repo)
             return line, did, in_flight
@@ -741,7 +741,7 @@ class ExecuteMixin(DriverState):
 
     def _label_awaiting(self, action: Action, facts: Facts) -> tuple[str, bool]:
         """R13: label an issue a gated row cites `fr:awaiting-live`, through the adapter. A
-        failed write is reported, makes `--once` exit 1, and is planned again next pass."""
+        failed write is reported, makes `--once` exit 1, and is planned again later."""
         repo, _, number = action.key.rpartition("#")
         off = self.forge_off(facts, repo, "labels")
         if off is not None:
@@ -754,7 +754,7 @@ class ExecuteMixin(DriverState):
             )
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
-            return f"label failed, retried next pass: {exc}", False
+            return f"label failed, retried later: {exc}", False
         return f"labelled {action.key} {FR_AWAITING_LIVE.name}", True
 
     def _pass_gate(self, action: Action, facts: Facts, repo: str) -> tuple[str, bool]:
@@ -770,7 +770,7 @@ class ExecuteMixin(DriverState):
             life = self.pr_lifecycle(facts, repo, action.pr)
         except _GATE_WRITE_FAILURES + (ValueError,) as exc:  # unread or unknown obligations
             self.failed_write = True  # (`ObligationsUnknownError`, a ValueError): no pass
-            return f"gate pass not tried, retried next pass: {exc}", False
+            return f"gate pass not tried, retried later: {exc}", False
         try:
             pass_gate(
                 client, repo, action.pr, action.gate, why=why,
@@ -793,7 +793,7 @@ class ExecuteMixin(DriverState):
             return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
-            return f"gate pass failed, retried next pass: {exc}", False
+            return f"gate pass failed, retried later: {exc}", False
         self._ledger_rows.clear()  # another run's row may have waited for this label
         forget_folds()
         line = f"PR #{action.pr}: gate:{action.gate} -> gate:{action.gate}-passed"
@@ -814,7 +814,7 @@ class ExecuteMixin(DriverState):
     def _claim_write(self, action: Action) -> tuple[str, bool]:
         """Execute one claim, refresh or release through `claim_sync.execute` (R3, R8,
         R10). A claim that turned out held (R4) stops the pass acting on its batch; a
-        failed write is reported, makes `--once` exit 1, and is retried next pass."""
+        failed write is reported, makes `--once` exit 1, and is retried later."""
         assert self._claims is not None
         op = ClaimOp(action.kind, action.key, action.batch or None)  # type: ignore[arg-type]
         result = execute(self._claims, [op], self.ports.now())
@@ -833,8 +833,8 @@ class ExecuteMixin(DriverState):
 
     def _drift(self, facts: Facts, snap: Snapshot) -> None:
         """R17, §G: read each live batch's run cursor from its PR head and ask its runner
-        to re-home a run recorded under another fr major, once per (run, major) and at
-        the session's idle; a run with no recorded version is reported once. Only runners
+        to re-home a run recorded under another fr major, once per (run, major) and once
+        the session is idle or done; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
         skipped this pass, never guessed."""
         from fr.triage import drift
@@ -871,7 +871,7 @@ class ExecuteMixin(DriverState):
                 self._report_once(
                     f"drift\0{batch.id}\0view\0{exc}",
                     f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again next pass",
+                    "drift is checked again later",
                 )
                 continue
             if view is None:
@@ -891,11 +891,11 @@ class ExecuteMixin(DriverState):
                     if got is not None and self.ports.session_supports(runner, "inspector")
                     else "unknown"
                 )
-            except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
+            except Exception as exc:  # noqa: BLE001 - retried later, never the drive's end
                 self._report_once(
                     f"drift\0{batch.id}\0{exc}",
                     f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again next pass",
+                    "drift is checked again later",
                 )
                 continue
             if got is None:
@@ -924,10 +924,10 @@ class ExecuteMixin(DriverState):
             runner, item = runners[rehome.item]
             try:
                 handle = runner.rehome(item, rehome.brief)
-            except Exception as exc:  # noqa: BLE001 - asked again next pass
+            except Exception as exc:  # noqa: BLE001 - asked again later
                 self._report_once(
                     f"rehome\0{rehome.item}\0{exc}",
-                    f"re-homing run {rehome.run} failed ({exc}); asked again next pass",
+                    f"re-homing run {rehome.run} failed ({exc}); asked again later",
                 )
                 continue
             asked.append(rehome)
@@ -976,7 +976,7 @@ class ExecuteMixin(DriverState):
         at, so the board shows it as needing you (#1008)."""
         if failed:
             self.failed_write = True
-        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        stamp = self.ports.now().isoformat(timespec="seconds")
         record_stop(self.target, batch.id, MergeStop(action.head, str(exc), stamp))
         # a stop's cause is its reason: another reason at the same head is another stop
         return self._once(

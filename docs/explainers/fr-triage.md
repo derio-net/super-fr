@@ -134,6 +134,20 @@ before naming it explicitly with `--dir`. Retry the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 
+Of the scopes in this host's triage cache, the move reads only those that cover the repo:
+the repo's own, its owner's, or a group that lists it. fr also reads a scope when it cannot
+tell what the scope covers. It then reads every triage state branch on origin and on the
+state repos that those scopes or the repo's own settings name, and a branch it cannot read holds the move.
+
+A scope may keep its state in a repo that fr cannot read, for example one that was deleted.
+fr then refuses, because "not found" does not prove that nothing is in flight. The refusal
+names each scope directory that recorded the state repo. If that repo is gone for good, move
+each named directory out of `~/.cache/fr/triage/`. fr then no longer reads that scope on this
+host, and its files are kept. Its claims on issues stay until you run
+`fr triage scope retire <id> --yes` from another scope (`fr triage claim list` shows the id;
+add `--force` while one of its claims is still fresh). When the repo's own settings name the
+state repo, the refusal names the `triage.state_repo` setting instead: change it there.
+
 ## Which files hold the state, and who writes them?
 
 The first collection under the new debug rules fixes one cutover for the
@@ -342,7 +356,7 @@ review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
-`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file; input, never the answer), `dispatch`, `adopt`, `merge`,
+`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file, where an issue such as `owner/repo#12`, `origin/main`, and the name of a repo that the scope collects or that the same text cites with an issue number are no files; input, never the answer), `dispatch`, `adopt`, `merge`,
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
@@ -436,8 +450,9 @@ page, or one `note:` line on stderr for `fr triage queue list`, with any secret 
 render reads these answers on the facts it draws; the pages the driver writes read them through
 the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.
 
-`fr triage batches --watch` collects and renders again every `--interval` seconds while no
-driver runs. A driver keeps the board fresh itself, so the watch looks for one again after
+`fr triage batches --watch` asks the forge what changed every `--interval` seconds while no
+driver runs, and collects and renders again when something did or 15 minutes have passed. With
+a low quota it waits four times as long. A driver keeps the board fresh itself, so the watch looks for one again after
 its probes, once the collect has read the forge, before it renders and before it publishes.
 When a driver has started, the watch stops that iteration there: it writes nothing more,
 publishes nothing, and says once that a driver holds the lock. Found before the collect
@@ -507,7 +522,7 @@ starts the times over and puts one note on the page, naming the file and the fir
 process that stores the ledger finds such a file, it first moves it to `dwell.json.bad`, which
 replaces an older copy and never rides on the state branch. A ledger that cannot be written is
 one more note, and the page still renders. The times are only as precise as the
-renders: the driver renders on each full pass, so a change is dated at the next render that
+renders: the driver renders on each pass that is not quiet, unless the quota is low, so a change is dated at the next render that
 sees it, and a state shorter than the gap between two renders can go unseen.
 
 Several scopes can work one repo, so a scope **claims** each issue it plans to act on with an
