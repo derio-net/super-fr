@@ -3,532 +3,544 @@ run: 2026-12-batch-small-gate-edges
 workflow: fr-debugging@2
 branch: fix/batch-small-gate-edges
 started: '2026-12-25T09:21:46+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-25T09:45:16+00:00'
+    state: pending
     emitted:
       debug: debug/small-gate-edges.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-25T09:22:19+00:00'
-          ticket:
-            id: 44f12db003aa5fba67857dd486aecaaa1c658c6a1fd6af6caba77755b6fccdc0
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 2044aecf7a001e016f9c312f090c496ef451d371
-            code_tree: b63c9183d5f48b1a67eba2837a576fcf1dfeedff07c99aa2f4598b144004d941
-            changes: []
-            predecessor: fe62968ac2e38973a81b8aab2b21b2fa2a5cf0ee136b2dfc65b4d6cf880556b3
-            revision: 60c6f27808ca8d02a1fef713a234140074c4276de8c1e5bba83e3317a15205d0
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T09:44:41+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T09:44:41+00:00'
-          ticket:
-            id: 1b7e004779fda0dd5f116e4b3ce9a1407dd9923df5635953768bc0ab0f2ea9bf
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: 6547187db3b24b23c718ae880855862257371821
-            code_tree: 638ab2769f02d593c2e944b4434e179556e407cdb3d73dfe1bcd373048323e1b
-            changes: []
-            predecessor: bc04971d3cf9d56d2365d85a70dbcd92d4518eb75f42deda1dc9dcd37007b732
-            revision: 721319c57b03149b12a5cbf82141e023846dba6800bbb41500b66946433bd5e7
-            transitions: []
-            receipt: e2b1d40620274e261323cd5c2724a455b33e8d5386f4fd9c01529ec4dcaefc03
-            results: {}
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T09:45:16+00:00'
-          outcome: done
-        evidence:
-          followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
   review:
-    state: done
-    at: '2026-12-25T11:50:57+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T09:45:36+00:00'
-          ticket:
-            id: 2d03825082a37d363c8b3f468543cc69835502e274990abf61601a0daa09ad8f
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: a96ad5234925b8b23776d4f7141cb956d354c8ad7dc18dbc3946008ee5daa0c7
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: c9071e00eb47cab2b82489f259bc39816ffdab7f
-            code_tree: a77e470e19b11881bdd2506bf68a92d806c35d6f70354041304f288be0194dfd
-            changes: []
-            predecessor: 4fbf22467e2ccc96184601e55517999193719996fb1dd35750b7d24787d7bd07
-            revision: e18bb51fd72c4b556b4efbe251e4847be3fd62119e914fbd77c4f5a6e79bb804
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T09:52:45+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T10:21:50+00:00'
-          ticket:
-            id: 1da6fea29d6b82209b5e6a9ac1b88ccfa66e1a614b825c3af8f54433e4b4f148
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: 51da9886440d69b6816d669ba91ca55793d016ad433d5c40b984d25d98a05848
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 387413b7636e7b838fd39eca16ae912b7177b641
-            code_tree: 850e9f552054f334febea054c6dee20084f7f14e15ebffefc88cd4c3ce95cfa9
-            changes: []
-            predecessor: 5a66d34c32abc1b3e7ad48ebeafe256f83d5949a581da995d116b132c4089c1a
-            revision: 8835fa37039c0e05214355bf19859a2b10af92c5347764032ebf4fff4e2ba0c9
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T10:27:22+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T10:47:41+00:00'
-          ticket:
-            id: ec124f2b6016b9893010cf48c78a6465c70851b00d8e0a7a0b6fa732cb8a37c6
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: c755aa2a94caf6581cce52ed2e70e43f56f3992efafa15dddda61095e01eeb43
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 14dc01d0e8ca9a7c9bc6fdb4804f8d7353b68af4
-            code_tree: 5bdda46556be44e987466186943a3c4eb6dacda7b074b0a713ed72e34b977ff5
-            changes: []
-            predecessor: 1417b56824203456fbe7da9714fef416339e11a1e3c449d93e9694d6ac2eab4b
-            revision: 550b5a726741941d9151785d62fe579bb7e8a4821e1285d01b5cdb46bf839bec
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T10:53:30+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T10:57:07+00:00'
-          ticket:
-            id: 036ed0538f0bbed0444ce2e872e7b3b08c1aa217da4562cfd99c4b445972de3e
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: 48dcf1ee72b25afd317c2e74e36c6f4c7c34c998803511e042c82475204683c4
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: b8652445a1be2393d3ea209044716a35715d770d
-            code_tree: 40b1e6a9e617a3b8c4804d1de00f4242ef4167c84af0a4cbb2157b2026d00310
-            changes: []
-            predecessor: caf718e4134e93bd6c88938a12da4ed23f7acce04832c83d9ecb5576d81cdff1
-            revision: 96c9db0afb5c1812faeb01100f3b252ecc6f05ccf62f3583baa9279d5a668fca
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T11:04:55+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T11:16:28+00:00'
-          ticket:
-            id: e27e1f6cdf3464ef6b4bf4a0a30e184943b9679e661cbcddf021d550b92dd144
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: e8a4d4a33daebde796ccd3c668fcaf101c1936a7f68b0a7472e328e153fce678
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 053edd35ae3fb1b64b5f6f60013b25bc27aec331
-            code_tree: 12e7bdf5d680ccfc631f93c1a4fc8567c7c5b18ed6cbd5c79cffc5852979d5c8
-            changes: []
-            predecessor: 36adecc4737a5def7a06849a988fcd27d64cb04529944b4ed78bce17dd1243fa
-            revision: 9a4a80540872aed3a67dbf0536bf57e2de0a523547a8af296fd05f313287fc16
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T11:21:26+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T11:29:39+00:00'
-          ticket:
-            id: 2476894180aeefee1039556be6dfff714296ce8acedf0ed53124d31f723e50ba
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: 14eafd640700f53c0f2b07d96d858c8d31172804721f475bdcb79e28ab4f7188
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 3e61ba3cee313beb74e5457c458299c1657faf44
-            code_tree: 914c10049160e66aa4fb71741daa87af82c58ebb533607611fdf6c8cf6bdab97
-            changes: []
-            predecessor: e5b95ea69b8ceaacd4da8b4f5a5825b0a15bceeb1eeb7e525f2c64bd164c9e57
-            revision: d1254a552621d3b91eef5775738cf3fd64477f59edfcbd7fc916d90b5a792a6f
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T11:42:20+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T11:43:22+00:00'
-          ticket:
-            id: 651a3278ea44617d669b0c0bec5e761d1a68de7ccad061cd3d0d734a65192e90
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: fe43ce420e8d37decd471a1bc194387b2a682e7db2a2a0a79f9c0fb0e05371c0
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 5b6a81d5ee011733e2df62a16278b5f8234e670a
-            code_tree: 89112225d4b60c3ea96601bbc1ddfb4363265dedb3dc5a92fc698db0e45be0c5
-            changes: []
-            predecessor: cdd1cefa49eedd0d7448f020767dcaafa1983df83f761a950f430ca6b9846d71
-            revision: 1e86a07b136e0d97cbe88e0b6f34811b765fe803835d084e8686a7d62657e9d5
-            transitions: []
-            receipt: 5aa34855bb5a2363f44f0010257ece5f852bc1f898019b6763c778f156871135
-            results:
-              debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T11:50:57+00:00'
-          outcome: done
-        evidence:
-          review: review-7
-          reviewer: SmallGateReview7
-          findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T11:51:24+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T11:51:24+00:00'
-          ticket:
-            id: 4f0ce51258bea5130ef2df6d3fa3c2b1deac618e6dad95257c83a969680e097f
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-small-gate-edges
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
-              followup: followup:2026-12-batch-small-gate-edges
-            effect: agent
-            inputs:
-              debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
-              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
-            product_head: 5b6a81d5ee011733e2df62a16278b5f8234e670a
-            code_tree: 89112225d4b60c3ea96601bbc1ddfb4363265dedb3dc5a92fc698db0e45be0c5
-            changes: []
-            predecessor: 46f1e90b7d0853ecf01eb8882a706e82c7dd18283f9a72e3f0b292c4b0bd1829
-            revision: 73e232e022c69129ea529bac9a7aec43aae9364d90aa7e2e1673fd92dc5ffc50
-            transitions: []
-          harness: omp
-          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
-          returned: '2026-12-25T12:01:55+00:00'
-          outcome: abandoned
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-25T09:45:16+00:00'
+      emitted:
+        debug: debug/small-gate-edges.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-25T09:22:19+00:00'
+            ticket:
+              id: 44f12db003aa5fba67857dd486aecaaa1c658c6a1fd6af6caba77755b6fccdc0
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 2044aecf7a001e016f9c312f090c496ef451d371
+              code_tree: b63c9183d5f48b1a67eba2837a576fcf1dfeedff07c99aa2f4598b144004d941
+              changes: []
+              predecessor: fe62968ac2e38973a81b8aab2b21b2fa2a5cf0ee136b2dfc65b4d6cf880556b3
+              revision: 60c6f27808ca8d02a1fef713a234140074c4276de8c1e5bba83e3317a15205d0
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T09:44:41+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T09:44:41+00:00'
+            ticket:
+              id: 1b7e004779fda0dd5f116e4b3ce9a1407dd9923df5635953768bc0ab0f2ea9bf
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: 6547187db3b24b23c718ae880855862257371821
+              code_tree: 638ab2769f02d593c2e944b4434e179556e407cdb3d73dfe1bcd373048323e1b
+              changes: []
+              predecessor: bc04971d3cf9d56d2365d85a70dbcd92d4518eb75f42deda1dc9dcd37007b732
+              revision: 721319c57b03149b12a5cbf82141e023846dba6800bbb41500b66946433bd5e7
+              transitions: []
+              receipt: e2b1d40620274e261323cd5c2724a455b33e8d5386f4fd9c01529ec4dcaefc03
+              results: {}
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T09:45:16+00:00'
+            outcome: done
+          evidence:
+            followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+    review:
+      state: done
+      at: '2026-12-25T11:50:57+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T09:45:36+00:00'
+            ticket:
+              id: 2d03825082a37d363c8b3f468543cc69835502e274990abf61601a0daa09ad8f
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: a96ad5234925b8b23776d4f7141cb956d354c8ad7dc18dbc3946008ee5daa0c7
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: c9071e00eb47cab2b82489f259bc39816ffdab7f
+              code_tree: a77e470e19b11881bdd2506bf68a92d806c35d6f70354041304f288be0194dfd
+              changes: []
+              predecessor: 4fbf22467e2ccc96184601e55517999193719996fb1dd35750b7d24787d7bd07
+              revision: e18bb51fd72c4b556b4efbe251e4847be3fd62119e914fbd77c4f5a6e79bb804
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T09:52:45+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T10:21:50+00:00'
+            ticket:
+              id: 1da6fea29d6b82209b5e6a9ac1b88ccfa66e1a614b825c3af8f54433e4b4f148
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: 51da9886440d69b6816d669ba91ca55793d016ad433d5c40b984d25d98a05848
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 387413b7636e7b838fd39eca16ae912b7177b641
+              code_tree: 850e9f552054f334febea054c6dee20084f7f14e15ebffefc88cd4c3ce95cfa9
+              changes: []
+              predecessor: 5a66d34c32abc1b3e7ad48ebeafe256f83d5949a581da995d116b132c4089c1a
+              revision: 8835fa37039c0e05214355bf19859a2b10af92c5347764032ebf4fff4e2ba0c9
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T10:27:22+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T10:47:41+00:00'
+            ticket:
+              id: ec124f2b6016b9893010cf48c78a6465c70851b00d8e0a7a0b6fa732cb8a37c6
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: c755aa2a94caf6581cce52ed2e70e43f56f3992efafa15dddda61095e01eeb43
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 14dc01d0e8ca9a7c9bc6fdb4804f8d7353b68af4
+              code_tree: 5bdda46556be44e987466186943a3c4eb6dacda7b074b0a713ed72e34b977ff5
+              changes: []
+              predecessor: 1417b56824203456fbe7da9714fef416339e11a1e3c449d93e9694d6ac2eab4b
+              revision: 550b5a726741941d9151785d62fe579bb7e8a4821e1285d01b5cdb46bf839bec
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T10:53:30+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T10:57:07+00:00'
+            ticket:
+              id: 036ed0538f0bbed0444ce2e872e7b3b08c1aa217da4562cfd99c4b445972de3e
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: 48dcf1ee72b25afd317c2e74e36c6f4c7c34c998803511e042c82475204683c4
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: b8652445a1be2393d3ea209044716a35715d770d
+              code_tree: 40b1e6a9e617a3b8c4804d1de00f4242ef4167c84af0a4cbb2157b2026d00310
+              changes: []
+              predecessor: caf718e4134e93bd6c88938a12da4ed23f7acce04832c83d9ecb5576d81cdff1
+              revision: 96c9db0afb5c1812faeb01100f3b252ecc6f05ccf62f3583baa9279d5a668fca
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T11:04:55+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T11:16:28+00:00'
+            ticket:
+              id: e27e1f6cdf3464ef6b4bf4a0a30e184943b9679e661cbcddf021d550b92dd144
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: e8a4d4a33daebde796ccd3c668fcaf101c1936a7f68b0a7472e328e153fce678
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 053edd35ae3fb1b64b5f6f60013b25bc27aec331
+              code_tree: 12e7bdf5d680ccfc631f93c1a4fc8567c7c5b18ed6cbd5c79cffc5852979d5c8
+              changes: []
+              predecessor: 36adecc4737a5def7a06849a988fcd27d64cb04529944b4ed78bce17dd1243fa
+              revision: 9a4a80540872aed3a67dbf0536bf57e2de0a523547a8af296fd05f313287fc16
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T11:21:26+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T11:29:39+00:00'
+            ticket:
+              id: 2476894180aeefee1039556be6dfff714296ce8acedf0ed53124d31f723e50ba
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: 14eafd640700f53c0f2b07d96d858c8d31172804721f475bdcb79e28ab4f7188
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 3e61ba3cee313beb74e5457c458299c1657faf44
+              code_tree: 914c10049160e66aa4fb71741daa87af82c58ebb533607611fdf6c8cf6bdab97
+              changes: []
+              predecessor: e5b95ea69b8ceaacd4da8b4f5a5825b0a15bceeb1eeb7e525f2c64bd164c9e57
+              revision: d1254a552621d3b91eef5775738cf3fd64477f59edfcbd7fc916d90b5a792a6f
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T11:42:20+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T11:43:22+00:00'
+            ticket:
+              id: 651a3278ea44617d669b0c0bec5e761d1a68de7ccad061cd3d0d734a65192e90
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: fe43ce420e8d37decd471a1bc194387b2a682e7db2a2a0a79f9c0fb0e05371c0
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 5b6a81d5ee011733e2df62a16278b5f8234e670a
+              code_tree: 89112225d4b60c3ea96601bbc1ddfb4363265dedb3dc5a92fc698db0e45be0c5
+              changes: []
+              predecessor: cdd1cefa49eedd0d7448f020767dcaafa1983df83f761a950f430ca6b9846d71
+              revision: 1e86a07b136e0d97cbe88e0b6f34811b765fe803835d084e8686a7d62657e9d5
+              transitions: []
+              receipt: 5aa34855bb5a2363f44f0010257ece5f852bc1f898019b6763c778f156871135
+              results:
+                debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T11:50:57+00:00'
+            outcome: done
+          evidence:
+            review: review-7
+            reviewer: SmallGateReview7
+            findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17
+    deliver:
+      state: running
+      at: '2026-12-25T11:51:24+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T11:51:24+00:00'
+            ticket:
+              id: 4f0ce51258bea5130ef2df6d3fa3c2b1deac618e6dad95257c83a969680e097f
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-small-gate-edges
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+                followup: followup:2026-12-batch-small-gate-edges
+              effect: agent
+              inputs:
+                debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
+                followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+              product_head: 5b6a81d5ee011733e2df62a16278b5f8234e670a
+              code_tree: 89112225d4b60c3ea96601bbc1ddfb4363265dedb3dc5a92fc698db0e45be0c5
+              changes: []
+              predecessor: 46f1e90b7d0853ecf01eb8882a706e82c7dd18283f9a72e3f0b292c4b0bd1829
+              revision: 73e232e022c69129ea529bac9a7aec43aae9364d90aa7e2e1673fd92dc5ffc50
+              transitions: []
+            harness: omp
+            session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+            returned: '2026-12-25T12:01:55+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -575,4 +587,5 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.0
