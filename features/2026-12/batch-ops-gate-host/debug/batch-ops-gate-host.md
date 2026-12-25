@@ -347,3 +347,8 @@ True before this change; filed as a follow-up.
 ### earlier-8-resolved-2 · finding [out-of-scope] · resolves earlier-8: order_refusal and walker_command send a planless run to fr ops gate --run <id>, which refuses it
 
 The operator chose to leave it out of this PR and file it as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-23-resolved-2 created=2026-12-25T12:13:55+00:00 state=open resolves=earlier-23 out_of_scope=true answered_by=operator -->
+### earlier-23-resolved-2 · finding [out-of-scope] · resolves earlier-23: A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
+
+The operator chose to leave it out of this PR and file it as a follow-up.
