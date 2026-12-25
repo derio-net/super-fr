@@ -3,7 +3,7 @@ run: 2026-12-batch-placement-text
 workflow: fr-goal-light@2
 branch: feat/batch-placement-text
 started: '2026-12-25T13:27:08+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -246,8 +246,8 @@ steps:
           returned: '2026-12-25T13:54:37+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-25T17:11:28+00:00'
+    state: done
+    at: '2026-12-25T17:22:49+00:00'
     members:
     - implement-phase
     - review-phase
@@ -317,7 +317,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T14:47:56+00:00'
           ticket:
@@ -614,8 +614,19 @@ steps:
             predecessor: a9d388c99cf2452d787bc83ba6eaff59f2271cdadd47df9639bf8363b04f5b20
             revision: 303c82672740aad800c4ecb2f1ec47a96987c2b882ef00511ccf0a15af674b39
             transitions: []
+            receipt: 965eb3efc507df6d00a074ab8c87f25932b52a5302a1217433761892bcd2890b
+            results:
+              journal:plan: d00451b0618026831b37743ce703d1513a5f82442b84731b4d28fd4843de912d
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T17:22:48+00:00'
+          outcome: done
+        evidence:
+          review: phase-1-review-5
+          reviewer: PlacementTextReview5
+          visual: none
+          findings: p1-r17-moved-owner-gap,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,p1-r1,p1-r2,p1-r3,p1-r4,p1-r5,p1-r6,p1-r7,p1-r8,p1-r9,p1-r10,p1-r11,p1-r12,p1-r13,p1-r14,p1-r15,p1-r16,p1-r17,p1-r18,p1-r19
   journal-check:
     state: pending
   lens-review:

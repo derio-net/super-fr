@@ -426,3 +426,28 @@ Jobs that do not run fr are left alone (a02d7dfff1); p1-r17 narrows the rule fur
 ### p1-r15-resolved · finding [fixed] · resolves p1-r15: in a GitLab file with a spec: header the depth edit silently hides the variables a job gets through a merge key (phase 1)
 
 Where only the lines are read, a job with a merge key and no variables of its own is refused (a02d7dfff1).
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-5 created=2026-12-25T17:22:20+00:00 phase=1 -->
+### phase-1-review-5 · review · Fifth independent review of phase 1: ready, no findings (phase 1)
+
+PlacementTextReview5 checked the fixes of p1-r16 to p1-r19 and read the final state of the pipeline, journal, close-out and conversion-check code against the spec. It raised nothing. Three inputs it calls theoretical, all in a GitLab file with a spec: header that is read by lines alone, are left as they are.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16-resolved created=2026-12-25T17:22:20+00:00 phase=1 state=fixed resolves=p1-r16 -->
+### p1-r16-resolved · finding [fixed] · resolves p1-r16: a step owed again after a spec rename is discharged but its issue stays open where no PR carries the close, and fr debt drops it (phase 1)
+
+The issue is closed when its marker holds the key of any owed entry of the step.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17-resolved created=2026-12-25T17:22:20+00:00 phase=1 state=fixed resolves=p1-r17 -->
+### p1-r17-resolved · finding [fixed] · resolves p1-r17: _CALLS_FR misses jobs that run fr by path, in backticks, through the shared before_script or !reference, and by extends, merge, alias or one line in line mode; they stay shallow with no warning (phase 1)
+
+fr no longer guesses which jobs run it: a shared install asks full history of acceptance-report alone, and the reference page says what to do for another job.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18-resolved created=2026-12-25T17:22:20+00:00 phase=1 state=fixed resolves=p1-r18 -->
+### p1-r18-resolved · finding [fixed] · resolves p1-r18: a job whose own script replaces its parent's still counts as running fr, so its explicit GIT_DEPTH is overwritten or the migration refused (phase 1)
+
+Gone with the guess of p1-r17.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19-resolved created=2026-12-25T17:22:20+00:00 phase=1 state=fixed resolves=p1-r19 -->
+### p1-r19-resolved · finding [fixed] · resolves p1-r19: spec.md and shape.md still describe grouping by key alone, discharge of the latest entry only, and no limit to jobs that run fr (phase 1)
+
+The spec's Design and the shape say what the code does.
