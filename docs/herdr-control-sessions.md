@@ -29,7 +29,7 @@ fresh from durable cursors, records and journals. Never restart the initial goal
 
 The runner and terminal do not decide whether a fix needs a plan. The
 [wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill
-and the delivered run, even when you adopted the session on a branch you named yourself.
+and the delivered run, also for a session that you adopted.
 
 <!-- site:illustration pendants -->
 

@@ -235,6 +235,28 @@ def test_only_the_close_and_the_delete_left_still_ask_and_a_refusal_writes_nothi
     assert len(prompt.asked) == (1 if answer is False else 0)
 
 
+@pytest.mark.parametrize("answer", [None, False, True], ids=["no terminal", "declined", "yes"])
+def test_a_deletion_left_over_with_no_old_pr_asks_before_it(
+    world: Any, monkeypatch: pytest.MonkeyPatch, answer: bool | None
+) -> None:
+    """The old branch never had a PR; an earlier adopt published the new one, then failed to
+    delete the old one."""
+    tmp_path, gh, _runner, checkout, _rename = world
+    _git(monkeypatch, FakePrompt(terminal=False))
+    gh.fail_on_mutation = 0  # the publish is git; the delete is the first forge write
+    assert _adopt(tmp_path, *_args("--yes"))[0] == 1
+    gh.fail_on_mutation = None
+    assert checkout.published == [NEW] and (REPO, OLD) in gh.remote_branches
+
+    prompt = FakePrompt(terminal=answer is not None, answer=bool(answer))
+    _git(monkeypatch, prompt, push="ask")
+    code, out = _adopt(tmp_path, *_args("--yes"))
+    assert code == (0 if answer else 2), out
+    assert ((REPO, OLD) in gh.remote_branches) is not bool(answer)
+    assert len(prompt.asked) == (0 if answer is None else 1)
+    assert all(f"delete branch {OLD} on origin" in question for question in prompt.asked)
+
+
 def test_only_the_close_and_the_delete_left_under_auto_ask_nothing(
     world: Any, old_pr: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

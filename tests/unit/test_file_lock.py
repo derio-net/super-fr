@@ -1,5 +1,6 @@
 """Shared OS-lock infrastructure fails closed on unenforced filesystems."""
 
+import errno
 import subprocess
 
 import pytest
@@ -180,7 +181,7 @@ def test_a_socket_at_the_lock_path_is_refused_naming_it(native_herdr_cache, monk
             file_lock.open_lock_file(native_herdr_cache / "s.lock")
 
 
-@pytest.mark.parametrize("code", sorted(file_lock._UNSAFE_ERRNOS))
+@pytest.mark.parametrize("code", [errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.EOPNOTSUPP])
 def test_every_errno_of_a_planted_entry_is_unsafe(native_herdr_cache, monkeypatch, code):
     """The errno each system gives, on whichever system this runs."""
     path = native_herdr_cache / "shared.lock"

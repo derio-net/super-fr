@@ -347,9 +347,12 @@ an issue with native children (even closed ones) or a trusted [epic index](../ep
 An unreadable relationship is not an empty child list. If an issue gains an open
 child after admission, the dispatch brief uses `Refs` rather than asking the PR to close it.
 
-`adopt` takes a session already on the batch's branch: under quiet and stealth, the only
-placements the batch engine serves, a branch name is the feature's path below the placement's
-root, and renaming one is not built yet, so `adopt` refuses a rename before it calls the forge.
+`adopt` takes a session that is already on the batch's branch. With `--branch <default branch>`
+it takes one that works in the base clone, when that clone is clean and has nothing unpushed, and
+moves it to a workspace on the batch's branch. It takes no other branch: under quiet and stealth,
+the only placements the batch engine serves, a branch name is the feature's path below the
+placement's root, and renaming one is not built yet, so `adopt` refuses a rename before it calls
+the forge.
 Only that rename pushes a branch, opens a pull request, closes the old one or deletes the old
 remote branch, so no adoption makes these writes, or asks about them, today. For the rename, a
 push and the deletion of the branch count as `git.push` writes, and the two pull request writes

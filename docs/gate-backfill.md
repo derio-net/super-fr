@@ -44,8 +44,8 @@ specs, plans, journals and runs of every feature there, not only those of this c
 6. **Close** — after key discharge, `--yes` closes eligible tracked-only trackers listed
    under `Trackers to close` in the preview.
 
-Under stealth only the dry run and the preview of a pass work. `--yes` exits 2 before any write,
-for `fr gate backfill` and `fr gate pass` alike, because fr writes nothing to that repo's forge.
+Under stealth only the dry run of `fr gate backfill` works. Its `--yes` exits 2 before any write,
+and `fr gate pass` exits 2 with or without `--yes`: fr writes nothing to that repo's forge.
 
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
 triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker
