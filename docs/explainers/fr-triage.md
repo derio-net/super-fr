@@ -352,6 +352,8 @@ placements the batch engine serves, a branch name is the feature's path below th
 root, and renaming one is not built yet, so `adopt` refuses a rename before it calls the forge.
 When the batch's repo sets `git.push: ask` or `git.pr: ask`, `adopt --yes` asks you once on
 the terminal before it pushes a branch or opens a pull request, and refuses with no terminal. Without `--yes`, `adopt` lists each write that would ask.
+Closing the old pull request counts as a `git.pr` write, and deleting its remote branch as a
+`git.push` one. Both belong to the rename that is not built yet, so no adoption makes them today.
 
 A batch can outlive its repo. When the repo is no longer in the facts of the scope, and the list
 of repos was not cut short, the batch has the stage `left-scope`. It is closed out: it holds no

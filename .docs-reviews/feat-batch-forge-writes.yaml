@@ -5,7 +5,7 @@ pages:
   docs/explainers/fr-debugging.md: "still true: journal resolve still trusts only the account it runs as"
   docs/explainers/fr-devops-gate.md: "still true: gate pass adds the repo's pr_authors to the trackers it closes, documented in gate-backfill.md"
   docs/explainers/fr-exit-gates.md: "still true: the gate pass and the backfill now also trust pr_authors logins, documented in gate-backfill.md"
-  docs/explainers/fr-triage.md: "still true: claims follow the command's policy, locks are private, adopt asks before close and delete; no verb changed"
+  docs/explainers/fr-wave-driver.md: "still true: the driver's claims follow the policy it already reads, and its locks are private files; no step of a pass changed"
   docs/explainers/index.md: "still true: no explainer was added or renamed"
   docs/reference/acceptance-matrix.md: "still true: the report comment's owner check changed, not the matrix"
   docs/reference/cli.md: "still true: no command, option or help text changed"

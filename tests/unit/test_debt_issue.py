@@ -518,6 +518,31 @@ def test_an_outage_of_the_rules_of_fr_config_is_told_as_one() -> None:
     assert "check the default ref" not in line
 
 
+def test_a_failed_fetch_of_the_configuration_tip_is_told_as_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r12: a plain forge (glab, tea) reads the configuration from the checkout; when the
+    tip cannot be fetched, the line names the fetch."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    def unfetched(*_: object, **__: object) -> str:
+        raise protection.UncheckedTipError("cannot fetch fr-config from origin (no route to host)")
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", unfetched)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "no route to host" in line
+    assert "check the default ref" not in line
+
+
 def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
