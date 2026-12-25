@@ -330,3 +330,8 @@ The operator chose to keep the fix here: the command and state_ref.py name the r
 ### review-2 · review · Ninth review, on ab46ac6e41: no findings
 
 CI found a fixture whose plan-config.yaml held only a comment; it was changed. QuietLeftoversReviewNine reviewed the new head and raised nothing: that file was already invalid wherever fr looked at it. The follow-up (none) was accepted.
+
+<!-- fr:journal kind=review scope=debug id=review-3 created=2026-12-25T09:58:41+00:00 -->
+### review-3 · review · Tenth review, on the merge of main (c333f0cb7a): no findings
+
+QuietLeftoversReviewTen looked for semantic conflicts with v11.7.0 and raised nothing. The follow-up (none) was accepted.
