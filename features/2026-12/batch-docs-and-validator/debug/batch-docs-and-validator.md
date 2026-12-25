@@ -150,3 +150,8 @@ The operator chose to fix it here. The fixture imports the whole triage tree fir
 ### d-r10 · finding [open] (reviewer: in scope) · The page says adopt asks before it pushes or opens a PR, which no served placement can reach
 
 docs/explainers/fr-triage.md:366. Past the rename gate adopt has nothing to push and no PR to open.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-25T16:24:25+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: The page says adopt asks before it pushes or opens a PR, which no served placement can reach
+
+The page says that adopt pushes no branch and opens no pull request.
