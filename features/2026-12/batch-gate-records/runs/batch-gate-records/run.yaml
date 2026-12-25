@@ -3,7 +3,7 @@ run: 2026-12-batch-gate-records
 workflow: fr-debugging@2
 branch: fix/batch-gate-records
 started: '2026-12-24T20:36:50+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
   review:
-    state: running
-    at: '2026-12-25T01:07:58+00:00'
+    state: done
+    at: '2026-12-25T01:09:40+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: c8138e4a98656d012a963669abbada95a3a33e0cc10db056ab3823d3f4c82514
             revision: edded96084c63d484b4d0ebf86c72e2f0cbdef069542e9348a85f16996b524a9
             transitions: []
+            receipt: db1dab66b7f5dafe5e748d07470f2c45f9de731ba7245d957066b11210c18076
+            results:
+              debug: 7a06f25f57b38e084e2bc2642996d2fab609e1ea464299b5e8bd8fd99aa2daa5
           harness: omp
           session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+          returned: '2026-12-25T01:09:40+00:00'
+          outcome: done
+        evidence:
+          review: review-at-11-5-2
+          reviewer: FixReviewThirteen
+          findings: fix-2214,fix-unpushed-base,fix-2216,fix-2207,fix-2223,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-20
   deliver:
     state: pending
 reshape_history:

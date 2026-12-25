@@ -271,3 +271,8 @@ FixReviewTwelve read origin/main...b05f616ec5, recomputed the merge of v11.5.1 a
 ### main-at-11-5-2 · discovery · origin/main (v11.5.2) merged in for the CI proof
 
 deliver needs a CI run on a merge with the current main, and the forge names that base only for a head that holds it. No conflict; nothing else changed since the last review.
+
+<!-- fr:journal kind=review scope=debug id=review-at-11-5-2 created=2026-12-25T01:09:36+00:00 -->
+### review-at-11-5-2 · review · Independent review of the head with v11.5.2 merged in: nothing raised
+
+FixReviewThirteen recomputed the merge and found it unedited, checked what v11.5.2 brought against this branch, read the whole diff and the follow-up declaration (none). No findings.
