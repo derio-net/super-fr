@@ -1,5 +1,7 @@
 reviewed: 2026-12-25
 pages:
+  docs/explainers/fr-acceptance.md: "still true after the default-ref fetch and the fr pin lookup mask URL credentials in their errors (#2206): the checks are the same"
+  docs/reference/acceptance-matrix.md: "still true after the default-ref fetch and the fr pin lookup mask URL credentials in their errors (#2206): the matrix rules are the same"
   docs/explainers/fr-wave-driver.md: "still true after the launch model is read from the fetched fr-config when there is no worktree (#2197): the order repo over user is the same"
   docs/fr-writer-trust.md: "still true after move.py names a tracking ref without its credentials (#2206): what fr trusts on the fr branch is the same"
   docs/herdr-control-sessions.md: "still true after the launch model is read from the fetched fr-config when there is no worktree (#2197): sessions start and restart as described"

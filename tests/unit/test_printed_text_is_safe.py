@@ -3,6 +3,7 @@ escape (super-fr#2205) and no credential (super-fr#2206)."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 from collections.abc import Callable, Iterator
@@ -328,3 +329,51 @@ def test_what_git_says_of_a_refused_token_never_holds_it(refused: Path, seam: st
     said = _seams(refused)[seam]()
     assert TOKEN not in said
     assert "***@127.0.0.1" in said  # git did repeat the userinfo, so the case is the real one
+
+
+def test_the_pin_lookup_holds_no_token_that_insteadof_adds(
+    refused: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance import pin
+
+    base = git(refused, "remote", "get-url", "origin").strip().removesuffix("r.git")
+    config = Path(os.environ["HOME"]) / ".gitconfig"
+    config.write_text(f'[url "{base}"]\n\tinsteadOf = https://github.com/\n')
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
+    real = pin.default_ls_remote.real  # type: ignore[attr-defined]  # conftest stubs it
+    said = _raised(lambda: real("v1.0.0"))
+    assert TOKEN not in said and "***@127.0.0.1" in said
+
+
+@pytest.mark.parametrize("seam", ["git_answer", "gitseam", "git_ok"])
+def test_a_git_call_that_times_out_is_named_without_the_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seam: str
+) -> None:
+    from fr.git import git_answer
+    from fr.triage import gitseam
+
+    def expire(*_a: object, **_k: object) -> None:
+        raise subprocess.TimeoutExpired("git", 1)
+
+    calls: dict[str, Callable[[], object]] = {
+        "git_answer": lambda: git_answer(tmp_path, "fetch", URL),
+        "gitseam": lambda: gitseam._run(["git", "fetch", URL], tmp_path, timeout=1),
+        "git_ok": lambda: gitseam.git_ok(["fetch", URL], tmp_path),
+    }
+    monkeypatch.setattr(subprocess, "run", expire)
+    said = _raised(calls[seam])
+    assert TOKEN not in said and "git.example.com/o/r.git" in said
+
+
+def test_push_check_lists_the_remotes_without_a_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.isolation.local import LocalWorktreeDevcontainerTarget
+    from fr.isolation.types import carried_state
+
+    root = make_repo(tmp_path)
+    git(root, "remote", "set-url", "origin", URL)
+    target = LocalWorktreeDevcontainerTarget(root)
+    monkeypatch.setattr(target, "_ssh_agent_probe", lambda _s: {})
+    listed = target.push_check(carried_state(root, "feat/x", root, "dev", "devcontainer"))
+    assert TOKEN not in str(listed) and "git.example.com/o/r.git" in str(listed["remotes"])

@@ -103,7 +103,9 @@ def _run(
             input=stdin,
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitError(f"`{shlex.join(argv)}` timed out after {timeout:g}s in {cwd}") from exc
+        raise GitError(
+            without_url_creds(f"`{shlex.join(argv)}` timed out after {timeout:g}s in {cwd}")
+        ) from exc
     except OSError as exc:
         raise GitError(f"cannot run {argv[0]}: {exc}") from exc
     if coded:
@@ -193,7 +195,9 @@ def git_ok(args: list[str], cwd: Path) -> bool:
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(
-            f"`{shlex.join(['git', *args])}` timed out after {GIT_TIMEOUT_SECONDS:g}s in {cwd}"
+            without_url_creds(
+                f"`{shlex.join(['git', *args])}` timed out after {GIT_TIMEOUT_SECONDS:g}s in {cwd}"
+            )
         ) from exc
     except OSError as exc:
         raise GitError(f"cannot run git: {exc}") from exc

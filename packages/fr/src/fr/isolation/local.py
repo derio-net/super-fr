@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from uuid import uuid4
 
-from fr._hosts import detect_backend
+from fr._hosts import detect_backend, without_url_creds
 from fr.artifacts.layout import layout_over
 from fr.artifacts.paths import KIND_DIRS
 from fr.hostclient import FORGE_ERRORS, client_for
@@ -615,7 +615,7 @@ class LocalWorktreeDevcontainerTarget:
         prints key material, tokens, or ssh-agent socket contents/paths —
         presence/absence only (see `_ssh_agent_probe`)."""
         remote = self.run(["git", "-C", str(state.worktree), "remote", "-v"])
-        remotes = [ln for ln in (remote.stdout or "").splitlines() if ln.strip()]
+        remotes = [ln for ln in without_url_creds(remote.stdout or "").splitlines() if ln.strip()]
         backend = detect_backend(self.repo_root)
         cli = self._CLI_FOR_BACKEND.get(backend, "gh")
         pr_label = self._PR_LABEL.get(backend, "PR")

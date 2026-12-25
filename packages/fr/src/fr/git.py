@@ -184,8 +184,8 @@ def git_answer(
         raise GitUnavailableError("git is not installed or not on PATH") from e
     except subprocess.TimeoutExpired as e:
         raise GitUnavailableError(
-            f"`git {' '.join(args)}` did not finish within {timeout:g}s "
-            "(a hook, a credential prompt, or a stalled filesystem?)"
+            without_url_creds(f"`git {' '.join(args)}` did not finish within {timeout:g}s ")
+            + "(a hook, a credential prompt, or a stalled filesystem?)"
         ) from e
     except OSError as e:
         raise GitUnavailableError(f"could not run git: {e}") from e
