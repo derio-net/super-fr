@@ -322,7 +322,8 @@ def plan_pass(
     """The pass's kind and the repos it reads (R7, R9-R11). The *always* repos are read
     whatever its kind, and so is a repo whose queue mark (*marks*, `queue_marks`) is not the
     one the last pass that read it left: a would-be quiet pass with any becomes a partial one
-    that reads only them. *marks* None (the board's watch, which runs no queue) reads none."""
+    that reads only them, or, below the floor, an essential one, which holds its dispatches.
+    *marks* None (the board's watch, which runs no queue) reads none."""
     every = frozenset(repos)
     if state.summary is None:
         # The last pass never planned (it failed after its collect, p2-r1): its ETags may be
@@ -334,7 +335,7 @@ def plan_pass(
     if marks is not None:
         reading |= {r for r in every if marks.get(r) != state.queue_marks.get(r)}
     if kind == "quiet" and reading:
-        kind = "partial"
+        kind = "essential" if below_floor else "partial"
     held: str | None = None
     if kind == "quiet":
         only: frozenset[str] | None = frozenset()

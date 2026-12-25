@@ -379,6 +379,7 @@ def test_a_repo_whose_queue_mark_changed_is_read_whatever_the_pass() -> None:
     def plan(marks: dict[str, str] | None, changed: set[str], below: bool) -> tuple[object, ...]:
         p = plan_pass(state, NOW, repos=["A", "B", "C"], changed=changed, digest="d",
                       below_floor=below, live={"A"}, pending={}, probes=3, marks=marks)  # fmt: skip
+        assert (p.dispatch_held is not None) is (p.kind == "essential")
         return p.kind, p.only, dict(p.marks)
 
     same = {"A": "a1", "B": "b1"}
@@ -386,7 +387,7 @@ def test_a_repo_whose_queue_mark_changed_is_read_whatever_the_pass() -> None:
     assert plan(same, set(), False) == ("quiet", frozenset(), same)
     assert plan(moved, set(), False) == ("partial", frozenset({"B"}), moved)
     assert plan(moved, {"C"}, False) == ("partial", frozenset({"B", "C"}), moved)
-    assert plan(moved, set(), True)[:2] == ("partial", frozenset({"B"}))
+    assert plan(moved, set(), True)[:2] == ("essential", frozenset({"B"}))
     assert plan(moved, {"A"}, True)[:2] == ("essential", frozenset({"A", "B"}))
     assert plan({"A": "a1"}, set(), False)[1] == frozenset({"B"})  # its last request went
     assert plan({**same, "gone": "g"}, set(), False)[0] == "quiet"  # out of the scope
