@@ -390,3 +390,29 @@ def test_no_fr_ops_command_takes_a_linked_plan_of_the_placement_branch(
         result = CliRunner().invoke(app, ["ops", *args, "--plan", str(plan)])
         assert result.exit_code == 2 and "is a link" in result.output, result.output
     assert list((outside / "p").iterdir()) == []
+
+
+@pytest.mark.parametrize("yes", [False, True], ids=["preview", "--yes"])
+@pytest.mark.parametrize("target", ["features", "."])
+def test_a_linked_epic_root_gives_no_way_into_another_feature(
+    ws: tuple[Path, Path], target: str, yes: bool
+) -> None:
+    """Review d-r34: what `epics` leads to there has ordinary paths."""
+    from fr.cli import app
+    from fr.epic.root import EpicRootRefused, commit_epic
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    theirs = _stale_plan(fr_root, "other", "b")
+    before = theirs.read_text()
+    (fr_root / "epics").symlink_to(target)
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "a link")
+    git(fr_root, "push", "-q", "origin", "fr")
+    args = ["migrate", "artifacts", *(["--yes"] if yes else [])]
+    result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
+    assert result.exit_code == 0 and "epics is a link" in result.output, result.output
+    assert "migrated (epic root):" not in result.output.replace("not migrated (epic root):", "")
+    assert theirs.read_text() == before
+    with pytest.raises(EpicRootRefused, match="is a link"):
+        commit_epic(wt, lambda top: [top / "x"], "m", retry=False)

@@ -399,6 +399,8 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
         return _LAYOUTS[key]
     prefix = f"{base}/" if base else ""
     links = links_at(repo, commit, base)
+    if base in links:
+        raise ViewUnreachable(f"{base} at {commit[:12]} in {repo} is a link: nothing is read there")
     names = [n for n in _ls(repo, commit, base) if n not in links]
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)

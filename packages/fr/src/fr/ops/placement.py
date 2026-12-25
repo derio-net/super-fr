@@ -121,7 +121,7 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     from fr.settings import SettingsError
 
     try:
-        top = stealth.worktree_path(root, ref) / stealth.target_dir(root)
+        top = stealth.root_in(stealth.worktree_path(root, ref), stealth.target_dir(root))
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
     return _held(root, top, paths.STEALTH, run_id, ref, f"the stealth ref {ref.text}")

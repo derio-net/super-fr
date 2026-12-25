@@ -382,6 +382,15 @@ def marker_entry(ref: StealthRef, target: str) -> dict[str, str]:
     return {"ref": ref.text, "target": target}
 
 
+def root_in(wt: Path, target: str) -> Path:
+    """The placement's root in the tracking worktree *wt*: its directory *target*, refused when
+    that is a link. It is on the tracking branch, which others push, and all that judges a
+    path below it takes it as given (gh#2027)."""
+    from fr.artifacts.clean_layout import unlinked
+
+    return unlinked(wt, wt / target)
+
+
 def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     """The stealth `ArtifactSpace` of the workspace at *root*: `<tracking worktree>/
     <target-dir>`, and the feature its branch names. The tracking repo is checked
@@ -419,7 +428,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     check_branch(branch)
     from fr.placement.own import clean_space
 
-    return clean_space(STEALTH, wt / target, root, branch, marker_at(root))
+    return clean_space(STEALTH, root_in(wt, target), root, branch, marker_at(root))
 
 
 def preview_problem(root: Path) -> str | None:
@@ -1411,7 +1420,7 @@ def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
 
     wt = worktree_path(root, ref)
     try:
-        layout = reader_layout(root, paths.STEALTH, wt / target_dir(root))
+        layout = reader_layout(root, paths.STEALTH, root_in(wt, target_dir(root)))
         found = layout.find("heads", run_id)
     except paths.AmbiguousArtifactError as exc:
         raise SettingsError(f"placement stealth: {exc}; nothing to resume") from exc

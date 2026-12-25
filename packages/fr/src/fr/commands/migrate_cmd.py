@@ -338,6 +338,8 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     for link in placement_links(repo_root):  # anyone can push one: named, and nobody's failure
         if link.is_relative_to(epic_read_root(repo_root)):
             typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
+            if link == epic_read_root(repo_root):
+                return 0  # what is behind it is no epic
     if not yes:
         report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
         for action in report.applied:
