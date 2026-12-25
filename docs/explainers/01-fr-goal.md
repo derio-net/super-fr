@@ -31,6 +31,14 @@ covers:
   - plugins/super-fr/defaults/workflows/fr-goal.yaml
 ---
 
+<figure class="explainer-video">
+<video controls preload="none" playsinline width="1920" height="1080" poster="./media/01-fr-goal.jpg" aria-label="While you were away: a film about one fr-goal run">
+<source src="./media/01-fr-goal.mp4" type="video/mp4">
+<track kind="captions" src="./media/01-fr-goal.vtt" srclang="en" label="English">
+</video>
+<figcaption>One run from the evening to the next morning: a goal, a round of questions, the work, and a draft pull request that waits for you. 91 seconds, with sound and English captions.</figcaption>
+</figure>
+
 <!-- site:illustration st3-line -->
 
 ## What does fr-goal do?

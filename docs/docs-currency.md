@@ -403,6 +403,10 @@ The manifest, `scripts/site/media.sha256`, names each file and its hash, one
 not start with a dot. Captions are text, so git holds them, as `scripts/site/captions/<name>.vtt`.
 They are not in the manifest.
 
+A film of our own has its sources in `scripts/site/videos/<film>/`: the script, the scenes and the
+timings. `scripts/site/videos/make.py` makes the video, the poster and the captions from them. The
+`README.md` beside it gives the steps and the inputs.
+
 To add a video:
 
 1. Upload the video and its poster. This needs `gh`, logged in with write access:
