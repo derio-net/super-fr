@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: "The quiet and stealth close-out brief hands over to fr closeout feature, a fix with no plan is told the gate commands it accepts, messages name origin/fr-config:.fr/settings.yaml as the switch, a Test Plan step owed twice is one owed action, an unreadable spec is refused, hand-written consumer pipelines are pinned or refused unchanged, the conversion check compares a plan's branch and last activity, and an empty profiles: key no longer breaks fr init scaffold."
