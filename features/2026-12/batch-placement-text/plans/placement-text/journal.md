@@ -118,3 +118,181 @@ declared_profiles and profile_names each replaced repeated inline code; nothing 
 ### no-refactor-p1-t8 · discovery · no-refactor-because P1.T8 (phase 1)
 
 The refactor pass typed the GitLab depth reader, removed a per-test type: ignore and shortened long lines; the rest of the diff held no repeated wording.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-1 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-1 · finding [open] (reviewer: in scope) · The migration appended its tag comment inside multi-line YAML scalars (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-2 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-2 · finding [open] (reviewer: in scope) · extends resolution had no memo or depth limit (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-3 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-3 · finding [open] (reviewer: in scope) · The conversion check listed any new branch of a moved/ plan as expected (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-4 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-4 · finding [open] (reviewer: in scope) · R18 compared with last_activity instead of the converted directory's date (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-5 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-5 · finding [open] (reviewer: in scope) · The quiet brief of a branch did not say that fr closeout feature files findings (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-6 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-6 · finding [open] (reviewer: in scope) · A GitLab depth edit that failed its version check left the file changed (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-7 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-7 · finding [open] (reviewer: in scope) · Resolving a superseded owed entry was accepted (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-8 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-8 · finding [open] (reviewer: in scope) · InstallParts.url and InstallParts.comment were never read (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-9 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### earlier-9 · finding [open] (reviewer: in scope) · Named edge cases of R5, R13 to R15, R17 and R18 had no test (phase 1)
+
+Raised by PlacementTextReview on an earlier version of this branch.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-1 created=2026-12-25T15:49:53+00:00 phase=1 -->
+### phase-1-review-1 · review · First independent review of phase 1: 11 findings, 9 in scope (phase 1)
+
+PlacementTextReview reproduced each defect. The nine in scope are earlier-1 to earlier-9, fixed with tests. The two out of scope were raised again by the second review as p1-r8, p1-r9 and p1-r10. It suggested the errors and tests lenses.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · The superseded refusal in record/apply.py permanently blocks `fr closeout outcome --ran --supersede` when a later owed entry of the step has another id (phase 1)
+
+owed_superseded groups by key, closeout_cmd._owed_to_discharge picks by id. Reproduced with an owed entry deploy-owed that carries the step's key: every later outcome call is refused; main accepts it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · `_checked` refuses a folded scalar whose install line is last, alone or its own paragraph, which main pins correctly (phase 1)
+
+consumer_pipeline.py _same_text: only a literal block is compared line by line.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · An edit to a merged template drops the variables a job got through a merge-key list, and `_checked` passes it (R16) (phase 1)
+
+consumer_pipeline.py. With `<<: [*base, *vars]`, a variables: added to the base replaces the one of vars.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · `_built_on` aborts the debt comparison or reports a false difference on a malformed or non-mapping `_meta.yaml` (phase 1)
+
+placement/convert_check.py _built_on.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r5 · finding [open] (reviewer: in scope) · `_built_on` matches a branch name as a substring of an unreadable cursor, so a wrong branch is listed as unread (phase 1)
+
+placement/convert_check.py _built_on: feat/oth is found in feat/other.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · An install line with a quoted flag value before the URL is refused, against R13 and outside R14's list of refusals (phase 1)
+
+artifacts/pipeline_text.py _FLAGS: --python "3.12".
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · Three test docstrings tell the change's history instead of the rule (phase 1)
+
+test_run_closeout.py, test_ops_prose.py, test_status_cmd.py.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=out -->
+### p1-r8 · finding [open] (reviewer: out of scope) · An install line in GitLab's `default:` gets a `variables:` block there, which GitLab does not accept (phase 1)
+
+artifacts/pipeline_text.py _gitlab_jobs takes default for a job. The same on main.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=out -->
+### p1-r9 · finding [open] (reviewer: out of scope) · A column-0 list (hidden anchor or global before_script) is taken for a job, so the pipeline is always refused (phase 1)
+
+artifacts/pipeline_text.py _gitlab_jobs. main writes broken YAML here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=out -->
+### p1-r10 · finding [open] (reviewer: out of scope) · The help of `fr run start --no-fetch` names only origin/fr although origin/fr-config is read too (phase 1)
+
+commands/run_cmd.py, the option and the docstring beside it. Older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11 created=2026-12-25T15:49:53+00:00 phase=1 state=open review_scope=out -->
+### p1-r11 · finding [open] (reviewer: out of scope) · `repin` moves only the last of two pinned URLs on one line and leaves the first at the old commit (phase 1)
+
+acceptance/pin.py repin. The same on main.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-2 created=2026-12-25T15:49:53+00:00 phase=1 -->
+### phase-1-review-2 · review · Second independent review of phase 1: not ready, 11 findings, 7 in scope (phase 1)
+
+PlacementTextReview2 reviewed the fixes of the first review and the whole diff. Raised p1-r1 to p1-r7 in scope, open, and p1-r8 to p1-r11 not caused by this change. The review fails until the seven are fixed.
+
+<!-- fr:journal kind=lens scope=plan id=lens-errors-1 created=2026-12-25T15:49:53+00:00 phase=1 lens=errors step=review-phase -->
+### lens-errors-1 · lens · text edits and the conversion check reported success on output that was wrong (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=earlier-1-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-1 -->
+### earlier-1-resolved · finding [fixed] · resolves earlier-1: The migration appended its tag comment inside multi-line YAML scalars (phase 1)
+
+The old and the new text are compared as YAML nodes before the write (3f573f7d51).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-2-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-2 -->
+### earlier-2-resolved · finding [fixed] · resolves earlier-2: extends resolution had no memo or depth limit (phase 1)
+
+Each job is read once, over an explicit stack (733a7f4ebb).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-3-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-3 -->
+### earlier-3-resolved · finding [fixed] · resolves earlier-3: The conversion check listed any new branch of a moved/ plan as expected (phase 1)
+
+Expected only when a run of the old side on that branch names the spec (2c5df76197).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-4-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-4 -->
+### earlier-4-resolved · finding [fixed] · resolves earlier-4: R18 compared with last_activity instead of the converted directory's date (phase 1)
+
+The directory's own date is compared (2c5df76197).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-5-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-5 -->
+### earlier-5-resolved · finding [fixed] · resolves earlier-5: The quiet brief of a branch did not say that fr closeout feature files findings (phase 1)
+
+It says so, or that they stay recorded with no tracker (9b334ef06a).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-6-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-6 -->
+### earlier-6-resolved · finding [fixed] · resolves earlier-6: A GitLab depth edit that failed its version check left the file changed (phase 1)
+
+The new text must read as version 2 before it is written (3f573f7d51).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-7-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-7 -->
+### earlier-7-resolved · finding [fixed] · resolves earlier-7: Resolving a superseded owed entry was accepted (phase 1)
+
+The record engine refuses it and names the later entry (04deabcc78).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-8-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-8 -->
+### earlier-8-resolved · finding [fixed] · resolves earlier-8: InstallParts.url and InstallParts.comment were never read (phase 1)
+
+Both are gone (3f573f7d51).
+
+<!-- fr:journal kind=finding scope=plan id=earlier-9-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=fixed resolves=earlier-9 -->
+### earlier-9-resolved · finding [fixed] · resolves earlier-9: Named edge cases of R5, R13 to R15, R17 and R18 had no test (phase 1)
+
+Each has one, in the commits of the fixes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=open resolves=p1-r8 out_of_scope=true -->
+### p1-r8-resolved · finding [out-of-scope] · resolves p1-r8: An install line in GitLab's `default:` gets a `variables:` block there, which GitLab does not accept (phase 1)
+
+The reviewer judged that this change did not cause it: main behaves the same or worse.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=open resolves=p1-r9 out_of_scope=true -->
+### p1-r9-resolved · finding [out-of-scope] · resolves p1-r9: A column-0 list (hidden anchor or global before_script) is taken for a job, so the pipeline is always refused (phase 1)
+
+The reviewer judged that this change did not cause it: main behaves the same or worse.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=open resolves=p1-r10 out_of_scope=true -->
+### p1-r10-resolved · finding [out-of-scope] · resolves p1-r10: The help of `fr run start --no-fetch` names only origin/fr although origin/fr-config is read too (phase 1)
+
+The reviewer judged that this change did not cause it: main behaves the same or worse.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved created=2026-12-25T15:49:53+00:00 phase=1 state=open resolves=p1-r11 out_of_scope=true -->
+### p1-r11-resolved · finding [out-of-scope] · resolves p1-r11: `repin` moves only the last of two pinned URLs on one line and leaves the first at the old commit (phase 1)
+
+The reviewer judged that this change did not cause it: main behaves the same or worse.
