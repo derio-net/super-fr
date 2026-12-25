@@ -352,3 +352,13 @@ The operator chose to leave it out of this PR and file it as a follow-up.
 ### earlier-23-resolved-2 · finding [out-of-scope] · resolves earlier-23: A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
 
 The operator chose to leave it out of this PR and file it as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-8-resolved-3 created=2026-12-25T12:14:18+00:00 state=open resolves=earlier-8 tracked_by=https://github.com/derio-net/super-fr/issues/2246 -->
+### earlier-8-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2246] · resolves earlier-8: order_refusal and walker_command send a planless run to fr ops gate --run <id>, which refuses it
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2246.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-23-resolved-3 created=2026-12-25T12:14:18+00:00 state=open resolves=earlier-23 tracked_by=https://github.com/derio-net/super-fr/issues/2247 -->
+### earlier-23-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2247] · resolves earlier-23: A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2247.
