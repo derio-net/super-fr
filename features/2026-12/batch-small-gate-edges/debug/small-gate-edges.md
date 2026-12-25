@@ -216,3 +216,8 @@ Observed: an edit of a workspace file with rename src/b.ts from the base checkou
 ### d-r16-resolved · finding [fixed] · resolves d-r16: the `rename` target of a patch-mode edit is not a judged path key, so a relative or `@/base` rename passes the gate; origin/main has the same gap
 
 The operator chose to fix it here. rename is a judged path key; a relative rename from the base checkout and an @/base one from a workspace are refused, a workspace one and a null field pass.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-25T11:28:40+00:00 state=fixed resolves=d-r15 -->
+### d-r15-resolved · finding [fixed] · resolves d-r15: a bare lower-case `mv a b` body row in a hashline edit is read as an MV move (the regex has /i), so a workspace edit origin/main allowed is refused; omp's MV is upper case only and it accepts rows without `+`
+
+The move line is matched in capitals only, as omp's grammar does, and the comment says that omp takes content lines without a +. A shell script's mv line under an absolute workspace header passes from the base checkout.
