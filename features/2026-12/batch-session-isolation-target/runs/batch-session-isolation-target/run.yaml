@@ -176,7 +176,59 @@ steps:
           reviewer: IsolationTargetReviewSeven
           findings: fix-2069,fix-2067,d-r6,d-r1,d-r2,d-r3,d-r4,d-r5,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T08:26:56+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T08:26:56+00:00'
+          ticket:
+            id: a783783dd65b9ddc18e233e96ad3861e8982c909fdd9f1d37230b888d4803234
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-isolation-target
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+              followup: followup:2026-12-batch-session-isolation-target
+            effect: agent
+            inputs:
+              debug: a34348bcb6ea17cbcb1cc1ee4c2a6cd37ce974533bbadf7675fcf423198daa99
+              followup: db8fee209f699c0d6da2c7110c8ac5d63a8b2baa89a40128ec0504373c65bb74
+            product_head: 8eed3f4ef9e5fe898e6ab8251b0662b3a37c385e
+            code_tree: 38900a58832f588fcb7ae79971fa85adb0171200d8a9586456bdd0843d370b0c
+            changes: []
+            predecessor: d9f4eec2dcfccc8cb3de686594d05e00a370dd16dd31d722c028fa91332c9e73
+            revision: 91dbc71efc02b8cd48f6aef7379d22b3b8c3b825faf8c584ffdb29d84a2e2c85
+            transitions: []
+          harness: omp
+          session: b36948f0-f2e8-48a2-b989-f216285777e6
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
