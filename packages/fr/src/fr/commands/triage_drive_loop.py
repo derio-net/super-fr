@@ -33,6 +33,9 @@ import typer
 from rich.markup import escape
 
 from fr import __version__
+from fr.commands import triage_cmd, triage_kanban_cmd  # noqa: F401
+from fr.commands.triage_cmd import drive_lock_dir, err_console
+from fr.commands.triage_cmd import fail as _fail
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.code_identity import IdentityUnread, changed, running
 from fr.triage.drive_errors import (
@@ -670,11 +673,3 @@ def _run_driver(
                 "so start `fr triage batch drive` again with the same arguments",
                 code=1,
             )
-
-
-# The command layer, imported LAST, as `triage_cmd` imports `triage_batch_cmd`: loading
-# `triage_cmd` (first, before `triage_kanban_cmd`) loads `triage_batch_cmd`, which imports
-# this module's names, so whichever module loads first, every name the other needs exists.
-from fr.commands import triage_cmd, triage_kanban_cmd  # noqa: E402, F401
-from fr.commands.triage_cmd import drive_lock_dir, err_console  # noqa: E402
-from fr.commands.triage_cmd import fail as _fail  # noqa: E402

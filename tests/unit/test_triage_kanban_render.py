@@ -994,3 +994,13 @@ def test_build_board_fills_finished() -> None:
         ],
     )
     assert build_board(f, jd, {}).finished == frozenset({"1"})
+
+
+def test_the_report_table_scrolls_inside_its_own_box() -> None:
+    """triage-board-fixes R9: the six-column report scrolls in `.wave-scroll`, so the
+    Batches page is no wider than a phone because of it."""
+    from fr.triage.kanban_render import report_table
+
+    html_ = report_table(_report("a/one", "a-key"))
+    assert re.search(r'<div class="wave-scroll"><table>.*?</table></div>', html_, re.S)
+    assert html_.count("<table") == 1

@@ -40,7 +40,6 @@ import os
 import re
 import shlex
 import sys
-import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -53,7 +52,6 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeIs, cast, overloa
 import typer
 from pydantic import ValidationError
 
-from fr.acceptance.ci import CI_CONFIG_PATHS
 from fr.binary_identity import installed_identity as installed_identity
 from fr.closeout import close_out_here as close_out_here  # a port, read at call time
 from fr.closeout import close_out_inputs_changed as close_out_inputs_changed
@@ -106,8 +104,6 @@ from fr.commands.triage_drive_loose import loose_ledgers as loose_ledgers
 from fr.commands.triage_kanban_cmd import load_runner as kanban_load_runner
 from fr.commands.triage_kanban_cmd import probe_item as probe_item
 from fr.commands.triage_kanban_cmd import try_load as try_load
-from fr.config.space import LEGACY_PROFILES, PROFILES
-from fr.config.space import rel as space_rel
 from fr.ghclient import MERGE_METHODS, GhClient, UnsupportedForgeOperation
 from fr.git_policy.writer import RemoteWriteGate, gate_for
 from fr.hostclient import FORGE_ERRORS, client_for_url
@@ -118,7 +114,6 @@ from fr.isolation.adopt import (
 from fr.labels import (
     FR_IN_PROGRESS,
 )
-from fr.services.resolve import resolve_services
 from fr.settings import SettingsError
 from fr.triage.approval import (
     EventWriter,
@@ -171,6 +166,7 @@ from fr.triage.batch_preflight import _refuse_rejected as _refuse_rejected_of
 from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
 from fr.triage.batch_preflight import check_member_issues, refuse_workflow_release
 from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone, quiet_toplevel
+from fr.triage.ci_none import ci_none_at as ci_none_at
 from fr.triage.claim_sync import (
     ClaimEnv,
     ClaimOp,
@@ -1877,12 +1873,6 @@ def batch_merge_command(
 # ------------------------------------------------------------------- drive
 
 DEFAULT_INTERVAL = 120
-SERVICE_PATHS: tuple[str, ...] = (
-    LEGACY_PROFILES,
-    space_rel(PROFILES),
-    *sorted({p for paths in CI_CONFIG_PATHS.values() for p in paths}),
-)
-"""What `ci none` is resolved from: the services declaration and the CI configs."""
 
 DriveCheckoutOpt = Annotated[
     list[str] | None,
@@ -1999,23 +1989,6 @@ def recollect(
         raise ForgeReadError(reason, code=2)
     _say(f"collect: {plural(stats.viewed, 'issue')} viewed, {stats.carried} carried over")
     return stats.ignored
-
-
-def ci_none_at(checkout: Checkout) -> bool:
-    """Whether the clone's `origin/<default>`, as last fetched, declares `ci none` (R4)."""
-    ref = f"origin/{checkout.default_branch()}"
-    with tempfile.TemporaryDirectory(prefix="fr-ci-") as tmp:
-        checkout.snapshot_paths(ref, SERVICE_PATHS, Path(tmp))
-        return ci_is_none(Path(tmp))
-
-
-def ci_is_none(path: Path) -> bool:
-    """Whether the repo at *path* declares `ci none` (R4: merge on non-draft alone).
-    An unreadable declaration is not `none`: the checks still gate the merge."""
-    try:
-        return resolve_services(path, lenient=True).ci.type == "none"
-    except Exception:  # noqa: BLE001 — a services read never stops a pass
-        return False
 
 
 def _now() -> datetime:

@@ -155,3 +155,12 @@ def test_the_release_mode_and_environment_reads_keep_a_redacted_reason(
 
     _, unread = wave_driver_reads.ReadsMixin._final_envs(Stub(), {"o/r"})  # type: ignore[arg-type]
     _clean(unread["o/r"])
+
+
+def test_a_token_after_a_colour_code_or_split_by_a_control_is_masked() -> None:
+    """triage-board-fixes l-security-r4: masked before the ESC is stripped, and after."""
+    from fr.reason_text import safe_reason
+
+    token = "ghp_" + "d" * 36
+    assert "ghp_" not in safe_reason(f"HTTP 401: \x1b[31m{token}\x1b[0m")
+    assert "dddd" not in safe_reason(f"HTTP 401: ghp_\x07{'d' * 36}")

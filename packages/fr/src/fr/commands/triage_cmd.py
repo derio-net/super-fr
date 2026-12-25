@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import webbrowser
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -39,6 +39,7 @@ from rich.markup import escape
 from fr import forgeapi
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.trigger import is_interactive
+from fr.debt.render import redact
 from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
@@ -51,8 +52,10 @@ from fr.triage.batch import (
     last_dispatch,
     lifecycle_events,
 )
+from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.check import CLEARING_RULE, ClaimSets, classify, clean_label_targets
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.collect import (
     PR_LIMIT,
     ClientForge,
@@ -122,6 +125,15 @@ def fail(message: str, code: int = 2) -> NoReturn:
     its code: the wave driver's boundary records the text, and does not print it again."""
     err_console.print(f"[red]error:[/red] {escape(message)}", soft_wrap=True)
     raise fail_exit(message, code)
+
+
+def fail_forge(message: str, exc: BaseException, code: int = 2) -> NoReturn:
+    """`fail` for an error that carries a forge's text (triage-board-fixes R7): *message*,
+    then *exc*'s text with its secrets masked. Only the exception's text is masked, because
+    `redact` also shortens home paths and would change a URL the operator typed; the whole
+    line is then made `visible`, so no control, bidi or zero-width character reaches the
+    terminal. Line breaks and tabs stay."""
+    fail(visible(f"{message}: {redact(str(exc))}"), code)
 
 
 _NAV_WARNED: set[str] = set()
@@ -613,6 +625,7 @@ def collect_into(
     cursor_at: CursorReader | None = None,
     anchor_views: ViewLookup | None = None,
     workspace: Path | None = None,
+    before_write: Callable[[], None] | None = None,
 ) -> tuple[Facts, Path, CollectStats]:
     """Collect *scope* through `make_forge()` and write `<target_dir>/facts.json`.
 
@@ -631,7 +644,10 @@ def collect_into(
     and carries the rest from the previous facts.json. *after_write* runs once facts.json
     is written, never before, with the repos this collect actually carried: the drive
     stores the probes' ETags there, so they always describe facts already on disk (R11),
-    and takes that one carried set for its snapshot too (p2-r5).
+    and takes that one carried set for its snapshot too (p2-r5). *before_write* runs once
+    the forge is read, before the first write to *target_dir* (the debug cutover's
+    included): the watch raises there when a driver has started meanwhile, so it writes
+    nothing over the driver's state (triage-board-fixes R10).
 
     Every batch not yet finished (no close-out recorded archived) is a gate-ledger branch
     (exit-gates §D Facts): its merged PR's labels are read, and its open PR's run cursor
@@ -699,6 +715,8 @@ def collect_into(
             declared, settle = None, False
         if declared is not None:
             facts = facts.model_copy(update={"state_repo_declared": {scope.target: declared}})
+    if before_write is not None:
+        before_write()
     from fr.triage import debug_cutover
 
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -1388,16 +1406,22 @@ def write_backlog(
     prefix: str = DEFAULT_WORKSPACE_PREFIX,
     ci_none: Collection[str] | None = None,
     matrix: Path | None = None,
+    checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
 ) -> PageWritten:
     """Render the Backlog and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
     render time. Needs you now reads sessions through *loader* and *prefix*, and the repos
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
-    whose acceptance rows the snapshot counts. Raises `TriageError` for a broken manifest.
-    Takes no snapshot into the store: the caller stores the one it returns, or not."""
+    whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
+    (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
+    and with the re-runs a driver knows of (*rerun_memo*); what could not be read is a page
+    note. Raises `TriageError` for a broken
+    manifest. Takes no snapshot into the store: the caller stores the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
         board_final_envs,
         board_gated,
+        board_reads,
         local_ci_none,
         read_sessions,
     )
@@ -1413,25 +1437,27 @@ def write_backlog(
     )
     # A blocked session's own note, from a runner that gives one (cloud-triage R15); a
     # runner that cannot say leaves Needs you now as it was.
-    reads = read_sessions(
+    session_reads = read_sessions(
         judgements, facts, prefix=prefix, target=target, loader=loader, notes_only=True
     )
-    noted = reads.session_notes
+    noted = session_reads.session_notes
     # the batch sessions' statuses those runners gave, by batch id (an owed hand-back's Need)
     sessions = {
         b.id: status for b in judgements.batches
         if (repo := batch_repo(b, facts)) is not None
-        and (status := reads.statuses.get(batch_item_id(repo, b.id))) is not None
+        and (status := session_reads.statuses.get(batch_item_id(repo, b.id))) is not None
     }  # fmt: skip
     present = pages_present(target, "backlog", "issues")
     out = target / page("backlog").file
+    ci_none = local_ci_none(facts) if ci_none is None else ci_none
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,
-        ci_none=local_ci_none(facts) if ci_none is None else ci_none,
-        stops=load_stops(target), present=present, notes=backlog_notes, rendered_at=now,
-        driver=view_inputs(target), sessions=sessions, final_envs=board_final_envs(facts),
-        gated=board_gated(facts),
+        ci_none=ci_none, stops=load_stops(target), present=present,
+        notes=[*backlog_notes, *reads.notes], rendered_at=now, driver=view_inputs(target),
+        sessions=sessions, final_envs=board_final_envs(facts), gated=board_gated(facts),
+        reads=reads,
     )  # fmt: skip
     issues = render_issues(
         facts, judgements, since, issues_resolved, present=present, notes=issues_notes,
@@ -1515,21 +1541,3 @@ def render_command(
         repo=repo, org=org, dir_override=dir_override, workspace=workspace, open_=open_,
         matrix=matrix,
     )  # fmt: skip
-
-
-# The batch verbs live in `triage_batch_cmd` (spec 2026-09-25-triage-batches
-# §3.C names it as fr's second soft point for fr_dispatch). It reuses the
-# helpers above and registers its commands on `batch_app`, so it is imported
-# LAST: whichever of the two modules loads first, every name the other needs
-# already exists.
-import fr.commands.triage_admit_cmd  # noqa: E402, F401
-import fr.commands.triage_architecture_cmd  # noqa: E402, F401
-import fr.commands.triage_batch_cmd  # noqa: E402, F401
-import fr.commands.triage_claim_cmd  # noqa: E402, F401
-import fr.commands.triage_drive_cmd  # noqa: E402, F401
-import fr.commands.triage_history_cmd  # noqa: E402, F401
-import fr.commands.triage_issue_cmd  # noqa: E402, F401
-import fr.commands.triage_kanban_cmd  # noqa: E402, F401
-import fr.commands.triage_origins_cmd  # noqa: E402, F401
-import fr.commands.triage_queue_cmd  # noqa: E402, F401
-import fr.commands.triage_state_cmd  # noqa: E402, F401

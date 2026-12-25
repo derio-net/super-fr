@@ -13,13 +13,13 @@ from datetime import datetime
 from typing import Any
 
 from fr.hostclient import FORGE_ERRORS
-from fr.labels import APPROVED_FR, gate_held
+from fr.labels import gate_held
 from fr.triage.approval import (
     ApprovalVerdict,
     First,
     Unlabelled,
+    first_refusal,
     judge_approval,
-    untrusted_label,
     view_waits,
 )
 from fr.triage.batch import (
@@ -176,12 +176,13 @@ class SnapshotMixin(DriverState):
                     ci_none=self._ci_none(repo),
                 )
                 head = str(view.get("head_oid") or "")
-                approvals[e.batch.id], _ = judge_approval(
+                patches = self._live_patch_ids(facts, repo, view)
+                approvals[e.batch.id], patch_id = judge_approval(
                     e.batch.events, e.pr.number, head, view.get("labels"),
-                    self._live_patch_ids(facts, repo, view), waits=view_waits(e.batch.events, view),
+                    patches, waits=view_waits(e.batch.events, view),
                 )  # fmt: skip
-                if isinstance(approvals[e.batch.id], First) and (why := untrusted_label(
-                    self.trust(facts, repo), e.pr.number, APPROVED_FR.name
+                if isinstance(approvals[e.batch.id], First) and (why := first_refusal(
+                    self.trust(facts, repo), e.pr.number, head, patch_id, patches
                 )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
                     approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = self._cancelled_only(

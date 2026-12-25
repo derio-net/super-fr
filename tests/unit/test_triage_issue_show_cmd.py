@@ -223,3 +223,63 @@ def test_a_dot_segment_never_reaches_the_forge(monkeypatch: pytest.MonkeyPatch, 
 def test_a_dotted_repo_name_is_still_an_issue(monkeypatch: pytest.MonkeyPatch) -> None:
     out = _show(monkeypatch, FakeClient(), "derio-net/my.repo#5")
     assert out.exit_code == 0, out.output
+
+
+# ------------------------------- issue references and forge errors (triage-board-fixes R6, R7)
+
+SECRET = "ghp_" + "b" * 36
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("../..#5",),
+        ("https://h/../../issues/5",),
+        ("dério-net/x#5",),
+        ("https://-h.com/derio-net/x/issues/5",),
+        ("https://h:port/derio-net/x/issues/5",),
+        ("5", "--repo", "dério-net/x"),
+        ("5", "--repo", "./x"),
+    ],
+)
+def test_a_malformed_reference_never_builds_a_client(
+    monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    out = _show(monkeypatch, FakeClient(), *args)
+    assert out.exit_code == 2, out.output
+    assert out.urls == []
+
+
+def test_a_forge_error_is_masked_visible_and_keeps_its_line_break(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = GhError(f"HTTP 502\nsecond line {SECRET} \x1b[31mred \u202eevil")
+    out = _show(monkeypatch, FakeClient(view_error=error), "derio-net/x#5")
+    assert out.exit_code == 2
+    assert SECRET not in out.output and "\x1b" not in out.output and "\u202e" not in out.output
+    assert "\\x1b" in out.output and "\\u202e" in out.output
+    assert "\nsecond line" in out.output
+
+
+def test_the_typed_reference_is_not_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = _show(
+        monkeypatch,
+        FakeClient(view_error=GhError("HTTP 502")),
+        "https://github.com/home/x/issues/5",
+    )
+    assert out.exit_code == 2
+    assert "home/x#5" in out.output
+
+
+@pytest.mark.parametrize(
+    ("ref", "url"),
+    [
+        ("derio-net/x#5", "https://github.com/derio-net/x"),
+        ("https://github.com/derio-net/x/issues/5", "https://github.com/derio-net/x/issues/5"),
+        ("https://GHE.example.com:8443/o/r/issues/5", "https://GHE.example.com:8443/o/r/issues/5"),
+        ("https://gitlab.example.com/g/p/-/issues/5", "https://gitlab.example.com/g/p/-/issues/5"),
+    ],
+)
+def test_the_client_url_is_unchanged(monkeypatch: pytest.MonkeyPatch, ref: str, url: str) -> None:
+    out = _show(monkeypatch, FakeClient(), ref)
+    assert out.urls == [url], out.output

@@ -66,7 +66,7 @@ from fr.commands.skills_cmd import skills as skills_command
 from fr.commands.spec_cmd import spec_app
 from fr.commands.status_cmd import status_command
 from fr.commands.tester_cmd import tester_app
-from fr.commands.triage_cmd import triage_app
+from fr.commands.triage import triage_app
 from fr.commands.undispatch_cmd import undispatch_command
 from fr.commands.usage_cmd import usage_app
 from fr.commands.validate_cmd import validate_app

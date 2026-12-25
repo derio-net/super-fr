@@ -4,9 +4,9 @@ No `fr_dispatch` import: `BoardStatus` is fr's own copy of
 `fr_dispatch.protocols.SessionStatus`, the way `batch_item_id` is a copy of
 `run_item_id`, and `tests/unit/test_import_direction.py` pins the two equal.
 
-`build_board` is a function of the facts, the judgements and the session
-statuses it is handed: no clock, no I/O. The hint (R6) asks the driver itself
-what it would do (`drive_pass` over `drive_snapshot`) and falls back per column.
+`build_board` is a function of the facts, the judgements, the session statuses and the
+driver's live answers (`BoardReads`) it is handed: no clock, no I/O. The hint (R6) asks the
+driver itself what it would do (`drive_pass` over `drive_snapshot`) and falls back per column.
 """
 
 from __future__ import annotations
@@ -66,12 +66,20 @@ from fr.triage.model import (
 )
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
-from fr.triage.views import batch_stages, drive_snapshot, queue_unconfigured
+from fr.triage.views import (
+    batch_stages,
+    drive_snapshot,
+    driver_owns_rerun,
+    drivers_rerun,
+    queue_unconfigured,
+)
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
 from fr.triage.wave_report import WaveReport, wave_report, without
 
 if TYPE_CHECKING:
+    from fr.triage.approval import ApprovalVerdict
+    from fr.triage.board_reads import BoardReads
     from fr.triage.gated_merged import GatedInputs
 
 BoardStatus = Literal["working", "blocked", "idle", "done", "unknown", "absent"]
@@ -447,11 +455,17 @@ class Board:
 
 
 def column_of(
-    batch: Batch, facts: Facts, batches: Sequence[Batch], *, stop: MergeStop | None = None
+    batch: Batch,
+    facts: Facts,
+    batches: Sequence[Batch],
+    *,
+    stop: MergeStop | None = None,
+    approval: ApprovalVerdict | None = None,
+    driver_reruns: bool = False,
 ) -> Column:
     """R2's table, from `derive_batch_stage`, `dependency_state` and `closeout_state`; a
     batch `lane_of` places is in that Needs-you lane instead (exit-gates R17). *stop* is
-    the batch's live merge stop."""
+    the batch's live merge stop, *approval* its judged approval (`lane_of`)."""
     stage = derive_batch_stage(batch, facts)
     if stage == "obsolete":
         return "obsolete"
@@ -460,7 +474,7 @@ def column_of(
     if not batch.events:
         waiting = any(dependency_state(d, batches, facts) != "satisfied" for d in batch.after)
         return "waiting" if waiting else "proposed"
-    if (lane := lane_of(batch, facts, stop)) is not None:
+    if (lane := lane_of(batch, facts, stop, approval, driver_reruns)) is not None:
         return lane.lane
     if stage in _COLUMN_OF_STAGE:
         return _COLUMN_OF_STAGE[stage]
@@ -492,9 +506,11 @@ def _default_plan(
     scope_args: Sequence[str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> tuple[Snapshot, Pass]:
-    """The snapshot and the pass the drive would make on these facts, selecting what it
-    selects by default, at its default in-flight cap (R6): built once per board."""
+    """The snapshot and the pass the drive would make on these facts and the driver's live
+    answers (*reads*), selecting what it selects by default, at its default in-flight cap
+    (R6): built once per board."""
     snapshot = drive_snapshot(
         facts,
         judgements,
@@ -502,6 +518,7 @@ def _default_plan(
         scope_args=scope_args,
         final_envs=final_envs,
         gated=gated,
+        reads=reads,
     )
     chosen = replace(snapshot, selected=default_selection(judgements.batches))
     return chosen, drive_pass(chosen)
@@ -528,6 +545,16 @@ def _first_actions(plan: Pass) -> dict[str, Action]:
 def _in_merge_queue(plan: Pass) -> frozenset[str]:
     """The batches the wave merge queue holds as entries or ready entries (R25)."""
     return frozenset(k for q in plan.queues for k in (*q.entries, *q.waiting))
+
+
+def _queue_held(verdict: Readiness | None) -> bool:
+    return verdict is not None and verdict.kind == "queue-held"
+
+
+def _only_held(plan: Pass) -> frozenset[str]:
+    """The PRs that only their repo's hold stops, by their queue state (triage-board-fixes R3)."""
+    views = [q.view for q in plan.queues if q.view is not None and q.view.hold]
+    return frozenset(k for v in views for k, state in v.entries if state == f"waiting: {v.hold}")
 
 
 def _awaiting(snapshot: Snapshot, plan: Pass) -> frozenset[str]:
@@ -559,6 +586,8 @@ def action_phrase(action: Action) -> str:
         return f"held: {action.detail}"
     if action.kind == "warn" and action.detail.startswith(ARCHIVE_WAIT):
         return action.detail  # an archive PR's waiting line, never "CI failing" (R9)
+    if action.kind == "warn" and drivers_rerun(action):
+        return "CI re-run under way: the driver waits for it"  # triage-board-fixes R2
     return _ACTION_PHRASES[action.kind]
 
 
@@ -691,10 +720,13 @@ def _card(
     others: Mapping[str, tuple[Readiness, ...]] | None = None,
     snapshot: Snapshot | None = None,
     background: Collection[str] = frozenset(),
+    only_held: Collection[str] = frozenset(),
 ) -> Card:
     stop = stops.get(batch.id)
-    lane = lane_of(batch, facts, stop)
-    column = column_of(batch, facts, batches, stop=stop)
+    approval = snapshot.approvals.get(batch.id) if snapshot is not None else None
+    reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
+    lane = lane_of(batch, facts, stop, approval, reruns)
+    column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
     stage = derive_batch_stage(batch, facts)
     deps = tuple(Dep(d, dependency_state(d, batches, facts)) for d in batch.after)
     repo = batch_repo(batch, facts)
@@ -714,9 +746,9 @@ def _card(
     held_archive = _held_archive(batch, archives)
     more = list((others or {}).get(batch.id, ()))
     first = actions.get(batch.id)
-    red = (
+    red = (  # a red PR's line, or the driver's re-run of it (triage-board-fixes R2)
         (_red_phrase(batch, first) or action_phrase(first))
-        if first and first.kind == "warn"
+        if first and (first.kind == "warn" or drivers_rerun(first))
         else None
     )
     live_pr = batch_pr(batch, facts)
@@ -725,12 +757,17 @@ def _card(
         else None
     )  # fmt: skip
     handed_back = conflict is not None and conflict.delivered != "held"  # R18
+    # triage-board-fixes R3: a PR only the driver's hold stops (its repo's git settings ask)
+    # waits for the operator; any other PR of that repo waits for what it always waits for
+    config = snapshot.wave_queues.get(repo or "") if snapshot is not None else None
+    queue_hold = config.hold if config is not None and batch.id in only_held else ""
     needs_you = (
         "blocked" in (status, closeout_status)
         or stop is not None
         or lane is not None
         or idle is not None
         or held_archive is not None
+        or bool(queue_hold)
     )
     if "blocked" in (status, closeout_status):
         # A runner that says why (`SessionNotes`, cloud-triage R15) adds its words.
@@ -757,12 +794,16 @@ def _card(
         hint = CONFLICT_HANDED_BACK_HINT  # R18: its conflict went to its session; no approval
     elif batch.id in actions:
         hint = _red_phrase(batch, actions[batch.id]) or action_phrase(actions[batch.id])
+    elif queue_hold:
+        hint = f"needs you: queue held: {queue_hold}"
     elif (batch.id in queued or batch.id in ready) and _conflicting(batch, facts):
         hint = CONFLICT_HINT  # R19: the queue still plans it; the card never says ready
     elif (repo or "") in (queue_held or {}) and (batch.id in queued or batch.id in ready):
         hint = HINT_QUEUE_UNCONFIGURED  # the queue holds this repo: never "merge ready"
     elif batch.id in queued or batch.id in ready or batch.id in awaiting:
         hint = ""  # the verdict leads the card and says it (batch-merge-readiness R7)
+    elif config is not None and config.hold and _queue_held((verdicts or {}).get(batch.id)):
+        hint = ""  # approved, and stopped by more than the hold: the verdict says it
     else:
         hint = fallback_hint(batch, column, facts, batches, selected=batch.id in selected)
     pr = batch_pr(batch, facts)
@@ -905,6 +946,7 @@ def build_board(
     background: Collection[str] = frozenset(),
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> Board:
     """One card per batch in eleven columns, sorted by wave (none last) then id (R2).
     *stops* are the driver's recorded merge stops (gh#987); one counts only while the
@@ -916,14 +958,17 @@ def build_board(
     notes by item id, from a runner that gives them (cloud-triage R15); a blocked card's
     hint carries its note. *background* are the item ids whose session sits idle while
     background work runs (`SessionActivity`, spec 2026-11-27-board-session-state R3): it
-    changes a card's wait, never its column or hint."""
+    changes a card's wait, never its column or hint. *reads* are the driver's live answers
+    (`drive_snapshot`): the column, the card and the verdict judge the approval, the red PR
+    and the held queue as the driver would (triage-board-fixes R1-R3)."""
     if me and now is None:
         raise ValueError("build_board needs `now` (the clock is passed in) when given `me`")
     expiries = _own_expiries(facts, me, now) if me and now else {}
     batches = judgements.batches
-    snapshot, plan = _default_plan(
-        facts, judgements, ci_none, scope_args, final_envs, gated
-    )  # one plan per board (p1-r8); final_envs, gated: read like the driver's (p8-r4, t8-b1)
+    snapshot, plan = _default_plan(  # one plan per board (p1-r8)
+        facts, judgements, ci_none, scope_args,
+        final_envs=final_envs, gated=gated, reads=reads,  # the driver's (p8-r4, t8-b1, R4)
+    )  # fmt: skip
     actions, awaiting = _first_actions(plan), _awaiting(snapshot, plan)
     queued = _in_merge_queue(plan)
     queue_held = queue_unconfigured(snapshot, facts)
@@ -932,6 +977,7 @@ def build_board(
         if b.id not in verdicts and (pr := snapshot.live.get(b.id)) and pr.state == "OPEN":
             verdicts[b.id] = snapshot_readiness(snapshot, b)
     others = _others_of(plan)
+    only_held = _only_held(plan)
     selected = default_selection(batches)
     live = _board_stops(batches, facts, stops or {}, ci_none)
     cards = [
@@ -955,6 +1001,7 @@ def build_board(
             others=others,
             snapshot=snapshot,
             background=background,
+            only_held=only_held,
         )
         for b in batches
     ]

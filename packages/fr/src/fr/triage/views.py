@@ -9,6 +9,10 @@ dispatch, a `post_merge` that never succeeded, an unplaced issue) is computed he
 every one of those reads the facts and the driver's own `checks_verdict`.
 
 There is no clock: "now" is `facts.collected_at`, so a board is a function of its inputs.
+Three of the driver's answers need a live read the facts do not hold (an `approved-fr`
+label's adder, a cancelled-only red PR, a repo whose git settings ask): the caller reads
+them (`fr.triage.board_reads.read_board`) and passes them as *reads*; with none given these
+views answer from the facts alone, as before (spec 2026-12-batch-triage-board-fixes R4).
 
 R18 also names "a batch waiting on an operator answer". No such signal exists in the
 facts or in the driver's snapshot (the run cursor that would show an operator gate is
@@ -26,6 +30,7 @@ from typing import TYPE_CHECKING
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
     ApprovalVerdict,
+    Unlabelled,
     Void,
     Waiting,
     approval_verdict,
@@ -65,12 +70,12 @@ from fr.triage.batch_drive import _dispatch_key as dispatch_key
 from fr.triage.batch_drive import (
     finished_waves as finished_waves,
 )
-from fr.triage.batch_drive_types import LivePr
+from fr.triage.batch_drive_types import Action, LivePr
 from fr.triage.check import batch_awaits_live, classify, stale_dispatches
 from fr.triage.driver_record import DriverRecord, stopped, stopped_line
 from fr.triage.epics import EpicRelationships
 from fr.triage.errors import TriageError
-from fr.triage.handback_plan import run_owns_red
+from fr.triage.handback_plan import CI_WAIT, run_owns_red
 from fr.triage.handback_rules import (
     OWN_HEAD_GRACE,
     conflict_at,
@@ -128,6 +133,18 @@ QUEUE_CONFIG_NEED = (
 )
 
 
+def driver_owns_rerun(pr: LivePr | None) -> bool:
+    """Whether the driver re-runs *pr*'s cancelled-only CI, or waits on that re-run (R2)."""
+    return pr is not None and pr.rerun is not None and pr.rerun.kind in ("rerun", "wait")
+
+
+def drivers_rerun(action: Action) -> bool:
+    """Whether *action* is the driver's re-run of a cancelled-only red PR, or its wait while
+    that re-run goes (batch-driver-resilience R12, R13): no Need of the operator's, and the
+    card says so instead of asking for an approval (triage-board-fixes R2)."""
+    return action.kind == "ci-rerun" or (action.kind == "warn" and action.head.startswith(CI_WAIT))
+
+
 def queue_unconfigured(snap: Snapshot, facts: Facts) -> dict[str, tuple[str, str]]:
     """Each repo with a `pr-open` batch whose `.fr/triage.yaml` names no `queue.ci`: the
     driver's queue refuses it and merges nothing (wave-merge-queue R7, R22), so the board
@@ -154,6 +171,7 @@ def facts_scope_args(facts: Facts) -> tuple[str, ...]:
 
 
 if TYPE_CHECKING:
+    from fr.triage.board_reads import BoardReads
     from fr.triage.gated_merged import GatedInputs
 
 BOARD_ENVS_UNREAD = "this view reads the environments only of the clone it runs in"
@@ -171,9 +189,10 @@ def drive_snapshot(
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> Snapshot:
-    """The snapshot the driver would decide from, built from the facts alone: each
-    open batch PR as the facts show it (no forge read), every stage derived, the
+    """The snapshot the driver would decide from, built from the facts and the caller's
+    *reads*: each open batch PR as the facts show it, every stage derived, the
     release commit unknown (so a close-out falls back to the ten-minute rule). A PR of
     a repo in *ci_none* (its default branch declares `ci none`, known only from a
     clone) is green on its checks as the driver judges it (R4, p1-r2). *sessions* are the
@@ -183,7 +202,9 @@ def drive_snapshot(
     unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
     waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
     review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
-    so."""
+    so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
+    a first label counts only where its adder may approve, a red PR carries
+    its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
     stages = {b.id: derive_batch_stage(b, facts) for b in batches}
@@ -206,6 +227,7 @@ def drive_snapshot(
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
             files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
+            rerun=reads.reruns.get(entry.batch.id) if reads is not None else None,
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -223,6 +245,8 @@ def drive_snapshot(
         if (block := facts.config_for(r).queue) is not None
         and (block.ci is not None or facts.release_refusal(r))
     }  # fmt: skip
+    if reads is not None:  # R3: a repo the driver holds admits nothing
+        queue_cfg = {r: reads.held(r, cfg) for r, cfg in queue_cfg.items()}
     try:
         driven_by = scope_id(facts.scope)
     except TriageError:
@@ -266,7 +290,10 @@ def drive_snapshot(
         foreign={b.id: found for b in batches if (found := tuple(foreign_batch_prs(b, facts)))},
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
-        approvals=fact_approvals(queue),
+        approvals={
+            k: reads.counted(k, v) if reads is not None else v
+            for k, v in fact_approvals(queue).items()
+        },
         cursors=fact_cursors(queue),
         cursor_details=fact_cursor_details(queue),
         ledgers=fact_ledgers(batches, facts, stages),  # labels only: no clone (R13)
@@ -284,7 +311,8 @@ def drive_snapshot(
 
 def fact_approvals(queue: Iterable[QueueEntry]) -> dict[str, ApprovalVerdict]:
     """Each queued batch's approval verdict from the collected labels and its events
-    (merge-train-safety §A "The walk"): the board and `drive --plan` read no forge. A
+    (merge-train-safety §A "The walk"), from no forge read: a first label counts here; the
+    board counts it only as the driver would (`BoardReads.counted`, triage-board-fixes R1). A
     PR whose labels were never read (facts before schema 9) is unlabelled. A first label on
     a head with a real conflict waits (queue-followups R2)."""
     return {
@@ -387,6 +415,7 @@ def needs_you(
     sessions: Mapping[str, str] | None = None,
     final_envs: Mapping[str, Mapping[str, bool] | None] | None = None,
     gated: GatedInputs | None = None,
+    reads: BoardReads | None = None,
 ) -> list[Need]:
     """Everything waiting on the operator, from the facts the driver reads. *session_notes*
     are blocked sessions' own notes by item id, from a runner that gives them
@@ -396,8 +425,9 @@ def needs_you(
     is the scope's `driver.yaml` and *last_pass* the lease's: a refusal newer than the last
     pass is a stopped driver, the first row (batch-train-truth R8). *sessions* are the batch
     sessions' statuses by batch id, where the caller read them: an owed hand-back's row says
-    its session's (l-errors-r2). *gated* is the waiting list's window and vouch reader
-    (`drive_snapshot`)."""
+    its session's (l-errors-r2). *gated* is the waiting list's window and vouch reader, and
+    *reads* the driver's live answers (`drive_snapshot`): a red PR the driver re-runs, or
+    waits on while its re-run goes, is no Need of the operator's (triage-board-fixes R2)."""
     snap = drive_snapshot(
         facts,
         judgements,
@@ -405,6 +435,7 @@ def needs_you(
         sessions=sessions,
         final_envs=final_envs,
         gated=gated,
+        reads=reads,
     )
     plan = drive_pass(snap)
     by_id = {b.id: b for b in judgements.batches}
@@ -448,7 +479,11 @@ def needs_you(
             else voided_at(entry.batch.events, pr.number)
         )
         text = (
-            f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} to merge"
+            # the label is on already; the reason ends with the remedy when there is one
+            f"PR #{pr.number} is green, but its label does not count: {approval.why}"
+            if isinstance(approval, Unlabelled) and approval.why
+            else f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} "
+            "to merge"
             if was is not None and ended_by_label(entry.batch.events, pr.number)
             else f"PR #{pr.number} changed since you approved it at {was[:12]}: re-label to merge"
             if was is not None
@@ -463,8 +498,8 @@ def needs_you(
         if action.kind == "warn":
             if action.detail.startswith(ARCHIVE_WAIT):
                 continue  # an archive PR's waiting line (merge-truth R9), never a Need
-            if run_owns_red(action.head):
-                continue  # batch-driver-truth R5: a red head mid-run is the run's own loop's
+            if run_owns_red(action.head) or drivers_rerun(action):
+                continue  # batch-driver-truth R5, triage-board-fixes R2: the run's, the driver's
             failing_pr = batch_pr(by_id[action.batch], facts)
             url = failing_pr.url if failing_pr else None
             # R11: a red hand-back delivered at this head means its session has it in hand,
@@ -580,7 +615,10 @@ def needs_you(
                      f"batch {b.id}: its merged PR's gate labels could not be read, so the "
                      "close-out waits; the next collect retries", f"#batch-{b.id}")
             )  # fmt: skip
-        placed = lane_of(b, facts, held_stops.get(b.id))
+        placed = lane_of(
+            b, facts, held_stops.get(b.id), approval=snap.approvals.get(b.id),
+            driver_reruns=driver_owns_rerun(snap.live.get(b.id)),
+        )  # fmt: skip
         if placed is None or (placed.lane == "needs-reviewer" and b.id in has_row):
             continue
         lane_pr = batch_pr(b, facts)

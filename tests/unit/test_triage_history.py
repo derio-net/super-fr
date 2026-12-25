@@ -117,6 +117,11 @@ def test_a_wave_row_expands_to_its_batches_report_and_time() -> None:
     one, two = sect[start:mid], sect[mid:]
     assert 'data-batch="a"' in one  # the batch table
     assert '<div class="wave-report">' in one  # the report
+    # its table keeps out of the waves table's sizing, or the page is wider than a phone
+    css = (
+        r"\.wave-detail \.wave-report \.wave-scroll \{ width: 0; min-width: min\(100%, calc\(100vw"
+    )
+    assert re.search(css, page)
     assert 'class="wave-time-block"' in one  # the time
     assert "No queue report" in two and "No time measured" in two
 
@@ -652,3 +657,18 @@ def test_a_waves_detail_shows_only_its_own_prs_of_a_record_two_waves_share() -> 
     assert keys(one) == ["a"] and "example-org/widgets, wave 1" in one
     assert keys(two) == ["b"] and "example-org/widgets, wave 2" in two
     assert "between waves" not in sect
+
+
+def test_the_history_report_table_scrolls_inside_its_own_box() -> None:
+    """triage-board-fixes R9: the wave's report on the History page is in `.wave-scroll`."""
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    f, jd = _finished()
+    report = WaveReport("example-org/widgets", (PrReport("a", "landed", cycles=2),))
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[report],
+        rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
+    )  # fmt: skip
+    start = page.index('<div class="wave-report">')
+    report_html = page[start : page.index("</div>", page.index("</table>", start)) + 6]
+    assert re.search(r'<div class="wave-scroll"><table>.*?</table></div>', report_html, re.S)
