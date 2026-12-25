@@ -65,3 +65,8 @@ GitError.output holds git's words without the echoed command; push_leased and pu
 ### fix-2229 · finding [fixed] · newest_code_mtime states the five removals it cannot see
 
 Docstring only, as the operator chose (limit-2229). Each of the five was reproduced first.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-25T09:54:16+00:00 state=open review_scope=out -->
+### d-r4 · finding [open] (reviewer: out of scope) · omp's "@/abs/path" shorthand is judged relative to the workspace, so a write to a base-clone file passes the edit gate from a workspace
+
+omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive letter) and then a leading @ (before / or ~/). fr's omp extractor hands the string on as written, so the gate joins it to the session directory. Observed: from a workspace a plain absolute base-clone path is refused and the same path with @ in front is allowed. Read in omp's source, not performed: that the write then lands in the base clone. It was there before this branch.
