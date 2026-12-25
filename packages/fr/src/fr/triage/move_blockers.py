@@ -5,16 +5,18 @@ R44; plan 2026-12-07-cutover phase 4, task 3).
 `fr placement move` (`fr.commands.placement_cmd`): one line per queue entry of *repo* that is
 building, testing or green (`wave_queue.queue_view`'s states) and per batch of *repo* whose
 close-out is under way (`batch.closeout_state`), and per collected close-out whose start
-marker has not ended (`batch_drive.collected_under_way`). It reads every scope's `judgements.yaml`
-in this host's triage cache (`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17) and every
-durable state branch `fr-triage/<scope-id>` on the product's origin and on each state repo
-a scope names (review p4-r3: another host's driver), with no sync and no write to the
-cache: what cannot be read is a line of its own, since fr cannot tell that nothing of the
-repo is in flight there.
+marker has not ended (`batch_drive.collected_under_way`). It reads this host's triage cache
+(`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17), but only the scopes that cover *repo*
+or that may (`covers`, #2179): each one's `judgements.yaml`, and every durable state branch
+`fr-triage/<scope-id>` on the product's origin and on each state repo such a scope names
+(review p4-r3: another host's driver). It never syncs and never writes to the cache. What
+cannot be read is a line of its own, since fr cannot tell that nothing of the repo is in
+flight there: a state repo that answers 404 too, whose line says how to retire its scope.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -26,6 +28,7 @@ from fr.triage.batch import closeout_state
 from fr.triage.batch_drive import collected_under_way
 from fr.triage.errors import TriageError
 from fr.triage.model import (
+    SCOPE_NAME_LIMIT,
     Judgements,
     QueueBuiltEvent,
     QueueLandEvent,
@@ -40,6 +43,7 @@ from fr.triage.model import (
 )
 from fr.triage.reconcile_closeout import settled_starts
 from fr.triage.scope_config import load_durable
+from fr.triage.state_home import PRE_S1
 from fr.triage.state_ref import REF_PREFIX
 from fr.triage.wave_queue import QueuePlan, queue_view, replay, state_kind
 
@@ -47,10 +51,55 @@ IN_FLIGHT = frozenset({"ready", "in train"})
 """The entry states of R25 that mean the queue is building or landing (R44)."""
 
 
+_SET_ASIDE = re.compile(rf"{re.escape(PRE_S1)}(-\d+)?$")
+"""What the move to the cache adds to the name of a copy it sets aside (`state_home`)."""
+_CUT = re.compile(r"-[0-9a-f]{8}$")
+"""The hash that ends a group's name `Scope.name` cut at `SCOPE_NAME_LIMIT`."""
+
+
+def _collected_for(directory: Path, repo: str) -> bool | None:
+    """Whether *directory*'s `facts.json` was collected for *repo*; None when it does not say.
+    Read as plain JSON: `load_facts` refuses an older schema, which still names its repos."""
+    try:
+        facts = json.loads((directory / "facts.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    if not isinstance(facts, dict):
+        return None
+    kind, scope, repos = facts.get("kind"), facts.get("scope"), facts.get("repos")
+    if not (
+        isinstance(kind, str)
+        and isinstance(scope, str)
+        and isinstance(repos, list)
+        and all(isinstance(r, str) for r in repos)
+    ):
+        return None
+    owner = repo.split("/", 1)[0].lower()
+    return repo.lower() in {r.lower() for r in repos} or (kind == "org" and scope.lower() == owner)
+
+
+def covers(directory: Path, repo: str) -> bool | None:
+    """Whether the cached scope *directory* covers *repo* (`owner/repo`), None when fr cannot
+    tell. Its name says so (`Scope.name`: the repo, its owner, or a group with the repo as one
+    part; a copy set aside counts as its scope), else its facts do. A whole name that names
+    another scope is a no; a cut one may have lost the repo's part."""
+    name = _SET_ASIDE.sub("", directory.name).lower()
+    owner = Scope(kind="org", target=repo.split("/", 1)[0]).name
+    if name == owner or Scope(kind="repo", target=repo).name in name.split("+"):
+        return True
+    collected = _collected_for(directory, repo)
+    if collected is not None:
+        return collected
+    return None if len(name) == SCOPE_NAME_LIMIT and _CUT.search(name) else False
+
+
 def cache_dirs(repo: str) -> list[Path]:
-    """Every scope directory of this host's triage cache, sorted."""
+    """The scope directories of this host's triage cache that cover *repo*, or that may
+    (`covers`), sorted."""
     top = legacy_state_dir(Scope(kind="repo", target=repo)).parent
-    return sorted(p for p in top.iterdir() if p.is_dir()) if top.is_dir() else []
+    if not top.is_dir():
+        return []
+    return sorted(p for p in top.iterdir() if p.is_dir() and covers(p, repo) is not False)
 
 
 def judged(judgements: Judgements, repo: str) -> list[str]:
@@ -180,9 +229,11 @@ FETCHED: str = "refs/fr/move-blockers/"
 """Where the state branches are fetched for one read, in the product clone; deleted after."""
 
 
-def cached_state_repos(dirs: list[Path]) -> tuple[list[str], list[str]]:
-    """Each cached scope's recorded state repo, and what could not be read."""
-    found: list[str] = []
+def cached_state_repos(dirs: list[Path]) -> tuple[dict[str, list[Path]], list[str]]:
+    """Each state repo the cached scopes *dirs* recorded, with the directories that recorded
+    it, and what could not be read. One repo in two spellings is one, in the first's."""
+    found: dict[str, list[Path]] = {}
+    spelled: dict[str, str] = {}
     unread: list[str] = []
     for scope_dir in dirs:
         try:
@@ -190,33 +241,45 @@ def cached_state_repos(dirs: list[Path]) -> tuple[list[str], list[str]]:
         except TriageError as e:
             unread.append(f"the triage scope {scope_dir} could not be read ({e})")
         else:
-            found += [recorded] if recorded else []
+            if recorded:
+                name = spelled.setdefault(recorded.lower(), recorded)
+                found.setdefault(name, []).append(scope_dir)
     return found, unread
 
 
-def _state_repos(product: Path, dirs: list[Path]) -> tuple[list[str], list[str]]:
-    """The state repos (`owner/repo`) a scope covering the product may keep its state in:
-    the product's declared `triage.state_repo` and each cached scope's recorded one. Its
-    second item names what could not be read."""
+def _state_repos(product: Path, dirs: list[Path]) -> tuple[dict[str, str], list[str]]:
+    """The state repos (`owner/repo`) a scope covering the product may keep its state in, each
+    with what the operator does when it is gone for good: the product's declared
+    `triage.state_repo` and each cached scope's recorded one. Its second item names what could
+    not be read."""
     from fr.settings import SettingsError
     from fr.settings.load import load_settings
 
-    found: list[str] = []
-    unread: list[str] = []
+    cached, unread = cached_state_repos(dirs)
+    found = {
+        repo: f"Recorded by {', '.join(str(d) for d in where)}. If {repo} is gone for good, move "
+        f"each directory named here out of the triage cache ({where[0].parent}): that retires "
+        "its scope and keeps its files"
+        for repo, where in cached.items()
+    }
     try:
         declared = load_settings(product).settings.triage.state_repo
     except SettingsError as e:
-        unread.append(f"the product's settings could not be read ({e})")
-    else:
-        found += [declared] if declared else []
-    cached, unreadable = cached_state_repos(dirs)
-    return sorted({*found, *cached}), [*unread, *unreadable]
+        return found, [f"the product's settings could not be read ({e})", *unread]
+    if declared:
+        found = {r: remedy for r, remedy in found.items() if r.lower() != declared.lower()}
+        found[declared] = (
+            f"The product's `triage.state_repo` setting names it. If {declared} is gone for "
+            "good, change that setting"
+        )
+    return dict(sorted(found.items())), unread
 
 
-def _branch_lines(product: Path, remote: str, label: str, repo: str) -> list[str]:
+def _branch_lines(product: Path, remote: str, label: str, repo: str, remedy: str = "") -> list[str]:
     """*repo*'s lines in every state branch (`fr-triage/<scope-id>`, any host's) on
     *remote*, fetched into the product clone and read there; a remote that cannot be read
-    is a line of its own (review p4-r3: fr cannot tell then that nothing is in flight)."""
+    is a line of its own, which ends in *remedy* (review p4-r3: fr cannot tell then that
+    nothing is in flight)."""
     cannot = (
         "fr will not move while it cannot tell whether a queue entry or close-out of "
         f"{repo} is in flight there"
@@ -231,7 +294,8 @@ def _branch_lines(product: Path, remote: str, label: str, repo: str) -> list[str
                 product,
             )  # fmt: skip
     except gitseam.GitError as e:
-        return [f"the triage state branches on {label} could not be read ({e}); {cannot}"]
+        said = f"the triage state branches on {label} could not be read ({e}); {cannot}"
+        return [f"{said}. {remedy}" if remedy else said]
     out: list[str] = []
     try:
         for ref in refs:
@@ -258,10 +322,11 @@ def busy(
     product: Path | None = None,
     state_remote: Callable[[str], str] | None = None,
 ) -> list[str]:
-    """Every line for *repo*: each cached scope's, and, given the *product* clone and the
-    *state_remote* factory (`owner/repo` -> git remote), every scope's durable state branch
-    on the product's origin and on each state repo a scope may name (review p4-r3), so a
-    driver on another host is seen too. Fails closed: whatever cannot be read is a line."""
+    """Every line for *repo*: that of each cached scope that covers it (`cache_dirs`), and,
+    given the *product* clone and the *state_remote* factory (`owner/repo` -> git remote),
+    every scope's durable state branch on the product's origin and on each state repo a scope
+    may name (review p4-r3), so a driver on another host is seen too. Fails closed: whatever
+    cannot be read is a line."""
     out: list[str] = []
     dirs = cache_dirs(repo)
     for scope_dir in dirs:
@@ -276,7 +341,7 @@ def busy(
         repos, unread = _state_repos(product, dirs)
         out += unread
         out += _branch_lines(product, "origin", f"origin ({repo})", repo)
-        for state_repo in repos:
+        for state_repo, remedy in repos.items():
             if state_repo.lower() != repo.lower():  # the product's own is origin, read above
-                out += _branch_lines(product, state_remote(state_repo), state_repo, repo)
+                out += _branch_lines(product, state_remote(state_repo), state_repo, repo, remedy)
     return list(dict.fromkeys(out))

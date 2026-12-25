@@ -345,3 +345,150 @@ def test_the_triage_reader_finds_nothing_on_a_remote_with_no_state_branch(
 
     root = repo_with_artifacts(tmp_path)
     assert busy(SLUG, product=root, state_remote=lambda slug: str(_origin(root))) == []
+
+
+# --- only a scope that covers the product is read (batch-driver-fixes R10, R11; #2179) ------
+
+CUT = "derio-net--" + "x" * 60 + "-0a1b2c3d"
+"""A long group's directory name: cut at 80 characters, ending in a hash."""
+
+
+def _scope_dir(home: Path, name: str, **files: str) -> Path:
+    path = home / ".cache" / "fr" / "triage" / name
+    path.mkdir(parents=True, exist_ok=True)
+    for file, text in files.items():
+        (path / {"facts": "facts.json", "judgements": "judgements.yaml",
+                 "durable": "scope-durable.yaml"}[file]).write_text(text)  # fmt: skip
+    return path
+
+
+def _facts(kind: str, scope: str, *repos: str) -> str:
+    import json
+
+    return json.dumps({"schema": 1, "kind": kind, "scope": scope, "repos": list(repos)})
+
+
+@pytest.mark.parametrize(
+    ("name", "facts", "answer"),
+    [
+        ("derio-net--widgets", None, True),
+        ("derio-net", None, True),
+        ("acme--tools+derio-net--widgets", None, True),
+        ("derio-net--widgets.pre-s1", None, True),
+        ("derio-net--widgets.pre-s1-2", None, True),
+        (CUT, _facts("group", CUT, "derio-net/Widgets"), True),
+        ("mine", _facts("repo", "mine", SLUG), True),
+        ("mine", _facts("org", "derio-net"), True),
+        ("derio-net--other", None, False),
+        ("elsewhere", None, False),
+        ("acme--tools+derio-net--other", None, False),
+        ("derio-net--widgets-extra", None, False),
+        ("derio-net--other", "not json", False),
+        (CUT, _facts("group", CUT, "derio-net/other"), False),
+        (CUT, None, None),
+        (CUT, "not json", None),
+        (CUT, '{"kind": "group", "scope": "x", "repos": [1]}', None),
+        (f"{CUT}.pre-s1", None, None),
+    ],
+)
+def test_which_cached_scopes_cover_a_repo(
+    _home: Path, name: str, facts: str | None, answer: bool | None
+) -> None:
+    from fr.triage.move_blockers import covers
+
+    assert len(CUT) == 80
+    where = _scope_dir(_home, name, **({"facts": facts} if facts is not None else {}))
+    assert covers(where, SLUG) is answer
+    assert covers(where, "Derio-Net/Widgets") is answer
+
+
+def test_a_long_groups_own_name_is_one_covers_cannot_judge(_home: Path) -> None:
+    """The cut is `Scope.name`'s: a real group whose name lost the product's part."""
+    from fr.triage.model import Scope
+    from fr.triage.move_blockers import covers
+
+    group = Scope.group([SLUG, *(f"acme/{'y' * 30}-{n}" for n in range(4))])
+    assert covers(_scope_dir(_home, group.name), SLUG) is None
+
+
+def _busy(root: Path, gone: Path, asked: list[str]) -> list[str]:
+    from fr.triage.move_blockers import busy
+
+    def remote(slug: str) -> str:
+        asked.append(slug)
+        return str(gone if slug.endswith("/gone") else _origin(root))
+
+    return busy(SLUG, product=root, state_remote=remote)
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"durable": "state_repo: acme/gone\n"},
+        {"durable": "state_repo: [\n"},
+        {"judgements": "issues: [\n"},
+    ],
+)
+def test_an_unrelated_scope_never_blocks_a_move(
+    tmp_path: Path, _home: Path, files: dict[str, str]
+) -> None:
+    root = repo_with_artifacts(tmp_path)
+    _scope_dir(_home, "derio-net--other", **files)
+    asked: list[str] = []
+    assert _busy(root, tmp_path / "gone.git", asked) == []
+    assert "acme/gone" not in asked
+
+
+@pytest.mark.parametrize("name", ["derio-net--widgets", CUT])
+@pytest.mark.parametrize(
+    "files", [{"durable": "state_repo: [\n"}, {"judgements": "issues: [\n"}]
+)  # fmt: skip
+def test_a_scope_that_covers_or_may_cover_still_refuses_unread(
+    tmp_path: Path, _home: Path, name: str, files: dict[str, str]
+) -> None:
+    root = repo_with_artifacts(tmp_path)
+    where = _scope_dir(_home, name, **files)
+    (line,) = _busy(root, tmp_path / "gone.git", [])
+    assert str(where) in line and "could not be read" in line
+
+
+def test_a_gone_state_repo_names_every_scope_that_recorded_it_and_how_to_retire_it(
+    tmp_path: Path, _home: Path
+) -> None:
+    root = repo_with_artifacts(tmp_path)
+    dirs = [
+        _scope_dir(_home, name, durable="state_repo: acme/gone\n")
+        for name in ("derio-net", "derio-net--widgets")
+    ]
+    _scope_dir(_home, "derio-net--other", durable="state_repo: acme/gone\n")
+    (line,) = _busy(root, tmp_path / "gone.git", [])
+    assert "acme/gone could not be read" in line
+    assert all(str(d) in line for d in dirs) and "derio-net--other" not in line
+    assert f"out of the triage cache ({dirs[0].parent})" in line and "keeps its files" in line
+    assert "triage.state_repo" not in line
+
+
+def test_a_gone_state_repo_the_product_declares_names_the_setting(
+    tmp_path: Path, _home: Path
+) -> None:
+    root = repo_with_artifacts(tmp_path)  # its settings declare `example/widgets-state`
+    where = _scope_dir(_home, "derio-net--widgets", durable="state_repo: Example/Widgets-State\n")
+    from fr.triage.move_blockers import busy
+
+    gone = str(tmp_path / "gone.git")
+    lines = busy(SLUG, product=root, state_remote=lambda slug: gone)
+    assert len(lines) == 1 and "`triage.state_repo`" in lines[0], lines
+    assert str(where) not in lines[0]
+
+
+def test_the_adopt_quiet_inventory_holds_only_covering_scopes_state_repos(_home: Path) -> None:
+    from fr.commands.placement_cmd import _inventory
+
+    _scope_dir(_home, "derio-net--widgets", durable="state_repo: acme/state\n")
+    _scope_dir(_home, "derio-net--other", durable="state_repo: acme/gone\n")
+    _scope_dir(_home, "elsewhere", judgements="issues: [\n", durable="state_repo: [\n")
+    answer = _inventory(
+        {"repo": SLUG, "product": None, "switch": None, "rules": [], "files": [],
+         "branches": {}, "heads": [], "fragments": {}}
+    )  # fmt: skip
+    assert (answer["state_repos"], answer["busy"]) == (["acme/state"], [])
