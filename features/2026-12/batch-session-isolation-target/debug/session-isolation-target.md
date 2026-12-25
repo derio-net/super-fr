@@ -146,3 +146,8 @@ True on main too: this change does not touch gc, reaping or the worktree add.
 
 <!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-25T07:35:13+00:00 state=open review_scope=in -->
 ### d-r13 · finding [open] (reviewer: in scope) · docs/explainers/fr-isolation.md:40-42 and docs/stations.md:184-185 say a host worktree always refuses a named profile, but with FR_ISOLATION_TARGET=worktree (or the cloud default) it is accepted; state the exception
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-25T07:35:32+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: docs/explainers/fr-isolation.md:40-42 and docs/stations.md:184-185 say a host worktree always refuses a named profile, but with FR_ISOLATION_TARGET=worktree (or the cloud default) it is accepted; state the exception
+
+Both pages state the exceptions.
