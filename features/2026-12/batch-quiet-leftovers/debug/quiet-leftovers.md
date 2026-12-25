@@ -25,3 +25,8 @@ Asked because the batch was grouped as one root cause and has three. The operato
 ### cause-absence · root-cause · An absent file or worktree is taken as no configuration
 
 Readers looked only at the working copy. With no fr-config checkout, no stealth clone, or a clone that lacks the fr-config ref, they answered the defaults (#2197, #2202, #2203). Fix: ConfigSpace.checked_out decides; without a checkout the fetched tip is read, and a repo clone that may be a quiet one refuses with the fetch to run. Pinned by tests/unit/test_config_never_reads_as_absent.py.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-entry-hop created=2026-12-25T06:24:04+00:00 -->
+### cause-entry-hop · root-cause · The entry migration runs before migrate-branch and refuses files it would carry
+
+ensure_artifacts_current ran the ordinary migration on a branch from before quiet, and its cross-space hop refuses a product file that fr-config also holds or that main does not (#2198). Fix: the trigger leaves staleness to migrate-branch, an old file the branch only inherited is not its own, and an unchanged pipeline takes the default branch's text. Pinned by tests/unit/test_placement_pre_quiet_entry.py.
