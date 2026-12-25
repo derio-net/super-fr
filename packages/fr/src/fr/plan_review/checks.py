@@ -234,7 +234,10 @@ def _test_plan_heading_issues(plan: Plan) -> list[ReviewIssue]:
     """super-fr#1315: an error when the plan's own-repo spec spells its Test Plan
     heading as a near-miss of `## Test Plan` (`## 6. Test Plan (post-merge)`).
     Every gate after this one (archive's R19 hold, `fr closeout outcome`, the
-    owed lane) would read it as no Test Plan at all and hold nothing."""
+    owed lane) would read it as no Test Plan at all and hold nothing. Then one when the
+    section is neither steps nor the declaration that there are none (gh#2216)."""
+    from fr.ops.prose import spec_test_plan_refusal
+    from fr.settings import SettingsError
     from fr.spec import find_test_plan_heading, near_miss_message
 
     root = plan.repo_root
@@ -242,12 +245,17 @@ def _test_plan_heading_issues(plan: Plan) -> list[ReviewIssue]:
     if root is None or not spec_rel or is_cross_repo_spec(spec_rel):
         return []
     try:
-        heading = find_test_plan_heading(_plan_spec_file(plan, root).read_text())
+        spec_file = _plan_spec_file(plan, root)
+        heading = find_test_plan_heading(spec_file.read_text())
     except OSError, ValueError:
         return []  # an unreadable spec is reported by the checks that need it
-    if heading is None or heading.exact:
-        return []
-    return [ReviewIssue(severity="error", message=near_miss_message(heading, spec_rel))]
+    if heading is not None and not heading.exact:
+        return [ReviewIssue(severity="error", message=near_miss_message(heading, spec_rel))]
+    try:
+        why = spec_test_plan_refusal(root, spec_rel, spec_file)
+    except SettingsError:
+        return []  # unreadable settings are another check's to report
+    return [ReviewIssue(severity="error", message=why)] if why is not None else []
 
 
 def _acceptance_link_issues(plan: Plan) -> list[ReviewIssue]:

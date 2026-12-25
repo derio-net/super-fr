@@ -1,0 +1,9 @@
+reviewed: 2026-12-24
+pages:
+  docs/explainers/fr-devops-gate.md: "still true after gh#2214: a gate pass goes to the after-merge/ of the feature that merged, which is what the page says"
+  docs/explainers/index.md: "still true after gh#2214 and gh#2216: the index names no gate record path and no Test Plan form"
+  docs/explainers/why-fr.md: "still true after gh#2216: the page does not say how a Test Plan is written"
+  docs/gate-backfill.md: "still true after gh#2214: the printed fr gate pass commands keep their form, and --run still names a run"
+  docs/ops.md: "still true after gh#2214: a landing-order skip is recorded in the feature's after-merge/gate-passes.yaml, now always the stage's own feature"
+  docs/reference/cli.md: "still true after gh#2214 and gh#2223: no command or option changed"
+  docs/reference/workflow-shapes.md: "still true after gh#2207, gh#2216 and gh#2223: no shape, step or evidence key changed"

@@ -176,6 +176,7 @@ class LocalWorktreeDevcontainerTarget:
         mounted = artifact_checkout_path(self.repo_root) if acts_for else None
         worktree = self._worktree_up_core(branch, path)
         name = resolve_profile(self.repo_root, profile)
+        new_worktree = not worktree.exists()
         base_sha = self._git_worktree_add(worktree, branch, base=base, no_fetch=no_fetch)
 
         config = worktree / ".devcontainer" / name / "devcontainer.json"
@@ -214,6 +215,7 @@ class LocalWorktreeDevcontainerTarget:
             tracking=stealth.text if stealth is not None else None,
             acts_for=acts_for,
             artifact_checkout=mounted,
+            new_worktree=new_worktree,
         )
         save_state(state)
         self._write_isolation_marker(

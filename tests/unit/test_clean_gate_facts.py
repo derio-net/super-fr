@@ -167,6 +167,30 @@ def test_a_delivering_feature_that_has_not_merged_is_an_unknown_gate(branch: Bra
     assert f"{B}" in branch.said() and "merged" in branch.said()
 
 
+STRAY = "2026-12-stray"
+PASSES = "schema_version: 1\npasses: []\n"
+
+
+def test_a_directory_of_records_alone_withholds_no_other_features_row(branch: Branch) -> None:
+    """gh#2214: a gate pass filed under no feature delivered no spec."""
+    spec_apart(branch)
+    branch.write(T0 + 21 * DAY, {at(STRAY, "after-merge/gate-passes.yaml"): PASSES})
+    assert branch.status() == "walked"
+    assert STRAY not in branch.said()
+
+
+@pytest.mark.parametrize("lost", ["feature.yaml", "runs/x/run.yaml"])
+def test_a_directory_that_lost_its_own_files_may_have_delivered(branch: Branch, lost: str) -> None:
+    """What a later edit takes out frees no row: the directory held more than records."""
+    held = feature(None, "feat/stray", spec=A) if lost == "feature.yaml" else run("feat/stray")
+    spec_apart(branch, **{at(STRAY, lost): held})
+    branch.write(T0 + 21 * DAY, {
+        at(STRAY, lost): None, at(STRAY, "after-merge/gate-passes.yaml"): PASSES,
+    })  # fmt: skip
+    assert branch.status() == "walk-owed"
+    assert STRAY in branch.said()
+
+
 def test_another_feature_file_that_is_not_valid_is_an_unknown_gate(branch: Branch) -> None:
     spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): None,
                                 at(C, "feature.yaml"): "fr_schema: 1\nbranch: [\n"})  # fmt: skip

@@ -300,16 +300,21 @@ class TestEveryWriterWaitsForTheLock:
 # --- the happy path's other ending, end to end ----------------------------------
 
 
-def test_down_through_the_real_cli_retires_the_sentinel(world: World) -> None:
-    """#534 pinned `down`'s clear at the CLI level with a fake runner only."""
+@pytest.mark.parametrize("inside", [False, True], ids=["from-base", "from-workspace"])
+@pytest.mark.parametrize("which", [("--branch", "feat/x"), ("--all", "--yes")], ids=["one", "all"])
+def test_down_through_the_real_cli_retires_the_sentinel(
+    world: World, inside: bool, which: tuple[str, str]
+) -> None:
+    """#534 pinned `down`'s clear at the CLI level with a fake runner only. From inside
+    the workspace the cwd is not the clone the sentinel names (gh#2060)."""
     repo = world.repo()
     done(world.load_skill(repo))
     wt = world.worktree(repo, "feat/x")
     done(world.bind("fr run start fr-goal --branch feat/x", repo))
     assert world.workspaces() == ["worktrees/proj/feat__x"]
     res = subprocess.run(
-        ["fr", "isolation", "down", "--repo", str(repo), "--branch", "feat/x", "--force"],
-        cwd=repo,
+        ["fr", "isolation", "down", *which, "--force"],
+        cwd=wt if inside else repo,
         env={**world.env, "FR_ISOLATION_TARGET": "worktree"},  # docker-less host mode
         capture_output=True,
         text=True,

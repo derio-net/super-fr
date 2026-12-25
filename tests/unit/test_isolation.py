@@ -18,7 +18,7 @@ from fr.isolation.gc import GcSweeper
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.landing import branch_changed_paths, branch_changes_present
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
-from fr.isolation.reap import ReapHazard, ReapRefused
+from fr.isolation.reap import GcAction, ReapHazard, ReapRefused
 from fr.isolation.runner import devcontainer_id, subprocess_runner
 from fr.isolation.types import (
     IsolationError,
@@ -2355,7 +2355,10 @@ def test_gc_second_concurrent_sweep_noops(tmp_path: Path, monkeypatch: pytest.Mo
     up("feat/merged")
     held = GcSweeper(target)._acquire_gc_lock()  # simulate a concurrent sweep holding the lock
     try:
-        assert target.gc() == [], "a second concurrent sweep short-circuits"
+        seen: list[GcAction] = []
+        actions = target.gc(report=seen.append)
+        assert [(a.verdict, a.action) for a in actions] == [("sweep-running", "skipped")]
+        assert seen == actions, "a skipped sweep says so in its log (gh#2023)"
         assert not any(c[0:2] == ["docker", "rm"] for c in runner.argv_for("docker"))
     finally:
         held.close()

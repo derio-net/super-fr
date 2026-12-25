@@ -24,7 +24,7 @@ from typing import IO, TYPE_CHECKING, Any, cast
 from fr.isolation import preserve as _preserve
 from fr.isolation.branchrefs import _realpath
 from fr.isolation.landing import branch_changes_present, tip_made_on_branch
-from fr.isolation.reap import GcAction, GcWorkspace, ReapRefused, _merged_before
+from fr.isolation.reap import GcAction, GcWorkspace, ReapRefused, _merged_before, sweep_running
 from fr.isolation.runner import _home, _noop_gc_spawn
 from fr.isolation.types import (
     IsolationState,
@@ -60,8 +60,8 @@ class GcSweeper:
         the sweep continues.
 
         A host-wide flock serializes concurrent sweeps (two near-simultaneous
-        up/down each fork a gc): the second gets `EWOULDBLOCK` and short-circuits
-        to an empty report. The sweep is idempotent, so a skipped overlap is
+        up/down each fork a gc): the second gets `EWOULDBLOCK` and reports only
+        `sweep_running`. The sweep is idempotent, so a skipped overlap is
         harmless — the next up/down re-runs it.
 
         `report` is called with each action as it is decided, and with a
@@ -73,7 +73,9 @@ class GcSweeper:
         try:
             lock = self._acquire_gc_lock()
         except BlockingIOError:
-            return []
+            skipped = sweep_running(_home() / ".cache" / "fr" / "worktrees")
+            self._report(skipped)
+            return [skipped]
         try:
             actions: list[GcAction] = []
             for action in self._sweep(dry_run):
@@ -330,7 +332,9 @@ class GcSweeper:
           creates at, or just behind, the tip);
         - the branch's tip was made on the branch (`tip_made_on_branch`): one
           that only moved along main's own history did no work, though
-          `base_sha` makes main's commits look like its changes (gh#2018);
+          `base_sha` makes main's commits look like its changes (gh#2018), and one
+          made before this workspace existed is an earlier workspace's work, so a
+          landed branch opened again stays (gh#2022);
         - every changed file's final content is already on `origin/<default>`;
         - the worktree is CLEAN (no uncommitted work to lose).
 
@@ -366,7 +370,7 @@ class GcSweeper:
             return (
                 bool(result.changed)
                 and result.changes_present
-                and tip_made_on_branch(self._target.run, wt, state.branch)
+                and tip_made_on_branch(self._target.run, wt, state.branch, since=state.created_at)
             )
         except Exception:
             return False

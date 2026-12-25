@@ -63,6 +63,24 @@ def catch_up(repo_root: Path) -> None:
             fast_forward(repo_root)
 
 
+def take_up(repo_root: Path) -> None:
+    """`catch_up`, also where this checkout has commits of its own: they go on top of the pushed
+    ones. Refused when it still lacks something that was pushed, so that whoever reads it next
+    never decides from a part."""
+    from fr.git_policy.push import PushRefusedError, replay
+    from fr.placement.quiet import behind, fr_worktree_lock
+
+    catch_up(repo_root)
+    root = paths.space_for(repo_root).root
+    if not behind(root):
+        return
+    try:
+        with fr_worktree_lock(root):
+            replay(root, "origin")
+    except PushRefusedError as e:
+        raise SettingsError(f"{root} lacks what others pushed, and cannot take it up: {e}") from e
+
+
 def refuse_unseen(repo_root: Path, layout: CleanLayout, target: Path | str, *kinds: str) -> None:
     """Refuse an id that names nothing here and something on the pushed branch: this checkout
     of the placement branch has commits of its own, so it was not brought up to it."""
@@ -257,4 +275,5 @@ __all__ = [
     "feature_of",
     "refuse_anothers",
     "refuse_unseen",
+    "take_up",
 ]

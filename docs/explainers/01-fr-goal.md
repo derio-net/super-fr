@@ -967,6 +967,8 @@ operator *verification* step (take a screenshot, check the live page, watch
 the next real run) is not a phase. It is a line in the spec's Test Plan, or an
 acceptance row marked `verify: live`. It proves the work; it is not part of
 it. A phase built around it only adds the round trip described in step 4.
+A spec with nothing to check after the merge says `Nothing to walk: <reason>`
+in its Test Plan; fr refuses other prose there.
 
 `fr plan self-review` warns when the plan ends in a manual phase of a single
 step, because that is almost always a verification step dressed as a phase.
@@ -1913,6 +1915,8 @@ is recorded later (a walk, an outcome of the Test Plan, a status change) goes to
 as merged.
 On the feature's own branch it is pending, and `fr acceptance check` refuses an
 in-place edit of a merged row there, as on the default branch under `repo`.
+A directory that holds only such later records and no feature is a record filed in the
+wrong place: `fr validate artifacts` names it and says where its files go.
 
 `fr acceptance status` shows a feature's amendment the moment its code merges,
 and lists the merged features. `fr status` and `fr debt` read the same answer

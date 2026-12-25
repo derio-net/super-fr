@@ -121,6 +121,10 @@ releases it: change the label to a correct one. The board names such a label. Un
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
 commit. Under quiet, `fr gate pass --yes` also appends the pass to the feature's
 `after-merge/gate-passes.yaml` on the `fr` branch and pushes it; the label stays the ledger.
+The feature is the one that the pull request merged, also when its branch name was used
+again. If fr cannot tell which one that is, it refuses before it changes the label. Then
+`--run <id>` names the run whose feature it is. For a pull request that belongs to no
+feature, or when no run could name it, fr says so, and the pull request alone records the pass.
 
 A run on a `schema: 2` workflow also publishes what it owes. At delivery fr comments an
 obligations marker on the pull request: the run, a digest of the reviewed obligations,
@@ -190,7 +194,12 @@ those rows. A step that no gate owns can also say that there is nothing to walk:
 no gate tag and no op or probe pointer, and its text starts with the words `Nothing to
 walk`. `deliver` then records the outcome `n/a` for it, so nobody has to walk it and the
 close-out does not wait for it. A step with a gate tag is that gate's to walk, whatever
-its text says: `deliver` never records an outcome for it.
+its text says: `deliver` never records an outcome for it. When nothing is left to check
+after the merge, write the whole Test Plan as that one line, `Nothing to walk: <reason>`.
+fr reads other prose there, such as `None: CI proves it`, as an open step that would hold the
+close-out. So the steps that accept a spec, `fr plan self-review` and `deliver` refuse it and
+print the accepted form. A spec that already merged is not asked again: record its step with
+`fr closeout outcome --step 1 --na`.
 
 `fr gate pass` comments what passed the gate on the pull request and swaps `gate:<g>` for
 `gate:<g>-passed`. Without `--yes` it prints what it would do. It also closes eligible
