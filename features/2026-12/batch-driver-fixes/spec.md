@@ -119,12 +119,16 @@ older time than the last pass, and over a test for an unanswered retry because t
 may answer that nothing is owed, which writes no event: such a retry would be read for ever.
 
 A try that failed moves no check and may write no event, so the marks and the probes cannot wake
-the next pass. The driver therefore notes each repo whose plan held queue work (`_queue_gate`, seen
-before the pass may hold it), whose `resume` did anything, or whose queue could not be read.
-`_record_pass` stores them as `retrying` in `pacing.json`, beside `releasing`, and the next pass
-reads them. Work that went through wrote an event, so its extra read is the one the mark asks for
-anyway. The count is per repo and starts again when its mark changes; at `RELEASE_TRIES` the repo is
-left to the full pass. The question whether a release is owed is not such work: `releasing` holds it.
+the next pass. The driver therefore notes a repo when its plan held queue work (`_queue_gate`, seen
+before the pass may hold it), when `gate` left a `post_merge` or a read-back unfinished, when
+`resume` did anything, or when its queue or its default branch could not be read. `record_summary`
+counts the passes in a row per repo in `pacing.json` (`retrying`: the queue mark and the count), and
+the next pass reads the repos below `QUEUE_TRIES` (10). The count is on disk because the cloud
+driver is a new process on every pass. It starts again when the mark changes, goes when a pass that
+read the repo left nothing to do, and stands when the pass only carried the repo. Work that went
+through wrote an event, so its extra read is the one the mark asks for anyway. The question whether
+a release is owed is not such work: `releasing` holds it. A lasting refusal, such as a missing
+`queue.ci`, notes nothing.
 
 `_settled` counts a repo among the owed releases also when its queue mark is unspent and its last
 release event is a retry (`Replay.retried`, cleared by a train opened or a slot built after it, a
