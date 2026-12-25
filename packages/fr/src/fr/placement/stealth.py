@@ -76,6 +76,47 @@ class StealthRef:
     def text(self) -> str:
         return f"{self.repo}@{self.branch}"
 
+    @property
+    def shown_repo(self) -> str:
+        """`repo` for a message: a URL's credentials are left out."""
+        from fr._hosts import redact_url
+
+        return redact_url(self.repo)
+
+    @property
+    def shown(self) -> str:
+        """`text` for a message. Never what git, the marker or a comparison takes."""
+        return f"{self.shown_repo}@{self.branch}"
+
+
+def _said(text: str) -> str:
+    """What git said, for a message: a remote's reply may repeat a credential."""
+    from fr.debt.render import redact
+
+    return redact(text.strip())
+
+
+def shown_ref(text: str) -> str:
+    """A recorded tracking ref for a message: `StealthRef.shown`, or, when it is none, what is
+    left without credentials."""
+    try:
+        return parse_ref(text).shown
+    except SettingsError:
+        return _said(text)
+
+
+def command_ref(text: str) -> str:
+    """A recorded tracking ref for a command the reader is to run. The URL is part of what names
+    the clone, so one without its credentials would make another clone: a ref that has any is
+    named by where it is kept."""
+    try:
+        repo = parse_ref(text).repo
+        parts = urlparse(repo)
+        has_secret = "@" in parts.netloc and (parts.password is not None or parts.scheme != "ssh")
+    except SettingsError, ValueError:
+        has_secret = True
+    return "<the tracking ref, with its credentials>" if has_secret else text
+
 
 def parse_ref(text: str) -> StealthRef:
     """`<repo>@<branch>`, split at the LAST `@` (an scp-like URL has one of its own)."""
@@ -91,7 +132,7 @@ def parse_ref(text: str) -> StealthRef:
         or branch[0] == "-"
     ):
         raise SettingsError(
-            f"--stealth {text!r}: name the tracking repo and its branch as "
+            f"--stealth {_said(text)!r}: name the tracking repo and its branch as "
             "`<repo>@<branch>` (e.g. `git@example.com:me/track.git@main`)"
         )
     return StealthRef(repo, branch)
@@ -194,13 +235,13 @@ def check_reachable(ref: StealthRef, cwd: Path) -> None:
         return
     if probe.returncode == 2:
         raise SettingsError(
-            f"placement stealth: the tracking repo {ref.repo} has no branch {ref.branch!r}; "
+            f"placement stealth: the tracking repo {ref.shown_repo} has no branch {ref.branch!r}; "
             "fr refuses before writing anything (R24 fail-fast). Create the branch there "
             "and retry"
         )
-    why = (probe.stderr or probe.stdout or "git ls-remote failed").strip()
+    why = _said(probe.stderr or probe.stdout or "git ls-remote failed")
     raise SettingsError(
-        f"placement stealth: the tracking repo {ref.repo} is unreachable ({why}); fr "
+        f"placement stealth: the tracking repo {ref.shown_repo} is unreachable ({why}); fr "
         "refuses before writing anything (R24 fail-fast)"
     )
 
@@ -242,8 +283,8 @@ def _fetch(path: Path, ref: StealthRef) -> None:
     )
     if done.returncode != 0:
         raise SettingsError(
-            f"placement stealth: cannot fetch {ref.text} into {path}: "
-            f"{(done.stderr or 'git fetch failed').strip()} (R24 fail-fast)"
+            f"placement stealth: cannot fetch {ref.shown} into {path}: "
+            f"{_said(done.stderr or 'git fetch failed')} (R24 fail-fast)"
         )
 
 
@@ -291,7 +332,7 @@ def sync(path: Path, ref: StealthRef) -> None:
         if done.returncode != 0:
             raise SettingsError(
                 f"placement stealth: cannot bring the tracking worktree {path} to the tip of "
-                f"{ref.text}: {(done.stderr or done.stdout or 'git merge failed').strip()}. "
+                f"{ref.shown}: {_said(done.stderr or done.stdout or 'git merge failed')}. "
                 "Resolve it there (fr will not read a stale clone as the state) and retry"
             )
         return
@@ -300,7 +341,7 @@ def sync(path: Path, ref: StealthRef) -> None:
     if not _replay(path, remote):
         raise SettingsError(
             f"placement stealth: the tracking worktree {path} holds unpushed commits that "
-            f"do not replay on the tip of {ref.text} (another host pushed meanwhile). fr "
+            f"do not replay on the tip of {ref.shown} (another host pushed meanwhile). fr "
             "refuses rather than read or push them as the state: inspect them there "
             f"(`git log {remote}..HEAD`), then drop or rebase them and retry"
         )
@@ -314,10 +355,12 @@ def ensure_worktree(root: Path, ref: StealthRef) -> Path:
         url = origin_url(path)
         head = _git(path, "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
         if url is None or not _same_repo(url, ref.repo) or head != ref.branch:
+            from fr._hosts import redact_url
+
             raise SettingsError(
-                f"placement stealth: {path} is not the tracking worktree of {ref.text} (its "
-                f"origin is {url or 'unset'}, its branch {head or 'detached'}). Move it away "
-                "and retry"
+                f"placement stealth: {path} is not the tracking worktree of {ref.shown} (its "
+                f"origin is {redact_url(url or 'unset')}, its branch {head or 'detached'}). Move "
+                "it away and retry"
             )
         from fr.placement.quiet import fr_worktree_lock
 
@@ -347,8 +390,8 @@ def ensure_worktree(root: Path, ref: StealthRef) -> Path:
     )
     if done.returncode != 0:
         raise SettingsError(
-            f"placement stealth: cannot clone {ref.text} to {path}: "
-            f"{(done.stderr or 'git clone failed').strip()} (R24 fail-fast)"
+            f"placement stealth: cannot clone {ref.shown} to {path}: "
+            f"{_said(done.stderr or 'git clone failed')} (R24 fail-fast)"
         )
     _copy_identity(root, path)
     return path
@@ -410,7 +453,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     if create and not (wt / ".git").exists():
         raise SettingsError(
             f"placement stealth: the tracking worktree {wt} is gone; re-create it with "
-            f"`fr isolation up --stealth {ref.text}` (R24 fail-fast)"
+            f"`fr isolation up --stealth {command_ref(ref.text)}` (R24 fail-fast)"
         )
     if create and ref.text not in _REACHED:
         from fr.placement.quiet import fr_worktree_lock
@@ -451,11 +494,11 @@ def preview_problem(root: Path) -> str | None:
     probe = network(["git", "ls-remote", "--", _url_arg(ref.repo), f"refs/heads/{ref.branch}"], wt)
     tip = (probe.stdout or "").split()[0] if probe.returncode == 0 and probe.stdout else ""
     if not tip:
-        return f"the tip of {ref.text} could not be read"
+        return f"the tip of {ref.shown} could not be read"
     head = _git(wt, "rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
     if head != tip and not _is_ancestor(wt, tip, "HEAD"):
         return (
-            f"the tracking clone {wt} is not synced with {ref.text} (the real run brings it "
+            f"the tracking clone {wt} is not synced with {ref.shown} (the real run brings it "
             "to the tip before it reads)"
         )
     return None
@@ -676,6 +719,7 @@ def check_privacy(
     local pair passes. *target_root*, the target's checkout, has its visibility read by
     its own forge client (review p4-r7), and so has a tracking repo on the same forge
     host (gh#1527); a tracking repo elsewhere is placed by its URL."""
+    from fr._hosts import redact_url
     from fr.triage.privacy import more_visible
 
     target = target_remote or "."
@@ -690,15 +734,15 @@ def check_privacy(
         answer = "private" if repo == "." else visibility(repo, checkout)
         if answer is None:
             raise SettingsError(
-                f"placement stealth: cannot read the visibility of {repo}; fr refuses to put "
-                "a target's state in a tracking repo it cannot place (R24 privacy)"
+                f"placement stealth: cannot read the visibility of {redact_url(repo)}; fr refuses "
+                "to put a target's state in a tracking repo it cannot place (R24 privacy)"
             )
         seen[repo] = answer
     if more_visible(seen[ref.repo], seen[target]):
         raise SettingsError(
-            f"placement stealth: the tracking repo {ref.repo} is {seen[ref.repo]} and the "
-            f"target {target} is {seen[target]}: its state would be more visible than its "
-            "code (R24 privacy). Use a tracking repo no more visible than the target"
+            f"placement stealth: the tracking repo {ref.shown_repo} is {seen[ref.repo]} and the "
+            f"target {redact_url(target)} is {seen[target]}: its state would be more visible than "
+            "its code (R24 privacy). Use a tracking repo no more visible than the target"
         )
     _PRIVACY_OK.add((ref.text, target))
 
@@ -724,12 +768,9 @@ def _remote_has(ref: StealthRef, cwd: Path) -> bool:
     )
     if probe.returncode in (0, 2):
         return probe.returncode == 0
-    from fr._hosts import redact_url
-    from fr.debt.render import redact  # git's own text names `https://<token>@host`
-
-    why = redact((probe.stderr or probe.stdout or "git ls-remote failed").strip())
+    why = _said(probe.stderr or probe.stdout or "git ls-remote failed")
     raise SettingsError(
-        f"placement stealth: the tracking repo {redact_url(ref.repo)} is unreachable ({why}); fr "
+        f"placement stealth: the tracking repo {ref.shown_repo} is unreachable ({why}); fr "
         "refuses before writing anything (R24 fail-fast)"
     )
 
@@ -765,14 +806,14 @@ def _create_branch(
         landed = push_ref_cas(wt, "origin", commit, f"refs/heads/{ref.branch}", expected_old=None)
     except GitError as e:
         raise SettingsError(
-            f"placement stealth: the tracking repo {ref.repo} {push_verb(e)} the new branch "
-            f"{ref.branch!r} ({str(e).strip()}); nothing was written here (R24)"
+            f"placement stealth: the tracking repo {ref.shown_repo} {push_verb(e)} the new branch "
+            f"{ref.branch!r} ({_said(str(e))}); nothing was written here (R24)"
         ) from e
     if not landed:
         from fr.settings import BranchRaceError
 
         raise BranchRaceError(
-            f"placement stealth: another host created {ref.branch!r} on {ref.repo} first "
+            f"placement stealth: another host created {ref.branch!r} on {ref.shown_repo} first "
             "(the create-only lease was lost); nothing was forced (review p4-r1)"
         )
 
@@ -827,8 +868,8 @@ def check_config_branch(root: Path, ref: StealthRef) -> None:
     )  # fmt: skip
     if done.returncode != 0:
         raise SettingsError(
-            f"placement stealth: cannot fetch {cref.text} to inspect it: "
-            f"{(done.stderr or 'git fetch failed').strip()} (R24 fail-fast)"
+            f"placement stealth: cannot fetch {cref.shown} to inspect it: "
+            f"{_said(done.stderr or 'git fetch failed')} (R24 fail-fast)"
         )
     try:
         refuse_foreign_config(
@@ -927,14 +968,14 @@ def write_target_settings(
                 base_ref=_remote_ref(cref), rel=new_rel, text=text, message=message,
             )  # fmt: skip
             after = (
-                f"; once it merges, fr brings {ref.text}:{target}/{LEGACY_TARGET_SETTINGS} in "
+                f"; once it merges, fr brings {ref.shown}:{target}/{LEGACY_TARGET_SETTINGS} in "
                 "step (before fr 9.2)"
                 if transition.keeps_old_copy()
                 else ""
             )
             print(
                 f"fr: {describe(url)}: the change to {new_rel} waits for review on "
-                f"{cref.text}{after}",
+                f"{cref.shown}{after}",
                 file=sys.stderr,
             )
             return url
@@ -958,8 +999,8 @@ def settle_differing_target(
 
     del new_text
     cref = config_ref(ref)
-    new_at = f"{cref.text}:{target}/{TARGET_SETTINGS} ({new_sha})"
-    old_at = f"{ref.text}:{target}/{LEGACY_TARGET_SETTINGS} ({old_sha})"
+    new_at = f"{cref.shown}:{target}/{TARGET_SETTINGS} ({new_sha})"
+    old_at = f"{ref.shown}:{target}/{LEGACY_TARGET_SETTINGS} ({old_sha})"
     old_blob = _blob(
         worktree_path(root, ref), f"{_remote_ref(ref)}:{target}/{LEGACY_TARGET_SETTINGS}"
     )
@@ -987,7 +1028,7 @@ def sync_plan_target(root: Path, ref: StealthRef, target: str) -> Any:
     wt = ensure_worktree(root, ref)
     clone = worktree_path(root, cref)
     new_rel, old_rel = f"{target}/{TARGET_SETTINGS}", f"{target}/{LEGACY_TARGET_SETTINGS}"
-    new_at, old_at = f"{cref.text}:{new_rel}", f"{ref.text}:{old_rel}"
+    new_at, old_at = f"{cref.shown}:{new_rel}", f"{ref.shown}:{old_rel}"
     if not (clone / ".git").exists():
         return SyncPlan(new_at, old_at, "none")
     ensure_worktree(root, cref)
@@ -1009,7 +1050,7 @@ def sync_plan_target(root: Path, ref: StealthRef, target: str) -> Any:
         # as quiet checks `parse_switch_text`): a malformed one refuses here.
         from fr.settings.load import parse_target_text
 
-        parse_target_text(new_text, f"{cref.text}:{new_rel}")
+        parse_target_text(new_text, f"{cref.shown}:{new_rel}")
         commits = changes_since(clone, _remote_ref(cref), new_rel, "")
         return SyncPlan(
             new_at, f"{old_at} (absent)", "absent", commits, new_text, tip, blob, unlabelled
@@ -1061,7 +1102,7 @@ def write_legacy_target(root: Path, ref: StealthRef, target: str, text: str, mes
             last = e
             continue
     raise SettingsError(
-        f"placement stealth: {ref.text} kept moving while fr wrote {rel}; "
+        f"placement stealth: {ref.shown} kept moving while fr wrote {rel}; "
         f"{_LEGACY_ATTEMPTS} compare-and-swap pushes were lost. Nothing was forced; run the "
         "command again"
     ) from last
@@ -1156,7 +1197,7 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
             # p4-r1: the lease alone would force HEAD over a tip it does not descend from
             raise StealthPushError(
                 f"placement stealth: cannot replay this state commit on the tip of "
-                f"{ref.text}; the step is NOT recorded (R24)"
+                f"{ref.shown}; the step is NOT recorded (R24)"
             )
         head = _git(wt, "rev-parse", "HEAD").stdout.strip()
         from fr.git_policy.boundaries import protect
@@ -1172,8 +1213,8 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
             )
         except GitError as e:
             raise StealthPushError(
-                f"placement stealth: the tracking repo {ref.repo} {push_verb(e)} the state push "
-                f"({str(e).strip()}); the step is NOT recorded here (R24)"
+                f"placement stealth: the tracking repo {ref.shown_repo} {push_verb(e)} the state "
+                f"push ({_said(str(e))}); the step is NOT recorded here (R24)"
             ) from e
         if landed:
             _git(wt, "update-ref", _remote_ref(ref), head)
@@ -1187,10 +1228,10 @@ def _push(wt: Path, ref: StealthRef, *, expected_tip: str | None = None) -> None
         if not _replay(wt, _remote_ref(ref)):
             raise StealthPushError(
                 f"placement stealth: cannot replay this state commit on the new tip of "
-                f"{ref.text}; the step is NOT recorded (R24)"
+                f"{ref.shown}; the step is NOT recorded (R24)"
             )
     raise StealthPushError(
-        f"placement stealth: {ref.text} kept moving ({_PUSH_ATTEMPTS} attempts); the step is "
+        f"placement stealth: {ref.shown} kept moving ({_PUSH_ATTEMPTS} attempts); the step is "
         "NOT recorded (R24)"
     )
 
@@ -1426,7 +1467,7 @@ def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
         raise SettingsError(f"placement stealth: {exc}; nothing to resume") from exc
     if found is None:
         raise SettingsError(
-            f"placement stealth: {ref.text} holds no run {run_id!r} for this target (looked "
+            f"placement stealth: {ref.shown} holds no run {run_id!r} for this target (looked "
             f"below {wt / target_dir(root)}); nothing to resume"
         )
     return found[1]
@@ -1462,7 +1503,7 @@ def prepare_resume(root: Path, ref: StealthRef, run_id: str) -> Resume:
     if fetched.returncode != 0:
         raise SettingsError(
             f"placement stealth: cannot fetch {branch!r} from the target's origin "
-            f"({(fetched.stderr or 'git fetch failed').strip()}); resume needs the code"
+            f"({_said(fetched.stderr or 'git fetch failed')}); resume needs the code"
         )
     recorded = data.get("product_head")
     if recorded is not None and not (isinstance(recorded, str) and is_full_sha(recorded)):

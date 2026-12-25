@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 
 FR_REPO_URL = "https://github.com/derio-net/super-fr"
@@ -69,7 +70,8 @@ def default_ls_remote(tag: str) -> str:
     except (OSError, subprocess.SubprocessError) as e:
         raise FrPinError(str(e)) from e
     if done.returncode != 0:
-        raise FrPinError(done.stderr.strip() or f"git ls-remote exited {done.returncode}")
+        said = without_url_creds(done.stderr.strip())  # `insteadOf` may give the URL a token
+        raise FrPinError(said or f"git ls-remote exited {done.returncode}")
     return done.stdout
 
 

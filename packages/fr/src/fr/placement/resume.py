@@ -33,10 +33,19 @@ ASKED: Final = ("to", "tracking", "run")
 
 def same_move(state: Mapping[str, Any], to: str, tracking: str | None, run: str | None) -> bool:
     """Whether these options name the move *state* is of. A run's move takes its tracking ref
-    from its workspace, so one that is not given there is the recorded one."""
+    from its workspace, so one that is not given there is the recorded one. A ref is compared
+    without its credentials: a message shows none, and the move goes on with the recorded one."""
+    recorded = state.get("tracking")
     if run is not None and tracking is None:
-        tracking = state.get("tracking")
-    return (state.get("to"), state.get("tracking"), state.get("run")) == (to, tracking, run)
+        tracking = recorded
+    return (state.get("to"), _shown(recorded), state.get("run")) == (to, _shown(tracking), run)
+
+
+def _shown(tracking: object) -> str | None:
+    """A tracking ref for a message or for `same_move`, never with a credential."""
+    from fr.placement.stealth import shown_ref
+
+    return None if tracking is None else shown_ref(str(tracking))
 
 
 def _toplevel(root: Path) -> Path:
@@ -54,6 +63,7 @@ def _up(root: Path, state: Mapping[str, Any]) -> str:
     """The command that makes the workspace of a run's move again, under the placement that the
     move had given it when it went: fr keeps that, and takes no other one."""
     from fr.isolation.types import load_state
+    from fr.placement.stealth import command_ref
 
     branch = str(state.get("branch") or "")
     try:
@@ -63,7 +73,7 @@ def _up(root: Path, state: Mapping[str, Any]) -> str:
     moved = kept.placement != paths.STEALTH if kept is not None else "switch" in state["done"]
     argv = ["fr", "isolation", "up"]
     if not moved:
-        argv += ["--stealth", str(state.get("tracking"))]
+        argv += ["--stealth", command_ref(str(state.get("tracking")))]
     argv += ["--branch", branch]
     if not branch or not all(part.isprintable() for part in argv):
         return "`fr isolation up` for its branch"
@@ -93,9 +103,10 @@ def elsewhere(state: Mapping[str, Any], root: Path) -> str | None:
     ref = tracking.get("ref") if isinstance(tracking, dict) else None
     if marker.get("placement") == paths.STEALTH and ref == state.get("tracking"):
         return None
+    named = forms.plain(str(_shown(state.get("tracking"))))
     return (
         "its state file does not say in which workspace it was started (an older fr began it), and "
-        f"this is no stealth workspace of {forms.plain(str(state.get('tracking')))}: run {again} "
+        f"this is no stealth workspace of {named}: run {again} "
         "in the workspace of that run. Where that one is under another placement already, name it "
         'in the state file first: `"workspace": "<its directory>"`'
     )
@@ -125,7 +136,7 @@ def command(state: Mapping[str, Any]) -> str:
         if option == "tracking" and state.get("run") is not None:
             continue  # the workspace of the run names it
         if value is not None:
-            words += [f"--{option}", str(value)]
+            words += [f"--{option}", str(_shown(value) if option == "tracking" else value)]
     if not all(word.isprintable() for word in words):
         return "the command it was started with"
     return f"`{shlex.join(words)}`"

@@ -1467,12 +1467,16 @@ def fr_worktree_problem(fr_root: Path, *, dirty: bool = True) -> str | None:
 
 
 def _default_network(root: Path) -> Network:
+    """Runs one git argv that talks to origin. Its stderr comes back without credentials: every
+    refusal here prints it, and a remote's reply may repeat one."""
+
     def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        from fr.debt.render import redact
         from fr.git import git_env
 
         env = git_env({"GIT_TERMINAL_PROMPT": "0"})
         try:
-            return subprocess.run(
+            done = subprocess.run(
                 argv,
                 cwd=root,
                 env=env,
@@ -1485,6 +1489,8 @@ def _default_network(root: Path) -> Network:
             return subprocess.CompletedProcess(argv, 124, "", "timed out")
         except OSError as e:
             return subprocess.CompletedProcess(argv, 127, "", str(e))
+        done.stderr = redact(done.stderr)
+        return done
 
     return run
 

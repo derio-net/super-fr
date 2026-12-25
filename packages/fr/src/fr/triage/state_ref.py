@@ -47,6 +47,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
+from fr._hosts import redact_url
 from fr.triage import gitseam, state_sync
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
@@ -222,13 +223,14 @@ def ref_lease(state_dir: Path) -> tuple[bool, bytes | None] | None:
             f"{state_dir} records no state ref it was fetched from or pushed to, so the drive "
             "lease on it could not be read"
         )
+    shown = redact_url(remote)
     try:
         cwd = _repo(state_dir, None)
         now = gitseam.fetch_ref(cwd, remote, ref)
     except gitseam.GitError as exc:
-        raise TriageError(f"the state ref {ref} on {remote} could not be read: {exc}") from exc
+        raise TriageError(f"the state ref {ref} on {shown} could not be read: {exc}") from exc
     if now is None:
-        raise TriageError(f"the state ref {ref} on {remote} could not be read: it is gone")
+        raise TriageError(f"the state ref {ref} on {shown} could not be read: it is gone")
     if now == sha:
         return False, None
     blobs = {rel: blob for _m, blob, rel in gitseam.tree_files(cwd, now)}
@@ -352,7 +354,7 @@ def fetch_state(
         )
         if clashes and not discard_local:
             raise StateRefConflict(
-                f"{state_dir} has changes not pushed to {ref} on {remote_repo} "
+                f"{state_dir} has changes not pushed to {ref} on {redact_url(remote_repo)} "
                 f"({', '.join(clashes)}), and the ref has moved since: fetching would "
                 "overwrite them. Copy them aside, then `fr triage state fetch "
                 "--discard-local` and apply them again"
@@ -409,7 +411,7 @@ def push_state(
     from fr.triage.privacy import guard_state
 
     cwd = _repo(state_dir, repo)
-    ref = ref_name(scope_id)
+    ref, shown = ref_name(scope_id), redact_url(remote_repo)
     parent = expected_old if expected_old and gitseam.has_commit(cwd, expected_old) else None
     sha = gitseam.commit_tree_from_paths(
         cwd, state_dir, ref_entries(state_dir), parent=parent, message=f"fr triage state {ref}"
@@ -457,17 +459,16 @@ def push_state(
             landed = gitseam.push_ref_cas(cwd, remote_repo, sha, ref, expected_old=None)
     except gitseam.PushRefusedError as exc:
         raise StateRefPushRefused(
-            f"{remote_repo} refused the push of {ref} (not another writer: the ref did not "
-            f"move): {exc}"
+            f"{shown} refused the push of {ref} (not another writer: the ref did not move): {exc}"
         ) from exc
     except gitseam.TransientPushError as exc:
         raise StateRefPushFailed(
-            f"the push of {ref} to {remote_repo} did not complete (a failed connection, not a "
+            f"the push of {ref} to {shown} did not complete (a failed connection, not a "
             f"refusal): {exc}"
         ) from exc
     if not landed:
         raise StateRefConflict(
-            f"{ref} on {remote_repo} is no longer {expected_old or 'absent'}: another writer "
+            f"{ref} on {shown} is no longer {expected_old or 'absent'}: another writer "
             f"pushed it. {RETRY_LINE}"
         )
     try:
@@ -527,7 +528,7 @@ def release_lease_ref(
     from fr.triage.lease import LEASE_FILE, Lease, holder_of
 
     cwd = _repo(state_dir, repo)
-    ref = ref_name(scope_id)
+    ref, shown = ref_name(scope_id), redact_url(remote_repo)
     if expected_old is None:
         return "nothing", "this state was never fetched or pushed, so the ref holds no lease of it"
     if not gitseam.has_commit(cwd, expected_old):
@@ -549,11 +550,14 @@ def release_lease_ref(
     try:
         landed = gitseam.push_ref_cas(cwd, remote_repo, sha, ref, expected_old=expected_old)
     except gitseam.PushRefusedError as exc:
-        return "lost", f"{remote_repo} refused the push: {exc}"
+        return "lost", f"{shown} refused the push: {exc}"
     except gitseam.TransientPushError as exc:
-        return "unconfirmed", f"the push to {remote_repo} did not complete: {exc}"
+        return "unconfirmed", f"the push to {shown} did not complete: {exc}"
     if not landed:
-        return "lost", f"{ref} moved or is gone on {remote_repo}: another writer pushed it"
+        return (
+            "lost",
+            f"{ref} moved or is gone on {shown}: another writer pushed it",
+        )
     try:
         _write_base(state_dir, sha, remote=remote_repo, ref=ref)
     except OSError as exc:  # it landed: never report it as not done (l-errors-r4)

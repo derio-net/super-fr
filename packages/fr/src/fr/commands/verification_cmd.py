@@ -361,7 +361,7 @@ def prerelease_cmd(
     It dispatches the `prerelease.yml` workflow, then prints the rc tag and the install
     source (`git+<remote>@<tag>`) that the `prerelease` strategy installs from."""
     from fr import hostclient
-    from fr._hosts import slug_from_url
+    from fr._hosts import redact_url, slug_from_url
     from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
     from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_name
     from fr.real_ghclient import workflow_run_args
@@ -414,4 +414,5 @@ def prerelease_cmd(
         console.print(f"dispatched {PRERELEASE_WORKFLOW} for {branch}", soft_wrap=True)
     console.print(f"rc tag (once the workflow has run): {tag}", soft_wrap=True)
     console.print("install source for `{source}`:", soft_wrap=True)
-    console.print(f"{pip_source(url)}@{tag}", soft_wrap=True, markup=False)
+    source = url if url.startswith("ssh://") else redact_url(url)  # ssh needs its user
+    console.print(f"{pip_source(source)}@{tag}", soft_wrap=True, markup=False)

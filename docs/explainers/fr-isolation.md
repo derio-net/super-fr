@@ -294,6 +294,14 @@ request when they change the settings or move a file there. `fr init scaffold` o
 under quiet it writes nothing and prints the files to propose and commit, and under stealth it
 refuses.
 
+**When fr cannot see the configuration.** A fresh clone of a quiet repo has no `fr-config`
+worktree. fr then reads the files from `origin/fr-config` as last fetched, and makes no
+worktree. A clone that is shallow, or that fetches one branch only, may lack that branch. A
+quiet repo looks like a `repo` one there. So fr refuses to use a workflow shape, a
+verification strategy or a profiles file that it finds in the product checkout. The error
+names the `git` commands that fetch the rest. `fr services` also says when the stealth
+configuration clone is missing, instead of showing the defaults alone.
+
 **Moving an older repo.** `fr migrate artifacts --yes`, or the migration that runs before an
 fr command in a workspace, moves each old file. Under `repo` it is a rename in one
 `chore(fr): migrate` commit. Under quiet and stealth the result depends on the
@@ -301,6 +309,10 @@ configuration branch. If the branch does not exist yet, fr creates it with every
 and pushes it. If the branch exists without a file, fr proposes that file in a pull request.
 The product file then stays until the pull request merges and you run the migration again.
 If the branch holds the file with other bytes, fr refuses that file and keeps both.
+
+A branch cut before the repo moved to quiet still has the old files. One that the branch did
+not change needs nothing: it goes when you merge the default branch. For a changed profiles
+file, run `fr placement migrate-branch` in the workspace. It proposes the change to `fr-config`.
 
 The migration moves only the bytes that the default branch has committed. It does not move
 a file that git does not track. It removes a file from the product only when the fetched branch holds the same bytes. If the push is refused, nothing leaves

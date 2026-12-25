@@ -25,7 +25,7 @@ import yaml
 from fr.commands.common import resolve_repo_root
 from fr.commands.hosts_capacity_cmd import capacity_cmd, release_cmd
 from fr.config.space import rel
-from fr.forge_body import hidden
+from fr.forge_body import escape_hidden
 from fr.stations.check import NO_SPACE
 from fr.stations.reach import profiles_problem
 
@@ -46,18 +46,12 @@ _NO_DISPATCH = (
 )
 
 
-def _clean(text: str) -> str:
-    """*text* with every hidden character (`fr.forge_body.hidden`) shown escaped: text from a
-    file or a probe never moves the cursor, colours the terminal or reorders what it says."""
-    return "".join(ch.encode("unicode_escape").decode() if hidden(ch) else ch for ch in text)
-
-
 def _say(line: str = "") -> None:
-    typer.echo(_clean(line))
+    typer.echo(escape_hidden(line))
 
 
 def _die(message: str) -> typer.Exit:
-    typer.echo(_clean(f"fr hosts: {message}"), err=True)
+    typer.echo(escape_hidden(f"fr hosts: {message}"), err=True)
     return typer.Exit(2)
 
 

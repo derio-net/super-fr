@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from uuid import uuid4
 
-from fr._hosts import detect_backend
+from fr._hosts import detect_backend, without_url_creds
 from fr.artifacts.layout import layout_over
 from fr.artifacts.paths import KIND_DIRS
 from fr.hostclient import FORGE_ERRORS, client_for
@@ -165,7 +165,7 @@ class LocalWorktreeDevcontainerTarget:
     ) -> IsolationState:
         if acts_for is not None and stealth is not None:  # R13a: quiet devcontainers only
             raise IsolationError(
-                f"--acts-for {acts_for} --stealth {stealth.text}: a stealth gate workspace is "
+                f"--acts-for {acts_for} --stealth {stealth.shown}: a stealth gate workspace is "
                 "never a devcontainer (each stealth commit pushes to the tracking repo at once, "
                 "which would need its credentials in the container); bring it up with "
                 "FR_ISOLATION_TARGET=worktree. Nothing was created"
@@ -617,7 +617,7 @@ class LocalWorktreeDevcontainerTarget:
         prints key material, tokens, or ssh-agent socket contents/paths —
         presence/absence only (see `_ssh_agent_probe`)."""
         remote = self.run(["git", "-C", str(state.worktree), "remote", "-v"])
-        remotes = [ln for ln in (remote.stdout or "").splitlines() if ln.strip()]
+        remotes = [ln for ln in without_url_creds(remote.stdout or "").splitlines() if ln.strip()]
         backend = detect_backend(self.repo_root)
         cli = self._CLI_FOR_BACKEND.get(backend, "gh")
         pr_label = self._PR_LABEL.get(backend, "PR")

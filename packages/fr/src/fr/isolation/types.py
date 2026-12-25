@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
-import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 from fr.artifacts.atomic import write_text_atomic
@@ -268,10 +267,19 @@ def carried_state(
             f"(`fr isolation down --branch {branch}` finishes it)"
         )
     if prior is not None and tracking is not None and prior.tracking not in (None, tracking):
+        from fr.placement.stealth import shown_ref
+
+        if shown_ref(str(prior.tracking)) == shown_ref(tracking):
+            raise IsolationError(
+                f"{state_path(repo_root, branch)}: this workspace tracks its state in "
+                f"{shown_ref(tracking)} with other credentials in the URL; name the ref as "
+                "`tracking.ref` in the workspace's `.fr-isolation` has it"
+            )
         raise IsolationError(
             f"{state_path(repo_root, branch)}: this workspace tracks its state in "
-            f"{prior.tracking}, not {tracking}; fr will not move a live stealth workspace "
-            f"between tracking repos (`fr isolation down --branch {branch}` finishes it)"
+            f"{shown_ref(str(prior.tracking))}, not {shown_ref(tracking)}; fr will not move "
+            "a live stealth workspace between tracking repos "
+            f"(`fr isolation down --branch {branch}` finishes it)"
         )
     return IsolationState(
         repo_root=repo_root,
@@ -617,20 +625,17 @@ def profiles_config(repo_root: Path, *, unknown_ok: bool = False) -> dict[str, A
     env-files, the ops profile and the services fr trusts, so they are read from the
     configuration branch's fetched tip and, unless that branch is protected, without
     their security-relevant keys (`fr.config.degraded.read_profiles`, review p4-r3): the
-    repo degrades, it is never locked out. *unknown_ok* is for read-only callers, which
-    take that degraded view when protection cannot be read."""
+    repo degrades, it is never locked out. Under `repo` the file is the product's own, and a
+    clone that may lack the configuration branch refuses (`product_profiles`). *unknown_ok* is
+    for read-only callers, which take the degraded view when protection cannot be read."""
+    from fr.config.degraded import product_profiles, read_profiles
     from fr.config.space import config_space
 
     cfg = profiles_path(repo_root)
     space = config_space(Path(repo_root))
-    if space.placement != "repo":
-        from fr.config.degraded import read_profiles
-
-        data = read_profiles(space, cfg, unknown_ok=unknown_ok)
-        return {} if data is None else cast(dict[str, Any], data)
-    if cfg.is_file():
-        return yaml.safe_load(cfg.read_text()) or {}
-    return {}
+    read = product_profiles if space.placement == "repo" else read_profiles
+    data = read(space, cfg, unknown_ok=unknown_ok)
+    return {} if data is None else cast(dict[str, Any], data)
 
 
 def secrets_env_file(repo_name: str, profile: str) -> Path:

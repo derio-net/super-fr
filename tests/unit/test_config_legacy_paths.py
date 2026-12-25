@@ -216,6 +216,9 @@ def test_validate_plans_ignores_the_old_plan_config_under_quiet_and_stealth(
     plan = _old_plan_config(root)
     bin_dir = tmp_path_factory.mktemp("bin")
     config_file = bin_dir / "fr-config" / ".fr" / "plan-config.yaml"  # absent
+    # from a checkout that is there: the quiet worktree, or the stealth clone above the target
+    (bin_dir / "fr-config" / ".git").mkdir(parents=True)
+    (bin_dir / ".git").mkdir()
     stub = _open_side_fr(
         bin_dir,
         f"FR_PLACEMENT={placement}",

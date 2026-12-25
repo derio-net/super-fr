@@ -91,10 +91,10 @@ def place_of(product: Path) -> Place:
         if not (clone / ".git").exists():
             raise ConvertError(
                 f"the tracking worktree {clone} is gone; re-create it with "
-                f"`fr isolation up --stealth {ref.text}`, then convert"
+                f"`fr isolation up --stealth {stealth.command_ref(ref.text)}`, then convert"
             )
         return Place(placement, product, clone, ref.branch, target, clone,
-                     f"{target}/ of {ref.text}")  # fmt: skip
+                     f"{target}/ of {ref.shown}")  # fmt: skip
     derived = quiet.worktree_path(product)
     shared = recorded_checkout(product, marker_at(product), derived) or derived
     if (shared / ".git").exists() and paths._common_dir(shared) != paths._common_dir(product):

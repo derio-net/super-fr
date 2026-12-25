@@ -157,6 +157,51 @@ done
 
 if [ -z "$PROFILE" ]; then
   PROFILE="$FR_PLAN_CONFIG_FILE"
+  # Under quiet a fresh clone and CI have no `fr-config` worktree: the format is the fetched
+  # branch's then, and a file missing from a missing checkout is not "no format" (gh#2197).
+  _fr_space="${FR_PLAN_CONFIG_FILE%/.fr/plan-config.yaml}"
+  _fr_blob="refs/remotes/origin/fr-config:.fr/plan-config.yaml"
+  _fr_fetched=0
+  if git -C "$REPO_ROOT" rev-parse --verify -q "${_fr_blob%%:*}^{commit}" >/dev/null 2>&1; then _fr_fetched=1; fi
+  _fr_unseen=0  # 1: the format is the fetched branch's, for there is no checkout to read it from
+  case "$FR_PLACEMENT_SEEN" in
+    quiet) [ -e "$_fr_space/.git" ] || _fr_unseen=1 ;;
+    unknown*) _fr_unseen="$_fr_fetched" ;;
+  esac
+  if [ "$_fr_unseen" = 1 ]; then
+    if [ "$_fr_fetched" = 0 ]; then
+      echo "fr: cannot read the plan format: origin/fr-config was not fetched; run git fetch origin fr-config:refs/remotes/origin/fr-config, then validate again" >&2
+      exit 2
+    fi
+    if git -C "$REPO_ROOT" cat-file -e "$_fr_blob" 2>/dev/null; then
+      PROFILE="$(mktemp)"
+      trap 'rm -f "$PROFILE"' EXIT
+      git -C "$REPO_ROOT" cat-file blob "$_fr_blob" > "$PROFILE"
+    fi
+  elif [ "$FR_PLACEMENT_SEEN" = stealth ] && [ "$_fr_space" != "$REPO_ROOT" ] \
+    && [ ! -e "${_fr_space%/*}/.git" ]; then
+    # The tracking clone beside it is asked: no `<branch>-config` there means no format.
+    _fr_clone="${_fr_space%/*}"
+    _fr_track="${_fr_clone%-config}"
+    _fr_branch="$(git -C "$_fr_track" symbolic-ref -q --short HEAD 2>/dev/null)" || _fr_branch=""
+    _fr_rc=1
+    if [ -n "$_fr_branch" ] && [ -e "$_fr_track/.git" ]; then
+      _fr_rc=0
+      git -C "$_fr_track" ls-remote --exit-code origin "refs/heads/$_fr_branch-config" >/dev/null 2>&1 || _fr_rc=$?
+    fi
+    if [ "$_fr_rc" -ne 2 ]; then
+      echo "fr: cannot read the plan format: the stealth configuration clone $_fr_clone does not exist; fr isolation up makes it" >&2
+      exit 2
+    fi
+  elif [ ! -f "$PROFILE" ] && [ "$_fr_fetched" = 0 ] \
+    && { [ -z "$FR_PLACEMENT_SEEN" ] || [ "$FR_PLACEMENT_SEEN" = repo ]; }; then
+    # A quiet repo looks like a `repo` one in a clone that lacks fr-config, so say so.
+    _fr_every="$(git -C "$REPO_ROOT" config --get-all remote.origin.fetch 2>/dev/null)" || _fr_every=""
+    if [ -n "$_fr_every" ] && { ! printf '%s\n' "$_fr_every" | grep -qF 'refs/heads/*:' \
+      || [ "$(git -C "$REPO_ROOT" rev-parse --is-shallow-repository 2>/dev/null)" = true ]; }; then
+      echo "fr: using the default plan format: this clone may lack the branch that holds .fr/plan-config.yaml (it is shallow or fetches some branches only)" >&2
+    fi
+  fi
 fi
 
 if [ -f "$PROFILE" ]; then

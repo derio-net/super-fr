@@ -206,10 +206,13 @@ def is_settled(repo: Path, ref: str) -> bool:
 def forget() -> None:
     """Drop every cached answer and exported tip: the next ask reads the forge (and
     fetches) again."""
+    from fr.config import degraded
     from fr.config.tip import drop_exports
     from fr.triage import config_trust
 
     config_trust.forget()
+    degraded._TIP_FILES.clear()
+    degraded._LACKS.clear()
     _CACHE.clear()
     _FETCHED.clear()
     drop_exports()
@@ -546,8 +549,12 @@ def fetch_tip(
             file=sys.stderr,
         )
     else:
+        from fr.config import degraded
+
         _fetch(repo, space.ref.removeprefix("origin/"), ref, what, command)
         _FETCHED.add((str(repo), ref))
+        degraded._TIP_FILES.clear()
+        degraded._LACKS.clear()
 
 
 def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:
@@ -577,10 +584,12 @@ def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:
         same = slug is not None and slug.removesuffix(".git").lower() == checked.lower()
     if same:
         return
+    from fr._hosts import redact_url
+
     raise UncheckedTipError(
-        f"fr will not {what}: the origin of {repo} ({url or 'none'}) is not the repository "
-        f"whose protection fr read ({checked}), so its tip proves nothing; point origin back "
-        f"at {checked} (`git -C {repo} remote set-url origin <url>`)"
+        f"fr will not {what}: the origin of {repo} ({redact_url(url) or 'none'}) is not the "
+        f"repository whose protection fr read ({checked}), so its tip proves nothing; point "
+        f"origin back at {checked} (`git -C {repo} remote set-url origin <url>`)"
     )
 
 
@@ -605,10 +614,12 @@ def _fetch(repo: Path, branch: str, ref: str, what: str, command: str | None) ->
         ["git", "fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:{ref}"]
     )
     if done.returncode != 0:
+        from fr.debt.render import redact
+
         remedy = f"; `{command} --no-fetch` reads the last fetched tip" if command else ""
         raise UncheckedTipError(
             f"fr will not {what}: cannot fetch {branch} from origin "
-            f"({(done.stderr or 'git fetch failed').strip()}), so fr cannot tell which tip "
+            f"({redact((done.stderr or 'git fetch failed').strip())}), so fr cannot tell which tip "
             f"was reviewed; check the remote (`git -C {repo} remote -v`){remedy}"
         )
 
