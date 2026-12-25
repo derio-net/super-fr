@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:f4cf4ac6bf1cc2a09bb35d5d96586cec59b1f13036587b444a1072822051b2ff body:1e24d7e22004c186575099a3ab0246d4875a25a23514c76afc06ff5d3b80ee29
+// fr-omp-extension sha256:70accea272f40d714582bba50ac86f07483f83fa8b216bb0c368e2bc1b247512 body:90880a4e589a30caba80662a7e0dd117096e068da86a7f99778e7ab6909a85b0
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1793,14 +1793,13 @@ function isThere(path, base) {
 function listEntries(path, base) {
   if (!/[;,\s]/.test(path) || !/[*?[{]/.test(path) && isThere(path, base))
     return [];
+  const cut = (separator) => path.split(separator).map((entry) => entry.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  const there = (entry) => isThere(entry, base);
   if (path.includes(";"))
-    return path.split(";");
-  const there = (part) => isThere(part, base);
-  const commas = path.split(",").filter((part) => part.trim() !== "");
-  if (path.includes(",") && commas.some(there))
-    return commas;
-  const parts = path.split(/[,\s]+/).filter(Boolean);
-  return parts.every(there) ? parts : [];
+    return cut(";");
+  if (path.includes(",") && cut(",").some(there))
+    return cut(",");
+  return [cut(/\s+/), cut(/[,\s]+/)].find((entries) => entries.every(there)) ?? [];
 }
 function writeTargets(toolName, input, base) {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName))

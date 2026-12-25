@@ -235,10 +235,20 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
   test("spaced, listed-looking and quoted names of a workspace file are allowed from anywhere", async () => {
     mkdirSync(join(repos.workspace, "my dir"));
     for (const name of ["my file.ts", "a,b.ts", "a;b.ts", "my dir/x.ts"]) writeFileSync(join(repos.workspace, name), "x\n");
-    const edits = ["my file.ts", "a,b.ts", "a;b.ts", "my dir", "my dir/x.ts", "my dir/new.ts", "my dir/*.ts"].map((name) => ({
+    const ws = repos.workspace;
+    const names = ["my file.ts", "a,b.ts", "a;b.ts", "my dir", "my dir/x.ts", "my dir/new.ts", "my dir/*.ts"];
+    const lists = [
+      `${ws}/hello.txt, ${ws}/src/app.js`,
+      `${ws}/hello.txt; ${ws}/src; `,
+      `${ws}/hello.txt ${ws}/src/app.js`,
+      `${ws}/hello.txt;"${ws}/my file.ts"`,
+      `${ws}/hello.txt "${ws}/src/app.js"`,
+      `${ws}/hello.txt, ${ws}/src/*.js`,
+    ];
+    const edits = [...names.map((name) => `${ws}/${name}`), ...lists].map((path) => ({
       toolName: "ast_edit",
       toolCallId: "t",
-      input: { ops: [{ pat: "a", out: "b" }], paths: [`${repos.workspace}/${name}`] },
+      input: { ops: [{ pat: "a", out: "b" }], paths: [path] },
     }));
     const moves = ['"', "'", ""].map((quote) => ({
       toolName: "edit",

@@ -284,16 +284,17 @@ function isThere(path: string, base: string | undefined): boolean {
 
 /** The entries omp makes of one `ast_edit` path (d-r5), by its own rule: none when the whole is
  * there (a glob never is); else split on `;`; else on `,` when some part is there; else on
- * spaces, or on any of the three, when every part is. So a name with a space or a comma stays
- * one path (d-r10). */
+ * spaces, or on both, when every part is. So a name with a space or a comma stays one path
+ * (d-r10). An entry is trimmed and its double quotes come off before omp uses it, so it is never
+ * judged with them on (d-r14). */
 function listEntries(path: string, base: string | undefined): string[] {
   if (!/[;,\s]/.test(path) || (!/[*?[{]/.test(path) && isThere(path, base))) return [];
-  if (path.includes(";")) return path.split(";");
-  const there = (part: string) => isThere(part, base);
-  const commas = path.split(",").filter((part) => part.trim() !== "");
-  if (path.includes(",") && commas.some(there)) return commas;
-  const parts = path.split(/[,\s]+/).filter(Boolean);
-  return parts.every(there) ? parts : [];
+  const cut = (separator: string | RegExp) =>
+    path.split(separator).map((entry) => entry.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  const there = (entry: string) => isThere(entry, base);
+  if (path.includes(";")) return cut(";");
+  if (path.includes(",") && cut(",").some(there)) return cut(",");
+  return [cut(/\s+/), cut(/[,\s]+/)].find((entries) => entries.every(there)) ?? [];
 }
 
 /** What the gate must judge for one `tool_call`. `base` is the directory its relative paths
