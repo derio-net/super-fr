@@ -1347,13 +1347,34 @@ def test_a_step_owed_only_under_another_id_is_discharged_with_no_supersede(repo:
     assert _open_owed(repo) == []
 
 
+def test_an_owed_outcome_is_its_steps_whatever_name_its_key_holds(repo: Path) -> None:
+    """A spec and its journal renamed by hand: the old key names a spec fr does not know."""
+    _owed_step(repo)
+    path = journal_path(repo, "spec", SLUG)
+    path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    again = _outcome("--step", "1", "--owed", "--why", "not yet", "--supersede")
+    assert again.exit_code == 0, again.output
+    assert len(_open_owed(repo)) == 1
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == []
+    assert res.output.count("Closes acme/widgets#7") == 1, res.output
+
+
 def test_an_owed_entry_keyed_by_a_name_the_spec_had_is_the_steps(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A conversion renames the spec and leaves the keys its journal holds."""
     from fr.artifacts.layout import TodayLayout
 
-    _owed_step(repo)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=False)
+    _owe_by_key(repo)
     path = journal_path(repo, "spec", SLUG)
     path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
     monkeypatch.setattr(

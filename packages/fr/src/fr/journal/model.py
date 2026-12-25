@@ -82,6 +82,8 @@ OWED_KEY_RE = re.compile(
     r"^(spec:[\w.][\w.-]*#step\d+|plan:[\w.][\w.-]*#p\d+|row:[\w.][\w.-]*"
     r"|issue:[\w.][\w.-]*/[\w.-]+#\d+)$"
 )
+STEP_OUTCOME_RE = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
+"""The id `fr closeout outcome` gives the outcome of Test Plan step <n>."""
 OWED_FIELDS = ("what", "why", "how", "owed_key")
 """The body lines an `owed` entry carries, in this order (spec §E)."""
 
@@ -1027,21 +1029,32 @@ def open_owed_ids(entries: list[JournalEntry]) -> list[str]:
     ]
 
 
+def owed_steps(entries: list[JournalEntry]) -> dict[str, int | str]:
+    """Owed id -> the Test Plan step it is owed for: the number an outcome's id gives
+    (`test-plan-step-<n>`, whatever name of the spec its key holds, for a spec may be renamed),
+    also for another entry with the key of such an outcome; else its own
+    `spec:<slug>#step<n>` key. An owed row, phase or issue is of no step."""
+    owed = [(e.id, owed_key(e)) for e in entries if e.kind == "owed" and e.resolves is None]
+    numbers = {eid: int(m[1]) for eid, _ in owed if (m := STEP_OUTCOME_RE.match(eid))}
+    keyed = {eid: key for eid, key in owed if key is not None and key.startswith("spec:")}
+    of_key = {keyed[eid]: n for eid, n in numbers.items() if eid in keyed}
+    return {**{eid: of_key.get(key, key) for eid, key in keyed.items()}, **numbers}
+
+
 def owed_superseded(entries: list[JournalEntry]) -> dict[str, str]:
-    """Owed id -> the later owed entry of the same Test Plan step that replaces it. Only a
-    `spec:<slug>#step<n>` key names a step: the outcome of a step is recorded again, while two
-    owed rows or issues with one key are two obligations."""
-    latest: dict[str, str] = {}
+    """Owed id -> the later owed entry of the same Test Plan step (`owed_steps`) that replaces
+    it: the outcome of a step is recorded again, while two owed rows or issues with one key are
+    two obligations."""
+    steps = owed_steps(entries)
+    latest: dict[int | str, str] = {}
     superseded: dict[str, str] = {}
     for e in entries:
-        if e.kind != "owed" or e.resolves is not None:
+        if e.resolves is not None or e.id not in steps:
             continue
-        key = owed_key(e)
-        if key is None or not key.startswith("spec:"):
-            continue
-        if key in latest:
-            superseded[latest[key]] = e.id
-        latest[key] = e.id
+        step = steps[e.id]
+        if step in latest:
+            superseded[latest[step]] = e.id
+        latest[step] = e.id
     return superseded
 
 
