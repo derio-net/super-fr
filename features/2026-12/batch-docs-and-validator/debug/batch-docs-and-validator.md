@@ -45,3 +45,8 @@ The stale and uncovered findings go through fr.docs.stamps.shown, and so do the 
 ### fix-prose · finding [fixed] · Guidance matches the engine
 
 super-fr#2143 r2-r12 and r15-r18 in the triage and wave-driver pages, the triage skill with its mirrors, and the command help; #2151 README; #2152 AGENTS.md; #2168 the fr-goal page; #2222 docs-currency; #2249 docs/omp.md. #2201 needed no change: main already says it right.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-25T15:02:53+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A named plan is still judged by the product's format file when only origin/fr was fetched
+
+scripts/validate-plans.sh:178. An unknown placement with origin/fr but no origin/fr-config leaves PROFILE at the product's .fr/plan-config.yaml. Same on main, but contrary to this fix's claim that such a plan is refused.
