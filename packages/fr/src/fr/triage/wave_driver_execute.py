@@ -804,13 +804,9 @@ class ExecuteMixin(DriverState):
         if trackers_off is not None:
             return f"{line}; trackers not closed: {trackers_off}", True
         report = close_gate_trackers(
-            self.client(facts, repo),
-            repo,
-            action.pr,
-            action.gate,
-            why,
-            root=self.path_of(repo),
-        )
+            self.client(facts, repo), repo, action.pr, action.gate, why, root=self.path_of(repo),
+            authors=facts.config_for(repo).pr_authors,  # collected: no read of its own (R7)
+        )  # fmt: skip
         # the adopt close commands and the discharge lines (R12) follow the gate-pass line
         self._after_lines = [x for x in report.lines() if not x.startswith(("closed", "tracker"))]
         closed = report.summary()

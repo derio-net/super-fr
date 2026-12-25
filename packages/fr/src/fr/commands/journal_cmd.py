@@ -928,7 +928,7 @@ def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
     origin remote, review p3-r1) that `owned_owed_key` accepts for this very
     entry's key (review p3-r4). Never recommend closing an unchecked parent.
     The discharge is already recorded; this never changes the exit code."""
-    from fr.archive_followups import owed_identity, owned_owed_key
+    from fr.archive_followups import owed_identity, owned_owed_key, owners
     from fr.ghclient import require_closable
     from fr.hostclient import issue_command
     from fr.services import ServicesError
@@ -956,7 +956,7 @@ def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
         typer.echo(f"not closing {shown} ({type(e).__name__}: {e})")
         return
     is_open = str(issue.get("state") or "").upper() == "OPEN"
-    found = owned_owed_key(issue, me) if is_open else None
+    found = owned_owed_key(issue, owners(me)) if is_open else None  # the viewer alone
     if key is None or found != key:
         typer.echo(
             f"warning: not closing {shown} — it is not an open fr:owed issue this account "

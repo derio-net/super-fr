@@ -618,3 +618,52 @@ def test_r9_comments_off_adopts_links_and_dedupes_without_a_single_comment() -> 
     notes = [n for r in (*report.results, *linked.results) for n in r.notes]
     assert any("forge.comments: off" in n and "adopted" in n for n in notes), notes
     assert any("duplicate" in n for n in notes) and any("not linked" in n for n in notes)
+
+
+# --- 2026-12-batch-forge-writes R7: another pr_authors login's trackers and comments ---
+
+OTHER = "fr-two"
+
+
+def run2(c: FakeGhClient, *entries: PlanEntry, authors: frozenset[str]) -> ApplyReport:
+    plan = PlanFile(repo=REPO, entries=list(entries))
+    return apply_plan(Path("/nonexistent"), plan, list(entries), c, repo=REPO, issues=True,
+                      authors=authors)  # fmt: skip
+
+
+@pytest.mark.parametrize(("author", "reused"), [(OTHER, True), (STRANGER, False)])
+def test_a_tracker_by_another_pr_authors_login_is_reused_never_filed_twice(
+    author: str, reused: bool
+) -> None:
+    c = client()
+    tracker(c, 5, t.tracker_body(KEY, "fleet: phase 3", "ops-post", 41))
+    c.issue_authors[(REPO, 5)] = author
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert ("create_issue" in names(c)) is not reused
+
+
+@pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
+def test_an_adopt_comment_by_another_pr_authors_login_is_not_posted_twice(
+    author: str, posted: int
+) -> None:
+    c = client()
+    foreign(c, 8)
+    c.issue_comments[(REPO, 8)] = [{"body": t.adopt_comment(KEY, "ops-post", 41), "author": author}]
+    run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert len([1 for n, _ in c.calls if n == "comment_issue"]) == posted
+
+
+@pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
+def test_a_link_comment_by_another_pr_authors_login_is_not_posted_twice(
+    author: str, posted: int
+) -> None:
+    c = client()
+    c.add_issue(REPO, 9, state="CLOSED")
+    ikey = f"issue:{REPO}#9"
+    tracker(c, 5, t.tracker_body(ikey, "x", "ops-post", 41))
+    c.issue_authors[(REPO, 5)] = OTHER
+    c.issue_comments[(REPO, 9)] = [
+        {"body": t.link_comment(ikey, f"{REPO}#5"), "author": author}
+    ]
+    run2(c, entry(ikey, issue=9), authors=frozenset({OTHER}))
+    assert len([1 for n, kw in c.calls if n == "comment_issue" and kw["number"] == 9]) == posted

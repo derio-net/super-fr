@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, Literal
 
@@ -52,12 +53,13 @@ def fr_passed_marker(body: str) -> tuple[str, int] | None:
     return _second_to_last(body, _PASSED_MARKER)
 
 
-def is_ours(issue: dict[str, object], me: str) -> bool:
-    """Whether fr wrote this open issue: this account's, labelled `fr:owed`. A marker on any
-    other issue is only text (R8). The same author/label rule `owned_owed_key` applies."""
+def is_ours(issue: dict[str, object], trusted: Collection[str]) -> bool:
+    """Whether fr wrote this open issue: a *trusted* login's (`archive_followups.owners`),
+    labelled `fr:owed`. A marker on any other issue is only text (R8). The same author/label
+    rule `owned_owed_key` applies."""
     from fr.archive_followups import is_owned_issue
 
-    return is_owned_issue(issue, me)
+    return is_owned_issue(issue, trusted)
 
 
 _ADOPT_MARKER = re.compile(
@@ -118,14 +120,17 @@ def fr_adopt_discharged_marker(body: str) -> tuple[str, int] | None:
 
 
 def adopt_states(
-    comments: list[dict[str, Any]], me: str
+    comments: list[dict[str, Any]], trusted: Collection[str]
 ) -> dict[tuple[str, str, int], Literal["held", "passed"]]:
-    """`(key, gate, pr)` -> what THIS account's latest adopt comment on it says: `held`
-    (`fr-gate-adopt:`) or `passed` (`fr-gate-adopt-passed:`). Anyone else's comment is only text
-    (R8). *comments* are in the forge's order, oldest first, so a later comment wins."""
+    """`(key, gate, pr)` -> what the latest adopt comment of a *trusted* login on it says:
+    `held` (`fr-gate-adopt:`) or `passed` (`fr-gate-adopt-passed:`). Anyone else's comment is
+    only text (R8). *comments* are in the forge's order, oldest first, so a later comment
+    wins."""
+    from fr.archive_followups import authored_by
+
     states: dict[tuple[str, str, int], Literal["held", "passed"]] = {}
     for c in comments:
-        if not me or c.get("author") != me:
+        if not authored_by(c, trusted):
             continue
         body = str(c.get("body") or "")
         held, passed = fr_adopt_marker(body), fr_adopt_passed_marker(body)
@@ -136,12 +141,17 @@ def adopt_states(
     return states
 
 
-def adopt_discharged(comments: list[dict[str, Any]], me: str) -> set[tuple[str, int]]:
-    """`(key, pr)` of this account's evidence comments: a second run writes nothing (R13)."""
+def adopt_discharged(
+    comments: list[dict[str, Any]], trusted: Collection[str]
+) -> set[tuple[str, int]]:
+    """`(key, pr)` of the evidence comments of a *trusted* login: a second run, from this
+    host or another listed one, writes nothing (R13)."""
+    from fr.archive_followups import authored_by
+
     found = (
         fr_adopt_discharged_marker(str(c.get("body") or ""))
         for c in comments
-        if me and c.get("author") == me
+        if authored_by(c, trusted)
     )
     return {m for m in found if m is not None}
 

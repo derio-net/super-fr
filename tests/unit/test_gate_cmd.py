@@ -20,7 +20,7 @@ from fr.verification.labels import gate_pass_comment
 from typer.testing import CliRunner
 
 from tests.unit.config_paths import profiles_file
-from tests.unit.fakes import FakeGhClient
+from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.settings_repo import feature_id_of
 
 REPO = "derio-net/super-fr"
@@ -1495,3 +1495,49 @@ def test_backfill_refuses_an_unusable_debt_config_without_a_traceback(backfill_e
     assert result.exit_code == 2, result.output
     assert "fr gate backfill: .fr/debt.yaml" in result.output
     assert _only_reads(fake) == []
+
+
+# --- 2026-12-batch-forge-writes R7, R8: the repo's pr_authors at a gate pass ----------------
+
+
+@pytest.mark.parametrize(("author", "closed"), [("fr-two", [12]), ("someone-else", [])])
+def test_a_pass_closes_a_tracker_by_another_pr_authors_login(
+    keep_forge: Any, author: str, closed: list[int]
+) -> None:
+    fake = keep_forge(["gate:tester"])
+    _with_tracker(fake)
+    fake.issue_authors[(REPO, 12)] = author
+    fake.remote_tree[(REPO, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert [c[1]["number"] for c in fake.calls if c[0] == "close_issue"] == closed
+
+
+@pytest.mark.parametrize("broken", ["pr_authors: {not: a list}\n", None], ids=["invalid", "forge"])
+def test_unreadable_pr_authors_at_a_pass_say_so_once_and_trust_only_the_viewer(
+    keep_forge: Any, monkeypatch: pytest.MonkeyPatch, broken: str | None
+) -> None:
+    fake = keep_forge(["gate:tester"])
+    _with_tracker(fake)
+    _with_tracker(fake, 13)
+    fake.issue_authors[(REPO, 13)] = "fr-two"
+    if broken is not None:
+        fake.remote_tree[(REPO, ".fr/triage.yaml")] = broken
+    else:
+
+        real = fake.read_file_at_ref
+
+        def down(repo: str, path: str, ref: str) -> str:
+            if path == ".fr/triage.yaml":
+                raise FakeGhError("HTTP 502: bad gateway")
+            return real(repo, path, ref)
+
+        monkeypatch.setattr(fake, "read_file_at_ref", down)
+
+    result = _pass("--gate", "tester", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert len([ln for ln in result.output.splitlines() if "pr_authors not read" in ln]) == 1
+    assert [c[1]["number"] for c in fake.calls if c[0] == "close_issue"] == [12]

@@ -566,3 +566,36 @@ def test_parse_gate_pass_reads_the_new_marker_and_the_old_one_and_nothing_else()
         "<!-- fr:gate-pass tester --> trailing",
     ):
         assert parse_gate_pass(body) is None, body
+
+
+# --- 2026-12-batch-forge-writes R7: another pr_authors login's trackers ---------------------
+
+
+def test_a_gate_pass_closes_a_tracker_by_another_pr_authors_login_only() -> None:
+    fake = _fake()
+    _tracker(fake, 1)
+    fake.issue_authors[(REPO, 1)] = "fr-two"
+    _tracker(fake, 2)
+    fake.issue_authors[(REPO, 2)] = STRANGER
+
+    assert held_keys(read_trackers(fake, REPO, frozenset({"fr-two"})), 41, "tester") == {KEY}
+    assert held_keys(read_trackers(fake, REPO), 41, "tester") == set()
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+
+    assert _closes(fake) == [1] and rep.closed == [1]
+
+
+def test_an_adopted_issue_of_another_pr_authors_login_is_listed() -> None:
+    fake = _fake()
+    fake.add_issue(REPO, 9, labels={"fr:owed"}, body="a human's issue")
+    fake.issue_authors[(REPO, 9)] = STRANGER
+    fake.issue_comments[(REPO, 9)] = [
+        {"author": "fr-two", "body": t.adopt_comment(KEY, "tester", 41)}
+    ]
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and len(rep.adopt_commands) == 1

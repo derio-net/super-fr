@@ -679,7 +679,7 @@ def test_p4_r11_the_holder_index_names_only_foreign_owed_markers() -> None:
         issue(4, body=marker, labels=("fr:awaiting-live",), author=STRANGER),
         issue(5, body="no marker", author=STRANGER),
     ]
-    assert holders_by_key(issues, ME) == {DONE: {2, 4}}
+    assert holders_by_key(issues, frozenset({ME})) == {DONE: {2, 4}}
 
 
 def test_p4_r11_an_adopted_issues_own_marker_does_not_block_itself(env: Env) -> None:
@@ -748,3 +748,62 @@ def test_a_tracker_list_read_raising_runtime_error_is_recorded() -> None:
     report = close.close_gate_trackers(fake, REPO, 41, "tester", "n")
     assert any("proxy refused" in e for e in report.errors)
     assert report.closed == []
+
+
+# --- 2026-12-batch-forge-writes R7, R8: another pr_authors login's trackers ----------------
+
+TRIAGE = ".fr/triage.yaml"
+
+
+@pytest.mark.parametrize(("author", "closed"), [("fr-two", [5]), (STRANGER, [])])
+def test_a_tracked_only_tracker_of_another_pr_authors_login_closes_when_discharged(
+    env: Env, author: str, closed: list[int]
+) -> None:
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = author
+    env.dry(ok=bool(closed))  # a stranger's tracker is only an open issue: refused, owed
+    if closed:
+        result = env.yes()
+        assert result.exit_code == 0, result.output
+    assert env.closes() == closed
+
+
+def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env: Env) -> None:
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8, author="fr-two")
+    env.fake.issue_comments[(REPO, 8)].append(
+        {"author": "fr-two", "body": t.adopt_discharged_comment(DONE, 41, "row r-done is walked")}
+    )
+    env.dry()
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "comment_issue" not in env.writes()
+
+
+@pytest.mark.parametrize(
+    "broken", ["pr_authors: {not: a list}\n", None], ids=["invalid configuration", "forge error"]
+)
+def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer(
+    env: Env, monkeypatch: pytest.MonkeyPatch, broken: str | None
+) -> None:
+    from tests.unit.fakes import FakeGhError
+
+    if broken is not None:
+        env.fake.remote_tree[(REPO, TRIAGE)] = broken
+    else:
+
+        real = env.fake.read_file_at_ref
+
+        def down(repo: str, path: str, ref: str) -> str:
+            if path == TRIAGE:
+                raise FakeGhError("HTTP 502: bad gateway")
+            return real(repo, path, ref)
+
+        monkeypatch.setattr(env.fake, "read_file_at_ref", down)
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    out = env.dry(ok=False)  # the tracker is only an open issue then: refused, still owed
+    assert len([ln for ln in out.splitlines() if "pr_authors not read" in ln]) == 1, out
+    assert "Trackers to close" not in out
+    assert env.closes() == [] and env.writes() == []

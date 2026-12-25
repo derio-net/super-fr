@@ -450,3 +450,21 @@ def test_row_spec_finds_the_spec_of_a_feature_outside_the_repo(
     assert found is not None and Path(found).name == f"{fid}.md"
     assert Path(found).read_text() == "# spec\n"
     assert row_spec(quiet.root, ("spec:2026-01-01-absent",)) is None
+
+
+def test_a_tracker_by_another_pr_authors_login_is_the_keys_tracker(tmp_path: Path) -> None:
+    """2026-12-batch-forge-writes R7: a second host's tracker is fr's own; a stranger's is
+    only text."""
+    repo = make_repo(tmp_path)
+    write_matrix(repo, [row("r1", "walk-owed"), row("r2", "walk-owed")])
+    _publish_at(repo, "2026-10-30T00:00:00+00:00")
+    forge = FakeForge()
+    forge.issues = [
+        issue(80, "theirs", "x\n\n<!-- fr-owed:row:r1 -->", author="fr-two"),
+        issue(81, "a stranger's", "x\n\n<!-- fr-owed:row:r2 -->", author=STRANGER),
+    ]
+
+    cands, _ = _collect(repo, forge, authors=frozenset({"fr-two"}))
+
+    assert cands["row:r1"].tracker_ref == f"{REPO}#80"
+    assert cands["row:r2"].tracker_ref is None

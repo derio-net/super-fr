@@ -12,13 +12,14 @@ reverses the pass that already happened.
 from __future__ import annotations
 
 import shlex
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fr.archive_followups import OWED_ISSUE_FIELDS, owned_owed_key
+from fr.archive_followups import OWED_ISSUE_FIELDS, owned_owed_key, owners
 from fr.artifacts.paths import KIND_DIRS
 from fr.gatebackfill import trackers
 from fr.gatebackfill.model import Manifest, PlanClose
@@ -272,12 +273,14 @@ class CloseReport:
 
 @dataclass
 class TrackerRead:
-    """A pass's forge reads, each done once: the viewer, the open `fr:owed` issues, and the
-    comments of each issue asked about."""
+    """A pass's forge reads, each done once: the viewer, the logins whose trackers and
+    comments are fr's own (*trusted*: the viewer and the repo's `pr_authors`, R7), the open
+    `fr:owed` issues, and the comments of each issue asked about."""
 
     client: GhClient
     repo: str
-    me: str
+    viewer: str
+    trusted: frozenset[str]
     issues: list[dict[str, Any]]
     _comments: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
 
@@ -287,11 +290,14 @@ class TrackerRead:
         return self._comments[number]
 
 
-def read_trackers(client: GhClient, repo: str) -> TrackerRead:
-    """The open `fr:owed` issues of *repo* and who is asking; raises the forge's error."""
-    me = client.viewer_login()
+def read_trackers(
+    client: GhClient, repo: str, authors: Collection[str] = ()
+) -> TrackerRead:
+    """The open `fr:owed` issues of *repo* and who is asking, *authors* (the repo's
+    `pr_authors`) trusted beside the viewer; raises the forge's error."""
+    viewer = client.viewer_login()
     issues = client.list_issues(repo, "open", OPEN_LIMIT, _LIST_FIELDS, labels=[FR_OWED.name])
-    return TrackerRead(client, repo, me, issues)
+    return TrackerRead(client, repo, viewer, owners(viewer, authors), issues)
 
 
 @dataclass
@@ -303,7 +309,7 @@ class _Pass:
     pr: int
     gate: str
     notes: str
-    me: str
+    trusted: frozenset[str]
     report: CloseReport
     root: Path | None
     keep: frozenset[str]
@@ -367,18 +373,19 @@ def close_gate_trackers(
     dry_run: bool = False,
     keep: frozenset[str] = frozenset(),
     read: TrackerRead | None = None,
+    authors: Collection[str] = (),
 ) -> CloseReport:
     """Close the open `fr:owed` issues fr owns whose gate marker names PR *pr* and *gate*; a key
     in *keep* is converted to the tracked-only form instead (R10). *read*: what the caller already
-    listed to check `--keep`, so a pass reads each thing once."""
+    listed to check `--keep`, so a pass reads each thing once. *authors*: the repo's
+    `pr_authors`, whose trackers and comments are fr's own too (2026-12-batch-forge-writes R7)."""
     report = CloseReport(dry_run=dry_run)
     try:
-        read = read if read is not None else read_trackers(client, repo)
+        read = read if read is not None else read_trackers(client, repo, authors)
     except Exception as exc:  # noqa: BLE001 — a pass that already happened is never reversed (R12)
         report.errors.append(f"cannot list the open {FR_OWED.name} issues of {repo}: {exc}")
         return report
-    me = read.me
-    if not me:  # p3-r4: no identity to match, and a ghost's empty author would match it
+    if not read.viewer:  # p3-r4: no identity to match; the empty viewer trusts no one
         report.errors.append(f"the viewer's login on {repo} is empty: closing nothing")
         return report
     try:
@@ -386,7 +393,9 @@ def close_gate_trackers(
     except Exception as exc:  # noqa: BLE001 — never raises: the pass already happened (R12)
         report.errors.append(f"evidence not read: {type(exc).__name__}: {exc}")
         return report
-    run = _Pass(client, repo, pr, gate, notes, me, report, root, keep, dry_run, reader, read)
+    run = _Pass(
+        client, repo, pr, gate, notes, read.trusted, report, root, keep, dry_run, reader, read
+    )
     for issue in read.issues:
         try:
             _one(run, issue)
@@ -399,7 +408,7 @@ def _one(run: _Pass, issue: dict[str, Any]) -> None:
     number = issue.get("number")
     if not isinstance(number, int) or isinstance(number, bool):
         return
-    key = owned_owed_key(issue, run.me)
+    key = owned_owed_key(issue, run.trusted)
     if key is not None:
         if trackers.fr_gate_marker(str(issue.get("body") or "")) == (run.gate, run.pr):
             if key in run.keep:
@@ -450,7 +459,7 @@ def _keep_owned(run: _Pass, issue: dict[str, Any], number: int, key: str) -> Non
 
 
 def _adopted(run: _Pass, number: int) -> None:
-    here = _adopt_states_for(run.read.comments(number), run.me, run.gate, run.pr)
+    here = _adopt_states_for(run.read.comments(number), run.trusted, run.gate, run.pr)
     to_keep = [k for k, state in here.items() if state == "held" and k in run.keep]
     if to_keep:
         _keep_adopted(run, number, to_keep)
@@ -483,11 +492,11 @@ def _keep_adopted(run: _Pass, number: int, keys: list[str]) -> None:
 
 
 def _adopt_states_for(
-    comments: list[dict[str, Any]], me: str, gate: str, pr: int
+    comments: list[dict[str, Any]], trusted: Collection[str], gate: str, pr: int
 ) -> dict[str, str]:
     return {
         key: state
-        for (key, g, n), state in trackers.adopt_states(comments, me).items()
+        for (key, g, n), state in trackers.adopt_states(comments, trusted).items()
         if (g, n) == (gate, pr)
     }
 
@@ -500,18 +509,18 @@ def close_command(number: int, repo: str, comment: str) -> str:
 def held_keys(read: TrackerRead, pr: int, gate: str) -> set[str]:
     """Every key a tracker of this PR and gate holds, held or already tracked only: what `--keep`
     may name (R11). Raises the forge's error, because the caller refuses before any write."""
-    if not read.me:
+    if not read.viewer:
         return set()
     found: set[str] = set()
     for issue in read.issues:
-        key = owned_owed_key(issue, read.me)
+        key = owned_owed_key(issue, read.trusted)
         body = str(issue.get("body") or "")
         if key is not None:
             if (gate, pr) in (trackers.fr_gate_marker(body), trackers.fr_passed_marker(body)):
                 found.add(key)
         else:
             comments = read.comments(int(issue["number"]))
-            found |= set(_adopt_states_for(comments, read.me, gate, pr))
+            found |= set(_adopt_states_for(comments, read.trusted, gate, pr))
     return found
 
 
@@ -526,7 +535,7 @@ class CloseListing:
     """Foreign issues this account's tracked-only comment made trackers: never candidates."""
 
 
-def holders_by_key(issues: list[dict[str, Any]], me: str) -> dict[str, set[int]]:
+def holders_by_key(issues: list[dict[str, Any]], trusted: Collection[str]) -> dict[str, set[int]]:
     """Owed key -> the numbers of the open owed issues fr does not own whose body carries its
     marker. To the fold each is another source, so the key is not held by its own tracker alone
     (R14). Built once per run."""
@@ -535,7 +544,7 @@ def holders_by_key(issues: list[dict[str, Any]], me: str) -> dict[str, set[int]]
 
     index: dict[str, set[int]] = {}
     for i in issues:
-        if owned_owed_key(i, me) is not None:
+        if owned_owed_key(i, trusted) is not None:
             continue
         labels = {
             str(lab.get("name", "")) if isinstance(lab, dict) else str(lab)
@@ -559,10 +568,12 @@ def list_closes(
     *,
     evidence: MergeEvidence,
     manifest: Manifest | None = None,
+    authors: Collection[str] = (),
 ) -> CloseListing:
     """The tracker closes a dry run records (R13, R15), built from the open issues and never from
     the candidates: a key resolved in its journal has already left the fold. A key the manifest
-    names as a new item is the manifest's claim that it is owed, so it never closes here."""
+    names as a new item is the manifest's claim that it is owed, so it never closes here. The
+    trackers and comments of *authors* (the repo's `pr_authors`) are fr's own too (R7)."""
     out = CloseListing()
     try:
         me = forge.viewer_login()
@@ -572,12 +583,13 @@ def list_closes(
         return out
     if not me:
         return out
+    trusted = owners(me, authors)
     claimed = {m.key for m in (manifest.items if manifest else []) if m.kind is not None}
     owned: list[tuple[str, dict[str, Any]]] = []
     adopted: dict[tuple[str, str], tuple[int, dict[str, Any], set[tuple[str, int]]]] = {}
     for i in issues:
         ref = str(i.get("ref"))
-        key = owned_owed_key(i, me)
+        key = owned_owed_key(i, trusted)
         if key is not None:
             if trackers.fr_passed_marker(str(i.get("body") or "")) is not None:
                 owned.append((key, i))
@@ -589,8 +601,8 @@ def list_closes(
         except Exception as exc:  # noqa: BLE001 — one unreadable issue, the rest go on
             out.notes.append(f"{ref}: comments not read: {type(exc).__name__}: {exc}")
             continue
-        posted = trackers.adopt_discharged(comments, me)
-        for (k, _gate, pr), state in trackers.adopt_states(comments, me).items():
+        posted = trackers.adopt_discharged(comments, trusted)
+        for (k, _gate, pr), state in trackers.adopt_states(comments, trusted).items():
             if state == "passed":
                 out.adopted_refs.add(ref)
                 adopted.setdefault((k, ref), (pr, i, posted))  # one per key and issue
@@ -601,7 +613,7 @@ def list_closes(
         out.notes.append(f"no tracker closes: {blocked}")
         return out
     reader = EvidenceReader(root, evidence=evidence)
-    holders = holders_by_key(issues, me)
+    holders = holders_by_key(issues, trusted)
     for key, i in owned:
         if key in claimed:
             continue

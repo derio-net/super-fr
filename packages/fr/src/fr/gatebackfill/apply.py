@@ -10,11 +10,12 @@ the facts an idempotent write needs.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fr.archive_followups import owned_owed_key
+from fr.archive_followups import authored_by, owned_owed_key, owners
 from fr.gatebackfill import trackers
 from fr.gatebackfill.candidates import MANIFEST_HINT
 from fr.gatebackfill.close import (
@@ -129,13 +130,14 @@ def _names(issue: dict[str, Any]) -> set[str]:
 class _Apply:
     def __init__(
         self, root: Path, client: GhClient, repo: str, report: ApplyReport,
-        *, issues: bool, comments: bool,
+        *, issues: bool, comments: bool, authors: Collection[str] = (),
     ) -> None:  # fmt: skip
         self.root, self.client, self.repo = root, client, repo
         self.issues, self.comments = issues, comments
         self.report = report
         self.w = _Writer(client, repo)
-        self.me = ""
+        self.authors = authors
+        self.trusted: frozenset[str] = frozenset()  # whose trackers and comments are fr's own
         self.open: list[dict[str, Any]] = []
         self._runs: dict[str, list[str]] | None = None
 
@@ -149,7 +151,7 @@ class _Apply:
         """The facts every tracker decision needs; read before the first write."""
         if not self.issues:
             return
-        self.me = self.client.viewer_login()
+        self.trusted = owners(self.client.viewer_login(), self.authors)
         self.open = self.client.list_issues(self.repo, "open", OPEN_LIMIT, OPEN_FIELDS)
         if len(self.open) >= OPEN_LIMIT:
             raise ApplyRefusedError(
@@ -158,7 +160,7 @@ class _Apply:
             )
 
     def owned_all(self, key: str) -> list[dict[str, Any]]:
-        hits = [i for i in self.open if owned_owed_key(i, self.me) == key]
+        hits = [i for i in self.open if owned_owed_key(i, self.trusted) == key]
         return sorted(hits, key=lambda i: int(i["number"]))
 
     def owned(self, key: str) -> dict[str, Any] | None:
@@ -166,7 +168,7 @@ class _Apply:
         return hits[0] if hits else None
 
     def _authored(self, comments: list[dict[str, Any]]) -> list[str]:
-        return [str(c.get("body") or "") for c in comments if c.get("author") == self.me]
+        return [str(c.get("body") or "") for c in comments if authored_by(c, self.trusted)]
 
     # --- one entry -------------------------------------------------------------------------
 
@@ -209,7 +211,7 @@ class _Apply:
         n = int(m.group("n"))
         for i in self.open:
             if i.get("number") == n:
-                if owned_owed_key(i, self.me) is not None:
+                if owned_owed_key(i, self.trusted) is not None:
                     return None, f"adopt target {ref} is an fr-owned tracker"
                 return i, ""
         try:
@@ -390,7 +392,7 @@ class _Apply:
             self.report.notes.append(f"  no tracker closes: {blocked}")
             return
         reader = EvidenceReader(self.root, evidence=evidence)
-        holders = holders_by_key(self.open, self.me)
+        holders = holders_by_key(self.open, self.trusted)
         for c in closes:
             res = EntryResult(c.key)
             try:
@@ -428,7 +430,7 @@ class _Apply:
             self._close_adopted(c, n, issue, evidence, res)
             return
         body = str(issue.get("body") or "")
-        if owned_owed_key(issue, self.me) != c.key or trackers.fr_passed_marker(body) is None:
+        if owned_owed_key(issue, self.trusted) != c.key or trackers.fr_passed_marker(body) is None:
             res.skipped = f"{c.ref} is not an fr-owned tracked-only tracker of this key"
             return
         self.w.close(n, f"Discharged, closed by the gate backfill: {evidence}")
@@ -437,19 +439,19 @@ class _Apply:
     def _close_adopted(
         self, c: PlanClose, n: int, issue: dict[str, Any], evidence: str, res: EntryResult
     ) -> None:
-        if owned_owed_key(issue, self.me) is not None:
+        if owned_owed_key(issue, self.trusted) is not None:
             res.skipped = f"{c.ref} is not an adopted issue"
             return
         comments = self.client.list_issue_comments(self.repo, n)
         prs = [
             pr
-            for (key, _gate, pr), state in trackers.adopt_states(comments, self.me).items()
+            for (key, _gate, pr), state in trackers.adopt_states(comments, self.trusted).items()
             if key == c.key and state == "passed"
         ]
         if not prs:
             res.skipped = f"{c.ref} carries no tracked-only comment of this account for this key"
             return
-        posted = trackers.adopt_discharged(comments, self.me)
+        posted = trackers.adopt_discharged(comments, self.trusted)
         if not any((c.key, pr) in posted for pr in prs):
             self.w.comment(n, trackers.adopt_discharged_comment(c.key, prs[0], evidence))
             res.actions.append(f"commented the evidence on {c.ref}")
@@ -465,17 +467,21 @@ def apply_plan(
     repo: str,
     issues: bool,
     comments: bool = True,
+    authors: Collection[str] = (),
 ) -> ApplyReport:
     """Apply *plan*'s `owed` / `adopt` decisions. *candidates* are the entries re-resolved NOW
     (delivering PR and gate); what is applied is what the plan recorded, and an entry whose
-    re-resolution differs is skipped. Raises `ApplyRefusedError` before any write when the plan is
+    re-resolution differs is skipped. *authors* (the repo's `pr_authors`) are trusted beside the
+    viewer: their trackers and comments are reused, never written twice (R7). Raises `ApplyRefusedError` before any write when the plan is
     missing or names another repo; a forge error is recorded on its entry and the rest go on."""
     if plan is None:
         raise ApplyRefusedError("no plan file: run the dry run first and review it")
     if plan.repo.lower() != repo.lower():
         raise ApplyRefusedError(f"the plan file names {plan.repo}, not {repo}")
     report = ApplyReport()
-    run = _Apply(repo_root, client, repo, report, issues=issues, comments=comments)
+    run = _Apply(
+        repo_root, client, repo, report, issues=issues, comments=comments, authors=authors
+    )
     try:
         run.read()
     except _FAILURES as exc:
