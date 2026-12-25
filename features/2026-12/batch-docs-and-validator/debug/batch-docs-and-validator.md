@@ -75,3 +75,8 @@ commands/triage_batch_cmd.py:13: the statement super-fr#2143 r10 corrects.
 ### d-r6 · finding [open] (reviewer: out of scope) · The help of fr triage claim list and origins check says Always exits 0
 
 commands/triage_claim_cmd.py:115 and commands/triage_origins_cmd.py:141. Both exit 2 when their facts are missing. Older than this change, and not among the IDs of super-fr#2143.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-25T15:06:29+00:00 state=open resolves=d-r6 out_of_scope=true -->
+### d-r6-resolved · finding [out-of-scope] · resolves d-r6: The help of fr triage claim list and origins check says Always exits 0
+
+Older than this change. The operator is asked whether to fix it here or file it.
