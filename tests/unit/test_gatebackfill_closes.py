@@ -769,6 +769,25 @@ def test_a_tracked_only_tracker_of_another_pr_authors_login_closes_when_discharg
     assert env.closes() == closed
 
 
+def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_listed(
+    env: Env,
+) -> None:
+    """p1-r13: the dry run lists it and `--yes` posts the evidence and prints the close
+    command; fr never closes an adopted issue itself."""
+    from fr.archive_followups import owed_marker
+
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.fake.issues[(REPO, 8)].body = f"Owed: x\n\n{owed_marker(DONE)}"
+    env.fake.issue_authors[(REPO, 8)] = "fr-two"
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "gh issue close 8" in result.output
+    assert env.closes() == [] and env.writes() == ["comment_issue"]
+
+
 def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env: Env) -> None:
     env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
     env.adopted(8, author="fr-two")

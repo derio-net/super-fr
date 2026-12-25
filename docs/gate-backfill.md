@@ -189,7 +189,8 @@ and trusts this account alone.
 fr reuses, rewrites and closes only trackers that `owned_owed_key` accepts. The account
 that fr acts as, or a login in the repo's `pr_authors`, wrote such a tracker. It is labelled
 `fr:owed`, and its last line is an owed marker. So a login you add to `pr_authors` is one whose
-trackers fr may rewrite and close.
+trackers fr may rewrite and close. An issue by that login that you adopted before you listed it
+stays adopted: fr goes on by its adopt comment, and never closes it.
 
 fr touches any other issue only through an explicit `adopt`. Even then it touches only
 the comments and labels (`fr:owed`, plus `fr:awaiting-live` when only a walk remains). It never

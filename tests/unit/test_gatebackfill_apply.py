@@ -653,6 +653,23 @@ def test_an_adopt_comment_by_another_pr_authors_login_is_not_posted_twice(
     assert len([1 for n, _ in c.calls if n == "comment_issue"]) == posted
 
 
+@pytest.mark.parametrize("adopted", [True, False])
+def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(adopted: bool) -> None:
+    """p1-r13: the plan file keeps `adopt o/r#8`; the issue is fr's own now, and an adoption
+    already on it is no reason to skip the entry. Without one it is an fr-owned tracker."""
+    from fr.archive_followups import owed_marker
+
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, f"Owed: x\n\n{owed_marker(KEY)}")
+    c.issue_authors[(REPO, 8)] = OTHER
+    text = t.adopt_comment(KEY, "ops-post", 41) if adopted else "hello"
+    c.issue_comments[(REPO, 8)] = [{"body": text, "author": c.comment_author}]
+    rep = run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == []
+    assert ("is an fr-owned tracker" in rep.lines()[0]) is not adopted, rep.lines()
+
+
 @pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
 def test_a_link_comment_by_another_pr_authors_login_is_not_posted_twice(
     author: str, posted: int

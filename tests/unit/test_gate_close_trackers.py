@@ -588,6 +588,49 @@ def test_a_gate_pass_closes_a_tracker_by_another_pr_authors_login_only() -> None
     assert _closes(fake) == [1] and rep.closed == [1]
 
 
+def _adopted_before_trust(fake: FakeGhClient, n: int, text: str) -> None:
+    """An issue `fr archive` filed on another host (an owed marker, no gate), which this
+    account adopted by comment while its author was a stranger to it."""
+    from fr.archive_followups import owed_marker
+
+    fake.add_issue(REPO, n, labels={"fr:owed"}, body=f"Owed: x\n\n{owed_marker(KEY)}")
+    fake.issue_authors[(REPO, n)] = "fr-two"
+    fake.issue_comments[(REPO, n)] = [{"author": ME, "body": text}]
+
+
+def test_an_adoption_from_before_its_author_was_listed_still_stands() -> None:
+    """p1-r13: the issue counts as fr's own now, and its adopt comment is still what tracks
+    it: the pass prints its close command, never closes it, and `--keep` finds its key."""
+    two = frozenset({"fr-two"})
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41))
+    assert held_keys(read_trackers(fake, REPO, two), 41, "tester") == {KEY}
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=two
+    )
+    assert _closes(fake) == [] and rep.errors == []
+    (cmd,) = rep.adopt_commands
+    assert cmd.startswith(f"gh issue close 8 --repo {REPO} --comment ") and rep.discharge
+
+
+def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
+    fake = _fake()
+    _adopted_before_trust(fake, 8, "just a comment")
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
+
+
+def test_one_account_alone_reads_no_comment_of_its_own_owed_issues() -> None:
+    fake = _fake()
+    _adopted_before_trust(fake, 8, "just a comment")
+    fake.issue_authors[(REPO, 8)] = ME
+    close_gate_trackers(fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"))
+    assert not [c for c in fake.calls if c[0] == "list_issue_comments"]
+
+
 def test_an_adopted_issue_of_another_pr_authors_login_is_listed() -> None:
     fake = _fake()
     fake.add_issue(REPO, 9, labels={"fr:owed"}, body="a human's issue")

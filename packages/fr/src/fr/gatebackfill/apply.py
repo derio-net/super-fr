@@ -204,16 +204,22 @@ class _Apply:
         return res
 
     def _target(self, e: PlanEntry, ref: str) -> tuple[dict[str, Any] | None, str]:
-        """`(open adopt target, why not)`; an fr-owned tracker is never one (R8, R15)."""
+        """`(open adopt target, why not)`; an fr-owned tracker is never one (R8, R15), unless
+        it was adopted for this key before its author was trusted (`trackers.by_comment`)."""
         m = _REF.match(ref)
         if m is None or m.group("repo").lower() != self.repo.lower():
             return None, f"adopt target {ref} is not in {self.repo}"
         n = int(m.group("n"))
         for i in self.open:
             if i.get("number") == n:
-                if owned_owed_key(i, self.trusted) is not None:
-                    return None, f"adopt target {ref} is an fr-owned tracker"
-                return i, ""
+                key = owned_owed_key(i, self.trusted)
+                if key is None:
+                    return i, ""
+                if trackers.by_comment(key, str(i.get("body") or ""), self.trusted):
+                    comments = self.client.list_issue_comments(self.repo, n)
+                    if any(k == e.key for k, _, _ in trackers.adopt_states(comments, self.trusted)):
+                        return i, ""
+                return None, f"adopt target {ref} is an fr-owned tracker"
         try:
             state = str(self.client.view_issue(self.repo, n).get("state") or "").upper()
         except _FAILURES as exc:
@@ -439,7 +445,8 @@ class _Apply:
     def _close_adopted(
         self, c: PlanClose, n: int, issue: dict[str, Any], evidence: str, res: EntryResult
     ) -> None:
-        if owned_owed_key(issue, self.trusted) is not None:
+        key = owned_owed_key(issue, self.trusted)
+        if not trackers.by_comment(key, str(issue.get("body") or ""), self.trusted):
             res.skipped = f"{c.ref} is not an adopted issue"
             return
         comments = self.client.list_issue_comments(self.repo, n)
