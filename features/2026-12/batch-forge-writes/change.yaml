@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: "Claim writes obey the policy of the command that makes them, lock files must be the user's own private files, batch adopt asks before it closes the old PR and deletes its branch, the debt issue and the gate backfill trust the repo's pr_authors, a camelCase token parameter is masked, and the workflow's bot is known by its account type."
