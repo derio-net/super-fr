@@ -25,6 +25,11 @@ machine, at your terminal, from a checkout that holds the run. It is the counter
 
 <!-- site:illustration testtrack -->
 
+Most of this page is about a run that has a plan. A fix with no plan (a **planless fix**) has a
+shorter walk, before and after its merge. "How do you run it?" and "What are the stages?" say
+what is different for it. The sections about probes, trust, hand-offs, records and resets do not
+apply to it.
+
 ## How do you run it?
 
 For a planless fix, during the `deliver` attempt and before opening a PR,
@@ -35,6 +40,8 @@ for `na` (not applicable), `fail` or `owed`. Only `ran` and a confirmed
 `na` count. Delivery checks the latest answers against the committed fix,
 reviewed declaration and this host's receipt. Reconfirm on another host.
 Pre-merge checks alone do not create a post-merge tester label.
+The answers are recorded together at the end. An answer in any other form, `stop` included,
+ends the pre-merge walk with exit 2, and none of its answers are recorded.
 
 After a planless fix merges, `fr tester gate --run <id>` walks the post-merge tester steps
 its reviewed `followup` declares, one instance (`tester` or `tester@<env>`) at a time. Each
@@ -163,8 +170,8 @@ one.
 
 ## What can you answer?
 
-For each step, the walker shows the step and asks for one answer. The walk of a planless fix
-takes `ran`, `na`, `owed`, `fail` and `stop` only:
+For each step, the walker shows the step and asks for one answer. The
+post-merge walk of a planless fix takes `ran`, `na`, `owed`, `fail` and `stop` only:
 
 | Answer | What it records |
 |---|---|
@@ -354,6 +361,8 @@ You walk it with the two walkers in turn:
 A hand-off is not a failure: both commands exit 0 when they hand off.
 
 ## Where do the records go?
+
+This section is about a run that has a plan; for a planless fix, see "What are the stages?".
 
 Under the `repo` placement, all evidence goes on one **evidence branch** for the run, never on
 the PR head and never on the default branch. (Under quiet and stealth the evidence goes on the
