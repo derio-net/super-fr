@@ -155,3 +155,8 @@ docs/explainers/fr-triage.md:366. Past the rename gate adopt has nothing to push
 ### d-r10-resolved · finding [fixed] · resolves d-r10: The page says adopt asks before it pushes or opens a PR, which no served placement can reach
 
 The page says that adopt pushes no branch and opens no pull request.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-25T16:24:47+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · The page says ci none in .fr/profiles.yaml lifts the checks refusal, but the driver never reads fr-config for it
+
+docs/explainers/fr-wave-driver.md:619. ci_none_at snapshots only the product's default branch.
