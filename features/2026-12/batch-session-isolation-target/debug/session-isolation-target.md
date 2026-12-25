@@ -30,3 +30,8 @@ Chosen by the operator in the same form as scope-both-causes (fr counts one entr
 ### named-profile-refused · decision · A host worktree default never answers a named profile
 
 Chosen in the same form. With isolation: worktree on the host, fr isolation up --profile <p> is refused; with no profile named and profiles in the repo, the host worktree is used and stderr says no profile's access applies.
+
+<!-- fr:journal kind=decision scope=debug id=followup-none created=2026-12-25T06:22:41+00:00 -->
+### followup-none · decision · No step before merge or after landing
+
+Chosen in the same form. Hosts without the key behave as before; tests run the launch line in real bash and zsh.
