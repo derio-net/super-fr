@@ -92,7 +92,11 @@ rows:
     origin:
     - spec:2026-12-batch-driver-fixes#R14
     - spec:2026-12-batch-driver-fixes#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_release_train_drive.py#test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back
+      - super-fr:tests/unit/test_release_train_drive.py#test_a_train_the_executor_must_try_again_is_tried_on_every_pass
+      - super-fr:tests/unit/test_release_train_drive.py#test_after_a_pass_that_writes_queue_events_one_more_reads_and_the_next_is_quiet
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
