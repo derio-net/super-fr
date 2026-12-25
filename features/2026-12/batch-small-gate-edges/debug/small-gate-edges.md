@@ -131,3 +131,8 @@ ast_edit judges the string as written and each part of it split on ; , or space,
 ### d-r6-resolved · finding [fixed] · resolves d-r6: write unwraps [...] twice in omp but once in fr, so [[/base/x]] passes the gate; ~\x/.. is also expanded differently
 
 The rewrites run until nothing changes, so [[path]] and [[path#TAG]#TAG] are judged; ~\x is the home directory followed by \x.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-25T10:46:53+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: sloppy @@:open "/base/x" passes the gate, while omp's edit engine strips the quotes and writes the base-clone file
+
+A surrounding pair of double quotes is one of the rewrites, for every tool; the quoted sloppy header is pinned.
