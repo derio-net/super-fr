@@ -488,14 +488,15 @@ def test_a_cursor_no_reader_can_read_is_searched_as_it_is(
     said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
     assert not [p for p in said.problems if "cannot be compared" in p], said.problems
     assert said.problems == (), said.problems
-    assert [line.partition(":")[0] for line in said.unread] == [
+    assert [ln.partition(":")[0] for ln in said.unread if not ln.startswith("debt: ")] == [
         "the cursor features/2026-12/other/runs/r-new/run.yaml"
     ]
     # a run that names the spec takes it into its feature (the engine reads the bytes too),
-    # and its plan into that feature's branch, where the move had named none
+    # and its plan into that feature's branch, where the move had named none: whether that is
+    # right cannot be told, and that is said
     assert any("nobody ever worked on it" in e for e in said.expected) is not names
-    moved = [e for e in said.expected if "never existed" in e]
-    assert bool(moved) is names, said.expected
+    assert not [e for e in said.expected if "never existed" in e]
+    assert bool(_of_the_branch(said.unread, "feat/other")) is names, said.unread
 
 
 def test_the_engines_word_that_nobody_started_is_not_enough(
@@ -686,3 +687,94 @@ def test_a_changed_debt_list_is_reported_beside_another_last_activity(
     _activity(monkeypatch, FILES_AT + 3600, int(world.NOW.timestamp()) - DAY)
     said = asked(repo, made(repo), "_debts", monkeypatch)
     assert said.problems == (f"debt: the plan {OPEN} is no more under stale",)
+
+
+def _on_the_product_branch(repo: Path, at: int) -> None:
+    """A commit of feat/open on the product at *at*, which both sides count as activity."""
+    head = git(repo, "rev-parse", "HEAD")
+    old.commits(repo, "refs/remotes/origin/feat/open", [(at, {"code.py": "x\n"})], parent=head)
+
+
+def test_a_file_taken_away_after_a_commit_of_the_product_branch_is_expected(repo: Path) -> None:
+    """The plan was then last active, after the conversion, at that commit, which is not the
+    date of any of its files."""
+    removed_at, coded_at = FILES_AT + 3600, FILES_AT + 1800
+    prose = f"features/feat__open/{FR}/plans/{OPEN}/_prose.md"
+    sha = old.commits(repo, "refs/heads/removal", [(removed_at, {prose: None})], parent=tip(repo))
+    git(repo, "update-ref", "refs/remotes/origin/fr", sha)
+    git(repo, "update-ref", "-d", "refs/heads/removal")
+    _on_the_product_branch(repo, coded_at)
+
+    said = asked(repo, made(repo))
+
+    assert said.problems == ()
+    (line,) = [e for e in said.expected if OPEN in e]
+    assert all(_active(at) in line for at in (FILES_AT, coded_at, removed_at)), line
+
+
+@pytest.mark.parametrize("new_at", [FILES_AT + 900, FILES_AT - 900], ids=["later", "earlier"])
+def test_a_commit_of_the_product_branch_hides_no_directory_dated_otherwise(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, new_at: int
+) -> None:
+    _on_the_product_branch(repo, FILES_AT + 1800)
+    _activity(monkeypatch, FILES_AT + 3600, new_at)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert said.problems == (
+        f"debt: the plan {OPEN} was last active at {_active(FILES_AT + 1800)} after the "
+        f"conversion, and at {_active(FILES_AT + 3600)} before it",
+    )
+
+
+def _on_branch(repo: Path, built: Built, feature: str, branch: str) -> Built:
+    """*built* with the branch *branch* in the `feature.yaml` of *feature*."""
+    at = f"features/2026-12/{feature}/feature.yaml"
+    kept = [ln for ln in show(repo, built, at).splitlines() if not ln.startswith("branch: ")]
+    return changed(repo, built, {at: "\n".join([*kept, f"branch: {branch}", ""])})
+
+
+def _of_the_branch(lines: tuple[str, ...], branch: str) -> list[str]:
+    return [ln for ln in lines if ln.startswith("debt: the plan") and f"branch {branch} " in ln]
+
+
+def test_a_branch_no_run_explains_is_refused_for_a_plan_the_move_named_none(
+    tmp_path: Path,
+) -> None:
+    repo, at = waiting(tmp_path)
+    built = build(repo, at, product=repo, default_branch="main")
+    built = _on_branch(repo, built, "waits", "feat/bogus")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert _of_the_branch(said.problems, "feat/bogus"), said.problems
+    assert not _of_the_branch(said.expected, "feat/bogus")
+
+
+def test_a_cursor_no_reader_can_read_explains_no_branch_it_does_not_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, at = waiting(tmp_path)
+    at = _with_newer_cursor(repo, at, True)
+    monkeypatch.setattr("fr.placement.join._Started._began", lambda *_: False)
+    built = build(repo, at, product=repo, default_branch="main")
+    built = _on_branch(repo, built, "other", "feat/bogus")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert _of_the_branch(said.problems, "feat/bogus"), said.problems
+    assert not _of_the_branch((*said.expected, *said.unread), "feat/bogus")
+
+
+def test_the_branch_of_the_run_that_names_the_plans_spec_is_the_one_expected(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.test_never_started import N
+
+    repo, at = waiting(tmp_path)
+    run = f"features/feat__other/{FR}/runs/r.yaml"
+    text = old.cursor("feat/other", spec=f"{FR}/specs/{N}-design.md")
+    at = old.commits(repo, "refs/heads/fr", [(T0 + DAY, {run: text})], parent=at)
+    built = build(repo, at, product=repo, default_branch="main")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert _of_the_branch(said.expected, "feat/other"), said
+    assert not _of_the_branch(said.problems, "feat/other")
+
+    built = _on_branch(repo, built, "other", "feat/bogus")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert _of_the_branch(said.problems, "feat/bogus"), said.problems
+    assert not _of_the_branch(said.expected, "feat/bogus")

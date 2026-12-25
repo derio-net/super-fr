@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from fr import git_cache
+from fr.acceptance.fragment import fragment_slug_for_spec
 from fr.artifacts.clean_index import (
     AFTER,
     FORMERLY_FILE,
@@ -48,7 +49,7 @@ from fr.artifacts.clean_index import (
     one_reading,
 )
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
-from fr.artifacts.layout import FEATURE_FILE, Layout, emitted_specs
+from fr.artifacts.layout import FEATURE_FILE, Layout, RowUnknownError, emitted_specs
 from fr.artifacts.view import FileProblem, ViewUnreachable, _git
 from fr.gates import POST_MERGE_GATES
 from fr.placement import unconverted
@@ -849,11 +850,18 @@ class _Check:
             if before is not None and before.startswith(f"{MOVED}/"):
                 # the move's name for what no run named: no branch, which the conversion
                 # replaces by the branch of the feature whose run names the plan's spec
-                if after is not None:
-                    self.expected.append(f"debt: the plan {name} is of the branch {after} after "
-                                         f"the conversion: {before}, its branch before it, "
-                                         "never existed")  # fmt: skip
-                continue
+                if after is None:
+                    continue
+                said = (f"debt: the plan {name} is of the branch {after} after the conversion: "
+                        f"{before}, its branch before it, never existed")  # fmt: skip
+                built = self._built_on(name, after)
+                if built:
+                    self.expected.append(f"{said}, and a run on {after} names the plan's spec")
+                    continue
+                if built is None:
+                    self.unread.append(f"{said}, and whether a run on {after} names the plan's "
+                                       "spec cannot be told: a cursor cannot be read")  # fmt: skip
+                    continue
             self.wrong(f"debt: the plan {name} is of the branch {after or '(none)'} after the "
                        f"conversion, and was of {before or '(none)'} before it")  # fmt: skip
         was, now = ({p.name: p.last_activity for p in d.plans.stale} for d in (old, new))
@@ -870,11 +878,42 @@ class _Check:
             line = (f"debt: the plan {name} was last active at {after} after the conversion, "
                     f"and at {before} before it")  # fmt: skip
             same = branch_was.get(name) == branch_now.get(name)
-            if same and self._files_last_changed(name) == datetime.fromisoformat(after):
+            newest = self._files_last_changed(name)
+            if same and newest is not None and newest == self._directory_last_changed(name):
                 why = "the conversion dates each file the plan still has by its own last commit"
-                self.expected.append(f"{line}: {why}, and the newest is that")
+                self.expected.append(f"{line}: {why}, the newest at {newest.isoformat()}")
             else:
                 self.wrong(line)
+
+    def _built_on(self, name: str, branch: str) -> bool | None:
+        """Whether a run of the old side on *branch* names the spec of plan *name*. None when
+        only a cursor nobody can read could be that run's, for it holds the branch's name."""
+        plan_dir = self.old.sweep.plan_dirs.get(name)
+        spec = _mapping((plan_dir / "_meta.yaml").read_text()).get("spec") if plan_dir else None
+        if not isinstance(spec, str):
+            return False
+        slug = fragment_slug_for_spec(spec)
+        problems: list[tuple[str, FileProblem]] = []
+        unread: list[str | None] = []
+        for _, text in _cursors(self.old, problems):
+            try:
+                if slug in emitted_specs(text)[1] and _mapping(text).get("branch") == branch:
+                    return True
+            except RowUnknownError:
+                unread.append(text)
+        unread += [self._raw(kind, p) for kind, p in problems]
+        return None if any(text is None or branch in text for text in unread) else False
+
+    def _directory_last_changed(self, name: str) -> datetime | None:
+        """The date of the converted directory of plan *name* alone: its last activity also
+        counts the commits of the product's branch, which are the same on both sides."""
+        from fr.debt.engine import _fr_plan_times
+
+        plan_dir = self.new.sweep.plan_dirs.get(name)
+        if plan_dir is None:
+            return None
+        dates = _fr_plan_times(self.new.layout.placement, plan_dir)
+        return max((d for d in dates if d is not None), default=None)
 
     def _files_last_changed(self, name: str) -> datetime | None:
         """The newest of the last commits, on the old branch, of the files the old directory
