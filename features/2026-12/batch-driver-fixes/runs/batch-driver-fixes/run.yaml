@@ -2015,8 +2015,12 @@ steps:
             code_tree: c0acfd0cc423812bf26f19449fc671f9a665945db2e4a513d1cb5bb3e885f091
             changes: []
             predecessor: 824b4f6bae971380757c87f492f5abbe35e8ec7ce9b8f2c24184cfa7c8829abd
-            revision: 5874a3e80ccb4b4e1a7aec0521497253077de315458baf9062518957d0fc8e99
-            transitions: []
+            revision: a7a41f3d50e1cecdd23f85dc6b1e0f36cd2206c88050f219d330df66fdbb4308
+            transitions:
+            - predecessor: 5874a3e80ccb4b4e1a7aec0521497253077de315458baf9062518957d0fc8e99
+              event: claim
+              results: {}
+          agent: LensErrors18
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
   deliver:
