@@ -367,3 +367,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2247.
 ### ci-coverage-lists · discovery · CI found three hand-kept coverage lists the change had to extend
 
 The first CI run on the PR failed three tests that list every GitLab method and every fr command the gate flows print. The lists now hold pr_view, and a new test runs the printed fr ops apply. Tests only; no source file changed after the clean review of 6cd1248051. CI is green at d8ee4e1e37. The step was reopened so a review reads that head. The follow-up declaration is unchanged.
+
+<!-- fr:journal kind=review scope=debug id=review-delivered-head created=2026-12-25T12:56:42+00:00 -->
+### review-delivered-head · review · The delivered head has no finding
+
+OpsGateDeliveredReviewer read the whole fix at d8ee4e1e37, the three test changes made after the clean review of 6cd1248051, and the follow-up declaration (none). It raised nothing. CI is green at that head.
