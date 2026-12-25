@@ -30,3 +30,8 @@ super-fr#2143 (r2-r12, r15-r18), #2151, #2152, #2168, #2222 and #2249. Each stat
 ### fix-all-causes · decision · Fix all three causes in this one PR
 
 Asked because the batch was dispatched as one root cause and there are three. The operator chose to fix all three here, since they share the files this batch owns.
+
+<!-- fr:journal kind=finding scope=debug id=fix-validator created=2026-12-25T14:48:37+00:00 state=fixed -->
+### fix-validator · finding [fixed] · validate-plans.sh reads the marker and drops an exported format
+
+When fr names no placement, a .fr-isolation marker that says quiet or stealth makes it unknown: product plans are skipped and one line says so. A plan named there is refused (exit 2) when its format cannot be read, instead of being judged by the product's file. FR_PLAN_CONFIG_FILE is unset with the directories. Both copies are equal. Tests: tests/unit/test_validate_plans_paths_read.py (red before the fix).
