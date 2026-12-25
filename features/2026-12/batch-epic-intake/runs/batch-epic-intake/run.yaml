@@ -3,391 +3,403 @@ run: 2026-12-batch-epic-intake
 workflow: fr-debugging@2
 branch: fix/batch-epic-intake
 started: '2026-12-25T00:19:29+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-25T00:58:57+00:00'
+    state: pending
     emitted:
       debug: debug/batch-epic-intake.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-25T00:20:20+00:00'
-          ticket:
-            id: 5564d34f99ec8697fe3d9a705f63e479452f95b3613945eea11cef35e4fe262a
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
-            code_tree: fdb62ff2664240ed85dddb075955deca0c0891988107686756089e66123fc65a
-            changes: []
-            predecessor: 0618490bbc82eec04eba419fc3e7169fcc1fa63e53794755a1f92718cdce6060
-            revision: 596f3ceca06a14f6ad5af3977877f25cdf92acd373a7f407eadf30188c83f4f0
-            transitions: []
-            receipt: 41346f15c6a2bbc3674fe056733ab09449a4a5539e31a5b928bcc657d2f96c1c
-            results: {}
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T00:58:57+00:00'
-          outcome: done
-        evidence:
-          followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
   review:
-    state: done
-    at: '2026-12-25T01:57:46+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T00:59:18+00:00'
-          ticket:
-            id: 059d85106add2f7998dc3a3c713e17b00fa2ebcbb39ed151eb5f60c507e3b9cd
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: ff9e159ebf0737eaa33e4023a5f8e7938a853c6e
-            code_tree: 83683cf4d345000a448466015e7e4a5c1cc973f206f91e69afd9e519e2325575
-            changes: []
-            predecessor: c00b1a360bc613804997b000552b290084cb2a0a3b3793f7f74b27d2dfaa9785
-            revision: 813e6f56ecd75ca0ec2130a34b48beee1a11490a966eb0bc994f0128832dbacd
-            transitions: []
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T01:33:26+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T01:33:50+00:00'
-          ticket:
-            id: c8bbe4c31962247f4eac8930fb305ac2f3cb27055f332ba32f192882a2e57232
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: 22881ebcf00393e3584e3fdc1152cbed9c7e7665
-            code_tree: 820454e57e6f3204fd5c8f36d0ca11d84c8d75eae0ec7edb54f8b577ac803673
-            changes: []
-            predecessor: e9f5e2437243fb547cdfc07ccf858ab1f125137a1563ba77e063852acca7570d
-            revision: 61925568777f591c6ee8d2e97de21ad3e5c8b37b1545ea06be3a45962e3bd5a1
-            transitions: []
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T01:41:21+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T01:41:47+00:00'
-          ticket:
-            id: b7ca06095cc2e1a6299a976eacd0e9cc41623c7ea016ec4521816934b949e8ca
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: e40128a3ffb115b2b96a200839570db6280545f7
-            code_tree: d7bc26f9e206f0adb49365fb58ed63996b724eeb06485b9abd4eb36e4d4ce612
-            changes: []
-            predecessor: 600eae0fb08129362be75142ffeb305f38337d92622fdb747af6cdeee961ef17
-            revision: 0c6c87b30e0166f7506552d9ff3cda7d073990c34fbd9074df5a6a866d32dfa2
-            transitions: []
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T01:47:38+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T01:47:57+00:00'
-          ticket:
-            id: b9d847cd13f012650cc6936b542867f41685bfea15485802fc92c429a3c9ddb7
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: 0fe939528cdb8dfb1cb1dc1234003e9e845e2448
-            code_tree: 145cb1cfdd128c53975bc1e6d12db989e533112ae252106094798085bb8eddd5
-            changes: []
-            predecessor: 06df5b864d3e95015a4bdc5ddd80444f62e6cc1a5d745c5b44bcb52ed2dcd96b
-            revision: 485f490e1d44c44e9fc58ffb6a869cb7e7d4166ca8f748e6eb26efb658f279c9
-            transitions: []
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T01:53:34+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T01:53:52+00:00'
-          ticket:
-            id: 6b490ac7e570f1670eafa77d58f6d4b145394d234f9785d40890df2054c7d278
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: 1af07feecac670e96e025ba4d5880ff5d4092d13
-            code_tree: 55037e18ac2c9ee2c90bae0112e36b82619239cd659ece107d9902e3f53be517
-            changes: []
-            predecessor: 50440bf8b411c79baabdb4e3dae32ced10f3637b1d672a7a280aab687b7d4e91
-            revision: faaba8b0d00b6536abbf1ace86267800f402788de073ebb4b0490394f948180c
-            transitions: []
-            receipt: ddcc63a0a2b0e8923333f7c60a0cb33306e4625b4d5595398d19d4f35b61fb38
-            results:
-              debug: 5ae4a203abb55c51245f47c2ed4a398d6443219e2da0c16d61775d81e9e14564
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T01:57:46+00:00'
-          outcome: done
-        evidence:
-          review: review-final-head
-          reviewer: EpicIntakeLastReview
-          findings: rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,rework-14,rework-15,rework-16,rework-17,rework-18,rework-19,rework-20
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T01:57:58+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T01:57:58+00:00'
-          ticket:
-            id: 6ae4f52248cea5284de27e8f64c7ad05933c332dda831a8d6ce556f5131e83cb
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-epic-intake
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
-              followup: followup:2026-12-batch-epic-intake
-            effect: agent
-            inputs:
-              debug: 5ae4a203abb55c51245f47c2ed4a398d6443219e2da0c16d61775d81e9e14564
-              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
-            product_head: 1af07feecac670e96e025ba4d5880ff5d4092d13
-            code_tree: 55037e18ac2c9ee2c90bae0112e36b82619239cd659ece107d9902e3f53be517
-            changes: []
-            predecessor: df5dec0c2e0a5ad59f3029c2e3782fcfeeb041311d8cba5b6eef9b3f9ddcfee2
-            revision: b6cfd70203b4afcdf279334609cf14162070e77fe82422e60ee77c0e767c2c39
-            transitions:
-            - predecessor: 349f4c59e471765aeb82a2433aa29491ee2aee7f0f6dc044313d44276b93d161
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-25T00:58:57+00:00'
+      emitted:
+        debug: debug/batch-epic-intake.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-25T00:20:20+00:00'
+            ticket:
+              id: 5564d34f99ec8697fe3d9a705f63e479452f95b3613945eea11cef35e4fe262a
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+              code_tree: fdb62ff2664240ed85dddb075955deca0c0891988107686756089e66123fc65a
+              changes: []
+              predecessor: 0618490bbc82eec04eba419fc3e7169fcc1fa63e53794755a1f92718cdce6060
+              revision: 596f3ceca06a14f6ad5af3977877f25cdf92acd373a7f407eadf30188c83f4f0
+              transitions: []
+              receipt: 41346f15c6a2bbc3674fe056733ab09449a4a5539e31a5b928bcc657d2f96c1c
+              results: {}
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T00:58:57+00:00'
+            outcome: done
+          evidence:
+            followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+    review:
+      state: done
+      at: '2026-12-25T01:57:46+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T00:59:18+00:00'
+            ticket:
+              id: 059d85106add2f7998dc3a3c713e17b00fa2ebcbb39ed151eb5f60c507e3b9cd
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: ff9e159ebf0737eaa33e4023a5f8e7938a853c6e
+              code_tree: 83683cf4d345000a448466015e7e4a5c1cc973f206f91e69afd9e519e2325575
+              changes: []
+              predecessor: c00b1a360bc613804997b000552b290084cb2a0a3b3793f7f74b27d2dfaa9785
+              revision: 813e6f56ecd75ca0ec2130a34b48beee1a11490a966eb0bc994f0128832dbacd
+              transitions: []
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T01:33:26+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T01:33:50+00:00'
+            ticket:
+              id: c8bbe4c31962247f4eac8930fb305ac2f3cb27055f332ba32f192882a2e57232
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: 22881ebcf00393e3584e3fdc1152cbed9c7e7665
+              code_tree: 820454e57e6f3204fd5c8f36d0ca11d84c8d75eae0ec7edb54f8b577ac803673
+              changes: []
+              predecessor: e9f5e2437243fb547cdfc07ccf858ab1f125137a1563ba77e063852acca7570d
+              revision: 61925568777f591c6ee8d2e97de21ad3e5c8b37b1545ea06be3a45962e3bd5a1
+              transitions: []
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T01:41:21+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T01:41:47+00:00'
+            ticket:
+              id: b7ca06095cc2e1a6299a976eacd0e9cc41623c7ea016ec4521816934b949e8ca
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: e40128a3ffb115b2b96a200839570db6280545f7
+              code_tree: d7bc26f9e206f0adb49365fb58ed63996b724eeb06485b9abd4eb36e4d4ce612
+              changes: []
+              predecessor: 600eae0fb08129362be75142ffeb305f38337d92622fdb747af6cdeee961ef17
+              revision: 0c6c87b30e0166f7506552d9ff3cda7d073990c34fbd9074df5a6a866d32dfa2
+              transitions: []
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T01:47:38+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T01:47:57+00:00'
+            ticket:
+              id: b9d847cd13f012650cc6936b542867f41685bfea15485802fc92c429a3c9ddb7
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: 0fe939528cdb8dfb1cb1dc1234003e9e845e2448
+              code_tree: 145cb1cfdd128c53975bc1e6d12db989e533112ae252106094798085bb8eddd5
+              changes: []
+              predecessor: 06df5b864d3e95015a4bdc5ddd80444f62e6cc1a5d745c5b44bcb52ed2dcd96b
+              revision: 485f490e1d44c44e9fc58ffb6a869cb7e7d4166ca8f748e6eb26efb658f279c9
+              transitions: []
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T01:53:34+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T01:53:52+00:00'
+            ticket:
+              id: 6b490ac7e570f1670eafa77d58f6d4b145394d234f9785d40890df2054c7d278
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 10ee8557bddd72926ea950b0c3c2bc6520d48a8e944c271245f607ce0546ae3b
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: 1af07feecac670e96e025ba4d5880ff5d4092d13
+              code_tree: 55037e18ac2c9ee2c90bae0112e36b82619239cd659ece107d9902e3f53be517
+              changes: []
+              predecessor: 50440bf8b411c79baabdb4e3dae32ced10f3637b1d672a7a280aab687b7d4e91
+              revision: faaba8b0d00b6536abbf1ace86267800f402788de073ebb4b0490394f948180c
+              transitions: []
+              receipt: ddcc63a0a2b0e8923333f7c60a0cb33306e4625b4d5595398d19d4f35b61fb38
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2236
-          harness: omp
-          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
-          returned: '2026-12-25T02:18:39+00:00'
-          outcome: abandoned
+                debug: 5ae4a203abb55c51245f47c2ed4a398d6443219e2da0c16d61775d81e9e14564
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T01:57:46+00:00'
+            outcome: done
+          evidence:
+            review: review-final-head
+            reviewer: EpicIntakeLastReview
+            findings: rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,rework-14,rework-15,rework-16,rework-17,rework-18,rework-19,rework-20
+    deliver:
+      state: running
+      at: '2026-12-25T01:57:58+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T01:57:58+00:00'
+            ticket:
+              id: 6ae4f52248cea5284de27e8f64c7ad05933c332dda831a8d6ce556f5131e83cb
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-epic-intake
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+                followup: followup:2026-12-batch-epic-intake
+              effect: agent
+              inputs:
+                debug: 5ae4a203abb55c51245f47c2ed4a398d6443219e2da0c16d61775d81e9e14564
+                followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+              product_head: 1af07feecac670e96e025ba4d5880ff5d4092d13
+              code_tree: 55037e18ac2c9ee2c90bae0112e36b82619239cd659ece107d9902e3f53be517
+              changes: []
+              predecessor: df5dec0c2e0a5ad59f3029c2e3782fcfeeb041311d8cba5b6eef9b3f9ddcfee2
+              revision: b6cfd70203b4afcdf279334609cf14162070e77fe82422e60ee77c0e767c2c39
+              transitions:
+              - predecessor: 349f4c59e471765aeb82a2433aa29491ee2aee7f0f6dc044313d44276b93d161
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2236
+            harness: omp
+            session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+            returned: '2026-12-25T02:18:39+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -434,5 +446,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.2
 pr: https://github.com/derio-net/super-fr/pull/2236
