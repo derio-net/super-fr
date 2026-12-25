@@ -198,3 +198,8 @@ The quote rewrite takes either kind of quote; both forms are pinned.
 ### d-r13-resolved-2 · finding [fixed] · resolves d-r13: a quoted MV to an absolute workspace path, the form omp asks for with spaced paths, is refused from a base-clone cwd or an unknown base; origin/main allowed it
 
 The destination is read without its pair of quotes; the quoted, single-quoted and bare forms are allowed from the base clone and with no known directory.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-25T11:16:08+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: ast_edit lists of absolute workspace paths with a space after the separator or quoted entries ($W/a.ts, $W/b.ts) are refused from a base-clone cwd or an unknown base, because raw untrimmed entries are judged; origin/main allowed them
+
+The operator approved this fourth attempt. An entry is trimmed and its double quotes come off before it is judged, as omp does. Compared with main's gate over 980 lists of workspace paths, from the workspace and from the base checkout: none is refused by the branch only. Six list forms are pinned.
