@@ -81,6 +81,8 @@ from fr.triage.wave_queue import (
     entry_key,
     old_pre,
     queue_held_reason,
+    state_kind,
+    unheld,
 )
 
 DeliveredState = Literal["delivered", "at-step", "no-cursor", "unread", "no-clone", "stale-head"]
@@ -195,8 +197,9 @@ def delivered(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> Delivered:
 
 
 def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> bool:
-    """Wave-merge-queue R3 for a batch entry, before delivered."""
-    if qs.stages.get(batch.id) != "pr-open":
+    """Wave-merge-queue R3 for a batch entry, before delivered. A repo the driver holds
+    (`QueueConfig.hold`, triage-board-fixes R3) admits nothing."""
+    if qs.stages.get(batch.id) != "pr-open" or qs.config.hold:
         return False
     if qs.eligible is not None and batch.id not in qs.eligible:
         return False
@@ -419,7 +422,15 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     voided = _voided_sha(batch, pr, verdict)
     kind, reason = _decide(batch, pr, qs, d, approved, voided)
     mover = _mover(kind, d)
+    rerun = pr.rerun.kind if kind == "ci-red" and pr.rerun is not None else "red"
+    if rerun != "red":
+        mover = "driver"  # the driver re-runs a cancelled-only gate (triage-board-fixes R2)
     action, link, command = _next(kind, d, mover, batch, pr, qs)
+    if rerun != "red":
+        action = ("none: the driver re-runs CI" if rerun == "rerun"
+                  else "none: the driver awaits its CI re-run")  # fmt: skip
+    if kind == "ready-for-approval" and isinstance(verdict, Unlabelled) and verdict.why:
+        action = f"the label does not count: {verdict.why}"  # which ends with any remedy
     if reason in PLANLESS_HELD:
         action = reason  # not the DevOps stage's to pass (gh#2174)
     facts = ReadinessFacts(
@@ -506,6 +517,29 @@ def merge_refusal(names: Sequence[str], plan: Pass) -> str:
                 f"operator's `{APPROVED_FR.name}` label on it")  # fmt: skip
     lines = [f"{n}: {why.get(n) or verdicts[n].verdict}" for n in held]
     return f"not ready: {'; '.join(lines)}" if lines else ""
+
+
+def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
+    """The verdict of entry *key* in a repo the board read as held (`QueueConfig.hold`,
+    triage-board-fixes R3): the hold only where nothing else stops the PR, else the verdict it
+    has without it, so the card names who really moves next. *state* is its queue state: the
+    operator moves only when that is the hold itself; a PR the queue ejected waits for its
+    session, and one that waits for something else keeps its mover."""
+    batch = next((b for b in qs.batches if b.id == key), None)
+
+    def judged(at: QueueSnapshot) -> Readiness:
+        return batch_readiness(batch, at) if batch is not None else operator_readiness(key, at)
+
+    free = judged(unheld(qs))
+    if not free.admits and free.kind not in ("merges-next", "queued-behind"):
+        return free
+    held = judged(qs)
+    if batch is None or state == f"waiting: {qs.config.hold}":
+        return held
+    move, action = free.facts.whose_move, f"none: {state}"
+    if state_kind(state) in ("red", "conflicts"):
+        move, action = _whose_move("session", batch, qs), f"answer the queue's eject: {state}"
+    return replace(held, facts=replace(held.facts, whose_move=move, next_action=action))
 
 
 def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
