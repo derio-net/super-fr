@@ -125,8 +125,10 @@ steps:
           reviewer: ContainmentReviewFifteen
           findings: wc-2027-nested-links,wc-1829-plan-path,wc-1828-dropped-link,wc-1995-moved-journal,wc-1832-control-chars,wc-rev-1,wc-rev-2,wc-rev-3,wc-rev-4,wc-rev-5,wc-rev-6,wc-rev-7,wc-rev-8,wc-rev-9,wc-rev-10,wc-rev-11,wc-rev-12,wc-rev-13,wc-rev-14,wc-rev-15,wc-rev-16,wc-rev-17,wc-rev-18,wc-rev-19,wc-rev-20,wc-rev-21,wc-rev-22,wc-rev-23,wc-rev-24,wc-rev-25,wc-rev-26,wc-rev-27,wc-rev-28,wc-rev-29,wc-rev-30,wc-rev-31,wc-rev-32,wc-rev-33,wc-rev-34,wc-rev-35,wc-rev-36,d-r37
   deliver:
-    state: running
-    at: '2026-12-25T09:43:35+00:00'
+    state: done
+    at: '2026-12-25T09:58:15+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2239
     units:
       step/deliver:
         attempts:
@@ -180,8 +182,18 @@ steps:
               event: journal
               results:
                 debug: 558ab38597977c6b2916916f164f44c41d3230f635f70f9f881cd2926e117542
+            receipt: 12667161ff4e145277499bb6d0c2b3b3d5d5298cf95df071b36b11ca4f81137f
+            results:
+              debug: 558ab38597977c6b2916916f164f44c41d3230f635f70f9f881cd2926e117542
           harness: omp
           session: 408bca9d-0a38-45b3-9869-f8c390c22604
+          returned: '2026-12-25T09:57:00+00:00'
+          outcome: done
+        evidence:
+          tests: ci:6c141f1852d16f594931a7c530ec034d9a86c4be+2044aecf7a001e016f9c312f090c496ef451d371;proof=82eddc3a7521db681b5d6fccf1260ff8ecb4da48.1517b5cae2771d131ac66d76a8c309eb317ee690cd865dc49fd17d98553adc97;tree=f56566ed03c0c09670ae5ff8b0011a5490be6528d2e12c0987aff2cd58a05deb
+          docs: 2044aecf7a001e016f9c312f090c496ef451d371:311018ed152de36d174dd61529f3563c20b896d30c0f0f7498eeca529b051b7a
+          tester-pre: none:fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
