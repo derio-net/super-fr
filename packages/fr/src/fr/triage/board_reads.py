@@ -11,11 +11,12 @@ open batch PR. It decides nothing itself: it calls the driver's rules
 (`approval.untrusted_label`, `ci_rerun.read_verdict` with `ci_rerun.gates_for`,
 `git_policy.writer.refuse_unattended_under_ask`). It writes nothing to the forge.
 
-A read that fails never raises and never makes the board more optimistic: an unread adder
-does not count, unread checks stay red, and each cause is one note. Every text that came
-from the forge or an error is cleaned (`redact`, then `visible`) here, before anything
-prints it. The driver's own pages take its pass's answers instead (`BoardReads` built by
-the driver), so they cost no second read.
+Each answer records the head it was read at, and counts only at the facts' head. A read
+that fails never raises and never makes the board more optimistic: an unread adder does not
+count, unread checks stay red, and each cause is one note, on one line, per repo. Every text
+that came from the forge or an error is cleaned (`redact`, then `visible`) here, before
+anything prints it. The driver's own pages take its pass's answers instead
+(`SnapshotMixin.board_reads`), so they cost no second read.
 """
 
 from __future__ import annotations
@@ -28,7 +29,14 @@ from typing import Any
 from fr.debt.render import redact
 from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.labels import APPROVED_FR
-from fr.triage.approval import ApprovalVerdict, First, Unlabelled, untrusted_label
+from fr.triage.approval import (
+    ApprovalVerdict,
+    First,
+    Held,
+    Unlabelled,
+    Waiting,
+    untrusted_label,
+)
 from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import checks_verdict
@@ -40,41 +48,69 @@ from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
 
 NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
-"""Why a first label counts for nothing where the board's answers hold none for it: a gap
-never reads as an approval (R4, R5)."""
+"""Why a first label counts for nothing where the board's answers hold none for it at the
+facts' head: a gap never reads as an approval (R4, R5)."""
 
 
 def clean(text: str) -> str:
-    """*text* from a forge or an error, safe to print and to publish (R5)."""
-    return visible(redact(text))
+    """*text* from a forge or an error, safe to print and to publish, on one line (R5)."""
+    return visible(" ".join(redact(text).split()))
+
+
+def _cleaned(verdict: ApprovalVerdict) -> ApprovalVerdict:
+    if isinstance(verdict, Unlabelled | Held | Waiting) and verdict.why:
+        return replace(verdict, why=clean(verdict.why))
+    return verdict
 
 
 @dataclass(frozen=True)
 class BoardReads:
     """The driver's three live answers for one render: each queued batch's judged approval
-    where its first label was read (*approvals*), each red batch PR's re-run verdict
-    (*reruns*), each held repo's reason (*holds*), and what could not be read (*notes*,
-    one line per cause). Every text in it is clean."""
+    (*approvals*) and red PR's re-run verdict (*reruns*), each at the head in *heads*; each
+    held repo's reason (*holds*); and what could not be read (*notes*, one line per repo and
+    cause). Every text in it is clean."""
 
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     reruns: Mapping[str, RerunVerdict] = field(default_factory=dict)
     holds: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
+    heads: Mapping[str, str] = field(default_factory=dict)
 
-    def counted(self, batch: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
-        """*verdict*, the facts' own, as the driver would count it (R1): a first label counts
-        only when its adder was read and may approve; any other verdict is the facts'."""
-        if not isinstance(verdict, First):
-            return verdict
-        answer = self.approvals.get(batch)
-        if answer is None:
-            return Unlabelled(NOT_READ)
-        return answer if isinstance(answer, Unlabelled) else verdict
+    def counted(self, batch: str, verdict: ApprovalVerdict, head: str) -> ApprovalVerdict:
+        """*verdict*, the facts' own at *head*, as the driver judged it (R1): its answer at
+        that head stands, a `First` only where the driver's is a `First` too; a first label
+        with no answer at that head is not counted."""
+        answer = self.approvals.get(batch) if self.heads.get(batch) == head else None
+        if answer is not None:
+            return _cleaned(answer)
+        return Unlabelled(NOT_READ) if isinstance(verdict, First) else verdict
+
+    def rerun(self, batch: str, head: str) -> RerunVerdict | None:
+        """The re-run verdict read at *head*, None at any other (R2)."""
+        return self.reruns.get(batch) if self.heads.get(batch) == head else None
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
         why = self.holds.get(repo)
         return replace(config, hold=why) if why else config
+
+
+class _Notes:
+    """One note per repo and cause, naming every PR it is about (R5)."""
+
+    def __init__(self) -> None:
+        self._by: dict[tuple[str, str], list[int]] = {}
+
+    def add(self, repo: str, cause: str, pr: int | None = None) -> None:
+        prs = self._by.setdefault((repo, clean(cause)), [])
+        if pr is not None and pr not in prs:
+            prs.append(pr)
+
+    def lines(self) -> tuple[str, ...]:
+        return tuple(
+            f"{repo} PR {', '.join(f'#{n}' for n in prs)}: {cause}" if prs else f"{repo}: {cause}"
+            for (repo, cause), prs in self._by.items()
+        )
 
 
 class _Remembered:
@@ -108,11 +144,8 @@ def read_board(
 ) -> BoardReads:
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here). Never raises."""
-    notes: dict[str, None] = {}
+    notes = _Notes()
     clients: dict[str, Any] = {}
-
-    def note(text: str) -> None:
-        notes.setdefault(clean(text), None)
 
     def client(repo: str) -> Any:
         if repo not in clients:
@@ -120,28 +153,30 @@ def read_board(
                 clients[repo] = client_for(repo)
             except Exception as exc:  # noqa: BLE001 — unread, said once per repo
                 clients[repo] = exc
-                note(f"{repo}: no forge client, so its live answers were not read: {exc}")
+                notes.add(repo, f"no forge client, so its live answers were not read: {exc}")
         return clients[repo]
 
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
-    approvals = _approvals(queue, client, note)
-    reruns = _reruns(queue, client, clone_for, note, ci_none)
-    holds = _holds(queue, facts, clone_for, note)
-    return BoardReads(approvals, reruns, holds, tuple(notes))
+    approvals = _approvals(queue, client, notes)
+    reruns = _reruns(queue, client, clone_for, notes, ci_none)
+    holds = _holds(queue, facts, clone_for, notes)
+    heads = {e.batch.id: e.pr.head_oid for e in queue}
+    return BoardReads(approvals, reruns, holds, notes.lines(), heads)
 
 
 def _approvals(
-    queue: list[QueueEntry], client: Callable[[str], Any], note: Callable[[str], None]
+    queue: list[QueueEntry], client: Callable[[str], Any], notes: _Notes
 ) -> dict[str, ApprovalVerdict]:
     """R1: each first label's adder, by the driver's rule; nothing for any other verdict."""
     out: dict[str, ApprovalVerdict] = {}
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
+    prs = {e.batch.id: e.pr for e in queue}
     for bid, verdict in fact_approvals(queue).items():
         if not isinstance(verdict, First):
             continue
-        pr = next(e.pr for e in queue if e.batch.id == bid)
+        pr = prs[bid]
         forge = client(pr.repo)
         if isinstance(forge, Exception):
             out[bid] = Unlabelled(clean(f"{NOT_READ}: {forge}"))
@@ -150,8 +185,8 @@ def _approvals(
         why = untrusted_label(reader, pr.number, label)
         out[bid] = verdict if why is None else Unlabelled(clean(why))
         if isinstance(unread := label_trusted(reader, pr.number, label), Unread):  # cached
-            note(f"{pr.repo} PR #{pr.number}: who added its {label} label was not read, so "
-                 f"the label does not count here: {unread.why}")  # fmt: skip
+            notes.add(pr.repo, f"who added the {label} label was not read, so it does not "
+                      f"count here: {unread.why}", pr.number)  # fmt: skip
     return out
 
 
@@ -159,13 +194,14 @@ def _reruns(
     queue: list[QueueEntry],
     client: Callable[[str], Any],
     clone_for: Callable[[str], Path | None],
-    note: Callable[[str], None],
+    notes: _Notes,
     ci_none: Collection[str],
 ) -> dict[str, RerunVerdict]:
     """R2: each red PR's re-run verdict, by the driver's rule; none for a green PR, one
     handed back red at its head, or one whose base or checks could not be read."""
     out: dict[str, RerunVerdict] = {}
     memo = RerunMemo()  # a render remembers no re-run the driver asked for (spec §Design)
+    unknown = "so whether its CI failed only on cancelled jobs is unknown and it shows red"
     for entry in queue:
         pr = entry.pr
         checks, _ = checks_verdict([], pr.checks or {}, ci_none=pr.repo in ci_none)
@@ -174,24 +210,27 @@ def _reruns(
         forge = client(pr.repo)
         if isinstance(forge, Exception):
             continue
-        what = f"{pr.repo} PR #{pr.number}"
-        unknown = "so whether its CI failed only on cancelled jobs is unknown and it shows red"
         try:
             base = str(forge.pr_view(pr.repo, pr.number).get("base_ref") or "")
         except Exception as exc:  # noqa: BLE001 — unread: red, as the facts say
-            note(f"{what}: its base branch was not read, {unknown}: {exc}")
+            notes.add(pr.repo, f"its base branch was not read, {unknown}: {exc}", pr.number)
             continue
         watched = _Remembered(forge)
         root = clone_for(pr.repo)
+
+        def gates(root: Path | None = root, base: str = base, repo: str = pr.repo) -> Any:
+            try:
+                return gates_for(root, watched, repo, base)
+            except Exception as exc:  # the gate list's own failure (git, `.fr/ci.yaml`)
+                watched.error = exc
+                raise
+
         try:
-            verdict = read_verdict(
-                watched, pr.repo, pr.head_oid,
-                lambda: gates_for(root, watched, pr.repo, base), memo, lambda _line: None,
-            )  # fmt: skip
+            verdict = read_verdict(watched, pr.repo, pr.head_oid, gates, memo, lambda _: None)
         except Exception as exc:  # noqa: BLE001 — anything read_verdict does not catch
             watched.error, verdict = exc, None
         if verdict is None:
-            note(f"{what}: its CI was not read, {unknown}: {watched.error}")
+            notes.add(pr.repo, f"its CI was not read, {unknown}: {watched.error}", pr.number)
         else:
             out[entry.batch.id] = verdict
     return out
@@ -201,24 +240,34 @@ def _holds(
     queue: list[QueueEntry],
     facts: Facts,
     clone_for: Callable[[str], Path | None],
-    note: Callable[[str], None],
+    notes: _Notes,
 ) -> dict[str, str]:
     """R3: each repo with a configured queue and an open batch PR that the driver holds
     because its git settings ask, or cannot be read; a repo with no clone is a note."""
     out: dict[str, str] = {}
-    for repo in sorted({e.pr.repo for e in queue}):
-        block = facts.config_for(repo).queue
-        if block is None or block.ci is None:
-            continue  # no queue plans for it: nothing a hold could change
+    for repo in held_candidates(queue, facts):
         root = clone_for(repo)
         if root is None:
-            note(f"{repo}: no local clone here, so whether its git.push or git.pr settings "
-                 "ask was not read")  # fmt: skip
+            notes.add(repo, NO_CLONE)
             continue
-        try:
-            why = refuse_unattended_under_ask(root)
-        except Exception as exc:  # noqa: BLE001 — fail closed, as the driver's rule does
-            why = f"fr cannot read this repo's settings ({exc}): held, as the driver holds it"
-        if why:
+        if why := settings_hold(root):
             out[repo] = clean(why)
     return out
+
+
+NO_CLONE = "no local clone here, so whether its git.push or git.pr settings ask was not read"
+
+
+def held_candidates(queue: list[QueueEntry], facts: Facts) -> list[str]:
+    """The repos a hold can change (R4): a configured queue and an open batch PR."""
+    repos = sorted({e.pr.repo for e in queue})
+    return [r for r in repos if (q := facts.config_for(r).queue) is not None and q.ci is not None]
+
+
+def settings_hold(root: Path) -> str | None:
+    """The driver's reason to hold the repo checked out at *root*, read from its settings
+    alone (no fetch, no forge call); fail closed, as the driver's rule does."""
+    try:
+        return refuse_unattended_under_ask(root)
+    except Exception as exc:  # noqa: BLE001
+        return f"fr cannot read this repo's settings ({exc}): held, as the driver holds it"

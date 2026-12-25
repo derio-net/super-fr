@@ -450,10 +450,16 @@ def _host_of(facts: Facts, repo: str) -> str:
     return next((i.url.split("/")[2] for i in facts.issues if i.repo == repo), "github.com")
 
 
-def board_reads(facts: Facts, judgements: Judgements, ci_none: Collection[str] = ()) -> BoardReads:
+def board_reads(
+    facts: Facts,
+    judgements: Judgements,
+    ci_none: Collection[str] = (),
+    checkouts: Mapping[str, Path | None] | None = None,
+) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
-    command runs in for the repo its origin is (`board_reads.read_board`). Never raises."""
+    command runs in for the repo its origin is, or the clone *checkouts* names for it
+    (`board_reads.read_board`). Never raises."""
     try:
         checkout: Checkout | None = Checkout.at(None)
         origin = ((checkout.origin_repo() if checkout else None) or "").lower()
@@ -461,6 +467,9 @@ def board_reads(facts: Facts, judgements: Judgements, ci_none: Collection[str] =
         checkout, origin = None, ""
 
     def clone_for(repo: str) -> Path | None:
+        given = (checkouts or {}).get(repo.lower()) or (checkouts or {}).get(repo)
+        if given is not None:  # the driver's clone, when it gave its checkouts
+            return given
         return checkout.path if checkout is not None and repo.lower() == origin else None
 
     def client_for(repo: str) -> Any:
@@ -588,7 +597,7 @@ def write_board(
         card_overlaps = {}
     ci_none = local_ci_none(facts) if ci_none is None else ci_none
     if reads is None:
-        reads = board_reads(facts, judgements, ci_none)
+        reads = board_reads(facts, judgements, ci_none, checkouts)
     notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
@@ -827,6 +836,9 @@ def _watch(
                 _sleep(interval)
                 continue
             except Exception as exc:  # noqa: BLE001
+                if driver_holds():  # a driver started: its pacing state, not ours (R10)
+                    _sleep(interval)
+                    continue
                 if pacer.limited(str(exc)):  # a limit waits for its reset, never retries
                     pace = pacer.rate_limited()
                     console.print(pacer.line(pace), markup=False, soft_wrap=True)

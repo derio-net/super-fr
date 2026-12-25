@@ -211,7 +211,8 @@ class DriverState(Protocol):
     _observed_last: bool = False
     _waiting_said: set[tuple[str, int, str]]
     _trust: dict[str, TrustReader]  # per pass: who added a label (release-app-hardening-2 R1)
-    _board_snap: Snapshot | None = None  # the last snapshot: the board's answers (`board_reads`)
+    _board_reads: BoardReads | None = None  # this pass's answers for the board (R4)
+    _board_last: BoardReads | None = None  # the last pass's, kept for a carried repo
     _after_lines: Sequence[str] = ()
     _unread: dict[str, str]
     _left_out: dict[str, str]
@@ -443,6 +444,8 @@ class DriverState(Protocol):
     ) -> Snapshot: ...
 
     def board_reads(self) -> BoardReads | None: ...
+
+    def _start_board_pass(self) -> None: ...
 
 
 @dataclass(frozen=True)

@@ -52,10 +52,17 @@ from fr.triage.batch_drive import (
     is_finished,
     queue_landed_by_repo,
 )
-from fr.triage.batch_drive_types import LivePr
+from fr.triage.batch_drive_types import LivePr, RerunVerdict
 from fr.triage.batch_preflight import _find as _find
 from fr.triage.batch_preflight import _replace as _replace
-from fr.triage.board_reads import BoardReads, clean
+from fr.triage.board_reads import (
+    NO_CLONE,
+    BoardReads,
+    _cleaned,
+    clean,
+    held_candidates,
+    settings_hold,
+)
 from fr.triage.check import batch_awaits_live
 from fr.triage.checkouts import unclone_reasons
 from fr.triage.ci_rerun import batch_handed_back
@@ -330,7 +337,7 @@ class SnapshotMixin(DriverState):
         )  # R36a
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
-        self._board_snap = Snapshot(  # its answers are the board's too (`board_reads`)
+        built = Snapshot(
             gated_merged=gated_merged,
             gated_unread=gated_unread,
             final_envs=final_envs,
@@ -388,24 +395,68 @@ class SnapshotMixin(DriverState):
             **queue_reads,
             **claim_plan,
         )
-        return self._board_snap
+        self._remember_board(built, facts, judgements, carried)
+        return built
+
+    def _start_board_pass(self) -> None:
+        """A pass starts: the last one's answers do not stand for it (review p1-r2), so a pass
+        whose snapshot raises leaves none, and its page reads them live."""
+        self._board_reads = None
+
+    def _remember_board(
+        self, snap: Snapshot, facts: Facts, judgements: Judgements, carried: frozenset[str]
+    ) -> None:
+        """The board's answers from this snapshot (spec 2026-12-batch-triage-board-fixes R4):
+        its judged approvals and re-run verdicts at the heads it read; for a carried repo, the
+        last answers while the head is unchanged, else a note; and the hold of every repo with
+        a configured queue and an open batch PR, from this pass's cache or, for a repo it did
+        not read, from the clone's settings alone (no fetch, no forge call)."""
+        last = self._board_last
+        approvals: dict[str, ApprovalVerdict] = {}
+        reruns: dict[str, RerunVerdict] = {}
+        heads: dict[str, str] = {}
+        stale: dict[str, list[str]] = {}
+        queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
+                 if e.pr.state == "OPEN"]  # fmt: skip
+        for e in queue:
+            bid, head, repo = e.batch.id, e.pr.head_oid, e.pr.repo
+            live = snap.live.get(bid)
+            if repo not in carried and live is not None:
+                heads[bid] = live.head
+                if bid in snap.approvals:
+                    approvals[bid] = snap.approvals[bid]
+                if live.rerun is not None:
+                    reruns[bid] = live.rerun
+            elif repo in carried and last is not None and last.heads.get(bid) == head:
+                heads[bid] = head
+                if bid in last.approvals:
+                    approvals[bid] = last.approvals[bid]
+                if bid in last.reruns:
+                    reruns[bid] = last.reruns[bid]
+            elif repo in carried:
+                stale.setdefault(repo, []).append(f"#{e.pr.number}")
+        notes = [f"{repo} PR {', '.join(prs)}: not read this pass, so its label and CI answers "
+                 "are the facts' own" for repo, prs in sorted(stale.items())]  # fmt: skip
+        holds: dict[str, str] = {}
+        for repo in held_candidates(queue, facts):
+            if repo.lower() in self._under_ask:
+                why = self._under_ask[repo.lower()]
+            elif (root := self.path_of(repo)) is None:
+                notes.append(f"{repo}: {NO_CLONE}")
+                continue
+            else:
+                why = settings_hold(root)
+            if why:
+                holds[repo] = clean(why)
+        self._board_reads = self._board_last = BoardReads(
+            {k: _cleaned(v) for k, v in approvals.items()}, reruns, holds,
+            tuple(clean(n) for n in notes), heads,
+        )  # fmt: skip
 
     def board_reads(self) -> BoardReads | None:
-        """The board's live answers from this driver's last snapshot (spec
-        2026-12-batch-triage-board-fixes R4): its judged approvals, each red PR's re-run
-        verdict and the repos it holds under `ask`, so the pages it writes agree with its pass
-        and read nothing again. None before any snapshot."""
-        snap = self._board_snap
-        if snap is None:
-            return None
-        approvals = {
-            k: Unlabelled(clean(v.why)) if isinstance(v, Unlabelled) and v.why else v
-            for k, v in snap.approvals.items()
-        }
-        reruns = {k: pr.rerun for k, pr in snap.live.items() if pr.rerun is not None}
-        holds = {r: clean(why) for r in sorted(set(snap.repos.values()))
-                 if (why := self._under_ask.get(r.lower()))}  # fmt: skip
-        return BoardReads(approvals=approvals, reruns=reruns, holds=holds)
+        """The answers this pass's snapshot left for the pages the driver writes, None when
+        the pass made none (its pages then read them live)."""
+        return self._board_reads
 
     def _lifecycles(
         self, facts: Facts, batches: Any, stages: Mapping[str, str]

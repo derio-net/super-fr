@@ -777,3 +777,10 @@ def test_admit_label_write_error_is_masked(monkeypatch: Any) -> None:
     out = _admit(monkeypatch, NoLabel(), "derio-net/x#5", "--yes", "--digest", digest)
     assert out.exit_code == 2, out.output
     _says_hostile_text_safely(out.output)
+
+
+def test_admit_of_a_bare_number_names_no_option_admit_lacks(monkeypatch: Any) -> None:
+    """review p1-r10."""
+    out, urls = _admit_recording(monkeypatch, FakeClient(), "5")
+    assert out.exit_code == 2 and urls == []
+    assert "--repo" not in out.output and "owner/repo#n" in " ".join(out.output.split())

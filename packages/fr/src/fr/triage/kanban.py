@@ -66,7 +66,13 @@ from fr.triage.model import (
 )
 from fr.triage.readiness import Readiness, snapshot_readiness
 from fr.triage.stage import Stage
-from fr.triage.views import batch_stages, drive_snapshot, drivers_rerun, queue_unconfigured
+from fr.triage.views import (
+    batch_stages,
+    drive_snapshot,
+    driver_owns_rerun,
+    drivers_rerun,
+    queue_unconfigured,
+)
 from fr.triage.waits import Wait, wait_of
 from fr.triage.wave_queue import queue_line
 from fr.triage.wave_report import WaveReport, wave_report, without
@@ -455,6 +461,7 @@ def column_of(
     *,
     stop: MergeStop | None = None,
     approval: ApprovalVerdict | None = None,
+    driver_reruns: bool = False,
 ) -> Column:
     """R2's table, from `derive_batch_stage`, `dependency_state` and `closeout_state`; a
     batch `lane_of` places is in that Needs-you lane instead (exit-gates R17). *stop* is
@@ -467,7 +474,7 @@ def column_of(
     if not batch.events:
         waiting = any(dependency_state(d, batches, facts) != "satisfied" for d in batch.after)
         return "waiting" if waiting else "proposed"
-    if (lane := lane_of(batch, facts, stop, approval)) is not None:
+    if (lane := lane_of(batch, facts, stop, approval, driver_reruns)) is not None:
         return lane.lane
     if stage in _COLUMN_OF_STAGE:
         return _COLUMN_OF_STAGE[stage]
@@ -706,8 +713,9 @@ def _card(
 ) -> Card:
     stop = stops.get(batch.id)
     approval = snapshot.approvals.get(batch.id) if snapshot is not None else None
-    lane = lane_of(batch, facts, stop, approval)
-    column = column_of(batch, facts, batches, stop=stop, approval=approval)
+    reruns = driver_owns_rerun(snapshot.live.get(batch.id)) if snapshot is not None else False
+    lane = lane_of(batch, facts, stop, approval, reruns)
+    column = column_of(batch, facts, batches, stop=stop, approval=approval, driver_reruns=reruns)
     stage = derive_batch_stage(batch, facts)
     deps = tuple(Dep(d, dependency_state(d, batches, facts)) for d in batch.after)
     repo = batch_repo(batch, facts)

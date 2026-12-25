@@ -215,8 +215,8 @@ class ExecuteMixin(DriverState):
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
         self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
-        self._rules = {}
-        self._policies = {}
+        self._rules, self._policies = {}, {}
+        self._start_board_pass()  # this pass's answers only (review p1-r2)
         self._unknown_said = set()
         self._clone_unread = {}
         self._restart = {}

@@ -263,3 +263,18 @@ def test_p5_r11_an_eject_names_its_checks_structurally_and_an_old_one_by_its_det
     assert _one_state(_abc(_built(1, "s1", "a"), new), "a") == "red at head-a: lint, unit"
     old = _eject("a", head="head-a") | {"detail": "eject a: combination s1 failed twice (e2e)"}
     assert _one_state(_abc(_built(1, "s1", "a"), old), "a") == "red at head-a: e2e"
+
+
+def test_a_held_repos_entry_waits_on_the_hold_even_in_a_train() -> None:
+    """triage-board-fixes review p1-r5: a hold says `waiting: <hold>` before the train;
+    `landed` stays."""
+    from dataclasses import replace
+
+    qs = _abc(_built(1, "s1", "a"), _built(2, "s2", "b", parent="s1"))
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    got = states(held)
+    assert got["a"] == "waiting: git.push: ask" and got["b"] == "waiting: git.push: ask"
+    landed = _abc(_built(1, "s1", "a"), _land("s1", "a"), base="s1",
+                  stages={"a": "merged", "b": "pr-open", "c": "pr-open"})  # fmt: skip
+    landed = replace(landed, config=replace(landed.config, hold="git.push: ask"))
+    assert states(landed)["a"] == "landed s1"

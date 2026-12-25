@@ -1513,6 +1513,8 @@ def _state_of(
         return leaving[key]
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
+    if qs.config.hold and pr is not None and pr.state == "OPEN":
+        return f"waiting: {qs.config.hold}"  # held before any train (triage-board-fixes R3)
     eject = _eject_at(key, head, index)
     if eject is None and pr is not None:
         for combo in rep.combos.values():

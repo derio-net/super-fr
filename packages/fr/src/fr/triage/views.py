@@ -133,6 +133,25 @@ QUEUE_CONFIG_NEED = (
 )
 
 
+UNCHECKED = ("not read", "could not read")
+"""Words of an approval that could not be checked, as against one that does not count."""
+
+
+def uncounted_label(number: int, why: str) -> str:
+    """The Need of a green PR whose `approved-fr` label is on but does not count (review
+    p1-r9): the label is there already, so it asks for what the reason needs."""
+    if any(w in why for w in UNCHECKED):
+        return (f"PR #{number} is green, but whether its {APPROVED_FR.name} label counts could "
+                f"not be checked ({why}); the next render reads it again")  # fmt: skip
+    return (f"PR #{number} is green, but its {APPROVED_FR.name} label does not count ({why}): "
+            "an account with write permission removes it and adds it again to merge")  # fmt: skip
+
+
+def driver_owns_rerun(pr: LivePr | None) -> bool:
+    """Whether the driver re-runs *pr*'s cancelled-only CI, or waits on that re-run (R2)."""
+    return pr is not None and pr.rerun is not None and pr.rerun.kind in ("rerun", "wait")
+
+
 def drivers_rerun(action: Action) -> bool:
     """Whether *action* is the driver's re-run of a cancelled-only red PR, or its wait while
     that re-run goes (batch-driver-resilience R12, R13): no Need of the operator's, and the
@@ -222,7 +241,7 @@ def drive_snapshot(
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
             files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
-            rerun=reads.reruns.get(entry.batch.id) if reads is not None else None,
+            rerun=reads.rerun(entry.batch.id, entry.pr.head_oid) if reads is not None else None,
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -264,6 +283,7 @@ def drive_snapshot(
         vouch=read.vouch,
         typed=read.typed,
     )  # R36a: the board reads the waiting list like the driver
+    head_of = {e.batch.id: e.pr.head_oid for e in queue}  # where each answer counts (R4)
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -286,7 +306,7 @@ def drive_snapshot(
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
         approvals={
-            k: reads.counted(k, v) if reads is not None else v
+            k: reads.counted(k, v, head_of[k]) if reads is not None else v
             for k, v in fact_approvals(queue).items()
         },
         cursors=fact_cursors(queue),
@@ -474,8 +494,7 @@ def needs_you(
             else voided_at(entry.batch.events, pr.number)
         )
         text = (
-            f"PR #{pr.number} is green, but its label does not count ({approval.why}): "
-            f"an account with write permission labels it {APPROVED_FR.name} to merge"
+            uncounted_label(pr.number, approval.why)
             if isinstance(approval, Unlabelled) and approval.why
             else f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} "
             "to merge"
@@ -611,7 +630,10 @@ def needs_you(
                      f"batch {b.id}: its merged PR's gate labels could not be read, so the "
                      "close-out waits; the next collect retries", f"#batch-{b.id}")
             )  # fmt: skip
-        placed = lane_of(b, facts, held_stops.get(b.id), approval=snap.approvals.get(b.id))
+        placed = lane_of(
+            b, facts, held_stops.get(b.id), approval=snap.approvals.get(b.id),
+            driver_reruns=driver_owns_rerun(snap.live.get(b.id)),
+        )  # fmt: skip
         if placed is None or (placed.lane == "needs-reviewer" and b.id in has_row):
             continue
         lane_pr = batch_pr(b, facts)

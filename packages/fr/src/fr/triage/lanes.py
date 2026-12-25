@@ -53,10 +53,12 @@ def lane_of(
     facts: Facts,
     stop: MergeStop | None = None,
     approval: ApprovalVerdict | None = None,
+    driver_reruns: bool = False,
 ) -> LaneVerdict | None:
     """The lane *batch* sits in, or None. *stop* is the batch's live merge stop (the
     caller judged it live against the PR head). *approval* is the batch PR's approval as
-    the caller judged it (`Snapshot.approvals`); None judges it from the facts here."""
+    the caller judged it (`Snapshot.approvals`); None judges it from the facts here. With
+    *driver_reruns* the driver re-runs its cancelled-only CI: no Reviewer lane then."""
     if not batch.events:
         return None
     stage = derive_batch_stage(batch, facts)
@@ -98,6 +100,8 @@ def lane_of(
                 why += f"; an old gate label holds it because {doubt}"
             return LaneVerdict("needs-devops", why)
         if cursor is not None and cursor.kind == "deliver-done":
+            if driver_reruns:
+                return None  # the driver's to re-run, not the reviewer's (review p1-r6)
             verdict = approval
             if verdict is None:
                 waits = conflict_waits(batch.events, pr.head_oid, pr.mergeable, pr.merge_state)

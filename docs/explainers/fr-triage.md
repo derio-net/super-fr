@@ -394,16 +394,20 @@ when they render, and only where it can change what they show:
   it has write permission and is not a bot. Otherwise the card, its lane and the Need say
   `label not counted` and why;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
-  `re-run CI`, or that the re-run is under way, and it is no Failing CI row;
+  `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
+  Failing CI row;
 - a repo whose settings say `git.push: ask` or `git.pr: ask`, or whose settings cannot be
   read, shows its queue as held with the driver's reason. None of its PRs is ready or merging
   next. The settings are read from the clone you run the command in, so another repo of the
   scope is named in a note as one whose settings were not read.
 
 A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. Each cause is one note at the top of the page, or one `note:` line on
-stderr for `fr triage queue list`, with any secret masked. The pages the driver writes take
-these answers from the pass it just made and read nothing again.
+unread checks stay red. An answer counts only at the head the facts show. Each cause is one
+note per repo, naming its PRs, at the top of the page, or one `note:` line on stderr for
+`fr triage queue list`, with any secret masked. The pages the driver writes take these answers
+from the pass it just made and read nothing again; for a repo that pass did not read, the
+settings are read from its clone and the last answers stand while the head is unchanged. A pass
+that failed leaves its page to read them live.
 
 `fr triage batches --watch` collects and renders again every `--interval` seconds while no
 driver runs. A driver keeps the board fresh itself, so the watch looks for one again after

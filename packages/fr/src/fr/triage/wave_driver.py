@@ -148,7 +148,7 @@ class WaveDriver(
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
-        self._board_snap = None  # the last snapshot, whose answers the board takes (R4)
+        self._board_reads = self._board_last = None  # the board's answers (R4)
         self._cap_refused = False  # a dispatch the plan ordered and the cap refused
         self._plan_occupants: frozenset[str] = frozenset()  # the plan's in-flight set (R2)
         self._after_lines = []  # output lines owed after the current action's

@@ -213,3 +213,27 @@ def test_a_driver_that_starts_during_the_collect_gets_no_pacing_state_from_the_w
     assert w.calls == ["collect"]
     assert [(tmp_path / pacing_state.PACING_FILE).read_bytes()] == before
     assert out.count("now holds the lock") == 1 and "failed" not in out
+
+
+def test_a_rate_limit_after_a_driver_started_writes_no_pacing_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """review p1-r7: the watch looks for the driver before it records a rate limit."""
+    import os
+
+    _setup(tmp_path)
+    _quiet_state(tmp_path)
+    w = _Paced(tmp_path, monkeypatch, _Quota(_raw(5000, NOW + timedelta(hours=1))), _Probes({REPO}))
+    before: list[bytes] = []
+
+    def collect(scope: Any, target: Any, **kw: Any) -> None:
+        w.calls.append("collect")
+        before.append((tmp_path / pacing_state.PACING_FILE).read_bytes())
+        (tmp_path / "drive.lock").write_text(json.dumps({"pid": os.getpid(), "started": "x"}))
+        raise RuntimeError("API rate limit exceeded")
+
+    monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
+    code, out = _board(tmp_path, "--watch")
+    assert code == 0, out
+    assert [(tmp_path / pacing_state.PACING_FILE).read_bytes()] == before
+    assert out.count("now holds the lock") == 1

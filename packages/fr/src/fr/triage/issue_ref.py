@@ -81,7 +81,9 @@ def parse_issue_ref(text: str, *, repo: str | None = None, host: str | None = No
         ref = IssueRef(given_host or DEFAULT_HOST, key["repo"], int(key["number"]))
     elif re.fullmatch(_NUMBER, text):
         if repo is None:
-            raise IssueRefError(f"{text}: a bare number needs --repo owner/repo")
+            raise IssueRefError(
+                f"{text}: a bare number names no repo; give owner/repo#n or the issue's https URL"
+            )
         return IssueRef(given_host or DEFAULT_HOST, repo, int(text))
     else:
         raise IssueRefError(f"{text!r} is not an issue: give owner/repo#n or the issue's https URL")

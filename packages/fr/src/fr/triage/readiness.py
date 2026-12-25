@@ -420,7 +420,13 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
     voided = _voided_sha(batch, pr, verdict)
     kind, reason = _decide(batch, pr, qs, d, approved, voided)
     mover = _mover(kind, d)
+    rerun = pr.rerun.kind if kind == "ci-red" and pr.rerun is not None else "red"
+    if rerun != "red":
+        mover = "driver"  # the driver re-runs a cancelled-only gate (triage-board-fixes R2)
     action, link, command = _next(kind, d, mover, batch, pr, qs)
+    if rerun != "red":
+        action = ("none: the driver re-runs CI" if rerun == "rerun"
+                  else "none: the driver awaits its CI re-run")  # fmt: skip
     if reason in PLANLESS_HELD:
         action = reason  # not the DevOps stage's to pass (gh#2174)
     facts = ReadinessFacts(

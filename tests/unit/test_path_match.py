@@ -83,18 +83,24 @@ def test_shared_paths_gives_the_pairwise_answer(sources: tuple[str, str]) -> Non
         assert shared_paths(a, b) == _pairwise(a, b), (a, b)
 
 
-def test_shared_paths_never_compares_each_pair(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = 0
-    real = path_match.__dict__.get("same_file")
+def test_shared_paths_looks_suffixes_up_instead_of_comparing_pairs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """review p1-r12: the suffixes walked are bounded by the paths' own segments, never by
+    the product of the two sides; a pairwise loop walks none and fails here."""
+    walked = 0
+    real = path_match._suffixes
 
-    def counting(p: str, q: str) -> bool:
-        nonlocal calls
-        calls += 1
-        return bool(real and real(p, q))
+    def counting(path: str):  # type: ignore[no-untyped-def]
+        nonlocal walked
+        for s in real(path):
+            walked += 1
+            yield s
 
-    monkeypatch.setattr(path_match, "same_file", counting, raising=False)
+    monkeypatch.setattr(path_match, "_suffixes", counting)
     a = _e("pr", *(f"pkg{i}/mod/file{i}.py" for i in range(3000)))
     b = _e("pr", *(f"mod/file{i}.py" for i in range(0, 6000, 2)))
     shared = shared_paths(a, b)
     assert len(shared) == 1500
-    assert calls < len(a.paths) + len(b.paths)
+    segments = sum(p.count("/") for p in (*a.paths, *b.paths))
+    assert 0 < walked <= segments
