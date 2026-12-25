@@ -474,7 +474,59 @@ steps:
           reviewer: SmallGateReview7
           findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T11:51:24+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T11:51:24+00:00'
+          ticket:
+            id: 4f0ce51258bea5130ef2df6d3fa3c2b1deac618e6dad95257c83a969680e097f
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-small-gate-edges
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+              followup: followup:2026-12-batch-small-gate-edges
+            effect: agent
+            inputs:
+              debug: 6eb6a6285b581e9a67a00259f756ee59fafcf95cecb84ad314224652596740ce
+              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+            product_head: 5b6a81d5ee011733e2df62a16278b5f8234e670a
+            code_tree: 89112225d4b60c3ea96601bbc1ddfb4363265dedb3dc5a92fc698db0e45be0c5
+            changes: []
+            predecessor: 46f1e90b7d0853ecf01eb8882a706e82c7dd18283f9a72e3f0b292c4b0bd1829
+            revision: 73e232e022c69129ea529bac9a7aec43aae9364d90aa7e2e1673fd92dc5ffc50
+            transitions: []
+          harness: omp
+          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
