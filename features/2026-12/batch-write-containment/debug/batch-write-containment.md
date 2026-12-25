@@ -457,3 +457,8 @@ The operator chose to count it as fixed in this PR: the code and its tests are i
 ### wc-rev-26-resolved-2 · finding [fixed] · resolves wc-rev-26: fr ops stub --plan <dir linked out> --yes writes ops.yaml outside the checkout
 
 The operator chose to count it as fixed in this PR: the code and its tests are in it.
+
+<!-- fr:journal kind=finding scope=debug id=wc-rev-27-resolved-2 created=2026-12-25T09:02:19+00:00 state=fixed resolves=wc-rev-27 answered_by=operator -->
+### wc-rev-27-resolved-2 · finding [fixed] · resolves wc-rev-27: The runbook path in .fr/ops.yaml is joined unchecked, so ops are read from outside the checkout
+
+The operator chose to count it as fixed in this PR: the code and its tests are in it.
