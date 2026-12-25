@@ -1,0 +1,60 @@
+schema_version: 14
+run: 2026-12-batch-forge-writes
+step: lens-review
+ticket: fd4bed0051f773b31bdeefea0a831bdfaf67e496292717e728db47c612828173
+outcome: done
+journal:
+  - {kind: finding, id: fw-lens-e1, global: true, review_scope: in, title: "A held or unconfirmed replacement or move lock advises another FR_TRIAGE_LOCK_DIR, which would let two replacements run at once"}
+  - {kind: finding, id: fw-lens-e2, global: true, review_scope: in, title: "The replacement lock's refusal of a failed open names a hashed file name, not its path"}
+  - {kind: finding, id: fw-lens-e3, global: true, review_scope: in, title: "A failed read of .fr/triage.yaml during epic admission blames the children and the index, and hides the file, the cause and the remedy"}
+  - {kind: finding, id: fw-lens-d1, global: true, review_scope: in, title: "herdr-control-sessions.md says every lock file is checked, but the pane locks are not"}
+  - {kind: finding, id: fw-lens-d2, global: true, review_scope: in, title: "fr-triage.md says only the close and the delete belong to the unbuilt rename; the push and the new PR do too"}
+  - {kind: finding, id: fw-lens-d3, global: true, review_scope: in, title: "host-capacity.md and the ledger's refusal advise any local directory, but a shared or foreign one is refused now"}
+  - {kind: finding, id: fw-lens-d4, global: true, review_scope: in, title: "gate-backfill.md does not say where pr_authors is read under quiet, and that it needs a protected branch or a grant"}
+  - {kind: finding, id: fw-lens-d5, global: true, review_scope: out, title: "gate-backfill.md never says that fr gate backfill --yes and fr gate pass are refused under stealth"}
+  - {kind: finding, id: fw-lens-d6, global: true, review_scope: in, title: "The first fix of fw-lens-d5 promises a preview of fr gate pass under stealth, which exits 2 too"}
+  - {kind: finding, id: fw-lens-d7, global: true, review_scope: out, title: "fr-triage.md leaves out adopt --branch <default>, and herdr-control-sessions.md implies that a branch you named yourself can be adopted"}
+  - {kind: finding, id: fw-lens-t1, global: true, review_scope: in, title: "No test fails when execute drops the command's policy for refresh or settle, or when an unreadable checkout policy is not refused"}
+  - {kind: finding, id: fw-lens-t2, global: true, review_scope: in, title: "No test covers a failed comment read on a trusted login's tracker"}
+  - {kind: finding, id: fw-lens-t3, global: true, review_scope: in, title: "pr_authors is untested through fr gate pass --keep and the backfill's candidate list"}
+  - {kind: finding, id: fw-lens-t4, global: true, review_scope: in, title: "The fr debt issue tests replace the configuration read and ignore which repo and checkout it is asked for"}
+  - {kind: finding, id: fw-lens-t5, global: true, review_scope: in, title: "No test keeps the error of the work under a lock from being told as the lock's"}
+  - {kind: finding, id: fw-lens-t6, global: true, review_scope: in, title: "The empty-viewer guards are untested with pr_authors set"}
+  - {kind: finding, id: fw-lens-t7, global: true, review_scope: in, title: "read_own_file has no FIFO test"}
+  - {kind: finding, id: fw-lens-t8, global: true, review_scope: in, title: "The shape file says the holder note is judged as the lock file is"}
+  - {kind: finding, id: fw-lens-t9, global: true, review_scope: in, title: "No test that backfill --yes spares a tracker adopted after the dry run"}
+  - {kind: finding, id: fw-lens-t10, global: true, review_scope: in, title: "--keep on a retried pass is untested for another listed login's tracker"}
+  - {kind: finding, id: fw-lens-t11, global: true, review_scope: in, title: "No test has two trusted logins' trackers for one key"}
+  - {kind: finding, id: fw-lens-t12, global: true, review_scope: in, title: "fr debt issue with an unreadable viewer and a pr_authors issue is untested"}
+  - {kind: finding, id: fw-lens-t13, global: true, review_scope: in, title: "An issue adopted for another key is untested with a tracked-only body"}
+  - {kind: finding, id: fw-lens-t14, global: true, review_scope: in, title: "An adopt decision for the comment's key, not the body's, is untested"}
+  - {kind: finding, id: fw-lens-t15, global: true, review_scope: in, title: "A lock directory reached through a link is untested"}
+  - {kind: finding, id: fw-lens-t16, global: true, review_scope: in, title: "The errno test takes its cases from the constant it checks"}
+  - {kind: finding, id: fw-lens-t17, global: true, review_scope: in, title: "No adopt test asks for the old branch's deletion when there is no old PR"}
+resolves:
+  - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
+  - {id: fw-lens-e2, state: fixed, body: "The refusal names the lock's full path; tested."}
+  - {id: fw-lens-e3, state: fixed, body: "guards._author_config names .fr/triage.yaml and the redacted cause; tested for four kinds of failed read."}
+  - {id: fw-lens-d1, state: fixed, body: "The sentences name the triage locks, and the page says that the pane locks are not checked."}
+  - {id: fw-lens-d2, state: fixed, body: "All four writes are named as the rename's."}
+  - {id: fw-lens-d3, state: fixed, body: "Both ask for a directory you own that is not shared."}
+  - {id: fw-lens-d4, state: fixed, body: "The page names the default branch, or fr-config and its guard."}
+  - {id: fw-lens-d6, state: fixed, body: "The sentence says that fr gate pass exits 2 with or without --yes."}
+  - {id: fw-lens-t1, state: fixed, body: "test_every_kind_of_write_obeys_the_policy_of_the_command and test_an_unreadable_checkout_policy_is_a_reason_never_no_policy."}
+  - {id: fw-lens-t2, state: fixed, body: "test_a_failed_comment_read_closes_nothing_and_says_so and test_a_tracker_whose_comments_are_not_read_is_not_listed_to_close."}
+  - {id: fw-lens-t3, state: fixed, body: "test_keep_takes_a_tracker_by_another_pr_authors_login and test_a_held_tracker_of_another_pr_authors_login_is_the_entry_s_tracker."}
+  - {id: fw-lens-t4, state: fixed, body: "One test makes the real read, and the double checks the repo and the checkout it gets."}
+  - {id: fw-lens-t5, state: fixed, body: "test_an_error_of_the_work_under_the_lock_is_not_told_as_the_lock_s, both locks."}
+  - {id: fw-lens-t6, state: fixed, body: "One test for the gate pass and one for the listing."}
+  - {id: fw-lens-t7, state: fixed, body: "test_reading_a_fifo_as_a_note_is_refused_without_blocking."}
+  - {id: fw-lens-t8, state: fixed, body: "The shape line says what read_own_file checks."}
+  - {id: fw-lens-t9, state: fixed, body: "test_a_tracker_adopted_after_the_dry_run_is_not_closed."}
+  - {id: fw-lens-t10, state: fixed, body: "The --keep test runs on the first pass and on a retry."}
+  - {id: fw-lens-t11, state: fixed, body: "test_two_trusted_logins_trackers_for_one_key_both_close."}
+  - {id: fw-lens-t12, state: fixed, body: "test_a_pr_authors_login_counts_where_the_viewer_cannot_be_read."}
+  - {id: fw-lens-t13, state: fixed, body: "test_an_adoption_for_another_key_leaves_the_discharged_one_listed."}
+  - {id: fw-lens-t14, state: fixed, body: "test_an_adopt_decision_for_the_comment_s_key_still_applies."}
+  - {id: fw-lens-t15, state: fixed, body: "test_a_directory_reached_through_a_link_is_judged_by_its_target."}
+  - {id: fw-lens-t16, state: fixed, body: "The four errnos are written out."}
+  - {id: fw-lens-t17, state: fixed, body: "test_a_deletion_left_over_with_no_old_pr_asks_before_it."}
+evidence: {}
