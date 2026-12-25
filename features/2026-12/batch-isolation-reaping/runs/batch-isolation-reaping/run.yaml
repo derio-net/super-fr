@@ -219,8 +219,10 @@ steps:
           reviewer: IsolationDeliveryReview
           findings: fix-2022,fix-2023,fix-1818,fix-2060,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17
   deliver:
-    state: running
-    at: '2026-12-25T00:25:39+00:00'
+    state: done
+    at: '2026-12-25T00:43:56+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2234
     units:
       step/deliver:
         attempts:
@@ -278,8 +280,18 @@ steps:
               event: journal
               results:
                 debug: 66e5b7631438dec75997130e913e2bc40c7b5edb94db03f3fe51a055ce121764
+            receipt: 09ad9e9ddd1b36c3e6874bbe7b232a06c51e419496731ab8766baa1e26c79e2a
+            results:
+              debug: 66e5b7631438dec75997130e913e2bc40c7b5edb94db03f3fe51a055ce121764
           harness: omp
           session: 7a4bedb9-fbac-4bc0-a14b-311038948ead
+          returned: '2026-12-25T00:42:47+00:00'
+          outcome: done
+        evidence:
+          tests: ci:035023536a28eeea78c896e4e19c483d248300a2+bbf7c89b81a5340cf777b787bbdac3c90302d1ee;proof=f14c173ed4fb5b35e42cdddec066c67fd1e76202.88ab8c74634a60aba236fa4d9311377214ec14db18c0d7c372d4e3283082e43b;tree=7d40251b1569c7204d51061215687520ab555dcd223ce05762085304d02b491f
+          docs: bbf7c89b81a5340cf777b787bbdac3c90302d1ee:c347200dbdb52f5f8bce8e5356fbe826591e63306d25aed4cb3a125475c37ef6
+          tester-pre: none:10e4c94f463f3542cc9c3cac1aeca169552bf65ee0198c1a10f314deae05d952
+          settle: managed
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
