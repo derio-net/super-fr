@@ -180,3 +180,8 @@ Older than this change, and super-fr#2143 excludes queue behaviour. Filed as a f
 ### d-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2250] · resolves d-r12: The driver ignores a ci none declared in the configuration space
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2250.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-25T16:30:26+00:00 state=open review_scope=in -->
+### d-r13 · finding [open] (reviewer: in scope) · A named plan is judged by the product's format file when the fetched origin/fr-config holds none
+
+scripts/validate-plans.sh:192. Under an unknown placement PROFILE stayed at the product's .fr/plan-config.yaml when the branch had no such file.
