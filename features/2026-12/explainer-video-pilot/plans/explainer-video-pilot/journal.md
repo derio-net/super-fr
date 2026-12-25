@@ -358,3 +358,81 @@ The refusal names the directory, the URL and the answer.
 ### p1-r10-resolved · finding [fixed] · resolves p1-r10: `--help` still describes the old `--media-from` (phase 1)
 
 The help text says what is taken from where.
+
+<!-- fr:journal kind=decision scope=plan id=film-planes-from-paintings created=2026-12-25T22:17:38+00:00 phase=2 -->
+### film-planes-from-paintings · decision · The scenes cut planes out of the site's paintings with paths and SVG filters (phase 2)
+
+No painting is edited and no plate is a file. A car, arm or card is cut out by a path. What it
+uncovers is filled with pixels of the same painting: a strip of road or conveyor, copied towards
+the vanishing point. One filter finds the green light of a painting and turns it off, red or brass.
+
+<!-- fr:journal kind=decision scope=plan id=titles-land-with-the-claim created=2026-12-25T22:17:38+00:00 phase=2 -->
+### titles-land-with-the-claim · decision · Some titles are complete later than the approved still shows them (phase 2)
+
+"Checked," lands on the first scan and "then checked again" on the second. "The last call is yours"
+lands at 80.5 s with the voice, not at 79 s. Words, shots, order and shot times are unchanged. The
+order has one new mark, the reader's seal in brass, for the stamp the storyboard names in its sound.
+
+<!-- fr:journal kind=decision scope=plan id=voice-json-pauses created=2026-12-25T22:17:38+00:00 phase=2 -->
+### voice-json-pauses · decision · voice.json holds a duration and the pauses for each line (phase 2)
+
+It was a number for each line. The captions step needs the times of the pauses between sentences.
+The voice step gave the approved WAV files again, byte for byte.
+
+<!-- fr:journal kind=decision scope=plan id=effects-names-and-pins created=2026-12-25T22:17:38+00:00 phase=2 -->
+### effects-names-and-pins · decision · Fifteen recordings, eleven CC0 from Freesound and four from HyperFrames' library (phase 2)
+
+The library files are pinned by a commit of heygen-com/hyperframes (tag v0.10.72). make.py holds
+URL and SHA-256, and a test holds the README to the same list. Every sound the storyboard names has
+a recording, so none was left out.
+
+<!-- fr:journal kind=discovery scope=plan id=film-sound-not-heard created=2026-12-25T22:17:38+00:00 phase=2 -->
+### film-sound-not-heard · discovery · The film's sound was measured, never heard (phase 2)
+
+-16.1 LUFS, true peak -1.0 dBTP, sound at each of the twelve voice clips. Nobody has listened to the
+mix. Someone should, once, before `publish`, because an asset is never replaced.
+
+<!-- fr:journal kind=decision scope=plan id=quiet-room-tone created=2026-12-25T22:17:38+00:00 phase=2 -->
+### quiet-room-tone · decision · Shots 1 to 4 and 10 to 12 have a room tone, about 14 dB below the factory's hum (phase 2)
+
+Freesound 203297 (CC0). It fades out from 33 s while the lamp goes out at 35 s, and in at 69.7 s as
+the hum leaves. Nothing of it is under shot 9, whose stop is still a cut to nothing.
+
+<!-- fr:journal kind=decision scope=plan id=caption-places created=2026-12-25T22:17:38+00:00 phase=2 -->
+### caption-places · decision · Each line in script.json has a caption place, counted in lines and not per cent (phase 2)
+
+Shots 2, 4 and 7 to 11 have their captions at the top, clear of the words on screen; shot 9's stand
+over the book. The others stand at `line:-5`, not at the browser's own place: in Chrome the control
+bar covered a caption there. With `line:3%` Chrome ignored `position` on the built page, so make.py
+takes only a count. Checked with captions on and the control bar showing: 13 frames at desktop width
+and 5 at phone width, in /tmp/evp-shots/caps (script /tmp/evp-shots/caps.mjs).
+
+<!-- fr:journal kind=discovery scope=plan id=site-builds-need-publish created=2026-12-25T22:17:38+00:00 phase=2 -->
+### site-builds-need-publish · discovery · The manifest names two files that the release does not hold yet (phase 2)
+
+Until P2.T4.S3 runs, the site build passes only with `--media-from
+scripts/site/videos/01-fr-goal/renders`. CI's site-build job is red until then. The files to publish are
+01-fr-goal.mp4 (2860628fd082) and 01-fr-goal.jpg (fd97575c2875) in that directory.
+
+<!-- fr:journal kind=finding scope=plan id=renderer-script-missing-semicolon created=2026-12-25T22:17:38+00:00 phase=2 state=open review_scope=out -->
+### renderer-script-missing-semicolon · finding [open] (reviewer: out of scope) · The pinned renderer's page script throws a TypeError on pages with a diagram (phase 2)
+
+blog-craft writes two function expressions with no `;` between them, so the second one, which adds
+the class `in` to `.rv` elements, never runs: "(intermediate value)(...) is not a function". It is on
+fr-isolation.html too, which has no player and is not in this change. The browser proof lets through
+only the errors that page also has: this one and the missing favicon.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-25T22:17:38+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+voice.py became the voice step and was deleted; one reader of index.html serves the captions step and the tests
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-25T22:17:38+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the camera, flicker, weld and sheet moves that the scenes share were moved to film.js while the shots were built
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-25T22:17:38+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+only the film was fixed here, in the shots REVIEW.md lists; there was no code left to clean

@@ -74,58 +74,59 @@ tasks:
 state:
   steps:
     P2.T1.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T1.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T2.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T2.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T2.S3:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T2.S4:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T2.S5:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T3.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T3.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T4.S1:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T4.S2:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
     P2.T4.S3:
-      state: ' '
-      ticked_at: null
-      note: null
+      state: '-'
+      ticked_at: '2026-12-25T22:17:38+00:00'
+      note: the run publishes after the review approves the cut, so a re-cut leaves
+        no orphan
     P2.T4.S4:
-      state: ' '
-      ticked_at: null
+      state: x
+      ticked_at: '2026-12-25T22:17:38+00:00'
       note: null
   completion:
-    at: null
+    at: '2026-12-25T22:17:40+00:00'
     note: null
     observed_prs: []
