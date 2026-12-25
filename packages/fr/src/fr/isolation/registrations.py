@@ -5,10 +5,11 @@ any registration holds, its folder there or not. Never a global `git worktree pr
 pr1431-n1): in a devcontainer the host's other worktrees are not mounted, so a prune would
 deregister every one of them. A locked entry is left alone, as prune leaves it.
 
-An entry is deleted only for the worktree that replaces it at the same path; one elsewhere is
-detached. Its folder may still be somewhere (a container's home, a disk not mounted), and the
-folder's `.git` file names the entry: deleted, git would give the same name to a new worktree,
-and two working trees would share one index, each undoing the other's commits (review d-r1)."""
+A workspace's entry is never deleted, only detached. Its folder may still be somewhere (moved,
+in a container's home, on a disk not mounted), and the folder's `.git` file names the entry:
+deleted, git would give the same name to the new worktree, and two working trees would share
+one index, each undoing the other's commits (review d-r1). git forgets a detached entry whose
+folder stays away by itself, in its own time (`gc.worktreePruneExpire`)."""
 
 from __future__ import annotations
 
@@ -18,7 +19,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -26,19 +26,20 @@ from typing import NamedTuple
 
 class _Freed(NamedTuple):
     entry: Path
-    held: Path
+    record: Path  # as it was written
     sha: str
 
 
 def forget_stale_entry(root: Path, path: Path) -> None:
-    """Clear the registration of the worktree at *path* when it is gone, and no other: for a
-    path only fr uses. In a container a relative record is left alone: read from the mounted
-    clone it can name the container's own path, while the entry is still the host's live
-    worktree (review d-r12)."""
+    """Delete the registration of the worktree at *path* when it is gone, and no other: for a
+    path only fr's own worktrees use. In a container a relative record is left alone: read
+    from the mounted clone it can name the container's own path, while the entry is still the
+    host's live worktree (review d-r12)."""
     from fr.isolation import where
 
     for entry, record in _entries(root):
-        if not _is_leftover_of(entry, record, path):
+        recorded = entry / record
+        if not _same(recorded, path / ".git") or not _not_here(recorded) or _locked(entry):
             continue
         if record.is_absolute() or not where.container_evidence():
             shutil.rmtree(entry, ignore_errors=True)
@@ -54,66 +55,49 @@ def release_absent_holder(
 
 @contextlib.contextmanager
 def taking_over(root: Path, path: Path, branch: str) -> Iterator[None]:
-    """Around the `git worktree add` of *branch* at *path* (gh#2237): *branch*'s own leftover
-    at *path* is out of the way, and one elsewhere is detached, which is said. When the body
-    raises and made no worktree, both are put back, so a disk that was only unmounted finds
-    its registration again.
+    """Around the `git worktree add` of *branch* at *path* (gh#2237): a registration that
+    holds *branch* for a folder that is gone is detached, which is said. When the body made no
+    worktree it is put back, so a disk that was only unmounted finds it again.
 
     Nothing is done in a container: there a missing path may be the host's live worktree
     (review pr1431-n1), at the very same path when the two share a home."""
-    from fr.isolation import where
-
-    if where.container_evidence():
-        yield
-        return
-    aside = _set_aside(root, path, branch)
+    path = path.absolute()
     freed = _detach_holders(root, branch, lambda held: True)
+    for one in freed:
+        if _same(one.entry / one.record, path / ".git"):  # git wants the path itself free too
+            _write_record(one.entry, path.with_name(f"{path.name}.was-{one.entry.name}") / ".git")
     try:
         yield
-    except BaseException:
+    finally:  # a failing post-checkout hook fails the add and leaves the worktree made
         if _not_here(path / ".git"):
-            for entry, kept in aside:
-                with contextlib.suppress(OSError):  # one that cannot go back is kept there
-                    kept.rename(entry)
-                    kept.parent.rmdir()
             for one in freed:
+                _write_record(one.entry, one.record)
                 _git(root, one.entry, "symbolic-ref", "HEAD", _ref(branch))
-        raise
-    for _, kept in aside:
-        shutil.rmtree(kept.parent, ignore_errors=True)
-    _say(freed, path, branch, "its folder is gone")
+        else:
+            _say(freed, path, branch, "its folder is gone")
 
 
 def leftover_advice(root: Path, path: Path, branch: str) -> str:
-    """What to run when a registration fr will not clear itself is in the way: the one of a
-    missing folder at *path*, or of one that holds *branch*. Empty when there is none."""
+    """What to run when a registration fr will not touch is in the way: the one of a missing
+    folder at *path*, or of one that holds *branch*. Empty when there is none. Never with
+    `--force`: without it git refuses a folder that turns out to be there with work in it."""
+    git = f"git -C {shlex.quote(str(root))} worktree"
     lines = []
     for entry, record in _entries(root):
         held = (entry / record).parent
-        at_path = (held / ".git").resolve() == (path / ".git").resolve()
-        if not _not_here(held) or not (at_path or _holds(root, entry, branch)):
+        if not _not_here(held) or not (
+            _same(entry / record, path / ".git") or _holds(root, entry, branch)
+        ):
             continue
-        force = "--force --force" if _locked(entry) else "--force"
+        # git knows an absolute record by its own spelling, links and all
+        name = shlex.quote(str(held if record.is_absolute() else held.resolve()))
+        unlock = f"{git} unlock {name} && " if _locked(entry) else ""
         lines.append(
             f"\ngit still registers a worktree at {held}, which is not here. If that folder is "
             "gone for good (not on a disk that is not mounted, nor on another host that shares "
-            f"this clone), clear that registration alone: `git -C {shlex.quote(str(root))} "
-            f"worktree remove {force} {shlex.quote(str(held.resolve()))}`"
+            f"this clone), clear that registration alone: `{unlock}{git} remove {name}`"
         )
     return "".join(lines)
-
-
-def _set_aside(root: Path, path: Path, branch: str) -> list[tuple[Path, Path]]:
-    """Move *branch*'s stale entry at *path* out of git's sight: (its place, where it is)."""
-    moved = []
-    for entry, record in _entries(root):
-        if _is_leftover_of(entry, record, path) and _holds(root, entry, branch):
-            try:
-                kept = Path(tempfile.mkdtemp(prefix="fr-leftover-", dir=entry.parent.parent))
-                moved.append((entry, entry.rename(kept / entry.name)))
-            except OSError:
-                continue  # git then refuses, naming the path
-    return moved
 
 
 def _detach_holders(root: Path, branch: str, ours: Callable[[Path], bool]) -> list[_Freed]:
@@ -134,16 +118,17 @@ def _detach_holders(root: Path, branch: str, ours: Callable[[Path], bool]) -> li
         if not sha or _git(root, entry, "symbolic-ref", "--quiet", "HEAD") != _ref(branch):
             continue
         if _git(root, entry, "update-ref", "--no-deref", "HEAD", sha) is not None:
-            freed.append(_Freed(entry, held, sha))
+            freed.append(_Freed(entry, record, sha))
     return freed
 
 
 def _say(freed: list[_Freed], path: Path, branch: str, because: str) -> None:
     for one in freed:
         print(
-            f"fr: the `{branch}` worktree registered at {one.held} is not on this host "
-            f"({because}); fr detached that entry at {one.sha[:12]} and uses {path}. "
-            "Uncommitted files there stay there",
+            f"fr: the `{branch}` worktree registered at {(one.entry / one.record).parent} is not "
+            f"on this host ({because}); fr detached that entry at {one.sha[:12]} and uses "
+            f"{path}. If the folder is still somewhere, its uncommitted files stay in it, off "
+            "the branch",
             file=sys.stderr,
         )
 
@@ -173,13 +158,14 @@ def _holds(root: Path, entry: Path, branch: str) -> bool:
     return any(_read(entry / name) == want for name, want in names.items())
 
 
-def _is_leftover_of(entry: Path, record: Path, path: Path) -> bool:
-    recorded = entry / record
-    return (
-        recorded.resolve() == (path / ".git").resolve()
-        and _not_here(recorded)
-        and not _locked(entry)
-    )
+def _same(a: Path, b: Path) -> bool:
+    return a.resolve() == b.resolve()
+
+
+def _write_record(entry: Path, record: Path) -> None:
+    """Say where *entry*'s worktree is, as gitrepository-layout(5) has a moved one's edited."""
+    with contextlib.suppress(OSError):  # git then refuses the path, naming it
+        (entry / "gitdir").write_bytes(os.fsencode(record) + b"\n")
 
 
 def _entries(root: Path) -> Iterator[tuple[Path, Path]]:

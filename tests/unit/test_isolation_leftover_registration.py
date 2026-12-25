@@ -108,7 +108,7 @@ def test_in_a_container_a_missing_folder_may_be_the_hosts(
     """The two may share a home, so even `up`'s own path can be the host's live worktree."""
     gone = _reaped(repo, tmp_path / "custom" if custom else None)
     monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
-    with pytest.raises(IsolationError, match="worktree remove --force"):
+    with pytest.raises(IsolationError, match="worktree remove"):
         HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
     assert f"[{BRANCH}]" in _git(repo, "worktree", "list") and not gone.exists()
 
@@ -117,7 +117,7 @@ def test_the_registration_of_another_branch_at_the_path_is_kept(repo: Path, tmp_
     held = tmp_path / "shared"
     _git(repo, "worktree", "add", "-q", "-b", "other", str(held))
     held.rename(tmp_path / "aside")
-    with pytest.raises(IsolationError, match="worktree remove --force"):
+    with pytest.raises(IsolationError, match="worktree remove"):
         HostWorktreeTarget(repo).up(profile=None, branch=BRANCH, path=held)
     (tmp_path / "aside").rename(held)
     assert _git(held, "symbolic-ref", "--short", "HEAD") == "other"
@@ -139,21 +139,85 @@ def _rebasing(repo: Path, path: Path | None) -> Path:
     return made
 
 
-def test_a_leftover_in_the_middle_of_a_rebase_is_replaced_at_its_path(repo: Path) -> None:
-    _rebasing(repo, None)
-    again = HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
-    assert _git(again.worktree, "symbolic-ref", "--short", "HEAD") == BRANCH
+def _printed(refused: pytest.ExceptionInfo[IsolationError]) -> str:
+    return str(refused.value).rsplit("`", 2)[1]
 
 
-def test_the_printed_command_frees_a_branch_a_rebase_elsewhere_holds(
-    repo: Path, tmp_path: Path
+@pytest.mark.parametrize("custom", [False, True], ids=["own-path", "elsewhere"])
+def test_the_printed_command_frees_a_branch_a_rebase_holds(
+    repo: Path, tmp_path: Path, custom: bool
 ) -> None:
-    _rebasing(repo, tmp_path / "custom")
+    _rebasing(repo, tmp_path / "custom" if custom else None)
     with pytest.raises(IsolationError) as refused:
         HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
-    command = str(refused.value).rsplit("`", 2)[1]
-    subprocess.run(command, shell=True, check=True)
+    subprocess.run(_printed(refused), shell=True, check=True)
     assert HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree.is_dir()
+
+
+def test_the_printed_command_never_deletes_a_folder_that_is_there(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Printed in a container, run on the host, where the folder is live."""
+    made = HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree
+    (made / "work").write_text("unsaved")
+    made.rename(tmp_path / "aside")
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
+    with pytest.raises(IsolationError) as refused:
+        HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
+    (tmp_path / "aside").rename(made)
+    assert subprocess.run(_printed(refused), shell=True, capture_output=True).returncode != 0
+    assert (made / "work").read_text() == "unsaved"
+
+
+def test_the_printed_command_works_for_a_locked_one_behind_a_link(
+    repo: Path, tmp_path: Path
+) -> None:
+    """git knows the worktree by the path it recorded, not by where a link leads now."""
+    old = tmp_path / "old disk"
+    HostWorktreeTarget(repo).up(profile=None, branch=BRANCH, path=old / "w")
+    _git(repo, "worktree", "lock", str(old / "w"))
+    old.rename(tmp_path / "new")
+    shutil.rmtree(tmp_path / "new" / "w")
+    old.symlink_to(tmp_path / "new")
+    with pytest.raises(IsolationError) as refused:
+        HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
+    subprocess.run(_printed(refused), shell=True, check=True)
+    assert HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree.is_dir()
+
+
+@pytest.mark.parametrize("custom", [False, True], ids=["own-path", "elsewhere"])
+def test_a_folder_that_was_moved_never_shares_the_new_worktrees_index(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], custom: bool
+) -> None:
+    path = tmp_path / "custom" if custom else None
+    made = HostWorktreeTarget(repo).up(profile=None, branch=BRANCH, path=path).worktree
+    (made / "staged").write_text("work")
+    _git(made, "add", "staged")
+    moved = made.rename(tmp_path / "moved")
+    new = HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree
+    assert str(made) in capsys.readouterr().err
+    (new / "f").write_text("new")
+    _git(new, "add", "f")
+    _git(new, "commit", "-qm", "new")
+    assert _git(moved, "status", "--porcelain") == "A  staged"
+    assert _git(moved, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+    assert _git(new, "status", "--porcelain") == ""
+
+
+def test_a_failing_hook_leaves_the_branch_to_the_worktree_it_left(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """git makes the worktree, then exits with the post-checkout hook's code."""
+    gone = _reaped(repo)
+    hook = repo / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    with pytest.raises(IsolationError):
+        HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
+    assert f"registered at {gone}" in capsys.readouterr().err
+    again = HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
+    assert _git(again.worktree, "symbolic-ref", "--short", "HEAD") == BRANCH
 
 
 @pytest.mark.parametrize("custom", [False, True], ids=["own-path", "elsewhere"])
@@ -180,7 +244,7 @@ def test_a_failed_add_puts_the_registration_back(repo: Path, tmp_path: Path, cus
     (tmp_path / "aside").rename(made)
     assert _git(made, "symbolic-ref", "--short", "HEAD") == BRANCH
     assert _git(made, "status", "--porcelain") == "A  staged"
-    assert not list((repo / ".git").glob("fr-leftover-*"))
+    assert _git(repo, "worktree", "list", "--porcelain").count("worktree ") == 2
 
 
 def test_a_registration_whose_path_is_not_utf8_does_not_stop_up(repo: Path, tmp_path: Path) -> None:
