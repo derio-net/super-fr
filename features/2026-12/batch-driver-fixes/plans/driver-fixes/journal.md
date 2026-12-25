@@ -217,3 +217,255 @@ The same defect as rv-1, which the reviewer tagged in scope; fixed by R14a.
 ### rv-16-resolved · finding [fixed] · resolves rv-16: cited_paths turns `./...` into an empty path (phase 1)
 
 A token of dots and slashes alone names nothing and is dropped. Two cases in `test_cited_paths_leaves_out_what_names_no_file`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-1 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-1 · finding [open] (reviewer: in scope) · Pages and refusals did not say what the queue, the session closing and the move do (rounds 1 and 2)
+
+Corrected on the driver, triage and herdr pages, in the skill and in the move's refusal.
+
+<!-- fr:journal kind=finding scope=plan id=lv-2 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-2 · finding [open] (reviewer: in scope) · A runner that cannot be told, or a failed read behind a merge-ref proof, was lost (round 1)
+
+Said once, and tried again. Cases `proof unread` and `trust rules unread` of the retry test.
+
+<!-- fr:journal kind=finding scope=plan id=lv-3 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-3 · finding [open] (reviewer: in scope) · A failed read of an operator entry's PR spent the change that woke the driver (round 2)
+
+`_queue_entry_failed` notes the repo. Case `entry unread`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-4 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-4 · finding [open] (reviewer: in scope) · A landed operator entry whose PR could not be read counted as merged, or as unmerged on resume (rounds 2 and 8)
+
+Its number is taken from the record. Two tests in `test_queue_errors.py`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-5 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-5 · finding [open] (reviewer: in scope) · The wrapper around the patch-id reader dropped the succession check, so an approval stood where it was voided before (round 3)
+
+`_NotedPatchIds` keeps `clean_since`. `test_the_drivers_patch_id_reader_keeps_the_succession_check`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-6 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-6 · finding [open] (reviewer: in scope) · A batch PR whose approval fr refused to record still entered the queue (round 4)
+
+The snapshot asks the rule that records it. main landed the same fix as `first_refusal`, which the merge kept, with a test for an unread push record.
+
+<!-- fr:journal kind=finding scope=plan id=lv-7 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-7 · finding [open] (reviewer: in scope) · Other failed reads an approval or a landing waits on were not tried again (rounds 4 and 5)
+
+Label events and permissions, succession, lineage, gates, cursor, login and settings are noted. The spec's list is closed.
+
+<!-- fr:journal kind=finding scope=plan id=lv-8 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-8 · finding [open] (reviewer: in scope) · Below the quota floor every pass read all live repos again (rounds 5 and 6)
+
+`essential_at` stands for the full pass there, with or without one on record. `test_pass_kinds`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-9 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-9 · finding [open] (reviewer: in scope) · An unread `ci none` was told as a wrong setting (rounds 5 and 15)
+
+The hold says it cannot tell, with the cause; another refusal of the block stands on its own. `test_an_unread_ci_none_is_never_told_as_a_wrong_setting`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-10 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-10 · finding [open] (reviewer: in scope) · A failed read behind a planless fix read as `no plan`, was kept, or ended the pass (rounds 6 to 10)
+
+It is an unread cursor with its cause, never kept. Four cases in `test_triage_planless_debug.py`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-11 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-11 · finding [open] (reviewer: in scope) · A slot the forge never received failed every pass, and then blamed a workflow (rounds 12 to 23)
+
+It is pending; the probe counts it as no change; the Need names the push, its wait starts at a late push, and one slot git cannot read hides nothing done for another. `test_the_need_for_a_slot_the_forge_never_received_names_the_push`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-12 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-12 · finding [open] (reviewer: in scope) · Texts said when a retry comes, what `ask` holds, what wakes the driver and what adopt does, and were wrong (rounds 3 to 24)
+
+Corrected in the pages, the skill and its mirrors, the settings help, messages and docstrings.
+
+<!-- fr:journal kind=finding scope=plan id=lv-13 created=2026-12-25T16:55:31+00:00 state=open review_scope=in -->
+### lv-13 · finding [open] (reviewer: in scope) · A change to how a carried planless fix is re-read was wrong (round 11)
+
+Taken out again; the older defect it was for is lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-1 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### lv-out-1 · finding [open] (reviewer: out of scope) · A git timeout while settings are read gives the defaults, so the driver can push in a repo set to `git.push: ask`
+
+`settings/load.py` `load_settings` answers any `GitUnavailableError` with the default settings, a timeout included. `refuse_unattended_under_ask` catches only `SettingsError`, so one slow git call turns the hold off for that pass, with no message. Raise `SettingsError` when git is installed and did not answer, and keep the defaults for a missing git only.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-2 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### lv-out-2 · finding [open] (reviewer: out of scope) · The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
+
+Found by the lens review of the driver fixes, none caused by it.
+
+Code:
+1. `approval.settle_approvals` and `operator_entries._preapprove`: the once-only keys hold no cause, so a first failed read silences the real refusal at the same head.
+2. `triage_batch_cmd.patch_id_reader` and `lineage_reads` drop git's words, so a held approval never says why.
+3. `ci_none.ci_none_at` resolves the services leniently, so a `.fr/profiles.yaml` that does not parse reads as `not ci none` and the queue advises `ci: push`.
+4. `collect._ledger_reads`: a carried planless fix whose re-read fails is stored as `no plan` and names `fr ops gate`.
+5. A workflow override that is not UTF-8 raises past `read_cursor` and ends the pass.
+6. `wave_driver_execute`: a repeated `gate-held`, `eject-handback` or `gate-pass` prints its detail on every pass, though the pages say once.
+7. `queue_exec` landing lines promise `next pass`, false after ten tries; the `ask` hold advises setting both settings to auto, which stealth refuses.
+8. `Driver.owns_checkout` and the `switch` argument are reached by no driver.
+
+Texts:
+1. fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and `ops/prose.py` give a state import to the driver; no driver does it.
+2. `herdr-control-sessions.md` and the triage skill name close-out sessions the driver no longer starts.
+3. `fr-wave-driver.md` and the triage skill leave gated pull requests out of the exceptions of the early conflict try.
+4. `merge-protection.md` says an admission covers title and body only; it covers outside comments too.
+5. The `SessionMessenger` docstring in `fr_dispatch/protocols.py` states the older hand-back rule.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: out of scope) · fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
+
+fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: out of scope) · docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
+
+docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: out of scope) · docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
+
+docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-errors-r1 · finding [open] (reviewer: out of scope) · approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
+
+approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-errors-r2 · finding [open] (reviewer: out of scope) · operator_entries.py:304,309: the preapproval refusal keys hold no cause, and line 304 no PR number, so a later cause or another PR's refusal is never said
+
+operator_entries.py:304,309: the preapproval refusal keys hold no cause, and line 304 no PR number, so a later cause or another PR's refusal is never said
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-25T16:55:31+00:00 state=open review_scope=out -->
+### l-errors-r3 · finding [open] (reviewer: out of scope) · triage_batch_cmd.py:407,420,432: a GitError behind a patch-id or succession read is dropped, so the approval is held without git's reason
+
+triage_batch_cmd.py:407,420,432: a GitError behind a patch-id or succession read is dropped, so the approval is held without git's reason
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-25T16:55:31+00:00 -->
+### lens-review-1 · review · Lens review of the driver fixes: docs-accuracy and errors
+
+Twenty-five rounds, two lenses each. The last pair found nothing this change causes.
+
+```review-lens
+lens: docs-accuracy
+examined: .docs-reviews/feat-batch-driver-fixes.yaml, AGENTS.md, docs/cloud-setup.md, docs/explainers/01-fr-goal.md, docs/explainers/fr-debugging.md, docs/explainers/fr-isolation.md, docs/explainers/fr-triage.md, docs/explainers/fr-wave-driver.md, docs/explainers/index.md, docs/herdr-control-sessions.md, docs/merge-protection.md, docs/ops.md, plugins/super-fr/skills/fr-triage/SKILL.md, scripts/site/figures/wave-of-batches.narrow.svg, scripts/site/figures/wave-of-batches.svg, packages/fr/src/fr/commands/triage_batch_cmd.py, packages/fr/src/fr/commands/triage_cmd.py, packages/fr/src/fr/commands/triage_kanban_cmd.py, packages/fr/src/fr/git_policy/writer.py, packages/fr/src/fr/settings/model.py, packages/fr/src/fr/triage/batch.py, packages/fr/src/fr/triage/batch_drive.py, packages/fr/src/fr/triage/drift.py, packages/fr/src/fr/triage/handback_rules.py, packages/fr/src/fr/triage/move_blockers.py, packages/fr/src/fr/triage/pacing.py, packages/fr/src/fr/triage/pacing_state.py, packages/fr/src/fr/triage/probe.py, packages/fr/src/fr/triage/queue_exec.py, packages/fr/src/fr/triage/wave_driver_execute.py, packages/fr/src/fr/triage/wave_driver_queue.py, packages/fr/src/fr/triage/wave_driver_reads.py, packages/fr/src/fr/triage/wave_driver_recovery.py, packages/fr/src/fr/triage/wave_queue.py, tests/unit/test_tripwire_drive_pass_boundary.py
+```
+```review-findings
+l-docs-accuracy-r1 | out | fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
+l-docs-accuracy-r2 | out | docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
+l-docs-accuracy-r3 | out | docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
+```
+
+```review-lens
+lens: errors
+examined: packages/fr/src/fr/commands/triage_batch_cmd.py, packages/fr/src/fr/commands/triage_cmd.py, packages/fr/src/fr/commands/triage_kanban_cmd.py, packages/fr/src/fr/gh.py, packages/fr/src/fr/ghclient.py, packages/fr/src/fr/git_policy/sites.py, packages/fr/src/fr/git_policy/writer.py, packages/fr/src/fr/settings/model.py, packages/fr/src/fr/triage/batch.py, packages/fr/src/fr/triage/batch_closeout.py, packages/fr/src/fr/triage/batch_drive.py, packages/fr/src/fr/triage/checkouts.py, packages/fr/src/fr/triage/cursor.py, packages/fr/src/fr/triage/drift.py, packages/fr/src/fr/triage/handback_rules.py, packages/fr/src/fr/triage/label_trust.py, packages/fr/src/fr/triage/model.py, packages/fr/src/fr/triage/move_blockers.py, packages/fr/src/fr/triage/operator_entries.py, packages/fr/src/fr/triage/pacing.py, packages/fr/src/fr/triage/pacing_state.py, packages/fr/src/fr/triage/probe.py, packages/fr/src/fr/triage/queue_exec.py, packages/fr/src/fr/triage/queue_facts.py, packages/fr/src/fr/triage/wave_driver.py, packages/fr/src/fr/triage/wave_driver_archive.py, packages/fr/src/fr/triage/wave_driver_execute.py, packages/fr/src/fr/triage/wave_driver_ports.py, packages/fr/src/fr/triage/wave_driver_queue.py, packages/fr/src/fr/triage/wave_driver_reach.py, packages/fr/src/fr/triage/wave_driver_reads.py, packages/fr/src/fr/triage/wave_driver_recovery.py, packages/fr/src/fr/triage/wave_driver_snapshot.py, packages/fr/src/fr/triage/wave_overlap.py, packages/fr/src/fr/triage/wave_queue.py, docs/explainers/fr-wave-driver.md, docs/explainers/fr-triage.md, tests/integration/test_queue_errors.py, tests/integration/test_queue_resume.py, tests/unit/test_label_trust.py, tests/unit/test_queue_exec.py, tests/unit/test_real_ghrestclient.py
+```
+```review-findings
+l-errors-r1 | out | approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
+l-errors-r2 | out | operator_entries.py:304,309: the preapproval refusal keys hold no cause, and line 304 no PR number, so a later cause or another PR's refusal is never said
+l-errors-r3 | out | triage_batch_cmd.py:407,420,432: a GitError behind a patch-id or succession read is dropped, so the approval is held without git's reason
+```
+
+<!-- fr:journal kind=finding scope=plan id=lv-1-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-1 -->
+### lv-1-resolved · finding [fixed] · resolves lv-1: Pages and refusals did not say what the queue, the session closing and the move do (rounds 1 and 2)
+
+Corrected on the driver, triage and herdr pages, in the skill and in the move's refusal.
+
+<!-- fr:journal kind=finding scope=plan id=lv-2-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-2 -->
+### lv-2-resolved · finding [fixed] · resolves lv-2: A runner that cannot be told, or a failed read behind a merge-ref proof, was lost (round 1)
+
+Said once, and tried again. Cases `proof unread` and `trust rules unread` of the retry test.
+
+<!-- fr:journal kind=finding scope=plan id=lv-3-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-3 -->
+### lv-3-resolved · finding [fixed] · resolves lv-3: A failed read of an operator entry's PR spent the change that woke the driver (round 2)
+
+`_queue_entry_failed` notes the repo. Case `entry unread`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-4-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-4 -->
+### lv-4-resolved · finding [fixed] · resolves lv-4: A landed operator entry whose PR could not be read counted as merged, or as unmerged on resume (rounds 2 and 8)
+
+Its number is taken from the record. Two tests in `test_queue_errors.py`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-5-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-5 -->
+### lv-5-resolved · finding [fixed] · resolves lv-5: The wrapper around the patch-id reader dropped the succession check, so an approval stood where it was voided before (round 3)
+
+`_NotedPatchIds` keeps `clean_since`. `test_the_drivers_patch_id_reader_keeps_the_succession_check`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-6-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-6 -->
+### lv-6-resolved · finding [fixed] · resolves lv-6: A batch PR whose approval fr refused to record still entered the queue (round 4)
+
+The snapshot asks the rule that records it. main landed the same fix as `first_refusal`, which the merge kept, with a test for an unread push record.
+
+<!-- fr:journal kind=finding scope=plan id=lv-7-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-7 -->
+### lv-7-resolved · finding [fixed] · resolves lv-7: Other failed reads an approval or a landing waits on were not tried again (rounds 4 and 5)
+
+Label events and permissions, succession, lineage, gates, cursor, login and settings are noted. The spec's list is closed.
+
+<!-- fr:journal kind=finding scope=plan id=lv-8-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-8 -->
+### lv-8-resolved · finding [fixed] · resolves lv-8: Below the quota floor every pass read all live repos again (rounds 5 and 6)
+
+`essential_at` stands for the full pass there, with or without one on record. `test_pass_kinds`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-9-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-9 -->
+### lv-9-resolved · finding [fixed] · resolves lv-9: An unread `ci none` was told as a wrong setting (rounds 5 and 15)
+
+The hold says it cannot tell, with the cause; another refusal of the block stands on its own. `test_an_unread_ci_none_is_never_told_as_a_wrong_setting`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-10-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-10 -->
+### lv-10-resolved · finding [fixed] · resolves lv-10: A failed read behind a planless fix read as `no plan`, was kept, or ended the pass (rounds 6 to 10)
+
+It is an unread cursor with its cause, never kept. Four cases in `test_triage_planless_debug.py`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-11-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-11 -->
+### lv-11-resolved · finding [fixed] · resolves lv-11: A slot the forge never received failed every pass, and then blamed a workflow (rounds 12 to 23)
+
+It is pending; the probe counts it as no change; the Need names the push, its wait starts at a late push, and one slot git cannot read hides nothing done for another. `test_the_need_for_a_slot_the_forge_never_received_names_the_push`.
+
+<!-- fr:journal kind=finding scope=plan id=lv-12-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-12 -->
+### lv-12-resolved · finding [fixed] · resolves lv-12: Texts said when a retry comes, what `ask` holds, what wakes the driver and what adopt does, and were wrong (rounds 3 to 24)
+
+Corrected in the pages, the skill and its mirrors, the settings help, messages and docstrings.
+
+<!-- fr:journal kind=finding scope=plan id=lv-13-resolved created=2026-12-25T16:55:31+00:00 state=fixed resolves=lv-13 -->
+### lv-13-resolved · finding [fixed] · resolves lv-13: A change to how a carried planless fix is re-read was wrong (round 11)
+
+Taken out again; the older defect it was for is lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-1-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=lv-out-1 out_of_scope=true -->
+### lv-out-1-resolved · finding [out-of-scope] · resolves lv-out-1: A git timeout while settings are read gives the defaults, so the driver can push in a repo set to `git.push: ask`
+
+Older than this change and outside its eight issues; filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-2-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=lv-out-2 out_of_scope=true -->
+### lv-out-2-resolved · finding [out-of-scope] · resolves lv-out-2: The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
+
+Older than this change and outside its eight issues; filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-docs-accuracy-r1 out_of_scope=true -->
+### l-docs-accuracy-r1-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r1: fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
+
+Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-docs-accuracy-r2 out_of_scope=true -->
+### l-docs-accuracy-r2-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r2: docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
+
+Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-docs-accuracy-r3 out_of_scope=true -->
+### l-docs-accuracy-r3-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r3: docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
+
+Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-errors-r1 out_of_scope=true -->
+### l-errors-r1-resolved · finding [out-of-scope] · resolves l-errors-r1: approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
+
+Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-errors-r2 out_of_scope=true -->
+### l-errors-r2-resolved · finding [out-of-scope] · resolves l-errors-r2: operator_entries.py:304,309: the preapproval refusal keys hold no cause, and line 304 no PR number, so a later cause or another PR's refusal is never said
+
+Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-25T16:55:31+00:00 state=open resolves=l-errors-r3 out_of_scope=true -->
+### l-errors-r3-resolved · finding [out-of-scope] · resolves l-errors-r3: triage_batch_cmd.py:407,420,432: a GitError behind a patch-id or succession read is dropped, so the approval is held without git's reason
+
+Older than this change; tracked with lv-out-2.

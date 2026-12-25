@@ -3,7 +3,7 @@ run: 2026-12-batch-driver-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-driver-fixes
 started: '2026-12-25T02:18:02+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -856,8 +856,8 @@ steps:
           returned: '2026-12-25T09:53:42+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-25T09:53:55+00:00'
+    state: done
+    at: '2026-12-25T16:55:39+00:00'
     units:
       step/lens-review:
         attempts:
@@ -2464,9 +2464,18 @@ steps:
             - predecessor: a90d09032632f322f02fa39b58ae4761c3183e580c622cdca3f3939d47b2c595
               event: claim
               results: {}
+            receipt: b8435e3c22e7068275826ffcedaa2181deee601541bc2777b291670e0be1b862
+            results: {}
           agent: LensErrors25
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T16:55:38+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocsAccuracy25,errors=LensErrors25
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-errors-r1,l-errors-r2,l-errors-r3
+          lenses: docs-accuracy=35:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3;errors=42:l-errors-r1,l-errors-r2,l-errors-r3
   deliver:
     state: pending
 execution:
