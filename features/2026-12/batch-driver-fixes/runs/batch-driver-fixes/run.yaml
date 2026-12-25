@@ -489,8 +489,12 @@ steps:
             code_tree: bd44db46d1bc90acf225373a9b638d0670924e16fc7256d3d85ebe69ba23344f
             changes: []
             predecessor: 5d3b6dc6b13b060c0ad09d672e573da21afd4ee8ae04723177cb3fffb7e5067d
-            revision: 5ceb90e0502c1239c11d65505a31e45661a652a4413accefb87f87feab23bc57
-            transitions: []
+            revision: 6b0cebeeb176e6929207ea73f9abe59e9676bb6ad8c028538f75ff410f6ba440
+            transitions:
+            - predecessor: 5ceb90e0502c1239c11d65505a31e45661a652a4413accefb87f87feab23bc57
+              event: claim
+              results: {}
+          agent: DriverFixesPhase1Final
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
   journal-check:
