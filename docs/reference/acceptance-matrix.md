@@ -343,7 +343,8 @@ new text is not YAML or changes more than the pin and the depth. Examples are:
 
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin
-to an older release. Only the commit and the tag of the line change.
+to an older release. On a line that it moves, only the commit of each `fr` URL and the tag
+change.
 
 If the read of the tag fails, `fr acceptance repin` exits 2 and `fr run start` stops
 before it makes the workspace. Nothing is written. `FR_SKIP_MIGRATION=1` makes

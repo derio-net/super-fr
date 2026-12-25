@@ -267,6 +267,7 @@ def repin(
     line is older; a failed read raises `FrPinError` before a byte moves. Every new text
     is built first, then each file is written once; a failed write puts back the files
     already written and raises `FrPinError`."""
+    from fr.artifacts.pipeline_text import SUPER_FR_LINE
     from fr.artifacts.registry import read_verbatim, split_lines
 
     if running is None:
@@ -277,8 +278,9 @@ def repin(
     if not targets:
         return []
     pin = resolve_fr_pin(running, ls_remote=ls_remote or default_ls_remote)
-    # Only the commit and the tag move: the command, its flags, what follows the URL, the
-    # key, the list marker and anything after the tag stay as they are.
+    # Only the commit of each super-fr URL and the tag move: the one tag names them all. The
+    # command, its flags, what follows the URL, the key, the list marker and anything after the
+    # tag stay as they are.
     writes: list[tuple[Path, str]] = []
     for path, indexes in targets:
         bom, text = read_verbatim(path)
@@ -289,14 +291,8 @@ def repin(
             m = PIN_RE.search(body)
             if m is None:
                 continue
-            raw[i] = (
-                body[: m.start("sha")]
-                + pin.sha
-                + body[m.end("sha") : m.start("tag")]
-                + pin.tag
-                + body[m.end("tag") :]
-                + ending
-            )
+            body = body[: m.start("tag")] + pin.tag + body[m.end("tag") :]
+            raw[i] = SUPER_FR_LINE.sub(lambda u: u[0].replace(u["ref"], pin.sha), body) + ending
         new = "".join(raw)
         if new != text:
             writes.append((path, bom + new))
