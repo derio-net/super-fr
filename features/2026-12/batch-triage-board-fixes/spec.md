@@ -38,7 +38,7 @@ A new module `packages/fr/src/fr/triage/board_reads.py` holds `BoardReads`, a fr
 `approvals` (batch id to verdict), `reruns` (batch id to `RerunVerdict`), `holds` (repo to reason)
 and `notes`, and `read_board(...)`, which fills it. It takes the facts, the judgements, a function
 that gives a forge client for a repo and one that gives a repo's clone. It decides nothing of its
-own, it calls the driver's rules: `approval.untrusted_label` over one `TrustReader` per repo,
+own, it calls the driver's rules: `approval.first_refusal` over one `TrustReader` per repo,
 `ci_rerun.read_verdict` with `ci_rerun.gates_for`, and
 `git_policy.writer.refuse_unattended_under_ask`. The gate list needs the PR's base branch, which
 the facts do not hold, so a red PR costs one `pr_view` beside its check runs; a base that cannot be
@@ -52,7 +52,7 @@ stay pure and their other callers do not change. An unrecorded label that given 
 for is not counted either ("not read"), so a gap never reads as an approval. Every render builds its
 own answers from the facts it draws, so an answer is never older than the page. With reads:
 
-- **R1.** A `First` verdict whose adder does not count becomes `Unlabelled(why)`, which readiness
+- **R1.** A `First` verdict whose label does not count (its adder, or a head pushed after it) becomes `Unlabelled(why)`, which readiness
   already prints as `label not counted: <why>`. `lanes.lane_of` judges the approval by itself, so
   it takes the verdict as an optional argument and adds the reason to its text. Every caller that
   places a card or writes a Need passes it, `kanban.column_of` included, so the column, the card

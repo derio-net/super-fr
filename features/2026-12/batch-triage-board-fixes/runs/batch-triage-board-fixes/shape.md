@@ -3,7 +3,7 @@ Every page and the queue list ask the driver's own rules for three live answers,
 ```text
 fr triage batches, backlog, queue list, and the pages the driver writes
   triage_kanban_cmd.board_reads()  ->  read_board()        # triage/board_reads.py
-    first label       who added it        first_refusal
+    first label       who added it, where  first_refusal
     red PR            base, check runs    gates_for, read_verdict
     configured queue  the clone's settings  refuse_unattended_under_ask
   BoardReads(approvals, reruns, holds, notes)
