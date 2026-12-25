@@ -3,7 +3,7 @@ run: 2026-12-batch-placement-text
 workflow: fr-goal-light@2
 branch: feat/batch-placement-text
 started: '2026-12-25T13:27:08+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-25T13:34:33+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-25T13:35:03+00:00'
+    state: done
+    at: '2026-12-25T13:37:39+00:00'
+    emitted:
+      plan: plans/placement-text
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: c34fbf5546f84c7a37cff947cd96f41a19b2df4889f48ef9f6435bfc485edec8
+            receipt: 42ebbfb3f5ae45b50645cfa9d5857749b610bac7da360d41420382f6689b8bc5
+            results:
+              spec: c34fbf5546f84c7a37cff947cd96f41a19b2df4889f48ef9f6435bfc485edec8
           harness: omp
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T13:37:39+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:
