@@ -1,0 +1,81 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-driver-fixes
+repo: derio-net/super-fr
+rows:
+  - id: finished-batch-closes-conflict-sessions
+    capability: triage-batch-drive
+    acceptance: When a batch is finished, the driver closes the conflict and archive-conflict
+      sessions it started for it, each through the runner it was started on, and leaves
+      one that is still working or blocked open until a later pass.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R1
+    - spec:2026-12-batch-driver-fixes#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: drift-rehomes-done-sessions
+    capability: triage-batch-drive
+    acceptance: A run started on another major fr release is re-homed when its session
+      is idle or done, and never while it is working, blocked or unknown.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: issue-citations-are-not-paths
+    capability: triage-batches
+    acceptance: Two batches whose issues only mention the same issue, repository or
+      origin/ branch are not reported as changing the same file; a file or directory
+      they both name still is.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R4
+    - spec:2026-12-batch-driver-fixes#R5
+    - spec:2026-12-batch-driver-fixes#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: unrelated-scope-never-blocks-a-move
+    capability: artifact placement
+    acceptance: fr placement move is not refused because of a triage scope that does
+      not cover the repo; an unreadable state repo of a scope that does cover it still
+      refuses, naming the scope's directory and how to retire it.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R10
+    - spec:2026-12-batch-driver-fixes#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: queue-change-wakes-the-driver
+    capability: wave merge queue
+    acceptance: After the operator changes a repo's merge queue (a release retry or
+      ask, a retry, an add, a remove), the driver acts on it on its next pass, also
+      when nothing on the forge changed and also after a restart; a retry that could
+      not be read yet keeps the drive from ending.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R12
+    - spec:2026-12-batch-driver-fixes#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: train-result-wakes-the-driver
+    capability: wave merge queue
+    acceptance: The first pass after a train's CI ends lands the train or hands its
+      pull request back; with no train open and no queue change a quiet pass sends the
+      same probes as before.
+    origin:
+    - spec:2026-12-batch-driver-fixes#R14
+    - spec:2026-12-batch-driver-fixes#R15
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

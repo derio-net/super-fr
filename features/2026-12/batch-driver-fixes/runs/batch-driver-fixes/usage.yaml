@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-batch-driver-fixes
+captures:
+- host: h-6ad877b6
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T06:29:20+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 331c795e-266e-4ec6-9b41-5081443494a4
+    role: main
+    models:
+      claude-opus-5-6:
+        input: 1733
+        cache_write: 305298
+        cache_read: 5265635
+        output: 31916
+        usd: 4.140763
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 1.1513695153323615
+        turns: 6
+      other:
+        usd: 1.5321336786586806
+        turns: 16
+      paperwork:
+        usd: 1.4572598060089577
+        turns: 11
+    steps:
+      (outside run):
+        usd: 0.8010707667681063
+        turns: 7
+        input: 869
+        cache_write: 91048
+        cache_read: 602871
+        output: 1590
+      brainstorm:
+        usd: 3.339692233231893
+        turns: 20
+        input: 864
+        cache_write: 214250
+        cache_read: 4662764
+        output: 30326
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.8010707667681062
+          turns: 7
+          input: 869
+          cache_write: 91048
+          cache_read: 602871
+          output: 1590
+        brainstorm:
+          usd: 3.3396922332318932
+          turns: 20
+          input: 864
+          cache_write: 214250
+          cache_read: 4662764
+          output: 30326
+    units:
+      step/brainstorm:
+        orchestrator:
+          usd: 3.267794819582085
+          turns: 19
+          input: 862
+          cache_write: 210188
+          cache_read: 4548016
+          output: 29737
