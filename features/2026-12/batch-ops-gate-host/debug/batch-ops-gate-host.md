@@ -20,3 +20,8 @@ approve_remote returns when remote is None. batch_closeout.execute is gone on ma
 ### rc-2195 · root-cause · #2195: two printers build the command by hand
 
 _closeout_handoff_lines (run_cmd) and devops_brief (run/closeout) print fr ops gate --run <id> with no unit; a planless run is served only --gate ops-pre.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2204 created=2026-12-25T10:40:19+00:00 -->
+### rc-2204 · root-cause · #2204: ops_profiles turns any read error into an empty list
+
+Its callers cannot tell no ops profile from an unread file, so _require_ops_profile and _profile give the wrong remedy.
