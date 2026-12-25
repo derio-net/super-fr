@@ -33640,6 +33640,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T01:16:07.125301Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45317,6 +45324,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T01:16:13.148584Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -47242,6 +47256,17 @@ batches:
     pr: 2234
     head: 035023536a28eeea78c896e4e19c483d248300a2
     patch_id: a44f361f38924e8174fa0029b28883a51c159e52
+  - kind: closeout
+    at: '2026-12-25T01:16:39.540372Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-isolation-reaping
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T01:18:18.462314Z'
+    keys:
+    - super-fr#2022
+    - super-fr#2023
+    - super-fr#2060
 - id: session-isolation-target
   title: A dispatched session knows its isolation target
   ids:
@@ -47345,6 +47370,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T01:16:51.535494Z'
+    runner: herdr-core
+    handle: t1m8
+    branch: feat/batch-triage-board-fixes
 - id: driver-fixes
   title: Small wave driver fixes
   ids:
@@ -52003,6 +52034,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T01:09:54.890314Z'
     detail: 'the train ends: landed isolation-reaping'
+  - kind: queue_merged
+    at: '2026-12-25T01:15:42.812822Z'
+    main: 9ce95bf7631167e6759d041aff8e330a01555120
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
