@@ -3,7 +3,7 @@ run: 2026-12-batch-forge-writes
 workflow: fr-goal-light@2
 branch: feat/batch-forge-writes
 started: '2026-12-25T11:01:20+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-25T11:13:48+00:00'
+    state: done
+    at: '2026-12-25T11:26:02+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -178,12 +178,22 @@ steps:
             - predecessor: e46baa8721b5d9297b43718a6af65897bbc798bb7859198cb606986147109a4c
               event: claim
               results: {}
+            receipt: 9942ef886bd02e1d91ef43e9287503982082d3cb03203afaf82f5e9b9abd35fa
+            results:
+              spec: 08663f9546ed03d405ef2ea744c287cfd090348649f4aaa68342c116be4deec0
           agent: ForgeWritesSpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
+          returned: '2026-12-25T11:25:44+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-1
+          reviewer: ForgeWritesSpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7
   plan-review:
     state: pending
   implement:
