@@ -169,3 +169,6 @@ IsolationTargetReviewFive read origin/main...HEAD at f5e0c8fd97, the declaration
 ### d-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2237] · resolves d-r12: after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2237.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-25T08:21:36+00:00 state=open review_scope=in -->
+### d-r15 · finding [open] (reviewer: in scope) · docs/herdr-control-sessions.md:66 (last commit) says the launch line "starts with `command`", but it starts with `p=$(<brief) && command …` (hc_session.py:160); the wording it replaced was correct
