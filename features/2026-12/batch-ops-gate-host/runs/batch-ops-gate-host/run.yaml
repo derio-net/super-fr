@@ -3,11 +3,11 @@ run: 2026-12-batch-ops-gate-host
 workflow: fr-debugging@2
 branch: fix/batch-ops-gate-host
 started: '2026-12-25T10:37:11+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T12:52:18+00:00'
+    state: done
+    at: '2026-12-25T12:52:49+00:00'
     emitted:
       debug: debug/batch-ops-gate-host.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 1a660cd8680eb9539462476a44e979ea3e66ef699158220faea29cc5f746d53b
             revision: 40cc7e0d59b69a8cf5f6e12b856bd07fd30e8c8a320584ceb8287cd19001a162
             transitions: []
+            receipt: 19938c14ece809c7f6f81ced33e19440c9f13a5cbf37d11782cf82da1ff0ad11
+            results: {}
           harness: omp
           session: 2dceeddc-0a2d-4a3c-9955-fb37878f4879
+          returned: '2026-12-25T12:52:49+00:00'
+          outcome: done
+        evidence:
+          followup: ad966a6a4cd3cfa8ac709d2456d47d3adc977cbe768732b8ef0ab4eb60c27ea6
   review:
     state: pending
   deliver:

@@ -362,3 +362,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2246.
 ### earlier-23-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2247] · resolves earlier-23: A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2247.
+
+<!-- fr:journal kind=discovery scope=debug id=ci-coverage-lists created=2026-12-25T12:52:46+00:00 -->
+### ci-coverage-lists · discovery · CI found three hand-kept coverage lists the change had to extend
+
+The first CI run on the PR failed three tests that list every GitLab method and every fr command the gate flows print. The lists now hold pr_view, and a new test runs the printed fr ops apply. Tests only; no source file changed after the clean review of 6cd1248051. CI is green at d8ee4e1e37. The step was reopened so a review reads that head. The follow-up declaration is unchanged.
