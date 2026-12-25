@@ -285,6 +285,30 @@ def test_a_release_asset_is_reached_through_its_redirect(tmp_path: Path, release
     assert (tmp_path / "media" / "a.mp4").read_bytes() == b"film"
 
 
+def test_a_file_the_directory_lacks_comes_from_the_release(
+    tmp_path: Path, release: Release
+) -> None:
+    """A preview of a second film: the first is published, and only the new one is at hand."""
+    old, new = media("old.mp4", b"film"), media("new.mp4", b"second film")
+    release.hold(old, b"film")
+    (tmp_path / "cuts").mkdir()
+    (tmp_path / "cuts" / "new.mp4").write_bytes(b"second film")
+    dest = tmp_path / "media"
+    sm.fetch([old, new], dest, base_url=release.url, source=tmp_path / "cuts")
+    assert {p.name: p.read_bytes() for p in dest.iterdir()} == {
+        "old.mp4": b"film",
+        "new.mp4": b"second film",
+    }
+    assert not any("new.mp4" in path for _, path in release.requests)
+
+
+def test_a_directory_that_is_not_there_is_refused(tmp_path: Path, release: Release) -> None:
+    entry = media("a.mp4", b"film")
+    release.hold(entry, b"film")
+    with pytest.raises(sm.MediaError, match="typo.*not a directory"):
+        sm.fetch([entry], tmp_path / "media", base_url=release.url, source=tmp_path / "typo")
+
+
 @pytest.mark.parametrize(
     ("body", "length", "reason"),
     [

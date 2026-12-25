@@ -146,17 +146,23 @@ def fetch(
 ) -> None:
     """Put every file of *entries* into *dest*, its hash checked.
 
-    A file comes from the directory *source*, or from the release of the repo at *base_url*.
+    A file comes from the directory *source* when it is there, so a preview needs only what is
+    not published yet; else from the release of the repo at *base_url*.
     One already in *dest* with the right hash is kept; one with a wrong hash is removed first,
     so a refusal never leaves it there. The sizes are summed before the first file is written.
     """
     # A file with the wrong hash is removed from *dest*, and here it may be the only copy.
     # `samefile`, since a disk that ignores case has many names for one directory.
-    if source is not None and source.exists() and dest.exists() and source.samefile(dest):
+    if source is not None and not source.is_dir():
+        raise MediaError(f"cannot take the media from {source}: it is not a directory")
+    if source is not None and dest.exists() and source.samefile(dest):
         raise MediaError(f"cannot take the media from {source}: the build writes them there")
 
     def url(entry: Media) -> str:
         return f"{base_url}/releases/download/{TAG}/{asset_name(*entry)}"
+
+    def local(entry: Media) -> Path | None:
+        return source / entry.name if source and (source / entry.name).is_file() else None
 
     sizes: dict[Media, int] = {}
     wanted: list[Media] = []
@@ -173,8 +179,8 @@ def fetch(
         raise MediaError(f"cannot read {dest}: {e}") from e
     for entry in wanted:
         try:
-            if source is not None:
-                sizes[entry] = (source / entry.name).stat().st_size
+            if path := local(entry):
+                sizes[entry] = path.stat().st_size
             else:
                 sizes[entry] = _content_length(url(entry), entry.name)
         except (OSError, http.client.HTTPException) as e:
@@ -189,8 +195,8 @@ def fetch(
         try:
             dest.mkdir(parents=True, exist_ok=True)
             with (
-                (source / entry.name).open("rb")
-                if source is not None
+                path.open("rb")
+                if (path := local(entry))
                 else urllib.request.urlopen(url(entry), timeout=TIMEOUT)
             ) as stream:
                 _store(stream, entry, sizes[entry], dest)
@@ -253,7 +259,7 @@ def publish(files: Sequence[Path], runner: Runner) -> None:
                 "This is not a product release. Assets are only added, never replaced or deleted.",
             ],
         )
-    for path, entry in zip(files, entries, strict=True):
+    for path, entry in zip(files, entries):  # one entry a file; `strict` needs Python 3.10
         asset = asset_name(*entry)
         state = assets.get(asset)
         if state == "uploaded":

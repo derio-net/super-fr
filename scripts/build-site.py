@@ -29,8 +29,8 @@ are left alone. The marker `<!-- site:pages -->` is replaced by a list of every 
 grouped by section, from their front matter.
 
 `<out-dir>/media/` holds the site's large files, which git does not: `site_media.py`
-puts there each file that `scripts/site/media.sha256` names, from the repo's GitHub
-release or from `--media-from DIR`, and checks its hash. The captions in
+puts there each file that `scripts/site/media.sha256` names, from `--media-from DIR` when
+it is there, else from the repo's GitHub release, and checks its hash. The captions in
 `scripts/site/captions/` are copied beside them. A page may name only a file that one
 of the two holds, by the path from its own route (`./media/x.mp4`, or `../media/x.mp4`
 from a guide). Any refusal comes before the first page is written.

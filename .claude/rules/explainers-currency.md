@@ -143,7 +143,8 @@ uv run --isolated --no-project --with markdown --with pyyaml python \
 ```
 
 The build downloads the files `scripts/site/media.sha256` names. For a video that is not published yet,
-add `--media-from <directory>`: the build then takes the files from there, and still checks each hash.
+add `--media-from <directory>`: the build then takes each file that is there from it and the others from
+the release, and still checks each hash.
 
 A single page can be rendered with the renderer itself,
 `tools/render_explainer.py <page>.md --style broadsheet --embed-fonts -o <out>.html`, but

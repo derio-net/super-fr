@@ -433,8 +433,9 @@ when the reader starts it. From a guide or a reference page the path is `../medi
 Upload the files before you push the manifest, because CI downloads them. An upload stays in the
 release, so look at the page first. In the directory of the files, `shasum -a 256 <file>...` prints
 the manifest lines and uploads nothing. Then give the build that directory:
-`--media-from <directory>`. The build checks the hashes there too. It keeps a file that is
-already in the output with the correct hash, so a second preview downloads nothing.
+`--media-from <directory>`. The build checks the hashes there too, and gets each file that is not in
+the directory from the release. It keeps a file that is already in the output with the correct hash,
+so a second preview downloads nothing.
 
 The build fails, and writes no page, when:
 
