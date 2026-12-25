@@ -6,9 +6,54 @@ started: '2026-12-25T03:31:44+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-25T08:13:22+00:00'
     emitted:
       debug: debug/session-isolation-target.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-25T08:13:22+00:00'
+          ticket:
+            id: e6791372eb72ef13156fa1829a49d9a748d5d4b94fe1e949670768258926cd70
+            number: 3
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-isolation-target
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 3d03a0eb03491b36c9584b0f43f81823c14584b7
+            code_tree: e25c88dd4d1244dd64687dcac11a51ddafacd2b4df5b1206dcef1256cd8e5a3d
+            changes: []
+            predecessor: 32b8099220ac5affb8cc9eccf9d60bfc1fdffddef668a5195114cf9f3c474865
+            revision: 2831af517471cac35a6faaf97db086850ea49d765ecac965b5908b553c05e3e6
+            transitions: []
+          harness: omp
+          session: b36948f0-f2e8-48a2-b989-f216285777e6
   review:
     state: pending
   deliver:
