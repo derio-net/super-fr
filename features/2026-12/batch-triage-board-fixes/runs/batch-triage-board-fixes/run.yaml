@@ -60,7 +60,55 @@ steps:
           returned: '2026-12-25T06:30:54+00:00'
           outcome: done
   plan:
-    state: pending
+    state: running
+    at: '2026-12-25T06:31:22+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-25T06:31:22+00:00'
+          ticket:
+            id: fb19c081d99d1df587d6c55ca2ec38881e3f576b05fbd90ea42e2b7dd9707aff
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence:
+              - single-phase
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-board-fixes
+            effect: agent
+            inputs:
+              spec: a1824cb31023047c5bcc770cfcd89917a17926e9ce82350c8cc4a8d701e1e35e
+            product_head: 9ce95bf7631167e6759d041aff8e330a01555120
+            code_tree: 10e90f375a24827971a0759a5108dc91cf4dd8e1ce5664896030601c740a4f8e
+            changes: []
+            predecessor: 94de5fadc8bf11d2866862b7ec527859187ac04e8647bad36c915d2d89f0a23f
+            revision: eba515508497b5438f5f2ef0e849ee8136bfb09bd91a85446536eedc8089ec43
+            transitions: []
+          harness: omp
+          session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
   spec-plan-review:
     state: pending
   plan-review:
