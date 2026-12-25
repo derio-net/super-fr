@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-board-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-triage-board-fixes
 started: '2026-12-25T01:20:01+00:00'
-cursor: plan
+cursor: spec-plan-review
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,10 @@ steps:
           returned: '2026-12-25T06:30:54+00:00'
           outcome: done
   plan:
-    state: running
-    at: '2026-12-25T06:31:22+00:00'
+    state: done
+    at: '2026-12-25T06:35:27+00:00'
+    emitted:
+      plan: plans/triage-board-fixes
     units:
       step/plan:
         attempts:
@@ -111,8 +113,15 @@ steps:
               event: plan-table
               results:
                 spec: 45bbc9daefb69156b519ed8d401b1b164c9b295c640195f597576400ae380cbd
+            receipt: f319d3fefb0c3f8fbe863269ae55a08a63f2211af546df06973bdd0e85b8fb64
+            results:
+              spec: 45bbc9daefb69156b519ed8d401b1b164c9b295c640195f597576400ae380cbd
           harness: omp
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T06:35:26+00:00'
+          outcome: done
+        evidence:
+          single-phase: phase 1
   spec-plan-review:
     state: pending
   plan-review:

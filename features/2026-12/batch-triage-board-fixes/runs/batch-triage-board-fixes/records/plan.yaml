@@ -1,8 +1,0 @@
-schema_version: 14
-run: 2026-12-batch-triage-board-fixes
-step: plan
-ticket: fb19c081d99d1df587d6c55ca2ec38881e3f576b05fbd90ea42e2b7dd9707aff
-outcome: done
-journal: []
-emitted:
-  plan: /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-triage-board-fixes/plans/triage-board-fixes
