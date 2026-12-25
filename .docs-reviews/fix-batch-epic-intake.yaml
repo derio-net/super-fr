@@ -1,0 +1,6 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-brainstorming-and-plan.md: "still true after fr-brainstorming and fr-wayfinding learned to look up an issue's epic child first; the page sends epic work to the epics guide, which describes the lookup"
+  docs/explainers/index.md: "still true after fr-goal's epic intake gained an issue lookup; the index only introduces the pages"
+  docs/explainers/why-fr.md: "still true after fr-goal's epic intake gained an issue lookup; the reasons the page gives are unchanged"
+  docs/reference/workflow-shapes.md: "still true after fr run start --issue began to refuse an epic child that is not ready; no shape, step or field changed"

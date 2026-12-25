@@ -41,8 +41,7 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   `fr isolation exec -- ...`.
 - **Epic intake.** Redirect independently deliverable subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
   If a gate is open, leave it blocked, report its run ID and chart in a distinct workspace and session. Never use chart answers for the gate or reuse the run as a child.
-  A request that names an issue but no epic: after `git fetch origin`, run `fr epic child <issue>` in isolation before a cursor or a question. It prints the child as `epic: <slug>#S<n>`, or `not an epic child` (an ordinary feature); on exit 2 stop and report, never guess.
-  Before child questions read the landed chart, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation (stealth with parent: add `--offline`; require local proof). Stop on failure.
+  A request that names an issue but no epic: after `git fetch origin`, run `fr epic child <issue>` in isolation before a cursor or a question. It prints the child as `epic: <slug>#S<n>`, or `not an epic child` (an ordinary feature); on exit 2 stop and report, never guess. Before child questions read the landed chart, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation (stealth with parent: add `--offline`; require local proof). Stop on failure.
   Put `epic: <slug>#S<n>` in the new spec's front matter and cite implemented decisions as `epic:<slug>#D<n>`. Never rewrite frozen specs.
 - **Standalone invocation only:** also start the run cursor now —
   `fr run start fr-goal --branch <feature-branch> --driver standalone --stop-after brainstorm`
