@@ -499,3 +499,8 @@ One of the items of #2254, which the operator chose to file as one issue.
 ### l-docs-accuracy-r2-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r2: docs/herdr-control-sessions.md:255 and fr-triage SKILL.md:105 say the driver starts close-out sessions, but a close-out runs in process and starts none
 
 One of the items of #2254, which the operator chose to file as one issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved-2 created=2026-12-25T16:59:25+00:00 state=open resolves=l-docs-accuracy-r3 tracked_by=derio-net/super-fr#2254 -->
+### l-docs-accuracy-r3-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r3: docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
+
+One of the items of #2254, which the operator chose to file as one issue.
