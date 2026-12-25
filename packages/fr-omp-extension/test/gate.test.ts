@@ -73,6 +73,90 @@ describe("each captured path-writing tool call", () => {
   });
 });
 
+// #2231: omp's `write` also takes addresses that name no file. The ones listed in paths.ts are
+// not judged as edits; every other address and every real path still is.
+describe("a write to an omp address (#2231)", () => {
+  const write = (input: Record<string, unknown>) => ({ toolName: "write", toolCallId: "t", input: { content: "x", ...input } });
+  const answered = async (cwd: string, event: unknown) =>
+    (await answerIn(cwd, event)) as { block?: boolean; reason?: string } | undefined;
+  const messages = [
+    "agent://ReleaseFactsReview",
+    "agent://Parent.Child-2",
+    "agent://all",
+    "agent://4242/Reviewer",
+    "agent://Reviewer?progress",
+    "agent://Reviewer/model",
+    "proc://3/kill",
+    "proc://dev-server/mode",
+  ];
+  for (const path of messages) {
+    test(`${path}: names no file, so allowed in the base clone`, async () => {
+      expect(await answerIn(repos.base, write({ path }))).toBeUndefined();
+    });
+  }
+
+  const judged = [
+    "README.md",
+    "./agent://Reviewer",
+    "agent:/Reviewer",
+    "agent://",
+    "agent://../README.md",
+    "agent://Reviewer/../../README.md",
+    "agent://Reviewer README.md",
+    "Agent://Reviewer",
+    "proc://3",
+    "proc://3/kill/../../README.md",
+    "local://notes.md",
+    "cfg://edit/mode/save",
+    "ssh://localhost/tmp/x",
+    "mcp://server/resource",
+    "conflict://1",
+    "vault://notes.md",
+    "file:///tmp/x",
+    "frobnicate://x",
+  ];
+  for (const path of judged) {
+    test(`${path}: still refused in the base clone`, async () => {
+      const answer = await answered(repos.base, write({ path }));
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit to `.+` blocked — not inside an fr-isolation workspace/);
+    });
+  }
+
+  test("a real base-clone file by its file:// address: still refused", async () => {
+    const answer = await answered(repos.base, write({ path: `file://${repos.base}/README.md` }));
+    expect(answer?.block).toBe(true);
+  });
+
+  test("a call that also names a real base-clone path is judged, from the base clone and from a workspace", async () => {
+    for (const input of [
+      { path: "agent://Reviewer", paths: [`${repos.base}/README.md`] },
+      { path: `${repos.base}/README.md`, target: "agent://Reviewer" },
+      { path: "agent://Reviewer", note: `${repos.base}/README.md` },
+    ]) {
+      for (const cwd of [repos.base, repos.workspace]) {
+        expect((await answered(cwd, write(input)))?.block).toBe(true);
+      }
+    }
+  });
+
+  test("an unusable value beside a message address is still unreadable", async () => {
+    const answer = await answered(repos.base, write({ path: "agent://Reviewer", target: 42 }));
+    expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+  });
+
+  test("only `write`: edit, ast_edit and an unknown tool stay judged", async () => {
+    const path = "agent://Reviewer";
+    for (const event of [
+      { toolName: "edit", toolCallId: "t", input: { path, old_string: "a", new_string: "b" } },
+      { toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths: [path] } },
+      { toolName: "frobnicate", toolCallId: "t", input: { path } },
+    ]) {
+      expect((await answered(repos.base, event))?.block).toBe(true);
+    }
+  });
+});
+
 describe("a write input the gate cannot read fails closed", () => {
   const unreadable = [
     { toolName: "edit", toolCallId: "t", input: { input: "no header at all\n+x" } },
