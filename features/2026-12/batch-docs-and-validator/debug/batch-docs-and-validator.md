@@ -95,3 +95,8 @@ The --after help and the model's comment name both ways a dependency is met.
 ### d-r3-resolved · finding [fixed] · resolves d-r3: The settled entry overstates stage merged for a parent issue
 
 The entry says a parent with an open or unread child is not settled.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-25T15:23:38+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: The triage skill still describes check as a delta
+
+The skill and both mirrors say check keeps no record, so findings recur.
