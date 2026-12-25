@@ -345,7 +345,7 @@ def test_an_unread_plan_outside_the_compared_wave_is_not_said() -> None:
         ("behind `origin/feat/x`.", (), set()),
         # kept: no rule names them
         (f"{REPO} has it", (), {REPO}),
-        ("under docs/fr", (REPO,), {"docs/fr"}),
+        ("under docs/guide", (REPO,), {"docs/guide"}),
         ("docs/x.md#12", (), {"docs/x.md"}),
         ("a/b/c#3", (), {"a/b/c"}),
         ("./b/c#3", (), {"b/c"}),
