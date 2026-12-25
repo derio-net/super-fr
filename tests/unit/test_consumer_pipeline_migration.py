@@ -824,14 +824,10 @@ _SHARED_TOPS = {
 
 
 @pytest.mark.parametrize("top", _SHARED_TOPS.values(), ids=_SHARED_TOPS)
-def test_a_shared_before_script_gives_each_job_that_runs_fr_the_depth(
-    tmp_path: Path, top: str
-) -> None:
+def test_a_shared_before_script_gives_the_report_job_the_depth(tmp_path: Path, top: str) -> None:
     """The depth goes into the job: `default:` takes no `variables:`."""
-    rest = "\ntest:unit:\n  script:\n    - make && fr acceptance status\n"
-    text = _shared(top, rest=rest)
+    text = _shared(top)
     want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
-    want = want.replace("test:unit:\n", f"test:unit:\n{_DEPTH_BLOCK}")
     assert _migrated(tmp_path, text) == want
 
 
@@ -843,11 +839,11 @@ def test_a_shared_before_script_gives_each_job_that_runs_fr_the_depth(
         'lint:\n  variables: {GIT_DEPTH: "1"}\n  script:\n    - make\n',
         "lint: {script: [make]}\n",
         "build:\n  <<: *vars\n  script:\n    - make\n",
-        "lint:\n  script:\n    # fr acceptance check\n    - make super-fr docs\n",
+        'test:unit:\n  variables:\n    GIT_DEPTH: "20"\n  script:\n    - fr status\n',
     ],
-    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "names-fr-in-passing"],
+    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "runs-fr"],
 )
-def test_a_job_that_runs_no_fr_keeps_what_it_has_under_a_shared_install(
+def test_another_job_keeps_what_it_has_under_a_shared_install(
     tmp_path: Path, head: str, job: str
 ) -> None:
     """Its install comes only from a `before_script:` that every job shares."""
@@ -857,8 +853,9 @@ def test_a_job_that_runs_no_fr_keeps_what_it_has_under_a_shared_install(
     assert _migrated(tmp_path, text) == want
 
 
-def test_a_one_line_job_that_runs_fr_is_refused_by_name(tmp_path: Path) -> None:
-    text = _shared(_SHARED_TOPS["default"], rest="\nstatus: {script: [fr acceptance status]}\n")
+def test_a_one_line_job_with_an_install_is_refused_by_name(tmp_path: Path) -> None:
+    top = f".install: &install\n  - {MAIN_SPAN}\n"
+    text = _shared(top, "  before_script: *install\n", "\nstatus: {before_script: *install}\n")
     assert "job status" in _refused(tmp_path, "gitlab-ci", text)
 
 

@@ -320,11 +320,14 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 
 - its own lines hold an install line.
 - a YAML alias or merge key brings one into its scripts.
-- the top-level `before_script:` or the one in `default:` holds one, the job takes it, and the
-  job is `acceptance-report` or runs an `fr` command. Any other job keeps the depth it has. A
-  job does not take it if it or a job that it names in `extends:` has a `before_script:`, if
-  its `inherit: default:` is `false` or a list without `before_script`, or if it is a
-  `trigger:` job.
+- the top-level `before_script:` or the one in `default:` holds one, and the job is
+  `acceptance-report`. That job does not take it if it or a job that it names in `extends:` has
+  a `before_script:`, or if its `inherit: default:` is `false` or a list without
+  `before_script`.
+
+`fr` cannot tell which other jobs use an install that every job shares, so it leaves their
+depth alone. If another job there runs an `fr` command that reads the history, set
+`GIT_DEPTH: "0"` in it, or in the top-level `variables:`.
 
 A template that holds an install line is itself such a job. A job that only names it in
 `extends:` is not.
