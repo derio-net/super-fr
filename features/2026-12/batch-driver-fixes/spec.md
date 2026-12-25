@@ -25,6 +25,7 @@ another; they share the modules, so they land as one pull request.
 | R12 | A paced pass reads a repo whose merge queue record or queue requests, in this scope, changed since the last planned pass that read it, whatever the pass's kind and whoever wrote the change. So `fr triage queue release --retry`, `release --version`, `retry`, `add` and `remove` act on the driver's next pass, and not up to 15 minutes later. (#2194) |
 | R13 | A change is spent only by a pass that read the repo and finished. A pass that carried or skipped the repo, could not read its placement or fetch its clone, or failed leaves it owed. A repo that was read but whose queue cannot run (no clone given, a held queue) spends it, so it is not read for ever. And a drive does not report itself done while a release retry is owed that way. (#2194) |
 | R14 | While a train that holds pull requests is open, the checks of each of its slots' commits are among the driver's probes, and so are those of its pull requests' heads, where the CI that `queue.trust_merge_ref` accepts reports. So the first pass after a result lands the train or hands it back. The repo of such a train is read by an essential-only pass too, when a probe of it changed. (#2194) |
+| R14a | Work on a queue that a pass planned or resumed and that did not go through (a build, a slot's push, a landing, or a landing the pass had to pause) is tried again on the next pass. After ten tries in a row with no change of the queue the repo waits for the next full pass, so work that can never succeed is not tried on every pass. (#2194) |
 | R15 | With no train open and no queue change, a pass sends the same probes as before and stays quiet as before. The kanban watch, which runs no queue, gains no probe and no read. (#2194) |
 
 ## Design
@@ -116,6 +117,14 @@ one writes nothing. A test pins both. A `pacing.json` with no marks reads each r
 A mark is chosen over the time of the retry because a retry written on another host arrives with an
 older time than the last pass, and over a test for an unanswered retry because the release program
 may answer that nothing is owed, which writes no event: such a retry would be read for ever.
+
+A try that failed moves no check and may write no event, so the marks and the probes cannot wake
+the next pass. The driver therefore notes each repo whose plan held queue work (`_queue_gate`, seen
+before the pass may hold it), whose `resume` did anything, or whose queue could not be read.
+`_record_pass` stores them as `retrying` in `pacing.json`, beside `releasing`, and the next pass
+reads them. Work that went through wrote an event, so its extra read is the one the mark asks for
+anyway. The count is per repo and starts again when its mark changes; at `RELEASE_TRIES` the repo is
+left to the full pass. The question whether a release is owed is not such work: `releasing` holds it.
 
 `_settled` counts a repo among the owed releases also when its queue mark is unspent and its last
 release event is a retry (`Replay.retried`, cleared by a train opened or a slot built after it, a

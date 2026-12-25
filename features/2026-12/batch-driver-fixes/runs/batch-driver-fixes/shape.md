@@ -5,7 +5,7 @@ forge unchanged, last full pass under 15 minutes old:
   no queue change, no open train        -> quiet, the same probes as before
   the repo's queue mark changed         -> partial: reads that repo, plans its queue
   a train slot's checks changed         -> partial: lands the train or hands it back
-  a build or landing did not go through -> partial: tries it again
+  queue work did not go through         -> partial: tries it again, ten passes at most
 ```
 
 Where it lives:
@@ -14,11 +14,10 @@ Where it lives:
   packages/fr/src/fr/triage/
 ~   probe.py                  # queue_marks, retries_owed, train_tips; plan_pass takes one `always` set
 ~   pacing.py                 # reads a repo whose mark changed; stores the marks of what a pass read
-~   pacing_state.py           # queue_marks in pacing.json
-~   queue_exec.py             # QueueExecutor.retry: a build or landing to try again
+~   pacing_state.py           # queue_marks and retrying in pacing.json
 ~   wave_queue.py             # Replay.retried
-~   wave_driver_queue.py      # _unread_repos; _settled and _record_pass use it; the executor's clock
-~   wave_driver_execute.py    # hands them what was read and which executors ran
+~   wave_driver_queue.py      # _unread_repos; the repos with work to try again; the executor's clock
+~   wave_driver_execute.py    # hands _settled and _record_pass what was not read
 ~   wave_driver_ports.py      # their protocol stubs
 ~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners
 ~   handback_rules.py         # fresh_sessions
