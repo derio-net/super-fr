@@ -106,3 +106,8 @@ The operator chose to fix it here. In a hashline section the destination of an M
 ### d-r4-resolved · finding [fixed] · resolves d-r4: omp's "@/abs/path" shorthand is judged relative to the workspace, so a write to a base-clone file passes the edit gate from a workspace
 
 The operator chose to fix it here. Every target is judged as written and as omp's rewrites make it (paths.ts REWRITES, applied until nothing changes). omp's write resolves its target through the same functions, so the bypass was real. 14 spellings by 3 tools are pinned.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-25T10:44:47+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: _NAMED misses names printed without quotes (GitLab's "merge request for <branch>", ssh "To <url>", a bare host), so a dead connection can still read as a refusal
+
+unauthorized is the only denial with no space in it, so the only one a name can hold: it now counts as a word of its own, and the list _NAMED is gone. Tests add GitLab's line, ssh To lines, a bare host and a branch called unauthorized, beside real Unauthorized denials.
