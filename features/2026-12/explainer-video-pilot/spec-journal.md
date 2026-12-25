@@ -405,3 +405,8 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-explainer-video-pilot--explainer-video-pilot-p2 created=2026-12-25T20:18:50+00:00 -->
+### phase-split-2026-12-explainer-video-pilot--explainer-video-pilot-p2 · decision · ask: the film and its page are an ask of their own, on top of a site build that carries media
+
+Phase 1 is code that fails closed and is reviewed as code. Phase 2 is a film, reviewed by watching it.
