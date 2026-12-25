@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: fr ops gate uses the forge the checkout declares (self-hosted GitLab preview works, --yes names what is missing), and five smaller ops-gate defects are fixed
