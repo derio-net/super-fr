@@ -125,8 +125,10 @@ steps:
           reviewer: FixReviewFourteen
           findings: fix-2214,fix-unpushed-base,fix-2216,fix-2207,fix-2223,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-20
   deliver:
-    state: running
-    at: '2026-12-25T01:28:08+00:00'
+    state: done
+    at: '2026-12-25T01:40:32+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2232
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: f91674047f27b2e354a91e14a751a7ccbff724a8eb5dec6121e23a54c2140a03
             revision: 5fe3dca9526a3838ea0a08ec20b3a05f26db75d41b6a6b69b58a798f96fbe628
             transitions: []
+            receipt: 5b75c922549ae6ba62647cc7ca36341da5b0053903f61e7d783d34967a3131e7
+            results: {}
           harness: omp
           session: 148f8c67-d1f9-499c-88d9-aff85da28a90
+          returned: '2026-12-25T01:39:02+00:00'
+          outcome: done
+        evidence:
+          tests: ci:09ee0a1735039fcbb0d9e5fc1a7c2a53a17ca767+9ce95bf7631167e6759d041aff8e330a01555120;proof=002adbcb9c1ef2e38bf3f356468aa1f889961af7.7694a1a16b8146f62be6fb62613ae3a6706e71c8ae7fec9601cd4024476aa50f;tree=efb4d858aed38378f0529ec1ab9aad6bf3a61f8f691e92de78ec88c6b8c2a2d8
+          docs: 9ce95bf7631167e6759d041aff8e330a01555120:c5b86679972d8d128ad6e1544961f5dc412109e4b0b0d3931880d019335f54b3
+          tester-pre: none:d7997dcd54cc37e6d372ffe8cdc5c1dbfdd701a8ee98feb24f7c03c52728dc94
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
