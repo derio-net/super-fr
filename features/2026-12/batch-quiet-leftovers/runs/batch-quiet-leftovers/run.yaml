@@ -479,7 +479,57 @@ steps:
           findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
           unobserved: reviewer,reviewer-return
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T08:44:46+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T08:44:46+00:00'
+          ticket:
+            id: 9b6ab8f4455ec535344c549ee3d08418feb7520f081b3a843b23636ece0a5192
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+              followup: followup:2026-12-batch-quiet-leftovers
+            effect: agent
+            inputs:
+              debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
+              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+            changes: []
+            predecessor: aced27d067fce4b6371db31a246012c4df09ce85a4d76b87597c32e5bfe339f2
+            revision: 28bbda28bb860b1aef47d54de56cdda5c313fc917e8aa1860afece05cbb60e68
+            transitions: []
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
