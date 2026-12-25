@@ -135,7 +135,7 @@ def test_an_unsupported_forge_is_a_warning(tmp_path: Path) -> None:
         def ensure_labels(self, repo: str, labels: list) -> None: ...
 
     out = sync_exit_labels(_repo(tmp_path, "strategy: live"), _state(), URL, client=_Glab())  # type: ignore[arg-type]
-    assert not out.synced and out.warning and "pr_view" in out.warning
+    assert not out.synced and out.warning and "edit_pr_labels" in out.warning
 
 
 def test_a_forge_failure_raises(tmp_path: Path) -> None:

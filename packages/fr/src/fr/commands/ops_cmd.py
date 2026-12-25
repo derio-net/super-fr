@@ -325,13 +325,12 @@ def _post_merge_forge(root: Path) -> tuple[Any, str]:
     """The forge client and `OWNER/REPO` of the checkout at *root*'s origin; a seam for tests.
     Raises `OSError` when no origin names the repo."""
     from fr import _hosts
-    from fr.hostclient import client_for_url
+    from fr.hostclient import client_for_repo
 
     repo = _hosts.origin_slug(root)
     if repo is None:
         raise OSError("no `origin` remote here names the PR's repo")
-    host = _hosts.origin_hostname(root) or "github.com"
-    return client_for_url(f"https://{host}/{repo}"), repo
+    return client_for_repo(root), repo
 
 
 def _require_post_merge_ready(verb: str, sel: Selection, ops: Sequence[LoadedOp]) -> None:
@@ -375,13 +374,17 @@ def _require_ops_profile(verb: str, plan: Path | None, run: str | None = None) -
     """`apply`, `attest`, `prove` and `seal` refuse (exit 2) outside an ops profile (R6), printing
     the ops-workspace route."""
     from fr.git import repo_root as git_repo_root
-    from fr.ops.profile import in_ops_profile, refusal_route
+    from fr.ops.profile import ProfilesUnreadError, in_ops_profile, refusal_route
 
     try:
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001
         _refuse("not inside a git repository", verb)
-    if in_ops_profile(root):
+    try:
+        inside = in_ops_profile(root)
+    except ProfilesUnreadError as e:
+        _refuse(f"{e}; nothing ran", verb)
+    if inside:
         return
     folder = plan if plan is not None or run is not None else _branch_plan(verb, root)
     slug = run if run is not None else plan_id(folder) if folder is not None else "<slug>"
@@ -493,11 +496,18 @@ def status(
     this exact op set, and status refuses (exit 2) while it differs."""
     from fr.ops.engine import exit_code
     from fr.ops.engine import status as op_status
-    from fr.ops.profile import in_ops_profile
+    from fr.ops.profile import ProfilesUnreadError, in_ops_profile
 
     sel = _select("status", op_id, plan, runbook, phase, run=run)
-    if not in_ops_profile(sel.root):
-        typer.echo(PROFILE_WARNING, err=True)
+    try:
+        if not in_ops_profile(sel.root):
+            typer.echo(PROFILE_WARNING, err=True)
+    except ProfilesUnreadError as e:
+        typer.echo(
+            f"fr ops status: {e}, so whether this is an ops profile is unknown; checks run with "
+            "this environment's credentials",
+            err=True,
+        )
     _require_trust("status", sel, runbook)
 
     runner, identities, journal = _runners(sel)

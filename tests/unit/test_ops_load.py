@@ -258,3 +258,45 @@ def test_none_beside_ops_is_refused_by_the_loader(tmp_path: Path) -> None:
     )
     with pytest.raises(OpsLoadError, match="none"):
         load_ops(plan, root)
+
+
+# ------------------------------------------------------------- gh#2211: bounded before parsed
+
+
+@pytest.mark.parametrize("carrier", ["ops.yaml", "01.yaml", "runbook"])
+def test_no_carrier_is_parsed_past_the_size_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, carrier: str
+) -> None:
+    """A pushed file is somebody else's text: the limit comes before any parser sees it."""
+    import yaml
+
+    root = _repo(tmp_path, "yaml-only")
+    huge = "# manual-operation\n" + "- a\n" * 300_000
+    if carrier == "runbook":
+        (root / ".fr").mkdir(exist_ok=True)
+        (root / ".fr/ops.yaml").write_text("runbook: book.yaml\n")
+        (root / "book.yaml").write_text(huge)
+    else:
+        (root / PLAN / carrier).write_text(huge)
+
+    composed: list[int] = []
+    real = yaml.SafeLoader.__init__
+
+    def counted(self: object, stream: str) -> None:
+        composed.append(len(stream))
+        real(self, stream)
+
+    monkeypatch.setattr(yaml.SafeLoader, "__init__", counted)
+    with pytest.raises(OpsLoadError, match="1000000 characters"):
+        load_ops(root / PLAN, root, runbook=carrier == "runbook")
+    assert max(composed, default=0) < 1_000_000
+
+
+def test_a_phase_file_that_expands_past_the_node_limit_is_refused(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "yaml-only")
+    bomb = "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 10)}]\n" for n in range(1, 6)
+    )
+    (root / PLAN / "01.yaml").write_text("# manual-operation\n" + bomb)
+    with pytest.raises(OpsLoadError, match="30000 nodes"):
+        load_ops(root / PLAN, root)

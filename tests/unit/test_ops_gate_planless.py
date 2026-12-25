@@ -17,7 +17,16 @@ import pytest
 import typer
 from fr.ops.gate import Gate, GateTarget, HostGateState, run
 
-from tests.unit.test_ops_gate import HEAD, PRIMARY, REPO, FakeForge, FakeHost, FakePrompt, FakeTree
+from tests.unit.test_ops_gate import (
+    HEAD,
+    PRIMARY,
+    REPO,
+    FakeForge,
+    FakeHost,
+    FakePrompt,
+    FakeTree,
+    auto_remote,
+)
 from tests.unit.test_ops_run_source import _commit, fix  # noqa: F401 — the fixture
 
 BRANCH = "chore/ops-r"
@@ -96,7 +105,12 @@ def _gate(root: Path, cli: Any, forge: FakeForge) -> tuple[Gate, Host, Tree, lis
                         primary=PRIMARY, debug_journal="bug")  # fmt: skip
     said: list[str] = []
     state = HostGateState(root.parent / "gate-state" / "r.json")
-    return Gate(target, host, forge, FakePrompt(), said.append, state), host, tree, said
+    return (
+        Gate(target, host, forge, FakePrompt(), said.append, state, auto_remote()),
+        host,
+        tree,
+        said,
+    )
 
 
 @pytest.fixture()
@@ -147,7 +161,7 @@ def test_the_pre_unit_runs_a_planless_runs_pinned_ops_and_binds_its_pass(stage) 
     journal = (root / repo_rel("journal-debug", "bug")).read_text()
     assert "op enable: proof" in journal and "DevOps stage 1 done" in journal
     assert not (root / repo_rel("journal-plans", "r")).exists()
-    assert any("fr ops apply --run r --phase post-merge" in line for line in said), said
+    assert any("fr ops apply <op> --run r --yes" in line for line in said), said
 
 
 def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(
@@ -286,11 +300,11 @@ def test_every_other_unit_of_a_planless_run_refuses_naming_its_route(stage, unit
 
     root, *_ = stage
     with pytest.raises(typer.Exit) as raised:
-        _planless_journal(root, _state(root), unit, False)
+        _planless_journal(root, _state(root), unit, False, placement="quiet", pr=5)
     assert raised.value.exit_code == 2
     err = capsys.readouterr().err
-    assert "--gate ops-pre" in err and "fr ops apply --run r --phase post-merge" in err
-    assert _planless_journal(root, _state(root), "ops-pre", False) == "bug"
+    assert "--gate ops-pre" in err and "fr ops apply <op> --run r --yes" in err
+    assert _planless_journal(root, _state(root), "ops-pre", False, placement="quiet", pr=5) == "bug"
 
 
 def test_a_planned_run_without_a_plan_is_still_refused(stage, capsys) -> None:
@@ -299,7 +313,7 @@ def test_a_planned_run_without_a_plan_is_still_refused(stage, capsys) -> None:
     root, *_ = stage
     planned = _state(root).model_copy(update={"workflow": "fr-goal@2"})
     with pytest.raises(typer.Exit):
-        _planless_journal(root, planned, "ops-pre", False)
+        _planless_journal(root, planned, "ops-pre", False, placement="quiet", pr=5)
     assert "recorded no plan" in capsys.readouterr().err
 
 

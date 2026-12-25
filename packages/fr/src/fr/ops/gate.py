@@ -279,6 +279,31 @@ class GateForge(Protocol):
 
     def viewer_login(self) -> str: ...
 
+    # the landing order's reads (`fr.ops.order.OrderForge`)
+    def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
+
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int
+    ) -> list[dict[str, Any]]: ...
+
+
+def unsupported_refusal(forge: Any, needs: type = GateForge) -> str | None:
+    """Why no stage may act through *forge*, or None (gh#2094): the operations of *needs* (a
+    protocol, so the list cannot fall behind the stages) that its adapter declares
+    unsupported. Asked before the first stage, never found out half way through one."""
+    from typing import get_protocol_members
+
+    from fr.ghclient import FORGE_PARITY_ISSUE, declares_unsupported
+
+    lacks = sorted(op for op in get_protocol_members(needs) if declares_unsupported(forge, op))
+    if not lacks:
+        return None
+    return (
+        f"fr's {getattr(forge, 'backend', 'unknown')} support lacks operations this gate needs: "
+        f"{', '.join(lacks)} (tracked in {FORGE_PARITY_ISSUE}); nothing was done. `fr ops trust` "
+        "and `fr ops status` still work"
+    )
+
 
 class GatePrompt(Protocol):
     def confirm(self, text: str) -> bool: ...
@@ -728,15 +753,15 @@ class Gate:
     prompt: GatePrompt
     say: Callable[[str], None]
     state: GateState
+    # The invocation's git.push/git.pr gate, asking through `prompt` (spec
+    # 2026-11-30-push-settings-gate R7). Required: a default would push without asking.
+    remote: RemoteWriteGate
     audit_factory: Callable[[Path, str, JournalScope], AuditLog] = JournalLedger
     # The gate instance the stage being run walks (stages 4-6 a devops one, stage 7 a tester
     # one; spec 2026-11-29-tester-gate-walker R7); None outside the walk: the unscoped one.
     instance: str | None = None
     walk: tuple[str, ...] = ()  # the instances `run` walks, in R3's order
     passed_here: set[str] = field(default_factory=set)  # instances this run passed
-    # The invocation's git.push/git.pr gate, asking through `prompt` (spec
-    # 2026-11-30-push-settings-gate R7); None asks nothing, as before.
-    remote: RemoteWriteGate | None = None
     # The last walker's close-out under quiet and stealth (spec 2026-12-03 R8, R9; review
     # p8-r1): `fr.closeout.close_out` in this process, so its holds arrive structured.
     close_out: Callable[[Path, str], Any] = field(
@@ -869,8 +894,6 @@ class Gate:
         """R7 (push-settings-gate): the first asking write of the invocation asks once,
         naming the ops-branch push and the housekeeping PR; a refusal is the stage's
         (exit 2), before the write."""
-        if self.remote is None:
-            return
         try:
             self.remote.approve(
                 [write], may=[RemoteWrite("push", self.branch), RemoteWrite("pr", self.branch)]
@@ -3156,11 +3179,9 @@ def after_merge(t: GateTarget) -> str:
     workspace, then the gate pass that folds their evidence."""
     if not t.planless:
         return f"fr ops gate --run {t.run.run} --gate {OPS}"
-    return (
-        f"fr ops apply --run {t.run.run} --phase post-merge in an ops workspace, then "
-        f"fr gate pass --pr {t.pr} --gate {OPS}[@<env>] --run {t.run.run} --notes <what "
-        "passed it> --yes for each ops-post instance it owes"
-    )
+    from fr.run.followup import after_merge_route
+
+    return after_merge_route(t.run.run, t.pr)
 
 
 def run_post_unit(gate: Gate, instance: str) -> GateResult:

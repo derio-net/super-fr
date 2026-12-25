@@ -1795,7 +1795,8 @@ class Worktree:
         one that *new_base* has since reverted would come back (gh#2012). `git rebase` takes
         one bound, so it gets a commit whose parents are both. Two of git's own rules are
         off: it would skip, silently, evidence whose patch *new_base* once had (d-r1), and
-        under `rebase.rebaseMerges` replay what a hand merge brought in (d-r2)."""
+        under `rebase.rebaseMerges` replay what a hand merge brought in (d-r2). A linear
+        replay drops merge commits, so one that holds content of its own is refused first."""
 
         def commit(rev: str) -> str:
             spec = f"{rev}^{{commit}}"
@@ -1807,12 +1808,52 @@ class Worktree:
              "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
             self.path,
         ).strip()  # fmt: skip
+        self._refuse_hand_merges(bound, base)
         argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
                 "--end-of-options", bound]  # fmt: skip
         if git_ok(argv, self.path):
             return
         git_ok(["rebase", "--abort"], self.path)
         raise GitError(f"`git rebase --onto {new_base} {upstream}` failed in {self.path}")
+
+    def _refuse_hand_merges(self, bound: str, base: str) -> None:
+        """Refuse a merge commit in `bound..HEAD` whose files differ from what git merges by
+        itself (gh#2225): that change is in no other commit, so the replay would lose it and
+        report success.
+
+        The way out it prints replays nothing, so it holds for any shape of history: merge
+        *bound* (the default branch's files, and a history that holds the PR's commits, so what
+        the default branch has since reverted stays reverted), then make the difference one
+        commit on *base*. Git itself refuses that merge over an uncommitted change."""
+        listed = git(["rev-list", "--merges", "--parents", f"{bound}..HEAD"], self.path)
+        for line in listed.splitlines():
+            merge, *parents = line.split()
+            if len(parents) > 2:  # noqa: PLR2004 — git compares no octopus with its own merge
+                what = f"has {len(parents)} parents, so git cannot tell what it changes itself"
+            else:
+                out = git_bytes(
+                    ["show", "--no-show-signature", "--format=", "--remerge-diff",
+                     "--no-renames", "--name-only", "-z", merge],
+                    self.path,
+                )  # fmt: skip
+                own = sorted({p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p})
+                if not own:
+                    continue
+                what = f"changes {', '.join(map(repr, own[:5]))}"
+                if len(own) > 5:  # noqa: PLR2004 — the first few name the merge's change
+                    what += f" and {len(own) - 5} more"
+                what += " beyond what the merge itself brings in"
+            at = f"git -C {shlex.quote(str(self.path))}"
+            raise GitError(
+                f"merge commit {merge[:12]} {what}, and the replay drops merge commits, so its "
+                "own changes would be lost. Make the branch's evidence one ordinary commit "
+                "(commit any other change first; resolve and commit a conflict in the merge "
+                "before you go on), then re-run:\n"
+                # chained: over a merge git refused, the reset and commit would undo main
+                f"  {at} merge --no-ff --no-edit {bound} \\\n"
+                f"  && {at} reset --soft {base} \\\n"
+                f'  && {at} commit -m "chore(ops): the evidence of this branch"'
+            )
 
     def push(self, branch: str, *, force: bool = False) -> None:
         """Push HEAD to *branch*; *force* overwrites it, for a branch fr owns (the

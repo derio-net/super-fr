@@ -23,7 +23,12 @@ from fr.gates import (
     is_instance,
     read_old_gate,
 )
-from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
+from fr.ghclient import (
+    GhClient,
+    HostRefusedError,
+    UnsupportedForgeOperation,
+    require_supported,
+)
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
     GATE_PASSED_LABEL_COLOR,
@@ -186,7 +191,7 @@ def sync_exit_labels(
         )
     want = desired_labels(exit_.kinds, exit_.gates)
     try:
-        # Probe the PR first: a forge that cannot label one creates no labels.
+        require_supported(gh, "edit_pr_labels")  # else it would create labels for nothing
         have = {str(n) for n in gh.pr_view(repo, number).get("labels") or []}
         names = {d.name for d in want}
         add = frozenset(names - have)
@@ -511,6 +516,7 @@ def pass_gate(
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)
+    require_supported(client, "edit_pr_labels")  # before the first write
     labels = list(labels)
     # before any write (p1-r5): an old long-env hold passes in its own spelling, and a new
     # label that would not fit is never written (ValueError)

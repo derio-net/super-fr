@@ -725,6 +725,78 @@ def _devops_stage_finished(repo_root: Path, run_id: str) -> bool:
     return last in HostGateState(gate_state_path(repo_root, run_id)).stages()
 
 
+def ops_gate_command(repo_root: Path, state: RunState) -> str | None:
+    """The `fr ops gate` command an ops-gated run is served (gh#2195), for a hand-off or a
+    brief: the whole stage for a planned run, only the `ops-pre` unit for a planless one. None
+    when that unit holds nothing, and under stealth, where no obligation is published and so
+    nothing can pass it."""
+    from fr.gates import PRE_MERGE_GATE
+    from fr.run.followup import is_planless
+
+    command = f"fr ops gate --run {state.run}"
+    if not is_planless(state):
+        return command
+    gates = _exit_gates(repo_root, state)
+    if _stealth(repo_root) or (gates is not None and PRE_MERGE_GATE not in gates):
+        return None
+    return f"{command} --gate {PRE_MERGE_GATE}"  # unread gates: the command names the cause
+
+
+def _exit_gates(repo_root: Path, state: RunState) -> tuple[str, ...] | None:
+    """The gates the run's exit names, or None when it cannot be read."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.load import OpsLoadError
+    from fr.verification.exit import run_exit
+    from fr.verification.spec_section import SectionError
+
+    try:
+        return tuple(run_exit(repo_root, state).gates)
+    except AcceptanceError, OpsLoadError, SectionError, OSError:
+        return None
+
+
+def _stealth(repo_root: Path) -> bool:
+    from fr.artifacts.paths import STEALTH, outside_repo
+    from fr.settings import SettingsError
+
+    try:
+        return outside_repo(repo_root) == STEALTH
+    except SettingsError:
+        return False
+
+
+def _planless_ops_lines(repo_root: Path, state: RunState) -> list[str]:
+    """The DevOps brief's instructions for a fix with no plan."""
+    from fr.gates import is_instance
+    from fr.ops.gate import pr_number
+    from fr.run.followup import after_merge_route
+    from fr.verification.lifecycle import stealth_unpublished
+
+    pr = pr_number(_emitted(state, "pr"))
+    if _stealth(repo_root):
+        return ["", stealth_unpublished(state.run, pr or 0) + "."]
+    lines = [
+        "",
+        "This run is a fix with no plan, so the DevOps stage runs only its pre-merge unit.",
+    ]
+    command = ops_gate_command(repo_root, state)
+    if command is not None:
+        lines += [
+            "",
+            "Before the merge, at a terminal on the harness host (it previews without --yes and",
+            "acts with it):",
+            "",
+            f"    {command}",
+        ]
+    gates = _exit_gates(repo_root, state)
+    if gates is None or any(is_instance(g) for g in gates):
+        lines += [
+            "",
+            f"After the PR merges, do its post-merge work {after_merge_route(state.run, pr)}.",
+        ]
+    return lines
+
+
 def devops_brief(repo_root: Path, state: RunState) -> str:
     """The DevOps brief `fr pickup --run` prints instead of the close-out brief for a run
     whose effective gates include `ops-post` (R16). The stage owns the merge check and the
@@ -736,6 +808,7 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
             f"{state.cursor!r}, not a done `deliver`"
         )
     from fr.run.dod import dod_section
+    from fr.run.followup import is_planless
 
     pr = _emitted(state, "pr") or "(no PR recorded)"
     dod_text, dod = dod_section(repo_root, state)
@@ -786,6 +859,8 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
         value = _emitted(state, name)
         if value:
             lines.append(f"{name}: {value}")
+    if is_planless(state):
+        return "\n".join([*lines, *_planless_ops_lines(repo_root, state), "", *dod_text])
     lines += [
         "",
         "This run's effective gates include an ops gate (`ops-pre`, `ops-post`), so its",
@@ -799,7 +874,7 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
         "Run, at a terminal on the harness host (it refuses a non-interactive shell; it",
         "previews without --yes and acts with it):",
         "",
-        f"    fr ops gate --run {state.run}",
+        f"    {ops_gate_command(repo_root, state)}",
         "",
         "Judgement (reading OPEN reasons, attesting vs writing a check, confirming the",
         "merge): the fr-devops-gate skill.",

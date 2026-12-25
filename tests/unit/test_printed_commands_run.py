@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import typer
 import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
@@ -20,6 +21,8 @@ from typer.testing import CliRunner
 from tests.unit.fakes import FakeGhClient, FakeGhError
 from tests.unit.gatebackfill_fixtures import ME, STRANGER, commit_at, git, row, write_matrix
 from tests.unit.test_merge_evidence import _write_plan
+from tests.unit.test_ops_run_source import _commit, _trust
+from tests.unit.test_ops_run_source import fix as planless  # noqa: F401 — the fixture
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -365,6 +368,34 @@ def test_the_route_a_strangers_marker_refusal_prints_runs(world: World) -> None:
     assert (REPO, 8) not in w.fake.issues  # adopted, so no tracker was filed beside it
 
 
+def test_the_command_a_blocked_planless_ops_pass_prints_closes_the_op(
+    planless: tuple[Path, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """gh#2195: the refusal names `fr ops apply <op> --run <id>`, and once it ran for the op the
+    refusal lists, the same pass is no longer held."""
+    from fr.commands import ops_cmd
+    from fr.run.model import load_run_state
+
+    root, cli = planless
+    monkeypatch.setattr("typer.confirm", lambda *a, **k: True)
+    # the merge and the landing order are `test_planless_post_merge.py`'s
+    monkeypatch.setattr(ops_cmd, "_require_post_merge_ready", lambda *a: None)
+    _trust(cli)
+    _commit(root)
+    assert cli("ops", "prove", "enable", "--run", "r", "--note", "on").exit_code == 0
+    _commit(root)
+    with pytest.raises(typer.Exit):
+        gate_cmd._refuse_on_blockers(root, load_run_state(root, "r"), "ops-post")
+    err = capsys.readouterr().err
+    assert "op deploy" in err
+    (command,) = re.findall(r"`(fr ops apply [^`]*)`", err)
+    applied = cli(*shlex.split(command.replace("<op>", "deploy"))[1:])
+    assert applied.exit_code == 0, applied.output
+    gate_cmd._refuse_on_blockers(root, load_run_state(root, "r"), "ops-post")
+
+
 # --- the guard against a new emitter ------------------------------------------------------
 
 # A guard, not a proof: it notices a new `fr <verb>` literal in these modules, and cannot see one
@@ -388,6 +419,7 @@ COVERED_VERBS = {
     "fr gate backfill",
     "fr gate pass",
     "fr journal resolve",
+    "fr ops apply",  # `test_the_command_a_blocked_planless_ops_pass_prints_closes_the_op`
     "fr ops gate",  # named in a refusal, not printed as a command to run
     "fr plan edit",
 }

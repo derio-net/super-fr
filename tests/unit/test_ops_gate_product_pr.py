@@ -22,7 +22,7 @@ from fr.ops import gate as gate_mod
 from fr.ops import product_pr
 from fr.ops.gate import Gate, StageFailed
 
-from tests.unit.test_ops_gate import FakeForge, _gate, _host, _record_stages
+from tests.unit.test_ops_gate import FakeForge, _gate, _host, _record_stages, auto_remote
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 from tests.unit.test_ops_gate_quiet_writes import Placed, _quiet
 from tests.unit.test_ops_gate_quiet_writes import placed as placed  # noqa: F401 — the fixture
@@ -165,7 +165,9 @@ def test_a_head_an_earlier_code_pr_carried_is_not_carried_again(
     tree.remote.clear()
     tree.calls.clear()
     forge.calls.clear()
-    again = Gate(gate.target, gate.host, forge, gate.prompt, said.append, _host(ops_root))
+    again = Gate(
+        gate.target, gate.host, forge, gate.prompt, said.append, _host(ops_root), auto_remote()
+    )
     product_pr.carry(again, tree)
     assert not [c for c in tree.calls if c[0] == "push"] and _prs(forge) == []
 

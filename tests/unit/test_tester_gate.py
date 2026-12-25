@@ -33,6 +33,7 @@ from tests.unit.test_ops_gate import (
     FakePrompt,
     FakeTree,
     _state,
+    auto_remote,
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
@@ -161,7 +162,7 @@ def _setup(
     target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
                         primary=PRIMARY)  # fmt: skip
     gate = tg.TesterGate(
-        target, host, forge, prompt, said.append, _ops_state(ops_root),
+        target, host, forge, prompt, said.append, _ops_state(ops_root), auto_remote(),
         root=ops_root, ops_post=devops, tester=_tester_state(ops_root),
     )  # fmt: skip
     return gate, host, tree, forge, prompt, said

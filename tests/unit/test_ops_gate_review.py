@@ -25,6 +25,7 @@ from tests.unit.test_ops_gate import (
     _host,
     _record_stages,
     _tester_walked,
+    auto_remote,
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
@@ -249,7 +250,9 @@ def test_stage_6_names_the_recovery_command_and_a_rerun_completes(ops_root: Path
     _outcome(ops_root, "test-plan-step-1-2", "discovery")  # what that command records
     from fr.ops.gate import Gate
 
-    second = run(Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root)))
+    second = run(
+        Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
+    )
     assert second.ok and second.ran == (6, 7, 8)
 
 
@@ -338,7 +341,9 @@ def test_a_failed_push_leaves_the_stage_not_done(ops_root: Path) -> None:
     tree.push_error = None
     from fr.ops.gate import Gate
 
-    again = run(Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root)))
+    again = run(
+        Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
+    )
     assert again.ok and again.ran[0] == 3
 
 
