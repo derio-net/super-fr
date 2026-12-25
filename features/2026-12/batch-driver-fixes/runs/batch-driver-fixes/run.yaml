@@ -6,7 +6,52 @@ started: '2026-12-25T02:18:02+00:00'
 cursor: brainstorm
 steps:
   brainstorm:
-    state: pending
+    state: blocked
+    at: '2026-12-25T02:18:23+00:00'
+    units:
+      step/brainstorm:
+        attempts:
+        - dispatched: '2026-12-25T02:18:23+00:00'
+          ticket:
+            id: 88f9c803b7b0338afeff5dd7cd3f9b249c45bb31af0a4ee7b241507f0bed0f9a
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-fixes
+            station: product-owner
+            terms:
+              step: brainstorm
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-brainstorming
+              requires:
+              - git
+              - tests
+              - scm
+              gate: operator
+              coordinator: null
+              prerequisites: []
+              emits:
+              - spec
+              - journal:spec
+              - acceptance
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: gate
+            inputs: {}
+            product_head: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d
+            code_tree: c1fe3767c55cca25c1fd23d8a42052f2380e5be60f54b28f5167b52ca32faf36
+            changes: []
+            predecessor: b7d7229154011b0b15fd28e174cf91bddf1bfe4c8a51fb7b4b0ec76914a267bc
+            revision: 5757c3534f9dc0c3c4ccaceceed77e3a2fac3a521a016583341763864d76765f
+            transitions: []
+          harness: omp
+          session: 331c795e-266e-4ec6-9b41-5081443494a4
   spec-review:
     state: pending
   plan:
