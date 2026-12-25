@@ -53,6 +53,7 @@ journal:
   - {kind: finding, id: fw-lens-t27, global: true, review_scope: in, title: "No test stops gate backfill --yes from closing a tracker that holds another key since the dry run"}
   - {kind: finding, id: fw-lens-t28, global: true, review_scope: in, title: "On a plain forge a missing, empty or malformed .fr/triage.yaml is untested"}
   - {kind: finding, id: fw-lens-t29, global: true, review_scope: out, title: "No command test checks that gate backfill --yes obeys forge.comments: off"}
+  - {kind: finding, id: fw-lens-t30, global: true, review_scope: in, title: "The test of a session already on the batch's branch has no open PR, so its claim that nothing is closed checks nothing"}
   - {kind: decision, id: fw-later-out-findings, global: true, title: "A later lens finding outside this change goes to a follow-up issue without a question", body: "The operator's answer, given with the one on fw-lens-d9."}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
@@ -101,7 +102,8 @@ resolves:
   - {id: fw-lens-t23, state: fixed, body: "test_an_adopt_decision_for_a_key_the_issue_does_not_hold_is_refused."}
   - {id: fw-lens-t24, state: fixed, body: "Four times the size under the same limit; the quadratic reading fails it."}
   - {id: fw-lens-t25, state: fixed, body: "test_a_listed_bot_owns_only_a_bots_comments; ten more tests for lines the lens listed as unguarded, each checked by breaking the line."}
-  - {id: fw-lens-t26, state: fixed, body: "test_a_session_already_on_the_batch_s_branch_asks_nothing, preview and --yes."}
+  - {id: fw-lens-t26, state: fixed, body: "test_a_session_already_on_the_batch_s_branch_asks_and_writes_nothing, preview and --yes."}
+  - {id: fw-lens-t30, state: fixed, body: "The branch has an open PR that must stay open, under ask and auto; checked by breaking each of the three guards."}
   - {id: fw-lens-t27, state: fixed, body: "test_a_tracker_of_another_key_since_the_dry_run_is_not_closed."}
   - {id: fw-lens-t28, state: fixed, body: "test_a_plain_forge_s_configuration_file_as_it_may_stand, three cases."}
   - {id: fw-lens-t29, state: out-of-scope, body: "The gap is older than this change, which only re-wrapped the line; to a follow-up issue (fw-later-out-findings)."}
