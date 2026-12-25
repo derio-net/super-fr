@@ -1,0 +1,20 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    /* the gate's light turned red: only pixels greener than they are red change, so the lamps keep their colour */
+    #s08-red img { filter: url(#s08-fault); }
+  </style>
+  <div id="root" class="shot" data-composition-id="s08-review" data-width="1920" data-height="1080">
+    <svg width="0" height="0" style="position:absolute"><filter id="s08-fault" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 5 -1 0 -0.3" /><feColorMatrix in="SourceGraphic" result="c" values="0 1.05 0 0 0  0.7 0.12 0 0 0  0 0.12 0.3 0 0  0 0 0 1 0" /><feComposite in="c" in2="m" operator="in" result="r" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge></filter></svg>
+    <div class="paint fade-left" id="s08-art" style="left:720px;top:0;width:1300px;height:1080px"><img src="assets/art/up-gate.webp" alt="" style="top:-110px" /></div>
+    <div class="paint fade-left" id="s08-red" style="left:720px;top:0;width:1300px;height:1080px"><img src="assets/art/up-gate.webp" alt="" style="top:-110px" /></div>
+    <h2 class="h" id="s08-title" style="left:110px;top:150px;font-size:112px">Checked,<br />then checked<br />again</h2>
+    <div class="panel" id="s08-card" style="left:110px;top:610px;width:630px;height:300px;padding:38px 42px;border-color:var(--fault)">
+      <div class="mono fault" id="s08-state" style="font-size:40px;font-weight:600">finding: open</div>
+      <div id="s08-body" style="font-size:46px;line-height:1.25;margin-top:20px">An import silently replaces a filter with the same name.</div>
+    </div>
+  </div>
+  <script>
+    window.__timelines["s08-review"] = gsap.timeline({ paused: true });
+  </script>
+</template>

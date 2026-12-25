@@ -1,0 +1,11 @@
+{
+  "name": "01-fr-goal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes hyperframes@0.10.72 preview",
+    "check": "npx --yes hyperframes@0.10.72 check",
+    "render": "npx --yes hyperframes@0.10.72 render",
+    "share": "npx --yes hyperframes@0.10.72 share"
+  }
+}

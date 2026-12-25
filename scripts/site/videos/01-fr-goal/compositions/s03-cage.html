@@ -1,0 +1,18 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+  </style>
+  <div id="root" class="shot" data-composition-id="s03-cage" data-width="1920" data-height="1080">
+    <div class="paint" id="s03-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-cage.webp" alt="" style="top:-620px" /></div>
+    <div class="shade" style="background:linear-gradient(to bottom, rgba(11,12,16,.9), rgba(11,12,16,0) 34%)"></div>
+    <h2 class="h" id="s03-title" style="left:110px;top:56px;font-size:104px">A workspace of its own</h2>
+    <svg id="s03-lines" width="1920" height="1080" style="position:absolute;inset:0" fill="none" stroke-width="3">
+      <path id="s03-l1" d="M1500 350 L1500 262" stroke="#e0a24e" />
+    </svg>
+    <div class="note you" id="s03-yours" style="left:1200px;top:196px;width:600px;text-align:center;font-size:50px">your checkout, untouched</div>
+    <div class="note run" id="s03-run" style="left:114px;top:180px;width:900px;font-size:50px">the run stays inside the fence</div>
+  </div>
+  <script>
+    window.__timelines["s03-cage"] = gsap.timeline({ paused: true });
+  </script>
+</template>

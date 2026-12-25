@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* The site's broadsheet: its ground, its paper ink, brass for you, green for the run. */
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/fraunces-latin-roman-6a837066.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+      @font-face { font-family: "Fraunces"; src: url("assets/fonts/fraunces-latin-italic-e10563a8.woff2") format("woff2"); font-weight: 100 900; font-style: italic; }
+      @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-latin-roman-0aa0ffe3.woff2") format("woff2"); font-weight: 200 800; font-style: normal; }
+      @font-face { font-family: "Newsreader"; src: url("assets/fonts/newsreader-latin-italic-4ec822e4.woff2") format("woff2"); font-weight: 200 800; font-style: italic; }
+      :root {
+        --ground: #0b0c10; --panel: #101218; --rule: #2d313c;
+        --ink: #e7e1d3; --dim: #c3bda7;
+        --you: #e0a24e; --run: #3ddc6b; --fault: #ff5a4d;
+        --sheet: #dcd6c4; --sheet-ink: #1b1a17;
+        --display: "Fraunces", serif; --text: "Newsreader", serif; --mono: "IBM Plex Mono", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+      .shot { position: absolute; inset: 0; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--text); }
+      .paint { position: absolute; overflow: hidden; }
+      .paint img { position: absolute; left: 0; width: 100%; display: block; }
+      .fade-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 26%); mask-image: linear-gradient(to right, transparent, #000 26%); }
+      .shade { position: absolute; inset: 0; }
+      .h { position: absolute; font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.02; }
+      .note { position: absolute; font-family: var(--text); font-size: 40px; line-height: 1.25; color: var(--dim); }
+      .mono { font-family: var(--mono); }
+      .you { color: var(--you); } .run { color: var(--run); } .fault { color: var(--fault); }
+      .sheet { position: absolute; background: var(--sheet); color: var(--sheet-ink); border-radius: 6px; box-shadow: 0 0 0 10px #15161b, 0 0 0 14px var(--run), 0 40px 90px rgba(0, 0, 0, 0.75); }
+      .panel { position: absolute; background: rgba(11, 12, 16, 0.92); border: 2px solid var(--rule); border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="91" data-width="1920" data-height="1080">
+      <div id="s01-desk" data-composition-id="s01-desk" data-composition-src="compositions/s01-desk.html" data-start="0" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s02-order" data-composition-id="s02-order" data-composition-src="compositions/s02-order.html" data-start="7" data-duration="7.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s03-cage" data-composition-id="s03-cage" data-composition-src="compositions/s03-cage.html" data-start="14.5" data-duration="8.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s04-questions" data-composition-id="s04-questions" data-composition-src="compositions/s04-questions.html" data-start="23" data-duration="10" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s05-leave" data-composition-id="s05-leave" data-composition-src="compositions/s05-leave.html" data-start="33" data-duration="5.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s06-plan" data-composition-id="s06-plan" data-composition-src="compositions/s06-plan.html" data-start="38.5" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s07-build" data-composition-id="s07-build" data-composition-src="compositions/s07-build.html" data-start="45.5" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s08-review" data-composition-id="s08-review" data-composition-src="compositions/s08-review.html" data-start="52.5" data-duration="10" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s09-record" data-composition-id="s09-record" data-composition-src="compositions/s09-record.html" data-start="62.5" data-duration="7.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s10-return" data-composition-id="s10-return" data-composition-src="compositions/s10-return.html" data-start="70" data-duration="8.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s11-draft" data-composition-id="s11-draft" data-composition-src="compositions/s11-draft.html" data-start="78.5" data-duration="6" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="s12-close" data-composition-id="s12-close" data-composition-src="compositions/s12-close.html" data-start="84.5" data-duration="6.5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

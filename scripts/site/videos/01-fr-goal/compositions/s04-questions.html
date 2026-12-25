@@ -1,0 +1,31 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    .s04-q { position: absolute; left: 84px; width: 930px; }
+    .s04-ask { font-family: var(--display); font-weight: 600; font-size: 46px; line-height: 1.1; }
+    .s04-a { font-size: 42px; margin-top: 12px; color: #8a5200; font-weight: 600; }
+  </style>
+  <div id="root" class="shot" data-composition-id="s04-questions" data-width="1920" data-height="1080">
+    <div class="paint" id="s04-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-paperwork.webp" alt="" style="top:-560px" /></div>
+    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.35), rgba(11,12,16,.86) 52%)"></div>
+    <h2 class="h" id="s04-title" style="left:110px;top:120px;font-size:104px">One round.<br /><span class="you">Yours.</span></h2>
+    <div class="sheet" id="s04-sheet" style="left:730px;top:110px;width:1080px;height:840px">
+      <div class="s04-q" id="s04-q1" style="top:72px">
+        <div class="s04-ask">Two filters share a name. Which one wins?</div>
+        <div class="s04-a" id="s04-a1">&#10003;&ensp;Keep the existing one</div>
+      </div>
+      <div class="s04-q" id="s04-q2" style="top:318px">
+        <div class="s04-ask">Export one filter, or all of them?</div>
+        <div class="s04-a" id="s04-a2">&#10003;&ensp;Either, from the same menu</div>
+      </div>
+      <div class="s04-q" id="s04-q3" style="top:564px">
+        <div class="s04-ask">Who may import?</div>
+        <div class="s04-a" id="s04-a3">&#10003;&ensp;Anyone who can edit the dashboard</div>
+      </div>
+    </div>
+    <div class="note" id="s04-ex" style="left:110px;top:912px;width:520px;font-size:34px">Example questions</div>
+  </div>
+  <script>
+    window.__timelines["s04-questions"] = gsap.timeline({ paused: true });
+  </script>
+</template>

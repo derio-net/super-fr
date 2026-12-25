@@ -1,0 +1,16 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+  </style>
+  <div id="root" class="shot" data-composition-id="s07-build" data-width="1920" data-height="1080">
+    <div class="paint" id="s07-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/up-robots.webp" alt="" style="top:-360px" /></div>
+    <div class="shade" style="background:linear-gradient(to top, rgba(11,12,16,.94) 6%, rgba(11,12,16,0) 48%)"></div>
+    <div class="panel mono" id="s07-term" style="left:110px;top:760px;width:1700px;height:216px;padding:34px 44px;font-size:42px;line-height:1.75">
+      <div id="s07-t1"><span class="fault">FAILED</span>&ensp;import keeps existing filters</div>
+      <div id="s07-t2"><span class="run">PASSED</span>&ensp;import keeps existing filters</div>
+    </div>
+  </div>
+  <script>
+    window.__timelines["s07-build"] = gsap.timeline({ paused: true });
+  </script>
+</template>

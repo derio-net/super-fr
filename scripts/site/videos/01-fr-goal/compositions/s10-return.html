@@ -1,0 +1,24 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; }
+    /* the dock's light waits in brass, the reader's colour; it turns green in s11 on their click */
+    #s10-art img { filter: url(#s10-wait); }
+    .s10-row { margin-top: 30px; font-size: 38px; color: var(--dim); }
+    .s10-row b { display: block; font-family: var(--display); font-weight: 600; font-size: 46px; color: var(--ink); }
+  </style>
+  <div id="root" class="shot" data-composition-id="s10-return" data-width="1920" data-height="1080">
+    <svg width="0" height="0" style="position:absolute"><filter id="s10-wait" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" result="m" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -5 5 -1 0 -0.3" /><feColorMatrix in="SourceGraphic" result="c" values="0 1 0 0 0  0.25 0.7 0 0 0  0 0.2 0.3 0 0  0 0 0 1 0" /><feComposite in="c" in2="m" operator="in" result="r" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="r" /></feMerge></filter></svg>
+    <div class="paint" id="s10-art" style="left:0;top:0;width:1920px;height:1080px"><img src="assets/art/outbound-dock.webp" alt="" style="top:-470px" /></div>
+    <div class="shade" style="background:linear-gradient(to right, rgba(11,12,16,.9) 30%, rgba(11,12,16,0) 62%)"></div>
+    <div class="panel" id="s10-pr" style="left:110px;top:150px;width:800px;height:780px;padding:46px 52px">
+      <div class="mono" id="s10-tag" style="font-size:36px;color:var(--dim)">Pull request, draft</div>
+      <div style="font-family:var(--display);font-weight:600;font-size:58px;line-height:1.08;margin-top:14px">Import and export saved dashboard filters</div>
+      <div class="s10-row" id="s10-r1"><b>Found</b>review findings, each one listed</div>
+      <div class="s10-row" id="s10-r2"><b>Fixed</b>what changed because of them</div>
+      <div class="s10-row" id="s10-r3"><b style="color:var(--you)">Left for you</b>the steps only a person can do</div>
+    </div>
+  </div>
+  <script>
+    window.__timelines["s10-return"] = gsap.timeline({ paused: true });
+  </script>
+</template>
