@@ -42,6 +42,7 @@ from fr.journal.model import (
     open_finding_ids,
     open_owed_ids,
     owed_filed_as,
+    owed_issues,
     owed_key,
     owed_steps,
     parse_journal,
@@ -766,23 +767,23 @@ def _resolve_problem(
 def discharge_filed(
     root: Path, entries: list[JournalEntry], entry: JournalEntry, note: str
 ) -> None:
-    """The issue an owed *entry* was filed as, after its discharge was recorded: closed
+    """The issues of an owed *entry* (`owed_issues`), after its discharge was recorded: closed
     through the forge on the default branch, or when the discharge does not travel (R15:
-    under quiet and stealth it never rides a PR), else the `Closes` line its PR body
-    carries is printed. `fr journal resolve` and `fr closeout outcome` both end here
+    under quiet and stealth it never rides a PR), else the `Closes` line the PR body
+    carries for each is printed. `fr journal resolve` and `fr closeout outcome` both end here
     (spec 2026-11-29-closeout-across-release R7). *entries* are the journal's, read
     before the discharge."""
-    filed = owed_filed_as(entries).get(entry.id)
-    if filed is None:
+    issues = owed_issues(entries).get(entry.id, [])
+    if not issues:
         return
-    if head_on_default_branch(root) or not _discharge_travels(root):
-        steps = owed_steps(entries)
-        same = {
-            owed_key(e) for e in entries if e.id in steps and steps[e.id] == steps.get(entry.id)
-        }
-        _close_owed_issue(root, filed, note, {owed_key(entry), *same})
-    else:
-        close_guidance(root, filed, at_merge=True)
+    here = head_on_default_branch(root) or not _discharge_travels(root)
+    steps = owed_steps(entries)
+    same = {owed_key(e) for e in entries if e.id in steps and steps[e.id] == steps.get(entry.id)}
+    for ref in issues:
+        if here:
+            _close_owed_issue(root, ref, note, {owed_key(entry), *same})
+        else:
+            close_guidance(root, ref, at_merge=True)
 
 
 @journal_app.command("file")

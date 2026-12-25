@@ -30,6 +30,7 @@ from fr.journal.model import (
     effective_finding_states,
     open_owed_ids,
     owed_filed_as,
+    owed_latest,
     owed_superseded,
     resolution_record_id,
 )
@@ -135,7 +136,8 @@ def plan_filing(
         elif entry.kind == "owed":
             if eid in superseded:
                 refusals.append(
-                    f"{eid}: superseded by {superseded[eid]}, the step's latest owed entry"
+                    f"{eid}: superseded by {owed_latest(entries, eid)}, the step's latest owed "
+                    "entry"
                 )
             elif eid in filed:
                 refusals.append(f"{eid}: already filed as {filed[eid]}")

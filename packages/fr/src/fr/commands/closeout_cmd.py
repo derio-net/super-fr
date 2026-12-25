@@ -660,13 +660,13 @@ def _shape_default(root: Path, run: str | None) -> str | None:
 def _frozen_guidance(root: Path, entries: list[Any], steps: list[int]) -> None:
     """A frozen journal is not discharged here; print only safe manual instructions."""
     from fr.commands.journal_cmd import close_guidance
-    from fr.journal.model import owed_filed_as
+    from fr.journal.model import owed_issues
     from fr.ops.holds import effective_step_entries
 
     if steps:
-        latest, filed = effective_step_entries(entries), owed_filed_as(entries)
+        latest, issues = effective_step_entries(entries), owed_issues(entries)
         for n in steps:
-            if ref := filed.get(latest[n].id):
+            for ref in issues.get(latest[n].id, []):
                 close_guidance(root, ref, at_merge=False)
 
 

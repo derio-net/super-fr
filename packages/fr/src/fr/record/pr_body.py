@@ -720,7 +720,7 @@ def discharged_owed(repo_root: Path) -> list[DischargedOwed]:
     naming it (review p2-r2), never an empty answer."""
     from fr.archive_followups import owed_identity
     from fr.git import GitUnavailableError
-    from fr.journal.model import owed_filed_as
+    from fr.journal.model import owed_issues
     from fr.owed_refs import discharge_travels, own_issue
 
     if not discharge_travels(repo_root):
@@ -735,8 +735,8 @@ def discharged_owed(repo_root: Path) -> list[DischargedOwed]:
             if entries is None:
                 raise UnreadableDischargeError(f"the changed journal {rel} cannot be read at HEAD")
             fixed = _fixed_filed(entries) - _fixed_at_default(repo_root, default, rel)
-            filed = owed_filed_as(entries)
-            found += [(e.id, filed[e.id]) for e in entries if e.id in fixed]
+            issues = owed_issues(entries)
+            found += [(e.id, ref) for e in entries if e.id in fixed for ref in issues[e.id]]
     except GitUnavailableError as e:
         raise UnreadableDischargeError(f"git could not be run ({e})") from e
     if not found:
@@ -943,7 +943,7 @@ def _resolved_in_feature_root(repo_root: Path) -> list[str]:
     (l-errors-r5)."""
     from fr.archive_followups import owed_identity
     from fr.artifacts.layout import layout_for
-    from fr.journal.model import journal_files, owed_filed_as
+    from fr.journal.model import journal_files, owed_issues
     from fr.owed_refs import own_issue
 
     own: str | None = None
@@ -964,15 +964,15 @@ def _resolved_in_feature_root(repo_root: Path) -> list[str]:
                 entries = parse_journal(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, JournalParseError) as e:
                 raise _JournalUnreadError(path, e) from e
-            filed = owed_filed_as(entries)
+            issues = owed_issues(entries)
             settled = sorted(_fixed_filed(entries))
             if settled and own is None:
                 own, why = owed_identity(repo_root)
                 if own is None:
                     raise UnreadableDischargeError(f"whose issues these are cannot be told: {why}")
-            for eid in settled:
+            for eid, ref in ((eid, ref) for eid in settled for ref in issues[eid]):
                 assert own is not None
-                target = own_issue(repo_root, filed[eid], own)
+                target = own_issue(repo_root, ref, own)
                 key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
                 if key and key.lower() not in seen:
                     seen.add(key.lower())

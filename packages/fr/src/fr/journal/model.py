@@ -1058,28 +1058,39 @@ def owed_superseded(entries: list[JournalEntry]) -> dict[str, str]:
     return superseded
 
 
+def owed_latest(entries: list[JournalEntry], owed: str) -> str:
+    """The latest owed entry of the Test Plan step that *owed* is for; itself when none
+    replaced it."""
+    superseded = owed_superseded(entries)
+    while owed in superseded:
+        owed = superseded[owed]
+    return owed
+
+
 def owed_filed_as(entries: list[JournalEntry]) -> dict[str, str]:
-    """Owed id -> the issue its LAST `filed_as` record names. The latest owed entry of a step
-    carries the filing of the one it replaces while that one was still owed when it was
-    written, so the issue is neither filed twice nor left open once the step is discharged;
-    a filing of its own replaces it."""
+    """Owed id -> the issue that tracks it: the first of `owed_issues`."""
+    return {eid: refs[0] for eid, refs in owed_issues(entries).items()}
+
+
+def owed_issues(entries: list[JournalEntry]) -> dict[str, list[str]]:
+    """Owed id -> the issues its discharge closes: the one its LAST `filed_as` record names,
+    then those of the entries of its step it replaced, back to the last discharge. So a step
+    that is owed again is not filed twice, and no issue of it is left open once it is
+    discharged."""
     owed = _owed_ids(entries)
     refs: dict[str, str] = {}
     for e in entries:
         if e.resolves in owed and e.filed_as is not None:
             refs[e.resolves] = e.filed_as
     replaced = {later: earlier for earlier, later in owed_superseded(entries).items()}
-    if not replaced:
-        return refs
-    inherited: dict[str, str] = {}
+    issues = {eid: [ref] for eid, ref in refs.items()}
     for i, e in enumerate(entries):
         earlier = replaced.get(e.id) if e.kind == "owed" and e.resolves is None else None
-        if earlier is None:
+        if earlier is None or earlier not in issues:
             continue
-        ref = refs.get(earlier, inherited.get(earlier))
-        if ref is not None and effective_finding_states(entries[:i]).get(earlier, "open") == "open":
-            inherited[e.id] = ref
-    return {**inherited, **refs}
+        if effective_finding_states(entries[:i]).get(earlier, "open") == "open":
+            issues[e.id] = list(dict.fromkeys([*issues.get(e.id, []), *issues[earlier]]))
+    return issues
 
 
 def owed_body(*, what: str, why: str, how: str, key: str) -> str:

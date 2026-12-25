@@ -365,6 +365,27 @@ def test_three_owed_entries_of_which_the_first_was_filed() -> None:
     assert owed_filed_as(entries)["test-plan-step-1-3"] == "derio-net/super-fr#12"
 
 
+def test_the_first_of_three_owed_entries_is_refused_in_favour_of_the_last() -> None:
+    from fr.journal.file import plan_filing
+
+    ids = ["test-plan-step-1", "test-plan-step-1-2", "test-plan-step-1-3"]
+    plan = plan_filing(_roundtrip([_owed(i) for i in ids]), ids[:1])
+    (refusal,) = plan.refusals
+    assert "superseded by test-plan-step-1-3" in refusal
+
+
+def test_a_step_filed_twice_holds_both_issues() -> None:
+    from fr.journal.model import owed_issues
+
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    entries = _roundtrip([
+        first, _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#7"),
+        second, _record(second, {second.id}, state="open", filed_as="derio-net/super-fr#8"),
+    ])  # fmt: skip
+    assert owed_issues(entries)[second.id] == ["derio-net/super-fr#8", "derio-net/super-fr#7"]
+    assert owed_filed_as(entries)[second.id] == "derio-net/super-fr#8"
+
+
 @pytest.mark.parametrize("key", ["issue:derio-net/super-fr#5", "row:r-widget"])
 def test_owed_entries_with_the_same_issue_or_row_key_stay_two(key: str) -> None:
     first, second = _owed("owed-a", key), _owed("owed-b", key)
