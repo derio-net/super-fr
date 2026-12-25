@@ -85,7 +85,7 @@ def known_merged(repo_root: Path, feature: str | None = None) -> bool:
         return True
     from fr.placement.merged import merged_features
 
-    return merged_features(paths.read_space(repo_root), repo_root).get(own) is not None
+    return merged_features(paths.read_space(repo_root), repo_root, only=own).get(own) is not None
 
 
 def own_merged(repo_root: Path) -> LedgerTarget | None:

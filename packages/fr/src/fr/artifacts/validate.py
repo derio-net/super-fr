@@ -460,6 +460,7 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     """Validation sees every feature; migration only writes the caller's unmerged one."""
     from fr.artifacts.layout import Layout
     from fr.placement.merged import merged_features
+    from fr.settings import SettingsError
 
     @cache
     def layout() -> Layout:
@@ -468,7 +469,10 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     @cache
     def owners() -> dict[str, str]:
         here = layout()
-        frozen = {f.feature for f in merged_features(here, repo_root).features}
+        try:
+            frozen = {f.feature for f in merged_features(here, repo_root).features}
+        except SettingsError as e:  # a linked merge record, which is named on its own
+            return {f.id: f"whose it is cannot be told: {e}" for f in here.features()}
         hints = {}
         for feature in here.features():
             if feature.id in frozen or feature.records is not None:

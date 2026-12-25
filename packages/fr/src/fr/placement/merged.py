@@ -566,17 +566,20 @@ def merged_features(
     *,
     forge: MergedPrs | None = None,
     strict_refs: bool = False,
+    only: str | None = None,
 ) -> MergedView:
     """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
     R17) or not, judged against the default ref of the product repository at *product_root*;
     *forge* finds squash and rebase merges. Under `repo` there is no feature to judge: an
-    empty view."""
+    empty view. A feature whose merge records are behind a link is refused, never read as
+    unmerged; with *only*, a feature's id, no other feature is judged, so another's link
+    stops nobody (gh#2027)."""
     from fr.artifacts.layout import MERGED, layout_of
 
     layout = layout_of(where, product_root) if isinstance(where, paths.ArtifactSpace) else where
     if layout.placement == paths.REPO:
         return MergedView(None, (), (), ())
-    features = layout.features()
+    features = [f for f in layout.features() if only in (None, f.id)]
     ids = tuple(f.id for f in features)
     ref, why = default_ref(product_root)
     if ref is None:
@@ -589,7 +592,6 @@ def merged_features(
         return _VIEWS[key]
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.refhistory import Ancestry
-    from fr.settings import SettingsError
 
     if tip is None:
         return MergedView(ref, (), ids, ())
@@ -611,20 +613,12 @@ def merged_features(
     line = _Line(git, ref, graph, refs, known)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
 
-    def records_of(f: Feature) -> str:
-        """How a message names *f*'s merge records. A link there is not read (*f* has none
-        then), and must not stop the judging of every other feature (gh#2027)."""
-        try:
-            return layout.name_of(layout.after_merge(f.id, MERGED))
-        except SettingsError:
-            return layout.name_of(f.root)
-
     judge = _Judge(line, forge, [])
     merged: list[MergedFeature] = []
     unmerged: list[str] = []
     for f in features:
         own = f.branch != default_branch
-        feature = judge(f, records_of(f)) if own else None
+        feature = judge(f, layout.name_of(layout.after_merge(f.id, MERGED))) if own else None
         if feature is None:
             unmerged.append(f.id)
         else:

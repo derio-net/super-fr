@@ -235,7 +235,9 @@ def test_another_features_linked_merge_records_stop_no_workspace(
     report = run_migrations(wt, dry_run=False)
     assert report.failed == () and report.changed_paths == (mine,)
     assert outside.read_text() == STALE_JOURNAL
-    assert [i.path for i in validate_repo(wt).issues if "is a link" in i.message] == [at]
+    # The other issue: which merged features changed since their merge cannot be told.
+    named = {i.path for i in validate_repo(wt).issues if "is a link" in i.message}
+    assert named == {at, fr_root}
 
 
 @pytest.mark.parametrize("feature", ["q", "other"])
@@ -273,10 +275,16 @@ def test_validation_of_the_own_features_linked_runs_folder_goes_on(
 
 
 @pytest.mark.parametrize("link", ["after-merge", "after-merge/merged.yaml"])
-def test_the_own_features_linked_merge_records_freeze_its_root(
+def test_the_own_features_linked_merge_records_are_refused_by_every_writer(
     ws: tuple[Path, Path], tmp_path: Path, link: str
 ) -> None:
-    """They may say that it merged, and a merged root is never rewritten (review d-r7)."""
+    """They may say that it merged: it is neither rewritten as an open feature nor passed over
+    in silence (review d-r7, d-r10, d-r11). Validation goes on, and names the link."""
+    from fr.artifacts.runner import is_stale
+    from fr.artifacts.validate import validate_repo
+    from fr.placement.ledger import known_merged
+    from fr.settings import SettingsError
+
     wt, fr_root = ws
     mine = _stale_plan(fr_root, "q", "a")
     before = mine.read_text()
@@ -284,6 +292,34 @@ def test_the_own_features_linked_merge_records_freeze_its_root(
     at = mine.parents[2] / link
     at.parent.mkdir(exist_ok=True)
     at.symlink_to(tmp_path / "outside")
-    report = run_migrations(wt, dry_run=False)
-    assert report.changed_paths == () and report.elsewhere == (mine,)
+    for ask in (
+        lambda: run_migrations(wt, dry_run=False),
+        lambda: is_stale(wt),
+        lambda: known_merged(wt, "2026-11-q"),
+    ):
+        with pytest.raises(SettingsError, match="is a link"):
+            ask()
     assert mine.read_text() == before
+    named = {i.path: i.message for i in validate_repo(wt).issues}
+    assert set(named) == {at, mine, fr_root} and "is a link" in named[at]
+
+
+@pytest.mark.parametrize("link", ["after-merge", "after-merge/merged.yaml"])
+def test_another_features_linked_merge_records_stop_no_command_of_this_one(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    from fr.artifacts.validate import validate_repo
+    from fr.cli import app
+    from fr.placement.ledger import known_merged
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    mine = _stale_plan(fr_root, "q", "a")
+    at, _ = _linked(fr_root, tmp_path, "other", link)
+    assert known_merged(wt, "2026-11-q") is False
+    assert {i.path for i in validate_repo(wt).issues} == {at, mine, fr_root}
+    git(fr_root, "push", "-q", "origin", "fr")
+    env = {**os.environ, "FR_REPO_ROOT": str(wt)}
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
+    assert result.exit_code == 0, result.output
+    assert "migrated: " in result.output
