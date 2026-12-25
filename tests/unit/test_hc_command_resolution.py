@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr_herdr import hc_restart, hc_session, managed
+from fr_herdr import hc_restart, hc_session, managed, omp
 
 from tests.unit.hc_shells import SHELLS
 
@@ -73,6 +73,18 @@ def test_a_typed_relaunch_runs_the_program_not_the_users_alias_or_function(
     keys = hc_session.typable(hc_session.shell_line(argv))
     typed = "".join(" " if key == "space" else key for key in keys)
     assert _ran(shell, shadow, harness, typed, tmp_path) == argv[1:]
+
+
+@pytest.mark.parametrize("shadow", SHADOWS)
+@pytest.mark.parametrize("shell", SHELLS)
+def test_the_plain_herdr_omp_command_runs_the_program_too(
+    shell: str, shadow: str, tmp_path: Path
+) -> None:
+    d = managed.Descriptor.model_construct(
+        harness="omp", session=SESSION, model="prov/model", checkout=str(tmp_path)
+    )
+    want = omp.restore_args(SESSION, "prov/model")
+    assert _ran(shell, shadow, "omp", omp.hand_command(d), tmp_path) == want
 
 
 @pytest.mark.parametrize("shadow", SHADOWS)

@@ -1,2 +1,2 @@
 bump: minor
-summary: "a host without docker sets `isolation: worktree` in hosts.yaml, which dispatched sessions read; herdr-core launch lines run the harness program, never a shell alias or function of its name"
+summary: "a host without docker sets `isolation: worktree` in hosts.yaml, which dispatched sessions read; herdr launch lines run the harness program, never a shell alias or function of its name"
