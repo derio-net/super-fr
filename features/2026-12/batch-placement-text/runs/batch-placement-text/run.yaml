@@ -681,8 +681,8 @@ steps:
           returned: '2026-12-25T17:23:34+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-25T17:23:55+00:00'
+    state: failed
+    at: '2026-12-25T17:29:27+00:00'
     units:
       step/lens-review:
         attempts:
@@ -734,8 +734,13 @@ steps:
             predecessor: 422a71a2c56ed670e114c8fa91aee556bb0075113287893b2a016bfd8372f15a
             revision: 5ce19a534eb0384bf432c8357a426a5f0b1074874132b44c20edba3d615ad9a9
             transitions: []
+            receipt: 5c078e40d0dc7bd5828ad3b4c638027b46a55acca3e53f83da64cb121ed28e7c
+            results: {}
+            refusal: failed
           harness: omp
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T17:29:27+00:00'
+          outcome: failed
   deliver:
     state: pending
 execution:

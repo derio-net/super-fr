@@ -451,3 +451,118 @@ Gone with the guess of p1-r17.
 ### p1-r19-resolved · finding [fixed] · resolves p1-r19: spec.md and shape.md still describe grouping by key alone, discharge of the latest entry only, and no limit to jobs that run fr (phase 1)
 
 The spec's Design and the shape say what the code does.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/tester-gate.md:46-49 says fr gate pass names the ops-post route when ops-post comes first; open tester steps are refused first (gate_cmd.py:694) and unscoped gates get no order check (labels.py:449)
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/tester-gate.md:142,170-172 tell every reader to record with fr closeout outcome, which exits 2 for a planless fix and contradicts lines 39-49
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · docs/reference/acceptance-matrix.md:349-356 omits that an unquoted or single-quoted fr URL and uvx --from are refused by the migration
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/reference/acceptance-matrix.md:368-369 says a GitLab file with unreadable job variables is refused; it is accepted when no job lacks full history
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r5 · finding [open] (reviewer: out of scope) · docs/explainers/01-fr-goal.md:1402 says fr ops gate stage 2 merges the pull request; it never merges (ops/gate.py:1820) and docs/ops.md:387 says so
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r6 · finding [open] (reviewer: out of scope) · docs/ops.md:739-742 says a superseding outcome resolves the owed entry and closes its issue; under quiet and stealth after the merge it does neither (closeout_cmd.py:191-206)
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · docs/gate-backfill.md:265-266 says --ran --supersede leaves the step owed until someone resolves it; that command resolves the entry itself (closeout_cmd.py:191-195,247-250)
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · docs/reference/acceptance-matrix.md:312-315 defines version 1 as naming a branch; a commit pin with no version comment is also version 1 and gets replaced
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r9 · finding [open] (reviewer: out of scope) · consumer_pipeline.py:58-63 refusals advise init --refresh-ci to rewrite the pipeline, which never rewrites .gitlab-ci.yml and is refused under quiet and stealth
+
+Raised by PlacementTextLensDocs, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · The migration's new check is skipped without a word for a GitLab file with a `spec:`/`---` header: it reports "migrated" while the pin comment swallows `&& fr acceptance check` or GIT_DEPTH is written twice
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · migrated_text returns "nothing to do" for a job that is still shallow (two `variables:` blocks), so the migration fails with only "reads as consumer-pipeline 1, not 2" and the check sends the reader back to it
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · Two migration refusals drop the cause they hold: "would still lack a pin or full history" names no job, and "variables cannot be read" gives no YAML error or line
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r4 · finding [open] (reviewer: in scope) · With three owed entries of a step, the superseded refusal calls the middle entry "the latest" and says to resolve it, which is then refused too
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r5 · finding [open] (reviewer: in scope) · When an earlier owed entry of a step was filed as its own issue, a discharge closes only the later issue and nothing says the earlier one is still open
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6 created=2026-12-25T17:29:23+00:00 state=open review_scope=in -->
+### l-errors-r6 · finding [open] (reviewer: in scope) · A report job that takes its install through `!reference` stays shallow while the migrated pipeline reads as version 2
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7 created=2026-12-25T17:29:23+00:00 state=open review_scope=out -->
+### l-errors-r7 · finding [open] (reviewer: out of scope) · Malformed YAML in .fr/profiles.yaml escapes `fr init scaffold` as a raw parser error that never names the file (the call was unguarded before this change)
+
+Raised by PlacementTextLensErrors, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-25T17:29:23+00:00 -->
+### lens-review-1 · review · First lens review: docs-accuracy and errors, 16 findings, 10 in scope
+
+PlacementTextLensDocs raised l-docs-accuracy-r1 to r9, PlacementTextLensErrors l-errors-r1 to r7. The review fails until the ten in scope are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-docs-accuracy-r5 out_of_scope=true -->
+### l-docs-accuracy-r5-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r5: docs/explainers/01-fr-goal.md:1402 says fr ops gate stage 2 merges the pull request; it never merges (ops/gate.py:1820) and docs/ops.md:387 says so
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-docs-accuracy-r6 out_of_scope=true -->
+### l-docs-accuracy-r6-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r6: docs/ops.md:739-742 says a superseding outcome resolves the owed entry and closes its issue; under quiet and stealth after the merge it does neither (closeout_cmd.py:191-206)
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-docs-accuracy-r7 out_of_scope=true -->
+### l-docs-accuracy-r7-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r7: docs/gate-backfill.md:265-266 says --ran --supersede leaves the step owed until someone resolves it; that command resolves the entry itself (closeout_cmd.py:191-195,247-250)
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-docs-accuracy-r8 out_of_scope=true -->
+### l-docs-accuracy-r8-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r8: docs/reference/acceptance-matrix.md:312-315 defines version 1 as naming a branch; a commit pin with no version comment is also version 1 and gets replaced
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-docs-accuracy-r9 out_of_scope=true -->
+### l-docs-accuracy-r9-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r9: consumer_pipeline.py:58-63 refusals advise init --refresh-ci to rewrite the pipeline, which never rewrites .gitlab-ci.yml and is refused under quiet and stealth
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved created=2026-12-25T17:29:23+00:00 state=open resolves=l-errors-r7 out_of_scope=true -->
+### l-errors-r7-resolved · finding [out-of-scope] · resolves l-errors-r7: Malformed YAML in .fr/profiles.yaml escapes `fr init scaffold` as a raw parser error that never names the file (the call was unguarded before this change)
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
