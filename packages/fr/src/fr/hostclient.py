@@ -320,11 +320,12 @@ def client_for_url(url: str) -> GhClient:
     """The client for the forge AND instance *url* lives on — the backend from
     the URL's path shape (else its hostname), and a host only when it is not a
     recognized SaaS domain (spec 2026-10-06-forge-remainder §4.D). For callers
-    holding a URL and no checkout: the triage batch verbs, `gate_cmd`,
-    `release_cmd`, `ops_gate_cmd` and `fr.cloud`.
+    holding a URL and no checkout: the triage batch verbs and `fr.cloud`.
 
     A self-hosted GitLab URL with no MR path shape still reads as github
-    here; triage facts are GitHub-only, so it cannot arise from them."""
+    here; triage facts are GitHub-only, so it cannot arise from them. A caller with
+    the checkout in hand uses `client_for_repo`, `client_for_target` or
+    `client_for_remote` instead."""
     return client_for_backend(
         _hosts.backend_for_url(url),
         host=_hosts.self_hosted_hostname(urlparse(url).hostname),
@@ -378,3 +379,56 @@ def client_for(repo_root: Path) -> GhClient:
             client.relationship_host = _hosts.origin_hostname(repo_root)
         return guard(client, repo_root)
     return guard(client_for_backend(backend, host=_hosts.host_for(repo_root)), repo_root)
+
+
+def client_for_repo(repo_root: Path) -> GhClient:
+    """The client for the forge the checkout at `repo_root` declares, for a caller that names
+    the repo in every call (`--repo OWNER/REPO`) instead of letting the CLI read the remote.
+
+    As `client_for`, plus GitHub's own instance: a `gh` call that names its repo reads no
+    remote, so without the host a GitHub Enterprise repo would be looked up on github.com.
+    The host is the declared one, else the origin's (an unknown one, such as an SSH alias, is
+    refused by the trust gate). Rebuilding a bare `https://host/repo` for `client_for_url`
+    instead would lose the declared backend (gh#2094)."""
+    if _hosts.detect_backend(repo_root) != "github":
+        return client_for(repo_root)
+    from fr.placement.forge_guard import guard
+
+    host = _hosts.declared_host(repo_root) or _hosts.origin_hostname(repo_root)
+    return guard(client_for_backend("github", host=host), repo_root)
+
+
+def client_for_target(repo: str, host: str, root: Path | None) -> GhClient:
+    """The client for *repo* on *host*, a target a command resolved from its options: the
+    forge the checkout at *root* declares when the target is that checkout's own origin
+    (gh#2243), else what the bare URL says, which is all there is to read."""
+    if root is not None and (_hosts.origin_slug(root) or "").lower() == repo.lower():
+        # an origin whose hostname cannot be read is resolved as github.com, as gate_cmd does
+        own = {_hosts.origin_hostname(root) or "github.com", _hosts.declared_host(root)}
+        if host.lower() in {h.lower() for h in own if h}:
+            return client_for_repo(root)
+    return client_for_url(f"https://{host}/{repo}")
+
+
+def client_for_remote(url: str, root: Path) -> GhClient:
+    """The client for the remote *url*, given the checkout at *root*: the forge it declares
+    when *url* is its configured origin (gh#2243), else what the URL says (a stealth target's
+    tracking repo is another repo, whose forge *root* does not declare).
+
+    An undeclared GitHub origin is an instance only when gh is logged in to its host: an SSH
+    alias of github.com (`git@work:o/r`) looks the same, and `client_for_repo` would take it
+    for one. Any other keeps the URL's answer."""
+    from fr.gh import known_hosts
+    from fr.git import GitUnavailableError, git_answer
+
+    try:
+        origin = git_answer(root, "config", "--get", "remote.origin.url").stdout.strip()
+    except GitUnavailableError:
+        origin = ""
+    if origin == url and (
+        _hosts.detect_backend(root) != "github"
+        or _hosts.declared_host(root) is not None
+        or (_hosts.origin_hostname(root) or "").lower() in known_hosts()
+    ):
+        return client_for_repo(root)
+    return client_for_url(url)

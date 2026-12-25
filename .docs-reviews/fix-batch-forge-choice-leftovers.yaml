@@ -1,0 +1,9 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-devops-gate.md: "still true after fr gate pass and the Definition of Done ask the forge the checkout declares; the stage already did"
+  docs/explainers/fr-exit-gates.md: "still true after fr gate pass asks the forge the checkout declares; no gate or label changed"
+  docs/explainers/index.md: "still true after the gate commands ask the forge the checkout declares; the index says nothing about it"
+  docs/fr-writer-trust.md: "still true after the placement move asks the forge the checkout declares; who may write is unchanged"
+  docs/gate-backfill.md: "still true after the backfill asks the forge the checkout declares; its plan file and writes are unchanged"
+  docs/merge-protection.md: "still true after a configuration change opens its pull request on the forge the checkout declares; the app and its workflow are unchanged"
+  docs/reference/cli.md: "still true after the gate, release and dod commands ask the forge the checkout declares; no option or help text changed"

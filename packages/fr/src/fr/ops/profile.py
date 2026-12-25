@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from fr.artifacts.layout import repo_rel
 from fr.isolation.where import container_evidence
@@ -18,17 +19,26 @@ from fr.isolation.where import container_evidence
 PROFILE_ENV = "FR_PROFILE"
 
 
-def ops_profiles(repo_root: Path) -> list[str]:
-    """Names of the profiles declared `ops: true` in `.devcontainer/fr-profiles.yaml`."""
+class ProfilesUnreadError(Exception):
+    """The declared profiles could not be read, so which are ops profiles is unknown: never
+    "none is" (gh#2204)."""
+
+
+def declared_profiles(repo_root: Path) -> dict[str, Any]:
+    """The profiles `.fr/profiles.yaml` declares; a failed read is `ProfilesUnreadError`."""
     from fr.isolation.types import profiles_config
 
     try:
-        profiles = (profiles_config(repo_root) or {}).get("profiles") or {}
-    except Exception:  # noqa: BLE001 — an unreadable file declares nothing
-        return []
+        return dict((profiles_config(repo_root) or {}).get("profiles") or {})
+    except Exception as exc:  # noqa: BLE001 — whatever failed, the declaration is unread
+        raise ProfilesUnreadError(f"the ops profiles cannot be read ({exc})") from exc
+
+
+def ops_profiles(repo_root: Path) -> list[str]:
+    """Names of the profiles declared `ops: true`; `ProfilesUnreadError` when unread."""
     return [
         name
-        for name, entry in profiles.items()
+        for name, entry in declared_profiles(repo_root).items()
         if isinstance(entry, dict) and entry.get("ops") is True
     ]
 
@@ -94,7 +104,8 @@ def in_ops_profile(
     env: Mapping[str, str] | None = None,
     evidence: Callable[[], bool] = container_evidence,
 ) -> bool:
-    """`FR_PROFILE` names a profile declared `ops: true` AND container evidence exists."""
+    """`FR_PROFILE` names a profile declared `ops: true` AND container evidence exists.
+    `ProfilesUnreadError` when only the declaration could decide and it cannot be read."""
     name = (os.environ if env is None else env).get(PROFILE_ENV)
     if not name or not evidence():
         return False
@@ -103,7 +114,10 @@ def in_ops_profile(
 
 def refusal_route(repo_root: Path, *, slug: str = "<slug>", base: str = "<ref>") -> str:
     """The ops-workspace route printed when a verb refuses outside an ops profile."""
-    names = ops_profiles(repo_root)
+    try:
+        names, unread = ops_profiles(repo_root), ""
+    except ProfilesUnreadError as exc:
+        names, unread = [], f"\n{exc}, so name the ops profile yourself"
     profile = names[0] if names else "<ops-profile>"
     branch = f"chore/ops-{slug}"
     # The ops branch carries no run of its own, so the plan must be named.
@@ -111,5 +125,5 @@ def refusal_route(repo_root: Path, *, slug: str = "<slug>", base: str = "<ref>")
     return (
         "not inside an ops profile; run it in an ops workspace:\n"
         f"  fr isolation up --profile {profile} --branch {branch} --base {base}\n"
-        f"  fr isolation exec --branch {branch} -- fr ops …{plan}"
+        f"  fr isolation exec --branch {branch} -- fr ops …{plan}{unread}"
     )

@@ -49,14 +49,14 @@ def forge(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     monkeypatch.chdir(checkout)
     holder: dict[str, Any] = {"urls": []}
 
-    def client(url: str) -> FakeGhClient:
-        holder["urls"].append(url)
+    def client(repo: str, host: str, root: Path | None) -> FakeGhClient:
+        holder["urls"].append(f"https://{host}/{repo}")
         return holder["fake"]
 
     def install(labels: list[str], state: str = "MERGED") -> FakeGhClient:
         holder["fake"] = _fake(labels, state)
         holder["fake"].urls = holder["urls"]
-        monkeypatch.setattr(gate_cmd, "client_for_url", client)
+        monkeypatch.setattr(gate_cmd, "client_for_target", client)
         monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
         return holder["fake"]
 
@@ -254,7 +254,7 @@ def _backfill_repo(tmp_path: Path) -> Path:
 def backfill_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     root = _backfill_repo(tmp_path)
     fake = FakeGhClient()
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(root)
     return root, fake

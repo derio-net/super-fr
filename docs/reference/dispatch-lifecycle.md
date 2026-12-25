@@ -261,12 +261,16 @@ The script falls back to defaults when the file is absent, so a repo works witho
 Under quiet a clone with no `fr-config` worktree reads the file from `origin/fr-config` as
 last fetched. If that branch was not fetched, the script names the fetch to run and exits 2.
 It also exits 2 under stealth when the configuration clone is missing, unless the tracking
-repo has no configuration branch. A shallow clone may lack `fr-config` altogether. The
-script then uses the defaults and prints one line that says so.
+repo has no configuration branch. In a stealth workspace only a working `fr` can say where the
+format is. Without one, a plan that you name gives exit 2 unless you add `--profile <file>`. The
+script ignores a value of `FR_PLAN_CONFIG_FILE` that you exported. A shallow clone may lack
+`fr-config` altogether. The script then uses the defaults and prints one line that says so.
 With no file argument it validates the plans directories that `fr settings paths` names. It
-reads `docs/fr/` in the checkout only under the `repo` placement or outside a git repo. When
-fr cannot name the placement and `origin/fr-config` or `origin/fr` was fetched, it validates
-no product plans. It prints one line that says so and exits 0.
+reads `docs/fr/` in the checkout only under the `repo` placement or outside a git repo. When fr
+cannot name the placement, the script looks for two signs that it is not `repo`. One is a
+workspace marker, `.fr-isolation`, that records quiet or stealth. The other is a fetched
+`origin/fr-config` or `origin/fr`. With either sign it validates no product plans. It prints one
+line that says so and exits 0.
 Before fr 9.2 it also reads the older `plan-config.yaml` below the previous artifact root while the new
 file is absent. From fr 9.2 it ignores that file and prints one line that names
 `fr migrate artifacts --yes`.

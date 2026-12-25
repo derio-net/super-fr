@@ -8,4 +8,4 @@ pages:
   docs/explainers/fr-wave-driver.md: "still true: the driver's claims follow the policy it already reads, and its locks are private files; no step of a pass changed"
   docs/explainers/index.md: "still true: no explainer was added or renamed"
   docs/reference/acceptance-matrix.md: "still true: the report comment's owner check changed, not the matrix"
-  docs/reference/cli.md: "still true: no command, option or summary line changed, only the detail text of triage batch adopt"
+  docs/reference/cli.md: "still true: no command, option or help text changed"

@@ -480,13 +480,13 @@ OPEN_PR_LIMIT: Final = 1000
 
 
 def _forge_open_heads(root: Path, slug: str) -> list[str]:
-    """The default `OpenHeads`: the forge client for origin's URL. Asks for one more than
+    """The default `OpenHeads`: the client for origin's forge. Asks for one more than
     `OPEN_PR_LIMIT` and raises when it gets it: a truncated list is not every open PR
     (review p4-r9)."""
-    from fr.hostclient import client_for_url
+    from fr.hostclient import client_for_remote
 
     url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
-    client = client_for_url(url)
+    client = client_for_remote(url, root)
     prs = client.list_open_prs(slug, OPEN_PR_LIMIT + 1)
     if len(prs) > OPEN_PR_LIMIT:
         raise RuntimeError(f"{slug} has more than {OPEN_PR_LIMIT} open PRs; fr reads no more")
@@ -1451,8 +1451,9 @@ def _removal_refs(root: Path, default: str) -> dict[str, str]:
 def open_removal_pr(root: Path, target: str) -> str:
     """The opt-in second invocation of a quiet move. No run journal: ask on the terminal
     as for the move's push. Never create from a branch that merely has the right name."""
+    from fr.ghclient import UnsupportedForgeOperation
     from fr.git_policy.writer import RemoteWrite, RemoteWriteRefused
-    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.hostclient import FORGE_ERRORS, client_for_remote
     from fr.placement import quiet
 
     repo, _, sha = target.partition("@")
@@ -1495,8 +1496,9 @@ def open_removal_pr(root: Path, target: str) -> str:
         raise MoveError("removal-pr-changed: configuration moved")
     gate = _move_gate(ctx)
     url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
+    refused: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
     try:
-        client = client_for_url(url)
+        client = client_for_remote(url, root)
         found = client.open_pr_in_repo(repo, _REMOVAL)
         if found is not None:
             view = client.pr_view(repo, int(found["number"]))
@@ -1520,7 +1522,7 @@ def open_removal_pr(root: Path, target: str) -> str:
         )
     except RemoteWriteRefused as e:
         raise MoveError("removal-pr-approval: approve this draft at a terminal") from e
-    except FORGE_ERRORS as e:
+    except refused as e:
         from fr._hosts import forge_cause
 
         raise MoveError(

@@ -649,7 +649,7 @@ def _reusable(
 
     opened = [
         pr
-        for pr in change.prs_for_head(remote, head)
+        for pr in change.prs_for_head(pushed.repo, remote, head)
         if pr.get("same_repo") is True
         and str(pr.get("base", "")) == CONFIG_BRANCH
         and str(pr.get("state", "")).upper() == "OPEN"
@@ -702,7 +702,7 @@ def propose(pushed: QuietPlans, plan: Plan, runner: str, author: str) -> Proposa
         return Proposal(reused[0], path, reused[1])
     merged = any(
         str(pr.get("state", "")).upper() == "MERGED"
-        for pr in change.prs_for_head(remote.strip(), head)
+        for pr in change.prs_for_head(pushed.repo, remote.strip(), head)
     )
     opened = change.open_change(
         pushed.repo,

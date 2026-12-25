@@ -23,7 +23,7 @@ import typer
 from fr.commands.gate_cmd import resolve_target
 from fr.gates import PRE_MERGE_HOLD_GATES
 from fr.ghclient import GhClient, UnsupportedForgeOperation
-from fr.hostclient import FORGE_ERRORS, client_for_url
+from fr.hostclient import FORGE_ERRORS, client_for_target
 from fr.release_status import (
     GateStateUnknownError,
     OwedRows,
@@ -240,7 +240,7 @@ def _from_forge(root: Path, repo: str | None, host: str | None, limit: int) -> R
     envs, envs_unread = _final_envs(root)
     forge = None
     try:
-        client = client_for_url(f"https://{forge_host}/{slug}")
+        client = client_for_target(slug, forge_host, root)
         forge = ClientReleaseForge(client, slug, limit, follows=_follows(root))
         status = release_status(
             repo=slug,

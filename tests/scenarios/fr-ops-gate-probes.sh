@@ -240,7 +240,7 @@ forge = Forge()
 ops_gate_cmd._interactive = lambda: True
 ops_gate_cmd._forge = lambda url: forge
 ops_gate_cmd._prompt = lambda: Prompt()
-gate_cmd.client_for_url = lambda url: forge
+gate_cmd.client_for_target = lambda *a: forge
 archive_cmd._make_gh_client = lambda: forge
 import fr.isolation.local as isolation_local  # noqa: E402
 

@@ -35,6 +35,7 @@ from tests.unit.test_ops_gate import (
     _record_stages,
     _state,
     _tester_walked,
+    auto_remote,
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
@@ -121,7 +122,7 @@ def _env_gate(
     target = GateTarget(run=_state(), repo=REPO, pr=5, plan_rel=PLAN, profile="ops",
                         primary=PRIMARY)  # fmt: skip
     _host(ops_root).set_cut(HEAD)
-    gate = Gate(target, host, forge, FakePrompt(), said.append, _host(ops_root))
+    gate = Gate(target, host, forge, FakePrompt(), said.append, _host(ops_root), auto_remote())
     return gate, host, tree, forge, said
 
 

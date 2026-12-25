@@ -225,7 +225,7 @@ class FakeClient:
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, client: Any) -> None:
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
+    monkeypatch.setattr(release_cmd, "client_for_target", lambda *a: client)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
 
 
@@ -264,7 +264,7 @@ def test_status_text_names_each_waiting_pr_its_gate_and_owed_rows(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:devops"]})
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
+    monkeypatch.setattr(release_cmd, "client_for_target", lambda *a: client)
     monkeypatch.setattr(
         release_cmd, "owed_rows_reader", lambda root: lambda branch: {"ops-post": ("row-x",)}
     )
@@ -325,10 +325,10 @@ def _facts(tmp: Path) -> Path:
 def test_from_json_decides_without_touching_the_forge(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def no_forge(url: str) -> Any:
+    def no_forge(*a: object) -> Any:
         raise AssertionError("--from-json must never reach a forge")
 
-    monkeypatch.setattr(release_cmd, "client_for_url", no_forge)
+    monkeypatch.setattr(release_cmd, "client_for_target", no_forge)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root, ref=None: lambda b: {})
 
     result = CliRunner().invoke(
@@ -434,7 +434,7 @@ def test_the_forge_path_reads_no_hold_even_one_left_on_origin(
          f"fr-hold: open scope s-5 wave 2 opened {stamp} refreshed {stamp}")  # fmt: skip
     _git(checkout, "push", "-q", "origin", "HEAD:refs/heads/fr-hold/queue")
     _git(checkout, "reset", "-q", "--hard", "HEAD~1")
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: FakeClient([], {}))
+    monkeypatch.setattr(release_cmd, "client_for_target", lambda *a: FakeClient([], {}))
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
     result = CliRunner().invoke(app, ["release", "status", "--json", "--repo", REPO])
     assert result.exit_code == 0, result.output
@@ -546,7 +546,7 @@ def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:ops-pre"]})
-    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
+    monkeypatch.setattr(release_cmd, "client_for_target", lambda *a: client)
     monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
 
     result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])

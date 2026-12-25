@@ -43,7 +43,15 @@ if TYPE_CHECKING:
 
 
 class GitError(TriageError):
-    """A git command failed; the message carries git's own words."""
+    """A git command failed; the message carries git's own words.
+
+    *output* is those words alone. The message of a failed run also echoes the command and
+    its directory, so a branch's name: whoever decides what a push met reads `output`
+    (gh#2233). An error raised with only a message has that message as its output."""
+
+    def __init__(self, message: str = "", *, output: str | None = None) -> None:
+        super().__init__(message)
+        self.output = message if output is None else output
 
 
 class NotAClone(GitError):  # noqa: N818 - reads as the state it names
@@ -103,9 +111,9 @@ def _run(
             input=stdin,
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitError(
-            without_url_creds(f"`{shlex.join(argv)}` timed out after {timeout:g}s in {cwd}")
-        ) from exc
+        took = f"timed out after {timeout:g}s"
+        said = without_url_creds(f"`{shlex.join(argv)}` {took} in {cwd}")
+        raise GitError(said, output=took) from exc
     except OSError as exc:
         raise GitError(f"cannot run {argv[0]}: {exc}") from exc
     if coded:
@@ -115,8 +123,9 @@ def _run(
         words = (err.decode("utf-8", "replace") if isinstance(err, bytes) else err).strip()
         if not words:
             words = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out).strip()
-        said = f"`{shlex.join(argv)}` failed in {cwd}: {words or f'exit {result.returncode}'}"
-        raise GitError(without_url_creds(said))
+        words = words or f"exit {result.returncode}"
+        said = f"`{shlex.join(argv)}` failed in {cwd}: {words}"
+        raise GitError(without_url_creds(said), output=without_url_creds(words))
     return result.stdout
 
 
@@ -494,17 +503,17 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
     try:
         git(["push", "--quiet", "--no-verify", lease, remote, f"{sha}:{ref}"], cwd)
     except GitError as exc:
-        if _STALE_LEASE in str(exc):
+        if _STALE_LEASE in exc.output:
             return False
         try:
             now = remote_ref(cwd, remote, ref)
         except GitError:
-            raise _push_failure(str(exc), read=False) from exc
+            raise _push_failure(exc, read=False) from exc
         if now == sha:
             return True  # the push landed, but its acknowledgement was lost
         if now != expected_old:
             return False
-        raise _push_failure(str(exc)) from exc
+        raise _push_failure(exc) from exc
     return True
 
 
@@ -533,28 +542,34 @@ curl and ssh failure in, whatever words those programs use (gh#1959)."""
 _DENIED = re.compile(
     r"remote rejected|"
     r"(?:HTTP(?: code)?|returned error:|tunnel failed, response) 4(?!08|29)\d\d|"
-    r"permission denied|access denied|unauthorized|authentication fail|"
+    r"permission denied|access denied|authentication fail|"
+    r"(?<![\w./@'-])(?<!-> )(?<!merge request for )unauthorized(?![a-z0-9/@'-]|[.:]\w)|"
     r"repository not found|host key verification failed|(?-i:\bERROR: (?!Internal ))",
     re.I,
 )
 """A denial, looked for first: git ends one as it ends a dead connection (`HTTP 403`, then
 `the remote end hung up unexpectedly`; a forge's own `ERROR: ...` line over ssh, then `Could
-not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`."""
+not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`.
+`unauthorized` is the one denial with no space in it, so the one a branch, host or repository
+name can hold: it counts only as a word of its own (gh#2233)."""
 
 
 def is_transport_failure(words: str) -> bool:
-    """Whether git's words read as a failed connection rather than a remote's refusal."""
+    """Whether git's *words* (`GitError.output`, never its message) read as a failed
+    connection rather than a remote's refusal."""
     return _DENIED.search(words) is None and _TRANSPORT.search(words) is not None
 
 
-def _push_failure(words: str, *, read: bool = True) -> PushRefusedError | TransientPushError:
-    """The error a push that failed with git's *words* is. *read* is False when the remote's
-    refs could not be read afterwards: a dead connection then leaves the push unknown."""
-    if not is_transport_failure(words):
-        return PushRefusedError(words)
+def _push_failure(exc: GitError, *, read: bool = True) -> PushRefusedError | TransientPushError:
+    """The error a push that failed with *exc* is, judged by git's own words. *read* is False
+    when the remote's refs could not be read afterwards: a dead connection then leaves the
+    push unknown."""
+    words = str(exc)
+    if not is_transport_failure(exc.output):
+        return PushRefusedError(words, output=exc.output)
     if not read:
         words += "; the remote could not be read again, so whether the push landed is not known"
-    return TransientPushError(words)
+    return TransientPushError(words, output=exc.output)
 
 
 def push_verb(exc: GitError) -> str:
@@ -1357,19 +1372,18 @@ class Checkout:
         try:
             git(argv, self.path)
         except GitError as exc:
-            words = str(exc)
-            if _NO_ATOMIC in words:
-                raise AtomicUnsupportedError(words) from exc
-            if _STALE_LEASE in words:
-                raise LeaseLostError(words) from exc
+            if _NO_ATOMIC in exc.output:
+                raise AtomicUnsupportedError(str(exc), output=exc.output) from exc
+            if _STALE_LEASE in exc.output:
+                raise LeaseLostError(str(exc), output=exc.output) from exc
             # l-errors-r1: a refusal is told from a transport failure by the remote's refs
             try:
                 held = {ref: remote_ref(self.path, "origin", ref) for _sha, ref in refspecs}
             except GitError:
-                raise _push_failure(words, read=False) from exc
+                raise _push_failure(exc, read=False) from exc
             if all(held[ref] == sha for sha, ref in refspecs):
                 return  # the push landed and the connection died on the way back
-            raise _push_failure(words) from exc
+            raise _push_failure(exc) from exc
 
     def remote_sha(self, ref: str) -> str | None:
         """The sha origin holds at the fully qualified *ref* now, None when none."""
@@ -1781,7 +1795,8 @@ class Worktree:
         one that *new_base* has since reverted would come back (gh#2012). `git rebase` takes
         one bound, so it gets a commit whose parents are both. Two of git's own rules are
         off: it would skip, silently, evidence whose patch *new_base* once had (d-r1), and
-        under `rebase.rebaseMerges` replay what a hand merge brought in (d-r2)."""
+        under `rebase.rebaseMerges` replay what a hand merge brought in (d-r2). A linear
+        replay drops merge commits, so one that holds content of its own is refused first."""
 
         def commit(rev: str) -> str:
             spec = f"{rev}^{{commit}}"
@@ -1793,12 +1808,52 @@ class Worktree:
              "-p", cut, "-p", base, "-m", "fr: the bound of a replay", f"{base}^{{tree}}"],
             self.path,
         ).strip()  # fmt: skip
+        self._refuse_hand_merges(bound, base)
         argv = ["rebase", "--reapply-cherry-picks", "--no-rebase-merges", f"--onto={base}",
                 "--end-of-options", bound]  # fmt: skip
         if git_ok(argv, self.path):
             return
         git_ok(["rebase", "--abort"], self.path)
         raise GitError(f"`git rebase --onto {new_base} {upstream}` failed in {self.path}")
+
+    def _refuse_hand_merges(self, bound: str, base: str) -> None:
+        """Refuse a merge commit in `bound..HEAD` whose files differ from what git merges by
+        itself (gh#2225): that change is in no other commit, so the replay would lose it and
+        report success.
+
+        The way out it prints replays nothing, so it holds for any shape of history: merge
+        *bound* (the default branch's files, and a history that holds the PR's commits, so what
+        the default branch has since reverted stays reverted), then make the difference one
+        commit on *base*. Git itself refuses that merge over an uncommitted change."""
+        listed = git(["rev-list", "--merges", "--parents", f"{bound}..HEAD"], self.path)
+        for line in listed.splitlines():
+            merge, *parents = line.split()
+            if len(parents) > 2:  # noqa: PLR2004 — git compares no octopus with its own merge
+                what = f"has {len(parents)} parents, so git cannot tell what it changes itself"
+            else:
+                out = git_bytes(
+                    ["show", "--no-show-signature", "--format=", "--remerge-diff",
+                     "--no-renames", "--name-only", "-z", merge],
+                    self.path,
+                )  # fmt: skip
+                own = sorted({p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p})
+                if not own:
+                    continue
+                what = f"changes {', '.join(map(repr, own[:5]))}"
+                if len(own) > 5:  # noqa: PLR2004 — the first few name the merge's change
+                    what += f" and {len(own) - 5} more"
+                what += " beyond what the merge itself brings in"
+            at = f"git -C {shlex.quote(str(self.path))}"
+            raise GitError(
+                f"merge commit {merge[:12]} {what}, and the replay drops merge commits, so its "
+                "own changes would be lost. Make the branch's evidence one ordinary commit "
+                "(commit any other change first; resolve and commit a conflict in the merge "
+                "before you go on), then re-run:\n"
+                # chained: over a merge git refused, the reset and commit would undo main
+                f"  {at} merge --no-ff --no-edit {bound} \\\n"
+                f"  && {at} reset --soft {base} \\\n"
+                f'  && {at} commit -m "chore(ops): the evidence of this branch"'
+            )
 
     def push(self, branch: str, *, force: bool = False) -> None:
         """Push HEAD to *branch*; *force* overwrites it, for a branch fr owns (the

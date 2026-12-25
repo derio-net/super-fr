@@ -27,7 +27,7 @@ from fr.gatebackfill.close import (
     other_holder,
 )
 from fr.gatebackfill.model import BackfillError, PlanClose, PlanEntry, PlanFile
-from fr.ghclient import GhClient, UnsupportedForgeOperation, require_closable
+from fr.ghclient import GhClient, UnsupportedForgeOperation, require_closable, require_supported
 from fr.hostclient import FORGE_ERRORS, forge_error_kind
 from fr.labels import FR_AWAITING_LIVE, FR_OWED, LabelDef, gate_label
 
@@ -292,6 +292,7 @@ class _Apply:
                 " or give the manifest entry an issue:"
             )
             return
+        require_supported(self.client, "edit_pr_labels")  # before the first write
         view = self.client.pr_view(self.repo, pr)
         if str(view.get("state") or "") != "MERGED":
             res.skipped = f"PR #{pr} is {view.get('state') or 'unknown'}, not merged"

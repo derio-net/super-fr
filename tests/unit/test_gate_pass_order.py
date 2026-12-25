@@ -81,7 +81,7 @@ def forge(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
         root = _checkout(tmp_path, run=run, section=section)
         monkeypatch.chdir(root)
         fake = _fake(labels)
-        monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+        monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
         monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
         return fake
 

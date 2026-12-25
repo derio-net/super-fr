@@ -77,8 +77,9 @@ Opened = str | Proposed
 
 _TIMEOUT_S: Final = 60
 
-OpenPr = Callable[[str, str, str, str, str], str]
-"""(remote URL, head branch, base branch, title, body) -> the pull request's URL."""
+OpenPr = Callable[[Path, str, str, str, str, str], str]
+"""(product checkout, remote URL, head branch, base branch, title, body) -> the pull
+request's URL."""
 
 
 REPROPOSE_ENV: Final = "FR_CONFIG_REPROPOSE"
@@ -115,13 +116,14 @@ def describe(result: Opened) -> str:
     return f"proposed {result}" if isinstance(result, Proposed) else f"opened {result}"
 
 
-def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> str:
-    """The default `OpenPr`: the forge client for *remote*'s URL, reusing an open pull
+def _forge_open_pr(product: Path, remote: str, head: str, base: str, title: str, body: str) -> str:
+    """The default `OpenPr`: the forge client for *remote*, reusing an open pull
     request whose head *head* lives in the target repo itself (`open_pr_in_repo`, never a
     fork's same-named branch) and that merges into *base* (lens review l-security-r4, the
     same tests `_earlier_proposal` makes). One into another base refuses."""
     from fr._hosts import redact_url, slug_from_url
-    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.hostclient import FORGE_ERRORS, client_for_remote
 
     slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
     if not slug:
@@ -129,8 +131,9 @@ def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> 
             f"fr cannot open a pull request on {redact_url(remote)}: it is no forge URL. The "
             f"change is pushed as `{head}`; open a pull request from it into `{base}` yourself"
         )
+    refused: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
     try:
-        client = client_for_url(remote)
+        client = client_for_remote(remote, product)
         slug = slug.removesuffix(".git")
         found = client.open_pr_in_repo(slug, head)
         if found is not None:
@@ -142,7 +145,7 @@ def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> 
                 )
             return str(found["url"])
         made = client.create_pr(slug, head=head, base=base, title=title, body=body, draft=False)
-    except FORGE_ERRORS as e:
+    except refused as e:
         raise SettingsError(
             f"fr pushed `{head}` but the forge refused the pull request into `{base}` "
             f"({str(e).strip()}); open it yourself"
@@ -153,14 +156,14 @@ def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> 
 open_pr: OpenPr = _forge_open_pr
 """The forge seam (tests replace it; nothing here calls a forge in a test)."""
 
-PrsForHead = Callable[[str, str], list[dict[str, object]]]
-"""(remote URL, head branch) -> the pull requests from that head, any state, as
+PrsForHead = Callable[[Path, str, str], list[dict[str, object]]]
+"""(product checkout, remote URL, head branch) -> the pull requests from that head, any state, as
 `{state: OPEN | CLOSED | MERGED, url, same_repo, base, head_oid}` records. `same_repo` is
 True only when the head lives in the target repo itself (never a fork carrying the same
 branch name); `base` is the branch the pull request merges into."""
 
 
-def _forge_prs_for_head(remote: str, head: str) -> list[dict[str, object]]:
+def _forge_prs_for_head(product: Path, remote: str, head: str) -> list[dict[str, object]]:
     """The default `PrsForHead` (security review of p4-r12): `list_prs_by_head`, keeping
     only the pull requests whose head is in the target repo (`isCrossRepository` False,
     the same test `open_pr_in_repo` makes by head-repo full name), each read with `pr_view`
@@ -170,14 +173,14 @@ def _forge_prs_for_head(remote: str, head: str) -> list[dict[str, object]]:
     l-errors-r3): "no earlier pull request" would re-propose one the operator closed."""
     from fr._hosts import slug_from_url
     from fr.ghclient import UnsupportedForgeOperation
-    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.hostclient import FORGE_ERRORS, client_for_remote
 
     slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
     if not slug:
         return []
     slug = slug.removesuffix(".git")
     try:
-        client = client_for_url(remote)
+        client = client_for_remote(remote, product)
         out: list[dict[str, object]] = []
         for pr in client.list_prs_by_head(slug, head):
             if pr.get("isCrossRepository") is not False:
@@ -242,6 +245,7 @@ def proven_change(
 
 def _earlier_proposal(
     cwd: Path,
+    product: Path,
     remote: str,
     head: str,
     base: str,
@@ -260,7 +264,7 @@ def _earlier_proposal(
         return None
     trusted = [
         pr
-        for pr in prs_for_head(remote, head)
+        for pr in prs_for_head(product, remote, head)
         if pr.get("same_repo") is True and str(pr.get("base", "")) == base
     ]
     opened = any(str(pr.get("state", "")).upper() == "OPEN" for pr in trusted)
@@ -283,20 +287,20 @@ def _earlier_proposal(
     return None
 
 
-ForgeFor = Callable[[str], "tuple[GhClient, str] | None"]
-"""(remote URL) -> (the forge client, the repository's slug), or None when *remote* is no
-forge URL (a local path): the seam through which the app is looked for and dispatched
-(tests replace it)."""
+ForgeFor = Callable[[Path, str], "tuple[GhClient, str] | None"]
+"""(product checkout, remote URL) -> (the forge client, the repository's slug), or None
+when *remote* is no forge URL (a local path): the seam through which the app is looked for
+and dispatched (tests replace it)."""
 
 
-def _forge_for(remote: str) -> tuple[GhClient, str] | None:
+def _forge_for(product: Path, remote: str) -> tuple[GhClient, str] | None:
     from fr._hosts import slug_from_url
-    from fr.hostclient import client_for_url
+    from fr.hostclient import client_for_remote
 
     slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
     if not slug:
         return None
-    return client_for_url(remote), slug.removesuffix(".git")
+    return client_for_remote(remote, product), slug.removesuffix(".git")
 
 
 forge_for: ForgeFor = _forge_for
@@ -323,13 +327,13 @@ def _say_degraded() -> None:
     )
 
 
-def _app_client(remote: str) -> tuple[GhClient, str] | None:
+def _app_client(product: Path, remote: str) -> tuple[GhClient, str] | None:
     """The forge client and slug when the configuration app serves *remote*, else None."""
     from fr.config.app import app_available
     from fr.hostclient import FORGE_ERRORS
 
     try:
-        found = forge_for(remote)
+        found = forge_for(product, remote)
         if found is not None and app_available(*found):
             return found
     except FORGE_ERRORS:
@@ -460,17 +464,17 @@ def open_change(
     commit = _commit_on(cwd, base_sha, rel, text, message, executable=executable)
     expect = (base_sha, _run(cwd, "rev-parse", f"{commit}^{{tree}}"))
     earlier = _earlier_proposal(
-        cwd, remote, head, base_branch, rel, base_sha, text, executable=executable
+        cwd, product, remote, head, base_branch, rel, base_sha, text, executable=executable
     )
     if earlier:
         return earlier
     proposal = f"{PROPOSAL_PREFIX}{head.removeprefix(CHANGE_PREFIX)}"
-    app = _app_client(remote) if base_branch == CONFIG_BRANCH else None
+    app = _app_client(product, remote) if base_branch == CONFIG_BRANCH else None
     if app is None:
         if base_branch == CONFIG_BRANCH:
             _say_degraded()
     elif _sent(cwd, proposal):
-        return Proposed(proposal, pending=not _has_pr(remote, head, base_branch))
+        return Proposed(proposal, pending=not _has_pr(product, remote, head, base_branch))
     approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
     target = head if app is None else proposal
     pushed = _timed(
@@ -513,7 +517,7 @@ def open_change(
         "its creation is reviewed). Once it merges, the next fr command brings the copy "
         "older fr reads in step."
     )
-    url = open_pr(remote, head, base_branch, subject, body)
+    url = open_pr(product, remote, head, base_branch, subject, body)
     if approved is not None:
         from fr.git_policy import ask
 
@@ -588,11 +592,11 @@ def _remote_tip(cwd: Path, head: str) -> str | None:
     return shown.stdout.strip() if shown.returncode == 0 else None
 
 
-def _has_pr(remote: str, head: str, base: str) -> bool:
+def _has_pr(product: Path, remote: str, head: str, base: str) -> bool:
     """A pull request from *head* (in the target repo) into *base* exists, in any state."""
     return any(
         pr.get("same_repo") is True and str(pr.get("base", "")) == base
-        for pr in prs_for_head(remote, head)
+        for pr in prs_for_head(product, remote, head)
     )
 
 

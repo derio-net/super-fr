@@ -105,9 +105,10 @@ Method = Literal["merge", "squash", "rebase"]
 
 SLOT_PREFIX = PREFIX.rstrip("/")
 FORGE_PARITY = "gh#611"
-PROTECTION_CODES = ("GH006", "GH013")
+PROTECTION_CODES = ("GH006:", "GH013:")
 """GitHub's words for a push its protection refused: classic protection (`GH006`) and a
-ruleset (`GH013`). R34's held reason names its two remedies for either."""
+ruleset (`GH013`), with the colon it prints, which no ref's name can hold. R34's held reason
+names its two remedies for either."""
 
 
 def slot_ref(scope: str, slot: int) -> str:
@@ -901,7 +902,7 @@ def refusal_reason(exc: PushRefusedError | AtomicUnsupportedError) -> str:
             "push (R22): a PR branch would hold another PR's change. Land through the forge "
             "with `queue.land: merge` in .fr/triage.yaml"
         )
-    if any(code in words for code in PROTECTION_CODES):
+    if any(code in exc.output for code in PROTECTION_CODES):
         return protection_reason(words)
     return f"the remote refused the queue's landing push: {words}"
 
@@ -1025,7 +1026,7 @@ def push_landing(
     except TransientPushError as exc:
         return LandResult("transient", detail=f"the landing push did not complete: {exc}")
     except (AtomicUnsupportedError, PushRefusedError) as exc:
-        if isinstance(exc, PushRefusedError) and is_check_pending(str(exc)):
+        if isinstance(exc, PushRefusedError) and is_check_pending(exc.output):
             # gh#1905: the rule wants a check on this very commit, and that check has not
             # reported yet. It clears by itself, so it is a wait, never a halt.
             return LandResult(

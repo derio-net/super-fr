@@ -73,6 +73,257 @@ describe("each captured path-writing tool call", () => {
   });
 });
 
+// #2231: omp's `write` also takes addresses that name no file. The ones listed in paths.ts are
+// not judged as edits; every other address and every real path still is.
+describe("a write to an omp address (#2231)", () => {
+  const write = (input: Record<string, unknown>) => ({ toolName: "write", toolCallId: "t", input: { content: "x", ...input } });
+  const answered = async (cwd: string, event: unknown) =>
+    (await answerIn(cwd, event)) as { block?: boolean; reason?: string } | undefined;
+  const messages = [
+    "agent://ReleaseFactsReview",
+    "agent://Parent.Child-2",
+    "agent://all",
+    "agent://4242/Reviewer",
+    "agent://Reviewer?progress",
+    "agent://Reviewer/model",
+    "proc://3/kill",
+    "proc://dev-server/mode",
+  ];
+  for (const path of messages) {
+    test(`${path}: names no file, so allowed in the base clone`, async () => {
+      expect(await answerIn(repos.base, write({ path }))).toBeUndefined();
+    });
+  }
+
+  const judged = [
+    "README.md",
+    "./agent://Reviewer",
+    "agent:/Reviewer",
+    "agent://",
+    "agent://../README.md",
+    "agent://Reviewer/../../README.md",
+    "agent://Reviewer README.md",
+    "Agent://Reviewer",
+    "proc://3",
+    "proc://3/kill/../../README.md",
+    "local://notes.md",
+    "cfg://edit/mode/save",
+    "ssh://localhost/tmp/x",
+    "mcp://server/resource",
+    "conflict://1",
+    "vault://notes.md",
+    "file:///tmp/x",
+    "frobnicate://x",
+  ];
+  for (const path of judged) {
+    test(`${path}: still refused in the base clone`, async () => {
+      const answer = await answered(repos.base, write({ path }));
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit to `.+` blocked — not inside an fr-isolation workspace/);
+    });
+  }
+
+  test("a real base-clone file by its file:// address: still refused", async () => {
+    const answer = await answered(repos.base, write({ path: `file://${repos.base}/README.md` }));
+    expect(answer?.block).toBe(true);
+  });
+
+  test("a call that also names a real base-clone path is judged, from the base clone and from a workspace", async () => {
+    for (const input of [
+      { path: "agent://Reviewer", paths: [`${repos.base}/README.md`] },
+      { path: `${repos.base}/README.md`, target: "agent://Reviewer" },
+      { path: "agent://Reviewer", note: `${repos.base}/README.md` },
+    ]) {
+      for (const cwd of [repos.base, repos.workspace]) {
+        expect((await answered(cwd, write(input)))?.block).toBe(true);
+      }
+    }
+  });
+
+  test("an unusable value beside a message address is still unreadable", async () => {
+    const answer = await answered(repos.base, write({ path: "agent://Reviewer", target: 42 }));
+    expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+  });
+
+  test("only `write`: edit, ast_edit and an unknown tool stay judged", async () => {
+    const path = "agent://Reviewer";
+    for (const event of [
+      { toolName: "edit", toolCallId: "t", input: { path, old_string: "a", new_string: "b" } },
+      { toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths: [path] } },
+      { toolName: "frobnicate", toolCallId: "t", input: { path } },
+    ]) {
+      expect((await answered(repos.base, event))?.block).toBe(true);
+    }
+  });
+});
+
+// Review finding d-r4: omp takes more spellings of a path than an absolute or a `~/` one. A
+// target is judged as omp reads it too, so none of them reaches the base clone from a workspace.
+describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
+  const spellings: Array<[string, (base: string) => string]> = [
+    ["@/abs", (base) => `@${base}/README.md`],
+    [":/abs", (base) => `:${base}/README.md`],
+    ["file:///abs", (base) => `file://${base}/README.md`],
+    ["FILE:///abs, percent-encoded", (base) => `FILE://${base}/READ%4DE.md`],
+    ["[/abs#TAG]", (base) => `[${base}/README.md#1A2B]`],
+    ["[/abs]", (base) => `[${base}/README.md]`],
+    ["[@/abs#TAG] with a trailing space", (base) => `[@${base}/README.md#1A2B] `],
+    ["[[/abs]]", (base) => `[[${base}/README.md]]`],
+    ["[[/abs#TAG]#TAG]", (base) => `[[${base}/README.md#1A2B]#1A2B]`],
+    ['"/abs"', (base) => `"${base}/README.md"`],
+    ["'/abs'", (base) => `'${base}/README.md'`],
+    ["a leading space", (base) => ` ${base}/README.md`],
+    ["~\\x/../", () => "~\\x/../base/README.md"],
+    ["@~/", () => "@~/README.md"],
+    ["~name", () => "~README.md"],
+  ];
+  const calls: Array<[string, (path: string) => Record<string, unknown>]> = [
+    ["write", (path) => ({ path, content: "x" })],
+    ["edit", (path) => ({ path, old_string: "a", new_string: "b" })],
+    ["ast_edit", (path) => ({ ops: [{ pat: "a", out: "b" }], paths: [path] })],
+  ];
+  for (const [toolName, input] of calls) {
+    for (const [name, spell] of spellings) {
+      test(`${toolName} ${name}: refused from a workspace`, async () => {
+        process.env.HOME = repos.base;
+        const answer = (await answerIn(repos.workspace, { toolName, toolCallId: "t", input: input(spell(repos.base)) })) as {
+          block?: boolean;
+        };
+        expect(answer?.block).toBe(true);
+      });
+    }
+  }
+
+  test("the same spellings of a workspace file, and names that only look alike, are allowed there", async () => {
+    const file = `${repos.workspace}/hello.txt`;
+    const names = ["@scope/x.txt", "[id].ts", "a:b.txt", "two words.txt", "a,b;c.txt"];
+    for (const path of [`@${file}`, `:${file}`, `[${file}#1A2B]`, `"${file}"`, `file://${file}`, ...names]) {
+      for (const [toolName, input] of calls) {
+        if (toolName === "ast_edit" && path.startsWith("[")) continue; // a bracket glob, refused there anyway
+        expect(await answerIn(repos.workspace, { toolName, toolCallId: "t", input: input(path) })).toBeUndefined();
+      }
+    }
+  });
+
+  const texts: Array<[string, (base: string) => string]> = [
+    ['sloppy @@:open "/abs" (d-r7)', (base) => `@@:open "${base}/README.md"\n@@:rep\nx`],
+    ["hashline MV /abs (d-r8)", (base) => `[hello.txt#3030]\nMV ${base}/README.md`],
+    ['hashline MV "/abs" after an edit (d-r8)', (base) => `[hello.txt#3030]\nPUT 1:\n+bye\nMV "${base}/README.md"`],
+    ["hashline MV '/abs' (d-r12)", (base) => `[hello.txt#3030]\nMV '${base}/new.txt'`],
+    ["hashline ['/abs'#TAG] (d-r12)", (base) => `['${base}/README.md'#1A2B]\nREM`],
+  ];
+  for (const [name, text] of texts) {
+    test(`edit ${name}: refused from a workspace`, async () => {
+      const event = { toolName: "edit", toolCallId: "t", input: { input: text(repos.base) } };
+      const answer = (await answerIn(repos.workspace, event)) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    });
+  }
+
+  test("a hashline move inside the workspace, and MV as text, are allowed", async () => {
+    for (const input of [
+      "[hello.txt#3030]\nMV bye.txt",
+      `[hello.txt#3030]\nPUT 1:\n+MV ${repos.base}/README.md`,
+      `@@:open hello.txt\n@@:rep\nMV ${repos.base}/README.md`,
+    ]) {
+      expect(await answerIn(repos.workspace, { toolName: "edit", toolCallId: "t", input: { input } })).toBeUndefined();
+    }
+  });
+
+  // d-r10, d-r13: from the base clone (or with no known directory) an absolute workspace path is
+  // allowed whatever its name holds, and never read as a list or with its quotes on.
+  test("spaced, listed-looking and quoted names of a workspace file are allowed from anywhere", async () => {
+    mkdirSync(join(repos.workspace, "my dir"));
+    for (const name of ["my file.ts", "a,b.ts", "a;b.ts", "my dir/x.ts"]) writeFileSync(join(repos.workspace, name), "x\n");
+    const ws = repos.workspace;
+    const names = ["my file.ts", "a,b.ts", "a;b.ts", "my dir", "my dir/x.ts", "my dir/new.ts", "my dir/*.ts"];
+    const lists = [
+      `${ws}/hello.txt, ${ws}/src/app.js`,
+      `${ws}/hello.txt; ${ws}/src; `,
+      `${ws}/hello.txt ${ws}/src/app.js`,
+      `${ws}/hello.txt;"${ws}/my file.ts"`,
+      `${ws}/hello.txt "${ws}/src/app.js"`,
+      `${ws}/hello.txt, ${ws}/src/*.js`,
+    ];
+    const edits = [...names.map((name) => `${ws}/${name}`), ...lists].map((path) => ({
+      toolName: "ast_edit",
+      toolCallId: "t",
+      input: { ops: [{ pat: "a", out: "b" }], paths: [path] },
+    }));
+    const scripted = {
+      toolName: "edit",
+      toolCallId: "t",
+      input: { input: `[${ws}/hello.txt#1A2B]\nPUT 1:\n+set -e\nmv a.txt b.txt` }, // d-r15: content
+    };
+    const moves = ['"', "'", ""].map((quote) => ({
+      toolName: "edit",
+      toolCallId: "t",
+      input: { input: `[${repos.workspace}/hello.txt#1A2B]\nMV ${quote}${repos.workspace}/my new.txt${quote}` },
+    }));
+    // d-r17: an op's pattern and replacement are code, whatever they look like
+    const comments = [
+      { pat: "// TODO: drop this; see #12", out: "x" },
+      { pat: "a", out: "// removed: foo, bar" },
+    ].map((op) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [op], paths: [`${ws}/hello.txt`] } }));
+    for (const event of [...edits, ...moves, scripted, ...comments]) {
+      expect(await answerIn(repos.base, event)).toBeUndefined();
+      const host = fakeHost();
+      createExtension({ identify: async () => undefined })(host.api);
+      const orphan = { ...event, parentToolCallId: "toolu_never_seen" }; // no known directory
+      expect(await host.answer("tool_call", orphan, ctxFor(repos.base))).toBeUndefined();
+    }
+  });
+
+  test("the rename of a patch edit is a target (d-r16)", async () => {
+    const patch = (rename: string | null) => ({
+      toolName: "edit",
+      toolCallId: "t",
+      input: { path: `${repos.workspace}/hello.txt`, edits: [{ op: "update", rename, diff: "@@\n-hello\n+bye\n" }] },
+    });
+    const blocked = async (cwd: string, rename: string | null) =>
+      ((await answerIn(cwd, patch(rename))) as { block?: boolean } | undefined)?.block ?? false;
+    expect(await blocked(repos.base, "bye.txt")).toBe(true);
+    expect(await blocked(repos.workspace, `@${repos.base}/bye.txt`)).toBe(true);
+    expect(await blocked(repos.base, `${repos.workspace}/bye.txt`)).toBe(false);
+    expect(await blocked(repos.workspace, "bye.txt")).toBe(false);
+    expect(await blocked(repos.base, null)).toBe(false);
+  });
+
+  test("an ast_edit list reaches a base clone whose path has a space (d-r11)", async () => {
+    const spaced = join(repos.root, "My Proj");
+    execFileSync("cp", ["-R", repos.base, spaced]);
+    for (const entry of [`${spaced}/README.md`, `"${spaced}/README.md"`, `${spaced}/*.md`]) {
+      const input = { ops: [{ pat: "a", out: "b" }], paths: [`hello.txt;${entry}`] };
+      const answer = (await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    }
+  });
+
+  const lists: Array<[string, (base: string) => string]> = [
+    ["w.ts;/abs", (base) => `w.ts;${base}/README.md`],
+    ["w.ts,/abs", (base) => `w.ts,${base}/README.md`],
+    ["hello.txt /abs", (base) => `hello.txt ${base}/README.md`],
+    ["hello.txt:1-2 @/abs", (base) => `hello.txt:1-2 @${base}/README.md`],
+    ["hello.txt, /abs hello.txt", (base) => `hello.txt, ${base}/README.md hello.txt`],
+    ["w.ts;/abs glob", (base) => `w.ts;${base}/src/*.ts`],
+    ["src/*.js;/abs", (base) => `src/*.js;${base}/README.md`],
+    ["src/*.js /abs", (base) => `src/*.js ${base}/README.md`],
+    ['w.ts; "/abs"', (base) => `w.ts; "${base}/README.md"`],
+  ];
+  for (const [name, spell] of lists) {
+    test(`ast_edit ${name}: every entry of the list is judged (d-r5)`, async () => {
+      const input = { ops: [{ pat: "a", out: "b" }], paths: [spell(repos.base)] };
+      const answer = (await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    });
+  }
+
+  test("an ast_edit list of workspace paths is allowed there", async () => {
+    const input = { ops: [{ pat: "a", out: "b" }], paths: ["hello.txt; src/app.js, @scope/x.ts"] };
+    expect(await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })).toBeUndefined();
+  });
+});
+
 describe("a write input the gate cannot read fails closed", () => {
   const unreadable = [
     { toolName: "edit", toolCallId: "t", input: { input: "no header at all\n+x" } },

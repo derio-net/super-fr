@@ -93,7 +93,7 @@ def forge(monkeypatch: pytest.MonkeyPatch) -> Any:
             "state": "MERGED", "draft": False, "head_ref": head_ref, "base_ref": "main",
             "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
         }  # fmt: skip
-        monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+        monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
         monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
         return fake
 

@@ -26,9 +26,11 @@ reviewed `followup` in the full record. For such a run, `fr ops gate`
 serves only the pre-merge unit: preview `fr ops gate --run <id> --gate
 ops-pre` without a terminal; the preview creates no workspace, runs no
 probes and grants no trust. Any other unit is refused. After the merge,
-its post-merge ops run with `fr ops apply --run <id> --phase post-merge`
-in an ops workspace, and the instance passes with `fr gate pass --run
-<id>`. Those ops wait until the PR merged at a head its ops-pre pass
+work through one environment at a time, in the declared order. If it has
+post-merge ops, run `fr ops apply <op> --run <id> --yes` in an ops
+workspace for each one. Then, on the host, from the worktree of that
+workspace, pass the instance with `fr gate pass --pr <n> --gate
+ops-post[@<env>] --run <id>`. If it has tester steps, walk them next. Those ops wait until the PR merged at a head its ops-pre pass
 covers and no PR that landed earlier still owes post-merge ops in the
 same instance, by its label or its published obligations. Changes still need an operator at a terminal.
 
@@ -399,8 +401,8 @@ what you trusted is what runs. Change either, and the stage asks for trust again
 
 - It cannot make an op safe. It shows `undo:` and `side_effects:` at confirmation. A
   mutating op also needs `--yes-mutating` when there is no terminal.
-- On a forge fr cannot label through, stage 2 stops and names the label to add by hand.
-  Add it, then run the command again.
+- On GitLab and Gitea, `--yes` stops before anything runs and names what fr cannot do there
+  yet. On GitLab the preview works.
 - `gate:tester` and `gate:ops-post` are separate. Passing one does not pass the other.
 - The repo's settings (`fr settings show`) can remove the stage entirely. Under
   `artifacts.gates: off`, fr computes, labels and holds no gate, so there is no DevOps

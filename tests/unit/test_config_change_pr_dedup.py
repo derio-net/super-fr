@@ -33,11 +33,11 @@ def _forge(monkeypatch: pytest.MonkeyPatch, existing: list[dict[str, Any]]) -> l
     opened: list[str] = []
     asked: list[str] = []
 
-    def fake_open(remote: str, head: str, base: str, title: str, body: str) -> str:
+    def fake_open(product: object, remote: str, head: str, base: str, title: str, body: str) -> str:
         opened.append(head)
         return "https://example.com/pr/new"
 
-    def fake_state(remote: str, head: str) -> list[dict[str, Any]]:
+    def fake_state(product: object, remote: str, head: str) -> list[dict[str, Any]]:
         asked.append(head)
         return existing
 
@@ -155,7 +155,7 @@ def test_the_default_forge_read_keeps_only_same_repo_records(
             return {"base_ref": "fr-config", "head_oid": "abc"}
 
     monkeypatch.setattr(hostclient, "client_for_url", lambda _u: _Client())
-    found = change._forge_prs_for_head("https://github.com/example-org/r.git", "h")
+    found = change._forge_prs_for_head(Path.cwd(), "https://github.com/example-org/r.git", "h")
     assert found == [
         {"state": "CLOSED", "url": "u2", "same_repo": True, "base": "fr-config", "head_oid": "abc"}
     ]
@@ -200,7 +200,9 @@ def test_open_pr_reuses_only_a_same_repo_pull_request_into_the_base(
 
     client = _OpenClient({"number": 3, "url": "https://example.com/pr/3"})
     monkeypatch.setattr(hostclient, "client_for_url", lambda _u: client)
-    url = change._forge_open_pr("https://github.com/example-org/r.git", "h", "fr-config", "t", "b")
+    url = change._forge_open_pr(
+        Path.cwd(), "https://github.com/example-org/r.git", "h", "fr-config", "t", "b"
+    )
     assert url == "https://example.com/pr/3" and client.created == []
 
 
@@ -212,7 +214,9 @@ def test_open_pr_refuses_an_open_pull_request_into_another_base(
     client = _OpenClient({"number": 3, "url": "https://example.com/pr/3"}, base="main")
     monkeypatch.setattr(hostclient, "client_for_url", lambda _u: client)
     with pytest.raises(SettingsError, match="into `main`, not `fr-config`"):
-        change._forge_open_pr("https://github.com/example-org/r.git", "h", "fr-config", "t", "b")
+        change._forge_open_pr(
+            Path.cwd(), "https://github.com/example-org/r.git", "h", "fr-config", "t", "b"
+        )
     assert client.created == []
 
 
@@ -228,7 +232,7 @@ def test_a_failed_forge_read_of_earlier_proposals_refuses(monkeypatch: pytest.Mo
 
     monkeypatch.setattr(hostclient, "client_for_url", lambda _u: _Broken())
     with pytest.raises(SettingsError, match="HTTP 502"):
-        change._forge_prs_for_head("https://github.com/example-org/r.git", "h")
+        change._forge_prs_for_head(Path.cwd(), "https://github.com/example-org/r.git", "h")
 
 
 def test_a_forge_that_cannot_list_pull_requests_answers_none(
@@ -242,7 +246,7 @@ def test_a_forge_that_cannot_list_pull_requests_answers_none(
             raise UnsupportedForgeOperation("list_prs_by_head", "tea")
 
     monkeypatch.setattr(hostclient, "client_for_url", lambda _u: _Tea())
-    assert change._forge_prs_for_head("https://github.com/example-org/r.git", "h") == []
+    assert change._forge_prs_for_head(Path.cwd(), "https://github.com/example-org/r.git", "h") == []
 
 
 @pytest.mark.parametrize("where", ["run", "push"])
@@ -261,7 +265,7 @@ def test_a_git_timeout_is_a_refusal_not_a_traceback(
         return real(argv, *a, **kw)
 
     root = _root(tmp_path)
-    monkeypatch.setattr(change, "prs_for_head", lambda r, h: [])
+    monkeypatch.setattr(change, "prs_for_head", lambda p, r, h: [])
     monkeypatch.setattr(change.subprocess, "run", slow)
     with pytest.raises(SettingsError, match="timed out") as refused:
         change.open_change(

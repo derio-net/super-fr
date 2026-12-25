@@ -2087,7 +2087,7 @@ class Batch(_Strict):
     rationale: str = ""
     order: int | None = None
     wave: int | None = None
-    after: list[str] = []  # ids of batches that must be merged first (schema 3)
+    after: list[str] = []  # ids of batches it waits for, `batch.meets_dependency` (schema 3)
     bump: Bump = "patch"
     skill: BatchSkill = "goal"
     launch: Launch = Launch()
