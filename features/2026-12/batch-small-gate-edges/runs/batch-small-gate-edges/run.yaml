@@ -7,7 +7,7 @@ cursor: debug
 steps:
   debug:
     state: running
-    at: '2026-12-25T09:22:19+00:00'
+    at: '2026-12-25T09:44:41+00:00'
     units:
       step/debug:
         attempts:
@@ -49,6 +49,49 @@ steps:
             changes: []
             predecessor: fe62968ac2e38973a81b8aab2b21b2fa2a5cf0ee136b2dfc65b4d6cf880556b3
             revision: 60c6f27808ca8d02a1fef713a234140074c4276de8c1e5bba83e3317a15205d0
+            transitions: []
+          harness: omp
+          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+          returned: '2026-12-25T09:44:41+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T09:44:41+00:00'
+          ticket:
+            id: 1b7e004779fda0dd5f116e4b3ce9a1407dd9923df5635953768bc0ab0f2ea9bf
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-small-gate-edges
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 6547187db3b24b23c718ae880855862257371821
+            code_tree: 638ab2769f02d593c2e944b4434e179556e407cdb3d73dfe1bcd373048323e1b
+            changes: []
+            predecessor: bc04971d3cf9d56d2365d85a70dbcd92d4518eb75f42deda1dc9dcd37007b732
+            revision: 721319c57b03149b12a5cbf82141e023846dba6800bbb41500b66946433bd5e7
             transitions: []
           harness: omp
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
