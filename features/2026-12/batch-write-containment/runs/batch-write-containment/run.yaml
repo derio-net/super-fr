@@ -62,7 +62,7 @@ steps:
           followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
   review:
     state: running
-    at: '2026-12-24T23:53:07+00:00'
+    at: '2026-12-25T00:23:38+00:00'
     units:
       step/review:
         attempts:
@@ -112,6 +112,57 @@ steps:
             changes: []
             predecessor: 0b67c6b609b3b651551504fedf5512a65ed7be0a83b631fe27c36d2206990e64
             revision: e4a36e6817609a57ffd2fd1f781c208c0f97ede39df1dc6e24c1397162271bab
+            transitions: []
+          harness: omp
+          session: 408bca9d-0a38-45b3-9869-f8c390c22604
+          returned: '2026-12-25T00:23:38+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T00:23:38+00:00'
+          ticket:
+            id: 79ed5d2f0641a3fc49825ff1ee54472fdcc5a99b3a1f084bd6b5fd2f594fa2c0
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-write-containment
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-write-containment--batch-write-containment
+              followup: followup:2026-12-batch-write-containment
+            effect: agent
+            inputs:
+              debug: 87548812a6556ea0de2ec991efa9dd98ced6f44b9cff35527ea524b89c15662d
+              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+            product_head: ed9c88da9017f5c79743e55e9882fba3d5a4d45d
+            code_tree: a7121f0fc6143e995bdebf73caa146f3ba84f6819cb00f7d979f2f2da2851911
+            changes: []
+            predecessor: 06789da7f82be1f5cc7b13f1bd5a291fa2d383ce2ac0c252947d941bd8df0e1f
+            revision: 857992a9a5697c7f718928e5a77693c6aed2e0d9637d771842a1363e48fd15da
             transitions: []
           harness: omp
           session: 408bca9d-0a38-45b3-9869-f8c390c22604
