@@ -50,3 +50,123 @@ Fixed here on the operator's word. fr.hostclient.client_for_remote uses the chec
 ### earlier-7 · finding [open] (reviewer: out of scope) · An SCP-style GitHub Enterprise origin without forge.host still sends configuration-change and move calls to github.com
 
 Raised as d-r7 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=review scope=debug id=review-forge-choice created=2026-12-25T16:35:08+00:00 -->
+### review-forge-choice · review · Independent review of the final head: nothing raised
+
+ForgeChoiceReviewFour read origin/main...HEAD at 7434612d59, the declaration included, and raised none. Three earlier reviews of earlier heads raised d-r1 to d-r12, recorded here as earlier-1 to earlier-12: all are fixed, earlier-7 on the operator's word.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-1 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-1 · finding [open] (reviewer: in scope) · In a container, up deleted the host's live registration when host and container share the worktree path
+
+Raised as d-r1 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-2 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-2 · finding [open] (reviewer: in scope) · up --path P --branch b silently deleted another branch's registration at P
+
+Raised as d-r2 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-3 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-3 · finding [open] (reviewer: in scope) · A workspace deleted mid-rebase still blocked up
+
+Raised as d-r3 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-4 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-4 · finding [open] (reviewer: in scope) · The registration was deleted before git worktree add succeeded
+
+Raised as d-r4 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-5 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-5 · finding [open] (reviewer: in scope) · One non-UTF-8 worktree path in the clone made every new up crash
+
+Raised as d-r5 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-6 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-6 · finding [open] (reviewer: in scope) · The change fragment omitted configuration-change pull requests and the placement move
+
+Raised as d-r6 by ForgeChoiceReview on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-8 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-8 · finding [open] (reviewer: in scope) · The printed git worktree remove --force could delete a live worktree with uncommitted work
+
+Raised as d-r8 by ForgeChoiceReviewTwo on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-9 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-9 · finding [open] (reviewer: in scope) · A failing post-checkout hook left the set-aside entry behind and the detach unsaid
+
+Raised as d-r9 by ForgeChoiceReviewTwo on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-10 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-10 · finding [open] (reviewer: in scope) · A workspace folder moved by hand shared its index with the new worktree
+
+Raised as d-r10 by ForgeChoiceReviewTwo on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-11 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-11 · finding [open] (reviewer: in scope) · The printed command failed when the recorded path goes through a symlink
+
+Raised as d-r11 by ForgeChoiceReviewTwo on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-12 created=2026-12-25T16:35:08+00:00 state=open review_scope=in -->
+### earlier-12 · finding [open] (reviewer: in scope) · After git bisect start, up printed a command for a path that is not registered
+
+Raised as d-r12 by ForgeChoiceReviewThree on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-1-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-1 -->
+### earlier-1-resolved · finding [fixed] · resolves earlier-1: In a container, up deleted the host's live registration when host and container share the worktree path
+
+Nothing is cleared in a container; up prints the command instead. Tested at both paths.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-2-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-2 -->
+### earlier-2-resolved · finding [fixed] · resolves earlier-2: up --path P --branch b silently deleted another branch's registration at P
+
+Only an entry that holds the branch is touched. Tested.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-3-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-3 -->
+### earlier-3-resolved · finding [fixed] · resolves earlier-3: A workspace deleted mid-rebase still blocked up
+
+The rebase state is work, so up leaves it and prints the git worktree remove command that frees the branch. Tested by running it, at both paths.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-4-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-4 -->
+### earlier-4-resolved · finding [fixed] · resolves earlier-4: The registration was deleted before git worktree add succeeded
+
+It is detached, and put back when the add made no worktree. Tested at both paths.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-5-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-5 -->
+### earlier-5-resolved · finding [fixed] · resolves earlier-5: One non-UTF-8 worktree path in the clone made every new up crash
+
+Paths are read as bytes. Tested.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-6-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-6 -->
+### earlier-6-resolved · finding [fixed] · resolves earlier-6: The change fragment omitted configuration-change pull requests and the placement move
+
+The fragment names both.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-8-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-8 -->
+### earlier-8-resolved · finding [fixed] · resolves earlier-8: The printed git worktree remove --force could delete a live worktree with uncommitted work
+
+Printed without --force, so git refuses a folder with work in it. Tested by running it.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-9-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-9 -->
+### earlier-9-resolved · finding [fixed] · resolves earlier-9: A failing post-checkout hook left the set-aside entry behind and the detach unsaid
+
+Nothing is set aside any more, and the detach is said whenever the worktree was made. Tested.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-10-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-10 -->
+### earlier-10-resolved · finding [fixed] · resolves earlier-10: A workspace folder moved by hand shared its index with the new worktree
+
+The old entry is detached and kept, so the new worktree gets its own. Tested.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-11-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-11 -->
+### earlier-11-resolved · finding [fixed] · resolves earlier-11: The printed command failed when the recorded path goes through a symlink
+
+An absolute path is printed as git recorded it. Tested by running it.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-12-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-12 -->
+### earlier-12-resolved · finding [fixed] · resolves earlier-12: After git bisect start, up printed a command for a path that is not registered
+
+An entry that is bisecting is left alone, like one that is rebasing. Tested at both paths.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-7-resolved created=2026-12-25T16:35:08+00:00 state=fixed resolves=earlier-7 answered_by=operator -->
+### earlier-7-resolved · finding [fixed] · resolves earlier-7: An SCP-style GitHub Enterprise origin without forge.host still sends configuration-change and move calls to github.com
+
+Fixed here on the operator's word: an undeclared SSH-style GitHub origin is taken as an instance when gh is logged in to its host, which an SSH alias never is. Tested both ways.
