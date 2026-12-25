@@ -165,11 +165,28 @@ def test_a_total_over_the_budget_is_refused_before_anything_is_copied(
     assert (dest / "b.mp4").exists()
 
 
+def test_taking_the_files_from_where_they_go_is_refused_and_keeps_them(tmp_path: Path) -> None:
+    (tmp_path / "media").mkdir()
+    cut = tmp_path / "media" / "a.mp4"
+    cut.write_bytes(b"the only copy of a new cut")
+    source = tmp_path / "x" / ".." / "media"
+    (tmp_path / "x").mkdir()
+    with pytest.raises(sm.MediaError, match="the build writes them there"):
+        sm.fetch([media("a.mp4", b"film")], tmp_path / "media", base_url=NOWHERE, source=source)
+    assert cut.read_bytes() == b"the only copy of a new cut"
+
+
 def test_the_default_budget_is_700_mb() -> None:
     assert sm.MAX_TOTAL_BYTES == 700_000_000
 
 
 # -- fetch from the release ----------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
 
 
 class Release:
@@ -181,6 +198,7 @@ class Release:
         self.requests: list[tuple[str, str]] = []
         self.stall = threading.Event()
         self.stalled = ""  # the method that gets no answer
+        self.moved: dict[str, str] = {}  # GitHub answers an asset with a redirect
         release = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -188,6 +206,12 @@ class Release:
                 release.requests.append((self.command, self.path))
                 if release.stalled == self.command:
                     release.stall.wait(10)
+                    return
+                if to := release.moved.get(self.path):
+                    self.send_response(302)
+                    self.send_header("Location", to)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
                     return
                 body = release.bodies.get(self.path)
                 if body is None:
@@ -231,6 +255,16 @@ def test_a_file_is_downloaded_from_its_release_asset(tmp_path: Path, release: Re
     release.hold(entry, b"film")
     sm.fetch([entry], tmp_path / "media", base_url=release.url)
     assert [p.name for p in (tmp_path / "media").iterdir()] == ["a.mp4"]
+    assert (tmp_path / "media" / "a.mp4").read_bytes() == b"film"
+
+
+def test_a_release_asset_is_reached_through_its_redirect(tmp_path: Path, release: Release) -> None:
+    entry = media("a.mp4", b"film")
+    release.hold(entry, b"film")
+    (asset,) = release.bodies
+    release.bodies["/elsewhere/1"] = release.bodies.pop(asset)
+    release.moved[asset] = "/elsewhere/1"
+    sm.fetch([entry], tmp_path / "media", base_url=release.url)
     assert (tmp_path / "media" / "a.mp4").read_bytes() == b"film"
 
 
@@ -348,6 +382,15 @@ def test_an_absent_release_is_created_as_a_prerelease_that_is_never_latest(
     assert create[create.index("--title") + 1] and create[create.index("--notes") + 1]
     assert gh.uploaded == {ASSET: b"film"}
     assert capsys.readouterr().out.splitlines() == [LINE]
+
+
+def test_a_file_named_by_a_relative_path_is_uploaded(
+    film: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(film.parent)
+    gh = Gh([])
+    sm.publish([Path("film.mp4")], gh)
+    assert gh.uploaded == {ASSET: b"film"}
 
 
 def test_an_asset_already_there_is_skipped_and_nothing_is_ever_replaced(

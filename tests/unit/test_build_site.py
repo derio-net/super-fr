@@ -1920,6 +1920,34 @@ def test_a_media_name_nothing_holds_is_refused_naming_the_page(source: str, name
 
 
 @pytest.mark.parametrize(
+    "path",
+    [
+        # GitHub serves a release asset as a download, and a preview must play its own copy
+        "https://github.com/derio-net/super-fr/releases/download/site-media/abc-film.mp4",
+        "https://derio-net.github.io/super-fr/media/film.mp4",
+        "//example.com/film.mp4",
+        "/media/film.mp4",
+        "film.mp4",
+        "./acceptance/../media/film.mp4",
+    ],
+)
+@pytest.mark.parametrize(
+    "player",
+    [
+        '<video src="{}"></video>',
+        "<video src={}></video>",
+        '<video poster="{}"></video>',
+        '<video controls\n  src=\n  "{}"></video>',
+        '<video><source src="{}"></video>',
+        '<video><track src="{}"></video>',
+    ],
+)
+def test_a_player_that_takes_a_file_from_elsewhere_is_refused(player: str, path: str) -> None:
+    with pytest.raises(bs.BuildError, match=rf"story\.md.*{re.escape(path)}.*media/<name>"):
+        _check_media(player.format(path) + "\n")
+
+
+@pytest.mark.parametrize(
     ("page", "href"),
     [
         ("docs/ops.md", "./media/film.mp4"),

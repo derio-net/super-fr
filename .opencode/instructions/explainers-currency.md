@@ -79,11 +79,12 @@ build. A page may name two site routes directly: `./acceptance/` and `./media/<n
 from a guide or a reference page).
 
 **Videos.** Never commit a video or a poster. `scripts/site/media.sha256` names each one by hash, the
-`site-media` release holds it (`python scripts/site_media.py publish <file>...` uploads it, and only ever
-adds), and the build copies it into the site's `media/`. Captions are committed, in
+`site-media` release holds it (`uv run --no-project python scripts/site_media.py publish <file>...`
+uploads it, and only ever adds), and the build copies it into the site's `media/`. Captions are committed, in
 `scripts/site/captions/`. The build fails on a malformed manifest line, a missing file, a wrong hash, a
 total over 700 MB, a page that names media neither the manifest nor the captions hold (in `src`,
-`poster` or a link), and a media path that does not lead to `media/` from the page's route. The markup
+`poster` or a link), a media path that does not lead to `media/` from the page's route, and a player
+that takes a file from anywhere else, an absolute URL included. The markup
 and the steps are in `docs/docs-currency.md` under "Video".
 
 ## Writing standards

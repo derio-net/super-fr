@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The site's large files: kept in a GitHub release, named in git by their hash.
 
-    python scripts/site_media.py publish <file>...
+    uv run --no-project python scripts/site_media.py publish <file>...
 
 `scripts/site/media.sha256` is the manifest, in `sha256sum` format: one `<sha256>  <name>`
 line per file. The files are assets of the release `site-media`, each under
@@ -147,6 +147,9 @@ def fetch(
     One already in *dest* with the right hash is kept; one with a wrong hash is removed first,
     so a refusal never leaves it there. The sizes are summed before the first file is written.
     """
+    if source is not None and source.resolve() == dest.resolve():
+        # a file with the wrong hash is removed from *dest*, and here it may be the only copy
+        raise MediaError(f"cannot take the media from {source}: the build writes them there")
 
     def url(entry: Media) -> str:
         return f"{base_url}/releases/download/{TAG}/{asset_name(*entry)}"

@@ -407,7 +407,7 @@ To add a video:
 
 1. Upload the video and its poster. This needs `gh`, logged in with write access:
 
-        python scripts/site_media.py publish 01-fr-goal.mp4 01-fr-goal.jpg
+        uv run --no-project python scripts/site_media.py publish 01-fr-goal.mp4 01-fr-goal.jpg
 
    The command makes the release if it is not there. It gives each asset a name that starts with its
    hash. It never replaces or deletes an asset, so an older commit still builds with its own video.
@@ -442,7 +442,9 @@ The build fails, and writes no page, when:
 - the files total more than 700 MB;
 - a page gives a media name that is not in the manifest or the captions directory. This applies to
   `src`, `poster` and links, but not to code samples;
-- a media path does not lead to the site's `media/` from the page's own route.
+- a media path does not lead to the site's `media/` from the page's own route;
+- a player takes a file from any other place, such as an absolute URL or the release itself;
+- `--media-from` names the output's own `media/` directory.
 
 ### Write a page that builds
 

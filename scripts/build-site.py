@@ -1177,23 +1177,32 @@ def check_figures_survived(rendered_html: str, inserted: list[str], route_name: 
 MEDIA_MANIFEST = SITE_DIR / "media.sha256"
 CAPTIONS_DIR = SITE_DIR / "captions"
 _MEDIA_ROUTE = re.compile(r"^((?:\.{1,2}/)*)media/([^?#]*)")
+_PLAYER_TAGS = ("video", "audio", "source", "track")
 
 
 class _MediaNames(HTMLParser):
-    """The media paths a rendered page gives, as (path, prefix before `media/`, name)."""
+    """The media paths a rendered page gives, as (path, prefix before `media/`, name).
+
+    `strays` holds each path a player plays or shows that is not under `media/`."""
 
     def __init__(self) -> None:
         super().__init__()
         self.found: list[tuple[str, str, str]] = []
+        self.strays: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         for key, value in attrs:
-            if key in ("href", "src", "poster") and (m := _MEDIA_ROUTE.match(value or "")):
+            if key not in ("href", "src", "poster"):
+                continue
+            if m := _MEDIA_ROUTE.match(value or ""):
                 self.found.append((m.string, m.group(1), m.group(2)))
+            elif tag in _PLAYER_TAGS and key != "href":
+                self.strays.append(value or "")
 
 
 def check_media_names(page_html: str, page: str, held: set[str]) -> None:
-    """Refuse a page that names a media file the site will not hold at that path.
+    """Refuse a page that names a media file the site will not hold at that path, or whose
+    player takes a file from anywhere but the site's own `media/`.
 
     It reads the rendered page, so a Markdown link, a raw tag and the front page's
     front matter are checked alike, and a name shown as code is not a reference.
@@ -1202,6 +1211,11 @@ def check_media_names(page_html: str, page: str, held: set[str]) -> None:
     parser.feed(page_html)
     parser.close()
     here = posixpath.dirname(route(page))
+    for path in parser.strays:
+        raise BuildError(
+            f"{page}: a player names {path!r}; it may only play the site's own copy, "
+            f"{posixpath.relpath('media', here or '.') + '/<name>'!r}"
+        )
     for path, prefix, name in parser.found:
         if name not in held:
             raise BuildError(
