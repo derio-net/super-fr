@@ -37,31 +37,6 @@
       ],
       "truncated": false
     },
-    "session-isolation-target": {
-      "column": "proposed",
-      "column_since": "2026-12-25T02:26:20.924771Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-25T02:26:20.924771Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-12-23T07:24:54.269681Z",
-          "end": "2026-12-25T01:18:27.278181Z",
-          "first_seen": true
-        },
-        {
-          "column": "waiting",
-          "wait": "you",
-          "start": "2026-12-25T01:18:27.278181Z",
-          "end": "2026-12-25T02:26:20.924771Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
     "small-gate-edges": {
       "column": "proposed",
       "column_since": "2026-12-25T02:26:20.924771Z",
@@ -181,6 +156,38 @@
       ],
       "truncated": false
     },
+    "session-isolation-target": {
+      "column": "running",
+      "column_since": "2026-12-25T03:30:26.431084Z",
+      "column_first_seen": false,
+      "wait": "agent",
+      "wait_since": "2026-12-25T03:30:26.431084Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-12-23T07:24:54.269681Z",
+          "end": "2026-12-25T01:18:27.278181Z",
+          "first_seen": true
+        },
+        {
+          "column": "waiting",
+          "wait": "you",
+          "start": "2026-12-25T01:18:27.278181Z",
+          "end": "2026-12-25T02:26:20.924771Z",
+          "first_seen": false
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-25T02:26:20.924771Z",
+          "end": "2026-12-25T03:30:26.431084Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
     "triage-board-fixes": {
       "column": "running",
       "column_since": "2026-12-25T01:18:27.278181Z",
@@ -254,66 +261,6 @@
           "wait": "agent",
           "start": "2026-12-24T23:43:29.901496Z",
           "end": "2026-12-25T02:26:20.924771Z",
-          "first_seen": false
-        }
-      ],
-      "truncated": false
-    },
-    "epic-intake": {
-      "column": "pr-open",
-      "column_since": "2026-12-25T02:02:48.772201Z",
-      "column_first_seen": false,
-      "wait": "queue",
-      "wait_since": "2026-12-25T02:53:56.147758Z",
-      "wait_first_seen": false,
-      "intervals": [
-        {
-          "column": "waiting",
-          "wait": "dependency",
-          "start": "2026-12-23T07:24:54.269681Z",
-          "end": "2026-12-24T20:07:50.336305Z",
-          "first_seen": true
-        },
-        {
-          "column": "proposed",
-          "wait": "queue",
-          "start": "2026-12-24T20:07:50.336305Z",
-          "end": "2026-12-25T00:17:24.151968Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-25T00:17:24.151968Z",
-          "end": "2026-12-25T00:25:54.330294Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "you",
-          "start": "2026-12-25T00:25:54.330294Z",
-          "end": "2026-12-25T00:41:57.584616Z",
-          "first_seen": false
-        },
-        {
-          "column": "running",
-          "wait": "agent",
-          "start": "2026-12-25T00:41:57.584616Z",
-          "end": "2026-12-25T02:02:48.772201Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "agent",
-          "start": "2026-12-25T02:02:48.772201Z",
-          "end": "2026-12-25T02:48:36.177095Z",
-          "first_seen": false
-        },
-        {
-          "column": "pr-open",
-          "wait": "ci",
-          "start": "2026-12-25T02:48:36.177095Z",
-          "end": "2026-12-25T02:53:56.147758Z",
           "first_seen": false
         }
       ],
@@ -5000,6 +4947,73 @@
           "wait": "queue",
           "start": "2026-12-24T00:24:49.840551Z",
           "end": "2026-12-24T10:19:45.522999Z",
+          "first_seen": false
+        }
+      ],
+      "truncated": false
+    },
+    "epic-intake": {
+      "column": "done",
+      "column_since": "2026-12-25T03:30:26.431084Z",
+      "column_first_seen": false,
+      "wait": null,
+      "wait_since": "2026-12-25T03:30:26.431084Z",
+      "wait_first_seen": false,
+      "intervals": [
+        {
+          "column": "waiting",
+          "wait": "dependency",
+          "start": "2026-12-23T07:24:54.269681Z",
+          "end": "2026-12-24T20:07:50.336305Z",
+          "first_seen": true
+        },
+        {
+          "column": "proposed",
+          "wait": "queue",
+          "start": "2026-12-24T20:07:50.336305Z",
+          "end": "2026-12-25T00:17:24.151968Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-25T00:17:24.151968Z",
+          "end": "2026-12-25T00:25:54.330294Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "you",
+          "start": "2026-12-25T00:25:54.330294Z",
+          "end": "2026-12-25T00:41:57.584616Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-25T00:41:57.584616Z",
+          "end": "2026-12-25T02:02:48.772201Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "agent",
+          "start": "2026-12-25T02:02:48.772201Z",
+          "end": "2026-12-25T02:48:36.177095Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "ci",
+          "start": "2026-12-25T02:48:36.177095Z",
+          "end": "2026-12-25T02:53:56.147758Z",
+          "first_seen": false
+        },
+        {
+          "column": "pr-open",
+          "wait": "queue",
+          "start": "2026-12-25T02:53:56.147758Z",
+          "end": "2026-12-25T03:30:26.431084Z",
           "first_seen": false
         }
       ],
