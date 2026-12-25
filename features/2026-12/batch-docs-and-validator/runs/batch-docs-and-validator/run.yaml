@@ -3,11 +3,13 @@ run: 2026-12-batch-docs-and-validator
 workflow: fr-debugging@2
 branch: fix/batch-docs-and-validator
 started: '2026-12-25T14:05:27+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T14:06:38+00:00'
+    state: done
+    at: '2026-12-25T14:50:20+00:00'
+    emitted:
+      debug: debug/batch-docs-and-validator.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: 7c0a355536351db8302ee55e121160ff7af331817332061bc2110e0a556a314e
             revision: 3518f4f33d279c9bed4a5cef7f84da6ffab8cd9852bc0e06d33571ba712d6f7e
             transitions: []
+            receipt: d57ff81f98377a635b5684fda28cbbd5f08b7e241274d3057cc024dbe5772877
+            results: {}
           harness: omp
           session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+          returned: '2026-12-25T14:50:20+00:00'
+          outcome: done
+        evidence:
+          followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
   review:
     state: pending
   deliver:

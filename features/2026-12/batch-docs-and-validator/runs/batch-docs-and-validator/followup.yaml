@@ -1,0 +1,3 @@
+schema_version: 1
+none: The operator was asked and chose nothing. The tests cover the script and the
+  docs check, the rest is text, and the normal release delivers it.
