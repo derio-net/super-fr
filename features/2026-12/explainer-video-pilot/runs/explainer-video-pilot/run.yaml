@@ -292,8 +292,8 @@ steps:
           returned: '2026-12-25T20:23:28+00:00'
           outcome: done
   implement:
-    state: failed
-    at: '2026-12-25T22:29:40+00:00'
+    state: running
+    at: '2026-12-25T22:51:48+00:00'
     members:
     - implement-phase
     - review-phase
@@ -780,7 +780,7 @@ steps:
         evidence:
           visual: explainer-video-plays:14:870bc6cb8a8e
       phase/2/review-phase:
-        state: failed
+        state: running
         attempts:
         - dispatched: '2026-12-25T22:18:13+00:00'
           ticket:
@@ -841,6 +841,59 @@ steps:
           session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
           returned: '2026-12-25T22:29:40+00:00'
           outcome: failed
+        - dispatched: '2026-12-25T22:51:48+00:00'
+          ticket:
+            id: e08ab82bae46fbe691719c45cad3c55ec494f7586173800a19e85f06a8d38c33
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-explainer-video-pilot
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-explainer-video-pilot
+              plan: plan:2026-12-explainer-video-pilot--explainer-video-pilot
+              journal:plan: journal:plan:2026-12-explainer-video-pilot--explainer-video-pilot
+            effect: agent
+            inputs:
+              spec: 4c8cd6258eb0b723a04a0a1c2842bbc3624576208d983954fa7694272e3f763d
+              plan: bf1a982164c45474a052d8a8f2f0eb98fda48a9a76a732725d421cee2d11aadb
+              journal:plan: 253d26b7d75df57d4254265a97f00de0611611592db60898b2d2e2942d75260c
+            product_head: ae916ffed19bec14dfaab97e124c4ea922a19b1e
+            code_tree: ec3357ab31fee4d89609b7bd997e56705fee018b2303d065e9ced431ece0a80a
+            changes: []
+            predecessor: cead8c26ad4428e3ee5779d7c31dc8d6da57f759db9e71c3f6d0db984ae57792
+            revision: 88b7dffacbc79e63897c472f47e95e032238bf2ea4bd29f02cfb442e8a0df34a
+            transitions: []
+          harness: omp
+          session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
   journal-check:
     state: pending
   lens-review:
