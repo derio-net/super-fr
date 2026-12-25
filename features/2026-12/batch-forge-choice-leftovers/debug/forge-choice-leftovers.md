@@ -175,3 +175,8 @@ Fixed here on the operator's word: an undeclared SSH-style GitHub origin is take
 ### ci-first-run · finding [fixed] (reviewer: in scope) · The first CI run failed on two mistakes of this change
 
 The new registration tests committed without a git identity, which CI does not have; the fixture now sets one. The change fragment was in .changes/, and under quiet it belongs in the feature's root on fr; it is there now.
+
+<!-- fr:journal kind=review scope=debug id=review-forge-choice-final created=2026-12-25T17:09:45+00:00 -->
+### review-forge-choice-final · review · Independent review of the final head: nothing raised
+
+ForgeChoiceReviewSix read origin/main...HEAD at 1587c22d6a, the declaration and the change fragment included, and raised none. ForgeChoiceReviewFour and ForgeChoiceReviewFive had raised none on this head and the one before the two CI fixes.
