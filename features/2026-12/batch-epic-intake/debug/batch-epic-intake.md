@@ -24,3 +24,11 @@ They share the epic area, not a cause: an identity never resolved at intake (#21
 #2171: epic/ready.py is right to answer unknown for an issue it cannot read, but neither docs/epics.md nor fr-wayfinding says which chart setup works under stealth or how to recover, and only a unit rule covers it.
 
 #2172: _run_specs in epic/status.py (a) does not catch the plain ValueError PyYAML raises for an impossible date, and (b) resolves a run spec with layout.emitted(spec, feature=<the runs feature>), which refuses a spec another feature owns; nothing catches that refusal, so one run hides every row.
+
+<!-- fr:journal kind=decision scope=debug id=scope-and-intake created=2026-12-25T00:41:17+00:00 decided_by=operator -->
+### scope-and-intake · decision · All three causes in one PR; #2170 gets a lookup command and a refusal in fr run start --issue
+
+Asked once, at the batch stop for more than one root cause, in a three-question form. The operator chose:
+1. Scope: All three in this one PR.
+2. How #2170 recognises an epic child: Lookup command plus refusal in fr run start --issue.
+3. Manual steps: Nothing before merge or after landing.
