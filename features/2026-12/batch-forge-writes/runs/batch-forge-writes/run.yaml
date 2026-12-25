@@ -195,7 +195,52 @@ steps:
           reviewer: ForgeWritesSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T11:26:32+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-25T11:26:32+00:00'
+          ticket:
+            id: 14d276d9e78b057760285b268c024a51c2bb91c61ab5bee5386171a19b781b3e
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-writes
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-forge-writes
+              plan: plan:2026-12-batch-forge-writes--forge-writes
+            effect: command
+            inputs:
+              spec: 08663f9546ed03d405ef2ea744c287cfd090348649f4aaa68342c116be4deec0
+              plan: 8ed4a8488341750dc4a9e57397ef469046ea79eb91bd4ba9a2dd8be25bd62629
+            product_head: d25a29487859a6037c5e367eb02c47ae6989790c
+            code_tree: c096b182e60d8e1374d82645934cce049f927c937cbcfd02cb9b8971192433ac
+            changes: []
+            predecessor: 841432518eef704717a2ae770473db568ab26b11f1b7305013942882fdfb293a
+            revision: 265fdcdf9f0f9854f431a6356f34af86be93d42f7b01f7e0a8006b23805a3c49
+            transitions: []
   implement:
     state: pending
     members:
