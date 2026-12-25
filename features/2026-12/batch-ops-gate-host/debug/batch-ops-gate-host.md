@@ -5,3 +5,8 @@
 ### repro-all · repro · All six defects reproduce at d4de945588
 
 Throwaway script against the worktree. #2094: a checkout declaring forge gitlab at gitlab.example.invalid, origin group/sub/project: ops_gate_cmd._forge gives RealGhClient, client_for(root) gives RealGlabClient. #2204: with profiles_config raising, ops_profiles answers [] and in_ops_profile False with container evidence. #2211: ops.yaml of 300,000 list items took 3.5 s before the 1,000,000 character refusal. #2225: a file added only in a hand merge commit is gone after Worktree.rebase_onto, which reports success. #1899 and #2195: read in the source (Gate.remote defaults to None and approve_remote returns; run_cmd and closeout print no --gate).
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2094 created=2026-12-25T10:39:25+00:00 -->
+### rc-2094 · root-cause · #2094: the client is chosen from a rebuilt bare URL, not from the checkout
+
+ops_gate_cmd._forge(https://host/repo) calls client_for_url, which has no MR path to read and answers github for a self-hosted GitLab. tester_cmd and ops_cmd._post_merge_forge do the same. The checkout is in hand, and client_for reads its declared forge. After selection, RealGlabClient.pr_view and the other gate reads raise UnsupportedForgeOperation, which is not in FORGE_ERRORS, so the command would still end in a traceback.
