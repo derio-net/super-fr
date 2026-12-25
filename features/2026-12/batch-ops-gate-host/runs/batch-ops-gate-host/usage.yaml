@@ -4,67 +4,151 @@ captures:
 - host: h-be4552e6
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-25T11:09:45+00:00'
+  captured_at: '2026-12-25T12:59:49+00:00'
   at:
   - resolve:debug
+  - deliver
   sessions:
   - session: 2dceeddc-0a2d-4a3c-9955-fb37878f4879
     role: main
     models:
       claude-opus-5-6:
-        input: 14938
-        cache_write: 387582
-        cache_read: 7771209
-        output: 70482
-        usd: 6.124289800000001
+        input: 73190
+        cache_write: 1908387
+        cache_read: 45422827
+        output: 287087
+        usd: 30.38616140000003
         usd_source: exact
     activity:
       implementation:
-        usd: 2.2889033156687533
-        turns: 14
+        usd: 12.994972857447383
+        turns: 84
       other:
-        usd: 1.426887132255545
-        turns: 22
+        usd: 11.207252498580047
+        turns: 144
       paperwork:
-        usd: 2.4084993520757014
-        turns: 17
+        usd: 6.183936043972587
+        turns: 47
     steps:
       (outside run):
-        usd: 0.6897007450045474
+        usd: 0.6657081205674941
         turns: 8
         input: 1542
         cache_write: 78637
         cache_read: 451578
         output: 2442
       debug:
-        usd: 5.4345890549954525
-        turns: 31
-        input: 13396
-        cache_write: 308945
-        cache_read: 7319631
-        output: 68040
+        usd: 27.942965316997277
+        turns: 183
+        input: 54728
+        cache_write: 1721626
+        cache_read: 42095868
+        output: 273341
+      review:
+        usd: 1.3562617633248557
+        turns: 13
+        input: 9107
+        cache_write: 103221
+        cache_read: 1734570
+        output: 10286
+      deliver:
+        usd: 0.42122619911038917
+        turns: 6
+        input: 7813
+        cache_write: 4903
+        cache_read: 1140811
+        output: 1018
     steps_by_role:
       main:
         (outside run):
-          usd: 0.6897007450045474
+          usd: 0.6657081205675012
           turns: 8
           input: 1542
           cache_write: 78637
           cache_read: 451578
           output: 2442
         debug:
-          usd: 5.434589054995453
-          turns: 31
-          input: 13396
-          cache_write: 308945
-          cache_read: 7319631
-          output: 68040
+          usd: 15.183791343434395
+          turns: 103
+          input: 49516
+          cache_write: 459160
+          cache_read: 32352382
+          output: 145550
+        review:
+          usd: 0.4430388579314474
+          turns: 5
+          input: 8549
+          cache_write: 3979
+          cache_read: 1131916
+          output: 2835
+        deliver:
+          usd: 0.42122619911038917
+          turns: 6
+          input: 7813
+          cache_write: 4903
+          cache_read: 1140811
+          output: 1018
+      subagent:
+        debug:
+          usd: 12.759173973562882
+          turns: 80
+          input: 5212
+          cache_write: 1262466
+          cache_read: 9743486
+          output: 127791
+        review:
+          usd: 0.9132229053934084
+          turns: 8
+          input: 558
+          cache_write: 99242
+          cache_read: 602654
+          output: 7451
     units:
       step/debug:
         orchestrator:
-          usd: 4.644941205076002
-          turns: 28
-          input: 13390
-          cache_write: 218664
-          cache_read: 6918893
-          output: 62666
+          usd: 0.19713642690785635
+          turns: 1
+          input: 2
+          cache_write: 1701
+          cache_read: 559796
+          output: 927
+      step/review:
+        orchestrator:
+          usd: 0.4430388579314474
+          turns: 5
+          input: 8549
+          cache_write: 3979
+          cache_read: 1131916
+          output: 2835
+        agent:
+          usd: 0.9132229053934084
+          turns: 8
+          input: 558
+          cache_write: 99242
+          cache_read: 602654
+          output: 7451
+      step/deliver:
+        orchestrator:
+          usd: 0.4074438998112559
+          turns: 4
+          input: 4346
+          cache_write: 4903
+          cache_read: 1137024
+          output: 892
+      (unattributed):
+        subagent:
+          usd: 12.759173973562882
+          turns: 80
+          input: 5212
+          cache_write: 1262466
+          cache_read: 9743486
+          output: 127791
+    briefs:
+      OpsGateHostReviewer: 3007
+      OpsGateFinalReviewer: 2706
+      OpsGateDeltaReviewer: 2233
+      OpsGateCloseReviewer: 2440
+      OpsGateRecordReviewer: 2514
+      OpsGateLastReviewer: 2342
+      OpsGateHeadReviewer: 2358
+      step/review: 2050

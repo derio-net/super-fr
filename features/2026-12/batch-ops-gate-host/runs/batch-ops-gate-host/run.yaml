@@ -125,8 +125,10 @@ steps:
           reviewer: OpsGateDeliveredReviewer
           findings: gitlab-gate-acting,bare-url-callers,fix-2094,fix-1899,fix-2195,fix-2204,fix-2211,fix-2225,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-19,earlier-20,earlier-21,earlier-22,earlier-23
   deliver:
-    state: running
-    at: '2026-12-25T12:57:05+00:00'
+    state: done
+    at: '2026-12-25T12:59:48+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2248
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 6fafcd964b12ea1c03e4332f3914156d775af02bcd29caeaa817b90c4559c62a
             revision: 04e8b3c52469e059c5c7d86706bd2737106bdf41a4849cd7cdf8947410a03019
             transitions: []
+            receipt: 1858a8ed2def6201340d72ee04e5f4e8293c11c778cbb09ee119e7e59439bbe7
+            results: {}
           harness: omp
           session: 2dceeddc-0a2d-4a3c-9955-fb37878f4879
+          returned: '2026-12-25T12:58:26+00:00'
+          outcome: done
+        evidence:
+          tests: ci:d8ee4e1e37c795c1d34e4978be175c35c006ed34+ea4aed0d0f7035668544abe6b234222ba7eca5ae;proof=d3fe6a15a11d467eb20e7d230c376ca497b98f94.d4af75026fceb9881718aa333244fe76d3f005c37443f08522f3e5a83afb40d7;tree=4a05d224c633a1cd78fa16bb5189d5cf53da0d811bc6b51bdcbff3249aff3760
+          docs: ea4aed0d0f7035668544abe6b234222ba7eca5ae:0f3e8e3b9dd2fadabbe06dc2eeb211a89af4e5ccf3684de67b4ce12f401543ea
+          tester-pre: none:ad966a6a4cd3cfa8ac709d2456d47d3adc977cbe768732b8ef0ab4eb60c27ea6
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
