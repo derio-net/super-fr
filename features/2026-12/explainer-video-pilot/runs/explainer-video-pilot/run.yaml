@@ -206,14 +206,5 @@ execution:
   7.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   7.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   7.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
-stop_after:
-  step: brainstorm
-paused: true
-handoff:
-  result: 'brainstorm: done'
-  artifacts:
-  - run:2026-12-explainer-video-pilot#536aabeaff89e2a1329049054206016702f06fc97c776fd106d70e8cc9bfe761
-  open_decisions: []
-  next_action: spec-review
 driver: standalone
 fr_version: 11.7.7
