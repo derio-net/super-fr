@@ -209,7 +209,7 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
     layout = layout_for(root, read_only=True)
     here = read_specs(root)
     try:
-        there = landed_specs(view) if view.ref is not None else Specs([], [], [], set())
+        there = landed_specs(view) if view.ref is not None else Specs([], [], [])
         features = [*layout.features()]
         if isinstance(view, PlacementView):
             features += view.layout().features()
@@ -220,11 +220,7 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
         return view.ref is None or _added_here(path, view.ref, now)
 
     unread = [*there.unread, *there.malformed]
-    unread += [
-        u
-        for u in (*here.unread, *here.malformed)
-        if u.name not in there.names and added(u.path, "unreadable")
-    ]
+    unread += [u for u in (*here.unread, *here.malformed) if added(u.path, "unreadable")]
     for spec in unread:
         if not spec.archived:
             raise EpicError(

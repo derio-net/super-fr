@@ -57,8 +57,6 @@ class Specs:
     """Each spec whose `epic:` key is present and malformed."""
     unread: list[UnreadSpec]
     """Each spec whose front matter cannot be read."""
-    names: set[str]
-    """What every one of them is called, whether it names an epic or not."""
 
 
 def spec_epic(path: Path, text: str | None = None) -> tuple[str, str] | None:
@@ -139,9 +137,8 @@ def spec_name(layout: Layout, path: Path) -> str:
 
 def _sorted_out(specs: Iterable[tuple[Path, str, str | None, bool]]) -> Specs:
     """Each of *specs*: its path, what it is called, its text when already read, archived?"""
-    out = Specs([], [], [], set())
+    out = Specs([], [], [])
     for path, name, text, archived in specs:
-        out.names.add(name)
         try:
             named = spec_epic(path, text)
         except SpecUnreadError as e:
@@ -191,7 +188,6 @@ def landed_specs(view: ArtifactView) -> Specs:
     out = _sorted_out(found)
     for p in problems:
         name = p.feature or p.key
-        out.names.add(name)
         out.unread.append(UnreadSpec(name, p.why, done.get(name, False), Path(name)))
     return out
 

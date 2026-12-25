@@ -505,6 +505,27 @@ def test_work_that_has_not_landed_is_still_found(
     assert "resume 2026-12-x on branch feat/x" in run_intake(fixture.root, 11, "feat/new")[0]
 
 
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("landed", [True, False])
+@pytest.mark.parametrize("line", ["epic: demo/S1", "made: 2026-13-45\nepic: demo#S1"])
+def test_a_key_the_checkout_added_and_nobody_can_read_stops_intake(
+    kind: str, landed: bool, line: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    fixture = placed(kind, tmp_path)
+    _seed(fixture, CHART)
+    wt = placement_worktree(fixture)
+    if landed:
+        _push_feature(fixture, tmp_path, {"spec.md": SPEC.replace("epic: demo#S1\n", "")})
+        git(wt, "fetch", "-q", "origin")
+        git(wt, "merge", "-q", "--ff-only", f"origin/{fixture.branch}")
+    here = wt / fixture.prefix / OTHER
+    here.mkdir(parents=True, exist_ok=True)
+    (here / "feature.yaml").write_text(FEATURE_YAML)
+    (here / "spec.md").write_text(SPEC.replace("epic: demo#S1", line))
+    refusal, _ = run_intake(fixture.root, 11, "feat/new")
+    assert "cannot tell whether demo#S1 is started: spec 2026-12-x" in refusal
+
+
 def test_two_features_on_one_child_do_not_lock_each_other_out(
     tmp_path: Path, forge: FakeGhClient
 ) -> None:
