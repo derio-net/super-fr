@@ -185,8 +185,8 @@ driver, so a variable you export never reaches the session. This file does.
   profile is refused, also with `FR_ISOLATION_TARGET=devcontainer`: remove the workspace first.
   With `FR_ISOLATION_TARGET=worktree` you accept a workspace without that profile's access.
 - When fr cannot read or use the file, each command that must pick a mode stops and names it.
-  Those are `fr isolation up` and `fr run start` for a new workspace, and `fr isolation gc`.
-  `fr isolation verify-merge` is one too, for a workspace that is gone. With `FR_ISOLATION_TARGET` set, fr
+  Examples are `fr isolation up`, `fr run start` and `fr triage batch adopt` for a new
+  workspace, and `fr isolation gc`. With `FR_ISOLATION_TARGET` set, fr
   does not read the file for this.
 - An fr older than this key refuses a host file that has it. Upgrade fr on the host first.
 
