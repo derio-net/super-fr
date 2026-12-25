@@ -34147,6 +34147,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T10:57:23.800483Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46286,6 +46293,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T10:57:30.319088Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -48451,6 +48465,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T10:58:11.670650Z'
+    runner: herdr-core
+    handle: t1mh
+    branch: feat/batch-forge-writes
 - id: placement-text
   title: Messages and pages name the right place
   ids:
@@ -48609,6 +48629,20 @@ batches:
     pr: 2240
     head: c333f0cb7ae3b37ee57a6a6793e45b13911353da
     patch_id: 39cf5bef7536d635dd8fadb3d84c19af5941c50b
+  - kind: closeout
+    at: '2026-12-25T10:57:58.503364Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-quiet-leftovers
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T10:59:24.183982Z'
+    keys:
+    - super-fr#2197
+    - super-fr#2198
+    - super-fr#2202
+    - super-fr#2203
+    - super-fr#2205
+    - super-fr#2206
 - id: gate-records
   title: Gate records and evidence land where fr reads them
   ids:
@@ -53258,6 +53292,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T10:51:02.583798Z'
     detail: 'the train ends: landed quiet-leftovers'
+  - kind: queue_merged
+    at: '2026-12-25T10:56:45.685707Z'
+    main: ea4aed0d0f7035668544abe6b234222ba7eca5ae
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
