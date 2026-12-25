@@ -319,19 +319,22 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 (`default`, `variables`, `include`, `stages`, `workflow`, `image`, `services`, `cache`,
 `before_script`, `after_script`, `spec`). It installs `fr` in each of these cases:
 
-- its own lines hold an install line.
+- its own lines hold an install line, even one that is also in the `before_script:` that every
+  job shares (the top-level one or the one in `default:`).
 - a YAML alias, a merge key or `!reference` brings one into its scripts, and it is not a line of
-  the `before_script:` that every job shares (the top-level one or the one in `default:`).
-- that shared `before_script:` holds one, and the job is `acceptance-report` and runs it. The job
-  does not run it if its `inherit: default:` is `false` or a list without `before_script`, or if
-  the job or one that it names in `extends:` has a `before_script:` that does not repeat it.
+  that shared `before_script:`.
+- the job is `acceptance-report`, and a script that it runs holds one, wherever the script comes
+  from. The nearest `before_script:` is the one that runs: its own, else that of the jobs it names
+  in `extends:`, else the shared one. An `inherit: default:` that is `false` or a list without
+  `before_script` keeps the shared one out.
 
 `fr` cannot tell which other jobs use an install that every job shares, so it leaves their
 depth alone. If another job there runs an `fr` command that reads the history, set
 `GIT_DEPTH: "0"` in it, or in the top-level `variables:`.
 
-A template that holds an install line is itself such a job. A job that only names it in
-`extends:` is not, and gets the depth from the template.
+A template that holds an install line is itself such a job. Another job than `acceptance-report`
+that only names it in `extends:` is not: it gets the depth of the template, unless it sets its
+own.
 
 A GitLab job gets `GIT_DEPTH` from its own `variables:`, from a YAML anchor or merge key,
 or from the nearest job of the file it names in `extends:` (the last one named first).

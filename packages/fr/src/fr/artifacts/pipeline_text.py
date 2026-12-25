@@ -630,11 +630,10 @@ def _read_gitlab(text: str) -> _GitlabYaml | str:
             variables[name] = {k: v for k, v in held if k != "GIT_DEPTH"}
         lines = {line for s in _SCRIPTS for line in _install_lines(doc, job.get(s))}
         if name == _REPORT_JOB:
-            # what it takes from every job's script, or from a parent that repeats that one
-            taken = {line for got in scripts for line in _install_lines(doc, got[name])} & shared
+            # it reads the history: every install it runs counts, a parent's and the shared one too
+            lines |= {line for got in scripts for line in _install_lines(doc, got[name])}
             if shuts[name] is _UNSET and _lets_in(lets_default[name], "before_script"):
-                taken |= shared
-            lines |= taken
+                lines |= shared
         else:
             # one that repeats the shared script to add to it needs no more than the rest
             lines -= shared

@@ -1049,6 +1049,18 @@ def test_a_report_job_whose_template_adds_to_the_shared_install_gets_the_depth(
     assert after.count("GIT_DEPTH") == 1
 
 
+@pytest.mark.parametrize("extends", [".base", "[.base, .other]"], ids=["its-own", "a-parents"])
+def test_a_report_job_whose_depth_hides_that_of_the_installing_template_is_edited(
+    tmp_path: Path, extends: str
+) -> None:
+    shallow = '  variables:\n    GIT_DEPTH: "20"\n'
+    top = f".base:\n{_BEFORE}\n.other:\n{shallow}"
+    text = _shared(top, f"  extends: {extends}\n" + (shallow if extends == ".base" else ""))
+    after = _migrated(tmp_path, text)
+    assert 'GIT_DEPTH: "0"' in after[after.index("acceptance-report:") :]
+    assert '.other:\n  variables:\n    GIT_DEPTH: "20"\n' in after
+
+
 def test_a_reference_to_itself_or_to_nothing_ends(tmp_path: Path) -> None:
     top = ".x:\n  script: !reference [.x, script]\n  variables: !reference [.no, where]\n"
     _migrated(tmp_path, _gl(top + "\n"))
