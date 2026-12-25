@@ -4419,6 +4419,29 @@ def test_the_pass_that_voids_an_approval_leaves_facts_and_board_without_the_labe
     ]
 
 
+@pytest.mark.parametrize(("extra", "says"), [
+    ({}, "cannot tell whether"), ({"release": "train"}, "release_program"),
+])  # fmt: skip
+def test_an_unread_ci_none_is_never_told_as_a_wrong_setting(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    extra: dict[str, str], says: str,
+) -> None:  # fmt: skip
+    """The repo may well declare it; another refusal of the block stands on its own."""
+    from fr.triage.errors import TriageError
+
+    def unread(_: Any) -> bool:
+        raise TriageError("could not resolve host")
+
+    world.config = {"queue": {"ci": "none", **extra}}
+    monkeypatch.setattr(triage_batch_cmd, "ci_none_at", unread)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    why = str(driver._queue_refusal(world.facts(), REPO))
+    assert says in why and "Set `ci: push`" not in why, why
+
+
 def test_the_drivers_board_asks_for_the_label_in_a_ci_none_repo(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,

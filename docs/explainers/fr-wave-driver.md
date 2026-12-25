@@ -565,7 +565,8 @@ A looping driver sorts every failure into one of two kinds.
   driver waits. The wait starts at `--interval` and doubles after each failed pass in a row,
   up to 15 minutes (or `--interval`, if that is longer). The first pass that works resets it. After ten failed passes in a row,
   the driver stops, as if it had met a refusal. A pass that meets the forge's rate limit is
-  neither kind: the driver waits until the limit resets, and it does not count toward the ten.
+  neither kind and does not count toward the ten: the driver waits until the limit resets or,
+  when the forge gives no reset time, for `--interval`, doubling up to 15 minutes.
 - A **refusal** is one that only you can fix: another writer moved the state ref, another
   driver holds the scope, the forge cannot do what the driver asked, or a setting fr reads
   strictly is wrong. The driver stops with exit 2 and keeps its lease. It writes the

@@ -434,9 +434,10 @@ class QueueMixin(DriverState):
             )
         refusal = partial(queue_refusal, self._queue_block(facts, repo),
                           versioned=facts.config_for(repo).version is not None)  # fmt: skip
-        why = refusal(ci_none=self._ci_none(repo))
+        none = self._ci_none(repo)
         unread = self._ci_unread.get(repo)
-        if why is not None and unread is not None and refusal(ci_none=True) is None:
+        why = refusal(ci_none=none or unread is not None)  # what does not hang on that read
+        if why is None and unread is not None and refusal(ci_none=False) is not None:
             self._queue_again.add(repo)
             return f"cannot tell whether {repo} declares `ci none` ({unread}): held"
         return why or self.unattended_hold(repo)  # push-settings-gate R8
