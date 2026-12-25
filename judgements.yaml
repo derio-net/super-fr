@@ -33783,6 +33783,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T02:48:23.374865Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45558,6 +45565,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T02:48:28.474889Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -47572,6 +47586,11 @@ batches:
     runner: herdr-core
     handle: t1m7
     branch: fix/batch-epic-intake
+  - kind: approval
+    at: '2026-12-25T02:46:05.386139Z'
+    pr: 2236
+    head: 1cdbcdc36c3abb402788ea8a695dfd769e8d528d
+    patch_id: 71f893aec933eab75c61ecaac11e54a88572b2e2
 - id: triage-board-fixes
   title: The triage board tells the truth
   ids:
@@ -52341,6 +52360,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-25T02:14:15.568187Z'
     main: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d
+  - kind: train_open
+    at: '2026-12-25T02:47:27.622791Z'
+    base: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d
+    members:
+    - batch: epic-intake
+  - kind: queue_built
+    at: '2026-12-25T02:48:11.472429Z'
+    slot: 1
+    sha: 0645d94adcacecd92345287d57ddf730a83311ff
+    entry:
+      batch: epic-intake
+    head: 1cdbcdc36c3abb402788ea8a695dfd769e8d528d
+    patch_id: 71f893aec933eab75c61ecaac11e54a88572b2e2
+    base: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d
+    parent: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d
+    release:
+      sha: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
+      kind: final
+      version: 11.6.0
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
