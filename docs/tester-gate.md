@@ -23,12 +23,12 @@ no `gate:tester-passed` beside it, the Tester gate is held, and the final releas
 machine, at your terminal, from a checkout that holds the run. It is the counterpart of
 `fr ops gate`, which walks the DevOps stage (see [the DevOps gate](explainers/fr-devops-gate.md)).
 
-<!-- site:illustration testtrack -->
-
 Most of this page is about a run that has a plan. A fix with no plan (a **planless fix**) has a
 shorter walk, before and after its merge. "How do you run it?" and "What are the stages?" say
 what is different for it. The sections about probes, trust, hand-offs, records and resets do not
 apply to it.
+
+<!-- site:illustration testtrack -->
 
 ## How do you run it?
 

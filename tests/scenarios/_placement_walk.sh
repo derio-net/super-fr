@@ -13,7 +13,7 @@
 # the deliver ticket, then resolves against the stateful fake forge of `walk_github_forge`:
 # the PR check, its body, the gate labels and the obligations marker (none of the last two
 # under stealth). Then the close-out the brief names: `fr push`, a merge commit on origin's
-# default branch, `fr pickup --run` and `fr archive --branch` from the base clone,
+# default branch, `fr pickup --run` and `fr closeout feature` from the base clone,
 # `fr isolation down`.
 
 # walk_fake_forge: a `gh` first on PATH that serves $FAKE_PR_BODY for `pr view --json
@@ -512,14 +512,13 @@ walk_closeout() {
   expect_grep "Run this from $( [ "$FR_PLACEMENT" = stealth ] && echo "$here" || echo "$(cd "$base" && pwd -P)" )" \
     "$(printf '%s' "$out" | tr '\n' ' ')" "the brief names where to run the close-out"
   expect_grep "run the spec's Test Plan: .*spec\.md" "$out" "the brief reads the spec where it lives"
-  expect_grep "fr archive --branch $branch" "$out" "the brief archives the branch"
-  refuse_grep 'housekeeping|git add -A|isolation up --branch chore/' "$out" \
+  expect_grep "fr closeout feature --feature $branch" "$out" "the brief closes the feature out"
+  refuse_grep 'housekeeping|git add -A|isolation up --branch chore/|fr archive --branch' "$out" \
     "the brief brings up no housekeeping workspace or PR under this placement"
   run_fr out closeout outcome --run "$run" --step 1 --ran --evidence "the unit tests pass"
   require_exit 0 "$out"
-  run_fr out archive --branch "$branch"
+  run_fr out closeout feature --feature "$branch"
   require_exit 0 "$out"
-  expect_grep "recorded: $branch merged at" "$out" "archive records the merge (R25)"
   # ...and pushed it: the remote state branch holds the feature's merged record.
   # WALK_STATE = "<bare git dir> <branch> <prefix>" (quiet: origin's `fr`; stealth: the
   # tracking repo's branch below the target's directory).
