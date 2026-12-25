@@ -21,15 +21,15 @@ They land as one pull request.
 | R7 | When an ops-post instance holds the PR before the instance being passed, and the run is a fix with no plan, the refusal names commands such a run accepts, never `fr ops gate --run <id>`. A run with a plan gets the refusal it gets today. (#2246) |
 | R8 | When recorded evidence still holds the tester gate of a fix with no plan, `fr gate pass` names `fr tester gate --run <id> --yes`, which records its steps, and neither `fr closeout outcome` nor `fr acceptance set-status`. (#2247) |
 | R9 | When a Test Plan step was recorded as owed more than once, only the latest owed entry of that step can be open. An earlier one is never reported as owed, never filed, and never shown as debt. (#1819) |
-| R10 | An issue filed for an earlier owed entry of a step counts as filed for the latest one: nothing asks to file it again, and discharging the step closes it. (#1819) |
+| R10 | An issue filed for an earlier owed entry of a step counts as filed for the latest one: nothing asks to file it again, and discharging the step closes it. An entry written after the earlier one was discharged starts anew, with no issue. (#1819) |
 | R11 | Owed entries that are not of the same Test Plan step never replace each other, even when they carry the same key. (#1819) |
-| R12 | A spec that exists and cannot be read as UTF-8 text is refused by `brainstorm`, every spec review and `deliver`, with the reason. A run with no spec, or whose spec file is not there, passes `deliver`'s prose check as today. (#1895) |
+| R12 | A spec that exists and cannot be read as UTF-8 text is refused by `brainstorm`, every spec review and `deliver`, naming the read error and not a missing section. A run with no spec, or whose spec file is not there, passes `deliver`'s prose check as today. (#1895) |
 | R13 | The `consumer-pipeline` migration pins an install line that has flags before the quoted fr URL, or a command after it, or both. It changes the URL's ref and the trailing comment, and keeps every other byte of the line. (#1930) |
-| R14 | Such a pinned line is read as pinned by the version reader, the validator and the stale-pin warning. A line the migration cannot edit safely is still refused before a byte moves: a line that continues on the next one, a `#` in the command after the URL, or quotes that do not close on the line. (#1930) |
-| R15 | A GitLab job has full history when the `GIT_DEPTH` it gets is `0`, whether the job sets it, a YAML anchor or merge key brings it, or a job of the same file it names in `extends:` sets it, nearest parent first. The migration then adds nothing to that job. (#1931) |
+| R14 | Such a pinned line is read as pinned by the version reader, the validator, the stale-pin warning and `repin`, which moves only its commit and its tag. A line the migration cannot edit safely is still refused before a byte moves: a line that continues on the next one, a `#` after the URL that does not start a comment outside every quote, or a quote that does not close on the line. (#1930) |
+| R15 | A GitLab job has full history when the `GIT_DEPTH` it gets is `0`, whether the job sets it, a YAML anchor or merge key brings it, or a job of the same file it names in `extends:` sets it, nearest parent first, or the top-level `variables:` do and the job's `inherit:` lets them in. The migration then adds nothing to that job. (#1931) |
 | R16 | When a job takes its whole `variables:` mapping through a merge key and its depth is not `0`, the migration refuses, because a `variables:` of its own would replace the inherited mapping. A pipeline that cannot be parsed as YAML is read by its lines, as today. (#1931) |
 | R17 | The conversion check reports a plan that is still open and whose run branch the conversion lost, gained or changed, also when the plan is in the same debt list on both sides. (#2090) |
-| R18 | The conversion check reports a plan that is stale on both sides with another last activity. When the difference comes only from commits that moved the plan's files without changing their content, it is listed as expected, with that reason. A plan that changed its debt list is reported in every case. (#2090) |
+| R18 | The conversion check reports a plan that is stale on both sides with another last activity. When the difference is only that the conversion dates a plan by the files it still has, and those files' dates agree, it is listed as expected, with that reason. A plan that changed its debt list is reported in every case. (#2090) |
 | R19 | `fr init scaffold` treats an empty `profiles:` key as no profiles, under `repo` and when it composes the proposal for the configuration branch. (#2166) |
 | R20 | A profile declaration whose `profiles:` is not a mapping is refused by `fr init scaffold` before it writes any file. (#2166) |
 | R21 | Names of `.devcontainer/` directories are printed without control characters in the host-worktree notice and in the refusals that list the profiles. (#2241) |
@@ -38,8 +38,9 @@ They land as one pull request.
 
 ### The switch (R1, R2)
 
-`quiet._SOURCE` already is the switch's name, `origin/fr-config:.fr/settings.yaml`. `quiet.py`
-exposes it as `SWITCH_SOURCE`; `move.py`'s two `switched:` lines and `unreachable()` use it. The
+`quiet._SOURCE` is the switch's git address, `refs/remotes/origin/fr-config:.fr/settings.yaml`, and
+stays as it is. `quiet.py` gains the name to print, `SWITCH_SOURCE`, without `refs/remotes/`;
+`move.py`'s two `switched:` lines and `unreachable()` use it. The
 remedy says that `--no-fetch` reads the last fetched `origin/fr-config` and `origin/fr`, as
 `fetch_switch` prints. The module docstring and `read_switch`'s name the switch file, and the old
 location only as the one that is refused since fr 9.2.
@@ -47,8 +48,8 @@ location only as the one that is refused since fr 9.2.
 ### Help texts (R3, R4)
 
 `cli.py` registers `fr status` with a `help=` that hides the docstring. The override goes. The
-docstring's first line stays as it is, so the generated command list does not change; the rest
-names "the repo's plans" in place of `docs/fr/plans/`. `_sweep_lists`'s docstring follows.
+docstring's first line becomes the text that is registered today, so the generated command list
+does not change, and what the first line said moves into the next paragraph; the rest names "the repo's plans" in place of `docs/fr/plans/`. `_sweep_lists`'s docstring follows.
 
 `report --out`: under `repo` the default is `docs/acceptance/report.html`; under quiet and stealth
 it is the same relative path below the feature's directory. The text puts the placement before the
@@ -83,44 +84,57 @@ a plan and for the tester gate. The driver never passes a planless run's gate: i
 
 ### Owed entries of one step (R9, R10, R11)
 
-`journal/model.py` gets one private function that maps each earlier owed entry to the latest owed
-entry of the same step: the same `spec:<slug>#step<n>` key in the same journal. `open_owed_ids`
-leaves the earlier ones out. `owed_filed_as` gives the latest one the filing of the nearest earlier
-one when it has none of its own, and keeps the earlier entries' own. Every reader goes through
-these two, so none changes. An outcome that is not owed supersedes nothing here: `--no-discharge`
+Two owed entries are of the same step when they carry the same `spec:<slug>#step<n>` key in the same
+journal. `journal/model.py` walks the entries in order. `open_owed_ids` leaves out every owed entry
+of a step but the last. `owed_filed_as` gives a new owed entry the filing of the entry it replaces,
+only while that one is still open when the new one is written; a filing of its own replaces it. So a
+step that is owed again after its discharge starts with no issue. Every reader goes through these
+two, so none changes. An outcome that is not owed supersedes nothing here: `--no-discharge`
 records one on purpose without discharging. `plan_filing` says "superseded by" for an earlier
 entry.
 
 ### An unreadable spec (R12)
 
-`spec_prose_refusal` returns None only for a missing file, and otherwise names the spec and the
-error. `spec_shape_problem` does the same, so the two checks agree. `spec_test_plan_refusal` runs
-after them and stays as it is.
+`spec_prose_refusal` returns None only for a missing file, and otherwise says that the spec cannot be
+read, and why. `spec_shape_problem` runs before it and keeps answering None for such a spec, as its
+docstring says: the refusal is then the one that names the cause, not one about a missing
+`## Design shape`. `spec_test_plan_refusal` runs after and stays as it is.
 
 ### Consumer pipelines (R13 to R16)
 
-`UNPINNED_INSTALL` matches `uv tool install`, any flags, the quoted URL, the rest of the command
-and the trailing comment, as named groups. The migration rebuilds the line from them: the pinned
-URL in place of the old one, and `# <tag>` in place of the comment. A rest that ends in `\` or holds
-a `#`, or a line whose quotes do not pair, does not match, and is refused as today. `PIN_RE` allows
-the rest of a command between the quote and `# <tag>` on the same line.
+One function in `pipeline_text.py` replaces `UNPINNED_INSTALL`. It takes a line apart into what is
+before the URL (which ends in `uv tool install`, any flags and the opening quote), the URL, the rest
+of the command and the comment. The comment starts at the first `#` that follows a blank and is
+outside every quote, read from the start of the line. The function gives nothing, and the migration
+refuses as today, when a quote is open at the end of the line, or the rest holds a `#` or ends in a
+backslash. So the comment inside `- 'uv tool install "…" # note'` is refused and keeps its closing
+quote. The migration puts the pinned URL and `  # <tag>` in place of the old URL and comment.
+
+`PIN_RE` allows the rest of a command between the closing quote and `# <tag>`, on the same line.
+`repin`, which `fr run start` calls, replaced everything it matched; it now replaces the commit and
+the tag alone.
 
 For GitLab, `pipeline_text` parses the text once with fr's loader for foreign YAML, with unknown
 tags such as `!reference` read as nothing, and asks it one question per job: which `GIT_DEPTH` does
 the job get. Merge keys and aliases are resolved by the parser; `extends:` is followed as GitLab
 does, the last parent first, with a guard against cycles, and a parent that is not in the file
-gives nothing. Lines stay the only thing the edit works on.
+gives nothing. The top-level value reaches a job unless its `inherit: variables:` is false or a list
+without `GIT_DEPTH`. Lines stay the only thing the edit works on.
 
 ### The conversion check (R17, R18)
 
 `debt/engine.py` moves the plan-to-branch mapping of the open plans out of `compute` into a function
 that `compute` and the check both call. The check compares the two mappings by plan name.
 
-For a plan stale on both sides with different last activities and the same branch, the check reads
-the plan directory's commits on each side from the newest, skips a commit that only put there
-content its parent already held somewhere, and compares the first date that is left. The same date:
-expected, with the reason. Another date: a difference. Changes of the debt list are compared before
-this and are never explained away.
+For a plan stale on both sides with different last activities and the same branch, the check asks
+where the difference comes from. The conversion writes each file the plan still has with the dates
+of its own versions (`convert._versions`). A commit of the old branch that only took a file away
+from the plan therefore has no counterpart, and commits dated out of order can end in another one.
+So the date to expect is the newest among the last commits of the files that the plan's old
+directory still holds. When the converted directory has that date, the difference is expected, and
+the line gives both dates and the reason. Any other date is a difference: what the check expects is
+read from the old branch alone, so no commit of the conversion can explain itself. Changes of the
+debt list are compared before this and are never explained away.
 
 ### Scaffold (R19, R20)
 
@@ -128,6 +142,22 @@ One reader of the `profiles:` mapping in `scaffold.py` returns an empty mapping 
 empty key and raises `IsolationError` for anything else. `_resolve_ops`, `_branch_declarations` and
 `_update_profiles_yaml` use it. `_resolve_ops` skips the file when `--ops` or `--no-ops` is given, so
 the check also runs in `_compose`, which is before the first write.
+
+### Where the plan differs
+
+Where the plan and this spec differ, the spec holds. Three steps of the plan change with it:
+
+- P1.T1.S1: the first line of `fr status --help` is the registered text of today.
+- P1.T4.S2 and P1.T4.S3: `shape.py` is not changed. The refusal at `brainstorm` and at the spec
+  reviews names the read error and not `## Design shape`.
+- P1.T6.S1: "a last commit that only moved the files" is a last commit that only took a file away,
+  and the test for it has two neighbours that stay differences: a conversion that dates the plan
+  later, and one that dates it earlier than its files.
+
+The tests also cover: `repin` over a line with flags and a following command, which keeps both; the
+quoted comment above, refused byte-identically; a step owed again after its discharge, open and with
+no `filed_as`; three owed entries of which the first was filed; `inherit: variables: false`, and a
+list with and without `GIT_DEPTH`.
 
 ### Printed names (R21)
 
@@ -148,21 +178,24 @@ The host-worktree notice and `resolve_profile`'s two refusals use it.
 -       fr archive --branch <b>
 +       fr closeout feature --feature <b>
       followup.py            # the ops-post route of a planless run, one wording
+    tester/post.py           # prints that wording too
     verification/labels.py   # order_refusal and pass_gate know a planless run
     commands/gate_cmd.py     # the way out of a blocked planless tester pass
     commands/status_cmd.py   # the docstring
     commands/acceptance_cmd.py  # --out and --feature help
     cli.py                   # `fr status` shows its docstring
     journal/model.py         # open_owed_ids, owed_filed_as: the latest entry of a step
-    ops/prose.py, shape.py   # an unreadable spec is refused
-    acceptance/pin.py        # PIN_RE
+    journal/file.py          # says which entry superseded an earlier one
+    ops/prose.py             # an unreadable spec is refused
+    acceptance/pin.py        # PIN_RE, repin
     artifacts/
-      pipeline_text.py       # UNPINNED_INSTALL, the GIT_DEPTH a GitLab job gets
+      pipeline_text.py       # takes an install line apart; the GIT_DEPTH a GitLab job gets
       consumer_pipeline.py   # rebuilds the install line from its parts
     isolation/
       scaffold.py            # reads `profiles:` before the first write
       types.py               # profile names without control characters
       hostworktree.py        # the notice
+  docs/explainers/01-fr-goal.md  # describes the quiet and stealth brief
 ```
 
 ## Verification

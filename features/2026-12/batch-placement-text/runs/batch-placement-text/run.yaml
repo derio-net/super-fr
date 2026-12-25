@@ -3,7 +3,7 @@ run: 2026-12-batch-placement-text
 workflow: fr-goal-light@2
 branch: feat/batch-placement-text
 started: '2026-12-25T13:27:08+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-25T13:37:55+00:00'
+    state: done
+    at: '2026-12-25T13:53:00+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -175,11 +175,22 @@ steps:
             predecessor: 602cb97eb59393891140de7269db5d89dea1e917af819deedb7fc006ed6df546
             revision: 6c474bb4df82ddee988e95766ada74dc0d630801a45ec0826e2361b554a83d91
             transitions: []
+            receipt: 290ff739f7340b0a0d0bd007af1c4225f47c8ec4f0b7fcf8e6073ae40ee632e7
+            results:
+              spec: 9de97deb8f8aaae353973c95101ef985ee27b53071d07cb0e22e22b92f496510
+          agent: PlacementTextSpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T13:52:42+00:00'
+          outcome: done
+        evidence:
+          review: spec-plan-review-1
+          reviewer: PlacementTextSpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9
   plan-review:
     state: pending
   implement:
