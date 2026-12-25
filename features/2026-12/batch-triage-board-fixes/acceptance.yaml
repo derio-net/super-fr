@@ -54,9 +54,12 @@ rows:
       the pages to the driver
     origin:
     - spec:2026-12-batch-triage-board-fixes#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_kanban_cmd.py
+      - super-fr:tests/unit/test_triage_collect_partial.py#test_before_write_runs_before_any_state_write_and_a_raise_writes_nothing
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: none
   - id: issue-reference-refused
     capability: Triage issue commands
