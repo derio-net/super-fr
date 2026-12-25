@@ -120,3 +120,8 @@ triage_batch_cmd.py:15 and the fr-triage skill with its mirrors. old_open is fil
 ### d-r8 · finding [open] (reviewer: in scope) · The fr-origins skill still says origins check always exits 0
 
 fr-origins SKILL.md:30 and its mirrors: the claim d-r6 corrected in the help.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-25T15:35:48+00:00 state=open review_scope=out -->
+### d-r9 · finding [open] (reviewer: out of scope) · The cli.md sync tests fail when they run without the rest of the suite
+
+tests/conftest.py:434 imports fr.commands.triage_kanban_cmd before fr.commands.triage, so `fr triage batches` is registered before `admit` and the generated tree differs from docs/reference/cli.md. test_tripwire_readme_sync.py and test_readme_sync_gate.py run alone: 3 failed. The reviewer saw the same on origin/main. A larger selection of tests passes, and so does CI on main.
