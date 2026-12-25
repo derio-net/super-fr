@@ -1,0 +1,195 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Claims, locks, adopt, trusted accounts and redaction (R1-R10)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - claims-follow-the-commands-policy
+  - lock-files-are-private
+  - adopt-asks-before-close-and-delete
+  - debt-writes-trust-pr-authors
+  - camel-case-tokens-are-masked
+  - debt-bot-is-known-by-account-type
+  tier: standard
+  files:
+  - packages/fr/src/fr/file_lock.py
+  - packages/fr/src/fr/git_policy/writer.py
+  - packages/fr/src/fr/git_policy/sites.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/debt/render.py
+  - packages/fr/src/fr/commands/debt_cmd.py
+  - packages/fr/src/fr/commands/acceptance_cmd.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/commands/journal_cmd.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/epic/guards.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - packages/fr/src/fr/triage/*.py
+  - tests/unit/*.py
+  - docs/**
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: A camelCase token is masked (R9)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: in tests/unit/test_debt_render.py, `redact` masks the value of `refreshToken=v`, `apiToken: v`, `"accessToken": "v"`, `authtoken=v`, `REFRESH_TOKEN=v`, and a value on an indented next line. It leaves `/token=x` as a URL path segment, `maxTokens: 5`, `tokenizer: bpe` and `token_count=5` alone. Run `uv run pytest tests/unit/test_debt_render.py -q --no-cov`: the camelCase cases fail.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: the second alternative of `_TOKEN_PARAM` in `debt/render.py` becomes a word that ends in `token` (`\b\w+token`), and the comment above it says so. Time `redact` on a 60,000-character body of one word and of many words: it stays linear. Same tests green. Commit.
+- number: 2
+  title: The workflow's bot is known by its account type (R10)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: `github-actions[bot]`, `app/github-actions` and `github-actions` with `is_bot: true` are the bot; `github-actions` with `is_bot` false or absent is not. Assert it at each reader: `debt_cmd._trusted` (test_debt_issue.py), `acceptance comment`'s own-comment lookup inside Actions with a GraphQL-shaped and a REST-shaped comment record, `triage.debt.is_trusted_digest` and `intake._admitted_otherwise` (test_triage_login_sites.py, whose `GitHub-Actions` case turns round), and `collect._issue`, which stores a bare bot login as `x[bot]` and leaves `x[bot]`, `app/x` and a user's login as they are.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: drop the bare entry from `BOT_LOGINS`; `debt_cmd._trusted` and `acceptance_cmd` compare with `fr.triage.logins.matches` and the record's `is_bot` (`record_is_bot`); `acceptance_cmd._login` goes if nothing else needs it; `collect._issue` keeps the type in the string. Grep `BOT_LOGINS` and `github-actions` over `packages/*/src` for a reader missed. Same tests green. Commit.
+- number: 3
+  title: A lock file only its user can touch (R2, R3, R4)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_file_lock.py. The lock path is a link to an existing and to a missing file: `FileLockUnsafe`, the target neither created nor changed. The path is a directory or a FIFO: refused, and the FIFO never blocks. A new directory is 0700 and a new file 0600 whatever the umask. The user's own directory at 0775 and 0777 loses group and other write and the lock is taken; the user's own 0644 file becomes 0600. A directory and a file owned by another user (fake `st_uid` through `os.fstat`/`os.stat`): refused, nothing created. `FileLockUnsafe` is a `FileLockError` and no `FileLockHeld`.
+  - id: P1.T3.S2
+    text: |-
+      RED: the callers. test_triage_state_write_lock.py: an unsafe lock is `StateLockUnenforced` at once, with no sleep, naming the directory and FR_TRIAGE_LOCK_DIR; a holder note that is a link, or another user's, reads as "an unnamed holder". `replacement_scope_lock` and `state_home.hold_shared` turn an unsafe lock and an `OSError` into a `TriageError` naming FR_TRIAGE_LOCK_DIR. test_capacity_ledger.py: an unsafe lock is a `CapacityError`.
+  - id: P1.T3.S3
+    text: |-
+      GREEN: `FileLockUnsafe` and `open_lock_file(path)` in `file_lock.py` (directory first, then `os.open` with `O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK`, then `fstat`), used by `exclusive_file_lock` and `hold_shared`; the probe opens with `O_NOFOLLOW` too; the holder note is read through a judged descriptor. The user's id is `os.geteuid()`. The tests of P1.T3 and `test_triage_state_sync.py -k lock` green. Commit.
+- number: 4
+  title: A claim follows its command's policy (R1)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: test_triage_claim_writes.py: each of `claim`, `refresh`, `release`, `settle_closed` and `take` given a policy that forbids labels or comments writes nothing and reads no settings through the client, one given a reason (str) refuses with it, and one given none reads through the client as today. A driver test: a checkout whose settings forbid comments while the forge's allow them plans and writes no claim, and the other way round writes it. A dispatch test with `checkout_path` for the same two cases.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: `policy=` on `quiet_block`, `_gate` and the five writers (`take` passes it on to `claim`); `ClaimEnv.policy_of`, which `execute` asks per repo; `wave_driver_snapshot._claim_plan` sets it to `self.policy` with the pass's facts; `dispatch_batch` and `batch cancel` set it to their checkout's `local_policy`, an unreadable one as its reason. The guard texts in test_tripwire_forge_writes.py name the new source. Same tests green. Commit.
+- number: 5
+  title: Adopt asks before it closes and deletes (R5)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: in tests/unit/test_batch_adopt_push_gate.py. With `git.push: ask` the preview and the question name the deletion of the old branch; with `git.pr: ask` they name the closing of the old PR; a run where the new PR and branch already exist, so that only the close and the delete remain, still asks. Declined or without a terminal: no close, no delete, no comment, exit 2. Under `auto` nothing is asked. In test_tripwire_forge_writes.py add `close_pr` and `delete_branch` to `WRITE_METHODS`: the tripwire names the unlisted sites.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: `RemoteWrite` kinds `delete` and `close` with their settings and descriptions, the gate's mode looked up by setting (`modes` keeps its two keys, which `placement/move.py` stores); `adopt_batch` adds both to `writes`. List every site the tripwire found with the check that guards it. Update `git_policy/sites.py` where its text names adopt's writes. Same tests, test_tripwire_product_push.py and test_placement_move_push_gate.py green. Commit.
+- number: 6
+  title: The repo's pr_authors count outside triage (R6, R7, R8)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED: test_debt_issue.py: a marked issue by a `pr_authors` login is refreshed and, at zero debt, closed; one by a stranger is left and named; `X` matches a listed `x`; a listed `x[bot]` never matches a user `x`; an unreadable configuration prints one line and leaves only the viewer and the bot trusted. A repo with no triage configuration behaves as today. test_epic guards tests stay green over the moved reader.
+  - id: P1.T6.S2
+    text: |-
+      GREEN: `reviewed_config` and `trusted_accounts` in `triage/config_trust.py`, `epic/guards.py` calling the first, `debt_cmd._trusted` using the second. Imports that would form a cycle with `collect` stay inside the function, as `for_read` does. Same tests green. Commit.
+  - id: P1.T6.S3
+    text: |-
+      RED: the gate backfill with two accounts, in test_gatebackfill_apply.py, test_gatebackfill_closes.py, test_gatebackfill_candidates.py, test_gatebackfill_trackers.py and test_gate_close_trackers.py: a tracker, an adopt comment, a link comment and an evidence comment by another `pr_authors` login are reused, never written twice, and a tracked-only tracker of theirs closes when its key is discharged; the same by a stranger is only text. `fr archive` and `fr journal resolve` still refuse an owed issue by a `pr_authors` login that is not the viewer.
+  - id: P1.T6.S4
+    text: |-
+      GREEN: `is_owned_issue` and `owned_owed_key` take the trusted logins and compare with `matches` and the author record's `is_bot`; `me: str` becomes the trusted set through `gatebackfill/{apply,close,candidates,trackers}.py`; `gate_cmd` reads it once per command, and the driver's gate pass passes the `pr_authors` of its facts; archive and journal pass the viewer alone. An empty viewer adds nothing to the set. Same tests green. Commit.
+  - id: P1.T6.S5
+    text: |-
+      REFACTOR: one place builds the trusted set for the debt issue and the backfill, and no exact login comparison is left in the files this phase changes (`rg "author.*== " packages/fr/src/fr/gatebackfill packages/fr/src/fr/commands/debt_cmd.py`). Same tests green. Commit.
+- number: 7
+  title: Pages, the change fragment and the quality gate
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      Pages: docs/herdr-control-sessions.md (what fr asks of FR_TRIAGE_LOCK_DIR's owner and mode), docs/gate-backfill.md (whose trackers count), docs/merge-protection.md (what `pr_authors` now also decides, and how the debt bot is recognised), docs/explainers/fr-wave-driver.md (what adopt asks about). Correct `triage/debt.trusted_authors`' docstring, which says `fr debt issue` trusts fewer accounts, and AGENTS.md where it describes the changed modules. Run `uv run fr docs check --base origin/main` and stamp the pages that are still true in `.docs-reviews/feat-batch-forge-writes.yaml`.
+  - id: P1.T7.S2
+    text: |-
+      The change fragment, `bump: patch`, in the file .changes/README.md names for a quiet repo, one line on the six fixes. Check it with `uv run --no-project python scripts/check-change-fragment.py origin/main`.
+  - id: P1.T7.S3
+    text: |-
+      Quality gate: `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the mypy command of AGENTS.md, test_tripwire_module_budget.py, test_triage_driver_layering.py, test_import_direction.py, test_tripwire_forge_writes.py and test_tripwire_product_push.py, then the brief's fast tier as the last command, with `-n 2`. Commit what the formatter changed before that run.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

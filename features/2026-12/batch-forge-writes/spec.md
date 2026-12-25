@@ -137,3 +137,9 @@ directory.
 gate: developer
 
 Nothing here needs a step after the merge, so there is no Test Plan.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-forge-writes--forge-writes | `derio-net/super-fr` | `2026-12-batch-forge-writes--forge-writes` | — |
