@@ -134,9 +134,7 @@ class Pacer:
         probes = probe.probe_set(repos, facts, judgements, tips)
         changed, pending = probe.run_probes(forge, probes, state, full=full)
         always = probe.closing_repos(facts, judgements)
-        if (
-            not board
-        ):  # it starts no close-out, stamps no `planned_at` (review p1-r1), runs no train
+        if not board:  # the board starts no close-out and runs no train (review p1-r1)
             always |= probe.deadline_repos(facts, judgements, self.state.planned_at, now)
             always |= {*releasing, *self.state.releasing}
         plan = probe.plan_pass(
