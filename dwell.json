@@ -34,11 +34,11 @@
       "truncated": false
     },
     "forge-writes": {
-      "column": "running",
-      "column_since": "2026-12-25T10:59:34.749337Z",
+      "column": "pr-open",
+      "column_since": "2026-12-25T21:06:34.240131Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-25T16:51:02.472482Z",
+      "wait": "you",
+      "wait_since": "2026-12-25T21:06:34.240131Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -109,6 +109,13 @@
           "wait": "you",
           "start": "2026-12-25T16:31:43.451535Z",
           "end": "2026-12-25T16:51:02.472482Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-25T16:51:02.472482Z",
+          "end": "2026-12-25T21:06:34.240131Z",
           "first_seen": false
         }
       ],
