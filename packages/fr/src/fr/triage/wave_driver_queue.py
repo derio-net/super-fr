@@ -82,9 +82,10 @@ RELEASE_TRIES = 10
 """Passes in a row an owed release may go unbuilt before it is the operator's, as many as the
 loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`)."""
 
-_NOT_TRIED_AGAIN: frozenset[str] = REPORT_KINDS | {"queue-release-train"}
-"""The queue actions that are no work to try again: a report, and the question whether a release
-is owed, whose unfinished answer is `releasing`'s."""
+_NOT_TRIED_AGAIN: frozenset[str] = REPORT_KINDS | {"queue-release-train", "queue-trial"}
+"""The queue actions that are no work to try again: a report; the question whether a release is
+owed, whose unfinished answer is `releasing`'s; and a trial, which holds nothing back when it
+cannot run (the cloud driver runs none)."""
 
 
 class QueueMixin(DriverState):
@@ -415,6 +416,7 @@ class QueueMixin(DriverState):
                 "run the merge queue (gate_checks, version commands, post_merge)",
             )  # fmt: skip
             if why is not None:
+                self._queue_again.add(repo)  # it may be a failed read of the rules
                 return why
         try:
             rules = self._base_rules(facts, repo)

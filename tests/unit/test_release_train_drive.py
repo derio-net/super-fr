@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from fr.cli import app
+from fr.commands import triage_batch_cmd
 from fr.triage import pacing_state, queue_exec, queue_release_exec, wave_driver_queue
 from fr.triage.model import (
     QueueLandEvent,
@@ -611,7 +612,8 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
 
 AGAIN = [
     "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
-    "not authorized, no record", "default branch unread", "read-back",
+    "not authorized, no record", "default branch unread", "rules unread",
+    "read-back",
 ]  # fmt: skip
 
 
@@ -620,6 +622,7 @@ def _must_try_again(
 ) -> list[str]:
     """Batch b1 in a train whose build, slot push or landing never goes through, for *why*,
     over the real executor. Returns the tries as they are made."""
+    from fr.config import protection
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import GitError
     from fr.triage.wave_driver import WaveDriver
@@ -670,6 +673,8 @@ def _must_try_again(
     monkeypatch.setattr(real, "gate", gates.get(why, lambda self, plan, *a: plan))
     if why == "read-back":
         world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # not ready: no work planned
+    if why == "rules unread":
+        monkeypatch.setattr(protection, "refusal_at", lambda *a: tries.append(why) or "HTTP 502")
     if why == "default branch unread":
         monkeypatch.setattr(WaveDriver, "_base_rules", no_branch)
     monkeypatch.setattr(real, "_trees_unproven", lambda self, a, r: "")
@@ -723,3 +728,29 @@ def test_queue_work_that_never_goes_through_ends_in_the_full_passes(
     _, out = rig.drive(tmp_path)
     assert len(tries) == (QUEUE_TRIES + 4 if moved else QUEUE_TRIES), out
     assert ("quiet:" in out) is not moved
+
+
+def test_a_trial_that_nothing_runs_is_no_work_to_try_again(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any
+) -> None:
+    """R14a, R15: the cloud driver has no trial port, so the same trial is planned on every pass
+    while a train tests; that must not keep a healthy queue from being quiet."""
+    from fr.triage.wave_queue import QueueAction
+
+    _must_try_again(tmp_path, world, checkout, monkeypatch, "wait")
+    trial = QueueAction("queue-trial", REPO, "try b2", batch="b2", head="h", base="b")
+    monkeypatch.setattr(wave_driver_queue, "read_proven_slots", lambda *a, **kw: (
+        {TIP: PENDING}, [], []))  # fmt: skip
+    drive_pass = triage_batch_cmd.drive_pass
+
+    def planned(snap: Any) -> Any:
+        found = drive_pass(snap)
+        queues = tuple(replace(q, actions=(*q.actions, trial)) for q in found.queues)
+        return replace(found, queues=queues)
+
+    monkeypatch.setattr(triage_batch_cmd, "drive_pass", planned)
+    monkeypatch.setattr(wave_driver_queue, "trial_port", lambda *a, **kw: None)
+    rig = _rig(monkeypatch, world, tmp_path, passes=5)
+    rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-same")
+    _, out = rig.drive(tmp_path)
+    assert "quiet:" in out and len(rig.collects) < 3, (rig.collects, out)
