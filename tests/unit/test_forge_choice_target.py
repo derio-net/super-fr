@@ -164,11 +164,16 @@ def test_a_remote_that_is_not_the_checkouts_origin_keeps_its_own_forge(asked: li
     assert isinstance(client, RealGhClient) and client._host is None
 
 
-def test_an_ssh_alias_of_github_is_not_taken_for_an_instance(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("known", "host"), [([], None), (["ghe.corp"], "ghe.corp")])
+def test_an_ssh_github_origin_is_an_instance_only_when_gh_is_logged_in_to_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, known: list[str], host: str | None
+) -> None:
+    """`git@work:o/r` may be an SSH alias of github.com: its name alone does not tell."""
     from fr.hostclient import client_for_remote
     from fr.real_ghclient import RealGhClient
 
+    monkeypatch.setattr("fr.gh.known_hosts", lambda: frozenset(known))
     root = _repo(tmp_path / "r")
-    _git(root, "remote", "add", "origin", "git@work:o/r.git")
-    client = client_for_remote("git@work:o/r.git", root)
-    assert isinstance(client, RealGhClient) and client._host is None
+    _git(root, "remote", "add", "origin", "git@ghe.corp:o/r.git")
+    client = client_for_remote("git@ghe.corp:o/r.git", root)
+    assert isinstance(client, RealGhClient) and client._host == host

@@ -415,8 +415,10 @@ def client_for_remote(url: str, root: Path) -> GhClient:
     when *url* is its configured origin (gh#2243), else what the URL says (a stealth target's
     tracking repo is another repo, whose forge *root* does not declare).
 
-    An undeclared GitHub origin keeps the URL's answer: an SSH alias of github.com
-    (`git@work:o/r`) names no instance there, and `client_for_repo` would take it for one."""
+    An undeclared GitHub origin is an instance only when gh is logged in to its host: an SSH
+    alias of github.com (`git@work:o/r`) looks the same, and `client_for_repo` would take it
+    for one. Any other keeps the URL's answer."""
+    from fr.gh import known_hosts
     from fr.git import GitUnavailableError, git_answer
 
     try:
@@ -424,7 +426,9 @@ def client_for_remote(url: str, root: Path) -> GhClient:
     except GitUnavailableError:
         origin = ""
     if origin == url and (
-        _hosts.detect_backend(root) != "github" or _hosts.declared_host(root) is not None
+        _hosts.detect_backend(root) != "github"
+        or _hosts.declared_host(root) is not None
+        or (_hosts.origin_hostname(root) or "").lower() in known_hosts()
     ):
         return client_for_repo(root)
     return client_for_url(url)
