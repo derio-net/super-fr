@@ -31,6 +31,12 @@ journal:
   - {kind: finding, id: fw-lens-t15, global: true, review_scope: in, title: "A lock directory reached through a link is untested"}
   - {kind: finding, id: fw-lens-t16, global: true, review_scope: in, title: "The errno test takes its cases from the constant it checks"}
   - {kind: finding, id: fw-lens-t17, global: true, review_scope: in, title: "No adopt test asks for the old branch's deletion when there is no old PR"}
+  - {kind: finding, id: fw-lens-s1, global: true, review_scope: in, title: "The wider token mask replaces only the scheme word of giteaToken: token <hex>, so a credential that was masked before is printed"}
+  - {kind: finding, id: fw-lens-e4, global: true, review_scope: in, title: "A protection refusal of .fr/triage.yaml is told as a configuration to check, never with its reason"}
+  - {kind: finding, id: fw-lens-t18, global: true, review_scope: in, title: "No test covers a failed comment read in gate backfill --yes"}
+  - {kind: finding, id: fw-lens-t19, global: true, review_scope: in, title: "No test runs --keep on a trusted login's issue that was adopted earlier"}
+  - {kind: finding, id: fw-lens-t20, global: true, review_scope: in, title: "The test that evidence is not posted twice never reaches the apply step's own check"}
+  - {kind: finding, id: fw-lens-d8, global: true, review_scope: out, title: "adopt's refusal hint sends the operator to a rename that is always refused, and its help denies the default-branch case"}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
   - {id: fw-lens-e2, state: fixed, body: "The refusal names the lock's full path; tested."}
@@ -57,4 +63,9 @@ resolves:
   - {id: fw-lens-t15, state: fixed, body: "test_a_directory_reached_through_a_link_is_judged_by_its_target."}
   - {id: fw-lens-t16, state: fixed, body: "The four errnos are written out."}
   - {id: fw-lens-t17, state: fixed, body: "test_a_deletion_left_over_with_no_old_pr_asks_before_it."}
+  - {id: fw-lens-s1, state: fixed, body: "A known scheme before the value is masked with it; tested for token, quoted, = and Bearer."}
+  - {id: fw-lens-e4, state: fixed, body: "The line and the epic refusal carry the protection's own text; tested on a plain forge."}
+  - {id: fw-lens-t18, state: fixed, body: "One test for a close and one for an owed entry."}
+  - {id: fw-lens-t19, state: fixed, body: "test_keep_on_an_adopted_issue_of_a_trusted_login_comments_and_never_rewrites_it."}
+  - {id: fw-lens-t20, state: fixed, body: "test_evidence_posted_by_the_other_host_after_the_dry_run_is_not_posted_again."}
 evidence: {}
