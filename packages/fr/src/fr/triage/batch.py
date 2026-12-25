@@ -979,7 +979,9 @@ def cited_paths(text: str, repos: Iterable[str] = ()) -> set[str]:
     named = {r.lower() for r in (*repos, *_CITATION.findall(text))}
     paths = {m.rstrip(".") for m in _PATH.findall(_CITATION.sub(" ", text))}
     paths = {p[lead.end() :] if (lead := _LEAD.match(p)) else p for p in paths}
-    return {p for p in paths if p.lower() not in named and not _REMOTE_REF.match(p)}
+    return {  # `./...` names nothing
+        p for p in paths if p.strip("./") and p.lower() not in named and not _REMOTE_REF.match(p)
+    }
 
 
 def same_file(a: str, b: str) -> bool:
