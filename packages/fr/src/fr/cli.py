@@ -147,7 +147,7 @@ app = typer.Typer(
 )
 
 app.command(name="apply", help="Render + observe + diff + apply for a plan.")(apply_command)
-app.command(name="status", help="Read-only plan report (allowlist-safe; never mutates).")(
+app.command(name="status")(
     status_command
 )
 app.command(

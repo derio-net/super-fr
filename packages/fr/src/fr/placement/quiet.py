@@ -1,9 +1,11 @@
 """The quiet placement (spec 2026-11-04-repo-feature-settings R2, R23; §3.E).
 
-**The switch.** A repo is quiet when its remote has an orphan branch `fr` whose root
-`settings.yaml` says `placement: quiet`. fr reads it from `refs/remotes/origin/fr`, by
-the commit that ref names, never a working tree, and fetches that ref at `fr isolation
-up` and `fr run start` (`fetch_switch`), refusing both when `origin` is unreachable. A
+**The switch.** A repo is quiet when its remote has an orphan branch `fr-config` whose
+`.fr/settings.yaml` says `placement: quiet`. fr reads it from
+`refs/remotes/origin/fr-config`, by the commit that ref names, never a working tree, and
+fetches it with `origin/fr` at `fr isolation up` and `fr run start` (`fetch_switch`),
+refusing both when `origin` is unreachable. The old location, `settings.yaml` at the root
+of `fr`, is refused since fr 9.2. A
 repo with no `origin` is `repo`, whatever local branches it has.
 
 **The worktree.** Under quiet every artifact lives in a second worktree of `fr`, at
@@ -73,6 +75,8 @@ def placement_checkout(root: Path, branch: str) -> bool:
 
 _NETWORK_TIMEOUT_S: Final = 60
 _SOURCE: Final = f"{paths.SWITCH_REF}:{paths.SWITCH_SETTINGS}"
+SWITCH_SOURCE: Final = f"origin/{CONFIG_BRANCH}:{paths.SWITCH_SETTINGS}"
+"""The switch as a reader types it: `_SOURCE` without `refs/remotes/`."""
 _LEGACY_SOURCE: Final = f"{paths.LEGACY_SWITCH_REF}:{paths.LEGACY_SWITCH_SETTINGS}"
 
 Network = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
@@ -658,9 +662,9 @@ def switch_spelling_problem(
 
 
 def read_switch(root: Path) -> Any:
-    """The quiet settings `origin/fr` carries (`fr.settings.model.Settings`), or None
-    when there is no switch: no origin, no `origin/fr`, no root `settings.yaml`, or one
-    saying `placement: repo`. A file that is there but unreadable or invalid refuses
+    """The quiet settings the switch carries (`fr.settings.model.Settings`), or None
+    when there is no switch: no origin, no `origin/fr-config:.fr/settings.yaml`, or one
+    saying `placement: repo`. The old `origin/fr:settings.yaml` is read only before fr 9.2. A file that is there but unreadable or invalid refuses
     (`SettingsError`, R2): it is never read as absent."""
     switch = _read(Path(root))
     return None if switch is None else switch.settings
@@ -1499,12 +1503,13 @@ def unreachable(why: str, command: str | None = "fr isolation up") -> SettingsEr
     """The R23 reachability refusal. *command* is the one that refused, whose own
     `--no-fetch` is the remedy; None for a command that has no such flag."""
     remedy = (
-        f"; `{command} --no-fetch` reads the last fetched origin/{QUIET_BRANCH} instead"
+        f"; `{command} --no-fetch` reads the last fetched origin/{CONFIG_BRANCH} and "
+        f"origin/{QUIET_BRANCH} instead"
         if command is not None
         else ""
     )
     return SettingsError(
-        f"origin is unreachable ({why}): fr reads the quiet switch (origin/{QUIET_BRANCH}) at "
+        f"origin is unreachable ({why}): fr reads the quiet switch ({SWITCH_SOURCE}) at "
         "`fr isolation up` and `fr run start` and will not guess the placement without it "
         f"(R23). Check the remote with `git remote -v`{remedy}"
     )

@@ -132,7 +132,7 @@ def _report_json(report: PlanReport, evidence: MergeEvidence) -> dict[str, Any]:
 
 
 def _sweep_lists(repo_root: Path) -> PlanSweep:
-    """Bucket every plan dir under docs/fr/plans/ by merge evidence
+    """Bucket every one of the repo's plan dirs by merge evidence
     from the default branch's remote-tracking ref (fetched first).
 
     The bucketing itself (``PlanSweep``, the "archivable" predicate) lives in
@@ -328,10 +328,12 @@ def status_command(
         help="Output format: text (default, human-readable) or json.",
     ),
 ) -> None:
-    """Read-only plan report: tick counts, dispatch state, drift, archive hint.
+    """Read-only plan report (allowlist-safe; never mutates).
+
+    With a PLAN_DIR: tick counts, dispatch state, drift and the archive hint of that plan.
 
     With no PLAN_DIR, fetches the default remote and sweeps
-    docs/fr/plans/ into four buckets. A plan is merged only when every
+    the repo's plans into four buckets. A plan is merged only when every
     agentic phase is complete on the default branch's remote-tracking ref
     (e.g. origin/main); local completeness alone never counts.
 

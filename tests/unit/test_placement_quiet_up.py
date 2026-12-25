@@ -70,8 +70,11 @@ def test_up_refuses_an_unreachable_origin_before_any_worktree(tmp_path: Path) ->
     _unreachable(repo, tmp_path)
     with pytest.raises(IsolationError) as caught:
         _target(repo).up(profile=None, branch="feat/u")
-    message = str(caught.value)
+    message = " ".join(str(caught.value).split())
     assert "origin" in message and "git remote -v" in message
+    # the switch is named where it is, and --no-fetch names both branches it reads (#1919)
+    assert "quiet switch (origin/fr-config:.fr/settings.yaml)" in message
+    assert "last fetched origin/fr-config and origin/fr" in message
     assert not (Path(os.environ["HOME"]) / ".cache/fr/worktrees/work/feat__u").exists()
 
 
@@ -137,6 +140,8 @@ def test_run_start_refuses_an_unreachable_origin(
     assert result.exit_code == 2, result.output
     flat = " ".join(result.output.split())
     assert "origin is unreachable" in flat and "git remote -v" in flat
+    assert "quiet switch (origin/fr-config:.fr/settings.yaml)" in flat
+    assert "`fr run start --no-fetch` reads the last fetched origin/fr-config and origin/fr" in flat
 
 
 def test_run_start_in_an_existing_workspace_fetches_and_refuses_unreachable(
