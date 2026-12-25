@@ -100,3 +100,8 @@ The entry says a parent with an open or unread child is not settled.
 ### d-r4-resolved · finding [fixed] · resolves d-r4: The triage skill still describes check as a delta
 
 The skill and both mirrors say check keeps no record, so findings recur.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-25T15:24:05+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: A module docstring still says adopt renames the branch
+
+The docstring says adopt renames no branch under quiet and stealth.
