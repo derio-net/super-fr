@@ -242,3 +242,8 @@ Batch quiet-leftovers (PR 2240) landed first and masks URL credentials in GitErr
 
 <!-- fr:journal kind=finding scope=debug id=d-r18 created=2026-12-25T12:08:01+00:00 state=open review_scope=in -->
 ### d-r18 · finding [open] (reviewer: in scope) · the merge's new credential test passes with masking switched off (git strips the password from that message itself and the command names only origin), so nothing pins the masking of GitError.output
+
+<!-- fr:journal kind=finding scope=debug id=d-r18-resolved created=2026-12-25T12:08:19+00:00 state=fixed resolves=d-r18 -->
+### d-r18-resolved · finding [fixed] · resolves d-r18: the merge's new credential test passes with masking switched off (git strips the password from that message itself and the command names only origin), so nothing pins the masking of GitError.output
+
+The test now pushes to a remote whose hook prints a URL with a token in it, so git's own words hold it. Run with the masking of output taken out it fails, with it in place it passes.
