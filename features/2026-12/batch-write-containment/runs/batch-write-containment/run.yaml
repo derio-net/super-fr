@@ -3,7 +3,7 @@ run: 2026-12-batch-write-containment
 workflow: fr-debugging@2
 branch: fix/batch-write-containment
 started: '2026-12-24T23:25:16+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
   review:
-    state: running
-    at: '2026-12-25T09:41:27+00:00'
+    state: done
+    at: '2026-12-25T09:43:18+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: 7fb5cbfc69a55ef942419c557eb15dccea1385e3405c99d729d476a697f4906b
             revision: 167aedc884bd6bbbb10ab020005f9d8507cf4f8bf2631920112a07100452f471
             transitions: []
+            receipt: 5f7caca0110c8d00c92070f7f7ec82dd481f93f1aff0333064e71f49b603adeb
+            results:
+              debug: d9fd1525faf0b15d408be2cc209535b1d360bb8783cf03a215b077e0cac42b2c
           harness: omp
           session: 408bca9d-0a38-45b3-9869-f8c390c22604
+          returned: '2026-12-25T09:43:18+00:00'
+          outcome: done
+        evidence:
+          review: review-15
+          reviewer: ContainmentReviewFifteen
+          findings: wc-2027-nested-links,wc-1829-plan-path,wc-1828-dropped-link,wc-1995-moved-journal,wc-1832-control-chars,wc-rev-1,wc-rev-2,wc-rev-3,wc-rev-4,wc-rev-5,wc-rev-6,wc-rev-7,wc-rev-8,wc-rev-9,wc-rev-10,wc-rev-11,wc-rev-12,wc-rev-13,wc-rev-14,wc-rev-15,wc-rev-16,wc-rev-17,wc-rev-18,wc-rev-19,wc-rev-20,wc-rev-21,wc-rev-22,wc-rev-23,wc-rev-24,wc-rev-25,wc-rev-26,wc-rev-27,wc-rev-28,wc-rev-29,wc-rev-30,wc-rev-31,wc-rev-32,wc-rev-33,wc-rev-34,wc-rev-35,wc-rev-36,d-r37
   deliver:
     state: pending
 reshape_history:

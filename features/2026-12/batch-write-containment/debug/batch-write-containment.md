@@ -477,3 +477,18 @@ ContainmentReviewFourteen confirmed that only documentation changed since the th
 ### merged-main-11-7 · discovery · Merged origin/main (v11.7.0) so that CI proves the current base
 
 No conflicts.
+
+<!-- fr:journal kind=review scope=debug id=review-15 created=2026-12-25T09:43:14+00:00 -->
+### review-15 · review · Fifteenth independent review, of the merge with main: one finding, out of scope
+
+ContainmentReviewFifteen found the merge sound. It raised d-r37, in code that main brought in.
+
+<!-- fr:journal kind=finding scope=debug id=d-r37 created=2026-12-25T09:43:14+00:00 state=open review_scope=out -->
+### d-r37 · finding [open] (reviewer: out of scope) · The host-worktree notice prints committed .devcontainer directory names with raw control characters above the tester's trust question
+
+packages/fr/src/fr/isolation/hostworktree.py, _profile_guard: when the host file says isolation: worktree and fr tester gate brings up a workspace, the notice lists every .devcontainer/<name>/ directory unstripped. Fix: pass the names through fr.ops.mask.strip_control.
+
+<!-- fr:journal kind=finding scope=debug id=d-r37-resolved created=2026-12-25T09:43:14+00:00 state=open resolves=d-r37 out_of_scope=true -->
+### d-r37-resolved · finding [out-of-scope] · resolves d-r37: The host-worktree notice prints committed .devcontainer directory names with raw control characters above the tester's trust question
+
+Came with main (v11.7.0), in fr/isolation, which this batch does not own.
