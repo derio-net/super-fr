@@ -19,9 +19,13 @@ rows:
     - spec:2026-12-batch-triage-board-fixes#R3
     - spec:2026-12-batch-triage-board-fixes#R4
     - spec:2026-12-batch-triage-board-fixes#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_board_reads.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_board_truth
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: candidate
     scenario: tests/scenarios/triage-board-truth.sh
   - id: queue-report-fits-phone
