@@ -266,3 +266,8 @@ Under quiet it lives on the fr branch: fr change add wrote it there, and .change
 ### review-final · review · Independent review of the final head and its declaration: nothing raised
 
 FixReviewTwelve read origin/main...b05f616ec5, recomputed the merge of v11.5.1 and found it unedited, and read the follow-up declaration (none), which it found right. No findings.
+
+<!-- fr:journal kind=discovery scope=debug id=main-at-11-5-2 created=2026-12-25T01:07:40+00:00 -->
+### main-at-11-5-2 · discovery · origin/main (v11.5.2) merged in for the CI proof
+
+deliver needs a CI run on a merge with the current main, and the forge names that base only for a head that holds it. No conflict; nothing else changed since the last review.
