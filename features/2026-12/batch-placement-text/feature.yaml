@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: feat/batch-placement-text
 base: 318448c669b8bd40dec141daf21022aa3fd9b428
+heads:
+- 2bd7ced0637329d8f6892c928e388d57d9170a4e
