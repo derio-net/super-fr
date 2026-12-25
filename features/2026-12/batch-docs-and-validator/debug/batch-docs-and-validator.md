@@ -90,3 +90,8 @@ An unknown placement always reads the format from origin/fr-config, and names th
 ### d-r2-resolved · finding [fixed] · resolves d-r2: The --after help still says a batch must be merged first
 
 The --after help and the model's comment name both ways a dependency is met.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-25T15:23:12+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: The settled entry overstates stage merged for a parent issue
+
+The entry says a parent with an open or unread child is not settled.
