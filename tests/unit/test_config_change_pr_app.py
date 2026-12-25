@@ -33,7 +33,7 @@ WORKFLOW = ".github/workflows/fr-config-change.yml"
 @pytest.fixture
 def forge(monkeypatch: pytest.MonkeyPatch) -> FakeGhClient:
     fake = FakeGhClient()
-    monkeypatch.setattr(change, "forge_for", lambda remote: (fake, SLUG))
+    monkeypatch.setattr(change, "forge_for", lambda product, remote: (fake, SLUG))
     return fake
 
 
@@ -41,12 +41,12 @@ def forge(monkeypatch: pytest.MonkeyPatch) -> FakeGhClient:
 def prs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     opened: list[str] = []
 
-    def fake(remote: str, head: str, base: str, title: str, body: str) -> str:
+    def fake(product: object, remote: str, head: str, base: str, title: str, body: str) -> str:
         opened.append(head)
         return f"https://example.com/pr/{len(opened)}"
 
     monkeypatch.setattr(change, "open_pr", fake)
-    monkeypatch.setattr(change, "prs_for_head", lambda remote, head: [])
+    monkeypatch.setattr(change, "prs_for_head", lambda product, remote, head: [])
     return opened
 
 
@@ -124,7 +124,7 @@ def test_an_open_pull_request_the_app_made_is_reused_and_nothing_is_sent(
     monkeypatch.setattr(
         change,
         "prs_for_head",
-        lambda remote, h: [
+        lambda product, remote, h: [
             {"state": "OPEN", "url": "https://example.com/pr/9", "same_repo": True,
              "base": "fr-config", "head_oid": "x"}
         ],
@@ -347,7 +347,7 @@ def test_a_dispatched_proposal_whose_pull_request_exists_is_not_pending(
     assert isinstance(first, change.Proposed)
     seen = {"n": 0}
 
-    def listed(remote: str, head: str) -> list[dict[str, object]]:
+    def listed(product: object, remote: str, head: str) -> list[dict[str, object]]:
         seen["n"] += 1
         return [{"state": "OPEN", "url": "u", "same_repo": True, "base": "fr-config"}]
 

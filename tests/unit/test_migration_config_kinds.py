@@ -67,7 +67,7 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def prs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
     opened: list[tuple[str, str, str]] = []
 
-    def fake(remote: str, head: str, base: str, title: str, body: str) -> str:
+    def fake(product: object, remote: str, head: str, base: str, title: str, body: str) -> str:
         opened.append((remote, head, base))
         return f"https://example.com/pr/{len(opened)}"
 

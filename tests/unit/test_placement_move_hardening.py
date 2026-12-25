@@ -267,7 +267,9 @@ def test_quiet_to_stealth_moves_once_every_feature_merged(
 
     opened: list[str] = []
     monkeypatch.setattr(
-        change, "open_pr", lambda remote, head, base, title, body: opened.append(head) or "u"
+        change,
+        "open_pr",
+        lambda product, remote, head, base, title, body: opened.append(head) or "u",
     )
     root = repo_with_artifacts(tmp_path)
     before = fold(root, ref="refs/remotes/origin/main", include_pending=False)

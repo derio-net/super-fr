@@ -70,7 +70,7 @@ def tester(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Any]:
 
 
 def _gate_pass(fake: FakeGhClient, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
     argv = ["gate", "pass", "--repo", REPO, "--pr", "5", "--gate", "tester", "--run", "r",
             "--notes", "walked", *args]  # fmt: skip
@@ -311,7 +311,7 @@ def test_the_dod_reports_an_outcome_from_an_earlier_landing_owed(
     delivered = state.model_copy(update={"steps": {**state.steps, "deliver": deliver}})
     fake = _forge(root, [])  # PR #5, merged at LAND
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: REPO)
-    monkeypatch.setattr("fr.hostclient.client_for_url", lambda url: fake)
+    monkeypatch.setattr("fr.hostclient.client_for_repo", lambda root: fake)
     landing = _landing(root, delivered)
     assert landing == LAND
     (item,) = _tester_items(root, delivered, landing)

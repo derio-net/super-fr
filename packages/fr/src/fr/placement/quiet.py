@@ -909,83 +909,20 @@ def _check_config_refs(root: Path) -> None:
         refuse_foreign_config(root, ref, branch=CONFIG_BRANCH, depth=0, product_refs=others)
 
 
-def _forget_own_stale_entry(root: Path, path: Path) -> None:
-    """Clear the registration of the fr worktree at *path* when its directory is gone
-    (else `worktree add` refuses a "missing but already registered worktree"), and no
-    other. Never a global `git worktree prune` (review pr1431-n1): in a devcontainer the
-    host's other worktrees are not mounted, so prune would deregister every one of them.
-    A locked entry is left alone, as prune leaves it."""
-    import shutil
-
-    common = paths._common_dir(Path(root))
-    if common is None:
-        return
-    want = (path / ".git").resolve()
-    for entry in sorted((common / "worktrees").glob("*")):
-        try:
-            recorded = Path((entry / "gitdir").read_text().strip())
-        except OSError:
-            continue
-        if recorded.resolve() != want or recorded.exists() or (entry / "locked").exists():
-            continue
-        shutil.rmtree(entry, ignore_errors=True)
-
-
-def _not_here(path: Path) -> bool:
-    """Whether *path* is really absent on this host: a path this user may not look at (a
-    worktree in another account's home) is not."""
-    try:
-        path.lstat()
-    except FileNotFoundError, NotADirectoryError:
-        return True
-    except OSError:
-        return False
-    return False
-
-
 def _release_unreachable_holder(root: Path, path: Path, branch: str) -> None:
     """Free *branch* from a registration whose path this host does not have, when that is
     fr's own quiet worktree as a container's `$HOME` names it (gh#1992): git lets one
-    worktree hold a branch, so the host could never make its own. Said, with the path.
+    worktree hold a branch, so the host could never make its own. Never a path fr would not
+    have chosen (`.../.cache/fr/worktrees/<repo>/<branch>`, this repo's name)."""
+    from fr.isolation.registrations import release_absent_holder
 
-    The entry is detached at its commit, never deleted. A container that still exists has the
-    worktree, and its `.git` file names that entry: deleted, git would give the same name to
-    the host's new worktree, and two working trees would share one index, each undoing the
-    other's commits (review d-r1). Detached, the container's tree stays its own and fr there
-    refuses to write, as on any detached `fr` worktree.
-
-    Never inside a container: there a missing path may be the host's live worktree (review
-    pr1431-n1). Never a path fr would not have chosen (`.../.cache/fr/worktrees/<repo>/
-    <branch>`, this repo's name), nor a locked entry."""
-    from fr.isolation import where
-
-    common = paths._common_dir(Path(root))
-    if common is None or where.container_evidence():
-        return
-    for entry in sorted((common / "worktrees").glob("*")):
-        try:
-            # a relative record (`worktree.useRelativePaths`) is relative to the entry (d-r9)
-            held = (entry / (entry / "gitdir").read_text().strip()).parent
-        except OSError:
-            continue
-        if held.parts[-5:] != path.parts[-5:] or not _not_here(held) or _locked(entry):
-            continue
-        own = ("--git-dir", str(entry))
-        head = _git(root, *own, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
-        sha = _git(root, *own, "rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
-        if head != f"refs/heads/{branch}" or not sha:
-            continue
-        if _git(root, *own, "update-ref", "--no-deref", "HEAD", sha).returncode == 0:
-            print(
-                f"fr: the `{branch}` worktree registered at {held} is not on this host (a "
-                f"container made it at its own home directory); fr detached that entry at "
-                f"{sha[:12]} and uses {path}. Uncommitted files there stay there",
-                file=sys.stderr,
-            )
-
-
-def _locked(entry: Path) -> bool:
-    return (entry / "locked").exists()
+    release_absent_holder(
+        root,
+        path,
+        branch,
+        because="a container made it at its own home directory",
+        ours=lambda held: held.parts[-5:] == path.parts[-5:],
+    )
 
 
 def ensure_worktree(root: Path) -> Path:
@@ -1068,8 +1005,10 @@ def _ensure_linked(root: Path, path: Path, branch: str, tracking: str) -> Path:
             f"placement quiet: {path} exists and is not the `{branch}` worktree; "
             "move it away and retry"
         )
+    from fr.isolation.registrations import forget_stale_entry
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    _forget_own_stale_entry(root, path)
+    forget_stale_entry(root, path)
     _release_unreachable_holder(root, path, branch)
     local = _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}")
     if local.returncode == 0:
