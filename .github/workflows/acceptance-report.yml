@@ -20,7 +20,12 @@ name: acceptance-report
 # twice on every PR push (#941). `fr-queue/**` are the wave merge queue's slot branches
 # (wave-merge-queue R7): it lands only a combination whose checks passed there.
 on:
-  pull_request: {}
+  # A draft that did not ask for CI runs nothing here, as in ci.yml's deferred lane
+  # (gh#1824); marking it ready does. Not `labeled` (any label would start a run): `fr push`
+  # adds the label before it pushes. A label added with no push after it (`fr pr request-ci`)
+  # re-runs ci.yml alone; the merge queue's own run judges the acceptance rows either way.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group: {}  # a merge queue's group branch (merge-train-safety R15)
   push:
     branches: [main, 'fr-queue/**']
@@ -41,6 +46,7 @@ env:
 
 jobs:
   matrix:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'ci:run')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -1002,6 +1002,7 @@ def test_a_required_check_wait_retries_until_check_wait_minutes_then_halts(
         now=lambda: clock[0], sleep=lambda s: None,
     )  # fmt: skip
     monkeypatch.setattr(queue_exec, "landings_from", lambda *a, **k: [SimpleNamespace()])
+    monkeypatch.setattr(QueueExecutor, "_trees_unproven", lambda *a: "")  # proven
     waiting = LandResult("wait", detail="main requires a check that has not reported yet")
     monkeypatch.setattr(queue_exec, "land_push", lambda *a, **k: waiting)
     action = QueueAction(kind="queue-land", repo=REPO, detail="", sha="s" * 40)
@@ -1287,7 +1288,7 @@ def test_a_planted_release_halts_the_queue_and_lands_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Security review (phase 10): a recorded release that main's program does not make is a
-    named halt; nothing is pushed."""
+    named halt; nothing is pushed. Its train ends, so a retry never halts on it again."""
     from fr.triage.queue_release_exec import ReleaseTamperedError
 
     ex, events = _recording()
@@ -1299,7 +1300,9 @@ def test_a_planted_release_halts_the_queue_and_lands_nothing(
     monkeypatch.setattr(type(ex), "_land", lambda *a: pytest.fail("must not land"))
     land = QueueAction("queue-land", REPO, "land release", sha="rt", reason="release")
     lines = ex.execute(_plan(land), QueueRecord(repo=REPO, scope="s", base="b0"))
-    assert [e.kind for e in events] == ["queue_halt"] and "another tree" in events[0].detail
+    # the train ends first: a driver killed between the two never keeps the planted commit
+    assert [e.kind for e in events] == ["train_end", "queue_halt"]
+    assert "another tree" in events[1].detail
     assert "held" in lines[0]
 
 
@@ -1435,3 +1438,114 @@ def test_a_release_only_train_no_check_reports_on_is_a_need_once_overdue(
                                    wait_minutes=60)  # fmt: skip
         assert out["rt"].verdict == "pending" and len(needs) == said
     assert "report" in needs[0] and " rt within 60 min" in needs[0]
+
+
+# ------------------------- a combination whose gate failed only on a cancelled job (#1816)
+
+
+def _cancelled_slot(
+    client: Any, rerun: Any, *waits: dict[str, Any]
+) -> tuple[Any, list[str]]:  # fmt: skip
+    """The slot's check and Needs; built long before NOW, with *waits* recorded since."""
+    from fr.triage.queue_exec import read_slots
+
+    built = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1,
+             "sha": "c" * 40, "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+             "base": "m" * 40}  # fmt: skip
+    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built, *waits)
+    out, needs, _ = read_slots(client, REPO, record, ["ci-ok"], now=NOW,
+                               wait_minutes=60, rerun=rerun)  # fmt: skip
+    return out["c" * 40], needs
+
+
+def _ci(name: str, conclusion: str, attempt: int = 1) -> dict[str, Any]:
+    return {**_check(name, conclusion=conclusion), "workflow": "CI", "run_id": 7,
+            "run_attempt": attempt, "run_event": "push",
+            "run_path": ".github/workflows/ci.yml"}  # fmt: skip
+
+
+def _asking(client: Any) -> Any:
+    from fr.triage.ci_rerun import RerunMemo, read_verdict
+
+    return lambda sha: read_verdict(client, REPO, sha, lambda: ["ci-ok"], RerunMemo(), print,
+                                    event="push")  # fmt: skip
+
+
+def _asked(minutes_ago: int) -> dict[str, Any]:
+    """The re-run of the slot's CI, first asked for *minutes_ago*."""
+    return {"kind": "queue_wait", "at": (NOW - timedelta(minutes=minutes_ago)).isoformat(),
+            "sha": "rerun:" + "c" * 40}  # fmt: skip
+
+
+@pytest.mark.parametrize("waits", [(), (_asked(59),)])
+def test_a_cancelled_only_combination_is_pending_with_the_run_to_start_again(
+    waits: tuple[dict[str, Any], ...],
+) -> None:
+    """However long ago it was built (review d-r7: a job may run out of time after hours)."""
+    client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
+    check, needs = _cancelled_slot(client, _asking(client), *waits)
+    assert (check.verdict, check.rerun, needs) == ("pending", (7,), [])
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        [_ci("ci-ok", "failure", 2), _ci("test (3)", "cancelled", 2)],  # re-ran once already
+        [_ci("ci-ok", "failure"), _ci("test (3)", "cancelled"), _ci("lint", "failure")],
+        [_ci("ci-ok", "failure"), _ci("test (3)", "success")],
+    ],
+)
+def test_a_combination_that_failed_for_another_reason_is_failing(
+    checks: list[dict[str, Any]],
+) -> None:
+    client = _ChecksOf(checks)
+    check, _ = _cancelled_slot(client, _asking(client))
+    assert (check.verdict, check.failing, check.rerun) == ("failing", ("ci-ok",), ())
+
+
+def test_a_rerun_the_forge_keeps_refusing_ends_as_failing_without_any_memory() -> None:
+    """Review d-r1: a driver that runs one process per pass forgets the refusal, so the record
+    of when it first asked bounds it."""
+    client = _ChecksOf([_ci("ci-ok", "failure"), _ci("test (3)", "cancelled")])
+    check, _ = _cancelled_slot(client, _asking(client), _asked(60))
+    assert (check.verdict, check.rerun) == ("failing", ())
+
+
+def test_a_rerun_under_way_is_waited_for_however_long_ago_it_was_asked() -> None:
+    client = _ChecksOf([_ci("ci-ok", "failure", 2),
+                        {**_ci("test (3)", "", 2), "status": "in_progress"}])  # fmt: skip
+    check, _ = _cancelled_slot(client, _asking(client), _asked(119))
+    assert (check.verdict, check.rerun) == ("pending", ())
+
+
+def test_the_executor_reruns_through_its_port_and_says_when_nothing_started() -> None:
+    ex, events = _recording()
+    asked: list[QueueAction] = []
+    action = QueueAction("queue-rerun", REPO, "re-run", sha="c" * 40, runs=(7,))
+    for started, said in ((True, "re-ran"), (False, "not re-run")):
+        ex.ports = replace(ex.ports, rerun=lambda a, s=started: asked.append(a) or s)
+        (line,) = ex.execute(_plan(action), QueueRecord(repo=REPO, scope="s", base="b0"))
+        assert said in line and (line in ex.quiet) is not started
+    assert asked == [action, action]
+    assert {(e.kind, e.sha) for e in events} == {("queue_wait", "rerun:" + "c" * 40)}
+
+
+def test_a_rerun_is_recorded_once_when_the_record_holds_it_already() -> None:
+    ex, events = _recording()
+    ex.ports = replace(ex.ports, rerun=lambda a: True)
+    action = QueueAction("queue-rerun", REPO, "re-run", sha="c" * 40, runs=(7,))
+    ex.execute(_plan(action), _record(_asked(5)))
+    assert events == []
+
+
+def test_a_proof_made_after_all_ends_its_wait_and_no_other() -> None:
+    """Review d-r9: each wait has a clock of its own."""
+    from fr.triage.queue_facts import check_waits
+
+    def wait(sha: str, minute: int) -> dict[str, Any]:
+        return {"kind": "queue_wait", "at": f"2026-11-20T10:{minute:02}:00Z", "sha": sha}
+
+    events = [wait("s1", 0), wait("proof:s1", 1), wait("proof:s2", 2), wait("proven:s1", 3)]
+    assert set(check_waits([_record(*events)])) == {"s1", "proof:s2"}
+    again = check_waits([_record(*events, wait("proof:s1", 4))])
+    assert again["proof:s1"].minute == 4

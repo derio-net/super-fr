@@ -83,6 +83,7 @@ QueueActionKind = Literal[
     "queue-train-end",  # R35b: the open train ends (recorded only if nothing failed to land)
     "queue-release-train",  # R52: a train of the release commit alone, on `base`
     "queue-release-block",  # R53: the release at `version` is blocked until `--retry`
+    "queue-rerun",  # super-fr#1816: start the failed jobs of `runs` again at `sha`, once
 ]
 REPORT_KINDS: frozenset[str] = frozenset({"queue-held", "queue-need", "queue-warn"})
 """The actions that only say something: the driver runs them before the executor exists
@@ -151,6 +152,9 @@ class SlotCheck:
 
     verdict: Literal["green", "pending", "failing"]
     failing: tuple[str, ...] = ()
+    # super-fr#1816: pending because its gate failed only on cancelled jobs: the runs whose
+    # failed jobs are to be started again, once
+    rerun: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -289,6 +293,7 @@ class QueueAction:
     # train and block: the version ("" for the program's own)
     release_fault: str = ""
     version: str = ""
+    runs: tuple[int, ...] = ()  # rerun: the CI runs to start again, at `sha`
 
 
 @dataclass(frozen=True)
@@ -966,13 +971,32 @@ def _plan_release_train(rep: Replay, qs: QueueSnapshot) -> list[QueueAction]:
         c.tip, SlotCheck("pending"))  # fmt: skip
     version = c.released.version if c.released else ""
     if check.verdict == "pending":
-        return []
+        return _reruns(qs, [(c.tip, (), check)])
     if check.verdict == "green":
         return [QueueAction("queue-land", qs.repo, f"land release {version} at {c.tip[:12]}",
                             sha=c.tip, base=rep.base, reason="release", version=version),
                 _train_end(qs, f"landed release {version}")]  # fmt: skip
     return [_train_end(qs, f"release {version} is red on its own", c, check.failing),
             *_release_fault(qs, rep, version, check.failing)]  # fmt: skip
+
+
+def _reruns(
+    qs: QueueSnapshot, slots: Sequence[tuple[str, tuple[str, ...], SlotCheck]]
+) -> list[QueueAction]:
+    """super-fr#1816: one `queue-rerun` per slot (the commit CI tests, its entry, its checks)
+    whose gate failed only on cancelled jobs, front first up to the first failing slot: those
+    behind it are built again."""
+    out: list[QueueAction] = []
+    for sha, entries, check in slots:
+        if check.verdict == "failing":
+            break
+        if check.rerun:
+            runs = ", ".join(str(r) for r in check.rerun)
+            out.append(QueueAction(
+                "queue-rerun", qs.repo, f"re-run the failed jobs of run {runs} at {sha[:12]}: "
+                "its gate failed only on cancelled jobs", entries=entries, sha=sha,
+                runs=check.rerun))  # fmt: skip
+    return out
 
 
 def _form_release_train(rep: Replay, qs: QueueSnapshot, ready: bool) -> list[QueueAction]:
@@ -1066,6 +1090,7 @@ def _plan_open(record: QueueRecord, qs: QueueSnapshot) -> QueuePlan:
     actions[ejects:] = [replace(a, base=target[0], slots=target[1]) for a in actions[ejects:]]
     actions += [*lineage_actions(qs, rep, held, target, wave),
                 *reissue_actions(qs, rep, target, wave)]  # fmt: skip
+    actions += _reruns(qs, [(c.tip, c.chain[-1:], _verdict(c, qs)) for c in valid])
     if not members:  # no train is being run: close one of what is ready now
         todo = tuple(entries[:depth])
         release = _form_release_train(rep, qs, bool(todo))

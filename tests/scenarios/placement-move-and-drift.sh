@@ -34,6 +34,19 @@ enter() {
   cd "$HOME/.cache/fr/worktrees/$repo/${1//\//__}" || fail "no worktree for $1: $out"
 }
 
+# wait_for_gc: until the sweep the last `isolation up` started in the background is over. It
+# reaps feat/old once that is merged, and fetches origin/main on the way, which the pull and
+# the move below do too (gh#1903). `up` returns only after the sweep's process has started.
+wait_for_gc() {
+  local running i
+  for ((i = 0; i < 600; i++)); do
+    # -ww: Linux cuts a line at $COLUMNS, into a pipe too
+    running="$(ps -A -ww -o args=)" || fail "cannot list processes"
+    case "$running" in *"isolation gc --repo $(cd "$base" && pwd -P)"*) sleep 0.2 ;; *) return 0 ;; esac
+  done
+  fail "the background gc is still running after 120 s"
+}
+
 # require_clean <what> <output>: the add committed itself, so nothing is left uncommitted
 require_clean() {
   local left
@@ -68,6 +81,7 @@ run_fr out push
 require_exit 0 "$out"
 
 cd "$base" || fail "cd base"
+wait_for_gc
 git pull -q --ff-only origin main || fail "pull main"
 strip() { printf '%s\n' "$1" | grep -Ev '^(merged|unmerged|note):' ; }
 run_fr before acceptance status

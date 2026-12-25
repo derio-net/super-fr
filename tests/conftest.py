@@ -583,11 +583,11 @@ def _home_off_the_operators_machine(
     the operator's real `forge.yaml`. Its own dir, not `tmp_path`, so a test that lists
     `tmp_path` sees nothing new. A test that sets `HOME` itself still wins.
 
-    git's global config is the sandbox's own `<home>/.gitconfig`, holding only the
-    operator's identity (`OPERATOR_GIT_IDENTITY`): the real file is never lent, so a test's
-    `git config --global` cannot write it (p4-o1). What a real home lends the toolchain
-    rather than fr is kept pointing at the operator's: uv's cache and managed Pythons, so
-    a `uv run` child neither re-downloads nor loses its interpreter.
+    git's global config is the sandbox's own `<home>/.gitconfig`, holding the operator's
+    identity (`OPERATOR_GIT_IDENTITY`) and git's automatic maintenance off: the real file is
+    never lent, so a test's `git config --global` cannot write it (p4-o1). What a real home
+    lends the toolchain rather than fr is kept pointing at the operator's: uv's cache and
+    managed Pythons, so a `uv run` child neither re-downloads nor loses its interpreter.
     Pinned by `tests/unit/test_suite_home_sandbox.py`."""
     home = tmp_path_factory.mktemp("home")
     for key, value in home_sandbox(home, OPERATOR_GIT_IDENTITY, OPERATOR_HOME).items():
@@ -669,8 +669,10 @@ def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 # behind `os.environ`'s back, and execnet spawns every worker with that C-level
 # environment (PR #615's first CI run: four tests wrapped at 80). This conftest
 # is imported before any test module, so dropping them here keeps every
-# module-level console live. Pinned by test_suite_isolation_inherited_columns.
-for _inherited in ("COLUMNS", "LINES"):
+# module-level console live. `NO_COLOR` and `FORCE_COLOR` are read there too: a harness shell
+# that exports the first failed 78 tests of captured output. Pinned by
+# test_suite_isolation_inherited_columns.
+for _inherited in ("COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR"):
     os.environ.pop(_inherited, None)
 
 

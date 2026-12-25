@@ -27,6 +27,7 @@ from fr.gh import GhError
 from fr.ghclient import BaseRules
 from fr.triage import (
     drive_lock,
+    queue_exec,
     wave_driver_execute,
     wave_driver_queue,
     wave_driver_reach,
@@ -217,6 +218,10 @@ class World(TrustAnswers):
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         return []
+
+    def branch_rules(self, repo: str, branch: str) -> list[dict[str, Any]]:
+        """`main` forbids force-push, as the merge-ref witness needs (super-fr#1861)."""
+        return [{"type": "non_fast_forward"}]
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         return ["test"]
@@ -610,6 +615,7 @@ class RecordingQueue:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
         self.release_left = ""
+        self.cut_short = False
 
     def main_now(self) -> str:
         return "m0" * 20
@@ -5592,6 +5598,68 @@ def test_the_witness_is_off_when_main_requires_checks_on_the_pushed_commit(
     assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
     assert _trusted_events(tmp_path) == [] and "refs/pull/101/merge" not in asked
     assert "merge-ref trust is off" in out and "test" in out, out
+
+
+def test_the_witness_is_off_while_main_allows_force_push(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """super-fr#1861: a rewind of `main` inside the witness's window would read as no move."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch)
+    monkeypatch.setattr(world, "branch_rules", lambda repo, branch: [])
+    snaps = _snapshots(monkeypatch)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert snaps and snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert _trusted_events(tmp_path) == [] and "force-push" in out, out
+
+
+@pytest.mark.parametrize("cut_short", [True, False])
+def test_a_pass_cut_short_at_its_landing_comments_on_no_pr(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch, cut_short: bool,
+) -> None:  # fmt: skip
+    """Review d-r8 (super-fr#2081): a queue comment says what the plan says, an eject that did
+    not run included, so a pass the executor cut short writes none."""
+    _queued_b1(tmp_path, world)
+
+    def execute(self: RecordingQueue, plan: Any, record: Any, history: Any = ()) -> list[str]:
+        self.cut_short = cut_short
+        return []
+
+    monkeypatch.setattr(RecordingQueue, "execute", execute)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    said = [c for c in world.comments.get(101, []) if c["body"].startswith("<!-- fr-queue -->")]
+    assert bool(said) is not cut_short, out
+
+
+def test_a_combination_cancelled_in_ci_is_rerun_once_and_never_rebuilt(
+    tmp_path: Path, world: World, checkout: DriveCheckout, messenger: MessengerRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """super-fr#1816: the slot's gate failed only because a job of its run was cancelled. The
+    driver starts the failed jobs again under --yes, once while the forge still shows the
+    first attempt, and reads the slot as pending, not as a failed combination."""
+    _provable_b1(tmp_path, world, checkout, monkeypatch, trust=False, required=True)
+    ran = {"workflow": "CI", "status": "completed", "run_id": 7, "run_attempt": 1,
+           "run_event": "push", "run_path": ".github/workflows/ci.yml"}  # fmt: skip
+    checks = [{**ran, "name": "test", "conclusion": "failure"},
+              {**ran, "name": "shard-3", "conclusion": "cancelled"}]  # fmt: skip
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: checks
+                        if sha == SLOT_SHA else [])  # fmt: skip
+    reruns: list[int] = []
+    monkeypatch.setattr(world, "rerun_failed_jobs", lambda repo, run: reruns.append(run),
+                        raising=False)  # fmt: skip
+    monkeypatch.setattr(wave_driver_queue, "QueueExecutor", queue_exec.QueueExecutor)
+    monkeypatch.setattr(queue_exec.QueueExecutor, "resume", lambda self, *a: [])
+    snaps = _snapshots(monkeypatch)
+
+    code, out = _drive(tmp_path, "--once")  # plan mode says it and starts nothing
+    assert reruns == [] and "queue-rerun" in out, out
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert reruns == [7] and "queue-rerun" in out, out
+    assert snaps[-1].queue_slots[SLOT_SHA].verdict == "pending", out
+    assert "rebuilt fresh" not in out, out
 
 
 def test_a_planted_queue_trusted_event_lands_nothing_without_a_proof(

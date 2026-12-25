@@ -1108,7 +1108,9 @@ release until `fr triage queue release --retry` (`release_retry`). Before the la
 release is made again (R53a, `queue_release_exec.release_changed`): another kind, number or
 notes rebuilds the train, another tree is `ReleaseTamperedError`, a halt that lands nothing (the
 record is on the state branch, which is not reviewed), and a queue that is not `train` with
-`land: push` lands no recorded release commit. With no PR ready and no block the driver asks the
+`land: push` lands no recorded release commit. Each combination under it is proven the same way
+(`fr.triage.queue_tree_proof`: its entries merged again, the trees compared); a halt for either
+ends the train, so a retry builds it again. With no PR ready and no block the driver asks the
 program whether a release is owed and forms a release-only train (`release_train`, R52;
 `--version X` asks for that number; a refused ask is a `release_refused` event and a Need, PR trains
 go on, and `--cancel` drops it; a landed release with no tag yet is not owed again,
