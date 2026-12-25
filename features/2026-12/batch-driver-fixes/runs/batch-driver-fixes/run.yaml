@@ -803,7 +803,52 @@ steps:
           visual: none
           findings: p1-dotted-paths,p1-waiting-landing-quiet,rv-1,rv-2,rv-3,rv-5,rv-6,rv-7,rv-8,rv-9,rv-10,rv-11,rv-12,rv-13,rv-14,rv-15,rv-16,rv-4
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-25T09:53:30+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-25T09:53:30+00:00'
+          ticket:
+            id: 50699caac2bddca2a5ab56773e2823c8f465c8ca7bb00bbc1b1c975a02047f61
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-fixes
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-driver-fixes--driver-fixes
+              journal:plan: journal:plan:2026-12-batch-driver-fixes--driver-fixes
+            effect: command
+            inputs:
+              plan: adec7f1a80ebc1dd27e6e45b388fb8ce6800197b4068420606f5f63ec49fae95
+              journal:plan: f786e1914b6485dfa9723af4a0a9d4b966b0c2929705a65a30e5094a38caa10e
+            product_head: ec19e6ddc899c4e1c51c7e8144f05a45bb287f9f
+            code_tree: ae100dbf2568f5c9068b9aebaece5443c9f7f74adeeb9db356c3fd5f8691f43f
+            changes: []
+            predecessor: a1a360a84e8eea086aae4eb7dae28af9331c2d1b504b225d1f0610e01dcb62b4
+            revision: 98f787799a57bfdb59b8211903ec6f05e631486b3c1a1f934700fbe4f7e7cd98
+            transitions: []
   lens-review:
     state: pending
   deliver:
