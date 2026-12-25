@@ -232,6 +232,9 @@ def test_redact_masks_every_parameter_of_a_multi_parameter_scheme(text: str, exp
         ("\x1b[31mtoken: abc", "\x1b[31mtoken: ***"),
         ("\x1b[31mAuthorization: Digest a, b", "\x1b[31mAuthorization: Digest ***"),
         ("\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m"),
+        ("\x1b[?25hghp_" + "d" * 36, "\x1b[?25h***"),
+        ("\x1b[>4;2mghp_" + "d" * 36, "\x1b[>4;2m***"),
+        ("\x1b(Bghp_" + "d" * 36, "\x1b(B***"),
     ],
 )
 def test_redact_masks_a_token_right_after_a_colour_code(text: str, expected: str) -> None:

@@ -4067,6 +4067,23 @@ def test_a_head_force_pushed_after_the_first_label_is_not_queued(
     )
 
 
+def test_a_preview_plans_a_pr_whose_later_push_kept_the_change(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """triage-board-fixes l-tests-r13: the snapshot judges the labelled head with the
+    patch-ids, as recording does, so the preview and `--yes` agree."""
+    from fr.ghclient import HeadChange
+
+    _pr_open(world, tmp_path)
+    checkout.patch_ids = {"sha-labelled": "p1", "sha-101": "p1"}
+    pushes = [HeadChange("2026-11-28T00:00:00Z", "", "sha-labelled", False),
+              HeadChange("2026-11-30T00:00:00Z", "sha-labelled", "sha-101", False)]  # fmt: skip
+    monkeypatch.setattr(type(world), "head_changes", lambda self, repo, number: pushes)
+    _, out = _drive(tmp_path, "--once")
+    assert "b1 ready" in out and "queue-train" in out, out
+
+
 def test_a_session_push_after_labelling_voids_the_approval(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:

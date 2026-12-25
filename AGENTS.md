@@ -270,7 +270,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
      engine-appended `events` (the schema is `fr.triage.model`'s, see
-    the waves paragraph below) and `facts.json` schema 8
+    the waves paragraph below) and `facts.json`
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
     (stages, open-batch rule, the one writer, the §3.F merge order),

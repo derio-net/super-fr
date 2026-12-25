@@ -36,7 +36,12 @@ from fr.commands.triage_cmd import (
     push_now,
     triage_app,
 )
-from fr.commands.triage_kanban_cmd import board_reads, local_ci_none
+from fr.commands.triage_kanban_cmd import (
+    board_final_envs,
+    board_gated,
+    board_reads,
+    local_ci_none,
+)
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.triage import placement_gate
@@ -336,7 +341,10 @@ def queue_list_command(
     reads = board_reads(facts, judgements, ci_none)
     for note in reads.notes:
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
-    _, plan = _default_plan(facts, judgements, ci_none, facts_scope_args(facts), reads=reads)
+    _, plan = _default_plan(
+        facts, judgements, ci_none, facts_scope_args(facts),
+        final_envs=board_final_envs(facts), gated=board_gated(facts), reads=reads,
+    )  # fmt: skip
     if not plan.queues:
         console.print("no merge queue in this scope", markup=False)
         return

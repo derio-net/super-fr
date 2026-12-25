@@ -16,6 +16,7 @@ from fr.triage.approval import First, Unlabelled
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.board_reads import BoardReads, read_board
 from fr.triage.label_trust import Untrusted
+from fr.triage.labelled_head import RELABEL
 from fr.triage.model import Facts, Judgements
 
 from tests.unit.settings_repo import land_on_main, make_repo
@@ -73,8 +74,9 @@ class Forge:
         view_error: Exception | None = None,
         changes: list[HeadChange] | Exception | None = None,
         required: tuple[str, ...] = ("ci-ok",),
+        base: str = "main",
     ) -> None:
-        self.changes, self.required = changes, required
+        self.changes, self.required, self.base = changes, required, base
         self.adder, self.perm = adder, perm
         self.events_error, self.perm_error = events_error, perm_error
         self.checks = CANCELLED_ONLY if checks is None else checks
@@ -112,7 +114,7 @@ class Forge:
         self.calls.append("pr_view")
         if self.view_error is not None:
             raise self.view_error
-        return {"base_ref": "main", "head_oid": f"sha-{number}"}
+        return {"base_ref": self.base, "head_oid": f"sha-{number}"}
 
     def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
         self.calls.append("commit_checks")
@@ -837,7 +839,7 @@ def test_a_held_ejected_pr_waits_for_its_session_and_is_not_awaiting_review() ->
         ([HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
           HeadChange("2026-10-01T12:30:00Z", "sha-old", "sha-20", True)], "force-pushed"),
         ([HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
-          HeadChange("2026-10-01T12:30:00Z", "sha-old", "sha-20", False)], "head moved"),
+          HeadChange("2026-10-01T12:30:00Z", "sha-old", "sha-20", False)], "if the diff did"),
         (GhError("HTTP 404: activity"), "HTTP 404: activity"),
     ],
 )  # fmt: skip
@@ -847,6 +849,9 @@ def test_a_label_put_on_an_older_head_does_not_count(changes: Any, said: str) ->
     reads, forge, _ = _read(*_world(labels=[APPROVED_FR.name]), Forge(changes=changes))
     verdict = reads.approvals["x"]
     assert isinstance(verdict, Unlabelled) and said in str(verdict)
+    if isinstance(changes, list):
+        assert RELABEL in verdict.why  # the remedy, whichever push it was
+    assert "pushes's" not in f"{reads.notes}"
     assert bool(_pr_notes(reads)) == isinstance(changes, Exception)
     assert set(forge.calls) <= READS
 
@@ -878,6 +883,13 @@ def test_a_gate_list_no_clone_could_give_is_a_note(clone: Path) -> None:
     assert reads.reruns["x"].kind == "red"
     (note,) = _pr_notes(reads)
     assert ".fr/ci.yaml" in note and "no local clone here" in note
+    # another required check does not make the unread list known (l-errors-r5)
+    (note,) = _pr_notes(_read(*_world(checks=RED), Forge(required=("dco",)))[0])
+    assert ".fr/ci.yaml" in note
+    # a base this clone never fetched (l-tests-r12)
+    away = Forge(required=(), base="release/1")
+    (note,) = _pr_notes(_read(*_world(checks=RED), away, clone=clone)[0])
+    assert "origin/release/1 is not fetched" in note
     # a clone that has the base and names no gate: the driver knows as much, no note
     reads, _, _ = _read(*_world(checks=RED), Forge(required=()), clone=clone)
     assert reads.reruns["x"].kind == "red" and _pr_notes(reads) == []
@@ -966,3 +978,69 @@ def test_a_holds_reason_is_masked_and_a_broken_read_holds(
     monkeypatch.setattr(board_reads, "refuse_unattended_under_ask", broken)
     reads, _, _ = _read(*_world(), clone=clone)
     assert "disk gone ***" in reads.holds[REPO] and "held" in reads.holds[REPO]
+
+
+def test_the_pages_a_driver_writes_use_its_rerun_memo(board: tuple[Path, Forge]) -> None:
+    """l-tests-r10: through `write_board` and `write_backlog`, a refused re-run is red and one
+    just asked for is under way."""
+    import time
+    from datetime import UTC, datetime
+
+    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_kanban_cmd import write_board
+    from fr.triage.ci_rerun import RerunMemo
+    from fr.triage.model import Scope
+
+    scope = Scope(kind="repo", target=REPO)
+
+    def pages(memo: RerunMemo | None) -> tuple[str, str]:
+        out, _ = write_board(scope, board[0], scope_args=SCOPE_ARGS, rerun_memo=memo)
+        written = write_backlog(scope, board[0], now=datetime.now(UTC), rerun_memo=memo)
+        return _flat(out), written.path.read_text("utf-8")
+
+    batches, backlog = pages(None)
+    assert "re-run CI" in batches and 'data-need="failing-ci"' not in backlog
+    batches, backlog = pages(RerunMemo(red={(REPO, "sha-21")}))
+    assert "re-run CI" not in batches and 'data-need="failing-ci"' in backlog
+    done = RerunMemo(done={(REPO, "sha-21", 1): time.monotonic()})
+    reads = _read(*_two_prs(), rerun_memo=done)[0]
+    assert reads.reruns["y"].kind == "wait" and reads.reruns["x"].kind == "rerun"
+
+
+def test_every_surface_hands_ci_none_to_the_live_reads(
+    board: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r11: a `ci none` repo's red PR is asked nothing by either page or the list."""
+    from datetime import UTC, datetime
+
+    from fr.cli import app
+    from fr.commands import triage_queue_cmd
+    from fr.commands.triage_cmd import write_backlog
+    from fr.commands.triage_kanban_cmd import write_board
+    from fr.triage.model import Scope
+    from typer.testing import CliRunner
+
+    state, forge = board
+    scope = Scope(kind="repo", target=REPO)
+    out, _ = write_board(scope, state, scope_args=SCOPE_ARGS, ci_none={REPO})
+    assert "re-run CI" not in _flat(out)
+    write_backlog(scope, state, now=datetime.now(UTC), ci_none={REPO})
+    monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: frozenset({REPO}))
+    result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
+                                      str(state)])  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "pr_view" not in forge.calls
+
+
+def test_a_merge_stop_is_a_need_while_the_driver_reruns_ci() -> None:
+    """l-tests-r14: the card is in a Needs-you lane for its stop, so the Need is there too."""
+    from fr.triage.kanban import build_board
+    from fr.triage.merge_stops import MergeStop
+    from fr.triage.views import needs_you
+
+    f, jd = _world(checks=RED)
+    stops = {"x": MergeStop("sha-20", "the queue stopped on it", "2026-10-01T12:00:00Z")}
+    reads = BoardReads(reruns={"x": RerunVerdict("rerun", (1,))})
+    assert build_board(f, jd, {}, reads=reads, stops=stops).card("x").needs_you
+    needs = [n for n in needs_you(f, jd, stops=stops, reads=reads) if n.ref == "x"]
+    assert any("the queue stopped on it" in n.text for n in needs), needs

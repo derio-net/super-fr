@@ -795,9 +795,9 @@ queue held: <reason>". Under it, the card lists the facts that verdict came from
 run delivered, the checks, the merge state, the approval, whose move it is (the session, the
 driver or you) and the next action, with a link. The page and the driver read one function, so
 the page never says "merge ready" for a pull request the driver would hold. The page works
-from the facts it collected and from three live answers it reads when it is drawn (whether an
-approval label counts, whether CI failed only on cancelled jobs, whether the repo's git settings
-ask). It shows when the facts were collected, because the checks, an approval's diff
+from the facts it collected and from live answers it reads when it is drawn: whether an approval
+label counts, whether CI failed only on cancelled jobs, whether the repo's git settings ask, and,
+for gated pull requests, the last final release and who added a pass label. It shows when the facts were collected, because the checks, an approval's diff
 and the base branch can have moved since. A close-out or archive pull request gets the
 same lines, with its trust rule where a batch has "delivered": the rule admitted it, or this is
 why it did not.

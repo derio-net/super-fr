@@ -43,6 +43,7 @@ from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict
 from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import Trusted, TrustReader, Unread, label_trusted
+from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import Facts, Judgements, PullRequest
 from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
@@ -218,6 +219,9 @@ def _approvals(
         forge = forge_of(pr.repo)
         reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo))
         why = first_refusal(reader, pr.number, pr.head_oid, None, _no_patch_id)
+        if why is not None and why.startswith(f"{MOVED_WHY}, and the patch-id"):
+            why = (f"{MOVED_WHY}. This page compares no diff: the driver counts the label if the "
+                   f"diff did not change; if it did, {RELABEL}")  # fmt: skip
         out[bid] = verdict if why is None else Unlabelled(clean(why))
         unread: object = label_trusted(reader, pr.number, label)  # cached, as the pushes are
         if isinstance(unread, Trusted):
@@ -227,8 +231,8 @@ def _approvals(
         if forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         else:
-            why = unread.why.replace(f" of PR #{pr.number}", "")  # the note names its PRs
-            why = why.replace(f" of PR #{pr.number}'s branch", "")
+            why = unread.why.replace(f" of PR #{pr.number}'s branch", "")
+            why = why.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"whether the {label} label counts was not read, so it does not "
                       f"count here: {why}", pr.number)  # fmt: skip
     return out
@@ -281,7 +285,7 @@ def _rerun_verdict(
     def gates() -> list[str]:
         try:
             names = gates_for(root, forge, pr.repo, base)
-            if not names and (root is None or Checkout(root).short_rev(f"origin/{base}") is None):
+            if root is None or Checkout(root).short_rev(f"origin/{base}") is None:
                 unread.append(f"origin/{base} is not fetched")
             return names
         except Exception as exc:

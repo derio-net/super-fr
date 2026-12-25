@@ -28,7 +28,7 @@ _FIGURES_RE = re.compile(r"<!-- fr-debt-figures:([A-Za-z0-9+/=]*) -->")
 
 
 _URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
-_COLOUR = re.compile(r"\x1b\[[0-9;:]*[A-Za-z]")
+_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]*[0-Z\\^-~])")
 _EDGE = "\ue000"
 """Put after a terminal sequence while the masks run: its last letter (`ESC[31m`) would else
 join the token behind it into one word, and no mask would match."""
@@ -80,7 +80,7 @@ def redact(text: str) -> str:
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
-    text = _COLOUR.sub(lambda m: m[0] + _EDGE, text)
+    text = _ESCAPE.sub(lambda m: m[0] + _EDGE, text)
     text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)

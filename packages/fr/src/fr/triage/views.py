@@ -608,7 +608,6 @@ def needs_you(
     # from the same `lane_of`, so "Needs you now" and the columns agree.
     held_stops = live_stops(judgements.batches, facts, stops or {})
     has_row = {n.ref for n in out if n.kind in ("approve-pr", "failing-ci", "red-pr")}  # p5-r3
-    has_row |= {a.batch for a in plan.actions if drivers_rerun(a)}  # R2: the driver's own
     for b in judgements.batches:
         if b.id in snap.ledger_unknown:  # p5-r2: not a lane; the close-out waits on it
             out.append(

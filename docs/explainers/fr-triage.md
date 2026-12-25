@@ -391,16 +391,20 @@ read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue 
 when they render, and only where it can change what they show:
 
 - an `approved-fr` label with no recorded approval counts only when the account that added
-  it has write permission and is not a bot, and only at the head it was put on: a push after
-  the label does not count. Otherwise the card and its lane say `label not counted`, and the
-  Need says that its label does not count, each with the reason;
+  it has write permission and is not a bot, and only at the head it was put on. After a
+  later push the board does not count it until the driver, which can tell a push that kept the
+  change, records the approval. A label that does not count reads `label not counted` on the
+  card and its lane, and the Need says that its label does not count, each with the reason;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;
 - a repo whose settings say `git.push: ask` or `git.pr: ask`, or whose settings cannot be
   read, shows its queue as held with the driver's reason. None of its PRs is ready or merging
-  next. The settings are read from the clone you run the command in, so another repo of the
-  scope is named in a note as one whose settings were not read.
+  next.
+
+The settings, and the gate checks that `.fr/ci.yaml` names, are read from the clone you run the
+command in. For another repo of the scope a note says that they were not read, and a pull
+request there whose CI failed only on cancelled jobs can still show red.
 
 A read that fails never makes the board more optimistic: an unread label does not count and
 unread checks stay red. When a forge gives no answer, the render stops asking it about that
