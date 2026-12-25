@@ -1187,8 +1187,12 @@ steps:
             code_tree: d42f54dbfaa4c32b4ce906ea8d9880b6dd269f0a45fed5866e3e96297fa1a0aa
             changes: []
             predecessor: 4814fa4619c113aa74fc2f194966c59ac59085b1a8f876ffebe5abd50369e0de
-            revision: 714136afcc80639bdf2aa6197f587661928629a8fdb09f947222f69d9979d3c0
-            transitions: []
+            revision: 10f840090aa46fc1f4f837254406968d48b00557948243d77ec3219f8b01ebcd
+            transitions:
+            - predecessor: 714136afcc80639bdf2aa6197f587661928629a8fdb09f947222f69d9979d3c0
+              event: claim
+              results: {}
+          agent: LensErrors6
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
   deliver:
