@@ -474,7 +474,59 @@ steps:
           reviewer: IsolationTargetReviewFive
           findings: fix-2069,fix-2067,d-r6,d-r1,d-r2,d-r3,d-r4,d-r5,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T07:38:55+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T07:38:55+00:00'
+          ticket:
+            id: c321bda4fbfe7958117d1bdaf0fa6c551b50d9bc4057bdd7d3781e36d44b5638
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-isolation-target
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-session-isolation-target--session-isolation-target
+              followup: followup:2026-12-batch-session-isolation-target
+            effect: agent
+            inputs:
+              debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
+              followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
+            product_head: f5e0c8fd9787a61bcad677a51b0dd696d5507317
+            code_tree: 8e1e76dfe7d5bc0f5dfa2ed5cdf2c8a548d73fc1fa0134b3fafebacfacc63514
+            changes: []
+            predecessor: b02d46df2db5f1eae1f326691bf7252721022fea8d8b9d03ddd3cd4f4ee673e0
+            revision: 496b21c06698b02f537749850185364ee49a5a566dc808301d005abe4a3807c5
+            transitions: []
+          harness: omp
+          session: b36948f0-f2e8-48a2-b989-f216285777e6
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
