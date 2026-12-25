@@ -105,3 +105,240 @@ yamlio.compose_foreign applies load_foreign's limits to the node tree; ops.yaml,
 ### fix-2225 · finding [fixed] (reviewer: in scope) · Stage 3 refuses a merge commit with a change of its own
 
 rebase_onto compares each merge commit in the replay range with git's own merge (git show --remerge-diff) and refuses before the rebase, naming the commit, the files and the remedy. Tests: test_ops_gate_records.py.
+
+<!-- fr:journal kind=review scope=debug id=review-ops-gate-host created=2026-12-25T12:10:16+00:00 -->
+### review-ops-gate-host · review · The final head has no finding; 23 earlier ones: 21 fixed, 2 out of scope
+
+OpsGateHeadReviewer read the whole fix at 6cd1248051 and the follow-up declaration (none) and raised nothing. Six earlier reviewers raised 23 findings. Each fix changed the code, so fr reissued the step; the findings are recorded here as earlier-<k>, with the reviewer's tag.
+
+The six fixes held in every round. Most later findings were about two pieces of printed advice: the recovery recipe of the hand-merge refusal, and the commands for a fix with no plan. After three versions of each, the operator was asked. He chose to chain the recipe and to replace the command list with one shared sentence.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-1 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-1 · finding [open] (reviewer: in scope) · fr gate pass --walks owed pushes a ledger record on GitLab before the unsupported label write is refused
+
+Raised as d-r1 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-2 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-2 · finding [open] (reviewer: in scope) · The hand-merge refusal's recipe fails or loses the change for files from main, -s ours, conflicts and octopus merges
+
+Raised as d-r2 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-3 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-3 · finding [open] (reviewer: in scope) · Planless ops-post passes are printed in alphabetical order, which fr gate pass can refuse
+
+Raised as d-r3 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-4 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-4 · finding [open] (reviewer: in scope) · The planless brief passes gates from the base clone, where the ops evidence is missing under repo
+
+Raised as d-r4 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-5 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-5 · finding [open] (reviewer: in scope) · The --yes refusal promises a preview that Gitea does not have
+
+Raised as d-r5 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-6 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-6 · finding [open] (reviewer: in scope) · The tester preview does not work on GitLab for a planless run
+
+Raised as d-r6 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-7 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-7 · finding [open] (reviewer: in scope) · A leftover sentence in docs/explainers/fr-devops-gate.md
+
+Raised as d-r7 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-8 created=2026-12-25T12:10:16+00:00 state=open review_scope=out -->
+### earlier-8 · finding [open] (reviewer: out of scope) · order_refusal and walker_command send a planless run to fr ops gate --run <id>, which refuses it
+
+Raised as d-r8 by OpsGateHostReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-9 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-9 · finding [open] (reviewer: in scope) · The recipe is unsafe with several merges: a parallel hand merge's change is lost, and a later clean merge or empty commit stops it
+
+Raised as d-r9 by OpsGateFinalReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-10 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-10 · finding [open] (reviewer: in scope) · The recipe can bring back what main reverted
+
+Raised as d-r10 by OpsGateFinalReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-11 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-11 · finding [open] (reviewer: in scope) · The refusal prints reset --hard, so uncommitted edits are lost
+
+Raised as d-r11 by OpsGateFinalReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-12 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-12 · finding [open] (reviewer: in scope) · One apply for all post-merge ops runs prod ops before the staging tester walk
+
+Raised as d-r12 by OpsGateFinalReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-13 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-13 · finding [open] (reviewer: in scope) · The planless brief sends a stealth run to the base clone and to a refused gate pass
+
+Raised as d-r13 by OpsGateFinalReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-14 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-14 · finding [open] (reviewer: in scope) · The recipe is not chained: when git refuses its merge, the pasted reset and commit undo main
+
+Raised as d-r14 by OpsGateDeltaReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-15 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-15 · finding [open] (reviewer: in scope) · A blocked fr gate pass prints the first command of the whole walk, not one that closes the held op
+
+Raised as d-r15 by OpsGateDeltaReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-16 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-16 · finding [open] (reviewer: in scope) · Three messages and two docs still print the phase-wide apply
+
+Raised as d-r16 by OpsGateDeltaReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-17 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-17 · finding [open] (reviewer: in scope) · The stealth planless brief prints fr ops apply, which always refuses there
+
+Raised as d-r17 by OpsGateDeltaReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-18 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-18 · finding [open] (reviewer: in scope) · The shared route names a gate pass the run may not owe
+
+Raised as d-r18 by OpsGateCloseReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-19 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-19 · finding [open] (reviewer: in scope) · The shared route no longer says where to run fr gate pass
+
+Raised as d-r19 by OpsGateCloseReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-20 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-20 · finding [open] (reviewer: in scope) · The fr ops gate refusal of a planless run ignores stealth
+
+Raised as d-r20 by OpsGateCloseReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-21 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-21 · finding [open] (reviewer: in scope) · Two planless refusals say to pass a gate without naming the worktree that holds the evidence, so the remedy loops under repo
+
+Raised as d-r21 by OpsGateRecordReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-22 created=2026-12-25T12:10:16+00:00 state=open review_scope=in -->
+### earlier-22 · finding [open] (reviewer: in scope) · A clean signed merge is refused when log.showSignature is on, because git's signature text is read as a changed file
+
+Raised as d-r22 by OpsGateLastReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-23 created=2026-12-25T12:10:16+00:00 state=open review_scope=out -->
+### earlier-23 · finding [open] (reviewer: out of scope) · A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
+
+Raised as d-r23 by OpsGateLastReviewer on an earlier version of this branch.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-1-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-1 -->
+### earlier-1-resolved · finding [fixed] · resolves earlier-1: fr gate pass --walks owed pushes a ledger record on GitLab before the unsupported label write is refused
+
+gate_cmd asks require_supported(edit_pr_labels) before pr_view and any write. Test: test_a_gate_pass_records_nothing_when_the_forge_cannot_label.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-2-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-2 -->
+### earlier-2-resolved · finding [fixed] · resolves earlier-2: The hand-merge refusal's recipe fails or loses the change for files from main, -s ours, conflicts and octopus merges
+
+The recipe merges the default branch and makes the difference one commit; tests run it as printed for each case.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-3-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-3 -->
+### earlier-3-resolved · finding [fixed] · resolves earlier-3: Planless ops-post passes are printed in alphabetical order, which fr gate pass can refuse
+
+The enumerated list is gone; one shared sentence says the declared environment order.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-4-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-4 -->
+### earlier-4-resolved · finding [fixed] · resolves earlier-4: The planless brief passes gates from the base clone, where the ops evidence is missing under repo
+
+The sentence names the ops workspace's worktree, which holds the evidence.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-5-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-5 -->
+### earlier-5-resolved · finding [fixed] · resolves earlier-5: The --yes refusal promises a preview that Gitea does not have
+
+The refusal no longer mentions a preview.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-6-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-6 -->
+### earlier-6-resolved · finding [fixed] · resolves earlier-6: The tester preview does not work on GitLab for a planless run
+
+docs/tester-gate.md limits the claim to a run that has a plan.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-7-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-7 -->
+### earlier-7-resolved · finding [fixed] · resolves earlier-7: A leftover sentence in docs/explainers/fr-devops-gate.md
+
+Deleted.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-8-resolved created=2026-12-25T12:10:16+00:00 state=open resolves=earlier-8 out_of_scope=true -->
+### earlier-8-resolved · finding [out-of-scope] · resolves earlier-8: order_refusal and walker_command send a planless run to fr ops gate --run <id>, which refuses it
+
+True before this change, in a printer it did not touch; filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-9-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-9 -->
+### earlier-9-resolved · finding [fixed] · resolves earlier-9: The recipe is unsafe with several merges: a parallel hand merge's change is lost, and a later clean merge or empty commit stops it
+
+The recipe replays nothing, so the shape of the history no longer matters. Test: test_the_recipe_keeps_the_change_of_every_hand_merge.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-10-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-10 -->
+### earlier-10-resolved · finding [fixed] · resolves earlier-10: The recipe can bring back what main reverted
+
+It merges the bound, whose history holds the PR head and main. Test: test_the_recipe_brings_back_nothing_main_reverted.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-11-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-11 -->
+### earlier-11-resolved · finding [fixed] · resolves earlier-11: The refusal prints reset --hard, so uncommitted edits are lost
+
+No reset --hard is left. Test: test_the_recipe_stops_at_a_merge_git_refuses.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-12-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-12 -->
+### earlier-12-resolved · finding [fixed] · resolves earlier-12: One apply for all post-merge ops runs prod ops before the staging tester walk
+
+The shared sentence applies one environment's ops at a time.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-13-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-13 -->
+### earlier-13-resolved · finding [fixed] · resolves earlier-13: The planless brief sends a stealth run to the base clone and to a refused gate pass
+
+Under stealth the brief prints why nothing can pass, and no command.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-14-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-14 -->
+### earlier-14-resolved · finding [fixed] · resolves earlier-14: The recipe is not chained: when git refuses its merge, the pasted reset and commit undo main
+
+Chained with && and --no-ff, as the operator chose. Tests paste it into sh as one block.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-15-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-15 -->
+### earlier-15-resolved · finding [fixed] · resolves earlier-15: A blocked fr gate pass prints the first command of the whole walk, not one that closes the held op
+
+It names fr ops apply <op> for a planless run and the stage for a planned one. Test: test_a_blocked_ops_pass_names_a_command_that_closes_the_op.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-16-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-16 -->
+### earlier-16-resolved · finding [fixed] · resolves earlier-16: Three messages and two docs still print the phase-wide apply
+
+All use the shared sentence, as the operator chose.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-17-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-17 -->
+### earlier-17-resolved · finding [fixed] · resolves earlier-17: The stealth planless brief prints fr ops apply, which always refuses there
+
+It prints stealth_unpublished instead. Test: test_a_stealth_planless_run_is_told_why_nothing_can_pass.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-18-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-18 -->
+### earlier-18-resolved · finding [fixed] · resolves earlier-18: The shared route names a gate pass the run may not owe
+
+Each part is conditional, and the brief leaves it out when no post-merge gate is owed. Test: test_a_planless_run_with_only_pre_merge_ops_is_told_of_no_later_work.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-19-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-19 -->
+### earlier-19-resolved · finding [fixed] · resolves earlier-19: The shared route no longer says where to run fr gate pass
+
+It names the ops workspace's worktree, in the sentence and both docs.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-20-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-20 -->
+### earlier-20-resolved · finding [fixed] · resolves earlier-20: The fr ops gate refusal of a planless run ignores stealth
+
+It refuses with stealth_unpublished there. Test: test_the_gates_refusal_of_a_planless_unit_fits_the_placement.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-21-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-21 -->
+### earlier-21-resolved · finding [fixed] · resolves earlier-21: Two planless refusals say to pass a gate without naming the worktree that holds the evidence, so the remedy loops under repo
+
+Both name the ops workspace's worktree. Test: test_a_blocked_ops_pass_names_a_command_that_closes_the_op.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-22-resolved created=2026-12-25T12:10:16+00:00 state=fixed resolves=earlier-22 -->
+### earlier-22-resolved · finding [fixed] · resolves earlier-22: A clean signed merge is refused when log.showSignature is on, because git's signature text is read as a changed file
+
+git show gets --no-show-signature. Test: test_a_clean_signed_merge_is_no_change_of_its_own.
+
+<!-- fr:journal kind=finding scope=debug id=earlier-23-resolved created=2026-12-25T12:10:16+00:00 state=open resolves=earlier-23 out_of_scope=true -->
+### earlier-23-resolved · finding [out-of-scope] · resolves earlier-23: A blocked planless tester pass names fr closeout outcome and fr acceptance set-status, which cannot close its steps
+
+True before this change; filed as a follow-up.

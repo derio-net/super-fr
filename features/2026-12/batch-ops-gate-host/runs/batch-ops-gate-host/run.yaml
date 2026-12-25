@@ -3,7 +3,7 @@ run: 2026-12-batch-ops-gate-host
 workflow: fr-debugging@2
 branch: fix/batch-ops-gate-host
 started: '2026-12-25T10:37:11+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: ad966a6a4cd3cfa8ac709d2456d47d3adc977cbe768732b8ef0ab4eb60c27ea6
   review:
-    state: running
-    at: '2026-12-25T11:10:07+00:00'
+    state: done
+    at: '2026-12-25T12:10:20+00:00'
     units:
       step/review:
         attempts:
@@ -266,8 +266,17 @@ steps:
             predecessor: b1ff4212ff012f402baabfab7da4053aaace009dc7b76b7c7fbbbe1fab5d6adc
             revision: d4195281c7e6b024ad8b642d5390ab6697c0c2c27fcbd2d3dc72e4baa39f4118
             transitions: []
+            receipt: 145d898f1e99b2c85b2c83e5670f3f4a9ccb7e25d89110db4b618103cd68d641
+            results:
+              debug: 2b1a917bb2363801298e752873fecb718b19949968c34887cab276039718624d
           harness: omp
           session: 2dceeddc-0a2d-4a3c-9955-fb37878f4879
+          returned: '2026-12-25T12:10:20+00:00'
+          outcome: done
+        evidence:
+          review: review-ops-gate-host
+          reviewer: OpsGateHeadReviewer
+          findings: gitlab-gate-acting,bare-url-callers,fix-2094,fix-1899,fix-2195,fix-2204,fix-2211,fix-2225,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17,earlier-18,earlier-19,earlier-20,earlier-21,earlier-22,earlier-23
   deliver:
     state: pending
 execution:
