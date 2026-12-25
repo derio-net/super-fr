@@ -118,11 +118,22 @@ def test_a_malformed_host_is_refused(host: str) -> None:
         ("https://me:opaque-secret@github.com/o/r/issues/1", {}),
         ("http://me:opaque-secret@github.com/o/r", {}),
         ("https://github.com/o/r/issues/1?access_token=opaque-secret", {}),
+        ("https://github.com/o/r/issues/1#access_token=opaque-secret", {}),
+        ("me:opaque-secret@github.com/o/r/issues/1", {}),
+        ("ghp_opaque" + "d" * 36, {}),
         ("o/r#1", {"host": "me:opaque-secret@github.com"}),
+        ("o/r#1", {"host": "https://github.com/?token=opaque-secret"}),
+        ("5", {"repo": "https://me:opaque-secret@github.com/o/r"}),
+        ("o/r#5", {"repo": "https://me:opaque-secret@github.com/o/r"}),
     ],
 )
 def test_a_refusal_never_repeats_a_credential(text: str, kwargs: dict[str, str]) -> None:
-    """l-security-r9."""
+    """l-security-r9, r10."""
     with pytest.raises(IssueRefError) as refused:
         parse_issue_ref(text, **kwargs)
     assert "opaque" not in str(refused.value)
+
+
+def test_a_refusal_quotes_a_plain_reference() -> None:
+    with pytest.raises(IssueRefError, match=r"'\.\./x#5' is not an issue"):
+        parse_issue_ref("../x#5")

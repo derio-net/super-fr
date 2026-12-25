@@ -5,13 +5,16 @@ and (issue show) `n` with `--repo`. A repo segment is ASCII letters, digits, `.`
 `-`, and never `.` or `..`, so a reference cannot walk a forge's API routes; a host is a
 well-formed host name with an optional port. Any well-formed host is accepted: each forge
 adapter decides whether it trusts it (`GhHostRefusedError`, `GlabHostRefusedError`).
-Pure: it reads nothing and builds no client.
+A refusal quotes what was given unless it may hold a credential. Pure: it reads nothing and
+builds no client.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from fr.debt.render import redact
 
 DEFAULT_HOST = "github.com"
 """The host an `owner/repo#n` key is read on without `--host`: triage collects from GitHub
@@ -49,19 +52,25 @@ class IssueRef:
         return f"{self.repo}#{self.number}"
 
 
+def _quoted(text: str) -> str:
+    """Refused *text* as a refusal names it: quoted, unless it may hold a credential (a URL's
+    login, query or fragment, or what `redact` masks), which no refusal repeats."""
+    if re.search("[@?=]", text) or redact(text) != text:
+        return "what you gave (not shown: it may hold a credential)"
+    return repr(text)
+
+
 def check_host(host: str) -> str:
     """*host* when it is a well-formed host name with an optional port, else a refusal."""
-    if "@" in host:  # a login or a token may stand before it: never repeated
-        raise IssueRefError("a forge host name holds no `@`: give it without credentials")
     if not _HOST_RE.fullmatch(host):
-        raise IssueRefError(f"{host!r} is not a forge host name")
+        raise IssueRefError(f"{_quoted(host)} is not a forge host name")
     return host
 
 
 def check_repo(repo: str) -> str:
     """*repo* when it is an `owner/repo` path of safe segments, else a refusal."""
     if not _REPO_RE.fullmatch(repo):
-        raise IssueRefError(f"{repo!r} is not an owner/repo path")
+        raise IssueRefError(f"{_quoted(repo)} is not an owner/repo path")
     return repo
 
 
@@ -70,9 +79,6 @@ def parse_issue_ref(text: str, *, repo: str | None = None, host: str | None = No
     or *host* given beside a reference that names its own must agree with it; a key with no
     *host* is on `DEFAULT_HOST`. Raises `IssueRefError` on anything else."""
     text = text.strip()
-    if "://" in text and re.search("[@?]", text):  # may carry a credential: never repeated
-        raise IssueRefError("the issue's URL holds an `@` or a query, which may be a credential: "
-                            "give https://host/owner/repo/issues/n alone")  # fmt: skip
     given_host = check_host(host.strip().lower()) if host is not None else None
     if repo is not None:
         check_repo(repo)
@@ -91,7 +97,9 @@ def parse_issue_ref(text: str, *, repo: str | None = None, host: str | None = No
             )
         return IssueRef(given_host or DEFAULT_HOST, repo, int(text))
     else:
-        raise IssueRefError(f"{text!r} is not an issue: give owner/repo#n or the issue's https URL")
+        raise IssueRefError(
+            f"{_quoted(text)} is not an issue: give owner/repo#n or the issue's https URL"
+        )
     if repo is not None and repo.lower() != ref.repo.lower():
         raise IssueRefError(f"--repo {repo} disagrees with the reference's repo {ref.repo}")
     return ref
