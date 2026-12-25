@@ -171,6 +171,7 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
     ["[[/abs]]", (base) => `[[${base}/README.md]]`],
     ["[[/abs#TAG]#TAG]", (base) => `[[${base}/README.md#1A2B]#1A2B]`],
     ['"/abs"', (base) => `"${base}/README.md"`],
+    ["'/abs'", (base) => `'${base}/README.md'`],
     ["a leading space", (base) => ` ${base}/README.md`],
     ["~\\x/../", () => "~\\x/../base/README.md"],
     ["@~/", () => "@~/README.md"],
@@ -208,6 +209,8 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
     ['sloppy @@:open "/abs" (d-r7)', (base) => `@@:open "${base}/README.md"\n@@:rep\nx`],
     ["hashline MV /abs (d-r8)", (base) => `[hello.txt#3030]\nMV ${base}/README.md`],
     ['hashline MV "/abs" after an edit (d-r8)', (base) => `[hello.txt#3030]\nPUT 1:\n+bye\nMV "${base}/README.md"`],
+    ["hashline MV '/abs' (d-r12)", (base) => `[hello.txt#3030]\nMV '${base}/new.txt'`],
+    ["hashline ['/abs'#TAG] (d-r12)", (base) => `['${base}/README.md'#1A2B]\nREM`],
   ];
   for (const [name, text] of texts) {
     test(`edit ${name}: refused from a workspace`, async () => {
@@ -227,11 +230,49 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
     }
   });
 
+  // d-r10, d-r13: from the base clone (or with no known directory) an absolute workspace path is
+  // allowed whatever its name holds, and never read as a list or with its quotes on.
+  test("spaced, listed-looking and quoted names of a workspace file are allowed from anywhere", async () => {
+    mkdirSync(join(repos.workspace, "my dir"));
+    for (const name of ["my file.ts", "a,b.ts", "a;b.ts", "my dir/x.ts"]) writeFileSync(join(repos.workspace, name), "x\n");
+    const edits = ["my file.ts", "a,b.ts", "a;b.ts", "my dir", "my dir/x.ts", "my dir/new.ts", "my dir/*.ts"].map((name) => ({
+      toolName: "ast_edit",
+      toolCallId: "t",
+      input: { ops: [{ pat: "a", out: "b" }], paths: [`${repos.workspace}/${name}`] },
+    }));
+    const moves = ['"', "'", ""].map((quote) => ({
+      toolName: "edit",
+      toolCallId: "t",
+      input: { input: `[${repos.workspace}/hello.txt#1A2B]\nMV ${quote}${repos.workspace}/my new.txt${quote}` },
+    }));
+    for (const event of [...edits, ...moves]) {
+      expect(await answerIn(repos.base, event)).toBeUndefined();
+      const host = fakeHost();
+      createExtension({ identify: async () => undefined })(host.api);
+      const orphan = { ...event, parentToolCallId: "toolu_never_seen" }; // no known directory
+      expect(await host.answer("tool_call", orphan, ctxFor(repos.base))).toBeUndefined();
+    }
+  });
+
+  test("an ast_edit list reaches a base clone whose path has a space (d-r11)", async () => {
+    const spaced = join(repos.root, "My Proj");
+    execFileSync("cp", ["-R", repos.base, spaced]);
+    for (const entry of [`${spaced}/README.md`, `"${spaced}/README.md"`, `${spaced}/*.md`]) {
+      const input = { ops: [{ pat: "a", out: "b" }], paths: [`hello.txt;${entry}`] };
+      const answer = (await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    }
+  });
+
   const lists: Array<[string, (base: string) => string]> = [
     ["w.ts;/abs", (base) => `w.ts;${base}/README.md`],
     ["w.ts,/abs", (base) => `w.ts,${base}/README.md`],
-    ["w.ts /abs", (base) => `w.ts ${base}/README.md`],
+    ["hello.txt /abs", (base) => `hello.txt ${base}/README.md`],
+    ["hello.txt:1-2 @/abs", (base) => `hello.txt:1-2 @${base}/README.md`],
+    ["hello.txt, /abs hello.txt", (base) => `hello.txt, ${base}/README.md hello.txt`],
     ["w.ts;/abs glob", (base) => `w.ts;${base}/src/*.ts`],
+    ["src/*.js;/abs", (base) => `src/*.js;${base}/README.md`],
+    ["src/*.js /abs", (base) => `src/*.js ${base}/README.md`],
     ['w.ts; "/abs"', (base) => `w.ts; "${base}/README.md"`],
   ];
   for (const [name, spell] of lists) {

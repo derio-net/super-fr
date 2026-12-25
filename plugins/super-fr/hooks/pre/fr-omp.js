@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:621dcc45d5d58c02870dbf64498ad878b58b488a9dee8401e4ad242db05ed4af body:a87b3a7255071f388ac07bf8510a205698ba9a405c839f1906bc2ffa1f436ee0
+// fr-omp-extension sha256:f4cf4ac6bf1cc2a09bb35d5d96586cec59b1f13036587b444a1072822051b2ff body:1e24d7e22004c186575099a3ab0246d4875a25a23514c76afc06ff5d3b80ee29
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1557,7 +1557,7 @@ async function readSegment(cwd, script, deps = {}) {
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
 import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join13, resolve as resolve7 } from "path";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join13, resolve as resolve8 } from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
@@ -1586,8 +1586,9 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
+import { existsSync as existsSync6 } from "fs";
 import { homedir as homedir4 } from "os";
-import { isAbsolute as isAbsolute7 } from "path";
+import { isAbsolute as isAbsolute7, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 var NOT_WRITERS = new Set([
   "read",
@@ -1683,9 +1684,9 @@ function textPaths(text) {
   for (const raw of text.split(`
 `)) {
     const line = raw.replace(/\r$/, "");
-    const moved = hashline ? /^\s*MV\s+(.*\S)/i.exec(line) : null;
+    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/i.exec(line) : null;
     if (moved) {
-      out.push(moved[1]);
+      out.push(moved[1] ?? moved[2] ?? moved[3]);
       continue;
     }
     for (const shape of TEXT_SHAPES) {
@@ -1753,7 +1754,7 @@ function scanned(value, key, out) {
 }
 var REWRITES = [
   (path) => path.trim(),
-  (path) => path.replace(/^"(.*)"$/, "$1"),
+  (path) => path.replace(/^(["'])(.*)\1$/, "$2"),
   (path) => path.replace(/^\[(.+)#[0-9A-Fa-f]{4}\]$/, "$1"),
   (path) => path.replace(/^\[([^#]+)\]$/, "$1"),
   (path) => path.replace(/^:(?=[/\\~]|\.\.?[/\\])/, ""),
@@ -1770,19 +1771,38 @@ var REWRITES = [
     }
   }
 ];
-function everyReading(paths, isList) {
+function everyReading(paths, split) {
   const out = new Set(paths);
   for (const path of out) {
     for (const rewrite of REWRITES)
       out.add(rewrite(path));
-    if (isList)
-      for (const entry of path.split(/[;,\s]+/))
-        out.add(entry);
+    for (const entry of split?.(path) ?? [])
+      out.add(entry);
   }
   out.delete("");
   return [...out];
 }
-function writeTargets(toolName, input) {
+function isThere(path, base) {
+  return everyReading([path]).some((reading) => [reading, reading.replace(/(?<=.):[^/]*$/, "")].some((name) => {
+    const segments = name.split("/");
+    const glob = segments.findIndex((segment) => /[*?[{]/.test(segment));
+    const fixed = expandHome(glob < 0 ? name : segments.slice(0, glob).join("/") || (name.startsWith("/") ? "/" : "."));
+    return isAbsolute7(fixed) ? existsSync6(fixed) : base === undefined || existsSync6(resolve7(base, fixed));
+  }));
+}
+function listEntries(path, base) {
+  if (!/[;,\s]/.test(path) || !/[*?[{]/.test(path) && isThere(path, base))
+    return [];
+  if (path.includes(";"))
+    return path.split(";");
+  const there = (part) => isThere(part, base);
+  const commas = path.split(",").filter((part) => part.trim() !== "");
+  if (path.includes(",") && commas.some(there))
+    return commas;
+  const parts = path.split(/[,\s]+/).filter(Boolean);
+  return parts.every(there) ? parts : [];
+}
+function writeTargets(toolName, input, base) {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName))
     return { kind: "skip" };
   const args = input && typeof input === "object" && !Array.isArray(input) ? input : undefined;
@@ -1791,11 +1811,14 @@ function writeTargets(toolName, input) {
     const found2 = args ? extract(args) : undefined;
     if (found2 === "no-file")
       return { kind: "skip" };
-    return found2?.length ? { kind: "paths", paths: everyReading(found2, toolName === "ast_edit") } : { kind: "unreadable" };
+    if (!found2?.length)
+      return { kind: "unreadable" };
+    const split = toolName === "ast_edit" ? (path) => listEntries(path, base) : undefined;
+    return { kind: "paths", paths: everyReading(found2, split) };
   }
   const found = new Set;
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: everyReading(found, false) } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: everyReading(found) } : { kind: "skip" };
 }
 
 // packages/fr-omp-extension/src/own-commands.ts
@@ -1877,7 +1900,7 @@ function inside(root, path) {
   const rel = relative2(root, path);
   return rel === "" || !rel.startsWith("..") && !isAbsolute8(rel);
 }
-function walkRefusal(root, toplevel, resolve7, left) {
+function walkRefusal(root, toplevel, resolve8, left) {
   const own = join12(toplevel, ".git");
   const stack = [root];
   let seen = 0;
@@ -1905,7 +1928,7 @@ function walkRefusal(root, toplevel, resolve7, left) {
       if (name === ".git") {
         if (path === own)
           continue;
-        const nested = resolve7(join12(dir, ".fr-ast-edit-scope"));
+        const nested = resolve8(join12(dir, ".fr-ast-edit-scope"));
         if (!nested.toplevel || nested.frEnabled && !nested.hasValidMarker) {
           return `\`${dir}\` is a nested git repository that is fr-enabled outside an fr-isolation workspace`;
         }
@@ -1928,7 +1951,7 @@ function walkRefusal(root, toplevel, resolve7, left) {
   }
   return;
 }
-function astEditScope(base, target, resolve7, left = () => Infinity) {
+function astEditScope(base, target, resolve8, left = () => Infinity) {
   const refusal = (why) => ({
     verdict: "block",
     reason: `fr-isolation: ast_edit over \`${target}\` blocked \u2014 ${why}, so it may reach files fr cannot ` + "judge; a directory or glob is allowed only inside an fr-isolation workspace or a git repo " + "that is not fr-enabled, with no fr-enabled repo nested under it. Narrow it, or set FR_BASE_OK=1 for a deliberate write."
@@ -1959,7 +1982,7 @@ function astEditScope(base, target, resolve7, left = () => Infinity) {
   }
   if (!glob && !isDir3)
     return { verdict: "path" };
-  const resolution = resolve7(join12(resolved, ".fr-ast-edit-scope"));
+  const resolution = resolve8(join12(resolved, ".fr-ast-edit-scope"));
   if (!resolution.toplevel)
     return refusal(`\`${resolved}\` is inside no git repository`);
   if (resolution.frEnabled && !resolution.hasValidMarker) {
@@ -1967,7 +1990,7 @@ function astEditScope(base, target, resolve7, left = () => Infinity) {
   }
   if (!isDir3)
     return { verdict: "allow" };
-  const walked = walkRefusal(resolved, resolution.toplevel, resolve7, left);
+  const walked = walkRefusal(resolved, resolution.toplevel, resolve8, left);
   return walked ? refusal(walked) : { verdict: "allow" };
 }
 
@@ -2081,7 +2104,7 @@ function cachedResolve() {
 function writeGate(toolName, input, base, left) {
   if (process.env.FR_BASE_OK === "1")
     return;
-  const targets = writeTargets(toolName, input);
+  const targets = writeTargets(toolName, input, base);
   if (targets.kind === "skip")
     return;
   if (targets.kind === "unreadable")
@@ -2089,20 +2112,20 @@ function writeGate(toolName, input, base, left) {
   if (base === undefined && !targets.paths.every((target) => isAbsolute9(target)))
     return block(UNREADABLE_WRITE);
   const where = base ?? "/";
-  const resolve8 = cachedResolve();
+  const resolve9 = cachedResolve();
   for (const target of targets.paths) {
     if (left() <= 0)
       return block(BUDGET_SPENT);
     let refusal;
     let judged = false;
     if (toolName === "ast_edit") {
-      const scope = astEditScope(where, target, resolve8, left);
+      const scope = astEditScope(where, target, resolve9, left);
       if (scope.verdict === "block")
         refusal = scope.reason;
       judged = scope.verdict !== "path";
     }
     if (!judged)
-      refusal = decideEditPath(where, target, resolve8);
+      refusal = decideEditPath(where, target, resolve9);
     if (left() <= 0)
       return block(BUDGET_SPENT);
     if (refusal)
@@ -2121,7 +2144,7 @@ function codeRefusal(tool, cwd, gateID, decide2) {
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
 }
 function shellCwd(cwd, input) {
-  return typeof input === "string" && input !== "" ? isAbsolute9(input) ? input : resolve7(cwd, input) : cwd;
+  return typeof input === "string" && input !== "" ? isAbsolute9(input) ? input : resolve8(cwd, input) : cwd;
 }
 var SKILL_URL = /^skill:\/\/([^/?#]+)/;
 function isolatedTaskRefusal(agent) {

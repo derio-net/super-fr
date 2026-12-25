@@ -220,7 +220,7 @@ function cachedResolve(): (file: string) => MarkerResolution {
  * what is left of the call's budget. */
 function writeGate(toolName: unknown, input: unknown, base: string | undefined, left: () => number): ToolCallAnswer {
   if (process.env.FR_BASE_OK === "1") return undefined; // the documented escape hatch
-  const targets = writeTargets(toolName, input);
+  const targets = writeTargets(toolName, input, base);
   if (targets.kind === "skip") return undefined;
   if (targets.kind === "unreadable") return block(UNREADABLE_WRITE);
   if (base === undefined && !targets.paths.every((target) => isAbsolute(target))) return block(UNREADABLE_WRITE);

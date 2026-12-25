@@ -15,9 +15,12 @@
 // path-named keys, as the OpenCode gate scans every tool, so a new path-carrying tool is judged
 // rather than waved through. bash/user_bash (the shell gate), eval/user_python (the code gate)
 // and task (the subagent guard) are judged elsewhere.
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { expandHome } from "@derio-net/fr-harness-core/src/edit";
 
 export type Targets = { kind: "skip" } | { kind: "paths"; paths: string[] } | { kind: "unreadable" };
 
@@ -148,9 +151,10 @@ function textPaths(text: string): string[] | undefined {
   let hashline = false;
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\r$/, "");
-    const moved = hashline ? /^\s*MV\s+(.*\S)/i.exec(line) : null;
+    // omp always takes one pair of quotes off the destination: never judge it with them on (d-r13)
+    const moved = hashline ? /^\s*MV\s+(?:"(.+)"|'(.+)'|(.*\S))\s*$/i.exec(line) : null;
     if (moved) {
-      out.push(moved[1]);
+      out.push(moved[1] ?? moved[2] ?? moved[3]);
       continue;
     }
     for (const shape of TEXT_SHAPES) {
@@ -233,7 +237,7 @@ function scanned(value: unknown, key: string | undefined, out: Set<string>): voi
  * resolver, the `write` header unwrap, the `ast_edit` list and the edit engine's quotes). */
 const REWRITES: ReadonlyArray<(path: string) => string> = [
   (path) => path.trim(),
-  (path) => path.replace(/^"(.*)"$/, "$1"),
+  (path) => path.replace(/^(["'])(.*)\1$/, "$2"),
   (path) => path.replace(/^\[(.+)#[0-9A-Fa-f]{4}\]$/, "$1"),
   (path) => path.replace(/^\[([^#]+)\]$/, "$1"),
   (path) => path.replace(/^:(?=[/\\~]|\.\.?[/\\])/, ""),
@@ -250,32 +254,62 @@ const REWRITES: ReadonlyArray<(path: string) => string> = [
   },
 ];
 
-/** Every path to judge for the paths an input names: each as written, and whatever omp's
- * rewrites make of it, in any order and as often as they apply. As written, most of these
- * spellings look relative, so a path outside a workspace would be judged inside it (d-r4). A
- * rewrite omp would not make only adds a path to judge, so it can refuse more, never less.
- * *isList*: omp may split one string on `;`, `,` or a space (`ast_edit`, d-r5). */
-function everyReading(paths: Iterable<string>, isList: boolean): string[] {
+/** Every path to judge for the paths an input names: each as written, whatever omp's rewrites
+ * make of it, in any order and as often as they apply, and the entries *split* finds in it. As
+ * written, most of these spellings look relative, so a path outside a workspace would be judged
+ * inside it (d-r4). A rewrite omp would not make only adds a path to judge, so it can refuse
+ * more, never less. */
+function everyReading(paths: Iterable<string>, split?: (path: string) => string[]): string[] {
   const out = new Set(paths);
   for (const path of out) {
     for (const rewrite of REWRITES) out.add(rewrite(path));
-    if (isList) for (const entry of path.split(/[;,\s]+/)) out.add(entry);
+    for (const entry of split?.(path) ?? []) out.add(entry);
   }
   out.delete("");
   return [...out];
 }
 
-/** What the gate must judge for one `tool_call`. */
-export function writeTargets(toolName: unknown, input: unknown): Targets {
+/** Whether something is at `path` (for a glob, at its fixed part; a trailing `:<lines>` is left
+ * out), relative to `base`. A relative path with no known base counts as there. */
+function isThere(path: string, base: string | undefined): boolean {
+  return everyReading([path]).some((reading) =>
+    [reading, reading.replace(/(?<=.):[^/]*$/, "")].some((name) => {
+      const segments = name.split("/");
+      const glob = segments.findIndex((segment) => /[*?[{]/.test(segment));
+      const fixed = expandHome(glob < 0 ? name : segments.slice(0, glob).join("/") || (name.startsWith("/") ? "/" : "."));
+      return isAbsolute(fixed) ? existsSync(fixed) : base === undefined || existsSync(resolve(base, fixed));
+    })
+  );
+}
+
+/** The entries omp makes of one `ast_edit` path (d-r5), by its own rule: none when the whole is
+ * there (a glob never is); else split on `;`; else on `,` when some part is there; else on
+ * spaces, or on any of the three, when every part is. So a name with a space or a comma stays
+ * one path (d-r10). */
+function listEntries(path: string, base: string | undefined): string[] {
+  if (!/[;,\s]/.test(path) || (!/[*?[{]/.test(path) && isThere(path, base))) return [];
+  if (path.includes(";")) return path.split(";");
+  const there = (part: string) => isThere(part, base);
+  const commas = path.split(",").filter((part) => part.trim() !== "");
+  if (path.includes(",") && commas.some(there)) return commas;
+  const parts = path.split(/[,\s]+/).filter(Boolean);
+  return parts.every(there) ? parts : [];
+}
+
+/** What the gate must judge for one `tool_call`. `base` is the directory its relative paths
+ * mean, when that is known. */
+export function writeTargets(toolName: unknown, input: unknown, base?: string): Targets {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName)) return { kind: "skip" };
   const args = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined;
   const extract = WRITERS[toolName];
   if (extract) {
     const found = args ? extract(args) : undefined;
     if (found === "no-file") return { kind: "skip" };
-    return found?.length ? { kind: "paths", paths: everyReading(found, toolName === "ast_edit") } : { kind: "unreadable" };
+    if (!found?.length) return { kind: "unreadable" };
+    const split = toolName === "ast_edit" ? (path: string) => listEntries(path, base) : undefined;
+    return { kind: "paths", paths: everyReading(found, split) };
   }
   const found = new Set<string>();
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: everyReading(found, false) } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: everyReading(found) } : { kind: "skip" };
 }
