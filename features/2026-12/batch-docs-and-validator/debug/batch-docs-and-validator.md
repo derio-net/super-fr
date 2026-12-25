@@ -110,3 +110,8 @@ The docstring says adopt renames no branch under quiet and stealth.
 ### d-r6-resolved-2 · finding [fixed] · resolves d-r6: The help of fr triage claim list and origins check says Always exits 0
 
 The operator chose to fix it here. Both helps name exit 2 for missing or unreadable facts.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-25T15:34:40+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · The adopt text promises to supersede an open PR, which no served placement can reach
+
+triage_batch_cmd.py:15 and the fr-triage skill with its mirrors. old_open is filled only for a rename, which is refused under quiet and stealth. The batch adopt help also leaves out the default-branch case.
