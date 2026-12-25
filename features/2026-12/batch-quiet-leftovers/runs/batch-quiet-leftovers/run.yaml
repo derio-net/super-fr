@@ -3,697 +3,709 @@ run: 2026-12-batch-quiet-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-quiet-leftovers
 started: '2026-12-25T00:18:15+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-25T06:25:19+00:00'
+    state: pending
     emitted:
       debug: debug/quiet-leftovers.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-25T00:19:05+00:00'
-          ticket:
-            id: 2697d3def5b584a480bb8c33a26fcc6488c5a8500426993de9a5fbd1a1f36a15
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
-            code_tree: fdb62ff2664240ed85dddb075955deca0c0891988107686756089e66123fc65a
-            changes: []
-            predecessor: 8d32074b3fb4077547237a11a79888fe204d9db98fb18037ad911d9f1f9862df
-            revision: ee91fe4ba9f6eea4c6369008beeea2605cced45888f0065d33adb2ea56346b35
-            transitions: []
-            receipt: ec904716da4bbb48ace1968fb36f063f72dada338d7976588de94e114eac6c1d
-            results: {}
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T06:25:18+00:00'
-          outcome: done
-        evidence:
-          followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
   review:
-    state: done
-    at: '2026-12-25T08:44:31+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-25T06:25:35+00:00'
-          ticket:
-            id: 43aab05393ae89e3b7e1681e7056fc59a730022d3bcb1ad20ee894039caa7b40
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: a3f0b9be725e318534a0af418cfcf82378a6f016
-            code_tree: 37a4f27ad08fc06d5711a2b5d39269db2e046e85b21ec9db10bf46eab1ec5384
-            changes: []
-            predecessor: 9fa4a4c9e1c2ddc2c1384045eb23383db27d4055d2de3cb29bc78e992d56e2b2
-            revision: b891034d6f9295a6c404ef732faa17ea6687609b8156de40df29411ce86056be
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T06:25:55+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T06:25:55+00:00'
-          ticket:
-            id: 43a5228199aef38a8d0521f93ce97b6d1445f97126b907a502929ed26ad35e2f
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: a3f0b9be725e318534a0af418cfcf82378a6f016
-            code_tree: 37a4f27ad08fc06d5711a2b5d39269db2e046e85b21ec9db10bf46eab1ec5384
-            changes: []
-            predecessor: 79db9e42055fbb77dacabf268d269fe735eef53e97f1025ccce6d05cecd847e0
-            revision: d49c25d2f12cd68b374badc6f1ed6191811dbb52ec059af4842fb6b097dfaf10
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T07:33:41+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:33:55+00:00'
-          ticket:
-            id: 12e4223fe6bc88deab7cd99e49d250a76fac51d1a146e07cc7b186285e4d44b0
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: 9340a46105da6b8ed38b3ed5d538f8cb17ac5543
-            code_tree: fb3d6949b1d74bfdbc3f00781d5aa34026ddf6b548a1aeb4bda8803e34881772
-            changes: []
-            predecessor: 9342b51f55468aa38e4b77616d3049b8f149861641378d037f697ba859821a3e
-            revision: 61048368340c0b8e5600ebfade03040ed85e3d2ba6c838641e276ee31c34b302
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T07:56:31+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T07:56:40+00:00'
-          ticket:
-            id: ee32de8c52a592f6612a75250bd28d2f526b832f586178d379191f51b72b7c4a
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: 104625398d66884c00d939ca04d304a88725a85f
-            code_tree: 4971cee7083a337c189200650a54be5b4d0af6d3eb371eb21fe43cd27af64e57
-            changes: []
-            predecessor: 11ecbb9702dd2b9d98cbf7981454cd396ed0bdc20b8f468ef6067c45bc804cdb
-            revision: 77de6e2d7062361a0a62397899305c53a503c00f0e0c2f0a2f54408215f79f20
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T08:01:28+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:01:41+00:00'
-          ticket:
-            id: ad6dd4cb901569e976ac9a7b3ff7a06e6971e09132db6a62e57321b16e150065
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: 45a7b1bd75d7e2e3146de71fcafa35c31638b157
-            code_tree: 9a9799efdad61e62e03265a362dc026454693e1a03b36ff49b88f1eca1f5cb30
-            changes: []
-            predecessor: f45fc0d08f3be4c0e92c17ba8d72e3d8510b929b90326ab18811fd23cee33f5a
-            revision: 7f37beb630937602d5f75ca8d5da557a191df08c0bc2f26ca31b3006e1643b4f
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T08:10:15+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:10:26+00:00'
-          ticket:
-            id: 956f4db9d9b61b8f63c58b88841d072ea8ec76f0e1abbb0f0604c86f39b74446
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: 91ed6e02a913a8cb086c276255cdfee19a50bcc9
-            code_tree: a080545c9d449710c25513dfcf98ac193931bcbb2f237754affc750d5f3ea602
-            changes: []
-            predecessor: 7c62f10197962451cbd098a3f13ee2b278a982a6ea5a39b9fe978f3e4936ed52
-            revision: 1029ce3ed837c23db2322daa5aaaf21c3315b6e38ef3cd85b19dbe74417578a2
-            transitions: []
-          returned: '2026-12-25T08:20:41+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:20:54+00:00'
-          ticket:
-            id: 2f1961357b6f68d409172c4e8f8b02f1515f753ac1d28e78ad113fd8ece750a0
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: dd8154d371dae0d40b90fd599fa05a63916bd037
-            code_tree: e9bdfa6fef1d31b0806cd0816b8eaff0ce2a9af70db87b4f98b0d097640f2599
-            changes: []
-            predecessor: baa5c27ae25cad19ed646c0f709cbfed94601b243cfe909a070c6727d88affbc
-            revision: 5801a89f801f9b25bee20abe4dad2d03b5b62111b19ca5cf7b2eb17c6f115f8a
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T08:40:48+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T08:40:59+00:00'
-          ticket:
-            id: eab789d53c38748d0ffef8bbd29c6968763a7621378429b3a2ac2b5f4aecc3f6
-            number: 8
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
-            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
-            changes: []
-            predecessor: fcc6c58d5a54500af3f114d819fc5e3721daaab2feea108ce35e1258a28fbf35
-            revision: 54793ce9ac8bea596460aa32002092b08f814098b6d7eb985f36facbbedef229
-            transitions: []
-            receipt: f8f5504d95d3216c1b2bd0f3bbaba6e6ec72fbac53531ef4228e684422cfa519
-            results:
-              debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
-          returned: '2026-12-25T08:44:31+00:00'
-          outcome: done
-        evidence:
-          review: review-1
-          reviewer: QuietLeftoversReviewEight
-          findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
-          unobserved: reviewer,reviewer-return
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-25T09:04:42+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-25T08:44:46+00:00'
-          ticket:
-            id: 9b6ab8f4455ec535344c549ee3d08418feb7520f081b3a843b23636ece0a5192
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
-            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
-            changes: []
-            predecessor: aced27d067fce4b6371db31a246012c4df09ce85a4d76b87597c32e5bfe339f2
-            revision: 28bbda28bb860b1aef47d54de56cdda5c313fc917e8aa1860afece05cbb60e68
-            transitions: []
-          returned: '2026-12-25T09:01:32+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T09:01:32+00:00'
-          ticket:
-            id: a1e25ebc7742b5dd13cd377ea7f09adb3ffca6516fc1b346e4e3566fd809b7e4
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
-            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
-            changes: []
-            predecessor: d13af37ef4ffaff1362ff4ad03420251338b26511bd4cbd37294ce4a789b4ce1
-            revision: cae53395b1707649baeff228ce02db5ec9e14296bdb930458815b50d57773944
-            transitions:
-            - predecessor: de17696f2996133aa41a53b2c195b6b1ebda6e39cf6edfe2c26400fa4e96b551
-              event: journal
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-25T06:25:19+00:00'
+      emitted:
+        debug: debug/quiet-leftovers.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-25T00:19:05+00:00'
+            ticket:
+              id: 2697d3def5b584a480bb8c33a26fcc6488c5a8500426993de9a5fbd1a1f36a15
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+              code_tree: fdb62ff2664240ed85dddb075955deca0c0891988107686756089e66123fc65a
+              changes: []
+              predecessor: 8d32074b3fb4077547237a11a79888fe204d9db98fb18037ad911d9f1f9862df
+              revision: ee91fe4ba9f6eea4c6369008beeea2605cced45888f0065d33adb2ea56346b35
+              transitions: []
+              receipt: ec904716da4bbb48ace1968fb36f063f72dada338d7976588de94e114eac6c1d
+              results: {}
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T06:25:18+00:00'
+            outcome: done
+          evidence:
+            followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+    review:
+      state: done
+      at: '2026-12-25T08:44:31+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-25T06:25:35+00:00'
+            ticket:
+              id: 43aab05393ae89e3b7e1681e7056fc59a730022d3bcb1ad20ee894039caa7b40
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: a3f0b9be725e318534a0af418cfcf82378a6f016
+              code_tree: 37a4f27ad08fc06d5711a2b5d39269db2e046e85b21ec9db10bf46eab1ec5384
+              changes: []
+              predecessor: 9fa4a4c9e1c2ddc2c1384045eb23383db27d4055d2de3cb29bc78e992d56e2b2
+              revision: b891034d6f9295a6c404ef732faa17ea6687609b8156de40df29411ce86056be
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T06:25:55+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T06:25:55+00:00'
+            ticket:
+              id: 43a5228199aef38a8d0521f93ce97b6d1445f97126b907a502929ed26ad35e2f
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: a3f0b9be725e318534a0af418cfcf82378a6f016
+              code_tree: 37a4f27ad08fc06d5711a2b5d39269db2e046e85b21ec9db10bf46eab1ec5384
+              changes: []
+              predecessor: 79db9e42055fbb77dacabf268d269fe735eef53e97f1025ccce6d05cecd847e0
+              revision: d49c25d2f12cd68b374badc6f1ed6191811dbb52ec059af4842fb6b097dfaf10
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T07:33:41+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:33:55+00:00'
+            ticket:
+              id: 12e4223fe6bc88deab7cd99e49d250a76fac51d1a146e07cc7b186285e4d44b0
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: 9340a46105da6b8ed38b3ed5d538f8cb17ac5543
+              code_tree: fb3d6949b1d74bfdbc3f00781d5aa34026ddf6b548a1aeb4bda8803e34881772
+              changes: []
+              predecessor: 9342b51f55468aa38e4b77616d3049b8f149861641378d037f697ba859821a3e
+              revision: 61048368340c0b8e5600ebfade03040ed85e3d2ba6c838641e276ee31c34b302
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T07:56:31+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T07:56:40+00:00'
+            ticket:
+              id: ee32de8c52a592f6612a75250bd28d2f526b832f586178d379191f51b72b7c4a
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: 104625398d66884c00d939ca04d304a88725a85f
+              code_tree: 4971cee7083a337c189200650a54be5b4d0af6d3eb371eb21fe43cd27af64e57
+              changes: []
+              predecessor: 11ecbb9702dd2b9d98cbf7981454cd396ed0bdc20b8f468ef6067c45bc804cdb
+              revision: 77de6e2d7062361a0a62397899305c53a503c00f0e0c2f0a2f54408215f79f20
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T08:01:28+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:01:41+00:00'
+            ticket:
+              id: ad6dd4cb901569e976ac9a7b3ff7a06e6971e09132db6a62e57321b16e150065
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: 45a7b1bd75d7e2e3146de71fcafa35c31638b157
+              code_tree: 9a9799efdad61e62e03265a362dc026454693e1a03b36ff49b88f1eca1f5cb30
+              changes: []
+              predecessor: f45fc0d08f3be4c0e92c17ba8d72e3d8510b929b90326ab18811fd23cee33f5a
+              revision: 7f37beb630937602d5f75ca8d5da557a191df08c0bc2f26ca31b3006e1643b4f
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T08:10:15+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:10:26+00:00'
+            ticket:
+              id: 956f4db9d9b61b8f63c58b88841d072ea8ec76f0e1abbb0f0604c86f39b74446
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: 91ed6e02a913a8cb086c276255cdfee19a50bcc9
+              code_tree: a080545c9d449710c25513dfcf98ac193931bcbb2f237754affc750d5f3ea602
+              changes: []
+              predecessor: 7c62f10197962451cbd098a3f13ee2b278a982a6ea5a39b9fe978f3e4936ed52
+              revision: 1029ce3ed837c23db2322daa5aaaf21c3315b6e38ef3cd85b19dbe74417578a2
+              transitions: []
+            returned: '2026-12-25T08:20:41+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:20:54+00:00'
+            ticket:
+              id: 2f1961357b6f68d409172c4e8f8b02f1515f753ac1d28e78ad113fd8ece750a0
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: dd8154d371dae0d40b90fd599fa05a63916bd037
+              code_tree: e9bdfa6fef1d31b0806cd0816b8eaff0ce2a9af70db87b4f98b0d097640f2599
+              changes: []
+              predecessor: baa5c27ae25cad19ed646c0f709cbfed94601b243cfe909a070c6727d88affbc
+              revision: 5801a89f801f9b25bee20abe4dad2d03b5b62111b19ca5cf7b2eb17c6f115f8a
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T08:40:48+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T08:40:59+00:00'
+            ticket:
+              id: eab789d53c38748d0ffef8bbd29c6968763a7621378429b3a2ac2b5f4aecc3f6
+              number: 8
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+              code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+              changes: []
+              predecessor: fcc6c58d5a54500af3f114d819fc5e3721daaab2feea108ce35e1258a28fbf35
+              revision: 54793ce9ac8bea596460aa32002092b08f814098b6d7eb985f36facbbedef229
+              transitions: []
+              receipt: f8f5504d95d3216c1b2bd0f3bbaba6e6ec72fbac53531ef4228e684422cfa519
               results:
-                debug: f649725729332661118036574d751603c7b14bb954e8d9b1c27d610f1bc8c5b5
-            - predecessor: d161b48d7ec84076a536612362c446e516915b02a5cdbd63b48a97cd5594458a
-              event: journal
-              results:
+                debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
+            returned: '2026-12-25T08:44:31+00:00'
+            outcome: done
+          evidence:
+            review: review-1
+            reviewer: QuietLeftoversReviewEight
+            findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
+            unobserved: reviewer,reviewer-return
+    deliver:
+      state: running
+      at: '2026-12-25T09:04:42+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-25T08:44:46+00:00'
+            ticket:
+              id: 9b6ab8f4455ec535344c549ee3d08418feb7520f081b3a843b23636ece0a5192
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+              code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+              changes: []
+              predecessor: aced27d067fce4b6371db31a246012c4df09ce85a4d76b87597c32e5bfe339f2
+              revision: 28bbda28bb860b1aef47d54de56cdda5c313fc917e8aa1860afece05cbb60e68
+              transitions: []
+            returned: '2026-12-25T09:01:32+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T09:01:32+00:00'
+            ticket:
+              id: a1e25ebc7742b5dd13cd377ea7f09adb3ffca6516fc1b346e4e3566fd809b7e4
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+              code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+              changes: []
+              predecessor: d13af37ef4ffaff1362ff4ad03420251338b26511bd4cbd37294ce4a789b4ce1
+              revision: cae53395b1707649baeff228ce02db5ec9e14296bdb930458815b50d57773944
+              transitions:
+              - predecessor: de17696f2996133aa41a53b2c195b6b1ebda6e39cf6edfe2c26400fa4e96b551
+                event: journal
+                results:
+                  debug: f649725729332661118036574d751603c7b14bb954e8d9b1c27d610f1bc8c5b5
+              - predecessor: d161b48d7ec84076a536612362c446e516915b02a5cdbd63b48a97cd5594458a
+                event: journal
+                results:
+                  debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T09:03:36+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T09:03:36+00:00'
+            ticket:
+              id: 014c9fe19387cbb071409f4c23605af74265a88b4db067e1ec093ac5030359a6
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
                 debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T09:03:36+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T09:03:36+00:00'
-          ticket:
-            id: 014c9fe19387cbb071409f4c23605af74265a88b4db067e1ec093ac5030359a6
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
-            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
-            changes: []
-            predecessor: d9b514a2e18352e2df76fa0b3547e783e793c03029a9442296d769c8110e303f
-            revision: f30be897d68680b5630e059d80eaaa4bdc49333aa3f2d94b6300ca64ef55f58c
-            transitions:
-            - predecessor: 03bb1d85f455bf4ce12f7327c2e5d9f08bff90e16d3170e56bfdb3f1e096d10f
-              event: evidence
-              results:
-                pr: https://github.com/derio-net/super-fr/pull/2240
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T09:04:42+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-25T09:04:42+00:00'
-          ticket:
-            id: ab9c7976735302589b9b66cbec9a662ff3cdd658e0c6f1894205cb44fa53f8f2
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-quiet-leftovers
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
-              followup: followup:2026-12-batch-quiet-leftovers
-            effect: agent
-            inputs:
-              debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
-              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
-            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
-            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
-            changes: []
-            predecessor: 6cfa17cdd64fc0fc155a1e11404c5dcf421d93bac1ce859016ccf3cd60f94030
-            revision: 3459f463ca14d87de29cf37bd0f6ef6218d7f5907c7fee52f20b57cf7e9927e8
-            transitions: []
-          harness: omp
-          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
-          returned: '2026-12-25T09:31:26+00:00'
-          outcome: abandoned
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+              code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+              changes: []
+              predecessor: d9b514a2e18352e2df76fa0b3547e783e793c03029a9442296d769c8110e303f
+              revision: f30be897d68680b5630e059d80eaaa4bdc49333aa3f2d94b6300ca64ef55f58c
+              transitions:
+              - predecessor: 03bb1d85f455bf4ce12f7327c2e5d9f08bff90e16d3170e56bfdb3f1e096d10f
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2240
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T09:04:42+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-25T09:04:42+00:00'
+            ticket:
+              id: ab9c7976735302589b9b66cbec9a662ff3cdd658e0c6f1894205cb44fa53f8f2
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-quiet-leftovers
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+                followup: followup:2026-12-batch-quiet-leftovers
+              effect: agent
+              inputs:
+                debug: b48de890ff65feb7e0232963b0ee7a726efc6af752e2e5c256cfa5042a0019e0
+                followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+              product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+              code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+              changes: []
+              predecessor: 6cfa17cdd64fc0fc155a1e11404c5dcf421d93bac1ce859016ccf3cd60f94030
+              revision: 3459f463ca14d87de29cf37bd0f6ef6218d7f5907c7fee52f20b57cf7e9927e8
+              transitions: []
+            harness: omp
+            session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+            returned: '2026-12-25T09:31:26+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -740,5 +752,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.5.2
 pr: https://github.com/derio-net/super-fr/pull/2240
