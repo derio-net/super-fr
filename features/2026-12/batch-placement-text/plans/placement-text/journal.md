@@ -666,3 +666,53 @@ Raised by PlacementTextLensErrors3, which reproduced it or names the lines.
 ### lens-review-3 · review · Third lens review: docs-accuracy and errors, 7 findings in scope
 
 PlacementTextLensDocs3 raised l-docs-accuracy-r14 to r17, PlacementTextLensErrors3 l-errors-r11 to r13. The other fixes of the second round hold. The review fails until the seven are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r18 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r18 · finding [open] (reviewer: in scope) · pipeline_text.py:448 still counts a job that writes the shared install line out by hand: its GIT_DEPTH is overwritten or the migration refused, against the settled rule "however it repeats it"; acceptance-matrix.md:322 documents the code, not the rule
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r19 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r19 · finding [open] (reviewer: in scope) · docs/tester-gate.md:121 tells every planless reader to close out with `fr closeout feature`, which exits 2 under the repo placement (closeout.py:1680-1684)
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r20 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r20 · finding [open] (reviewer: in scope) · docs/tester-gate.md:74,117-121 sends a stealth planless reader to a paragraph on repo and quiet only and never says that nothing can pass there (tester/post.py:346-351, docs/ops.md:122)
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r21 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r21 · finding [open] (reviewer: in scope) · docs/reference/acceptance-matrix.md:325-327 says the report job does not run the shared install under `inherit: default: false` or when a template has another before_script; a job that repeats it itself does and gets the depth (pipeline_text.py:632-637)
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r22 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r22 · finding [open] (reviewer: in scope) · docs/reference/acceptance-matrix.md:333-334 says a job that extends an installing template gets its depth; acceptance-report with its own GIT_DEPTH stays shallow while the file reads as version 2 (pipeline_text.py:631-642)
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r23 created=2026-12-25T18:47:37+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r23 · finding [open] (reviewer: out of scope) · tester/post.py:347-351 tells a stealth planless walk to "deliver it again", which publishes nothing under stealth; fr gate pass says so (gate_cmd.py:838-839)
+
+Raised by PlacementTextLensDocs4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-errors-r14 · finding [open] (reviewer: in scope) · acceptance-report that extends a template with its own fr install stays shallow when its own GIT_DEPTH (or a later template's) wins, while the migration reports success at version 2 and acceptance-matrix.md:333-334 says it gets the template's depth
+
+Raised by PlacementTextLensErrors4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15 created=2026-12-25T18:47:37+00:00 state=open review_scope=in -->
+### l-errors-r15 · finding [open] (reviewer: in scope) · docs/tester-gate.md:121 tells every planless reader to close out with `fr closeout feature`, which refuses under the repo placement the same paragraph covers
+
+Raised by PlacementTextLensErrors4, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-4 created=2026-12-25T18:47:37+00:00 -->
+### lens-review-4 · review · Fourth lens review: docs-accuracy and errors, 8 findings, 7 in scope
+
+PlacementTextLensDocs4 raised l-docs-accuracy-r18 to r23, PlacementTextLensErrors4 l-errors-r14 and r15. The fixes of the third round hold but for the close-out sentence. The review fails until the seven in scope are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r23-resolved created=2026-12-25T18:47:37+00:00 state=open resolves=l-docs-accuracy-r23 out_of_scope=true -->
+### l-docs-accuracy-r23-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r23: tester/post.py:347-351 tells a stealth planless walk to "deliver it again", which publishes nothing under stealth; fr gate pass says so (gate_cmd.py:838-839)
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
