@@ -20,3 +20,8 @@ isolation_cmd._target and ops.placement._creation_mode read the external marker,
 ### scope-both-causes · decision · Fix both causes in one PR
 
 Two causes were found; the operator chose to fix both here.
+
+<!-- fr:journal kind=decision scope=debug id=setting-in-hosts-yaml created=2026-12-25T06:22:19+00:00 -->
+### setting-in-hosts-yaml · decision · The setting is isolation: in hosts.yaml
+
+Chosen by the operator in the same form as scope-both-causes (fr counts one entry per answered form). isolation: worktree | devcontainer in the host file. FR_ISOLATION_TARGET wins over it. S4-D (#2188) reads the same key.
