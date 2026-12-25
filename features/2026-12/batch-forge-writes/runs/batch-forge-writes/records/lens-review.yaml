@@ -37,6 +37,10 @@ journal:
   - {kind: finding, id: fw-lens-t19, global: true, review_scope: in, title: "No test runs --keep on a trusted login's issue that was adopted earlier"}
   - {kind: finding, id: fw-lens-t20, global: true, review_scope: in, title: "The test that evidence is not posted twice never reaches the apply step's own check"}
   - {kind: finding, id: fw-lens-d8, global: true, review_scope: out, title: "adopt's refusal hint sends the operator to a rename that is always refused, and its help denies the default-branch case"}
+  - {kind: finding, id: fw-lens-s2, global: true, review_scope: in, title: "A colour code or a bracket before the scheme still leaves the credential of a *token parameter in clear"}
+  - {kind: finding, id: fw-lens-e5, global: true, review_scope: in, title: "fr debt issue cuts the pr_authors-not-read line at 300 characters, so the remedy and the consequence are lost"}
+  - {kind: finding, id: fw-lens-e6, global: true, review_scope: in, title: "On GitHub a refusal of the quiet switch (a grant to renew, a malformed settings file) loses its text"}
+  - {kind: finding, id: fw-lens-d9, global: true, review_scope: out, title: "The fr-triage skill still says that batch adopt renames the branch and supersedes an open PR"}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
   - {id: fw-lens-e2, state: fixed, body: "The refusal names the lock's full path; tested."}
@@ -72,4 +76,7 @@ resolves:
   - {id: fw-lens-d7, state: fixed, body: "The operator asked for it here; both pages say which sessions adopt takes."}
   - {id: fw-lens-d8, state: fixed, body: "The operator asked for it here; the hint and the help name the two sessions adopt takes, and a test holds the hint."}
   - {id: p2-r1, state: fixed, body: "The operator asked for it here; the lock file is opened O_RDWR, and test_the_lock_file_is_open_for_reading_too holds it."}
+  - {id: fw-lens-s2, state: fixed, body: "Any punctuation or colour code before the scheme is masked with it, and the Gitea word is masked first; tested for six forms."}
+  - {id: fw-lens-e5, state: fixed, body: "The line is printed whole; tested through the command with the real refusal text."}
+  - {id: fw-lens-e6, state: fixed, body: "SwitchError keeps its text through reviewed_config; tested for both cases."}
 evidence: {}
