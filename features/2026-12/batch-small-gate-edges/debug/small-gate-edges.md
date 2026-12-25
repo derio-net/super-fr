@@ -111,3 +111,8 @@ The operator chose to fix it here. Every target is judged as written and as omp'
 ### d-r1-resolved · finding [fixed] · resolves d-r1: _NAMED misses names printed without quotes (GitLab's "merge request for <branch>", ssh "To <url>", a bare host), so a dead connection can still read as a refusal
 
 unauthorized is the only denial with no space in it, so the only one a name can hold: it now counts as a word of its own, and the list _NAMED is gone. Tests add GitLab's line, ssh To lines, a bare host and a branch called unauthorized, beside real Unauthorized denials.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-25T10:45:08+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: Push errors are built without output=, so .output holds the echoed command again; refusal_reason still matches GH006/GH013 in a branch name, and GitError's docstring is false
+
+All push errors carry output=exc.output; refusal_reason and is_check_pending read it. Git's status line prints the ref too, so the protection codes match with the colon the forge prints, which a ref cannot hold. A real refused push of fix/GH006 pins it.
