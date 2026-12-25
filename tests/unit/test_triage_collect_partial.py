@@ -325,3 +325,34 @@ def test_a_carried_schema_13_issue_by_an_outside_author_is_cleared_by_a_partial_
     facts = collect_facts_counted(_intake_forge(), ORG, now=NOW, only={A}, previous=old)[0]
     assert _body(facts, "beta#3") == ""  # carried, not read this pass
     assert _body(facts, "alpha#2") == _TEXT
+
+
+def test_before_write_runs_before_any_state_write_and_a_raise_writes_nothing(
+    tmp_path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """triage-board-fixes R10: the watch's last look for a driver comes after the forge
+    reads and before the first write to the state directory, the debug cutover's included."""
+    from fr.commands import triage_cmd
+    from fr.triage import debug_cutover
+
+    target = tmp_path / "state"
+    monkeypatch.setattr(triage_cmd, "make_forge", lambda: _forge())
+    looked: list[bool] = []
+
+    class DriverStartedError(Exception):
+        pass
+
+    def before() -> None:
+        looked.append(target.exists())
+        raise DriverStartedError
+
+    with pytest.raises(DriverStartedError):
+        triage_cmd.collect_into(ORG, target, before_write=before)
+    assert looked == [False]
+    assert not target.exists()  # no facts.json, no debug cutover, not even the directory
+    assert not (target / debug_cutover.FILE).exists()
+    assert not (target / debug_cutover.PENDING).exists()
+
+    seen: list[bool] = []
+    triage_cmd.collect_into(ORG, target, before_write=lambda: seen.append(target.exists()))
+    assert seen == [False] and (target / "facts.json").exists()

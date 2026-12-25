@@ -624,6 +624,7 @@ def collect_into(
     cursor_at: CursorReader | None = None,
     anchor_views: ViewLookup | None = None,
     workspace: Path | None = None,
+    before_write: Callable[[], None] | None = None,
 ) -> tuple[Facts, Path, CollectStats]:
     """Collect *scope* through `make_forge()` and write `<target_dir>/facts.json`.
 
@@ -642,7 +643,10 @@ def collect_into(
     and carries the rest from the previous facts.json. *after_write* runs once facts.json
     is written, never before, with the repos this collect actually carried: the drive
     stores the probes' ETags there, so they always describe facts already on disk (R11),
-    and takes that one carried set for its snapshot too (p2-r5).
+    and takes that one carried set for its snapshot too (p2-r5). *before_write* runs once
+    the forge is read, before the first write to *target_dir* (the debug cutover's
+    included): the watch raises there when a driver has started meanwhile, so it writes
+    nothing over the driver's state (triage-board-fixes R10).
 
     Every batch not yet finished (no close-out recorded archived) is a gate-ledger branch
     (exit-gates §D Facts): its merged PR's labels are read, and its open PR's run cursor
@@ -710,6 +714,8 @@ def collect_into(
             declared, settle = None, False
         if declared is not None:
             facts = facts.model_copy(update={"state_repo_declared": {scope.target: declared}})
+    if before_write is not None:
+        before_write()
     from fr.triage import debug_cutover
 
     target_dir.mkdir(parents=True, exist_ok=True)

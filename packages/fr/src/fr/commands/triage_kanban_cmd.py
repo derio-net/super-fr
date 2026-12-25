@@ -644,15 +644,23 @@ def recollect(
     *,
     only: frozenset[str] | None = None,
     after_write: Callable[[Facts, frozenset[str]], None] | None = None,
+    before_write: Callable[[], None] | None = None,
 ) -> None:
     """Collect facts.json as `fr triage collect` does (a full read carries nothing over; with
     *only*, the repos it names are re-read and the unchanged ones carried); tests replace this.
-    *only* and *after_write* are a paced pass's (spec 2026-10-12-quota-pacing R10, R11, R17).
-    A rate limit that did not raise (a repo skipped, a key unviewed) raises here, so the
-    watch backs off instead of rendering a half-read board."""
-    facts, _, _ = collect_into(scope, target, only=only, after_write=after_write)
+    *only* and *after_write* are a paced pass's (spec 2026-10-12-quota-pacing R10, R11, R17);
+    *before_write* runs before the first write (`collect_into`). A rate limit that did not
+    raise (a repo skipped, a key unviewed) raises here, so the watch backs off instead of
+    rendering a half-read board."""
+    facts, _, _ = collect_into(
+        scope, target, only=only, after_write=after_write, before_write=before_write
+    )
     if (reason := rate_limit_reason(facts)) is not None:
         raise RuntimeError(reason)
+
+
+class _DriverStartedError(Exception):
+    """A driver took the lock while a watch iteration ran: the iteration is dropped."""
 
 
 def _sleep(seconds: float) -> None:
@@ -694,6 +702,12 @@ def _watch(
     """Re-collect and re-render every *interval* seconds until interrupted (R12). A live
     drive keeps the board fresh itself, so an iteration that finds its lock held skips.
     The lock is read from *lock_dir* (`triage_cmd.drive_lock_dir`, p3-r3), else *target*.
+    It is looked for again after the probes, once the collect has read the forge (before
+    its first write), before the render and before the publish (triage-board-fixes R10): a
+    driver found there drops the iteration, which then writes no facts, page or pacing state
+    and publishes nothing, and the watch says once that a driver holds the lock. The watch
+    takes no lock itself, so a driver that starts between the last look and a write is not
+    excluded, only made very unlikely.
 
     The drive's pacing, shared through `pacing.json` (spec 2026-10-12-quota-pacing R17): an
     exhausted budget waits for its reset, below the floor the loop waits four intervals,
@@ -722,17 +736,28 @@ def _watch(
                 soft_wrap=True,
             )
 
+    def driver_holds() -> bool:
+        """Whether a live driver holds the lock now; said once until it is gone."""
+        nonlocal skipping
+        if (holder := live_driver(lock_at)) is None:
+            return False
+        if not skipping:
+            skipping = True
+            console.print(
+                f"a drive ({holder}) now holds the lock: skipping collect and render "
+                "until it is gone",
+                markup=False,
+                soft_wrap=True,
+            )
+        return True
+
+    def yield_to_driver() -> None:
+        if driver_holds():
+            raise _DriverStartedError
+
     try:
         while True:
-            if (holder := live_driver(lock_at)) is not None:
-                if not skipping:
-                    skipping = True
-                    console.print(
-                        f"a drive ({holder}) now holds the lock: skipping collect and render "
-                        "until it is gone",
-                        markup=False,
-                        soft_wrap=True,
-                    )
+            if driver_holds():
                 _sleep(interval)
                 continue
             skipping = False
@@ -751,14 +776,21 @@ def _watch(
                 plan = plan_paced_pass(
                     pacer, scope, target, _probe_forge(), essential=pace.essential, board=True
                 )
+                yield_to_driver()
                 quiet = not plan.collects
                 if plan.collects:
 
                     def stored(facts: Facts, carried: frozenset[str], plan: Any = plan) -> None:
                         pacer.after_collect(plan, facts, carried)
 
-                    recollect(scope, target, only=plan.only, after_write=stored)
+                    recollect(
+                        scope, target, only=plan.only, after_write=stored,
+                        before_write=yield_to_driver,
+                    )  # fmt: skip
                     pacer.record_digest(plan.digest)
+            except _DriverStartedError:
+                _sleep(interval)
+                continue
             except Exception as exc:  # noqa: BLE001
                 if pacer.limited(str(exc)):  # a limit waits for its reset, never retries
                     pace = pacer.rate_limited()
@@ -772,6 +804,9 @@ def _watch(
             if quiet and (target / page("batches").file).exists():
                 _sleep(_until(pace.until, interval) if pace.essential else interval)
                 continue  # nothing was read: the board on disk is still the facts' (R17)
+            if driver_holds():
+                _sleep(interval)
+                continue
             try:
                 with err_console.capture() as said:
                     out, cards = write_board(scope, target, scope_args=args, refresh=refresh)
@@ -785,6 +820,9 @@ def _watch(
                 console.print(
                     f"wrote {out} ({plural(cards, 'batch')})", markup=False, soft_wrap=True
                 )
+                if driver_holds():
+                    _sleep(interval)
+                    continue
                 if publish_:
                     publish(scope, target, out, publish_failures)
                 if open_ and not opened:

@@ -1053,3 +1053,122 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
     )  # fmt: skip
     WaveDriver._write_board(driver)  # type: ignore[arg-type]
     assert seen["checkouts"] is checkouts
+
+
+# ------------------------------------- a driver that starts mid-iteration (triage-board-fixes R10)
+
+
+def _driver_appears(tmp_path: Path, w: _Watch) -> None:
+    """The lock a live driver holds, and gone again at the second sleep."""
+    _lock(tmp_path, os.getpid())
+    w.on_sleep = lambda n: (tmp_path / "drive.lock").unlink() if n == 2 else None
+
+
+def _yielded_once(out: str, w: _Watch, first: list[str]) -> None:
+    assert out.count("now holds the lock") == 1, out
+    assert "failed" not in out, out  # an abandoned iteration is no warning
+    assert w.calls == [*first, "collect", "write"]  # waits once, then collects again
+
+
+def test_a_driver_that_starts_during_the_probes_gets_no_collect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup(tmp_path)
+    w = _Watch(tmp_path, monkeypatch, stop=3)
+    real = triage_kanban_cmd.plan_paced_pass
+    probed: list[int] = []
+
+    def probes(*a: Any, **kw: Any) -> Any:
+        plan = real(*a, **kw)
+        probed.append(1)
+        if len(probed) == 1:
+            _driver_appears(tmp_path, w)
+        return plan
+
+    monkeypatch.setattr(triage_kanban_cmd, "plan_paced_pass", probes)
+    code, out = _board(tmp_path, "--watch")
+    assert code == 0, out
+    _yielded_once(out, w, [])
+
+
+def test_a_driver_that_starts_while_the_collect_reads_gets_the_facts_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage.pacing import Pacer
+
+    _setup(tmp_path)
+    w = _Watch(tmp_path, monkeypatch, stop=3)
+    before = (tmp_path / "facts.json").read_bytes()
+    stored: list[int] = []
+    real_after = Pacer.after_collect
+    monkeypatch.setattr(
+        Pacer, "after_collect", lambda self, *a: (stored.append(1), real_after(self, *a))[1]
+    )
+
+    def collect(scope: Any, target: Path, **kw: Any) -> None:
+        w.calls.append("collect")
+        if w.calls.count("collect") == 1:
+            _lock(tmp_path, os.getpid())
+        kw["before_write"]()  # the forge is read; the watch looks once more before writing
+        (target / "facts.json").write_bytes(before)
+        kw["after_write"](load_facts(target / "facts.json"), frozenset())
+
+    monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
+    pages: list[bool] = []
+    w.on_sleep = lambda n: (
+        pages.append((tmp_path / "batches.html").exists()),
+        (tmp_path / "drive.lock").unlink() if n == 2 else None,
+    )
+    (tmp_path / "facts.json").write_bytes(before)
+    code, out = _board(tmp_path, "--watch")
+    assert code == 0, out
+    assert pages[0] is False  # no render in the abandoned iteration
+    assert stored == [1]  # the pacing state is stored for the second collect only
+    _yielded_once(out, w, ["collect"])
+
+
+def test_a_driver_that_starts_between_the_collect_and_the_render_gets_no_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup(tmp_path)
+    w = _Watch(tmp_path, monkeypatch, stop=3)
+
+    def collect(scope: Any, target: Path, **kw: Any) -> None:
+        w.calls.append("collect")
+        if w.calls.count("collect") == 1:
+            _lock(tmp_path, os.getpid())
+
+    monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
+    pages: list[bool] = []
+    w.on_sleep = lambda n: (
+        pages.append((tmp_path / "batches.html").exists()),
+        (tmp_path / "drive.lock").unlink() if n == 2 else None,
+    )
+    code, out = _board(tmp_path, "--watch")
+    assert code == 0, out
+    assert pages[:2] == [False, False]
+    _yielded_once(out, w, ["collect"])
+
+
+def test_a_driver_that_starts_between_the_render_and_the_publish_gets_nothing_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup(tmp_path)
+    w = _Watch(tmp_path, monkeypatch, stop=3)
+    published: list[Path] = []
+    monkeypatch.setattr(
+        triage_kanban_cmd, "publish", lambda scope, target, out, failures: published.append(out)
+    )
+    real_write = triage_kanban_cmd.write_board
+
+    def write(*a: Any, **kw: Any) -> Any:
+        result = real_write(*a, **kw)  # the helper's, which records the write
+        if w.calls.count("write") == 1:
+            _driver_appears(tmp_path, w)
+        return result
+
+    monkeypatch.setattr(triage_kanban_cmd, "write_board", write)
+    code, out = _board(tmp_path, "--watch", "--publish")
+    assert code == 0, out
+    assert len(published) == 1  # the third iteration's, after the driver is gone
+    _yielded_once(out, w, ["collect", "write"])

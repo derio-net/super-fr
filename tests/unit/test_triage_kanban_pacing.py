@@ -186,3 +186,30 @@ def test_the_watch_records_the_digest_it_collected_on_and_no_summary(
     state, _ = pacing_state.load(tmp_path)
     assert state.summary is None
     assert state.judgements_digest == judgements_digest(tmp_path / "judgements.yaml")
+
+
+def test_a_driver_that_starts_during_the_collect_gets_no_pacing_state_from_the_watch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """triage-board-fixes R10: the watch drops the iteration before it stores the probes'
+    ETags or the digest, so the pacing state the driver reads is not the watch's."""
+    import os
+
+    _setup(tmp_path)
+    _quiet_state(tmp_path)
+    w = _Paced(tmp_path, monkeypatch, _Quota(_raw(5000, NOW + timedelta(hours=1))), _Probes({REPO}))
+    before: list[bytes] = []
+
+    def collect(scope: Any, target: Any, **kw: Any) -> None:
+        w.calls.append("collect")
+        before.append((tmp_path / pacing_state.PACING_FILE).read_bytes())  # as the driver starts
+        (tmp_path / "drive.lock").write_text(json.dumps({"pid": os.getpid(), "started": "x"}))
+        kw["before_write"]()
+        kw["after_write"](load_facts(tmp_path / "facts.json"), frozenset())
+
+    monkeypatch.setattr(triage_kanban_cmd, "recollect", collect)
+    code, out = _board(tmp_path, "--watch")
+    assert code == 0, out
+    assert w.calls == ["collect"]
+    assert [(tmp_path / pacing_state.PACING_FILE).read_bytes()] == before
+    assert out.count("now holds the lock") == 1 and "failed" not in out
