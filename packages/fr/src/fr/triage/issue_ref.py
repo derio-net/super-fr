@@ -19,7 +19,7 @@ only (`fr triage collect`'s adapter), and `fr triage batch` falls back to it the
 
 _SEGMENT = r"(?!\.{1,2}(?:/|#|$))[A-Za-z0-9_.-]+"
 _PAIR = rf"{_SEGMENT}/{_SEGMENT}"
-_NUMBER = r"[1-9][0-9]*"
+_NUMBER = r"[1-9][0-9]{0,17}"  # bounded: `int` raises on thousands of digits
 _KEY_RE = re.compile(rf"(?P<repo>{_PAIR})#(?P<number>{_NUMBER})")
 _URL_RE = re.compile(
     rf"https://(?P<host>[^/]+)/(?P<repo>{_PAIR})(?P<infix>/-)?/issues/(?P<number>{_NUMBER})/?"

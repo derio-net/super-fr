@@ -78,6 +78,7 @@ table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-al
 .wave-report table { border-collapse: collapse; }
 .wave-report th, .wave-report td { padding: 2px 8px; text-align: left; }
 .wave-scroll { overflow-x: auto; max-width: 100%; }
+.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 /* A wave's report sits in a cell of the waves table: with no width of its own its table
    would widen that table, and the report would scroll with it. Width 0 keeps it out of the
    table's sizing; it then takes the cell's width, at most the viewport's less the page's

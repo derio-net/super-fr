@@ -115,6 +115,7 @@ section.wave-time th, section.wave-time td { padding: 4px 8px; text-align: left;
   vertical-align: top; }
 section.wave-time td.longest { overflow-wrap: anywhere; }
 .wave-scroll { overflow-x: auto; max-width: 100%; }
+.wave-report h3, .wave-report .meta { overflow-wrap: anywhere; }
 .wait-owners { display: block; font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
 .owners { margin: 2px 0 6px; font-size: .78rem; color: var(--muted); }
 .owners span { display: block; overflow-wrap: anywhere; }
