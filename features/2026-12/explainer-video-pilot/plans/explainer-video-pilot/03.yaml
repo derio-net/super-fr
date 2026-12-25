@@ -1,0 +1,95 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Leftovers — the run's own findings, fixed in the run (spec 2026-12-01-run-leftovers-phase)
+  tag: agentic
+  depends_on:
+  - 1
+  - 2
+  tracking_issue: null
+  tier: hard
+  files:
+  - scripts/site_media.py
+  - scripts/build-site.py
+  - scripts/site/media.sha256
+  - scripts/site/article.css
+  - .github/workflows/pages.yml
+  - tests/unit/test_site_media.py
+  - tests/unit/test_build_site.py
+  - tests/unit/test_pages_workflow.py
+  - docs/docs-currency.md
+  - .claude/rules/explainers-currency.md
+  - .opencode/instructions/explainers-currency.md
+  - .docs-reviews/*
+  - scripts/site/videos/**
+  - scripts/site/captions/**
+  - docs/explainers/01-fr-goal.md
+  - tests/unit/test_site_videos.py
+  estimate_lines: 0
+tasks:
+- number: 1
+  title: plan/2026-12-explainer-video-pilot--explainer-video-pilot/opencode-tui-red-on-host
+    — test_opencode_tui_renders_the_delivered_status_line fails on this host, on main
+    too
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-explainer-video-pilot--explainer-video-pilot/opencode-tui-red-on-host stands.
+
+      The fast tier's one failure. The OpenCode TUI stays at "Starting background server...". The earlier
+      executor of this phase saw the same failure in an export of the merge base (1f15870fc4). The phase
+      touches no OpenCode plugin code.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-explainer-video-pilot--explainer-video-pilot --id opencode-tui-red-on-host --state fixed --note "<what changed, and the test that pins it>".
+  - id: P3.T1.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+- number: 2
+  title: plan/2026-12-explainer-video-pilot--explainer-video-pilot/renderer-script-missing-semicolon
+    — The pinned renderer's page script throws a TypeError on pages with a diagram
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-explainer-video-pilot--explainer-video-pilot/renderer-script-missing-semicolon stands.
+
+      blog-craft writes two function expressions with no `;` between them, so the second one, which adds
+      the class `in` to `.rv` elements, never runs: "(intermediate value)(...) is not a function". It is on
+      fr-isolation.html too, which has no player and is not in this change. The browser proof lets through
+      only the errors that page also has: this one and the missing favicon.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-explainer-video-pilot--explainer-video-pilot --id renderer-script-missing-semicolon --state fixed --note "<what changed, and the test that pins it>".
+  - id: P3.T2.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

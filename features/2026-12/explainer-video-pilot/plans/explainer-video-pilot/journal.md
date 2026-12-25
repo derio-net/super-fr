@@ -553,3 +553,93 @@ The pinned blog-craft page shell writes it on every page with a diagram; the pla
 ### p2-r12-resolved · finding [out-of-scope] · resolves p2-r12: blog-craft's page shell lacks a semicolon between two inline functions, so article pages throw a TypeError on load (phase 2)
 
 The same fault as `renderer-script-missing-semicolon`: blog-craft's page shell, on pages this change does not touch as well.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13 created=2026-12-25T23:01:40+00:00 phase=2 state=open review_scope=out -->
+### p2-r13 · finding [open] (reviewer: out of scope) · The page's summary above the player shows raw backticks, because the page shell prints the front matter's tldr as plain text (phase 2)
+
+docs/explainers/01-fr-goal.md, the `tldr` block. It was there before this change.
+
+<!-- fr:journal kind=review scope=plan id=phase-2-review-2 created=2026-12-25T23:01:40+00:00 phase=2 -->
+### phase-2-review-2 · review · Second independent review of phase 2: all eleven fixes hold, and the cut may be published (phase 2)
+
+FilmReviewer2 checked every fix on the rendered file or by running the command, watched the film at two stills a second and each cut frame by frame, made it again from its sources, and drove the page in Chrome at 1440 and 390 px. It raised p2-r13, out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: Shot 5 (33.0-38.5 s): queued car vanishes at the cut, and the glass pass shows sliced cars, halos and a hard-edged mesh patch (phase 2)
+
+The window painting moves as one picture; the queued car stays, and the push through the glass ends blurred.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: Shot 8 (56.9-59.0 s, 61.7-62.4 s): the car's old silhouette shows in the plate and light cone, and its rear is a straight cut when it rolls out (phase 2)
+
+The beam is off while the car is away, and the camera goes into the gate, so the car's hidden rear is never shown.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: Shot 7 (45.9-52.5 s): disconnected fence bars on a brown block, cropped magenta spark squares, black clipboard silhouette (phase 2)
+
+The painted sparks are filtered out and the real fence shows; the red is the clipboard's own light.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: Shot 12 (87.5-91 s): the rebuilt road shows repeated tile seams and a hard-edged gold reflection in the held closing image (phase 2)
+
+The verge, rail and lines run to the vanishing point without tiles; the reflection fades out.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r5-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r5 -->
+### p2-r5-resolved · finding [fixed] · resolves p2-r5: Shot 4 (24.9-25.5 s): the return scan never appears, though STORYBOARD.md and REVIEW.md say there and back (phase 2)
+
+The return scan plays, from 25.0 to 25.3 s.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r6-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r6 -->
+### p2-r6-resolved · finding [fixed] · resolves p2-r6: Shot 10: the three line ticks are missing because data-media-start 0.06 loses the key hit (phase 2)
+
+The three ticks are in the render at 73.98, 75.08 and 76.13 s; every other effect was measured in the render too.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r7 -->
+### p2-r7-resolved · finding [fixed] · resolves p2-r7: README's voice command is unpinned: it gave 12 of 12 different WAVs and changed voice.json, against the byte-for-byte claim (phase 2)
+
+The README pins the voice step's Python and packages; twelve of twelve files matched, twice.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r8 -->
+### p2-r8-resolved · finding [fixed] · resolves p2-r8: Shot 8: "then checked again" lands 0.6 s before the second scan, against REVIEW.md and STORYBOARD.md (phase 2)
+
+The title lands with the second scan at 59.05 s.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r9-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r9 -->
+### p2-r9-resolved · finding [fixed] · resolves p2-r9: At phone width the line:-5 captions sit under the control bar, against REVIEW.md and the README (phase 2)
+
+Every caption stands at the top, clear of the control bar at 1440 and 390 px.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r10-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r10 -->
+### p2-r10-resolved · finding [fixed] · resolves p2-r10: make.py captions fails with a bare KeyError when a shot has two voice lines, and the README does not state the id rule (phase 2)
+
+A shot may hold several lines; an unknown id or a clip outside every shot is named. Tested.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r11-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=fixed resolves=p2-r11 -->
+### p2-r11-resolved · finding [fixed] · resolves p2-r11: make.py render tells the author to raise --crf, an option it does not have (phase 2)
+
+The message names the constant `CRF` in make.py.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r13-resolved created=2026-12-25T23:01:40+00:00 phase=2 state=open resolves=p2-r13 out_of_scope=true -->
+### p2-r13-resolved · finding [out-of-scope] · resolves p2-r13: The page's summary above the player shows raw backticks, because the page shell prints the front matter's tldr as plain text (phase 2)
+
+The summary's text and the page shell that prints it both predate this change.
+
+<!-- fr:journal kind=decision scope=plan id=leftovers-phase created=2026-12-25T23:02:03+00:00 phase=3 -->
+### leftovers-phase · decision · phase 3 carries the run's 2 leftover(s) (phase 3)
+
+Phase 3 carries:
+
+- plan/2026-12-explainer-video-pilot--explainer-video-pilot/opencode-tui-red-on-host
+- plan/2026-12-explainer-video-pilot--explainer-video-pilot/renderer-script-missing-semicolon
+
+phase file digest: sha256:d4ba7c99ba3a5f429daaa5f99678cd4aed6e62b1d9e284d1a014ce1461163c33
+
+<!-- fr:journal kind=finding scope=plan id=opencode-tui-red-on-host-reopen-1 created=2026-12-25T23:02:02+00:00 phase=3 state=open resolves=opencode-tui-red-on-host -->
+### opencode-tui-red-on-host-reopen-1 · finding [open] · resolves opencode-tui-red-on-host: test_opencode_tui_renders_the_delivered_status_line fails on this host, on main too (phase 3)
+
+Reopened: carried to the leftovers phase 3, which fixes it.
+
+<!-- fr:journal kind=finding scope=plan id=renderer-script-missing-semicolon-reopen-1 created=2026-12-25T23:02:03+00:00 phase=3 state=open resolves=renderer-script-missing-semicolon -->
+### renderer-script-missing-semicolon-reopen-1 · finding [open] · resolves renderer-script-missing-semicolon: The pinned renderer's page script throws a TypeError on pages with a diagram (phase 3)
+
+Reopened: carried to the leftovers phase 3, which fixes it.

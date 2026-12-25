@@ -780,7 +780,7 @@ steps:
         evidence:
           visual: explainer-video-plays:14:870bc6cb8a8e
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-25T22:18:13+00:00'
           ticket:
@@ -892,8 +892,18 @@ steps:
             predecessor: cead8c26ad4428e3ee5779d7c31dc8d6da57f759db9e71c3f6d0db984ae57792
             revision: 88b7dffacbc79e63897c472f47e95e032238bf2ea4bd29f02cfb442e8a0df34a
             transitions: []
+            receipt: d2c01a6be0f07cdb61956387f8c4940fa7aada35a5b3ab6b91986bf3762e2f11
+            results:
+              journal:plan: e86123b94bbfa64e3d65f273da1ecb2e85982f4bfeb1396107fb63678b8b8f32
           harness: omp
           session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
+          returned: '2026-12-25T23:01:59+00:00'
+          outcome: done
+        evidence:
+          review: phase-2-review-2
+          reviewer: FilmReviewer2
+          visual: explainer-video-plays:7:7b45491e2cdc
+          findings: renderer-script-missing-semicolon,p2-r1,p2-r2,p2-r3,p2-r4,p2-r5,p2-r6,p2-r7,p2-r8,p2-r9,p2-r10,p2-r11,p2-r12,p2-r13
   journal-check:
     state: pending
   lens-review:
