@@ -98,3 +98,8 @@ The operator chose to fix it here. The plain herdr restart types command claude 
 
 <!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-25T07:20:06+00:00 state=open review_scope=in -->
 ### d-r7 · finding [open] (reviewer: in scope) · A host-worktree record whose directory is gone makes `up --profile` refuse with a false reason ("None says `isolation: worktree`", or blames a host file that says devcontainer), and its FR_ISOLATION_TARGET=devcontainer remedy loops; hosts without the key are affected, no test
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-25T07:20:27+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: A host-worktree record whose directory is gone makes `up --profile` refuse with a false reason ("None says `isolation: worktree`", or blames a host file that says devcontainer), and its FR_ISOLATION_TARGET=devcontainer remedy loops; hosts without the key are affected, no test
+
+The guard judges by the record, whether or not its directory is there, and names `fr isolation down`; the host file is named only when it chose the mode. Tests: test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is, test_a_host_that_says_devcontainer_is_not_said_to_leave_profiles_out.
