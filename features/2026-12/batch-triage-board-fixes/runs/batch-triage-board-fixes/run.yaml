@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-board-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-triage-board-fixes
 started: '2026-12-25T01:20:01+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -687,8 +687,10 @@ steps:
           visual: queue-report-fits-phone:4:a7c9509f2308
           findings: earlier-review-a-1,earlier-review-a-2,earlier-review-a-3,earlier-review-a-4,earlier-review-a-5,earlier-review-a-6,earlier-review-a-7,earlier-review-a-8,earlier-review-a-9,earlier-review-a-10,earlier-review-a-11,earlier-review-a-12,earlier-review-a-13,earlier-review-a-14,earlier-review-b-1,earlier-review-b-2,earlier-review-b-3,earlier-review-b-4,earlier-review-b-5,earlier-review-b-6,earlier-review-b-7,earlier-review-b-8,earlier-review-c-1,earlier-review-c-2,earlier-review-c-3,earlier-review-c-4,earlier-review-d-1,earlier-review-d-2,earlier-review-d-3,earlier-review-e-1,earlier-review-e-2
   journal-check:
-    state: running
-    at: '2026-12-25T10:02:01+00:00'
+    state: done
+    at: '2026-12-25T10:02:13+00:00'
+    exit: 0
+    stdout: ''
     units:
       step/journal-check:
         attempts:
@@ -733,6 +735,10 @@ steps:
             predecessor: 44938072a0f5a3d006ef52045ffea5812aabc493a030cef76e305c0494c5bd66
             revision: 22c35bb1c4bd7543983e1851bce28f44b2ade2125208f5d4910aa3b0690cdc68
             transitions: []
+            receipt: f2247a7f71501b037442e5365a3e9df1dfd54dc5dbcf2896f9235bbc5e9aa71e
+            results: {}
+          returned: '2026-12-25T10:02:13+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
