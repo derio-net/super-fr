@@ -170,3 +170,8 @@ The page says that the driver decides it from the default branch alone and does 
 ### d-r12 · finding [open] (reviewer: out of scope) · The driver ignores a ci none declared in the configuration space
 
 packages/fr/src/fr/triage/ci_none.py:26-31 reads only the product's default branch. Under quiet a repo that records its ci service as none on fr-config, with a workflow file on the default branch, still waits for checks, and queue_refusal refuses queue.ci none there. Resolve the declaration through the configuration space; keep the CI file detection on the default branch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-25T16:25:49+00:00 state=open resolves=d-r12 out_of_scope=true -->
+### d-r12-resolved · finding [out-of-scope] · resolves d-r12: The driver ignores a ci none declared in the configuration space
+
+Older than this change, and super-fr#2143 excludes queue behaviour. Filed as a follow-up.
