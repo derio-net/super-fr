@@ -134,7 +134,7 @@ def test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str
 ) -> None:
     """The refusal never blames a host file that did not choose the mode, and its advice works:
-    after `down` the profile is entered."""
+    after `down` git has forgotten the worktree and `up` picks the devcontainer backend."""
     repo = _repo(tmp_path, "ops")
     _host("isolation: worktree")
     assert _up(repo).exit_code == 0
@@ -148,6 +148,10 @@ def test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is(
     assert "fr isolation down --branch fix/a" in said and "Omit" not in said
     down = ["down", "--repo", str(repo), "--branch", "fix/a"]
     assert CliRunner().invoke(isolation_cmd.isolation_app, down).exit_code == 0
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "worktree", "list"], capture_output=True, text=True, check=True
+    )
+    assert str(made.worktree) not in listed.stdout  # else the next `up` cannot add it
     monkeypatch.setenv("FR_ISOLATION_TARGET", "devcontainer")
     assert type(isolation_cmd._up_target(repo, "fix/a")) is LocalWorktreeDevcontainerTarget
 
