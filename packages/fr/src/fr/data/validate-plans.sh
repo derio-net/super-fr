@@ -189,6 +189,7 @@ if [ -z "$PROFILE" ]; then
       echo "fr: cannot read the plan format: origin/fr-config was not fetched; run git fetch origin fr-config:refs/remotes/origin/fr-config, then validate again" >&2
       exit 2
     fi
+    PROFILE=""  # no format on that branch is the default one, never the product's own file
     if git -C "$REPO_ROOT" cat-file -e "$_fr_blob" 2>/dev/null; then
       PROFILE="$(mktemp)"
       trap 'rm -f "$PROFILE"' EXIT

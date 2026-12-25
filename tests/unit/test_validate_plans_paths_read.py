@@ -553,6 +553,22 @@ def test_a_plan_named_in_a_quiet_workspace_needs_the_fetched_format(
     assert "git fetch origin fr-config" in res.stderr
 
 
+@pytest.mark.parametrize("marked", [False, True], ids=["no-marker", "quiet-marker"])
+def test_a_configuration_branch_without_a_format_means_the_default_one(
+    repo: Path, tmp_path: Path, script: Path, marked: bool
+) -> None:
+    """Review d-r13: a product file left behind does not fill in for it."""
+    if marked:
+        _marker(repo, "quiet")
+    _fetched_ref(repo, "fr-config")
+    (repo / ".fr").mkdir()
+    (repo / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# x\n\n**Status:** Draft\n")
+    res = _run_script(script, repo, None, str(plan))
+    assert res.returncode == 0, (res.stdout, res.stderr)
+
+
 @pytest.mark.parametrize("body", NO_ANSWER.values(), ids=NO_ANSWER.keys())
 @pytest.mark.parametrize("own", [False, True], ids=["default-format", "own-format"])
 def test_an_exported_plan_format_never_selects_the_rules(
