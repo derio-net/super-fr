@@ -918,6 +918,25 @@ def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env
     assert "comment_issue" not in env.writes()
 
 
+@pytest.mark.parametrize("now", ["held again", "another key"])
+def test_an_adoption_changed_after_the_dry_run_gets_no_evidence(env: Env, now: str) -> None:
+    """The apply reads the comments again: a gate the other host holds again, or an adoption
+    that is for another key now, is not told as discharged."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    comments = env.fake.issue_comments[(REPO, 8)]
+    if now == "held again":
+        comments.append({"author": "fr-two", "body": t.adopt_comment(DONE, "tester", 41)})
+    else:
+        text = t.adopt_passed_comment(OWED, "tester", 41, repo_root=env.root)
+        comments[:] = [{"author": "fr-two", "body": text}]
+    result = env.yes()
+    assert "comment_issue" not in env.writes() and env.closes() == []
+    assert "gh issue close 8" not in result.output
+
+
 def test_evidence_posted_by_the_other_host_after_the_dry_run_is_not_posted_again(
     env: Env,
 ) -> None:

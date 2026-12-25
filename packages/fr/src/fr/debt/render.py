@@ -63,16 +63,19 @@ _AUTH_HEADER = re.compile(
 # line is indented (a YAML continuation), so an unrelated next line is left alone (p1-r3).
 # A bare `token` after `/` is a URL path segment, not a parameter; a longer word that ends in
 # `token` (`access_token`, `refreshToken`, `authtoken`, in any case) never is (super-fr#1852).
-# A value with a known scheme (`apiToken: Bearer abc`) is masked whole, whatever punctuation or
-# colour code stands before the scheme (`[token abc]`): the scheme word alone would leave the
-# credential behind it, with no name left for another mask to know it by. A terminal sequence
-# is never also read as punctuation: two readings of each would double the time per sequence.
-_TOKEN_PARAM = re.compile(
-    r"(?i)((?<![/\w])token|\b\w+token)"
-    r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)"
-    rf"(?:(?:{_CSI}|(?!{_CSI})[^\w\s&'\",;])*(?:{_AUTH_SCHEMES})(?:{_CSI})*[ \t]+)?"
-    rf"(?:{_CSI}|[^\s&'\",;])+"
+_TOKEN_NAME = re.compile(
+    r"(?i)(?:(?<![/\w])token|\b\w+token)[\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?"
 )
+# What such a name's value is. One with a known scheme (`apiToken: Bearer abc`) is masked whole,
+# whatever punctuation or colour code stands before the scheme (`[token abc]`): the scheme word
+# alone would leave the credential behind it. A terminal sequence is never also read as
+# punctuation: two readings of each would double the time per sequence.
+_TOKEN_WORDS = rf"(?:{_CSI}|[^\s&'\",;])+"
+_TOKEN_SCHEME = (
+    rf"(?:{_CSI}|(?!{_CSI})[^\w\s&'\",;])*(?:{_AUTH_SCHEMES})(?:{_CSI})*[ \t]+{_TOKEN_WORDS}"
+)
+_TOKEN_VALUE = re.compile(rf"(?i)(?:{_TOKEN_SCHEME}|{_TOKEN_WORDS})")
+_TOKEN_SCHEME_VALUE = re.compile(rf"(?i){_TOKEN_SCHEME}")
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
 _TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")
 
@@ -86,25 +89,46 @@ def _mask_auth(m: re.Match[str]) -> str:
     return f"{head}***"
 
 
+def _mask_params(text: str) -> str:
+    """*text* with the value of every `*token` parameter masked. The names are found first, in
+    the text as it stands, and a value may hold the next name (`InvalidToken: token: abc`): each
+    name masks what follows it, so no value can hide another."""
+    out: list[str] = []
+    at = 0  # the end of what is masked or copied
+    for name in _TOKEN_NAME.finditer(text):
+        start = name.end()
+        # Inside a masked value the rest of that word is masked already; only a scheme here
+        # reaches past it. Reading the word again for each name would take quadratic time.
+        value = (_TOKEN_SCHEME_VALUE if start < at else _TOKEN_VALUE).match(text, start)
+        if value is None or value.end() <= at:
+            continue
+        if start >= at:
+            out += (text[at:start], "***")
+        at = value.end()
+    return "".join((*out, text[at:]))
+
+
 def redact(text: str) -> str:
     """*text* with URL credentials, token-shaped strings, Authorization header values,
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
-    # As it stands first: an ESC with no sequence of its own would take a secret's first letter
-    # for its end. Then with the edges, for a secret right after a real sequence.
-    text = _masks(text)
-    return _masks(_ESCAPE.sub(lambda m: m[0] + _EDGE, text)).replace(_EDGE, "")
+    # The parameters last: a value may hold the word another mask knows a credential by
+    # (`giteaToken: token <hex>`), and masking that word would leave the credential.
+    for mask in (_mask_known, _mask_params):
+        # As it stands first: an ESC with no sequence of its own would take a secret's first
+        # letter for its end. Then with the edges, for a secret right after a real sequence.
+        text = mask(text)
+        text = mask(_ESCAPE.sub(lambda m: m[0] + _EDGE, text)).replace(_EDGE, "")
+    return _HOME.sub("~", text)
 
 
-def _masks(text: str) -> str:
+def _mask_known(text: str) -> str:
+    """*text* with every credential masked that is known by more than a parameter's name."""
     text = without_url_creds(text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
-    # The word first: a parameter whose value it opens would take `token` and leave the hex.
     text = _TOKEN_WORD.sub("token ***", text)
-    text = _TOKEN_PARAM.sub(r"\1\2***", text)
-    text = _TOKENS.sub("***", text)
-    return _HOME.sub("~", text)
+    return _TOKENS.sub("***", text)
 
 
 # `fr.ghclient.UnsupportedForgeOperation`'s fixed message, as `compute` records it

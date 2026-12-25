@@ -184,6 +184,13 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("giteaToken: `token " + "a" * 40 + "`", "giteaToken: ***"),
         ("apiToken: [Bearer abcdef]", "apiToken: ***"),
         ("apiToken: v1:token " + "a" * 40, "apiToken: *** ***"),
+        # a name that is another's value still masks its own
+        ("remote: InvalidToken: access_token: s3cr3t", "remote: InvalidToken: *** ***"),
+        ('InvalidToken: "access_token": "s3cr3t"', 'InvalidToken: "***": "***"'),
+        ('InvalidToken: refresh_token="s3cr3t"', 'InvalidToken: ***"***"'),
+        ("access_token: Bearer token: s3cr3t end", "access_token: *** *** end"),
+        ("aToken=x:bToken:Bearer s3cr3t end", "aToken=*** end"),
+        ("aToken=one&bToken=two", "aToken=***&bToken=***"),
         # super-fr#1852: any word that ends in `token` is a parameter name
         ("mytoken=3", "mytoken=***"),
     ],
@@ -216,7 +223,37 @@ def test_redact_masks_a_parameter_whose_name_ends_in_token(text: str, expected: 
     assert redact(text) == expected
 
 
-@pytest.mark.parametrize("unit", ["\x1b[@", "\x1b[~", "\x1b[[", "\x1b[", "\x1b", "[", "\x1b[0m"])
+def test_redact_masks_what_follows_every_token_name_whatever_stands_between() -> None:
+    """The property the rows above are cases of: whatever text joins one or two names to a
+    value, the value is masked."""
+    from itertools import product
+
+    from fr.debt.render import redact
+
+    names = ("token", "access_token", "giteaToken", "InvalidToken")
+    seps = (": ", "=", ":", '": "', "='", ":\n  ")
+    lead = ("", "[", "(", "`", "\x1b[32m", "\x1b[~", "Bearer ", "[Bearer ", "token ")
+    firsts = ("", *(n + s + p for n, s, p in product(names, (": ", "=", ': "', ":["), lead[:7])))
+    for first, name, sep, before in product(firsts, names, seps, lead):
+        text = f"{first}{name}{sep}{before}s3cr3t end"
+        assert "s3cr3t" not in redact(text), repr(text)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "\x1b[@",
+        "\x1b[~",
+        "\x1b[[",
+        "\x1b[",
+        "\x1b",
+        "[",
+        "\x1b[0m",
+        "token:",
+        "xtoken=[",
+        "token: ",
+    ],
+)
 @pytest.mark.parametrize("end", ["", " x", "token", "token "])
 def test_redact_of_a_value_of_terminal_sequences_stays_linear(unit: str, end: str) -> None:
     """Two ways to read one sequence doubled the time with each: 40 of them hung fr."""
