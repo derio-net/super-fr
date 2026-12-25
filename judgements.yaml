@@ -48913,6 +48913,27 @@ batches:
     runner: herdr-core
     handle: t1mf
     branch: fix/batch-small-gate-edges
+- id: forge-choice-leftovers
+  title: The other gate commands reach a self-hosted forge
+  ids:
+  - super-fr#2243
+  - super-fr#2237
+  rationale: 'Two separate small causes. #2243: gate_cmd, release_cmd and dod_cmd choose the forge from
+    a rebuilt URL; use client_for_repo, added by #2248, wherever a checkout is in hand. #2237: isolation
+    up after gc must open a branch whose old worktree registration is left over, without touching a registration
+    whose folder still exists. Fix small findings in this PR instead of filing them. Ask the operator
+    only for a real product decision, in one round, after the finding is on record. pytest -n 4 at most,
+    one run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never
+    approve or merge.'
+  order: 15
+  wave: 37
+  after:
+  - ops-gate-host
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
