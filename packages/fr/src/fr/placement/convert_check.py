@@ -37,6 +37,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+import yaml
+
 from fr import git_cache
 from fr.acceptance.fragment import fragment_slug_for_spec
 from fr.artifacts.clean_index import (
@@ -65,7 +67,7 @@ from fr.placement.old_layout import (
     old_id_of,
 )
 from fr.settings import SettingsError
-from fr.yamlio import safe_load
+from fr.yamlio import load_foreign, safe_load
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
@@ -855,12 +857,12 @@ class _Check:
                 said = (f"debt: the plan {name} is of the branch {after} after the conversion: "
                         f"{before}, its branch before it, never existed")  # fmt: skip
                 built = self._built_on(name, after)
-                if built:
+                if built is True:
                     self.expected.append(f"{said}, and a run on {after} names the plan's spec")
                     continue
-                if built is None:
+                if built:
                     self.unread.append(f"{said}, and whether a run on {after} names the plan's "
-                                       "spec cannot be told: a cursor cannot be read")  # fmt: skip
+                                       f"spec cannot be told: {built}")  # fmt: skip
                     continue
             self.wrong(f"debt: the plan {name} is of the branch {after or '(none)'} after the "
                        f"conversion, and was of {before or '(none)'} before it")  # fmt: skip
@@ -885,11 +887,20 @@ class _Check:
             else:
                 self.wrong(line)
 
-    def _built_on(self, name: str, branch: str) -> bool | None:
-        """Whether a run of the old side on *branch* names the spec of plan *name*. None when
-        only a cursor nobody can read could be that run's, for it holds the branch's name."""
+    def _built_on(self, name: str, branch: str) -> bool | str:
+        """Whether a run of the old side on *branch* names the spec of plan *name*, or why that
+        cannot be told: the plan's `_meta.yaml` cannot be read, or only a cursor nobody can
+        read could be that run's, for it holds the branch's name."""
         plan_dir = self.old.sweep.plan_dirs.get(name)
-        spec = _mapping((plan_dir / "_meta.yaml").read_text()).get("spec") if plan_dir else None
+        if plan_dir is None:
+            return False
+        try:
+            meta = load_foreign((plan_dir / "_meta.yaml").read_text(encoding="utf-8"))
+        except (yaml.YAMLError, OSError, UnicodeDecodeError) as e:
+            return f"its _meta.yaml cannot be read: {' '.join(str(e).split())[:200]}"
+        if not isinstance(meta, dict):
+            return "its _meta.yaml is no mapping"
+        spec = meta.get("spec")
         if not isinstance(spec, str):
             return False
         slug = fragment_slug_for_spec(spec)
@@ -902,7 +913,12 @@ class _Check:
             except RowUnknownError:
                 unread.append(text)
         unread += [self._raw(kind, p) for kind, p in problems]
-        return None if any(text is None or branch in text for text in unread) else False
+        # The whole name: `feat/oth` is not in `feat/other`. Every character but a blank, a quote
+        # and what closes a YAML value may be part of a branch's name.
+        held = re.compile(rf"(?<![^\s\"'\[{{,]){re.escape(branch)}(?!,?[^\s\"',\]}}])")
+        if any(text is None or held.search(text) for text in unread):
+            return "a cursor cannot be read"
+        return False
 
     def _directory_last_changed(self, name: str) -> datetime | None:
         """The date of the converted directory of plan *name* alone: its last activity also

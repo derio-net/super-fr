@@ -778,3 +778,40 @@ def test_the_branch_of_the_run_that_names_the_plans_spec_is_the_one_expected(
     said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
     assert _of_the_branch(said.problems, "feat/bogus"), said.problems
     assert not _of_the_branch(said.expected, "feat/bogus")
+
+
+@pytest.mark.parametrize(
+    ("meta", "why"),
+    [("- a\n", "is no mapping"), ("a: [\n", "cannot be read")],
+    ids=["a list", "no yaml"],
+)
+def test_a_plan_whose_meta_cannot_be_read_is_told_alone_and_the_rest_is_compared(
+    tmp_path: Path, meta: str, why: str
+) -> None:
+    from tests.unit.test_never_started import PLAN, N
+
+    repo, at = waiting(tmp_path)
+    run = f"features/feat__other/{FR}/runs/r.yaml"
+    text = old.cursor("feat/other", spec=f"{FR}/specs/{N}-design.md")
+    files = {run: text, f"features/moved__{N}/{FR}/plans/{PLAN}/_meta.yaml": meta}
+    at = old.commits(repo, "refs/heads/fr", [(T0 + DAY, files)], parent=at)
+    built = build(repo, at, product=repo, default_branch="main")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert not [p for p in said.problems if "cannot be compared" in p], said.problems
+    (line,) = _of_the_branch(said.unread, "feat/other")
+    assert "cannot be told" in line and "_meta.yaml" in line and why in line
+    assert not _of_the_branch((*said.problems, *said.expected), "feat/other")
+
+
+@pytest.mark.parametrize("part", ["feat/oth", "at/other", "other"])
+def test_a_branch_that_is_part_of_the_name_an_unreadable_cursor_holds_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, part: str
+) -> None:
+    repo, at = waiting(tmp_path)
+    at = _with_newer_cursor(repo, at, True)
+    monkeypatch.setattr("fr.placement.join._Started._began", lambda *_: False)
+    built = build(repo, at, product=repo, default_branch="main")
+    built = _on_branch(repo, built, "other", part)
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert _of_the_branch(said.problems, part), said
+    assert not _of_the_branch((*said.expected, *said.unread), part)
