@@ -35,7 +35,8 @@ class FileLockUnconfirmed(FileLockError):  # noqa: N818 - reads as the state it 
 
 class FileLockUnsafe(FileLockError):  # noqa: N818 - reads as the state it names
     """Something other than this user's own regular file stands at the lock path, or its
-    directory is another user's: refused unchanged, never waited on."""
+    directory is another user's or shared with other users on purpose (sticky, and group or
+    other may write in it): refused unchanged, never waited on."""
 
 
 _OPEN_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
@@ -51,8 +52,10 @@ def _refuse_file(path: Path, why: str) -> FileLockUnsafe:
 
 def _open_dir(directory: Path) -> int:
     """A descriptor of *directory*, created 0700 when missing, judged before anything is
-    created in it: another user's is refused; this user's own loses group and other write.
-    A link to a directory is judged by what it points to; its parents are not judged."""
+    created in it: another user's is refused; this user's own loses group and other write,
+    unless it is sticky with group or other write (`/tmp` for root), which is shared on
+    purpose: refused, its mode left as it is. A link to a directory is judged by what it
+    points to; its parents are not judged."""
     created = False
     try:
         directory.mkdir(mode=0o700, parents=True)
@@ -72,6 +75,11 @@ def _open_dir(directory: Path) -> int:
                 f"the lock directory {directory} is another user's; use a directory you own"
             )
         mode = stat.S_IMODE(st.st_mode)
+        if not created and mode & stat.S_ISVTX and mode & 0o022:
+            raise FileLockUnsafe(
+                f"the lock directory {directory} is shared with other users; "
+                "use a directory you own that is not shared"
+            )
         want = 0o700 if created else mode & ~0o022  # a new one exact, whatever the umask
         if mode != want:
             os.fchmod(fd, want)

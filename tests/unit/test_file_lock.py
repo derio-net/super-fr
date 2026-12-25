@@ -232,6 +232,32 @@ def test_the_user_s_own_loose_directory_loses_group_and_other_write(
     assert _mode(directory) == kept
 
 
+@pytest.mark.parametrize("shared", [0o1777, 0o1770])
+def test_the_user_s_own_shared_sticky_directory_is_refused_and_left_as_it_is(
+    native_herdr_cache, shared
+):
+    """A sticky directory others may write in (`/tmp` for root) is shared on purpose:
+    removing their write would lock them out, so the lock is refused instead."""
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    directory.chmod(shared)
+    with pytest.raises(file_lock.FileLockUnsafe, match="shared with other users") as raised:
+        with file_lock.exclusive_file_lock(directory / "shared.lock"):
+            pytest.fail("a shared directory was used")
+    assert str(directory) in str(raised.value)
+    assert "use a directory you own that is not shared" in str(raised.value)
+    assert list(directory.iterdir()) == [] and _mode(directory) == shared
+
+
+def test_the_user_s_own_sticky_directory_nobody_else_writes_is_accepted(native_herdr_cache):
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    directory.chmod(0o1700)
+    with file_lock.exclusive_file_lock(directory / "shared.lock"):
+        pass
+    assert _mode(directory) == 0o1700
+
+
 def test_the_user_s_own_loose_file_becomes_private(native_herdr_cache):
     path = native_herdr_cache / "shared.lock"
     path.write_text("")
