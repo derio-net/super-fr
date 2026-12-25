@@ -777,6 +777,20 @@ def test_an_adopt_decision_for_the_comment_s_key_still_applies() -> None:
     assert "is an fr-owned tracker" not in rep.lines()[0], rep.lines()
 
 
+def test_an_adopt_decision_for_the_body_s_key_applies_beside_another_adoption() -> None:
+    """The body names KEY and no gate, the comment adopts another key: KEY is adopted too."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(False))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment("row:r-one", "tester", 99), "author": c.comment_author}
+    ]
+    run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+    assert t.fr_adopt_marker(c.issue_comments[(REPO, 8)][-1]["body"]) == (KEY, "ops-post", 41)
+
+
 def test_an_adopt_decision_for_a_key_the_issue_does_not_hold_is_refused() -> None:
     c = client()
     c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]

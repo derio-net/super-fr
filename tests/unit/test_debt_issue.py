@@ -620,7 +620,21 @@ def test_the_whole_refusal_reaches_the_terminal(
     assert "no other account's issues or comments count as fr's own" in text
 
 
-@pytest.mark.parametrize("case", ["grant", "malformed"])
+def test_an_unknown_default_ref_trusts_the_viewer_alone_and_says_what_to_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    monkeypatch.setattr(space_mod, "config_space", lambda root: SimpleNamespace(default_ref=None))
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and line is not None and "check the default ref" in line
+
+
+@pytest.mark.parametrize("case", ["grant", "none", "malformed"])
 def test_a_refusal_of_the_quiet_switch_keeps_its_text(
     monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -634,15 +648,21 @@ def test_a_refusal_of_the_quiet_switch_keeps_its_text(
     class _Quiet:
         def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
             if ref == "fr-config" and path.endswith("settings.yaml"):
-                return "placement: quiet\n" if case == "grant" else "placement: [quiet\n"
+                return "placement: [quiet\n" if case == "malformed" else "placement: quiet\n"
+            if ref == sha and case == "none":
+                return "forge: {}\n"
             raise FakeGhError("HTTP 404: Not Found")
 
-    if case == "grant":
+    if case != "malformed":
         monkeypatch.setattr(config_trust, "for_read", lambda *_: SimpleNamespace(sha=sha))
     accounts, line = config_trust.trusted_accounts(_Quiet(), "o/r", None, "me")  # type: ignore[arg-type]
     assert accounts == {"me"} and line is not None
-    said = f"cannot verify the quiet switch at {sha}; check access and renew the grant"
-    assert (said if case == "grant" else "its configuration switch cannot be read") in line
+    said = {
+        "grant": f"cannot verify the quiet switch at {sha}; check access and renew the grant",
+        "none": f"no quiet switch at {sha}",
+        "malformed": "its configuration switch cannot be read",
+    }
+    assert said[case] in line
     assert "check the default ref" not in line
 
 

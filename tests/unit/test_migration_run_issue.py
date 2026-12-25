@@ -182,6 +182,31 @@ def test_a_failed_read_of_the_trust_configuration_names_its_file_and_cause(
     assert "HTTP 502" in why and "hunter2" not in why
 
 
+def test_a_refusal_of_the_trust_configuration_keeps_its_own_words(
+    issue_forge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host fr will not call says so itself, and a branch's refusal shows no credential."""
+    from fr.config.protection import ProtectionError
+    from fr.epic.guards import admission_refusal
+    from fr.gh import GhHostRefusedError
+
+    from tests.unit.fakes import valid_epic_index
+
+    issue_forge.issues["acme/widgets", 123].body = valid_epic_index()
+    raised: list[Exception] = []
+
+    def refuse(*_: object) -> None:
+        raise raised[-1]
+
+    monkeypatch.setattr("fr.triage.collect.read_config_lenient", refuse)
+    raised.append(GhHostRefusedError("gh is not logged into git.example.invalid"))
+    why = admission_refusal(issue_forge, "acme/widgets", 123)
+    assert why == "acme/widgets#123: gh is not logged into git.example.invalid"
+    raised.append(ProtectionError("fr-config of https://me:hunter2@example.invalid/x is open"))
+    why = admission_refusal(issue_forge, "acme/widgets", 123)
+    assert "cannot use .fr/triage.yaml" in why and "is open" in why and "hunter2" not in why
+
+
 @pytest.mark.parametrize("case", ["children", "index", "failed", "incomplete"])
 def test_parent_or_unknown_issue_refuses_start_before_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, issue_forge, case: str

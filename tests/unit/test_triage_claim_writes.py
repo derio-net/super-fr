@@ -643,6 +643,21 @@ def test_a_given_policy_that_allows_claims_wins_over_the_forge_s(gh: FakeGhClien
     assert not [c for c in gh.calls if c[0] == "read_file"]
 
 
+def test_a_take_claims_under_the_policy_it_was_given(gh: FakeGhClient) -> None:
+    """The claim that follows the release reads no second policy, which could refuse it and
+    leave the issue with no claim at all."""
+    from fr.settings.model import Forge
+    from fr.settings.remote import RepoPolicy
+
+    _foreign(gh, at=NOW - 3 * DAY, expires=NOW - DAY)
+    gh.remote_tree[(REPO, ".fr/settings.yaml")] = "forge:\n  comments: 'off'\n"
+    out = cw.take(
+        gh, REPO, 1, me=ME, batch="mine", expiry=DAY, now=NOW, trusted=TRUSTED,
+        policy=RepoPolicy(Forge()),
+    )  # fmt: skip
+    assert out == cw.Done("posted", 1001)
+
+
 def test_no_given_policy_reads_it_through_the_client(gh: FakeGhClient) -> None:
     gh.remote_tree[(REPO, ".fr/settings.yaml")] = "forge:\n  comments: 'off'\n"
     for call in _writers(gh, None):

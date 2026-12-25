@@ -131,6 +131,20 @@ def test_a_listed_bot_owns_only_a_bots_tracker(is_bot: bool | None, ours: bool) 
     assert (owned_owed_key(_tracker("x", is_bot), frozenset({"x[bot]"})) == KEY) is ours
 
 
+@pytest.mark.parametrize(("is_bot", "ours"), [(True, True), (False, False), (None, False)])
+def test_a_listed_bot_owns_only_a_bots_comments(is_bot: bool | None, ours: bool) -> None:
+    """R8: a forge gives a bot's comment as the bare login and its account type; a person of
+    that name adopts nothing."""
+    listed = frozenset({"x[bot]"})
+    texts = (
+        t.adopt_comment(KEY, "tester", 41),
+        t.adopt_discharged_comment(KEY, 41, "walked"),
+    )
+    comments = [{"author": "x", "is_bot": is_bot, "body": text} for text in texts]
+    assert bool(t.adopt_states(comments, listed)) is ours
+    assert bool(t.adopt_discharged(comments, listed)) is ours
+
+
 def test_adopt_and_evidence_comments_of_any_trusted_login_count() -> None:
     comments = [
         {"author": OTHER, "body": t.adopt_comment(KEY, "tester", 41)},

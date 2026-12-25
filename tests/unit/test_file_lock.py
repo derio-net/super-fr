@@ -327,6 +327,48 @@ def test_a_directory_of_the_user_s_own_it_cannot_write_is_the_os_error(native_he
         directory.chmod(0o700)
 
 
+def test_a_file_where_the_lock_directory_should_be_is_refused(native_herdr_cache):
+    where = native_herdr_cache / "file"
+    where.write_text("keep")
+    with pytest.raises(file_lock.FileLockUnsafe, match="is not a directory"):
+        file_lock.open_lock_file(where / "shared.lock")
+    assert where.read_text() == "keep"
+
+
+@pytest.mark.parametrize("what", ["directory", "file"])
+def test_a_refusal_leaves_no_descriptor_open(native_herdr_cache, what):
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    path = directory / "shared.lock"
+    path.write_text("")
+    if what == "directory":
+        directory.chmod(0o1777)
+    else:
+        os.link(path, directory / "second")
+    before = set(os.listdir("/dev/fd"))
+    with pytest.raises(file_lock.FileLockUnsafe) as raised:  # held, so its frames are too
+        file_lock.open_lock_file(path)
+    assert set(os.listdir("/dev/fd")) == before, raised.value
+
+
+@pytest.mark.parametrize("swap", ["link", "fifo"])
+def test_the_probe_opens_the_path_as_the_lock_was_opened(native_herdr_cache, monkeypatch, swap):
+    """R2: a file swapped after it was judged is not followed or waited on by the probe."""
+    path, elsewhere = native_herdr_cache / "shared.lock", native_herdr_cache / "elsewhere"
+    elsewhere.write_text("")
+    real = subprocess.run
+
+    def swapped(*args, **kwargs):
+        path.unlink()
+        path.symlink_to(elsewhere) if swap == "link" else os.mkfifo(path)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(file_lock.subprocess, "run", swapped)
+    with pytest.raises(file_lock.FileLockUnconfirmed, match="its probe exited"):
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("a swapped lock was confirmed")
+
+
 def test_the_lock_file_is_open_for_reading_too(native_herdr_cache):
     """p2-r1: NFSv4 refuses a shared lock (EBADF) on a descriptor open only for writing."""
     fd = file_lock.open_lock_file(native_herdr_cache / "shared.lock")

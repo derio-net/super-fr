@@ -705,6 +705,8 @@ def test_an_empty_viewer_login_closes_nothing_of_a_listed_login_either() -> None
     )
     assert _closes(fake) == [] and rep.closed == []
     assert len(rep.errors) == 1 and "viewer" in rep.errors[0]
+    read = read_trackers(fake, REPO, frozenset({"fr-two"}))
+    assert held_keys(read, 41, "tester") == set()  # so `--keep` is refused before any write
 
 
 def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
