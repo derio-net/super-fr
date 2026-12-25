@@ -819,7 +819,8 @@ We built the driver around the few moments that are yours:
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps
   and operations close it too. When the rows are walked and something else is still open, it
   reports `gate-held`, once, naming each open item and the walker command. While a row is not
-  walked it reports nothing.
+  walked it reports nothing. An ops-post gate that the plan's operations hold is never the
+  driver's to pass or to report: `fr ops gate --run <id>` passes it.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.
