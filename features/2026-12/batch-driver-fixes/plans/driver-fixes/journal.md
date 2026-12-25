@@ -469,3 +469,8 @@ Older than this change; tracked with lv-out-2.
 ### l-errors-r3-resolved · finding [out-of-scope] · resolves l-errors-r3: triage_batch_cmd.py:407,420,432: a GitError behind a patch-id or succession read is dropped, so the approval is held without git's reason
 
 Older than this change; tracked with lv-out-2.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-1-resolved-2 created=2026-12-25T16:58:04+00:00 state=open resolves=lv-out-1 out_of_scope=true answered_by=operator -->
+### lv-out-1-resolved-2 · finding [out-of-scope] · resolves lv-out-1: A git timeout while settings are read gives the defaults, so the driver can push in a repo set to `git.push: ask`
+
+The operator: file it as its own issue; other commands depend on that fallback.
