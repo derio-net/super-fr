@@ -1,17 +1,13 @@
-The board takes three live answers from the driver's own rules. The driver hands over its pass's
-answers; any other render reads them live.
+Every page and the queue list ask the driver's own rules for three live answers, at render time.
 
 ```text
-driver pass
-  snapshot()  ->  _remember_board()              # triage/wave_driver_snapshot.py
-  write_board / write_backlog(reads=board_reads())
-other renders: fr triage batches, backlog, queue list; a stopped driver's last page
-  triage_kanban_cmd.board_reads()  ->  read_board()   # triage/board_reads.py
-    first label      who added it      untrusted_label
-    red PR           base, check runs  gates_for, read_verdict
-    configured queue git settings      refuse_unattended_under_ask
-both  ->  BoardReads(approvals, reruns, holds, notes, heads)
-  drive_snapshot(reads=)  ->  verdict, column, card, queue line, Needs you now
+fr triage batches, backlog, queue list, and the pages the driver writes
+  triage_kanban_cmd.board_reads()  ->  read_board()        # triage/board_reads.py
+    first label       who added it        untrusted_label
+    red PR            base, check runs    gates_for, read_verdict
+    configured queue  the clone's settings  refuse_unattended_under_ask
+  BoardReads(approvals, reruns, holds, notes)
+    ->  drive_snapshot(reads=)  ->  verdict, column, card, queue line, Needs you now
 ```
 
 ```diff
