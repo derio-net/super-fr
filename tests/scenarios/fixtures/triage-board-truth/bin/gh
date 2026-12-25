@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""A fake `gh` for tests/scenarios/triage-board-truth.sh (FR_FORGE_API=rest): the reads the
+board makes live (spec 2026-12-batch-triage-board-fixes R1-R4), for one repo
+(example-org/widgets) and its two batch PRs, #20 (labelled `approved-fr`) and #21 (red).
+
+Captures, never constructions: every record is a capture from tests/fixtures/github_rest
+(that directory's README), served with the WORLD's own facts written over it: the PR's
+number, head and base; the labeling event's actor; the permission it holds; and, for #21's
+head, the captured check runs and Actions run renamed so that the gate `ci-ok` failed and
+one sibling job was cancelled in the same `pull_request` run at attempt 1 (the only shape
+that differs from the captures: their own words, `failure` and `cancelled`, re-served). The
+world lives in $FAKE_FORGE (JSON); every call is appended to $FAKE_GH_LOG. Any write, or any
+other route, fails loudly.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+HERE = Path(__file__).resolve().parent
+CAPS = HERE.parents[3] / "fixtures" / "github_rest"
+REPO = "repos/example-org/widgets"
+SHA = "095092b8f4ec27dffd445d5c8f1f717f9cd216e0"  # the captured head the check runs are of
+RUN = 37576671576  # the captured Actions run those check runs belong to
+
+
+def cap(name: str) -> object:
+    return json.loads((CAPS / name).read_text())
+
+
+def error(name: str) -> None:
+    err = cap(name)
+    sys.stdout.write(err["stdout"])
+    sys.stderr.write(err["stderr"])
+    sys.exit(err["exit"])
+
+
+def pull(number: int) -> dict:
+    p = cap("repo_pulls_1080.json")
+    p["number"], p["state"], p["merged"] = number, "open", False
+    p["head"]["sha"], p["base"]["ref"] = f"sha-{number}", "main"
+    return p
+
+
+def label_events(world: dict) -> list:
+    raw = cap("repo_issues_1797_events-per_page-100-page-1.json")
+    event = next(e for e in raw if e["event"] == "labeled")
+    actor = {**event["actor"], "login": world["adder"], "type": "User"}
+    return [{**event, "actor": actor, "label": {**event["label"], "name": "approved-fr"}}]
+
+
+def check_runs(sha: str) -> dict:
+    runs = cap(f"repo_commits_{SHA}_check-runs-per_page-100-page-1.json")
+    for i, r in enumerate(runs["check_runs"]):
+        r["head_sha"], r["status"] = sha, "completed"
+        r["details_url"] = f"https://github.com/example-org/widgets/actions/runs/{RUN}/job/{i}"
+        r["conclusion"] = "success"
+    runs["check_runs"][0].update(name="ci-ok", conclusion="failure")
+    runs["check_runs"][1]["conclusion"] = "cancelled"
+    return runs
+
+
+def actions_runs(sha: str) -> dict:
+    runs = cap(f"repo_actions_runs-head_sha-{SHA}-per_page-100-page-1.json")
+    first = runs["workflow_runs"][0]
+    first.update(id=RUN, event="pull_request", head_sha=sha, run_attempt=1,
+                 status="completed", conclusion="failure")  # fmt: skip
+    runs["workflow_runs"], runs["total_count"] = [first], 1
+    return runs
+
+
+def required_rules() -> list:
+    rules = cap("repo_rules_branches_main.json")
+    rules.append({**rules[0], "type": "required_status_checks",
+                  "parameters": {"strict_required_status_checks_policy": False,
+                                 "required_status_checks": [{"context": "ci-ok"}]}})  # fmt: skip
+    return rules
+
+
+def answer(world: dict, route: str) -> object:
+    path = unquote(urlsplit(route).path)
+    page = "page=1" in route or "page=" not in route
+    if path == "user":
+        return cap("user.json")
+    for n in (20, 21):
+        if path == f"{REPO}/pulls/{n}":
+            return pull(n)
+    if path == f"{REPO}/issues/20/events":
+        return label_events(world) if page else []
+    if path.startswith(f"{REPO}/collaborators/") and path.endswith("/permission"):
+        held = cap("repo_collaborators_YiannisDermitzakis_permission.json")
+        return {**held, "permission": world["permission"], "role_name": world["permission"]}
+    if path.startswith(f"{REPO}/commits/") and path.endswith("/check-runs"):
+        return check_runs(path.split("/")[-2]) if page else {"check_runs": []}
+    if path.startswith(f"{REPO}/commits/") and path.endswith("/status"):
+        return cap(f"repo_commits_{SHA}_status.json")
+    if path == f"{REPO}/actions/runs":
+        sha = route.split("head_sha=")[1].split("&")[0]
+        return actions_runs(sha) if page else {"workflow_runs": []}
+    if path == f"{REPO}/branches/main":
+        return cap("repo_branches_main.json")
+    if path == f"{REPO}/rules/branches/main":
+        return required_rules()
+    if path == f"{REPO}/branches/main/protection":
+        error("repo_branches_main_protection.error.json")
+    raise LookupError(route)
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] != "api":
+        print(f"fake gh: unexpected call: gh {' '.join(argv)}", file=sys.stderr)
+        return 1
+    args = argv[1:]
+    with open(os.environ["FAKE_GH_LOG"], "a") as log:
+        log.write(" ".join(args) + "\n")
+    if "-X" in args or "-f" in args or "-F" in args:
+        print(f"fake gh: the board writes nothing: gh api {' '.join(args)}", file=sys.stderr)
+        return 1
+    route, i = "", 0
+    while i < len(args):
+        if args[i] in ("-H", "--jq", "--method"):
+            i += 2
+        elif args[i].startswith("-"):
+            i += 1
+        else:
+            route, i = args[i], i + 1
+    world = json.loads(Path(os.environ["FAKE_FORGE"]).read_text())
+    try:
+        got = answer(world, route)
+    except LookupError:
+        print(f"fake gh: no capture for: gh api {' '.join(args)}", file=sys.stderr)
+        return 1
+    print(json.dumps(got))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

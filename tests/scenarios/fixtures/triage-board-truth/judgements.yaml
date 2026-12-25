@@ -1,0 +1,37 @@
+schema: 9
+ranked_at: '2026-10-01'
+tiers:
+- n: 1
+  title: Now
+issues:
+  widgets#1:
+    tier: 1
+    theme: core
+    cx: S
+  widgets#2:
+    tier: 1
+    theme: core
+    cx: S
+batches:
+- id: x
+  title: batch x
+  ids:
+  - widgets#1
+  wave: 1
+  events:
+  - kind: dispatch
+    at: '2026-10-01T10:00:00Z'
+    runner: fake
+    handle: h
+    branch: feat/batch-x
+- id: y
+  title: batch y
+  ids:
+  - widgets#2
+  wave: 1
+  events:
+  - kind: dispatch
+    at: '2026-10-01T10:00:00Z'
+    runner: fake
+    handle: h
+    branch: feat/batch-y

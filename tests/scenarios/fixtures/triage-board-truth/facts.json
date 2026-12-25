@@ -1,0 +1,275 @@
+{
+ "schema": 10,
+ "scope": "example-org--widgets",
+ "kind": "repo",
+ "collected_at": "2026-10-02T12:00:00+00:00",
+ "repos": [
+  "example-org/widgets"
+ ],
+ "issues": [
+  {
+   "repo": "example-org/widgets",
+   "number": 1,
+   "title": "issue 1",
+   "state": "open",
+   "labels": [],
+   "url": "https://github.com/example-org/widgets/issues/1",
+   "created_at": "2026-09-20T09:00:00Z",
+   "updated_at": null,
+   "closed_at": null,
+   "body": "",
+   "prs": [
+    {
+     "repo": "example-org/widgets",
+     "number": 20,
+     "title": "pull 20",
+     "state": "OPEN",
+     "is_draft": false,
+     "merged_at": null,
+     "created_at": "2026-10-01T11:00:00Z",
+     "url": "https://github.com/example-org/widgets/pull/20",
+     "head_ref": "feat/batch-x",
+     "head_oid": "sha-20",
+     "author": "operator",
+     "cross_repo": false,
+     "files": [],
+     "checks": {
+      "pass": 3,
+      "fail": 0,
+      "pending": 0
+     },
+     "mergeable": null,
+     "merge_state": null,
+     "review": null,
+     "labels": [
+      "approved-fr"
+     ],
+     "cursor": {
+      "run": "r1",
+      "step": "deliver",
+      "kind": "deliver-done",
+      "unit": null,
+      "pre_ops": false,
+      "pre_ops_unread": null,
+      "planless_debug": null
+     },
+     "cursor_read": "read",
+     "cursor_detail": null,
+     "anchor": "unanchored",
+     "anchor_path": null,
+     "anchor_body": "",
+     "anchor_reason": null
+    }
+   ],
+   "dispatch_marker_at": null,
+   "claims": [],
+   "author": null,
+   "author_association": "OWNER",
+   "content_digest": null,
+   "admit_digest": null,
+   "admit_read": false,
+   "admit_unread": null,
+   "native": null
+  },
+  {
+   "repo": "example-org/widgets",
+   "number": 2,
+   "title": "issue 2",
+   "state": "open",
+   "labels": [],
+   "url": "https://github.com/example-org/widgets/issues/2",
+   "created_at": "2026-09-20T09:00:00Z",
+   "updated_at": null,
+   "closed_at": null,
+   "body": "",
+   "prs": [
+    {
+     "repo": "example-org/widgets",
+     "number": 21,
+     "title": "pull 21",
+     "state": "OPEN",
+     "is_draft": false,
+     "merged_at": null,
+     "created_at": "2026-10-01T11:00:00Z",
+     "url": "https://github.com/example-org/widgets/pull/21",
+     "head_ref": "feat/batch-y",
+     "head_oid": "sha-21",
+     "author": "operator",
+     "cross_repo": false,
+     "files": [],
+     "checks": {
+      "pass": 1,
+      "fail": 1,
+      "pending": 0
+     },
+     "mergeable": null,
+     "merge_state": null,
+     "review": null,
+     "labels": [],
+     "cursor": {
+      "run": "r1",
+      "step": "deliver",
+      "kind": "deliver-done",
+      "unit": null,
+      "pre_ops": false,
+      "pre_ops_unread": null,
+      "planless_debug": null
+     },
+     "cursor_read": "read",
+     "cursor_detail": null,
+     "anchor": "unanchored",
+     "anchor_path": null,
+     "anchor_body": "",
+     "anchor_reason": null
+    }
+   ],
+   "dispatch_marker_at": null,
+   "claims": [],
+   "author": null,
+   "author_association": "OWNER",
+   "content_digest": null,
+   "admit_digest": null,
+   "admit_read": false,
+   "admit_unread": null,
+   "native": null
+  }
+ ],
+ "prs": [
+  {
+   "repo": "example-org/widgets",
+   "number": 20,
+   "title": "pull 20",
+   "state": "OPEN",
+   "is_draft": false,
+   "merged_at": null,
+   "created_at": "2026-10-01T11:00:00Z",
+   "url": "https://github.com/example-org/widgets/pull/20",
+   "head_ref": "feat/batch-x",
+   "head_oid": "sha-20",
+   "author": "operator",
+   "cross_repo": false,
+   "files": [],
+   "checks": {
+    "pass": 3,
+    "fail": 0,
+    "pending": 0
+   },
+   "mergeable": null,
+   "merge_state": null,
+   "review": null,
+   "labels": [
+    "approved-fr"
+   ],
+   "cursor": {
+    "run": "r1",
+    "step": "deliver",
+    "kind": "deliver-done",
+    "unit": null,
+    "pre_ops": false,
+    "pre_ops_unread": null,
+    "planless_debug": null
+   },
+   "cursor_read": "read",
+   "cursor_detail": null,
+   "anchor": "unanchored",
+   "anchor_path": null,
+   "anchor_body": "",
+   "anchor_reason": null
+  },
+  {
+   "repo": "example-org/widgets",
+   "number": 21,
+   "title": "pull 21",
+   "state": "OPEN",
+   "is_draft": false,
+   "merged_at": null,
+   "created_at": "2026-10-01T11:00:00Z",
+   "url": "https://github.com/example-org/widgets/pull/21",
+   "head_ref": "feat/batch-y",
+   "head_oid": "sha-21",
+   "author": "operator",
+   "cross_repo": false,
+   "files": [],
+   "checks": {
+    "pass": 1,
+    "fail": 1,
+    "pending": 0
+   },
+   "mergeable": null,
+   "merge_state": null,
+   "review": null,
+   "labels": [],
+   "cursor": {
+    "run": "r1",
+    "step": "deliver",
+    "kind": "deliver-done",
+    "unit": null,
+    "pre_ops": false,
+    "pre_ops_unread": null,
+    "planless_debug": null
+   },
+   "cursor_read": "read",
+   "cursor_detail": null,
+   "anchor": "unanchored",
+   "anchor_path": null,
+   "anchor_body": "",
+   "anchor_reason": null
+  }
+ ],
+ "skipped": [],
+ "unviewed": [],
+ "warnings": [],
+ "batch_prs": [],
+ "judged_prs": [],
+ "config": {
+  "example-org/widgets": {
+   "defaults": {
+    "launch": {
+     "runner": null,
+     "harness": null,
+     "model": null
+    }
+   },
+   "version": null,
+   "stale_dispatch_days": 3,
+   "post_merge": [],
+   "pr_authors": [],
+   "mirrors": [],
+   "generated": [],
+   "post_merge_restart": "none",
+   "idle_session_minutes": 60,
+   "export": null,
+   "merge_method": null,
+   "exit": null,
+   "queue": {
+    "ci": "push",
+    "depth": 2,
+    "land": "push",
+    "check_wait_minutes": 60,
+    "release": null,
+    "release_program": null,
+    "release_owed_hours": 24,
+    "stall_hours": 4,
+    "trust_merge_ref": false
+   },
+   "lane_owners": {
+    "developer": [],
+    "reviewer": [],
+    "tester": [],
+    "devops": [],
+    "fr_ignored_keys": []
+   }
+  }
+ },
+ "viewer": "operator",
+ "visibility": {},
+ "stale_in_progress": [],
+ "config_ignored": {},
+ "gated_prs": [],
+ "gated_unread": [],
+ "passed_prs": [],
+ "ignored_claims": [],
+ "state_repo_declared": {},
+ "other_parents": {},
+ "epics": {}
+}
