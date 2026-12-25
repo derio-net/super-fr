@@ -314,24 +314,93 @@ def test_stage_3s_rebase_refuses_what_only_a_hand_merge_holds(
     assert git(repo, "rev-list", "--merges", "main..ops") == ""
 
 
-def test_stage_3s_rebase_refuses_an_octopus_merge_with_a_recipe_that_works(
-    tmp_path: Path,
-) -> None:
+def _commit(repo: Path, files: dict[str, str | None], subject: str = "c") -> str:
+    for name, text in files.items():
+        (repo / name).unlink() if text is None else (repo / name).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", subject)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _evil_merge(repo: Path, other: str, files: dict[str, str | None]) -> str:
+    git(repo, "merge", "-q", "--no-commit", "--no-ff", other)
+    return _commit(repo, files, f"hand merge of {other}")
+
+
+def _refused_then_followed(repo: Path, cut: str) -> set[str]:
+    """The refusal, its recipe to the letter, and the replay that then works; the files left."""
     from fr.triage.gitseam import Worktree
 
-    repo, cut, _ = _hand_merge(tmp_path, edit={})
-    git(repo, "checkout", "-q", "-b", "side", cut)
-    (repo / "side").write_text("s\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "side")
-    git(repo, "checkout", "-q", "ops")
-    git(repo, "merge", "-q", "-m", "octopus", "main", "side")
-    assert len(git(repo, "rev-list", "--parents", "-1", "HEAD").split()) == 4
-    with pytest.raises(GitError, match="3 parents") as caught:
+    with pytest.raises(GitError) as caught:
         Worktree(repo).rebase_onto("main", cut)
     _follow(str(caught.value))
     Worktree(repo).rebase_onto("main", cut)
-    assert {"ev", "after", "side", "m"} <= {p.name for p in repo.iterdir()}
+    assert git(repo, "rev-list", "--merges", "main..ops") == ""
+    return {p.name for p in repo.iterdir()}
+
+
+def test_the_recipe_keeps_the_change_of_every_hand_merge(tmp_path: Path) -> None:
+    """Two lines each hand-merge main with a change of their own, and an octopus joins them to
+    a third; a clean merge, an empty commit and an edit of main's newer file follow."""
+    repo = make_repo(tmp_path)
+    cut = _commit(repo, {"f": "1\n"})
+    git(repo, "checkout", "-q", "-b", "ops")
+    _commit(repo, {"ev": "e\n"})
+    git(repo, "branch", "line")
+    git(repo, "checkout", "-q", "-b", "side", cut)
+    _commit(repo, {"side": "s\n"})
+    git(repo, "checkout", "-q", "main")
+    _commit(repo, {"m": "m\n"})
+    git(repo, "checkout", "-q", "line")
+    _evil_merge(repo, "main", {"two": "2\n"})
+    git(repo, "checkout", "-q", "ops")
+    _evil_merge(repo, "main", {"one": "1\n"})
+    git(repo, "merge", "-q", "-m", "octopus", "line", "side")
+    assert len(git(repo, "rev-list", "--parents", "-1", "HEAD").split()) == 4
+    git(repo, "checkout", "-q", "main")
+    _commit(repo, {"late": "l\n"})
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "merge", "-q", "-m", "clean", "main")
+    _commit(repo, {})
+    _commit(repo, {"late": "l\nedited\n"})
+    assert {"ev", "one", "two", "side", "m"} <= _refused_then_followed(repo, cut)
+    assert (repo / "late").read_text() == "l\nedited\n"
+
+
+def test_the_recipe_brings_back_nothing_main_reverted(tmp_path: Path) -> None:
+    """gh#2012 through the recipe: a hand merge is the ops branch's first commit, and main then
+    reverts a commit that merge brought in and one the squashed PR had."""
+    repo = make_repo(tmp_path)
+    _commit(repo, {"f": "1\n"})
+    git(repo, "checkout", "-q", "-b", "feat")
+    cut = _commit(repo, {"pr": "p\n", "pr-bad": "p\n"})
+    git(repo, "checkout", "-q", "-b", "ops")
+    git(repo, "checkout", "-q", "main")
+    _commit(repo, {"bad": "b\n"})
+    git(repo, "checkout", "-q", "ops")
+    _evil_merge(repo, "main", {"proof": "only here\n"})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--squash", "feat")
+    git(repo, "commit", "-qm", "squash")
+    _commit(repo, {"bad": None, "pr-bad": None}, "revert")
+    git(repo, "checkout", "-q", "ops")
+    left = _refused_then_followed(repo, cut)
+    assert {"proof", "pr"} <= left and not {"bad", "pr-bad"} & left
+    assert git(repo, "diff", "--name-only", "main", "ops").split() == ["proof"]
+
+
+def test_the_recipe_never_drops_an_uncommitted_change(tmp_path: Path) -> None:
+    from fr.triage.gitseam import Worktree
+
+    repo, cut, _ = _hand_merge(tmp_path, edit={"proof": "only here\n"})
+    (repo / "ev").write_text("e\nnot committed\n")
+    (repo / "f").write_text("mine\n")  # main changed it too: git refuses the merge
+    with pytest.raises(GitError) as caught:
+        Worktree(repo).rebase_onto("main", cut)
+    with pytest.raises(subprocess.CalledProcessError):
+        _follow(str(caught.value))
+    assert (repo / "ev").read_text() == "e\nnot committed\n"
+    assert (repo / "f").read_text() == "mine\n"
 
 
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])

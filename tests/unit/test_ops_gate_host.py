@@ -216,7 +216,7 @@ def test_a_planless_runs_hand_off_and_brief_name_the_unit(
     commands = [line.strip() for line in brief.splitlines() if line.startswith("    fr ")]
     assert commands == [
         "fr ops gate --run r1 --gate ops-pre",
-        "fr ops apply --run r1 --phase post-merge --yes",
+        "fr ops apply --phase post-merge --run r1 --yes",
         "fr gate pass --pr 1 --gate ops-post@prod --run r1 --notes '<what passed it>' --yes",
     ]
 
@@ -232,30 +232,52 @@ def test_a_planless_run_with_only_post_merge_ops_is_handed_the_pickup(
     lines = _closeout_handoff_lines(tmp_path, state, committed=False)
     assert lines[-1].strip() == "fr pickup --run r1"
     brief = devops_brief(tmp_path, state)
-    assert "fr ops gate" not in brief and "fr ops apply --run r1 --phase post-merge" in brief
+    assert "fr ops gate" not in brief and "fr ops apply --phase post-merge --run r1" in brief
 
 
 def test_a_planless_runs_passes_follow_the_declared_environment_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`fr gate pass` refuses an instance while an earlier one, a tester's included, holds."""
+    """`fr gate pass` refuses an instance while an earlier one, a tester's included, holds, and
+    an op at prod waits for staging's tester: one phase-wide apply would not."""
+    from types import SimpleNamespace
+
     from fr.run.closeout import ops_commands
+    from fr.run.followup import parse_followup
+
+    ops = "".join(
+        f"  - {{id: {i}, phase: {p}, env: {e}, summary: s, check: proof, needs: [{n}]}}\n"
+        for i, p, e, n in (
+            ("to-prod", "post-merge", "prod", "to-staging"),
+            ("then", "post-merge", "staging", "to-staging"),
+            ("to-staging", "post-merge", "staging", ""),
+        )
+    )
+    declared = parse_followup(f"schema_version: 1\nenvironments: [staging, prod]\nops:\n{ops}")
+    source = SimpleNamespace(load=lambda: declared.loaded(tmp_path / "followup.yaml"))
+    monkeypatch.setattr("fr.ops.source.run_source", lambda *a, **k: source)
 
     gates = ["ops-post@prod", "tester@staging", "ops-post@staging", "tester@prod"]
     state = _with_gates(monkeypatch, gates, ("staging", "prod"))
     commands = ops_commands(tmp_path, state)
     assert commands.gate is None
     assert [c.partition(" --notes")[0] for c in commands.after_merge] == [
-        "fr ops apply --run r1 --phase post-merge --yes",
+        "fr ops apply to-staging --run r1 --yes",
+        "fr ops apply then --run r1 --yes",
         "fr gate pass --pr 1 --gate ops-post@staging --run r1",
         "fr tester gate --run r1 --yes",
+        "fr ops apply to-prod --run r1 --yes",
         "fr gate pass --pr 1 --gate ops-post@prod --run r1",
     ]
 
 
 @pytest.mark.parametrize(
     ("placement", "where"),
-    [(None, "from that workspace's worktree"), ("quiet", "from the base clone")],
+    [
+        (None, "from that workspace's worktree"),
+        ("quiet", "from /the/base/clone"),
+        ("stealth", "from {root}"),
+    ],
 )
 def test_a_planless_brief_passes_gates_where_their_evidence_is(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, placement: str | None, where: str
@@ -264,7 +286,10 @@ def test_a_planless_brief_passes_gates_where_their_evidence_is(
 
     state = _with_gates(monkeypatch, ["ops-post"])
     monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: placement)
-    assert where in devops_brief(tmp_path, state)
+    monkeypatch.setattr("fr.run.closeout.primary_checkout", lambda root: "/the/base/clone")
+    brief = devops_brief(tmp_path, state)
+    assert where.format(root=tmp_path) in brief
+    assert ("fr gate pass" in brief) is (placement != "stealth")  # refused there: no labels
 
 
 def test_a_planned_runs_command_names_no_unit(tmp_path: Path) -> None:

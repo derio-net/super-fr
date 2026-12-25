@@ -756,30 +756,61 @@ def ops_commands(repo_root: Path, state: RunState) -> OpsCommands:
 
     pr = pr_number(_emitted(state, "pr"))
     named = f" --pr {pr}" if pr is not None else ""
-    # `fr gate pass` refuses an instance while an earlier one holds the PR, so the walk is in
-    # the declared order, a tester instance between two ops-post ones included
+    # `fr gate pass` refuses an instance while an earlier one holds the PR, and an op of a later
+    # environment waits for the earlier one's tester: the walk is in the declared order, a
+    # tester instance between two ops-post ones included
     walk = list(ordered_instances(exit_.gates, exit_.envs))
     while walk and gate_of(walk[-1]) != POST_MERGE_OPS_GATE:
         walk.pop()  # what follows the last ops-post instance is the tester's own work
-    steps = [
-        f"fr gate pass{named} --gate {g} --run {state.run} --notes '<what passed it>' --yes"
-        if gate_of(g) == POST_MERGE_OPS_GATE
-        else f"fr tester gate --run {state.run} --yes"
-        for g in walk
-    ]
-    apply = (f"fr ops apply --run {state.run} --phase post-merge --yes",) if walk else ()
-    return OpsCommands(pre if PRE_MERGE_GATE in exit_.gates else None, (*apply, *steps))
+    single = sum(gate_of(g) == POST_MERGE_OPS_GATE for g in walk) == 1
+    stealth = _placement_of(repo_root) == "stealth"
+    steps: list[str] = []
+    for g in walk:
+        if gate_of(g) != POST_MERGE_OPS_GATE:
+            steps.append(f"fr tester gate --run {state.run} --yes")
+            continue
+        what = ["--phase post-merge"] if single else _op_ids(repo_root, state, g)
+        steps += [f"fr ops apply {w} --run {state.run} --yes" for w in what]
+        if not stealth:  # a stealth target's forge takes no label, so there is no pass
+            steps.append(
+                f"fr gate pass{named} --gate {g} --run {state.run} --notes '<what passed it>' --yes"
+            )
+    return OpsCommands(pre if PRE_MERGE_GATE in exit_.gates else None, tuple(steps))
+
+
+def _placement_of(repo_root: Path) -> str | None:
+    """`quiet`, `stealth`, or None for `repo` and for a placement that cannot be read."""
+    from fr.artifacts.paths import outside_repo
+    from fr.settings import SettingsError
+
+    try:
+        return outside_repo(repo_root)
+    except SettingsError:
+        return None
+
+
+def _op_ids(repo_root: Path, state: RunState, instance: str) -> list[str]:
+    """The ids of the planless run's post-merge ops of *instance*, in `needs` order; a
+    placeholder when its pinned declaration cannot be read (`fr ops apply` then says why)."""
+    from fr.gates import env_of
+    from fr.ops.engine import OrderError, order
+    from fr.ops.source import SourceError, run_source
+
+    try:
+        ops = order(run_source(repo_root, state.run, state=state).load().ops)
+    except SourceError, OrderError, ValueError, OSError:
+        return [f"<each op of {instance}>"]
+    env = env_of(instance)
+    return [lo.op.id for lo in ops if lo.op.phase == "post-merge" and lo.op.env == env]
 
 
 def _planless_ops_lines(repo_root: Path, commands: OpsCommands) -> list[str]:
     """The DevOps brief's instructions for a fix with no plan. Under `repo` the ops evidence
     is committed on the ops workspace's branch, so only that checkout can pass its gates."""
-    from fr.artifacts.paths import outside_repo
-
     where = (
         "that workspace's worktree, which holds their evidence"
-        if outside_repo(repo_root) is None
-        else "the base clone"
+        if _placement_of(repo_root) is None
+        else str(closeout_checkout(repo_root))
     )
     lines = [
         "",
@@ -796,8 +827,8 @@ def _planless_ops_lines(repo_root: Path, commands: OpsCommands) -> list[str]:
     if commands.after_merge:
         lines += [
             "",
-            "After the PR merges, run its post-merge ops in an ops workspace. Then, on the host,",
-            f"pass each gate it owes in this order, from {where}:",
+            "After the PR merges, run these in this order: `fr ops apply` in an ops workspace,",
+            f"the others on the host, from {where}:",
             "",
             *(f"    {c}" for c in commands.after_merge),
         ]

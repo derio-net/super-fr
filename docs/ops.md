@@ -670,8 +670,8 @@ If you confirm, the stage does these steps in order:
 
 The stage-3 rebase is the one rewrite of the ops branch. It keeps ordinary commits and drops
 merge commits. If a merge commit that you made by hand also holds a change of its own, stage
-3 stops before the rebase. It names the commit, the files and the way to put the change in
-an ordinary commit. The rebase occurs before the first push of
+3 stops before the rebase. It names the commit and the files, and prints the commands that make your evidence
+one ordinary commit. The rebase occurs before the first push of
 the branch. When the host state records a push, stage 3 does not accept a rebase. There is
 one exception. The recorded push can be the head of the branch and already hold the merged
 PR head. Then stage 3 finishes without a rebase. Every later update merges. The stage uses a merge, not a
