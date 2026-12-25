@@ -3,7 +3,7 @@ run: 2026-12-batch-isolation-reaping
 workflow: fr-debugging@2
 branch: fix/batch-isolation-reaping
 started: '2026-12-24T23:26:59+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -104,8 +104,8 @@ steps:
         evidence:
           followup: 10e4c94f463f3542cc9c3cac1aeca169552bf65ee0198c1a10f314deae05d952
   review:
-    state: running
-    at: '2026-12-24T23:42:33+00:00'
+    state: done
+    at: '2026-12-25T00:25:25+00:00'
     units:
       step/review:
         attempts:
@@ -207,8 +207,17 @@ steps:
             predecessor: f6904dcf941aa1f8650809408ecfe3838edc2348da578c698c88c2aabdd0e047
             revision: 272802ded45cf8ea9edee7e5278cb4c556871ce0e79bab5c17b940f5609152af
             transitions: []
+            receipt: 0256245ba8cc54a88499fa91a6e24bbaebd9ee81556e8a4ddd7dd1b03eca17af
+            results:
+              debug: b84ed5259ca9ca8eccb449a1300366c5b5051d047bdce1c21742d79144795a20
           harness: omp
           session: 7a4bedb9-fbac-4bc0-a14b-311038948ead
+          returned: '2026-12-25T00:25:25+00:00'
+          outcome: done
+        evidence:
+          review: review-final
+          reviewer: IsolationDeliveryReview
+          findings: fix-2022,fix-2023,fix-1818,fix-2060,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-7,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,earlier-13,earlier-14,earlier-15,earlier-16,earlier-17
   deliver:
     state: pending
 execution:
