@@ -32,9 +32,7 @@ from fr.labels import APPROVED_FR
 from fr.triage.approval import (
     ApprovalVerdict,
     First,
-    Held,
     Unlabelled,
-    Waiting,
     untrusted_label,
 )
 from fr.triage.batch import QueueEntry, pr_open_queue
@@ -48,8 +46,8 @@ from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
 
 NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
-"""Why a first label counts for nothing where the board's answers hold none for it at the
-facts' head: a gap never reads as an approval (R4, R5)."""
+"""Why a first label counts for nothing where the board's answers hold none for it: a gap
+never reads as an approval (R4, R5)."""
 
 
 def clean(text: str) -> str:
@@ -57,31 +55,23 @@ def clean(text: str) -> str:
     return visible(" ".join(redact(text).split()))
 
 
-def _cleaned(verdict: ApprovalVerdict) -> ApprovalVerdict:
-    if isinstance(verdict, Unlabelled | Held | Waiting) and verdict.why:
-        return replace(verdict, why=clean(verdict.why))
-    return verdict
-
-
 @dataclass(frozen=True)
 class BoardReads:
-    """The driver's three live answers for one render: each queued batch's judged approval
-    (*approvals*) and red PR's re-run verdict (*reruns*); each
-    held repo's reason (*holds*); and what could not be read (*notes*, one line per repo and
-    cause). Every text it gives out is clean: an approval's reason is cleaned by `counted`."""
+    """The driver's three live answers for one render: each first label as judged (*approvals*,
+    by batch id), each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*),
+    and what could not be read (*notes*, one line per repo and cause). Every text is clean."""
 
-    approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
+    approvals: Mapping[str, First | Unlabelled] = field(default_factory=dict)
     reruns: Mapping[str, RerunVerdict] = field(default_factory=dict)
     holds: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
 
     def counted(self, batch: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
-        """*verdict*, the facts' own, as the driver would judge it (R1): a first label counts
-        only where `read_board` answered `First`; its other answers stand, cleaned."""
-        answer = self.approvals.get(batch)
-        if answer is not None:
-            return _cleaned(answer)
-        return Unlabelled(NOT_READ) if isinstance(verdict, First) else verdict
+        """*verdict*, the facts' own, as the driver would judge it (R1): a first label is what
+        `read_board` answered, not counted when it answered nothing; any other verdict stands."""
+        if not isinstance(verdict, First):
+            return verdict
+        return self.approvals.get(batch, Unlabelled(NOT_READ))
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
@@ -162,9 +152,9 @@ def read_board(
 
 def _approvals(
     queue: list[QueueEntry], client: Callable[[str], Any], notes: _Notes
-) -> dict[str, ApprovalVerdict]:
+) -> dict[str, First | Unlabelled]:
     """R1: each first label's adder, by the driver's rule; nothing for any other verdict."""
-    out: dict[str, ApprovalVerdict] = {}
+    out: dict[str, First | Unlabelled] = {}
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
     prs = {e.batch.id: e.pr for e in queue}

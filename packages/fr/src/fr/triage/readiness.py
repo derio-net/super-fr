@@ -428,8 +428,7 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
         action = ("none: the driver re-runs CI" if rerun == "rerun"
                   else "none: the driver awaits its CI re-run")  # fmt: skip
     if kind == "ready-for-approval" and isinstance(verdict, Unlabelled) and verdict.why:
-        action = f"label not counted ({verdict.why}): an account with write permission adds it"
-        action += "" if "again" in verdict.why else " again"  # review p1b-r8
+        action = f"the label does not count: {verdict.why}"  # which ends with any remedy
     if reason in PLANLESS_HELD:
         action = reason  # not the DevOps stage's to pass (gh#2174)
     facts = ReadinessFacts(

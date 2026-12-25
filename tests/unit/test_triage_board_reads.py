@@ -14,6 +14,7 @@ from fr.labels import APPROVED_FR
 from fr.triage.approval import First, Unlabelled
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.board_reads import BoardReads, read_board
+from fr.triage.label_trust import Untrusted
 from fr.triage.model import Facts, Judgements
 
 from tests.unit.settings_repo import land_on_main, make_repo
@@ -322,7 +323,7 @@ def test_an_unexpected_exception_from_a_read_never_raises() -> None:
 
 # ================================================================== the surfaces (R1-R5)
 
-WHY = "the approved-fr label: carol not counted: holds triage"
+WHY = f"the approved-fr label: {Untrusted('carol', 'triage').line()}"
 NOT_COUNTED = BoardReads(approvals={"x": Unlabelled(WHY)})
 HOLD = "git.push: ask: the unattended driver cannot answer, so it pushes no branch"
 
@@ -629,8 +630,8 @@ def test_one_note_per_repo_and_cause_on_one_line() -> None:
 
 @pytest.mark.parametrize(
     ("forge", "said", "not_said"),
-    [(Forge(perm="triage"), "again", "labels it approved-fr to merge"),
-     (Forge(perm_error=GhError("HTTP 502")), "could not be checked", "labels it")],
+    [(Forge(perm="triage"), "removes the label and adds it again", "label it approved-fr"),
+     (Forge(perm_error=GhError("HTTP 502")), "could not read the permission", "label it")],
     ids=["untrusted", "unread"],
 )  # fmt: skip
 def test_the_approve_need_says_what_to_do_about_the_label_on_the_pr(
@@ -643,17 +644,6 @@ def test_the_approve_need_says_what_to_do_about_the_label_on_the_pr(
     reads = read_board(f, jd, lambda repo: forge, lambda repo: None)
     (need,) = [n for n in _needs(f, jd, reads) if n.kind == "approve-pr"]
     assert said in need.text and not_said not in need.text
-
-
-def test_a_driver_verdict_other_than_first_stands() -> None:
-    """review p1-r3: a Waiting the reads answered is no approval, its text clean."""
-    from fr.triage.approval import Waiting
-    from fr.triage.kanban import _default_plan
-
-    f, jd = _world(labels=[APPROVED_FR.name])
-    snap, plan = _default_plan(f, jd, reads=BoardReads(approvals={"x": Waiting("sha-20", HOSTILE)}))
-    assert isinstance(snap.approvals["x"], Waiting) and "x" not in plan.ready
-    assert SECRET not in str(snap.approvals["x"])
 
 
 def test_the_conftest_default_counts_a_labelled_pr() -> None:
@@ -684,7 +674,7 @@ def test_the_next_action_says_why_the_label_does_not_count() -> None:
     """review p1b-r8."""
     f, jd = _world(labels=[APPROVED_FR.name])
     card = _card(f, jd, NOT_COUNTED)
-    assert WHY in card.readiness.facts.next_action and "again" in card.readiness.facts.next_action
+    assert card.readiness.facts.next_action.count("adds it again") == 1
     (need,) = [n for n in _needs(f, jd, NOT_COUNTED) if n.kind == "approve-pr"]
     assert need.text.count("again") == 1
 

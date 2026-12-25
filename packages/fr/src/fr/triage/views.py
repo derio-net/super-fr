@@ -133,23 +133,6 @@ QUEUE_CONFIG_NEED = (
 )
 
 
-UNCHECKED = ("not read", "could not read")
-"""Words of an approval that could not be checked, as against one that does not count."""
-
-
-LABEL_REMEDY = "an account with write permission removes it and adds it again to merge"
-
-
-def uncounted_label(number: int, why: str) -> str:
-    """The Need of a green PR whose `approved-fr` label is on but does not count (review
-    p1-r9): the label is there already, so it asks for what the reason needs."""
-    if any(w in why for w in UNCHECKED):
-        return (f"PR #{number} is green, but whether its {APPROVED_FR.name} label counts could "
-                f"not be checked ({why}); the next render reads it again")  # fmt: skip
-    head = f"PR #{number} is green, but its {APPROVED_FR.name} label does not count ({why})"
-    return head if why.endswith(LABEL_REMEDY) else f"{head}: {LABEL_REMEDY}"
-
-
 def driver_owns_rerun(pr: LivePr | None) -> bool:
     """Whether the driver re-runs *pr*'s cancelled-only CI, or waits on that re-run (R2)."""
     return pr is not None and pr.rerun is not None and pr.rerun.kind in ("rerun", "wait")
@@ -496,7 +479,8 @@ def needs_you(
             else voided_at(entry.batch.events, pr.number)
         )
         text = (
-            uncounted_label(pr.number, approval.why)
+            # the label is on already; the reason ends with the remedy when there is one
+            f"PR #{pr.number} is green, but its label does not count: {approval.why}"
             if isinstance(approval, Unlabelled) and approval.why
             else f"PR #{pr.number}: approval ended (label removed): label it {APPROVED_FR.name} "
             "to merge"
