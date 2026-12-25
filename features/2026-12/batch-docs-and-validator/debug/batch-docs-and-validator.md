@@ -20,3 +20,8 @@ The unset at the top of the fr answer covers the three plans directories but not
 ### cause-docs-check · root-cause · fr docs check prints paths from the diff without fr.docs.stamps.shown
 
 render.findings_text prints Finding.paths of a stale page raw, and check.py builds the stale and uncovered messages from raw paths. Only the stamp findings escape.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-prose created=2026-12-25T14:08:51+00:00 -->
+### cause-prose · root-cause · Guidance was not updated when the engine changed
+
+super-fr#2143 (r2-r12, r15-r18), #2151, #2152, #2168, #2222 and #2249. Each statement was compared with the current engine. #2249: writeGate reads no pipeline state, so it blocks a base-clone write always.
