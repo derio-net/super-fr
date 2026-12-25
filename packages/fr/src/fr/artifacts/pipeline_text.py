@@ -18,7 +18,8 @@ It is import-light on purpose (no runner, no git): the registry imports it.
   a super-fr install line. A job is a column-0 key that holds a mapping and is none of
   GitLab's own keywords; its block is the lines up to the next column-0 key. It gets an
   install when its block holds one, when an alias or a merge key brings one into its
-  scripts, or when a `before_script:` that all jobs share holds one and the job takes it.
+  scripts, or when a `before_script:` that all jobs share holds one, the job takes it, and
+  it is `acceptance-report` or runs `fr` itself: another job has no use for the history.
   Such a job has full history when the `GIT_DEPTH` it gets is `0`: its own, one an anchor or
   a merge key brings, the nearest of the jobs it `extends:` (the last named first), else the
   top-level `variables:` unless its `inherit: variables:` keeps them out. A template that
@@ -397,7 +398,7 @@ def _gitlab_jobs(
     ]
     jobs: list[GitlabJob] = []
     top_depth: str | None = None
-    # read by lines alone: whether a shared `before_script:` has an install, and who takes it
+    # read by lines alone: whether a shared `before_script:` has an install, and who needs it
     shared = False
     takers: set[str] = set()
     for n, (i, name) in enumerate(tops):
@@ -425,15 +426,16 @@ def _gitlab_jobs(
             continue
         if read is None and first is not None and _LIST_ITEM.match(lines[first]):
             continue
+        own = [line for line in lines[i + 1 : end] if not _blank_or_comment(line)]
+        keys = [line for line in own if _indent(line) == child]
         if (
-            read is None
-            and not name.startswith(".")
-            and not any(
-                _indent(lines[j]) == child and _NO_SHARED.match(lines[j]) for j in range(i + 1, end)
-            )
+            not name.startswith(".")
+            and not any(map(_NO_SHARED.match, keys))
+            and (name == _REPORT_JOB or any(map(_CALLS_FR.search, own)))
         ):
             takers.add(name)
         var_index, flow, depth_index, depth = _variables(lines, i + 1, end, child)
+        merges = name in read.variables if read is not None else any(map(_MERGE_KEY.match, keys))
         jobs.append(
             GitlabJob(
                 name=name,
@@ -445,7 +447,7 @@ def _gitlab_jobs(
                 variables_flow=flow,
                 depth_index=depth_index,
                 depth=depth,
-                merged_variables=var_index is None and read is not None and name in read.variables,
+                merged_variables=var_index is None and merges,
             )
         )
     if read is None and shared:
@@ -456,6 +458,10 @@ def _gitlab_jobs(
 _NO_SHARED = re.compile(r"\s*(?:before_script|trigger):(?:\s|$)")
 """A line of a job that takes no `before_script:` all jobs share: it has its own, or it starts
 another pipeline and runs no script."""
+_MERGE_KEY = re.compile(r"\s*<<:(?:\s|$)")
+_REPORT_JOB = "acceptance-report"
+_CALLS_FR = re.compile(r"(?:^|[\s;&|(\"'])fr\s+[a-z]")
+"""A line of a script that runs an `fr` command, which may read the history."""
 
 _UNSET = object()
 
@@ -526,15 +532,17 @@ def _lets_in(inherit: object, key: str) -> bool:
     return inherit is _UNSET or inherit is True or (isinstance(inherit, list) and key in inherit)
 
 
-def _installs(script: object) -> bool:
-    """Whether *script*, a string or a list that may hold lists, has a super-fr install."""
+def _holds(script: object, what: re.Pattern[str]) -> bool:
+    """Whether a line of *script*, a string or a list that may hold lists, matches *what*."""
     if isinstance(script, list):
-        return any(_installs(part) for part in script)
+        return any(_holds(part, what) for part in script)
     return isinstance(script, str) and any(
-        SUPER_FR_LINE.search(line)
-        for line in script.split("\n")
-        if not line.lstrip().startswith("#")
+        what.search(line) for line in script.split("\n") if not line.lstrip().startswith("#")
     )
+
+
+def _in_scripts(job: dict[Any, Any], what: re.Pattern[str]) -> bool:
+    return any(_holds(job.get(s), what) for s in ("before_script", "script", "after_script"))
 
 
 def _read_gitlab(text: str) -> _GitlabYaml | None:
@@ -561,8 +569,8 @@ def _read_gitlab(text: str) -> _GitlabYaml | None:
     doc = {str(name): value for name, value in doc.items()}
     top = _depth_in(doc.get("variables"))
     default = doc.get("default")
-    shared = _installs(doc.get("before_script")) or (
-        isinstance(default, dict) and _installs(default.get("before_script"))
+    shared = _holds(doc.get("before_script"), SUPER_FR_LINE) or (
+        isinstance(default, dict) and _holds(default.get("before_script"), SUPER_FR_LINE)
     )
     jobs = _parents_first(doc)
     depths_set = _nearest(doc, jobs, lambda j: _depth_in(j.get("variables")))
@@ -572,6 +580,7 @@ def _read_gitlab(text: str) -> _GitlabYaml | None:
     shuts = _nearest(
         doc, jobs, lambda j: True if "before_script" in j or "trigger" in j else _UNSET
     )
+    calls = _nearest(doc, jobs, lambda j: True if _in_scripts(j, _CALLS_FR) else _UNSET)
     depths: dict[str, str | None] = {}
     variables: dict[str, dict[Any, Any]] = {}
     installs: set[str] = set()
@@ -581,8 +590,9 @@ def _read_gitlab(text: str) -> _GitlabYaml | None:
             own = job["variables"] if isinstance(job["variables"], dict) else {}
             variables[name] = {k: v for k, v in own.items() if k != "GIT_DEPTH"}
         takes = not name.startswith(".") and shuts[name] is _UNSET
-        if any(_installs(job.get(s)) for s in ("before_script", "script", "after_script")) or (
-            shared and takes and _lets_in(lets_default[name], "before_script")
+        needs = name == _REPORT_JOB or calls[name] is True
+        if _in_scripts(job, SUPER_FR_LINE) or (
+            shared and takes and needs and _lets_in(lets_default[name], "before_script")
         ):
             installs.add(name)
         depth = depths_set[name]

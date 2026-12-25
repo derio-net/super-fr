@@ -320,7 +320,8 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 
 - its own lines hold an install line.
 - a YAML alias or merge key brings one into its scripts.
-- the top-level `before_script:` or the one in `default:` holds one, and the job takes it. A
+- the top-level `before_script:` or the one in `default:` holds one, the job takes it, and the
+  job is `acceptance-report` or runs an `fr` command. Any other job keeps the depth it has. A
   job does not take it if it or a job that it names in `extends:` has a `before_script:`, if
   its `inherit: default:` is `false` or a list without `before_script`, or if it is a
   `trigger:` job.
@@ -346,8 +347,10 @@ both. The migration replaces the URL and the trailing comment with the pinned UR
 continues on the next line, a line with a `#` after the URL that is not a comment outside
 every quote, a quoted flag with a `#` or an escaped quote, or a line with a quote that does
 not close. It also refuses a GitLab job that gets its whole `variables:` through a merge key
-and whose depth is not `0`: a `variables:` of the job's own would replace that whole mapping. If the job merges a template that gets the
-depth, the job has the depth from there.
+and whose depth is not `0`: a `variables:` of the job's own would replace that whole mapping.
+(In a file read line by line, any merge key in a job without `variables:` counts.) If the job
+merges a template that gets the depth, the job has the depth from there. A job written on one
+line that needs the depth is refused too.
 
 Before it writes, the migration reads the new text beside the old one. It refuses, and
 writes nothing, when the new text is not version 2, or when the old text is YAML and the

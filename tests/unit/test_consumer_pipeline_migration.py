@@ -824,15 +824,51 @@ _SHARED_TOPS = {
 
 
 @pytest.mark.parametrize("top", _SHARED_TOPS.values(), ids=_SHARED_TOPS)
-def test_a_shared_before_script_gives_each_job_that_takes_it_the_depth(
+def test_a_shared_before_script_gives_each_job_that_runs_fr_the_depth(
     tmp_path: Path, top: str
 ) -> None:
     """The depth goes into the job: `default:` takes no `variables:`."""
-    rest = "\ntest:unit:\n  script:\n    - make\n"
+    rest = "\ntest:unit:\n  script:\n    - make && fr acceptance status\n"
     text = _shared(top, rest=rest)
     want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
     want = want.replace("test:unit:\n", f"test:unit:\n{_DEPTH_BLOCK}")
     assert _migrated(tmp_path, text) == want
+
+
+@pytest.mark.parametrize("head", ["", "spec:\n  inputs: {}\n---\n"], ids=["yaml", "by-lines"])
+@pytest.mark.parametrize(
+    "job",
+    [
+        'lint:\n  variables:\n    GIT_DEPTH: "1"\n  script:\n    - make\n',
+        'lint:\n  variables: {GIT_DEPTH: "1"}\n  script:\n    - make\n',
+        "lint: {script: [make]}\n",
+        "build:\n  <<: *vars\n  script:\n    - make\n",
+        "lint:\n  script:\n    # fr acceptance check\n    - make super-fr docs\n",
+    ],
+    ids=["own-depth", "own-depth-in-flow", "one-line", "merge-key", "names-fr-in-passing"],
+)
+def test_a_job_that_runs_no_fr_keeps_what_it_has_under_a_shared_install(
+    tmp_path: Path, head: str, job: str
+) -> None:
+    """Its install comes only from a `before_script:` that every job shares."""
+    top = ".vars: &vars\n  variables:\n    FOO: bar\n\n" + _SHARED_TOPS["default"]
+    text = head + _shared(top, rest="\n" + job)
+    want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
+    assert _migrated(tmp_path, text) == want
+
+
+def test_a_one_line_job_that_runs_fr_is_refused_by_name(tmp_path: Path) -> None:
+    text = _shared(_SHARED_TOPS["default"], rest="\nstatus: {script: [fr acceptance status]}\n")
+    assert "job status" in _refused(tmp_path, "gitlab-ci", text)
+
+
+def test_a_job_that_merges_a_template_is_refused_where_only_the_lines_are_read(
+    tmp_path: Path,
+) -> None:
+    """The lines do not show whether the template brings variables, which would be hidden."""
+    top = ".vars: &vars\n  variables:\n    FOO: bar\n\n" + _SHARED_TOPS["default"]
+    text = "spec:\n  inputs: {}\n---\n" + _shared(top, "  <<: *vars\n")
+    assert "job acceptance-report" in _refused(tmp_path, "gitlab-ci", text)
 
 
 @pytest.mark.parametrize(

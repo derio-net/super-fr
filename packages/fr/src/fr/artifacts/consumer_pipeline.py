@@ -108,7 +108,7 @@ def _gitlab_edit(job: GitlabJob, rel: str, lines: list[str]) -> dict[int, list[s
         raise ValueError(
             _ways_out(
                 rel,
-                f"job {job.name} (its `variables:` comes whole through a merge key, which a "
+                f"job {job.name} (a merge key may bring its whole `variables:`, which a "
                 "`variables:` of its own would replace)",
             )
         )
@@ -120,7 +120,9 @@ def _gitlab_edit(job: GitlabJob, rel: str, lines: list[str]) -> dict[int, list[s
         for k in range(job.index + 1, job.end)
         if lines[k].strip() and not lines[k].strip().startswith("#")
     ]
-    child = _indent(lines[body[0]]) if body else 2
+    if not body:
+        raise ValueError(_ways_out(rel, f"job {job.name} (written on one line)"))
+    child = _indent(lines[body[0]])
     if job.variables_index is not None:
         # The block's own child indent, not a fixed step (review p1-r2).
         own = next(
