@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from rich.markup import escape
@@ -121,11 +122,14 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
 
 
 class _NotedPatchIds:
-    """*reader*, whose unread ids are *noted*. Everything else about it is its own: an approval
-    is also judged by the reader's `clean_since`, which must never be missing here."""
+    """*reader*, whose unread answers are *noted*: an approval is held on either of them. It
+    keeps the reader's `clean_since`: without one, an approval is judged with no succession
+    check at all."""
 
     def __init__(self, reader: PatchIdOf, noted: Callable[[], None]) -> None:
         self._reader, self._noted = reader, noted
+        since = getattr(reader, "clean_since", None)
+        self.clean_since = None if since is None else partial(self._since, since)
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
         found = self._reader(pr, head, fresh=fresh)
@@ -133,8 +137,13 @@ class _NotedPatchIds:
             self._noted()
         return found
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._reader, name)
+    def _since(
+        self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
+    ) -> bool | None:
+        clean = since(pr, approved, head)
+        if clean is None:
+            self._noted()
+        return clean
 
 
 class ReadsMixin(DriverState):

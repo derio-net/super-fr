@@ -19,6 +19,7 @@ from fr.triage.approval import (
     First,
     Unlabelled,
     judge_approval,
+    labelled_first,
     untrusted_label,
     view_waits,
 )
@@ -64,6 +65,7 @@ from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
+from fr.triage.labelled_head import Refused
 from fr.triage.ledger import LedgerRead, gated_rows_at
 from fr.triage.model import Batch, CancelEvent, Facts, Judgements
 from fr.triage.operator_entries import lineage_reads, operator_reads
@@ -176,14 +178,19 @@ class SnapshotMixin(DriverState):
                     ci_none=self._ci_none(repo),
                 )
                 head = str(view.get("head_oid") or "")
-                approvals[e.batch.id], _ = judge_approval(
+                patch_ids = self._live_patch_ids(facts, repo, view)
+                approvals[e.batch.id], patch_id = judge_approval(
                     e.batch.events, e.pr.number, head, view.get("labels"),
-                    self._live_patch_ids(facts, repo, view), waits=view_waits(e.batch.events, view),
+                    patch_ids, waits=view_waits(e.batch.events, view),
                 )  # fmt: skip
-                if isinstance(approvals[e.batch.id], First) and (why := untrusted_label(
-                    self.trust(facts, repo), e.pr.number, APPROVED_FR.name
-                )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
-                    approvals[e.batch.id] = Unlabelled(why)
+                if isinstance(approvals[e.batch.id], First):  # by the rules that record it
+                    trust = self.trust(facts, repo)
+                    why = untrusted_label(trust, e.pr.number, APPROVED_FR.name)
+                    if why is None:
+                        at = labelled_first(trust, e.pr.number, head, patch_id, patch_ids)
+                        why = at.why if isinstance(at, Refused) else None
+                    if why is not None:  # hardening-2 R1; the board says why (l-errors-r2b)
+                        approvals[e.batch.id] = Unlabelled(why)
                 live[e.batch.id] = self._cancelled_only(
                     client,
                     repo,
@@ -327,6 +334,8 @@ class SnapshotMixin(DriverState):
             vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
             typed=self._gate_typed(facts),  # §D: typed obligations, whatever the labels say
         )  # R36a
+        cut = {w.target for w in facts.warnings if w.source == "gated-prs"}  # no failed read
+        self._gates_unread = set(gated_unread) - cut
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
         return Snapshot(

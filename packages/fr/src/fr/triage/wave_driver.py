@@ -104,6 +104,7 @@ class WaveDriver(
         self._first_seen: dict[str, datetime] = {}  # merged with no merge time known
         self._placement_memo: dict[str, str] = {}  # per pass: repo -> its placement (p8-r4)
         self._release_tries: dict[str, int] = {}  # repo -> passes in a row its release waited
+        self._gates_unread: set[str] = set()  # their merged gated PRs were not read
         self._queue_again: set[str] = set()  # repos whose queue this pass has work to try again
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules

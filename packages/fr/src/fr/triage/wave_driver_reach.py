@@ -211,8 +211,13 @@ class ReachMixin(DriverState):
         return self._clients[repo]
 
     def trust(self, facts: Facts, repo: str) -> TrustReader:
-        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3)."""
-        return self._trust.setdefault(repo, TrustReader(self.client(facts, repo), repo))
+        """The pass's one label-trust reader for *repo* (release-app-hardening-2 R1-R3). An
+        approval waits on a read that failed, so the next pass reads the repo again (R14a)."""
+        if repo not in self._trust:
+            self._trust[repo] = TrustReader(
+                self.client(facts, repo), repo, failed=lambda: self._queue_again.add(repo)
+            )
+        return self._trust[repo]
 
     def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle:
         """The typed obligations and passes trusted writers left on PR #*number* (§D).

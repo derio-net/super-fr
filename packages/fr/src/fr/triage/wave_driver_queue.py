@@ -652,8 +652,10 @@ class QueueMixin(DriverState):
         """The pass's own word on a queue plan: a repo that cannot run the queue is held
         (R7, R20, R35); a check that never reported is a Need (R7); with --yes, the last
         landing's `post_merge` and read-back gate the next one (R33, R35). A repo with planned
-        work, which this word may hold and the executor may not get through, is read again."""
-        if any(a.kind not in _NOT_TRIED_AGAIN for a in qplan.actions):
+        work, which this word may hold and the executor may not get through, is read again; so
+        is one with an entry that waits on gates nobody could read."""
+        unread = qplan.waiting and qplan.repo in self._gates_unread
+        if unread or any(a.kind not in _NOT_TRIED_AGAIN for a in qplan.actions):
             self._queue_again.add(qplan.repo)
         refusal = self._queue_refusal(facts, qplan.repo) or self._landing_hold(facts, qplan.repo)
         if refusal is not None:

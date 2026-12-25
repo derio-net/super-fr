@@ -154,6 +154,7 @@ class DriverState(Protocol):
     _placement_memo: dict[str, str]
     _release_tries: dict[str, int]
     _queue_again: set[str]
+    _gates_unread: set[str]
     _ci: dict[str, bool]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]

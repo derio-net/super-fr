@@ -5,7 +5,7 @@ draft: false
 tldr: |
   Triage turns a backlog into batches, each one run and one pull request. The wave driver
   is the loop that takes those batches through to merged: it dispatches them in waves up to
-  a cap, merges what you approved, and closes out what landed. It keeps no state of its own,
+  a cap, merges what you approved, and closes out what landed. It keeps no record that only it has,
   so you can stop it and start it again.
 standalone: true
 standalone_style: broadsheet
@@ -100,8 +100,9 @@ request and head. The order moves nothing between waves.
 
 ## What does one pass do?
 
-The driver runs in passes. Each pass starts by asking the forge what changed, and reads again
-the repos that did (see **What wakes the driver** below). In order, a pass that reads:
+The driver runs in passes. A pass of a looping driver starts by asking the forge what changed,
+and reads again the repos that did (see **What wakes the driver** below). `--once`, and a run
+without `--yes`, read every repo. In order, a pass that finds something to do:
 
 1. **Reports what it will not touch.** The driver leaves alone a batch holding an issue that
    another scope has claimed. It also leaves alone a pull request on a batch branch that is
@@ -369,12 +370,18 @@ the repos that did (see **What wakes the driver** below). In order, a pass that 
       each combination and of its pull requests. The first pass after the result lands the
       train, builds a red slot once more, or hands a pull request back.
     - Work on its queue did not go through, for example because a push failed. After ten tries
-      in a row with no change to the queue, the driver tries it every 15 minutes.
+      in a row with no change to the queue, the driver tries it every 15 minutes, unless the
+      quota is low.
     - A close-out or a release there is not finished, or a close-out has become due.
 
-    A pass that finds none of these reads nothing. While the forge quota is below
-    `--quota-floor`, a pass reads only the repos with a live batch and those named above, and
-    it dispatches nothing.
+    A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
+    driver: the next pass plans again and may dispatch, without reading a repo for it. A pass
+    that finds none of this does nothing.
+
+    While the forge quota is below `--quota-floor`, the driver waits four times as long between
+    passes and dispatches nothing. It then reads a repo that changed only when that repo has a
+    live batch, and it still reads the repos in the cases above. The read every 15 minutes
+    covers only the repos with a live batch.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
@@ -489,7 +496,7 @@ the repos that did (see **What wakes the driver** below). In order, a pass that 
 
     A close-out can also be refused, for example when the forge cannot be read. A refused
     close-out writes nothing, so the driver shows the refusal under Needs you now and tries
-    again on each pass that reads the repo, at least every 15 minutes. If the driver cannot read where a repo keeps fr's files, it starts
+    again on each pass that reads the repo, at least every 15 minutes unless the quota is low. If the driver cannot read where a repo keeps fr's files, it starts
     no close-out of any kind there, and it shows the read failure under Needs you now. If
     it cannot tell whether a held close-out's files changed, it says so and does not try
     again until it can.
@@ -735,7 +742,8 @@ names the setting that asks.
 
 ## Why can you stop it and start it again?
 
-The driver keeps nothing of its own. It reads the dispatch, merge and close-out events
+The driver keeps no record of the work that only it has. Its own small files, `pacing.json`
+and `drive-pages.json`, only decide what it reads and draws next. It reads the dispatch, merge and close-out events
 recorded in the scope's `judgements.yaml`, and the forge. Kill it between any two actions
 and run it again: it repeats nothing the files can show. The one thing that can run twice is
 `post_merge`, which is at-least-once; a command that is safe to repeat is a good
@@ -805,7 +813,7 @@ We built the driver around the few moments that are yours:
 
 `fr triage batches` writes the Batches page, `batches.html`: a Kanban of every batch by stage
 with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
-`--yes` it re-renders that page on every pass that reads a repo, unless the quota is low. (`fr triage board` is the old name of the
+`--yes` it re-renders that page on every pass that finds something new, unless the quota is low. (`fr triage board` is the old name of the
 command and still works.)
 
 Every card of a batch with an open pull request starts with one line, its verdict: for example

@@ -15,7 +15,13 @@ from typing import Any
 import pytest
 from fr.cli import app
 from fr.commands import triage_batch_cmd
-from fr.triage import pacing_state, queue_exec, queue_release_exec, wave_driver_queue
+from fr.triage import (
+    pacing_state,
+    queue_exec,
+    queue_release_exec,
+    wave_driver_queue,
+    wave_driver_snapshot,
+)
 from fr.triage.model import (
     QueueLandEvent,
     QueueReleaseTrainEvent,
@@ -614,7 +620,7 @@ AGAIN = [
     "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
     "not authorized, no record", "default branch unread", "rules unread",
     "read-back", "proof unread", "trust rules unread",
-    "entry unread", "approval unread",
+    "entry unread", "approval unread", "label unread", "gates unread",
 ]  # fmt: skip
 
 
@@ -632,7 +638,7 @@ def _must_try_again(
     from fr.triage.wave_queue import QueueAction
 
     queue = {"not built": PR_TRAIN.replace(BUILT, ""), "not authorized, no record": "",
-             "read-back": TRAIN + ENDED}  # fmt: skip
+             "read-back": TRAIN + ENDED, "gates unread": TRAIN + ENDED}  # fmt: skip
     _open_pr_train(tmp_path, world, queue.get(why, PR_TRAIN))
     tries: list[str] = []
     real = queue_exec.QueueExecutor
@@ -677,6 +683,12 @@ def _must_try_again(
         world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # not ready: no work planned
     if why == "rules unread":
         monkeypatch.setattr(protection, "refusal_at", lambda *a: tries.append(why) or "HTTP 502")
+    if why == "label unread":
+        monkeypatch.setattr(world, "repo_permission", fails)
+    if why == "gates unread":  # a gated PR's word on the wave could not be read
+        monkeypatch.setattr(wave_driver_snapshot, "gated_reads", lambda *a, **kw: (
+            tries.append(why) or {}, {REPO: "HTTP 502"}))  # fmt: skip
+        world.pr(101, "feat/batch-b1", [1], labels=["approved-fr", "gate:tester"])
     if why != "approval unread":
         checkout.patch_ids = {"sha-101": "p101"}
     if why == "default branch unread":

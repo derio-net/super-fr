@@ -11,7 +11,7 @@ counts a marker comment only from an author who does (R2).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -107,22 +107,28 @@ class TrustReader:
     PR read once, the permission of each login read once. A failed read is cached too, so
     a pass never asks again; *client* is anything with `label_events(repo, number)` and
     `repo_permission(repo, login)` (the `GhClient` reads, or the DevOps stage's
-    `GateForge`)."""
+    `GateForge`). *failed* is told of each read that may pass another time."""
 
-    def __init__(self, client: Any, repo: str) -> None:
+    def __init__(self, client: Any, repo: str, *, failed: Callable[[], None] | None = None) -> None:
         self.client = client
         self.repo = repo
+        self._failed = failed
         self._events: dict[int, list[dict[str, Any]] | Unread] = {}
         self._perms: dict[str, str | Unread] = {}
         self._changes: dict[int, list[HeadChange] | None | Unread] = {}
+
+    def _unread(self, what: str, exc: Exception) -> Unread:
+        if self._failed is not None and not isinstance(exc, UnsupportedForgeOperation):
+            self._failed()
+        return Unread(f"could not read {what}: {exc}")
 
     def events(self, number: int) -> list[dict[str, Any]] | Unread:
         if number not in self._events:
             try:
                 self._events[number] = list(self.client.label_events(self.repo, number))
             except Exception as exc:  # R3: an unread answer records nothing, never raises
-                self._events[number] = Unread(
-                    f"could not read the label events of PR #{number} in {self.repo}: {exc}"
+                self._events[number] = self._unread(
+                    f"the label events of PR #{number} in {self.repo}", exc
                 )
         return self._events[number]
 
@@ -137,8 +143,8 @@ class TrustReader:
             except UnsupportedForgeOperation:
                 self._changes[number] = None
             except Exception as exc:  # R3: an unread answer records nothing, never raises
-                self._changes[number] = Unread(
-                    f"could not read the pushes of PR #{number}'s branch in {self.repo}: {exc}"
+                self._changes[number] = self._unread(
+                    f"the pushes of PR #{number}'s branch in {self.repo}", exc
                 )
         return self._changes[number]
 
@@ -147,9 +153,7 @@ class TrustReader:
             try:
                 self._perms[login] = str(self.client.repo_permission(self.repo, login))
             except Exception as exc:  # R3
-                self._perms[login] = Unread(
-                    f"could not read the permission of {login} on {self.repo}: {exc}"
-                )
+                self._perms[login] = self._unread(f"the permission of {login} on {self.repo}", exc)
         return self._perms[login]
 
 

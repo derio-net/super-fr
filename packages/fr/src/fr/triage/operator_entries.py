@@ -116,12 +116,13 @@ def lineage_reads(
                           if isinstance(e, QueueBuiltEvent))  # fmt: skip
         checkout = driver._fetched_reader(repo)
 
-        def ask(kind: str, sha: str, read: Any) -> Any:
+        def ask(kind: str, sha: str, read: Any, repo: str = repo) -> Any:
             key = (kind, sha, target)
             if key not in cache:
                 try:
                     cache[key] = read()
                 except GitError:
+                    driver._queue_again.add(repo)
                     return None  # unreadable this pass: asked again on the next
             return cache[key]
 

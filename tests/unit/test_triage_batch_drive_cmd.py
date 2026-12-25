@@ -1324,6 +1324,7 @@ def test_the_drivers_patch_id_reader_keeps_the_succession_check(
     read = driver._patch_id_of(world.facts(), REPO)
     got, _ = judge_approval([approved], 101, "new", ["approved-fr"], read)
     assert type(got).__name__ == verdict
+    assert (REPO in driver._queue_again) is (clean is None)  # R14a: git may answer next pass
 
 
 def test_what_the_driver_records_is_stamped_by_its_clock_port(
@@ -4200,6 +4201,38 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
     batch = next(b for b in load_judgements(tmp_path / "judgements.yaml").batches if b.id == "b1")
     fact = snapshot_readiness(snap, batch).facts.approval  # l-errors-r2b: the board says why
     assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
+
+
+@pytest.mark.parametrize("why", ["force-pushed", "unread"])
+def test_an_approval_fr_refused_to_record_keeps_its_batch_out_of_the_queue(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: Any, why: str,
+) -> None:  # fmt: skip
+    """The label's adder may merge, but which head they labelled cannot be told: the approval
+    is not recorded, and the snapshot must not take the same label for one."""
+    from fr.gh import GhError
+    from fr.ghclient import HeadChange
+    from fr.triage.approval import Unlabelled
+
+    def changes(repo: str, number: int) -> list[HeadChange]:
+        if why == "unread":
+            raise GhError("HTTP 502")
+        return [HeadChange("2026-11-28T00:00:00Z", "", "sha-old", False),
+                HeadChange("2026-11-30T00:00:00Z", "sha-old", "sha-101", True)]  # fmt: skip
+
+    _pr_open(world, tmp_path)
+    checkout.patch_ids = {"sha-101": "p1"}
+    monkeypatch.setattr(world, "head_changes", changes)
+    snaps: list[Any] = []
+    drive_pass = triage_batch_cmd.drive_pass
+    monkeypatch.setattr(
+        triage_batch_cmd, "drive_pass", lambda snap: snaps.append(snap) or drive_pass(snap)
+    )
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert "approval of PR #101 at sha-101 not recorded" in out
+    assert _approvals(tmp_path, "b1") == [] and not _opened(world), out
+    verdict = snaps[-1].approvals["b1"]
+    assert isinstance(verdict, Unlabelled) and verdict.why, verdict
 
 
 def test_a_session_push_after_labelling_voids_the_approval(
