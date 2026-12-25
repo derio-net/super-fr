@@ -27,6 +27,7 @@ from fr.isolation.types import (
     IsolationState,
     carried_state,
     discover_profiles,
+    profile_names,
     load_state,
     recorded_mode,
     require_acts_for_placement,
@@ -115,7 +116,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         if chosen.mode == WORKTREE and (left_out := discover_profiles(self.repo_root)):
             print(
                 f"isolation: {chosen.host_file} says `isolation: worktree`, so this workspace "
-                f"has the host's own environment; no profile applies ({', '.join(left_out)})",
+                f"has the host's own environment; no profile applies ({profile_names(left_out)})",
                 file=sys.stderr,
             )
 

@@ -1297,3 +1297,39 @@ def test_scaffold_renders_and_commits_the_agents_artifact(repo: Path) -> None:
         assert (repo / rel).read_text() == render_agent(
             name, ARTIFACT_KINDS["agents"].current_version
         )
+
+
+# --- an empty or a wrong `profiles:` key (#2166) -----------------------------------------
+
+
+def test_an_empty_profiles_key_is_no_profiles(repo: Path) -> None:
+    declarations = repo / ".fr" / "profiles.yaml"
+    declarations.parent.mkdir(parents=True)
+    declarations.write_text("schema_version: 3\n# the operator's note\nprofiles:\n")
+
+    result = scaffold(repo, "--no-commit")
+
+    assert result.exit_code == 0, result.output
+    text = declarations.read_text()
+    assert "# the operator's note" in text
+    data = yaml.safe_load(text)
+    assert list(data["profiles"]) == ["dev"] and data["default"] == "dev"
+
+
+@pytest.mark.parametrize("value", ["\n  - dev\n", " dev\n"], ids=["list", "string"])
+@pytest.mark.parametrize("extra", [(), ("--ops",), ("--no-ops",)], ids=["unset", "ops", "no-ops"])
+def test_profiles_that_are_not_a_mapping_are_refused_before_any_write(
+    repo: Path, value: str, extra: tuple[str, ...]
+) -> None:
+    declarations = repo / ".fr" / "profiles.yaml"
+    declarations.parent.mkdir(parents=True)
+    text = f"schema_version: 3\nprofiles:{value}"
+    declarations.write_text(text)
+
+    result = scaffold(repo, "--no-commit", *extra)
+
+    assert result.exit_code != 0, result.output
+    assert "profiles" in result.output and "mapping" in result.output
+    assert isinstance(result.exception, SystemExit) or result.exception is None
+    assert declarations.read_text() == text
+    assert not (repo / ".devcontainer").exists()

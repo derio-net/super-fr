@@ -429,3 +429,49 @@ def test_up_and_down_fire_the_gc_spawner(tmp_path: Path, monkeypatch: pytest.Mon
     assert spawns == [target.repo_root], "up fires exactly one background sweep"
     target.down(st, force=False)
     assert len(spawns) == 2, "down fires exactly one background sweep"
+
+
+# --- profile names print without control characters (#2241) ---------------------------
+
+BAD_NAME = "ev\x1b[31mil\rx\u202edev"
+
+
+def _no_control(text: str) -> None:
+    assert not any(c in text for c in ("\x1b", "\r", "\u202e")), repr(text)
+
+
+def test_a_profile_name_with_control_characters_prints_clean_in_the_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_isolation_host_setting import _host, _repo, _up
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("FR_ISOLATION_TARGET", "CLAUDE_CODE_REMOTE", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    from fr.commands import isolation_cmd
+
+    monkeypatch.setattr(isolation_cmd, "_gc_spawner", lambda _root, _mode: None)
+    repo = _repo(tmp_path, BAD_NAME)
+    _host("isolation: worktree")
+    result = _up(repo)
+    assert result.exit_code == 0, result.output
+    assert "no profile applies" in result.output  # the runner takes stderr in
+    _no_control(result.output)
+
+
+def test_a_profile_name_with_control_characters_prints_clean_in_the_refusals(
+    tmp_path: Path,
+) -> None:
+    from fr.isolation.types import resolve_profile
+
+    repo = tmp_path / "repo"
+    for profile in (BAD_NAME, "ok"):
+        config = repo / ".devcontainer" / profile / "devcontainer.json"
+        config.parent.mkdir(parents=True)
+        config.write_text('{"image": "x"}')
+    for asked in (None, "nope"):
+        with pytest.raises(IsolationError) as caught:
+            resolve_profile(repo, asked)
+        said = str(caught.value)
+        assert "ok" in said and "dev" in said
+        _no_control(said)
