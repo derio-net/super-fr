@@ -566,3 +566,63 @@ The reviewer judged that this change did not cause it: the text or the behaviour
 ### l-errors-r7-resolved · finding [out-of-scope] · resolves l-errors-r7: Malformed YAML in .fr/profiles.yaml escapes `fr init scaffold` as a raw parser error that never names the file (the call was unguarded before this change)
 
 The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10 created=2026-12-25T18:10:01+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · consumer_pipeline.py:63-72 refusals advise `fr acceptance init --refresh-ci`, which the CLI-entry migration gate refuses with the same failure unless FR_SKIP_MIGRATION=1 is set
+
+Raised by PlacementTextLensDocs2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11 created=2026-12-25T18:10:01+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r11 · finding [open] (reviewer: out of scope) · acceptance/check.py:302 crashes `fr acceptance check` with an AttributeError when acceptance-report.yml has `on: push` or `on: [push, pull_request]`
+
+Raised by PlacementTextLensDocs2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12 created=2026-12-25T18:10:01+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r12 · finding [open] (reviewer: out of scope) · docs/tester-gate.md:114-128,152-168 describe seven stages, a housekeeping PR and the answers `dev` and `retry` for every walk; a planless fix's walk has none of them (tester/post.py:45,410-500)
+
+Raised by PlacementTextLensDocs2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13 created=2026-12-25T18:10:01+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r13 · finding [open] (reviewer: out of scope) · docs/ops.md:118 gives a planless `fr gate pass` without the required --notes (and without --yes), so it fails as written
+
+Raised by PlacementTextLensDocs2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8 created=2026-12-25T18:10:01+00:00 state=open review_scope=in -->
+### l-errors-r8 · finding [open] (reviewer: in scope) · A job that extends the shared install with `!reference [default, before_script]` now counts as installing fr: its explicit GIT_DEPTH is overwritten, or the migration is refused and blocks fr commands (p1-r14 again, through the fix of l-errors-r6)
+
+Raised by PlacementTextLensErrors2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9 created=2026-12-25T18:10:01+00:00 state=open review_scope=in -->
+### l-errors-r9 · finding [open] (reviewer: in scope) · The refusal for a job with two `variables:` blocks names the job but not the repeated key, and advises block form for a job already in block form
+
+Raised by PlacementTextLensErrors2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10 created=2026-12-25T18:10:01+00:00 state=open review_scope=out -->
+### l-errors-r10 · finding [open] (reviewer: out of scope) · The migration refusal recommends `fr acceptance init --refresh-ci`, which the same refusal blocks unless FR_SKIP_MIGRATION=1 is set; the base commit does the same
+
+Raised by PlacementTextLensErrors2, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-2 created=2026-12-25T18:10:01+00:00 -->
+### lens-review-2 · review · Second lens review: docs-accuracy and errors, 7 findings, 3 in scope
+
+PlacementTextLensDocs2 raised l-docs-accuracy-r10 to r13, PlacementTextLensErrors2 l-errors-r8 to r10. The fixes of the first round hold but for what l-docs-accuracy-r10, l-errors-r8 and l-errors-r9 say. The review fails until those are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved created=2026-12-25T18:10:01+00:00 state=open resolves=l-docs-accuracy-r11 out_of_scope=true -->
+### l-docs-accuracy-r11-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r11: acceptance/check.py:302 crashes `fr acceptance check` with an AttributeError when acceptance-report.yml has `on: push` or `on: [push, pull_request]`
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved created=2026-12-25T18:10:01+00:00 state=open resolves=l-docs-accuracy-r12 out_of_scope=true -->
+### l-docs-accuracy-r12-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r12: docs/tester-gate.md:114-128,152-168 describe seven stages, a housekeeping PR and the answers `dev` and `retry` for every walk; a planless fix's walk has none of them (tester/post.py:45,410-500)
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved created=2026-12-25T18:10:01+00:00 state=open resolves=l-docs-accuracy-r13 out_of_scope=true -->
+### l-docs-accuracy-r13-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r13: docs/ops.md:118 gives a planless `fr gate pass` without the required --notes (and without --yes), so it fails as written
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved created=2026-12-25T18:10:01+00:00 state=open resolves=l-errors-r10 out_of_scope=true -->
+### l-errors-r10-resolved · finding [out-of-scope] · resolves l-errors-r10: The migration refusal recommends `fr acceptance init --refresh-ci`, which the same refusal blocks unless FR_SKIP_MIGRATION=1 is set; the base commit does the same
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
