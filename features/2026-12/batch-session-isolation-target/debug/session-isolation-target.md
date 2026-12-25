@@ -135,3 +135,6 @@ Only `down` is offered when the directory is gone; the test now deletes a worktr
 ### d-r11-resolved · finding [fixed] · resolves d-r11: docstrings in run/workspace.py:70, isolation/routing.py:3, adopt.py:27 and external.py:76 still say FR_ISOLATION_TARGET alone selects the backend
 
 All four name fr.isolation.mode.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-25T07:29:22+00:00 state=open review_scope=out -->
+### d-r12 · finding [open] (reviewer: out of scope) · after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
