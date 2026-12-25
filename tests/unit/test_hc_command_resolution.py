@@ -22,8 +22,9 @@ SHADOWS = {
 
 
 @pytest.fixture(autouse=True)
-def _cache(native_herdr_cache: Path) -> None:
-    """The brief file lands in the test's own cache."""
+def _brief_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The brief file lands in the test's directory: its real path names the running hc."""
+    monkeypatch.setattr(hc_session, "brief_file", lambda address: tmp_path / f"{address}.brief")
 
 
 def _ran(shell: str, shadow: str, harness: str, line: str, tmp: Path) -> list[str]:

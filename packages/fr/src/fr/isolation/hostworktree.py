@@ -15,15 +15,19 @@ enforcement.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, ClassVar
 
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
+from fr.isolation.mode import ENV, WORKTREE, creation_mode
 from fr.isolation.reap import GcAction
 from fr.isolation.types import (
     IsolationError,
     IsolationState,
     carried_state,
+    discover_profiles,
+    load_state,
     require_acts_for_placement,
     save_state,
 )
@@ -44,6 +48,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         stealth: Any = None,
         acts_for: str | None = None,
     ) -> IsolationState:
+        self._host_default_guard(profile, branch)
         placement = self._fetch_placement(branch, no_fetch, stealth)
         require_acts_for_placement(placement, acts_for)
         worktree = self._worktree_up_core(branch, path)
@@ -74,6 +79,34 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
         )
         self._spawn_gc()
         return state
+
+    def _host_default_guard(self, profile: str | None, branch: str) -> None:
+        """A host file's `isolation: worktree` never answers a request for a profile's access
+        (gh#2069): a named one is refused, and a repo's own default one is said to be left
+        out when the workspace is made. `FR_ISOLATION_TARGET=worktree` is the caller's own
+        choice of this mode and passes."""
+        try:
+            resumed = load_state(self.repo_root, branch) is not None
+        except ValueError, OSError:  # an unreadable record: `up` replaces it, as new
+            resumed = False
+        if resumed and profile is None:
+            return
+        chosen = creation_mode()
+        if chosen.host_file is None or chosen.mode != WORKTREE:
+            return
+        if profile is not None:
+            raise IsolationError(
+                f"profile `{profile}` was asked for, and {chosen.host_file} says `isolation: "
+                "worktree`: a host worktree has this host's own environment and no profile's "
+                f"access. Nothing was created. Use a host that can enter `{profile}`; or set "
+                f"{ENV}=devcontainer to enter it here, or {ENV}=worktree to go without it"
+            )
+        if left_out := discover_profiles(self.repo_root):
+            print(
+                f"isolation: {chosen.host_file} says `isolation: worktree`, so this workspace "
+                f"has the host's own environment; no profile applies ({', '.join(left_out)})",
+                file=sys.stderr,
+            )
 
     def exec(self, state: IsolationState, argv: list[str]) -> int:
         """Plain subprocess in the worktree, host env inherited — the argv is run

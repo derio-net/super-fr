@@ -181,7 +181,7 @@ def hand_command(d: managed.Descriptor, info: dict[str, Any]) -> str | None:
         argv = relaunch_argv(d, info) if d.harness != "opencode" else None
     except managed.ManagedError:
         return None
-    return f"cd {shlex.quote(d.checkout)} && {shlex.join(argv)}" if argv else None
+    return f"cd {shlex.quote(d.checkout)} && command {shlex.join(argv)}" if argv else None
 
 
 def _poll[T](check: Callable[[], T | None], timeout: float = EXIT_TIMEOUT) -> T | None:
@@ -224,9 +224,9 @@ brief_line = hc_session.brief_line
 
 
 def opencode_line(d: managed.Descriptor, session: str, brief: Path, cd: bool) -> str:
-    """`[cd <checkout> &&] p=$(<brief) && opencode ... --prompt "$p"`: the shell reads the brief
-    from the file, as one word; nothing of it is typed. Every step is chained with `&&`, so a
-    failed cd or brief read launches nothing."""
+    """`[cd <checkout> &&] p=$(<brief) && command opencode ... --prompt "$p"`: the shell reads
+    the brief from the file, as one word; nothing of it is typed. Every step is chained with
+    `&&`, so a failed cd or brief read launches nothing."""
     return brief_line(
         d.checkout, ["opencode", *opencode.launch_args(session)], "--prompt", brief, cd
     )
@@ -447,4 +447,4 @@ def _by_hand(d: managed.Descriptor) -> str:
         argv = ["omp", *omp.restore_args(session, d.model)]
     else:
         return "; for OpenCode use `fr triage batch replace <id> --recover`"
-    return f" (by hand: cd {shlex.quote(d.checkout)} && {shlex.join(argv)})"
+    return f" (by hand: cd {shlex.quote(d.checkout)} && command {shlex.join(argv)})"

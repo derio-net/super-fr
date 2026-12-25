@@ -63,7 +63,9 @@ batch's agent name. fr puts two labels on it:
 fr chooses the session id and starts the harness in that shell. fr writes the brief to a
 private file in its cache. Only your user can read the file. fr sends the launch command to
 the new shell with one `hc send`. The shell reads the brief from the file and gives it to the
-harness as its first prompt. So the brief is not in the command. It does not go into the
+harness as its first prompt. The command starts the harness with `command`, so the program on
+`PATH` runs, not an alias or a function with the same name in your shell. When only an alias
+gives you the harness, put the program on `PATH`. The brief is not in the command. It does not go into the
 shell's history. fr deletes the file when the harness has the brief, and also when the launch
 fails. Then the harness gets the brief:
 
