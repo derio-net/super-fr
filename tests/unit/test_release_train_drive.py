@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.cli import app
 from fr.triage import pacing_state, queue_exec, queue_release_exec, wave_driver_queue
 from fr.triage.model import (
     QueueLandEvent,
@@ -21,10 +22,12 @@ from fr.triage.model import (
     Scope,
     load_judgements,
 )
+from fr.triage.probe import checks_probes, issues_probe, queue_marks
 from fr.triage.queue_exec import LandResult
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_queue import RELEASE_TRIES
 from fr.triage.wave_queue import SlotCheck
+from typer.testing import CliRunner
 
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     NOW,
@@ -40,7 +43,7 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     world_fixture,
 )
 from tests.unit.test_triage_quota_loop import Meter
-from tests.unit.test_triage_quota_passes import LOW, Rig, _settled
+from tests.unit.test_triage_quota_passes import LOW, PROBES, Rig, _settled
 
 OWN = "<own scope>"  # the sandboxed host's scope id, which `_closed_out` puts in
 MAIN = "origin/main@fetched"  # what the fake clone reads as the default branch's tip
@@ -367,3 +370,234 @@ def test_only_this_scopes_open_train_keeps_a_pass_from_being_quiet(
     _settled(tmp_path, rig)
     rig.drive(tmp_path)
     assert (rig.collects == []) is quiet
+
+
+# ---------------- a queue change or a train's result wakes the driver (batch-driver-fixes R12-R15)
+
+BLOCKED = (
+    "      - {kind: release_blocked, at: '2026-10-02T11:00:00Z', version: 9.6.0, checks: [test]}\n"
+)
+RETRY = "      - {kind: release_retry, at: '2026-10-02T11:10:00Z', by: op}\n"
+HALTED = (
+    "      - {kind: queue_halt, at: '2026-10-02T11:00:00Z', state: held, detail: refused, "
+    "land: push, refused: true}\n"
+)
+ENDED = "      - {kind: train_end, at: '2026-10-02T11:00:00Z', detail: done}\n"
+DONE = {"in_flight": 0, "merged": 1, "pending": 0, "closing": 0}
+
+
+def _rested(tmp_path: Path, rig: Rig) -> None:
+    """pacing.json as a drive that had nothing left to do ended a minute ago, with every probe
+    and every queue change on disk now read."""
+    _settled(tmp_path, rig)
+    state = pacing_state.load(tmp_path)[0]
+    marks = queue_marks(
+        load_judgements(tmp_path / "judgements.yaml"), scope_id(Scope(kind="repo", target=REPO))
+    )
+    pacing_state.save(tmp_path, replace(state, summary=DONE, queue_marks=marks))
+
+
+def _queue_verb(tmp_path: Path, *args: str) -> None:
+    argv = ["triage", "queue", *args, "--repo", REPO, "--dir", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 0, result.output
+
+
+def _write_add(tmp_path: Path) -> None:
+    """What `queue add --pr 7` writes, without the forge it asks who the operator is."""
+    path = tmp_path / "judgements.yaml"
+    own = scope_id(Scope(kind="repo", target=REPO))
+    path.write_text(
+        path.read_text()
+        + f"queue_requests:\n  - {{kind: queue_add, at: '2026-10-02T11:10:00Z', repo: {REPO}, "
+        f"scope: {own}, pr: 7, by: op}}\n"
+    )
+
+
+def test_a_restarted_drive_retries_the_release_the_operator_just_retried(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    """super-fr#2194 as reported: the last full pass is under 15 minutes old and nothing on the
+    forge moved, and the drive exited 0 with the release unmade."""
+    _closed_out(tmp_path, world, queues=TRAIN + BLOCKED)
+    rig = Rig(monkeypatch, world, Meter())
+    _rested(tmp_path, rig)
+    rig.drive(tmp_path)
+    assert rig.collects == [], "nothing to do, and nothing changed: quiet"
+    _queue_verb(tmp_path, "release", REPO, "--retry", "--yes")
+    code, out = rig.drive(tmp_path)
+    assert rig.collects == [None], out
+    assert _events(tmp_path)[-1] == "release_train" and "pending 1" in out, out
+    assert rig.naps, "the drive goes on: it did not end with the release open"
+
+
+@pytest.mark.parametrize("change", ["retry", "add", "version"])
+def test_a_queue_verb_acts_on_the_next_pass(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, change: str
+) -> None:
+    release.builds = [None]
+    _closed_out(tmp_path, world, queues=TRAIN + (HALTED if change == "retry" else ENDED))
+    rig = Rig(monkeypatch, world, Meter())
+    _rested(tmp_path, rig)
+    rig.drive(tmp_path)
+    assert rig.collects == []
+    if change == "add":
+        _write_add(tmp_path)
+    elif change == "retry":
+        _queue_verb(tmp_path, "retry", REPO, "--yes")
+    else:
+        _queue_verb(tmp_path, "release", REPO, "--version", "9.7.0", "--yes")
+    _, out = rig.drive(tmp_path)
+    assert rig.collects[:1] == [None], out
+
+
+def test_a_retry_the_program_answers_with_nothing_owed_is_read_once(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    release.builds = [None]
+    _closed_out(tmp_path, world, queues=TRAIN + BLOCKED + RETRY)
+    rig = Rig(monkeypatch, world, Meter())
+    _rested(tmp_path, rig)
+    state = pacing_state.load(tmp_path)[0]
+    pacing_state.save(tmp_path, replace(state, queue_marks={}))  # an older fr's file
+    code, out = rig.drive(tmp_path)
+    assert (code, rig.collects) == (0, [None]) and "no release is owed" in out, out
+    rig.collects.clear()
+    _, out = rig.drive(tmp_path)
+    assert None not in rig.collects, out
+    rig.forge.probe_calls.clear()
+    rig.collects.clear()
+    _, out = rig.drive(tmp_path)
+    assert rig.collects == [] and "quiet:" in out, out
+    assert [p for p, _ in rig.forge.probe_calls] == [issues_probe(REPO)], "today's probes"
+
+
+@pytest.mark.parametrize("how", ["collect", "fetch"])
+def test_a_retry_that_cannot_be_read_keeps_the_drive_until_it_is_the_operators(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, how: str,
+    checkout: DriveCheckout,
+) -> None:  # fmt: skip
+    """R13: the change is spent only by a pass that read the repo."""
+    from fr.triage.gitseam import GitError
+    from fr.triage.model import Skipped
+
+    _closed_out(tmp_path, world, queues=TRAIN + BLOCKED)
+    rig = Rig(monkeypatch, world, Meter())
+    _rested(tmp_path, rig)
+    before = pacing_state.load(tmp_path)[0].queue_marks
+    _queue_verb(tmp_path, "release", REPO, "--retry", "--yes")
+    rig.stop_after = 20
+    if how == "collect":
+        rig.reshape = lambda facts: facts.model_copy(
+            update={"skipped": [Skipped(repo=REPO, reason="502")]}
+        )
+    else:
+
+        def failing() -> None:
+            raise GitError("the remote hung up")
+
+        monkeypatch.setattr(checkout, "fetch", failing)
+    code, out = rig.drive(tmp_path)
+    assert (code, out.count("in flight 0, ")) == (3, RELEASE_TRIES), out
+    assert f"the release of {REPO}" in " ".join(out.split())
+    assert pacing_state.load(tmp_path)[0].queue_marks == before, "still owed"
+
+
+@pytest.mark.parametrize("why", ["no clone", "held"])
+def test_a_repo_whose_queue_cannot_run_spends_its_change(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any, why: str
+) -> None:
+    """R13: it was read; the lasting reason would have it read on every pass for ever."""
+    from fr.commands import triage_batch_cmd
+    from fr.triage.wave_driver import WaveDriver
+
+    _closed_out(tmp_path, world, queues=TRAIN + HALTED)
+    if why == "no clone":
+        monkeypatch.setattr(triage_batch_cmd, "default_clone", lambda *a, **k: None)
+    else:
+        monkeypatch.setattr(WaveDriver, "_landing_hold", lambda self, facts, repo: "git.push: ask")
+    rig = Rig(monkeypatch, world, Meter())
+    _rested(tmp_path, rig)
+    rested = pacing_state.load(tmp_path)[0]
+    pacing_state.save(tmp_path, replace(rested, queue_marks={}))
+    _, out = rig.drive(tmp_path)
+    assert rig.collects == [None], out
+    assert pacing_state.load(tmp_path)[0].queue_marks == rested.queue_marks
+
+
+def test_after_a_pass_that_writes_queue_events_one_more_reads_and_the_next_is_quiet(
+    tmp_path: Path, world: World, runner: Any, release: Release, monkeypatch: Any
+) -> None:
+    """The driver's own events move the mark too; that settles after one read."""
+    release.checks = [GREEN]
+    _closed_out(tmp_path, world, queues=TRAIN + OPEN)
+    rig = _rig(monkeypatch, world, tmp_path, passes=1)
+    release.builds = [None]
+
+    def one_pass() -> tuple[int, list[str], str]:
+        """The reads of the repo, the queue events written, and the output."""
+        before = len(load_judgements(tmp_path / "judgements.yaml").queues[0].events)
+        rig.collects.clear()
+        _, out = rig.drive(tmp_path)
+        after = load_judgements(tmp_path / "judgements.yaml").queues[0].events
+        return rig.collects.count(None), [e.kind for e in after[before:]], out
+
+    got = [one_pass() for _ in range(5)]
+    assert [wrote for _, wrote, _ in got] == [
+        ["queue_land", "train_end"],  # it lands the release
+        ["queue_merged"],  # the read-back of the landing
+        [], [], [],
+    ], got  # fmt: skip
+    assert [reads for reads, _, _ in got] == [1, 1, 1, 0, 0], got
+    assert "quiet:" in got[-1][2]
+
+
+TIP = "c" * 40
+BUILT = (
+    f"      - {{kind: queue_built, at: '2026-10-02T11:00:00Z', slot: 1, sha: {TIP}, "
+    f"entry: {{batch: b1}}, head: sha-101, patch_id: p, base: {MAIN}, parent: {MAIN}}}\n"
+)
+PR_TRAIN = (  # built twice: a slot red once is only tested again (R53)
+    f"{TRAIN}      - {{kind: train_open, at: '2026-10-02T11:00:00Z', base: {MAIN}, "
+    f"members: [{{batch: b1}}]}}\n{BUILT}{BUILT}"
+)
+
+
+@pytest.mark.parametrize("low", [False, True])
+@pytest.mark.parametrize(
+    ("conclusion", "planned"), [("success", "queue-land"), ("failure", "queue-eject")]
+)
+def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any,
+    conclusion: str, planned: str, low: bool,
+) -> None:  # fmt: skip
+    """R14, R15: a slot's CI touches neither the issue list nor the PR's head."""
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    world.config = {"queue": {"ci": "push", "land": "push"}}
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
+    path = tmp_path / "judgements.yaml"
+    own = scope_id(Scope(kind="repo", target=REPO))
+    path.write_text(path.read_text().replace("schema: 3\n", "schema: 17\n", 1)
+                    + PR_TRAIN.replace(OWN, own))  # fmt: skip
+    checks: list[dict[str, Any]] = [{"name": "test", "status": "in_progress", "conclusion": None}]
+    monkeypatch.setattr(world, "commit_checks", lambda repo, sha: checks if sha == TIP else [])
+    monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
+    rig = Rig(monkeypatch, world, Meter(LOW) if low else Meter())
+    _rested(tmp_path, rig)
+    tips = checks_probes(REPO, TIP)
+    rig.forge.probe_etags |= dict.fromkeys(tips, "E-ci")
+    state = pacing_state.load(tmp_path)[0]
+    etags, summary = {REPO: dict(rig.forge.probe_etags)}, {**DONE, "pending": 1}
+    pacing_state.save(tmp_path, replace(state, etags=etags, summary=summary))
+
+    _, out = rig.drive(tmp_path)
+    assert rig.collects == [] and "quiet:" in out, out
+    assert [p for p, _ in rig.forge.probe_calls] == [*PROBES, *tips]
+
+    checks[0] |= {"status": "completed", "conclusion": conclusion}
+    rig.forge.probe_etags[tips[0]] = "E-done"
+    world.queue_plans.clear()
+    _, out = rig.drive(tmp_path)
+    assert rig.collects == [None], out
+    assert planned in {a.kind for a in world.queue_plans}, (out, world.queue_plans)

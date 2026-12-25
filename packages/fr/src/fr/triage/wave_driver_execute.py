@@ -339,14 +339,15 @@ class ExecuteMixin(DriverState):
             if self.yes:
                 self._record_released(facts)
                 self._drift(facts, snap)
-            summary, releasing, unmade = self._settled(plan, facts, judgements, left)
+            unread = self._unread_repos(facts, carried)
+            summary, releasing, unmade = self._settled(plan, judgements, left, unread)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
                 self._restart_sessions(facts, snap)  # soft: never raises out of here
-        self._record_pass(paced, summary, releasing)
+        self._record_pass(paced, summary, releasing, unread)
         if self.yes:
             if paced is None or paced.kind != "essential":
                 self._write_board()  # an essential-only pass keeps the last board (R14)

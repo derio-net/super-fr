@@ -17,7 +17,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Literal, Protocol
+from types import MappingProxyType
+from typing import Any, Literal, Protocol
 
 from fr.triage.batch import batch_pr, batch_repo, derive_batch_stage
 from fr.triage.batch_dispatch import LIVE_STAGES
@@ -109,6 +110,53 @@ def releasing_repos(judgements: Judgements | None, scope: str) -> set[str]:
     return out
 
 
+def queue_marks(judgements: Judgements | None, scope: str) -> dict[str, str]:
+    """repo -> a digest of *scope*'s queue records and queue requests for it: any change to
+    them, whoever wrote it, is another mark (batch-driver-fixes R12). No time is compared: an
+    event from another host may be older than the last pass."""
+    if judgements is None:
+        return {}
+    digests: dict[str, Any] = {}
+    for item in (*judgements.queues, *judgements.queue_requests):
+        if item.scope == scope:
+            digest = digests.setdefault(item.repo, hashlib.sha256())
+            digest.update(item.model_dump_json().encode())
+    return {repo: digest.hexdigest() for repo, digest in digests.items()}
+
+
+def retries_owed(judgements: Judgements | None, scope: str, spent: Mapping[str, str]) -> set[str]:
+    """The repos whose last word on a release is the operator's `--retry` (`Replay.retried`)
+    and whose queue mark is not the one in *spent*: no pass that read the repo has seen it."""
+    from fr.triage.wave_queue import latest_record, replay
+
+    queues = judgements.queues if judgements is not None else []
+    return {
+        repo
+        for repo, mark in queue_marks(judgements, scope).items()
+        if mark != spent.get(repo)
+        and (record := latest_record(queues, scope, repo)) is not None
+        and replay(record).retried
+    }
+
+
+def train_tips(judgements: Judgements | None, scope: str) -> dict[str, tuple[str, ...]]:
+    """repo -> the commits whose CI decides its open train of pull requests: the tip of each
+    standing slot, and the heads of its members, where the CI `queue.trust_merge_ref` accepts
+    reports (batch-driver-fixes R14). A repo with no such train is absent; a release-only
+    train's is read on every pass already (`releasing_repos`)."""
+    from fr.triage.wave_queue import latest_record, replay
+
+    out: dict[str, tuple[str, ...]] = {}
+    queues = judgements.queues if judgements is not None else []
+    for repo in {q.repo for q in queues}:
+        record = latest_record(queues, scope, repo)
+        rep = replay(record) if record is not None else None
+        if rep is not None and rep.train is not None and rep.train.members:
+            slots = [rep.combos[k] for k in sorted(rep.combos)]
+            out[repo] = tuple(dict.fromkeys(sha for c in slots for sha in (c.tip, *c.heads)))
+    return out
+
+
 def deadline_repos(
     facts: Facts | None, judgements: Judgements | None, since: datetime | None, now: datetime
 ) -> set[str]:
@@ -146,14 +194,18 @@ def live_repos(facts: Facts | None, judgements: Judgements | None) -> set[str]:
 
 
 def probe_set(
-    repos: Iterable[str], facts: Facts | None, judgements: Judgements | None
+    repos: Iterable[str],
+    facts: Facts | None,
+    judgements: Judgements | None,
+    tips: Mapping[str, Iterable[str]] = MappingProxyType({}),
 ) -> dict[str, tuple[str, ...]]:
-    """repo -> its probe paths, in the order they are sent (R8)."""
+    """repo -> its probe paths, in the order they are sent (R8); *tips* (`train_tips`) are
+    probed after the live heads."""
     heads = _live_heads(facts, judgements) if facts and judgements else {}
     out: dict[str, tuple[str, ...]] = {}
     for repo in repos:
         paths = [issues_probe(repo)]
-        for head in dict.fromkeys(heads.get(repo, ())):
+        for head in dict.fromkeys((*heads.get(repo, ()), *tips.get(repo, ()))):
             paths.extend(checks_probes(repo, head))
         out[repo] = tuple(paths)
     return out
@@ -245,6 +297,7 @@ class PassPlan:
     digest: str = ""
     pending: Pending = field(default_factory=dict)
     probes: int = 0
+    marks: Mapping[str, str] = field(default_factory=dict)  # `queue_marks` as this pass saw them
 
     @property
     def collects(self) -> bool:
@@ -263,15 +316,13 @@ def plan_pass(
     pending: Pending,
     probes: int,
     full: bool | None = None,
-    closing: set[str] | frozenset[str] = frozenset(),
-    deadline: set[str] | frozenset[str] = frozenset(),
-    releasing: set[str] | frozenset[str] = frozenset(),
+    always: Iterable[str] = (),
+    marks: Mapping[str, str] | None = None,
 ) -> PassPlan:
-    """The pass's kind and the repos it reads (R7, R9-R11). The *closing* repos
-    (`closing_repos`) are read on every pass, whatever its kind: a would-be quiet pass
-    with any becomes a partial one that reads only them (merge-truth R8). The *deadline*
-    repos (`deadline_repos`) are read the same way (R7 of spec 2026-11-27-queue-followups),
-    and so are the *releasing* ones, whose release-only train is unfinished (#2181)."""
+    """The pass's kind and the repos it reads (R7, R9-R11). The *always* repos are read
+    whatever its kind, and so is a repo whose queue mark (*marks*, `queue_marks`) is not the
+    one the last pass that read it left: a would-be quiet pass with any becomes a partial one
+    that reads only them. *marks* None (the board's watch, which runs no queue) reads none."""
     every = frozenset(repos)
     if state.summary is None:
         # The last pass never planned (it failed after its collect, p2-r1): its ETags may be
@@ -279,8 +330,9 @@ def plan_pass(
         changed = set(every)
     due = full_due(state, now) if full is None else full
     kind = pass_kind(state, now, changed, digest, below_floor=below_floor)
-    reading = frozenset(closing) | frozenset(deadline) | frozenset(releasing)
-    reading &= every
+    reading = every & frozenset(always)
+    if marks is not None:
+        reading |= {r for r in every if marks.get(r) != state.queue_marks.get(r)}
     if kind == "quiet" and reading:
         kind = "partial"
     held: str | None = None
@@ -296,4 +348,4 @@ def plan_pass(
     if only is not None and kind != "quiet" and only >= every:
         only = None
     carried = every - only if only is not None else frozenset()
-    return PassPlan(kind, only, carried, held, due, digest, pending, probes)
+    return PassPlan(kind, only, carried, held, due, digest, pending, probes, marks or {})

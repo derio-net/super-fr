@@ -53,6 +53,9 @@ class PacingState:
     # The repos whose release-only train the last planned pass left unfinished (#2181): read
     # by the next pass whatever its kind, since nothing on the forge need change meanwhile.
     releasing: tuple[str, ...] = ()
+    # {repo: `probe.queue_marks`' digest} as of the last planned pass that read the repo: a
+    # repo whose queue has another one now is read by the next pass (batch-driver-fixes R12).
+    queue_marks: dict[str, str] = field(default_factory=dict)
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -92,6 +95,8 @@ def _from_json(data: object) -> PacingState:
     releasing = data.get("releasing", [])
     if not isinstance(releasing, list) or not all(isinstance(r, str) for r in releasing):
         raise ValueError("releasing: expected a list of repos")
+    marks = data.get("queue_marks")  # an unusable one is no mark: its repo is read once
+    marks = marks if isinstance(marks, dict) else {}
     digest = data.get("judgements_digest")
     budget = data.get("budget")
     summary = data.get("summary")
@@ -113,6 +118,7 @@ def _from_json(data: object) -> PacingState:
         held_for_quota=data.get("held_for_quota") is True,
         planned_at=_parsed_or_none(data.get("planned_at")),
         releasing=tuple(releasing),
+        queue_marks={r: m for r, m in marks.items() if isinstance(m, str)},
     )
 
 

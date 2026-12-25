@@ -11,8 +11,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import fr.cli  # noqa: F401 - the command modules load in the CLI's order
+import pytest
 from fr.triage.errors import ForgeError
-from fr.triage.model import PullRequest, load_judgements
+from fr.triage.model import Judgements, PullRequest, load_judgements
 from fr.triage.pacing_state import PacingState
 from fr.triage.probe import (
     FULL_EVERY,
@@ -25,8 +26,12 @@ from fr.triage.probe import (
     plan_pass,
     probe_set,
     promote,
+    queue_marks,
+    retries_owed,
     run_probes,
+    train_tips,
 )
+from fr.triage.wave_queue import replay
 
 from tests.unit.test_triage_batch_drive_cmd import (
     REPO,
@@ -215,7 +220,7 @@ def _plan(
     changed: set[str], below: bool, closing: set[str], state: PacingState = _FRESH
 ) -> tuple[object, ...]:
     p = plan_pass(state, NOW, repos=["A", "B", "C"], changed=changed, digest="d",
-                  below_floor=below, live={"A"}, pending={}, probes=3, closing=closing)  # fmt: skip
+                  below_floor=below, live={"A"}, pending={}, probes=3, always=closing)  # fmt: skip
     return p.kind, p.only, p.carried
 
 
@@ -322,5 +327,119 @@ def test_deadline_repos_fails_open_on_no_merged_at_and_skips_queue_landed(tmp_pa
 
 def test_a_quiet_pass_with_a_deadline_repo_reads_only_it() -> None:
     p = plan_pass(_FRESH, NOW, repos=["A", "B", "C"], changed=set(), digest="d",
-                  below_floor=False, live={"A"}, pending={}, probes=3, deadline={"B"})  # fmt: skip
+                  below_floor=False, live={"A"}, pending={}, probes=3, always={"B"})  # fmt: skip
     assert (p.kind, p.only) == ("partial", frozenset({"B"}))
+
+
+# ------------------- a queue change or a train's result wakes a pass (batch-driver-fixes R12-R15)
+
+SID = "s-0a1b2c3d"
+AT = "2026-10-12T11:00:00Z"
+BUILT = {"kind": "queue_built", "at": AT, "slot": 1, "sha": "c1", "entry": {"batch": "b1"},
+         "head": "h1", "patch_id": "p", "base": "m0", "parent": "m0"}  # fmt: skip
+BEHIND = {**BUILT, "slot": 2, "sha": "c2", "entry": {"pr": 7, "kind": "operator"}, "head": "h7",
+          "parent": "c1", "release": {"sha": "r2", "kind": "rc", "version": "1.0.0"}}  # fmt: skip
+TRAIN_OPEN = {"kind": "train_open", "at": AT, "base": "m0",
+              "members": [{"batch": "b1"}, {"pr": 7, "kind": "operator"}]}  # fmt: skip
+TRAIN_END = {"kind": "train_end", "at": AT, "detail": "done"}
+RELEASE = {"sha": "r9", "kind": "final", "version": "1.0.0"}
+RELEASE_TRAIN = {"kind": "release_train", "at": AT, "base": "m0", "slot": 1, "release": RELEASE}
+RETRY = {"kind": "release_retry", "at": AT, "by": "op"}
+BLOCKED = {"kind": "release_blocked", "at": AT, "version": "1.0.0", "checks": ["test"]}
+ADD = {"kind": "queue_add", "at": AT, "repo": REPO, "scope": SID, "pr": 7, "by": "op"}
+
+
+def _judged(*events: dict[str, object], repo: str = REPO, scope: str = SID,
+            requests: tuple[dict[str, object], ...] = ()) -> Judgements:  # fmt: skip
+    record = {"repo": repo, "scope": scope, "base": "m0", "events": list(events)}
+    return Judgements.model_validate(
+        {"schema": 18, "queues": [record], "queue_requests": list(requests)}
+    )
+
+
+def test_a_queue_mark_moves_with_any_event_or_request_of_the_repo_in_this_scope() -> None:
+    before = queue_marks(_judged(BUILT), SID)
+    assert set(before) == {REPO}
+    assert queue_marks(_judged(BUILT), SID) == before
+    assert queue_marks(_judged(BUILT, RETRY), SID)[REPO] != before[REPO]
+    assert queue_marks(_judged(BUILT, requests=(ADD,)), SID)[REPO] != before[REPO]
+    # another scope's record and request, and another repo's, move nothing here
+    mixed = _judged(BUILT, requests=({**ADD, "scope": "s-other"},))
+    mixed.queues.extend(_judged(BUILT, scope="s-other").queues)
+    mixed.queues.extend(_judged(RETRY, repo=OTHER).queues)
+    assert queue_marks(mixed, SID)[REPO] == before[REPO]
+    assert set(queue_marks(mixed, SID)) == {REPO, OTHER}
+    assert queue_marks(_judged(BUILT), "s-none") == {}
+    assert queue_marks(None, SID) == {}
+
+
+def test_a_repo_whose_queue_mark_changed_is_read_whatever_the_pass() -> None:
+    state = replace(_FRESH, queue_marks={"A": "a1", "B": "b1"})
+
+    def plan(marks: dict[str, str] | None, changed: set[str], below: bool) -> tuple[object, ...]:
+        p = plan_pass(state, NOW, repos=["A", "B", "C"], changed=changed, digest="d",
+                      below_floor=below, live={"A"}, pending={}, probes=3, marks=marks)  # fmt: skip
+        return p.kind, p.only, dict(p.marks)
+
+    same = {"A": "a1", "B": "b1"}
+    moved = {"A": "a1", "B": "b2"}
+    assert plan(same, set(), False) == ("quiet", frozenset(), same)
+    assert plan(moved, set(), False) == ("partial", frozenset({"B"}), moved)
+    assert plan(moved, {"C"}, False) == ("partial", frozenset({"B", "C"}), moved)
+    assert plan(moved, set(), True)[:2] == ("partial", frozenset({"B"}))
+    assert plan(moved, {"A"}, True)[:2] == ("essential", frozenset({"A", "B"}))
+    assert plan({"A": "a1"}, set(), False)[1] == frozenset({"B"})  # its last request went
+    assert plan({**same, "gone": "g"}, set(), False)[0] == "quiet"  # out of the scope
+    assert plan(None, set(), False)[0] == "quiet"  # the board, which runs no queue
+
+
+def test_a_trains_tips_are_its_standing_slots_and_their_members_heads() -> None:
+    train = (TRAIN_OPEN, BUILT, BEHIND)
+    assert train_tips(_judged(*train), SID) == {REPO: ("c1", "h1", "r2", "h7")}
+    lost = {"kind": "queue_slot_lost", "at": AT, "slot": 2, "sha": "r2", "found": "x"}
+    assert train_tips(_judged(*train, lost), SID) == {REPO: ("c1", "h1")}
+    assert train_tips(_judged(TRAIN_OPEN), SID) == {REPO: ()}  # open, nothing built yet
+    for none in (_judged(), _judged(*train, TRAIN_END), _judged(RELEASE_TRAIN),
+                 _judged(*train, scope="s-other"), None):  # fmt: skip
+        assert train_tips(none, SID) == {}
+
+
+def test_the_probe_set_adds_a_trains_tips_it_does_not_probe_already(tmp_path: Path) -> None:
+    facts, judgements = _world(tmp_path)
+    today = probe_set(facts.repos, facts, judgements)
+    assert probe_set(facts.repos, facts, judgements, {}) == today
+    got = probe_set(facts.repos, facts, judgements, {REPO: ("c1", "sha-101", "c2")})
+    assert got == {
+        **today,
+        REPO: (*today[REPO], *checks_probes(REPO, "c1"), *checks_probes(REPO, "c2")),
+    }
+
+
+def test_an_unread_release_retry_is_owed_until_its_change_is_spent() -> None:
+    judged = _judged(RETRY)
+    spent = queue_marks(judged, SID)
+    assert retries_owed(judged, SID, {}) == {REPO}
+    assert retries_owed(judged, SID, spent) == set()
+    assert retries_owed(judged, "s-other", {}) == set()
+    assert retries_owed(_judged(BUILT), SID, {}) == set()
+
+
+@pytest.mark.parametrize(
+    ("events", "retried"),
+    [
+        ((BLOCKED, RETRY), True),
+        ((RETRY, TRAIN_END), True),  # an end says nothing of the retry
+        ((RETRY, {**RETRY, "version": "1.0.0"}), False),  # an ask, which `asked` holds
+        ((RETRY, RELEASE_TRAIN), False),
+        ((RETRY, TRAIN_OPEN), False),
+        ((RETRY, BUILT), False),
+        ((RETRY, BLOCKED), False),
+        ((RETRY, {"kind": "release_refused", "at": AT, "version": "1", "reason": "x"}), False),
+        ((RETRY, {**RETRY, "cancel": True}), False),
+        ((BLOCKED,), False),
+    ],
+)
+def test_a_replay_knows_a_retry_nothing_has_answered(
+    events: tuple[dict[str, object], ...], retried: bool
+) -> None:
+    assert replay(_judged(*events).queues[0]).retried is retried

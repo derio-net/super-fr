@@ -584,6 +584,15 @@ class Replay:
     blocked: QueueReleaseBlockedEvent | None = None  # R53: until a `release_retry`
     asked: str | None = None  # R52: the version `fr triage queue release --version` asked for
     refused: QueueReleaseRefusedEvent | None = None  # p10-r1: until asked again or cancelled
+    # a plain `release --retry` that no train, build, block, refusal or cancel came after
+    retried: bool = False
+
+
+_ANSWERS_RETRY = (
+    QueueTrainOpenEvent, QueueReleaseTrainEvent, QueueBuiltEvent, QueueReleaseBlockedEvent,
+    QueueReleaseRefusedEvent,
+)  # fmt: skip
+"""The events that show the release program was asked again since a `release --retry`."""
 
 
 def replay(record: QueueRecord) -> Replay:
@@ -601,7 +610,12 @@ def replay(record: QueueRecord) -> Replay:
     release_train: Combo | None = None
     faults, blocked, asked = 0, None, None
     refused: QueueReleaseRefusedEvent | None = None
+    retried = False
     for event in record.events:
+        if isinstance(event, QueueReleaseRetryEvent):
+            retried = not event.cancel and event.version is None
+        elif isinstance(event, _ANSWERS_RETRY):
+            retried = False
         if isinstance(event, QueueTrainOpenEvent):
             train, trains = Train(tuple(entry_key(m) for m in event.members), event.base), True
             base = event.base
@@ -691,7 +705,8 @@ def replay(record: QueueRecord) -> Replay:
             if release_train is not None and event.sha == release_train.tip:
                 release_train = None  # R52: the release train never reached its slot
     return Replay(base, combos, tuple(order), frozenset(landed), ejected, ejected_at, builds,
-                  train, trains, release_train, faults, blocked, asked, refused)  # fmt: skip
+                  train, trains, release_train, faults, blocked, asked, refused,
+                  retried)  # fmt: skip
 
 
 def slot_leases(records: Sequence[QueueRecord]) -> dict[int, str | None]:

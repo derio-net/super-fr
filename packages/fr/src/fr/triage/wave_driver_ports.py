@@ -367,12 +367,14 @@ class DriverState(Protocol):
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
 
+    def _unread_repos(self, facts: Facts, carried: Iterable[str]) -> set[str]: ...
+
     def _settled(
-        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]: ...
 
     def _record_pass(
-        self, paced: PassPlan | None, summary: Summary, releasing: set[str]
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
     ) -> None: ...
 
     def _queue_comments(self, facts: Facts, qplan: QueuePlan) -> list[str]: ...

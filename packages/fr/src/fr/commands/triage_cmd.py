@@ -87,7 +87,14 @@ from fr.triage.model import (
 )
 from fr.triage.pacing import Pacer
 from fr.triage.plan_overlap import checked_report, fix_text, report_json, source_for_clones
-from fr.triage.probe import PassPlan, Prober, judgements_digest, releasing_repos
+from fr.triage.probe import (
+    PassPlan,
+    Prober,
+    judgements_digest,
+    queue_marks,
+    releasing_repos,
+    train_tips,
+)
 from fr.triage.quota import is_rate_limited
 from fr.triage.render import (
     BACKLOG_GENERATED,
@@ -895,6 +902,7 @@ def plan_paced_pass(
         repos = [scope.target]
     else:
         repos = list(scope.repos)
+    sid = scope_id(scope)
     return pacer.plan(
         forge,
         repos=repos,
@@ -903,7 +911,9 @@ def plan_paced_pass(
         digest=judgements_digest(path),
         essential=essential,
         board=board,
-        releasing=releasing_repos(judgements, scope_id(scope)),
+        releasing=releasing_repos(judgements, sid),
+        marks=None if board else queue_marks(judgements, sid),  # the board runs no queue
+        tips={} if board else train_tips(judgements, sid),
     )
 
 

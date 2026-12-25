@@ -4,11 +4,14 @@ once the pass has planned."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+import yaml
 from fr.triage import pacing_state
-from fr.triage.model import Facts, Unviewed
+from fr.triage.model import Facts, Judgements, Unviewed
 from fr.triage.pacing import Pacer
 from fr.triage.pacing_state import PacingState
 from fr.triage.probe import PassPlan
@@ -94,21 +97,21 @@ def test_a_written_facts_json_is_no_planned_pass(tmp_path: Path) -> None:
 
 def test_the_planned_pass_records_its_summary_digest_and_quota_hold(tmp_path: Path) -> None:
     pacer = _pacer(tmp_path, PacingState())
-    pacer.record_summary(SUMMARY, digest="d-now", held=True)
+    pacer.record_summary(SUMMARY, digest="d-now", held=True, marks={}, unread=set())
     state = pacing_state.load(tmp_path)[0]
     assert (state.summary, state.judgements_digest, state.held_for_quota) == (
         SUMMARY,
         "d-now",
         True,
     )
-    pacer.record_summary(SUMMARY, digest="d-now", held=False)
+    pacer.record_summary(SUMMARY, digest="d-now", held=False, marks={}, unread=set())
     assert pacing_state.load(tmp_path)[0].held_for_quota is False
 
 
 def test_the_planned_pass_stamps_planned_at(tmp_path: Path) -> None:
     """R7 of spec 2026-11-27-queue-followups: the next pass's deadlines count from here."""
     pacer = _pacer(tmp_path, PacingState())
-    pacer.record_summary(SUMMARY, digest="d-now", held=False)
+    pacer.record_summary(SUMMARY, digest="d-now", held=False, marks={}, unread=set())
     assert pacing_state.load(tmp_path)[0].planned_at == NOW
 
 
@@ -131,3 +134,97 @@ def test_the_board_watch_plans_no_closeout_deadline(tmp_path: Path, monkeypatch)
     assert pacer.plan(lambda: None, board=True, **kw).kind == "quiet"  # type: ignore[arg-type]
     drive = pacer.plan(lambda: None, **kw)  # type: ignore[arg-type]
     assert (drive.kind, drive.only) == ("partial", frozenset({A}))
+
+
+def test_a_queue_mark_is_spent_only_by_a_pass_that_read_its_repo(tmp_path: Path) -> None:
+    """batch-driver-fixes R13: a repo the pass did not read keeps its old mark, so its change
+    is still owed; so does every repo of a pass that failed before it recorded."""
+    pacer = _pacer(tmp_path, PacingState(queue_marks={A: "a1", B: "b1", "gone": "g"}))
+    pacer.after_collect(_plan(marks={A: "a2", B: "b2"}), _facts(), frozenset())
+    assert pacing_state.load(tmp_path)[0].queue_marks == {A: "a1", B: "b1", "gone": "g"}
+    pacer.record_summary(SUMMARY, digest="d", held=False, marks={A: "a2", B: "b2"}, unread={B})
+    assert pacing_state.load(tmp_path)[0].queue_marks == {A: "a2", B: "b1"}
+    pacer.record_summary(SUMMARY, digest="d", held=False, marks={B: "b2"}, unread=set())
+    assert pacing_state.load(tmp_path)[0].queue_marks == {B: "b2"}
+    pacer.record_summary(SUMMARY, digest="d", held=False, marks={A: "a3"}, unread={A})
+    assert pacing_state.load(tmp_path)[0].queue_marks == {}, "never read: still owed"
+
+
+def test_pacing_json_with_no_marks_or_a_bad_one_keeps_the_rest(tmp_path: Path) -> None:
+    import json
+
+    pacing_state.save(tmp_path, PacingState(judgements_digest="d", queue_marks={A: "a1"}))
+    path = tmp_path / pacing_state.PACING_FILE
+    data = json.loads(path.read_text())
+    for marks, kept in (({A: "a1", B: 7}, {A: "a1"}), ("x", {}), (None, {})):
+        path.write_text(json.dumps({**data, "queue_marks": marks}))
+        state, problem = pacing_state.load(tmp_path)
+        assert (state.queue_marks, state.judgements_digest, problem) == (kept, "d", None)
+    del data["queue_marks"]  # an older fr's file
+    path.write_text(json.dumps(data))
+    assert pacing_state.load(tmp_path)[0] == PacingState(judgements_digest="d")
+
+
+class _Probes:
+    def __init__(self, etags: dict[str, str]) -> None:
+        self.etags, self.sent = etags, []  # type: ignore[var-annotated]
+
+    def probe(self, path: str, etag: str | None) -> tuple[bool, str | None]:
+        self.sent.append(path)
+        return etag != self.etags.get(path), self.etags.get(path)
+
+
+@pytest.mark.parametrize("essential", [False, True])
+def test_an_open_trains_repo_is_read_once_a_slots_checks_changed(
+    tmp_path: Path, essential: bool
+) -> None:
+    """R14: below the floor too, for a train that holds only an operator's PR, whose repo has
+    no live batch."""
+    from fr.triage.probe import checks_probes, issues_probe
+
+    current = {p: "E1" for r in (A, B) for p in (issues_probe(r), *checks_probes(r, "tip"))}
+    state = PacingState(
+        full_at=NOW - timedelta(minutes=1),
+        summary=dict(SUMMARY),
+        judgements_digest="d",
+        etags={A: dict(current), B: dict(current)},
+    )
+    pacer = _pacer(tmp_path, state)
+    kw: dict[str, object] = {"repos": [A, B], "facts": _facts(), "judgements": Judgements(),
+                             "digest": "d", "essential": essential,
+                             "tips": {A: ("tip",)}}  # fmt: skip
+    forge = _Probes(current)
+    assert pacer.plan(forge, **kw).kind == "quiet"  # type: ignore[arg-type]
+    assert forge.sent == [issues_probe(A), *checks_probes(A, "tip"), issues_probe(B)]
+    forge.etags = {**current, checks_probes(A, "tip")[0]: "E2"}
+    assert pacer.plan(forge, **kw).only == frozenset({A})  # type: ignore[arg-type]
+
+
+def test_the_board_watch_gets_neither_marks_nor_tips(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """R15: the board runs no queue, and shares pacing.json with a drive that stored marks."""
+    from fr.commands import triage_cmd
+    from fr.triage.model import Scope
+    from fr.triage.scope_config import scope_id
+
+    scope = Scope(kind="repo", target=A)
+    event = {"kind": "train_open", "at": NOW.isoformat(), "base": "m", "members": [{"batch": "b"}]}
+    built = {"kind": "queue_built", "at": NOW.isoformat(), "slot": 1, "sha": "tip",
+             "entry": {"batch": "b"}, "head": "h", "patch_id": "p", "base": "m",
+             "parent": "m"}  # fmt: skip
+    record = {"repo": A, "scope": scope_id(scope), "base": "m", "events": [event, built]}
+    (tmp_path / "judgements.yaml").write_text(
+        yaml.safe_dump({"schema": 18, "queues": [record]}), "utf-8"
+    )
+    pacer = _pacer(tmp_path, PacingState(queue_marks={A: "old"}))
+    seen: list[dict[str, object]] = []
+    monkeypatch.setattr(pacer, "plan", lambda forge, **kw: seen.append(kw))
+    for board in (True, False):
+        triage_cmd.plan_paced_pass(pacer, scope, tmp_path, None, essential=False, board=board)  # type: ignore[arg-type]
+    watch, drive = seen
+    assert (watch["marks"], watch["tips"]) == (None, {})
+    assert set(drive["marks"]) == {A} and drive["tips"] == {A: ("tip", "h")}  # type: ignore[call-overload]
+    state = replace(pacer.state, full_at=NOW, summary=dict(SUMMARY), judgements_digest="d")
+    pacer = _pacer(tmp_path, state)
+    plan = pacer.plan(_Probes({}), repos=[], facts=_facts(), judgements=Judgements(), digest="d",
+                      essential=False, board=True, marks=None)  # fmt: skip
+    assert plan.kind == "quiet"

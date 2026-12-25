@@ -47,7 +47,7 @@ from fr.triage.model import (
 )
 from fr.triage.operator_entries import carry_hand_back
 from fr.triage.placement_gate import UNREAD
-from fr.triage.probe import PassPlan, releasing_repos
+from fr.triage.probe import PassPlan, releasing_repos, retries_owed
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_comment import sync as queue_comments_sync
 from fr.triage.queue_exec import (
@@ -121,21 +121,29 @@ class QueueMixin(DriverState):
         )  # fmt: skip
         return QueueExecutor(ports)
 
+    def _unread_repos(self, facts: Facts, carried: Iterable[str]) -> set[str]:
+        """The repos this pass did not read, so what their queues owe is owed still: those the
+        collect *carried* or skipped, and those whose placement or clone could not be read.
+        One whose queue is held, or that has no clone here, was read: it is not among them."""
+        failed = {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
+        return {*carried, *(s.repo for s in facts.skipped), *failed}
+
     def _settled(
-        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]:
         """The pass's summary once its actions ran, the repos whose release-only train is
         unfinished (#2181), and those of them only the operator can move. Unfinished are the
         trains *plan* counted already, what the executor *left* after it was planned, and what
-        this pass held or could not read. Each is pending, but one not built, held, out of
-        reach or missing a required check `RELEASE_TRIES` passes in a row is blocked: whatever
-        stops it does not clear by itself (review d-r4, d-r6, d-r7)."""
+        this pass held or did not read (*unread*), a `release --retry` it has not seen too.
+        Each is pending, but one not built, held, out of reach or missing a required check
+        `RELEASE_TRIES` passes in a row is blocked: whatever stops it does not clear by itself
+        (review d-r4, d-r6, d-r7)."""
         counted = {q.repo for q in plan.queues if q.releasing}
-        unread = {s.repo for s in facts.skipped}
-        unread |= {r for r, p in self._placement_memo.items() if p.startswith(UNREAD)}
-        owed = releasing_repos(judgements, scope_id(self.scope))
+        scope = scope_id(self.scope)
+        owed = releasing_repos(judgements, scope)
         if self.pacer is not None:
             owed |= set(self.pacer.state.releasing)
+            owed |= retries_owed(judgements, scope, self.pacer.state.queue_marks)
         waiting = (owed & unread) | {r for r, how in left.items() if how == "unbuilt"}
         waiting |= {q.repo for q in plan.queues if q.release_held}
         waiting |= {r for r in counted if self._queue_needs.get(r)}  # a check never reported
@@ -157,13 +165,18 @@ class QueueMixin(DriverState):
             [f"the release of {r}" for r in stuck],
         )
 
-    def _record_pass(self, paced: PassPlan | None, summary: Summary, releasing: set[str]) -> None:
-        """What the next paced pass decides on: this one's *summary* and *releasing* repos."""
+    def _record_pass(
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
+    ) -> None:
+        """What the next paced pass decides on: this one's *summary* and *releasing* repos, and
+        the queue marks it planned on, but for the *unread* repos."""
         if self.pacer is not None and paced is not None:
             self.pacer.record_summary(
                 asdict(summary),
                 digest=paced.digest,
                 held=paced.dispatch_held is not None,
+                marks=paced.marks,
+                unread=unread,
                 releasing=releasing,
             )
 
