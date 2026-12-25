@@ -25,6 +25,11 @@ class ConfigError(TriageError):
     stops on it as a refusal (spec 2026-11-19-batch-train-truth R2)."""
 
 
+class SwitchError(TriageError):
+    """The switch that names a repo's configuration branch cannot be read or verified. The
+    text says what to do, and holds nothing of the triage configuration."""
+
+
 class NewerStateSchema(TriageError):  # noqa: N818 - the spec's name (R4)
     """A state file (`facts.json`, `judgements.yaml`) stamped with an integer schema above
     every schema this fr reads: a newer fr wrote it, and only newer code can read it (spec

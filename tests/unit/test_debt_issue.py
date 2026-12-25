@@ -607,6 +607,45 @@ def test_a_protection_refusal_of_the_configuration_names_its_reason(
     assert "check the default ref" not in line
 
 
+def test_the_whole_refusal_reaches_the_terminal(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The remedy and what follows from the refusal stand at the end of a long line."""
+    from fr.config.protection import fix_text
+
+    _authors(monkeypatch, error=ConfigError(f"fr-config is not protected; {fix_text('fr-config')}"))
+    r = runner.invoke(app, ["debt", "issue"])
+    text = " ".join(r.output.split())
+    assert "scripts/setup-config-app.sh" in text
+    assert "no other account's issues or comments count as fr's own" in text
+
+
+@pytest.mark.parametrize("case", ["grant", "malformed"])
+def test_a_refusal_of_the_quiet_switch_keeps_its_text(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """Neither a bare 404 nor "check .fr/triage.yaml": the switch is what to look at."""
+    from types import SimpleNamespace
+
+    from fr.triage import config_trust
+
+    sha = "a" * 40
+
+    class _Quiet:
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if ref == "fr-config" and path.endswith("settings.yaml"):
+                return "placement: quiet\n" if case == "grant" else "placement: [quiet\n"
+            raise FakeGhError("HTTP 404: Not Found")
+
+    if case == "grant":
+        monkeypatch.setattr(config_trust, "for_read", lambda *_: SimpleNamespace(sha=sha))
+    accounts, line = config_trust.trusted_accounts(_Quiet(), "o/r", None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and line is not None
+    said = f"cannot verify the quiet switch at {sha}; check access and renew the grant"
+    assert (said if case == "grant" else "its configuration switch cannot be read") in line
+    assert "check the default ref" not in line
+
+
 def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

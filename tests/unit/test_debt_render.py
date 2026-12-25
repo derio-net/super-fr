@@ -177,6 +177,12 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("access_token: token " + "a" * 40, "access_token: ***"),
         ("apiToken: Bearer abcdef next", "apiToken: *** next"),
         ("token: bearer", "token: ***"),
+        ("giteaToken: \x1b[32mtoken " + "a" * 40 + "\x1b[0m", "giteaToken: ***"),
+        ("apiToken: \x1b[32mBearer\x1b[0m abcdef next", "apiToken: *** next"),
+        ("giteaToken: [token " + "a" * 40 + "]", "giteaToken: ***"),
+        ("giteaToken: (token " + "a" * 40 + ")", "giteaToken: ***"),
+        ("giteaToken: `token " + "a" * 40 + "`", "giteaToken: ***"),
+        ("apiToken: [Bearer abcdef]", "apiToken: ***"),
         # super-fr#1852: any word that ends in `token` is a parameter name
         ("mytoken=3", "mytoken=***"),
     ],

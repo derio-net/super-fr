@@ -262,16 +262,18 @@ def reviewed_config(
     forge at its reviewed default ref when the forge serves one (`read_config_lenient`, the
     rule `fr triage collect` uses), else, on a plain forge, the reviewed tip of *root*'s
     configuration space (None without a checkout). None: no file, the defaults. A file that
-    cannot be decoded or validated is a `ConfigError` naming *purpose*, and so is a branch whose
-    protection refuses the file, with that refusal's text. A read that failed is
+    cannot be decoded or validated is a `ConfigError` naming *purpose*. A refusal of the branch
+    the file is on (its protection, the switch that names it) is one with that refusal's text,
+    redacted. A read that failed is
     told as itself, never as a configuration to fix: the forge's own errors (`FORGE_ERRORS`)
     pass through, and one behind a refusal (`_failed_read`: a file, the branch's rules, the
     fetch of its tip) is a `ForgeError` with its text."""
     from fr.config.protection import read_checked
     from fr.config.space import config_space, rel
+    from fr.debt.render import redact
     from fr.ghclient import declares_unsupported
     from fr.triage.collect import ClientForge, read_config_lenient
-    from fr.triage.errors import ConfigError, ForgeError
+    from fr.triage.errors import ConfigError, ForgeError, SwitchError
     from fr.triage.model import parse_triage_config
 
     try:
@@ -289,10 +291,13 @@ def reviewed_config(
     except (
         SettingsError, TriageError, UnicodeDecodeError, yaml.YAMLError, ValidationError,
     ) as exc:  # fmt: skip
-        if (failed := _failed_read(exc)) is not None:
+        failed = None if isinstance(exc, SwitchError) else _failed_read(exc)
+        if failed is not None:
             raise ForgeError(str(failed)) from exc
-        if isinstance(exc, ProtectionError):  # it names the branch and the remedy, no content
-            raise ConfigError(f"cannot use {rel('triage')} for {purpose}: {exc}") from exc
+        if isinstance(exc, (ProtectionError, SwitchError)):  # the remedy, and no content
+            raise ConfigError(
+                f"cannot use {rel('triage')} for {purpose}: {redact(str(exc))}"
+            ) from exc
         # YAML and validation errors can quote the configuration itself.
         raise ConfigError(
             f"cannot read or validate {rel('triage')} for {purpose}; "

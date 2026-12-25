@@ -322,7 +322,7 @@ def _trusted(
             )
     accounts, unread = trusted_accounts(client, slug, root, viewer)
     if unread is not None:
-        _warn(_clean(unread, 300))
+        _warn(_clean(unread, CONFIG_ERROR_LIMIT))  # whole: its end says what follows from it
     allowed = BOT_LOGINS | accounts
     out = []
     for i in found:
