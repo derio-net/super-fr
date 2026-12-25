@@ -176,7 +176,59 @@ steps:
           reviewer: EpicIntakeWordingReview
           findings: rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,rework-14,rework-15,rework-16,rework-17,rework-18,rework-19,rework-20,rework-21,rework-22
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T02:26:14+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T02:26:14+00:00'
+          ticket:
+            id: 52067349eed9ab6c04874f86697b5aaa286871ae14c5df6fe15051fdee27302a
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-intake
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-epic-intake--batch-epic-intake
+              followup: followup:2026-12-batch-epic-intake
+            effect: agent
+            inputs:
+              debug: fc1950b75fac3d726eb81d7c135a69c84ee0895dd9696434861bbb8c024b53c4
+              followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+            product_head: 1cdbcdc36c3abb402788ea8a695dfd769e8d528d
+            code_tree: 8ea156f3ac4b72536e561fe86d6aa291d1a0dc9b412f06e018109163713ca478
+            changes: []
+            predecessor: 19a5a865fd9e1302bfb34e5b57ba459d9735b7103504b39e10d9bb912e543119
+            revision: b5aeb6bb871652f05702ecaaa5b7969d9f3bccc487cb407b0caec38cf1f9dee5
+            transitions: []
+          harness: omp
+          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
