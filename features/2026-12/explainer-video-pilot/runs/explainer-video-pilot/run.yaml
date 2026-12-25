@@ -3,7 +3,7 @@ run: 2026-12-explainer-video-pilot
 workflow: fr-goal@2
 branch: feat/explainer-video-pilot
 started: '2026-12-25T19:40:27+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -177,8 +177,10 @@ steps:
           reviewer: SpecReviewer2
           findings: first-review-1,first-review-2,first-review-3,first-review-4,first-review-5,first-review-6,first-review-7,first-review-8,first-review-9,first-review-10,first-review-11,s12,s13
   plan:
-    state: running
-    at: '2026-12-25T20:17:19+00:00'
+    state: done
+    at: '2026-12-25T20:21:49+00:00'
+    emitted:
+      plan: plans/explainer-video-pilot
     units:
       step/plan:
         attempts:
@@ -227,8 +229,13 @@ steps:
               event: plan-table
               results:
                 spec: 4c8cd6258eb0b723a04a0a1c2842bbc3624576208d983954fa7694272e3f763d
+            receipt: 4ca3424fd659d471154babdd62497bc8a25c282437f034fe73a490d18f434920
+            results:
+              spec: 4c8cd6258eb0b723a04a0a1c2842bbc3624576208d983954fa7694272e3f763d
           harness: omp
           session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
+          returned: '2026-12-25T20:21:49+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:

@@ -43,10 +43,10 @@ tasks:
       Animate s06 to s09: one card splitting into three; the failing test, the weld with sparks, the same test passing; the red stop, the car rolling back and returning, the green release (the film's hero move, seen in full); the record writing itself, the stop, the resume. Look at stills of every beat and at the seams. Commit.
   - id: P2.T2.S4
     text: |-
-      Animate s10 to s12: the pull request filling in line by line; the click, and only then the dock turning from brass to green; the car leaving on the road at sunrise and the last line held for at least two seconds. Look at stills of every beat and at the seams. Commit.
+      Animate s10 to s12: the pull request filling in line by line; the button on screen being pressed, and only then the dock turning from brass to green; the car leaving on the road at sunrise and the last line held for at least two seconds. Look at stills of every beat and at the seams. Commit.
   - id: P2.T2.S5
     text: |-
-      Effects: recordings under CC0, or from HyperFrames' bundled library, for the actions the storyboard names (key tick, stamp, lamp switch, weld, stop, release, click, the car) and a very low factory hum from the moment the lamp goes out until the return, with its cut and its return in shot 9. Each one is under the voice, sits on its picture, and has its source, licence and hash in the README. A sound that has no fitting recording is left out and STORYBOARD.md says so. Commit.
+      Effects: recordings under CC0, or from HyperFrames' bundled library, for the actions the storyboard names (key tick, stamp, lamp switch, weld, stop, release, button press, the car) and a very low factory hum from the moment the lamp goes out until the return, with its cut and its return in shot 9. Each one is under the voice, sits on its picture, and has its source, licence and hash in the README. A sound that has no fitting recording is left out and STORYBOARD.md says so. Commit.
 - number: 3
   title: Review the film, then render
   steps:
