@@ -126,7 +126,8 @@ class Pacer:
         follows still plans (`record_digest`). Read whatever the pass's kind: the closing repos
         (`probe.closing_repos`, merge-truth R8) and, for a drive only, those with a close-out
         deadline passed (`probe.deadline_repos`), *releasing* (`probe.releasing_repos`, #2181)
-        and those whose queue *marks* (`probe.queue_marks`) changed. *tips*
+        those whose queue the last pass left work to try again (`PacingState.retrying`) and those
+        whose queue *marks* (`probe.queue_marks`) changed. *tips*
         (`probe.train_tips`) are probed, and their repos are live ones below the floor."""
         now = self._now()
         state = replace(self.state, summary=self.state.summary or {}) if board else self.state
@@ -136,7 +137,7 @@ class Pacer:
         always = probe.closing_repos(facts, judgements)
         if not board:  # the board starts no close-out and runs no train (review p1-r1)
             always |= probe.deadline_repos(facts, judgements, self.state.planned_at, now)
-            always |= {*releasing, *self.state.releasing}
+            always |= {*releasing, *self.state.releasing, *self.state.retrying}
         plan = probe.plan_pass(
             state if facts is not None else replace(state, full_at=None),
             now,
@@ -182,11 +183,13 @@ class Pacer:
         marks: Mapping[str, str],
         unread: Collection[str],
         releasing: Iterable[str] = (),
+        retrying: Iterable[str] = (),
     ) -> None:
         """The planned pass's summary, which a quiet pass reports as its own (R9), the
         judgements it planned on, whether it held its dispatches for the quota (a pass back
         above the floor after a held one is never quiet, p2-r3), and the repos whose release
-        it left unfinished (*releasing*), which the next pass reads. It stores the queue *marks*
+        it left unfinished (*releasing*) or whose queue it left work to try again (*retrying*),
+        which the next pass reads. It stores the queue *marks*
         of the repos it read; an *unread* one keeps its old mark, so its change stays owed."""
         kept = {r: m for r, m in self.state.queue_marks.items() if r in unread}
         kept |= {r: m for r, m in marks.items() if r not in unread}
@@ -194,7 +197,7 @@ class Pacer:
             replace(
                 self.state, summary=dict(summary), judgements_digest=digest, held_for_quota=held,
                 planned_at=self._planning_at or self._now(), releasing=tuple(sorted(releasing)),
-                queue_marks=kept,
+                retrying=tuple(sorted(retrying)), queue_marks=kept,
             )
         )  # fmt: skip
 

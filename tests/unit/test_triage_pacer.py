@@ -160,7 +160,11 @@ def test_pacing_json_with_no_marks_or_a_bad_one_keeps_the_rest(tmp_path: Path) -
         path.write_text(json.dumps({**data, "queue_marks": marks}))
         state, problem = pacing_state.load(tmp_path)
         assert (state.queue_marks, state.judgements_digest, problem) == (kept, "d", None)
-    del data["queue_marks"]  # an older fr's file
+    for again, kept_again in (([A, 7], (A,)), ("x", ()), (None, ())):
+        path.write_text(json.dumps({**data, "retrying": again}))
+        state, problem = pacing_state.load(tmp_path)
+        assert (state.retrying, state.judgements_digest, problem) == (kept_again, "d", None)
+    del data["queue_marks"], data["retrying"]  # an older fr's file
     path.write_text(json.dumps(data))
     assert pacing_state.load(tmp_path)[0] == PacingState(judgements_digest="d")
 

@@ -364,8 +364,9 @@ is true now, not from what it remembers. In order, a pass:
     repo, a later one does, and a driver that still owes a retried release does not end as
     done. The other is a result for an open train: while one is testing, the driver asks for
     the checks of each combination and of its pull requests, so the first pass after the
-    result lands the train or hands a pull request back. A build or a landing that did not go
-    through, because of a failed push for example, is tried again on the next pass.
+    result lands the train or hands a pull request back. Work on a queue that did not go
+    through, a failed push for example, is tried again on the next pass, ten times at most.
+    After that the driver tries it again every 15 minutes.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the

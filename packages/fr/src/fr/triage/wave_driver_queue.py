@@ -75,12 +75,17 @@ from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
 from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError
-from fr.triage.wave_queue import QueueAction, QueuePlan
+from fr.triage.wave_queue import REPORT_KINDS, QueueAction, QueuePlan
 from fr.verification.lifecycle import ObligationsUnknownError
 
 RELEASE_TRIES = 10
 """Passes in a row an owed release may go unbuilt before it is the operator's, as many as the
-loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`)."""
+loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`), or a queue's other work be
+tried again on the next pass (`_record_pass`)."""
+
+_NOT_TRIED_AGAIN: frozenset[str] = REPORT_KINDS | {"queue-release-train"}
+"""The queue actions that are no work to try again: a report, and the question whether a release
+is owed, whose unfinished answer is `releasing`'s."""
 
 
 class QueueMixin(DriverState):
@@ -129,17 +134,16 @@ class QueueMixin(DriverState):
         return {*carried, *(s.repo for s in facts.skipped), *failed}
 
     def _settled(
-        self, plan: Pass, judgements: Judgements, ran: Mapping[str, QueueExecutor], unread: set[str]
+        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]:
         """The pass's summary once its actions ran, the repos whose release-only train is
         unfinished (#2181), and those of them only the operator can move. Unfinished are the
-        trains *plan* counted already, what the executors that *ran* left of one, and what
+        trains *plan* counted already, what the executor *left* after it was planned, and what
         this pass held or did not read (*unread*), a `release --retry` it has not seen too.
         Each is pending, but one not built, held, out of reach or missing a required check
         `RELEASE_TRIES` passes in a row is blocked: whatever stops it does not clear by itself
         (review d-r4, d-r6, d-r7)."""
         counted = {q.repo for q in plan.queues if q.releasing}
-        left = {repo: e.release_left for repo, e in ran.items() if e.release_left}
         scope = scope_id(self.scope)
         owed = releasing_repos(judgements, scope)
         if self.pacer is not None:
@@ -167,19 +171,29 @@ class QueueMixin(DriverState):
         )
 
     def _record_pass(
-        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str],
-        ran: Mapping[str, QueueExecutor],
-    ) -> None:  # fmt: skip
-        """What the next paced pass decides on: this one's *summary* and *releasing* repos, and
-        the queue marks it planned on, but for the *unread* repos. A repo whose executor, of
-        those that *ran*, must try again keeps no mark, so the next pass reads it."""
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
+    ) -> None:
+        """What the next paced pass decides on: this one's *summary* and *releasing* repos, the
+        queue marks it planned on, but for the *unread* repos, and the repos it must read to try
+        a queue's work again. A try that failed moves no check and may record no event, so
+        nothing else would wake a pass. After `RELEASE_TRIES` in a row with no change of the
+        queue the repo waits for the full pass, so what can never succeed costs no more."""
         if self.pacer is not None and paced is not None:
+            again = self._queue_again | (unread & set(self.pacer.state.retrying))
+            tries = self._queue_tries  # changed in place: a repo with no work left starts again
+            for repo in tries.keys() - again:
+                del tries[repo]
+            for repo in again:
+                mark = paced.marks.get(repo)
+                last, n = tries.get(repo, (mark, 0))
+                tries[repo] = (mark, n + 1 if last == mark else 1)
             self.pacer.record_summary(
                 asdict(summary),
                 digest=paced.digest,
                 held=paced.dispatch_held is not None,
-                marks={r: m for r, m in paced.marks.items() if r not in ran or not ran[r].retry},
+                marks=paced.marks,
                 unread=unread,
+                retrying=[r for r, (_, n) in tries.items() if n < RELEASE_TRIES],
                 releasing=releasing,
             )
 
@@ -453,6 +467,7 @@ class QueueMixin(DriverState):
         """R24: before the pass reads anything, finish what a killed driver left in each
         queue repo's current record. Whether it wrote."""
         wrote = False
+        self._queue_again = set()
         owned = {q.repo for q in judgements.queues}  # only a repo the queue has a record of
         for repo in sorted((set(facts.repos) & owned) - set(skip)):
             if self._queue_refusal(facts, repo):
@@ -467,7 +482,10 @@ class QueueMixin(DriverState):
             except GitError as exc:
                 self._report_once(f"queue-resume\0{repo}\0{exc}",
                                   f"{repo}: the queue could not resume: {exc}")  # fmt: skip
+                self._queue_again.add(repo)
                 continue
+            if lines:  # not all of it may have gone through
+                self._queue_again.add(repo)
             for line in lines:
                 self.ports.say(line)
             wrote = wrote or bool(lines)  # a landing or a lost slot recorded, or a re-push
@@ -503,6 +521,7 @@ class QueueMixin(DriverState):
                     f"{repo}: its merge queue was not read this pass: the default branch or "
                     f"its base could not be read: {exc}",
                 )  # fmt: skip
+                self._queue_again.add(repo)
                 continue
             record = self._queue_record(judgements, repo)
             if record is None or queue_config(block).ci == "none":
@@ -513,6 +532,7 @@ class QueueMixin(DriverState):
             except TriageError as exc:
                 self._report_once(f"checks-unread\0{repo}\0{exc}",
                                   f"{repo}: required checks unread: {exc}")  # fmt: skip
+                self._queue_again.add(repo)
                 continue
             read, needs, events = read_proven_slots(
                 client, checkout, repo, record, required, default_now=bases[repo],
@@ -631,7 +651,10 @@ class QueueMixin(DriverState):
     def _queue_gate(self, qplan: QueuePlan, facts: Facts) -> QueuePlan:
         """The pass's own word on a queue plan: a repo that cannot run the queue is held
         (R7, R20, R35); a check that never reported is a Need (R7); with --yes, the last
-        landing's `post_merge` and read-back gate the next one (R33, R35)."""
+        landing's `post_merge` and read-back gate the next one (R33, R35). A repo with planned
+        work, which this word may hold and the executor may not get through, is read again."""
+        if any(a.kind not in _NOT_TRIED_AGAIN for a in qplan.actions):
+            self._queue_again.add(qplan.repo)
         refusal = self._queue_refusal(facts, qplan.repo) or self._landing_hold(facts, qplan.repo)
         if refusal is not None:
             return held_plan(qplan, refusal)

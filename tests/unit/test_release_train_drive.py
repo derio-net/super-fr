@@ -608,47 +608,98 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
     assert planned in {a.kind for a in world.queue_plans}, (out, world.queue_plans)
 
 
-@pytest.mark.parametrize("why", ["transient", "lease", "wait", "not built", "not authorized"])
-def test_a_train_the_executor_must_try_again_is_tried_on_every_pass(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, why: str
-) -> None:
-    """Review p1-r1: no event and no check moves after such a try, so the passes after it were
-    quiet, and the next try came with the full pass 15 minutes later."""
+AGAIN = [
+    "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
+    "not authorized, no record",
+]  # fmt: skip
+
+
+def _must_try_again(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: Any, why: str
+) -> list[str]:
+    """Batch b1 in a train whose build, slot push or landing never goes through, for *why*,
+    over the real executor. Returns the tries as they are made."""
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import GitError
 
-    unbuilt = PR_TRAIN.replace(BUILT, "")
-    _open_pr_train(tmp_path, world, unbuilt if why == "not built" else PR_TRAIN)
+    queue = {"not built": PR_TRAIN.replace(BUILT, ""), "not authorized, no record": ""}
+    _open_pr_train(tmp_path, world, queue.get(why, PR_TRAIN))
     tries: list[str] = []
+    real = queue_exec.QueueExecutor
 
     def land(*a: Any, **kw: Any) -> LandResult:
         tries.append(why)
         return LandResult(why, detail="try again")  # type: ignore[arg-type]
 
-    def build(*a: Any, **kw: Any) -> Any:
+    def fails(*a: Any, **kw: Any) -> Any:
         tries.append(why)
         raise GitError("the remote hung up")
 
     def refused(self: Any) -> None:
         tries.append(why)
-        raise TriageError("the lease could not be read")
+        raise TriageError("the grant could not be read")
 
-    real = queue_exec.QueueExecutor
+    def paused(self: Any, plan: Any, record: Any, batches: Any) -> Any:
+        tries.append(why)
+        return queue_exec.pause_landings(plan, "#100 was not read; read again next pass")
+
     monkeypatch.setattr(wave_driver_queue, "QueueExecutor", real)
-    monkeypatch.setattr(real, "resume", lambda self, *a: [])
+    if why == "not pushed":  # recorded as built, never on the remote: `resume` pushes it
+        monkeypatch.setattr(real, "main_now", lambda self: MAIN)
+        for name, stub in {"remote_sha": lambda ref: None, "has_commit": lambda sha: True,
+                           "push_leased": fails}.items():  # fmt: skip
+            monkeypatch.setattr(checkout, name, stub, raising=False)
+    else:
+        monkeypatch.setattr(real, "resume", lambda self, *a: [])
+    monkeypatch.setattr(real, "gate", paused if why == "paused" else lambda self, plan, *a: plan)
     monkeypatch.setattr(real, "_trees_unproven", lambda self, a, r: "")
     monkeypatch.setattr(real, "_release_changed", lambda self, a, r: "")
-    if why == "not authorized":
+    if why.startswith("not authorized"):
         monkeypatch.setattr(real, "_authorize", refused)
     monkeypatch.setattr(queue_exec, "landings_from", lambda *a: ["b1"])
     monkeypatch.setattr(queue_exec, "land_push", land)
-    monkeypatch.setattr(queue_exec, "build", build)
+    monkeypatch.setattr(queue_exec, "build", fails)
     monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
+    slot = PENDING if why == "not pushed" else GREEN
     monkeypatch.setattr(
-        wave_driver_queue, "read_proven_slots", lambda *a, **kw: ({TIP: GREEN}, [], [])
+        wave_driver_queue, "read_proven_slots", lambda *a, **kw: ({TIP: slot}, [], [])
     )
+    return tries
+
+
+@pytest.mark.parametrize("why", AGAIN)
+def test_queue_work_that_did_not_go_through_is_tried_again_on_the_next_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any, why: str
+) -> None:
+    """R14a: no event and no check moves after such a try, so the passes after it were quiet,
+    and the next try came with the full pass 15 minutes later."""
+    tries = _must_try_again(tmp_path, world, checkout, monkeypatch, why)
     rig = _rig(monkeypatch, world, tmp_path, passes=4)
-    rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-green")
+    rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-same")
     _, out = rig.drive(tmp_path)
     assert len(tries) == len(rig.naps) == 4, (tries, out)
     assert "quiet:" not in out
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_queue_work_that_never_goes_through_ends_in_the_full_passes(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: Any, monkeypatch: Any,
+    moved: bool,
+) -> None:  # fmt: skip
+    """R14a: a build that can never succeed is not made on every pass for ever; a change of the
+    queue starts the count again."""
+    tries = _must_try_again(tmp_path, world, checkout, monkeypatch, "not built")
+    world.pr(7, "fix/x", [])
+    rig = _rig(monkeypatch, world, tmp_path, passes=RELEASE_TRIES + 4)
+    done = [0]
+
+    def reshape(facts: Any) -> Any:
+        done[0] += 1
+        if moved and done[0] == RELEASE_TRIES - 1:
+            _write_add(tmp_path)
+        return facts
+
+    rig.reshape = reshape
+    _, out = rig.drive(tmp_path)
+    assert len(tries) == (RELEASE_TRIES + 4 if moved else RELEASE_TRIES), out
+    assert ("quiet:" in out) is not moved

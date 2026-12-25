@@ -615,7 +615,7 @@ class RecordingQueue:
         self.trials: dict[tuple[str, str, str], tuple[str, ...]] = {}  # queue-overlap-authority
         self.quiet: set[str] = set()  # review p2-r3: lines that never count as acting
         self.release_left = ""
-        self.cut_short = self.retry = False
+        self.cut_short = False
 
     def main_now(self) -> str:
         return "m0" * 20

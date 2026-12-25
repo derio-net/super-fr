@@ -153,6 +153,8 @@ class DriverState(Protocol):
     _first_seen: dict[str, datetime]
     _placement_memo: dict[str, str]
     _release_tries: dict[str, int]
+    _queue_again: set[str]
+    _queue_tries: dict[str, tuple[str | None, int]]
     _ci: dict[str, bool]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
@@ -370,16 +372,11 @@ class DriverState(Protocol):
     def _unread_repos(self, facts: Facts, carried: Iterable[str]) -> set[str]: ...
 
     def _settled(
-        self, plan: Pass, judgements: Judgements, ran: Mapping[str, QueueExecutor], unread: set[str]
+        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]: ...
 
     def _record_pass(
-        self,
-        paced: PassPlan | None,
-        summary: Summary,
-        releasing: set[str],
-        unread: set[str],
-        ran: Mapping[str, QueueExecutor],
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
     ) -> None: ...
 
     def _queue_comments(self, facts: Facts, qplan: QueuePlan) -> list[str]: ...
