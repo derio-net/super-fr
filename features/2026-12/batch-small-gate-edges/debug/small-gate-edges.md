@@ -20,3 +20,8 @@ Checkout.push_leased to an unresolvable host: refs/heads/fix/x raises TransientP
 ### cause-2231 · root-cause · The omp write extractor treats every value under a path key as a file
 
 packages/fr-omp-extension/src/paths.ts writePaths returns keyedPaths unfiltered, so an omp internal address is resolved against the session directory. omp's write documentation: agent:// sends a message, proc://<id>/kill stops a job, proc://<id>/mode sets persistence, and plain proc://<id> sends text to a service's stdin (which may be a shell); local:// and vault:// are files, conflict:// rewrites repo files, cfg:// changes omp settings and may save a settings file, ssh:// writes a remote file, mcp:// is whatever the server does. An unknown scheme is refused by omp itself.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-2229 created=2026-12-25T09:27:43+00:00 -->
+### cause-2229 · root-cause · Nothing left in the checkout names the removed file, and the stated limits omit it
+
+In an ambiguous directory a removal is counted only through _deleted_code_paths, which reads git diff and the branch's log. reset and amend take the commit out of that log; a staged-only file was never in a commit; assume-unchanged and skip-worktree entries are hidden from git diff. The docstring's THE STATED LIMITS names only untracked files and ctime-only changes. Naming the first two would need the reflog as a second history (more refusals after ignored churn, the false positive gh#1980 removed), and a staged-only file cannot be named at all.
