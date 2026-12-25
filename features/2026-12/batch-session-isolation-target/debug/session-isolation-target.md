@@ -90,3 +90,8 @@ The page names every command that must pick a mode; adopt now reads the file onl
 ### d-r5-resolved · finding [fixed] · resolves d-r5: the fr-brainstorming skill's no-profile HARD STOP exemption, the .claude/rules mirror and AGENTS.md still name only FR_ISOLATION_TARGET, not the hosts.yaml setting
 
 All three name the host file key; the mirrors are regenerated.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-25T07:07:24+00:00 state=fixed resolves=d-r6 answered_by=operator -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: The plain herdr restart still types a bare claude, and prints a bare omp
+
+The operator chose to fix it here. The plain herdr restart types command claude ..., and the omp by-hand line starts with command.
