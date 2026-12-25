@@ -164,3 +164,8 @@ The test asserts git no longer lists the worktree after `down`.
 ### review-debug · review · Independent review of the final head: nothing raised
 
 IsolationTargetReviewFive read origin/main...HEAD at f5e0c8fd97, the declaration included, and raised none. Four earlier reviews of earlier heads raised d-r1 to d-r14: d-r6 was fixed on the operator's word, d-r12 is out of scope, the rest are fixed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved-2 created=2026-12-25T07:39:55+00:00 state=open resolves=d-r12 tracked_by=https://github.com/derio-net/super-fr/issues/2237 -->
+### d-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2237] · resolves d-r12: after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2237.
