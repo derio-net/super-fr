@@ -1170,8 +1170,10 @@ steps:
           findings: l-tests-r21
           lenses: docs-accuracy=20:none;errors=28:none;security=20:none;tests=36:l-tests-r21
   deliver:
-    state: running
-    at: '2026-12-25T12:10:07+00:00'
+    state: done
+    at: '2026-12-25T12:39:57+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2244
     units:
       step/deliver:
         attempts:
@@ -1283,8 +1285,20 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2244
+            receipt: 1eeeffce4d0f0257aa78feea6326419d98d425858e071ba9564f52a441ce9f4c
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T12:36:41+00:00'
+          outcome: done
+        evidence:
+          tests: ci:60abf13cfe6470c26f7d34a1ac9f60fe40931934+ea4aed0d0f7035668544abe6b234222ba7eca5ae;proof=03c312a614df5ba82eb5271d7770b7bd7d22cdc7.6174fa63c00607445486c3a175df5bf9d6729fe8a3481a363561ab8d80f2c64f;tree=c8f44ca43eb2c0edece74a446a5bce5cc7235064cc664a668afb3b89f9495bd6
+          walk: 20261225T123056Z.log@acbd53f55844
+          proportionality: ea4aed0d0f7035668544abe6b234222ba7eca5ae:c3389e7833e753fb9aa9a3a1a1ce6f4297975e60db66b9e654376917ba25da36
+          docs: ea4aed0d0f7035668544abe6b234222ba7eca5ae:e74addaa7795b42745b087e9ab90ccf7681d13a83801cfcf2a79ebc9d0376a55
+          visual: queue-report-fits-phone:4:a7c9509f2308
+          settle: managed
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
