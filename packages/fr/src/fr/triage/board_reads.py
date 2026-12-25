@@ -7,7 +7,7 @@ failed only on cancelled jobs, and whether a repo's git settings ask. `read_boar
 them for one render, and only where they can change it: the label's adder and the pushes only for a
 labelled PR with no recorded approval, the PR's base and check runs only for a red PR not
 yet handed back at its head, the settings only for a repo with a configured queue and an
-open batch PR. It decides nothing itself: it calls the driver's rules
+open batch PR or one the operator added. It decides nothing itself: it calls the driver's rules
 (`approval.first_refusal`, `ci_rerun.read_verdict` with `ci_rerun.gates_for`,
 `git_policy.writer.refuse_unattended_under_ask`). It writes nothing to the forge.
 
@@ -41,10 +41,12 @@ from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import checks_verdict, default_selection
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict, rerun_verdict
+from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.label_trust import Trusted, TrustReader, Unread, label_trusted
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import Facts, Judgements, PullRequest
+from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
 
@@ -194,7 +196,8 @@ def read_board(
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
     reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_of, notes,
                      ci_none, rerun_memo)  # fmt: skip
-    holds = _holds(queue, facts, clone_of, notes)
+    queued = {e.pr.repo for e in queue} | _operator_repos(facts, judgements)
+    holds = _holds(queued, facts, clone_of, notes)
     return BoardReads(approvals, reruns, holds, notes.lines())
 
 
@@ -309,16 +312,27 @@ def _rerun_verdict(
     return verdict, forge.error, "".join(unread)
 
 
+def _operator_repos(facts: Facts, judgements: Judgements) -> set[str]:
+    """The repos whose queue holds a PR the operator added (`fr triage queue add`)."""
+    from fr.triage.operator_entries import offline_operator
+
+    try:
+        scope = scope_id(facts.scope)
+    except TriageError:
+        return set()
+    return set(offline_operator(facts, judgements, facts.repos, scope)[0])
+
+
 def _holds(
-    queue: list[QueueEntry],
+    repos: Collection[str],
     facts: Facts,
     clone_of: Callable[[str], _Clone],
     notes: _Notes,
 ) -> dict[str, str]:
-    """R3: each repo with a configured queue and an open batch PR that the driver holds
+    """R3: each of *repos* with a configured queue that the driver holds
     because its git settings ask, or cannot be read; a repo with no clone is a note."""
     out: dict[str, str] = {}
-    for repo in sorted({e.pr.repo for e in queue}):
+    for repo in sorted(repos):
         block = facts.config_for(repo).queue
         if block is None or block.ci is None:
             continue  # no queue plans for it: nothing a hold could change

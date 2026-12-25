@@ -119,6 +119,8 @@ def test_a_malformed_host_is_refused(host: str) -> None:
         ("http://me:opaque-secret@github.com/o/r", {}),
         ("https://github.com/o/r/issues/1?access_token=opaque-secret", {}),
         ("https://github.com/o/r/issues/1#access_token=opaque-secret", {}),
+        ("https://github.com/o/r/issues/1#key=opaque-secret", {}),
+        ("https://github.com/o/r/issues/1?opaque-secret", {}),
         ("me:opaque-secret@github.com/o/r/issues/1", {}),
         ("ghp_opaque" + "d" * 36, {}),
         ("o/r#1", {"host": "me:opaque-secret@github.com"}),

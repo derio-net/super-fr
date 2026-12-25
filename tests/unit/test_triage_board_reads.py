@@ -1086,3 +1086,17 @@ def test_the_queue_list_says_it_does_not_read_the_last_final(
     said = " ".join(result.stdout.split())
     assert "x waiting:" in said and "fr triage queue list does not read it" in said, said
     assert "only from the clone it runs in" not in said
+
+
+def test_a_queue_with_only_an_operators_pr_shows_its_hold(clone: Path) -> None:
+    """l-docs-accuracy-r19: the driver holds the repo whoever put the PR in its queue."""
+    from fr.triage.scope_config import scope_id
+
+    land_on_main(clone, "git:\n  pr: ask\n")
+    f, jd = _world(state="MERGED")
+    assert _read(f, jd, clone=clone)[0].holds == {}  # an empty queue: nothing to hold
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 17}
+    raw["queue_requests"] = [{"kind": "queue_add", "at": "2026-10-01T12:00:00Z", "repo": REPO,
+                              "scope": scope_id(f.scope), "pr": 7, "by": "op"}]  # fmt: skip
+    reads, forge, _ = _read(f, Judgements.model_validate(raw), clone=clone)
+    assert "git.pr: ask" in reads.holds[REPO] and forge.calls == []
