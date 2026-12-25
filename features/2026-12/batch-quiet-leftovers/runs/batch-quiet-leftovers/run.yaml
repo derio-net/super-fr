@@ -6,7 +6,52 @@ started: '2026-12-25T00:18:15+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-25T00:19:05+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-25T00:19:05+00:00'
+          ticket:
+            id: 2697d3def5b584a480bb8c33a26fcc6488c5a8500426993de9a5fbd1a1f36a15
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+            code_tree: fdb62ff2664240ed85dddb075955deca0c0891988107686756089e66123fc65a
+            changes: []
+            predecessor: 8d32074b3fb4077547237a11a79888fe204d9db98fb18037ad911d9f1f9862df
+            revision: ee91fe4ba9f6eea4c6369008beeea2605cced45888f0065d33adb2ea56346b35
+            transitions: []
+          harness: omp
+          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
   review:
     state: pending
   deliver:
