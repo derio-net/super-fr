@@ -5,3 +5,8 @@
 ### repro-forge · repro · gate pass, gate backfill, release status and the Definition of Done read a self-hosted GitLab as GitHub
 
 tests/unit/test_forge_choice_target.py, red at fc0ecb5c7e: a checkout declaring forge type gitlab with a self-hosted origin gets 'GitHub host ... is not one gh is logged into'.
+
+<!-- fr:journal kind=repro scope=debug id=repro-registration created=2026-12-25T14:09:27+00:00 -->
+### repro-registration · repro · up cannot open a branch whose folder was deleted once gc retired the record
+
+tests/unit/test_isolation_leftover_registration.py, red at fc0ecb5c7e. Own path: 'missing but already registered worktree'. A workspace made at a custom --path: 'already used by worktree at'.
