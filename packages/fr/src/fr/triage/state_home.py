@@ -262,10 +262,14 @@ def hold_shared(cache: Path) -> None:
     path = _move_lock_path(cache)
     if str(path) in _SHARED:
         return
+
+    def refused(exc: Exception) -> TriageError:
+        return TriageError(f"cannot take the move lock {path}: {exc}; {LOCK_DIR_HINT}")
+
     try:
         handle = os.fdopen(open_lock_file(path), "a")
     except (FileLockUnsafe, OSError) as exc:
-        raise TriageError(f"cannot take the move lock {path}: {exc}; {LOCK_DIR_HINT}") from exc
+        raise refused(exc) from exc
     deadline = time.monotonic() + MOVE_WAIT_SECONDS
     while True:
         try:
@@ -279,6 +283,9 @@ def hold_shared(cache: Path) -> None:
                     f"{MOVE_WAIT_SECONDS:g}s ({path}); run the command again"
                 ) from None
             time.sleep(0.1)
+        except OSError as exc:  # a filesystem that cannot lock (ENOLCK, ENOTSUP): no wait
+            handle.close()
+            raise refused(exc) from exc
     _SHARED[str(path)] = handle
 
 

@@ -502,6 +502,49 @@ def test_a_move_lock_that_cannot_be_used_names_the_variable(
         state_home.release_shared()
 
 
+@pytest.mark.parametrize("take", ["hold_shared", "move_lock", "replacement", "state_write"])
+def test_a_filesystem_that_cannot_lock_is_a_refusal_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, take: str
+) -> None:
+    """`flock` failing with no contention (ENOTSUP, ENOLCK) is a refusal naming the
+    variable, never a traceback and never a wait; the lock file's descriptor is closed."""
+    import errno
+    import fcntl
+
+    from fr.triage import state_home
+    from fr.triage.errors import TriageError
+
+    def flock(fd: object, op: int) -> None:
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    def sleep(seconds: float) -> None:
+        pytest.fail("waited on a filesystem that cannot lock")
+
+    cache, target = tmp_path / "cache" / "scope", _state(tmp_path)
+    monkeypatch.setattr(fcntl, "flock", flock)
+    monkeypatch.setattr(state_home.time, "sleep", sleep)
+    before = set(os.listdir("/dev/fd"))
+    try:
+        with pytest.raises(TriageError, match="FR_TRIAGE_LOCK_DIR") as raised:
+            if take == "hold_shared":
+                state_home.hold_shared(cache)
+            elif take == "move_lock":
+                with state_home._move_lock(cache):
+                    pytest.fail("moved with no lock")
+            elif take == "replacement":
+                with operation_lock.replacement_scope_lock(target):
+                    pytest.fail("entered with no lock")
+            else:
+                with state_write_lock(target, wait=60, say=print, what="x", sleep=sleep):
+                    pytest.fail("wrote with no lock")
+    finally:
+        state_home.release_shared()
+    if take == "hold_shared":
+        assert str(raised.value).startswith("cannot take the move lock ")
+    assert "Operation not supported" in str(raised.value)
+    assert set(os.listdir("/dev/fd")) == before
+
+
 def test_an_empty_lock_dir_setting_means_the_default_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
