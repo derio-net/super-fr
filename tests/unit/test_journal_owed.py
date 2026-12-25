@@ -387,3 +387,73 @@ def test_filing_the_earlier_entry_names_the_one_that_superseded_it() -> None:
     (refusal,) = plan.refusals
     assert "superseded by test-plan-step-1-2" in refusal
     assert plan.owed == ()
+
+
+def _owed_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A repository on a branch whose spec journal owes step 1 twice, filed at the first."""
+    root = _repo(tmp_path)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    path = _write(root, [first, filed, second])
+    git("add", "-A")
+    git("commit", "-qm", "seed")
+    git("checkout", "-qb", "feat/x")
+    monkeypatch.chdir(root)
+    return root, path
+
+
+def test_resolving_a_superseded_owed_entry_is_refused_and_leaves_the_issue_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import journal_cmd
+
+    discharged: list[object] = []
+    monkeypatch.setattr(journal_cmd, "discharge_filed", lambda *a: discharged.append(a))
+    _, path = _owed_twice(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    argv = ["journal", "resolve", "--scope", "spec", "--slug", "2026-10-11-x", "--state", "fixed",
+            "--note", "ran it", "--id"]  # fmt: skip
+
+    res = runner.invoke(app, [*argv, "test-plan-step-1"])
+
+    assert res.exit_code == 2, res.output
+    assert "superseded by test-plan-step-1-2" in " ".join(res.output.split())
+    assert path.read_bytes() == before and discharged == []
+
+    res = runner.invoke(app, [*argv, "test-plan-step-1-2"])
+    assert res.exit_code == 0, res.output
+    assert open_owed_ids(parse_journal(path.read_text())) == [] and len(discharged) == 1
+
+
+@pytest.mark.parametrize("may_discharge", [True, False], ids=["a verb", "a step record"])
+@pytest.mark.parametrize("how", ["resolves", "filed_as"])
+def test_no_record_resolves_or_files_a_superseded_owed_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, may_discharge: bool, how: str
+) -> None:
+    from fr.record import apply as engine
+    from fr.record.model import JournalItem, Resolution, StepRecord
+
+    root, path = _owed_twice(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    if how == "resolves":
+        record = StepRecord(
+            resolves=(Resolution(id="test-plan-step-1", state="fixed", body="ran it"),)
+        )
+    else:
+        filing = {"kind": "finding", "id": "r1", "title": "resolves it", "body": "Filed.",
+                  "state": "open", "resolves": "test-plan-step-1",
+                  "filed_as": "derio-net/super-fr#13"}  # fmt: skip
+        record = StepRecord(journal=(JournalItem.model_validate(filing),))
+    target = engine.RecordTarget(
+        journal_scope="spec", journal_slug="2026-10-11-x", journal_file=path,
+        message="m", discharges_owed=may_discharge,
+    )  # fmt: skip
+    with pytest.raises(engine.RecordRefusedError, match="superseded by test-plan-step-1-2"):
+        engine.apply_record(root, None, record, target=target)
+    assert path.read_bytes() == before
