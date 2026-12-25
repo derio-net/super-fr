@@ -474,3 +474,8 @@ Older than this change; tracked with lv-out-2.
 ### lv-out-1-resolved-2 · finding [out-of-scope] · resolves lv-out-1: A git timeout while settings are read gives the defaults, so the driver can push in a repo set to `git.push: ask`
 
 The operator: file it as its own issue; other commands depend on that fallback.
+
+<!-- fr:journal kind=finding scope=plan id=lv-out-2-resolved-2 created=2026-12-25T16:58:14+00:00 state=open resolves=lv-out-2 out_of_scope=true answered_by=operator -->
+### lv-out-2-resolved-2 · finding [out-of-scope] · resolves lv-out-2: The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
+
+The operator: file them as one follow-up issue.
