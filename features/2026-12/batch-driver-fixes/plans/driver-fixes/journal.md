@@ -504,3 +504,8 @@ One of the items of #2254, which the operator chose to file as one issue.
 ### l-docs-accuracy-r3-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r3: docs/explainers/fr-wave-driver.md:664 and fr-triage SKILL.md:102 say every conflicting open batch PR outside the queue is tried early, but batch_drive.py:1284-1288 leaves out gated PRs on the waiting list
 
 One of the items of #2254, which the operator chose to file as one issue.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved-2 created=2026-12-25T16:59:38+00:00 state=open resolves=l-errors-r1 tracked_by=derio-net/super-fr#2254 -->
+### l-errors-r1-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-errors-r1: approval.py:380,387: the once-only keys of a refused approval hold no cause, so a first failed read silences the real refusal (labeller lacks write) at the same head
+
+One of the items of #2254, which the operator chose to file as one issue.
