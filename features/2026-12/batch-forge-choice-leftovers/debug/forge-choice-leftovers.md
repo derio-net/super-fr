@@ -170,3 +170,8 @@ An entry that is bisecting is left alone, like one that is rebasing. Tested at b
 ### earlier-7-resolved · finding [fixed] · resolves earlier-7: An SCP-style GitHub Enterprise origin without forge.host still sends configuration-change and move calls to github.com
 
 Fixed here on the operator's word: an undeclared SSH-style GitHub origin is taken as an instance when gh is logged in to its host, which an SSH alias never is. Tested both ways.
+
+<!-- fr:journal kind=finding scope=debug id=ci-first-run created=2026-12-25T16:54:44+00:00 state=fixed review_scope=in -->
+### ci-first-run · finding [fixed] (reviewer: in scope) · The first CI run failed on two mistakes of this change
+
+The new registration tests committed without a git identity, which CI does not have; the fixture now sets one. The change fragment was in .changes/, and under quiet it belongs in the feature's root on fr; it is there now.
