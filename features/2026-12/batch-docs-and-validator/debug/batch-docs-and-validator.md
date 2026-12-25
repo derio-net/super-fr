@@ -15,3 +15,8 @@ Refuted. Three causes: the validator, the docs-check renderer, and prose that fe
 ### cause-validator · root-cause · validate-plans.sh trusts the environment for the format file and never reads the workspace marker
 
 The unset at the top of the fr answer covers the three plans directories but not FR_PLAN_CONFIG_FILE, which a later := then keeps. An unnamed placement is called unknown only from origin/fr-config or origin/fr; stealth leaves neither in the product and records itself only in .fr-isolation.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-docs-check created=2026-12-25T14:08:25+00:00 -->
+### cause-docs-check · root-cause · fr docs check prints paths from the diff without fr.docs.stamps.shown
+
+render.findings_text prints Finding.paths of a stale page raw, and check.py builds the stale and uncovered messages from raw paths. Only the stamp findings escape.
