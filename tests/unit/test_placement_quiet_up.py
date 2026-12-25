@@ -298,3 +298,12 @@ def test_fr_never_pushes_an_unrelated_local_fr_config(tmp_path: Path) -> None:
         ensure_config_branch(repo)
     assert "fr-config" in str(caught.value)
     assert git(tmp_path / "origin.git", "branch", "--list", "fr-config").strip() == ""
+
+
+def test_the_help_of_run_start_no_fetch_names_both_branches_it_reads() -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    out = CliRunner().invoke(app, ["run", "start", "--help"], env={"COLUMNS": "300"}).output
+    flat = " ".join(out.replace("│", " ").split())
+    assert "last fetched origin/fr-config and origin/fr" in flat
