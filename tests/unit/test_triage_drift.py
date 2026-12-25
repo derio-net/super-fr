@@ -146,10 +146,17 @@ def test_a_different_major_requests_one_rehome_at_the_sessions_idle() -> None:
     assert "feat/batch-b3" in brief and "fr pickup --run r1" in brief
 
 
-@pytest.mark.parametrize("status", ["working", "blocked", "unknown"])
-def test_a_drifted_session_that_is_not_idle_waits_for_its_idle(status: str) -> None:
+@pytest.mark.parametrize(
+    ("status", "rehomed"),
+    [("idle", True), ("done", True), ("working", False), ("blocked", False), ("absent", False),
+     ("unknown", False)],
+)  # fmt: skip
+def test_a_drifted_session_is_rehomed_only_when_it_takes_a_message(
+    status: str, rehomed: bool
+) -> None:
+    """#1827: `done` is a finished turn, as `idle` is; never one mid-turn or not there."""
     plan = drift.plan_drift([_rv(status=status)], "v6.0.0", Ledger())
-    assert plan.rehomes == ()
+    assert bool(plan.rehomes) is rehomed
 
 
 def test_a_run_already_rehomed_for_this_release_is_never_rehomed_twice() -> None:
