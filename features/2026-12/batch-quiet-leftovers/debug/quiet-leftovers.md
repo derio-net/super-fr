@@ -320,3 +320,8 @@ Masked in every message of state_ref.py. Pinned by test_no_refusal_holds_the_rem
 ### d-r24-resolved-2 · finding [fixed] · resolves d-r24: fr isolation status --push-check prints git remote -v with a token
 
 The operator chose to keep the fix here: push_check masks URL credentials. Pinned by test_push_check_lists_the_remotes_without_a_credential.
+
+<!-- fr:journal kind=finding scope=debug id=d-r26-resolved-2 created=2026-12-25T09:02:40+00:00 state=fixed resolves=d-r26 answered_by=operator -->
+### d-r26-resolved-2 · finding [fixed] · resolves d-r26: fr triage state fetch prints the --remote URL with its token
+
+The operator chose to keep the fix here: the command and state_ref.py name the remote without its credentials. Pinned by test_triage_state_fetch_names_the_remote_without_its_credential and test_the_state_refs_remote_is_named_without_its_credential.
