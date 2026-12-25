@@ -185,3 +185,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2250.
 ### d-r13 · finding [open] (reviewer: in scope) · A named plan is judged by the product's format file when the fetched origin/fr-config holds none
 
 scripts/validate-plans.sh:192. Under an unknown placement PROFILE stayed at the product's .fr/plan-config.yaml when the branch had no such file.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-25T16:30:41+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: A named plan is judged by the product's format file when the fetched origin/fr-config holds none
+
+No format on that branch now means the default one. The new test failed before the fix, with and without a marker, in both copies.
