@@ -263,10 +263,13 @@ def carried_state(
             f"(`fr isolation down --branch {branch}` finishes it)"
         )
     if prior is not None and tracking is not None and prior.tracking not in (None, tracking):
+        from fr.placement.stealth import shown_ref
+
         raise IsolationError(
             f"{state_path(repo_root, branch)}: this workspace tracks its state in "
-            f"{prior.tracking}, not {tracking}; fr will not move a live stealth workspace "
-            f"between tracking repos (`fr isolation down --branch {branch}` finishes it)"
+            f"{shown_ref(str(prior.tracking))}, not {shown_ref(tracking)}; fr will not move "
+            "a live stealth workspace between tracking repos "
+            f"(`fr isolation down --branch {branch}` finishes it)"
         )
     return IsolationState(
         repo_root=repo_root,

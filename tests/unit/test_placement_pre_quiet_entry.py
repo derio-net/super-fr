@@ -30,10 +30,10 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "consumer-pipeline
 PIPELINE = SCAFFOLD_PATHS["github-actions"]
 
 
-def _gate(ws: Path, sub: str, verb: str) -> None:
+def _gate(ws: Path, sub: str, verb: str, said: list[str] | None = None) -> None:
     ensure_artifacts_current(
         argv=[sub, verb], invoked_subcommand=sub, invoked_verb=verb,
-        env={"OMP_BASH_SESSION": "x"}, repo_root=ws, err=lambda _: None,
+        env={"OMP_BASH_SESSION": "x"}, repo_root=ws, err=(said if said is not None else []).append,
     )  # fmt: skip
 
 
@@ -73,8 +73,10 @@ def test_migrate_branch_judges_a_changed_profiles_file_itself(
 
 def test_a_changed_profiles_file_still_stops_every_other_command(tmp_path: Path) -> None:
     _, ws = _pre_quiet(tmp_path, {PROFILES: PROFILES_TEXT.replace("old", "new")})
+    said: list[str] = []
     with pytest.raises(typer.Exit):
-        _gate(ws, "run", "start")
+        _gate(ws, "run", "start", said)
+    assert "fr placement migrate-branch" in "\n".join(said)  # the remedy that keeps the change
 
 
 def test_an_inherited_profiles_file_the_default_branch_moved_is_not_stale(tmp_path: Path) -> None:
@@ -92,6 +94,28 @@ def test_an_inherited_file_that_was_edited_is_still_the_branchs(tmp_path: Path) 
     (ws / PROFILES).write_text(PROFILES_TEXT.replace("old", "edited"))
     assert not config.left_behind(ws / PROFILES)
     assert is_stale(ws)
+
+
+def test_a_committed_change_is_the_branchs_even_when_the_file_was_put_back(tmp_path: Path) -> None:
+    _, ws = _pre_quiet(tmp_path, {PROFILES: PROFILES_TEXT.replace("old", "new")})
+    (ws / PROFILES).write_text(PROFILES_TEXT)
+    assert not config.left_behind(ws / PROFILES)
+    assert is_stale(ws)
+
+
+@pytest.mark.parametrize("mine", [False, True], ids=["inherited", "changed"])
+def test_a_config_file_the_configuration_branch_changed_since(tmp_path: Path, mine: bool) -> None:
+    old, new = "gate_checks: [a]\n", "gate_checks: [a, b]\n"
+    wip = {".fr/ci.yaml": "gate_checks: [c]\n"} if mine else {"x.txt": "x\n"}
+    origin, ws = _branch(tmp_path, wip, base={".fr/ci.yaml": old}, config={".fr/ci.yaml": new})
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(origin), str(other))
+    git(other, "rm", "-q", ".fr/ci.yaml")
+    git(other, "commit", "-qm", "moved to fr-config")
+    git(other, "push", "-q", "origin", "HEAD:main")
+    git(ws, "fetch", "-q", "origin")
+    record_placement(ws, "quiet")
+    assert is_stale(ws) is mine
 
 
 # --- the acceptance pipeline ----------------------------------------------------------------

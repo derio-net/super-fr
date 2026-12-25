@@ -1380,9 +1380,11 @@ def _switch(ctx: Ctx) -> None:
         )
         ctx.emit("switched: origin/fr says placement: repo (a new commit; nothing forced)")
     if ctx.to == paths.STEALTH:
+        from fr.placement.stealth import command_ref
+
         ctx.emit(
-            f"stealth is chosen per run (R24): start each run with "
-            f"`fr isolation up --stealth {ctx.tracking.text} --branch <branch>`"
+            f"stealth is chosen per run (R24): start each run with `fr isolation up --stealth "
+            f"{command_ref(ctx.tracking.text)} --branch <branch>`"
         )
 
 
@@ -1723,7 +1725,7 @@ def _remove_run(ctx: Ctx) -> None:
     present = list(_tree(wt, "HEAD", f"{prefix}/"))
     if not present:
         return
-    _refuse_unheld(ctx, ref.text)
+    _refuse_unheld(ctx, ref.shown)
     files = [inside(wt, p) for p in present if p.startswith(f"{prefix}/")]
     for f in files:
         f.unlink(missing_ok=True)

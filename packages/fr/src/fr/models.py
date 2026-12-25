@@ -92,6 +92,7 @@ def load_repo_models(repo_root: Path) -> ModelsConfig:
     """The repo's own bindings for the product checkout *repo_root*, ``{}`` when it has none. In
     a clone with no configuration checkout they are the fetched branch's, and one that cannot
     tell whether the repo has any is an error (`fr.config.space.ConfigSpace.text`)."""
+    from fr.config.degraded import lacks_configuration
     from fr.config.space import config_space
     from fr.settings import SettingsError
 
@@ -100,7 +101,7 @@ def load_repo_models(repo_root: Path) -> ModelsConfig:
     if path.exists() and (space.checked_out or not path.is_relative_to(space.dir)):
         return load_models(path)
     try:
-        text = space.text(path.name)
+        text = None if lacks_configuration(space) else space.text(path.name)
     except SettingsError as exc:
         raise ModelsError(str(exc)) from exc
     return {} if text is None else parse_models(text, path)
@@ -120,7 +121,11 @@ def load_models(path: Path) -> ModelsConfig:
 
 
 def parse_models(text: str, path: Path) -> ModelsConfig:
-    """The ``harness → tier → model`` mapping *text*, read from *path*."""
+    """The ``harness → tier → model`` mapping *text*, read from *path*. A name that does not
+    print as it is written is refused: every reader shows them, and the file may be one that
+    nobody reviewed."""
+    from fr.forge_body import escape_hidden
+
     try:
         raw = yaml.safe_load(text)
     except (KeyError, IndexError, AttributeError) as exc:
@@ -136,8 +141,14 @@ def parse_models(text: str, path: Path) -> ModelsConfig:
     out: ModelsConfig = {}
     for harness, tiers in raw.items():
         if not isinstance(tiers, dict):
-            raise ModelsError(f"{path}: harness '{harness}' must map tiers to models")
+            shown = escape_hidden(str(harness))
+            raise ModelsError(f"{path}: harness '{shown}' must map tiers to models")
         out[harness] = {str(t): str(m) for t, m in tiers.items()}
+        for name in (str(harness), *out[harness], *out[harness].values()):
+            if not name.isprintable():
+                raise ModelsError(
+                    f"{path}: '{escape_hidden(name)}' holds a character that does not print"
+                )
     return out
 
 

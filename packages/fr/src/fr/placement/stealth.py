@@ -96,6 +96,28 @@ def _said(text: str) -> str:
     return redact(text.strip())
 
 
+def shown_ref(text: str) -> str:
+    """A recorded tracking ref for a message: `StealthRef.shown`, or, when it is none, what is
+    left without credentials."""
+    try:
+        return parse_ref(text).shown
+    except SettingsError:
+        return _said(text)
+
+
+def command_ref(text: str) -> str:
+    """A recorded tracking ref for a command the reader is to run. The URL is part of what names
+    the clone, so one without its credentials would make another clone: a ref that has any is
+    named by where it is kept."""
+    try:
+        repo = parse_ref(text).repo
+        parts = urlparse(repo)
+        has_secret = "@" in parts.netloc and (parts.password is not None or parts.scheme != "ssh")
+    except SettingsError, ValueError:
+        has_secret = True
+    return "<the tracking ref, with its credentials>" if has_secret else text
+
+
 def parse_ref(text: str) -> StealthRef:
     """`<repo>@<branch>`, split at the LAST `@` (an scp-like URL has one of its own)."""
     repo, sep, branch = text.strip().rpartition("@")
@@ -110,7 +132,7 @@ def parse_ref(text: str) -> StealthRef:
         or branch[0] == "-"
     ):
         raise SettingsError(
-            f"--stealth {text!r}: name the tracking repo and its branch as "
+            f"--stealth {_said(text)!r}: name the tracking repo and its branch as "
             "`<repo>@<branch>` (e.g. `git@example.com:me/track.git@main`)"
         )
     return StealthRef(repo, branch)
@@ -688,6 +710,7 @@ def check_privacy(
     local pair passes. *target_root*, the target's checkout, has its visibility read by
     its own forge client (review p4-r7), and so has a tracking repo on the same forge
     host (gh#1527); a tracking repo elsewhere is placed by its URL."""
+    from fr._hosts import redact_url
     from fr.triage.privacy import more_visible
 
     target = target_remote or "."
@@ -702,15 +725,15 @@ def check_privacy(
         answer = "private" if repo == "." else visibility(repo, checkout)
         if answer is None:
             raise SettingsError(
-                f"placement stealth: cannot read the visibility of {repo}; fr refuses to put "
-                "a target's state in a tracking repo it cannot place (R24 privacy)"
+                f"placement stealth: cannot read the visibility of {redact_url(repo)}; fr refuses "
+                "to put a target's state in a tracking repo it cannot place (R24 privacy)"
             )
         seen[repo] = answer
     if more_visible(seen[ref.repo], seen[target]):
         raise SettingsError(
             f"placement stealth: the tracking repo {ref.shown_repo} is {seen[ref.repo]} and the "
-            f"target {target} is {seen[target]}: its state would be more visible than its "
-            "code (R24 privacy). Use a tracking repo no more visible than the target"
+            f"target {redact_url(target)} is {seen[target]}: its state would be more visible than "
+            "its code (R24 privacy). Use a tracking repo no more visible than the target"
         )
     _PRIVACY_OK.add((ref.text, target))
 
@@ -775,7 +798,7 @@ def _create_branch(
     except GitError as e:
         raise SettingsError(
             f"placement stealth: the tracking repo {ref.shown_repo} {push_verb(e)} the new branch "
-            f"{ref.branch!r} ({str(e).strip()}); nothing was written here (R24)"
+            f"{ref.branch!r} ({_said(str(e))}); nothing was written here (R24)"
         ) from e
     if not landed:
         from fr.settings import BranchRaceError

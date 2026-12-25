@@ -165,7 +165,7 @@ class LocalWorktreeDevcontainerTarget:
     ) -> IsolationState:
         if acts_for is not None and stealth is not None:  # R13a: quiet devcontainers only
             raise IsolationError(
-                f"--acts-for {acts_for} --stealth {stealth.text}: a stealth gate workspace is "
+                f"--acts-for {acts_for} --stealth {stealth.shown}: a stealth gate workspace is "
                 "never a devcontainer (each stealth commit pushes to the tracking repo at once, "
                 "which would need its credentials in the container); bring it up with "
                 "FR_ISOLATION_TARGET=worktree. Nothing was created"

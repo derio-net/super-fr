@@ -1,12 +1,10 @@
 reviewed: 2026-12-25
 pages:
-  docs/explainers/fr-triage.md: "still true after the launch model is read from the fetched fr-config when there is no worktree (#2197): the page says where the binding comes from, not which checkout holds it"
   docs/explainers/fr-wave-driver.md: "still true after the launch model is read from the fetched fr-config when there is no worktree (#2197): the order repo over user is the same"
   docs/fr-writer-trust.md: "still true after move.py names a tracking ref without its credentials (#2206): what fr trusts on the fr branch is the same"
   docs/herdr-control-sessions.md: "still true after the launch model is read from the fetched fr-config when there is no worktree (#2197): sessions start and restart as described"
   docs/host-capacity.md: "still true after hosts_cmd takes its escaping from fr.forge_body (#2205): the output is the same"
   docs/merge-protection.md: "still true after a refusal in change.py names the remote without its credentials (#2206): the rules and the steps are the same"
   docs/ops.md: "still true after ops/placement.py names a stealth ref without its credentials (#2206): the gate works as described"
-  docs/reference/dispatch-lifecycle.md: "still true after validate-plans.sh reads the plan format from the fetched fr-config when there is no worktree (#2197): the page describes dispatch, not where the format is read"
   docs/reference/workflow-shapes.md: "still true after run and its briefs read the repo's model bindings from the fetched fr-config when there is no worktree (#2197): shapes, steps and tiers are the same"
   docs/stations.md: "still true after hosts_cmd takes its escaping from fr.forge_body (#2205): stations.yaml is read as described"

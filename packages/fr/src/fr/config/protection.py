@@ -212,6 +212,7 @@ def forget() -> None:
 
     config_trust.forget()
     degraded._TIP_FILES.clear()
+    degraded._LACKS.clear()
     _CACHE.clear()
     _FETCHED.clear()
     drop_exports()
@@ -553,6 +554,7 @@ def fetch_tip(
         _fetch(repo, space.ref.removeprefix("origin/"), ref, what, command)
         _FETCHED.add((str(repo), ref))
         degraded._TIP_FILES.clear()
+        degraded._LACKS.clear()
 
 
 def _check_origin(space: ConfigSpace, repo: Path, what: str) -> None:

@@ -150,3 +150,64 @@ def test_the_shown_ref_is_for_reading_only() -> None:
     assert REF.text == f"{URL}@main"  # what git and the marker use
     scp = StealthRef("git@example.com:me/track.git", "main")
     assert scp.shown == scp.text
+
+
+def _visibility(ref_repo: str, target: str) -> Callable[[Path], object]:
+    return lambda root: stealth.check_privacy(StealthRef(ref_repo, "main"), target)
+
+
+@pytest.mark.parametrize(
+    ("answers", "ref_repo", "target"),
+    [
+        ((None, None), URL, "."),
+        ((None, "private"), "/tmp/track.git", URL),
+        (("private", "public"), "https://x.example/t.git", URL),
+    ],
+    ids=["tracking-unreadable", "target-unreadable", "more-visible"],
+)
+def test_the_privacy_refusal_holds_no_credential(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: tuple[str | None, str | None],
+    ref_repo: str,
+    target: str,
+) -> None:
+    monkeypatch.setattr(stealth, "visibility", lambda repo, _c: answers[repo != URL])
+    said = _said(lambda: _visibility(ref_repo, target)(tmp_path))
+    assert TOKEN not in said and "git.example.com/o/r.git" in said
+
+
+def test_a_workspace_on_another_tracking_repo_is_named_without_the_credential(
+    tmp_path: Path,
+) -> None:
+    from fr.run.workspace import RunWorkspaceError, _same_stealth
+
+    with pytest.raises(RunWorkspaceError) as raised:
+        _same_stealth("stealth", f"{URL}@old", REF, tmp_path)
+    assert TOKEN not in str(raised.value) and "o/r.git@old" in str(raised.value)
+
+
+def test_a_ref_that_is_none_is_refused_without_the_credential() -> None:
+    assert TOKEN not in _said(lambda: stealth.parse_ref(URL + "@x:y"))
+
+
+def test_the_command_that_finishes_a_move_holds_no_credential_and_still_finishes_it() -> None:
+    from fr.placement import resume
+
+    state = {"to": "stealth", "from": "repo", "tracking": f"{URL}@main", "done": []}
+    shown = resume.command(state)
+    assert TOKEN not in shown and REF.shown in shown
+    assert resume.same_move(state, "stealth", REF.shown, None)
+    assert resume.same_move(state, "stealth", REF.text, None)
+    assert not resume.same_move(state, "stealth", "https://git.example.com/o/r.git@other", None)
+
+
+def test_a_command_takes_a_ref_as_it_is_or_none_of_it() -> None:
+    """A masked URL names another clone, so a command never holds one."""
+    assert "://" not in stealth.command_ref(REF.text) and TOKEN not in stealth.command_ref(REF.text)
+    for plain in (
+        "git@example.com:me/t.git@main",
+        "ssh://git@example.com/me/t@main",
+        "/tmp/t@main",
+    ):
+        assert stealth.command_ref(plain) == plain

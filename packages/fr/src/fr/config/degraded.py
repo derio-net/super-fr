@@ -49,6 +49,9 @@ _SAID: set[str] = set()
 """Lines this process has said, so a command says each once."""
 
 _TIP_FILES: dict[tuple[Path, str | None], frozenset[str]] = {}
+_LACKS: dict[tuple[Path, str], bool] = {}
+"""`_origin_lacks_branch` of a stealth space with no clone, asked of the network once: every
+forge lookup reads the profiles."""
 """`_tip_files` by product checkout and branch; cleared by `fr.config.protection` when it
 fetches a tip or forgets its answers."""
 
@@ -297,6 +300,18 @@ def degrade_profiles(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     return kept, dropped
 
 
+def lacks_configuration(space: ConfigSpace) -> bool:
+    """Whether *space* is known to have no configuration branch yet, so it declares nothing."""
+    from fr.config.space import branch_fetched
+
+    return (
+        space.ref is not None
+        and not space.checked_out
+        and not branch_fetched(space)
+        and _origin_lacks_branch(space)
+    )
+
+
 def _origin_lacks_branch(space: ConfigSpace) -> bool:
     """Whether *space*'s configuration branch is known to be absent: origin answers
     `ls-remote` with no such branch (exit 2). Under stealth with no configuration clone the
@@ -313,11 +328,15 @@ def _origin_lacks_branch(space: ConfigSpace) -> bool:
             return True
         from fr.placement.stealth import _remote_has, config_ref, parse_ref
 
-        try:
-            return not _remote_has(config_ref(parse_ref(space.tracking)), space.product)
-        except SettingsError as exc:
-            _say(f"cannot ask whether {space.ref.removeprefix('origin/')} exists: {exc}")
-            return False
+        key = (space.product, space.tracking)
+        if key not in _LACKS:
+            try:
+                there = _remote_has(config_ref(parse_ref(space.tracking)), space.product)
+            except SettingsError as exc:
+                _say(f"cannot ask whether {space.ref.removeprefix('origin/')} exists: {exc}")
+                there = True
+            _LACKS[key] = not there
+        return _LACKS[key]
     branch = space.ref.removeprefix("origin/")
     probe = _default_network(repo)(
         ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}"]
@@ -325,11 +344,34 @@ def _origin_lacks_branch(space: ConfigSpace) -> bool:
     return probe.returncode == 2
 
 
+def _harmless_services(product: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """The service declarations of *data* that send fr nowhere it would not go without them: a
+    service that is off (dropping it would allow what it forbids), and a forge type for the
+    origin's own host."""
+    from fr._hosts import origin_hostname
+
+    def is_origins(host: object) -> bool:
+        origin = origin_hostname(product)
+        return host is None or (origin is not None and str(host).lower() == origin.lower())
+
+    kept = {
+        key: data[key]
+        for key in ("ci", "tracking")
+        if isinstance(data.get(key), dict) and data[key].get("type") == "none"
+    }
+    forge = data.get("forge")
+    if isinstance(forge, dict) and is_origins(forge.get("host")):
+        kept["forge"] = forge
+    if "backend" in data and is_origins(data.get("host")):  # version 1
+        kept |= {key: data[key] for key in ("backend", "host") if key in data}
+    return kept
+
+
 def product_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False) -> Any:
     """The profile declarations *cfg* under `repo`. In a clone that may lack the configuration
     branch the repo may be a quiet one and the file an old, unreviewed one: that refuses, or,
-    with *unknown_ok* (read-only callers), keeps only what an unprotected branch keeps, with the
-    reason said."""
+    with *unknown_ok* (read-only callers), keeps only what an unprotected branch keeps and the
+    `_harmless_services`, with the reason said."""
     import yaml
 
     from fr.config.space import PROFILES
@@ -347,6 +389,9 @@ def product_profiles(space: ConfigSpace, cfg: Path, *, unknown_ok: bool = False)
     if unknown is None:
         return data
     kept, dropped = degrade_profiles(data) if isinstance(data, dict) else ({}, [PROFILES])
+    harmless = _harmless_services(space.product, data) if isinstance(data, dict) else {}
+    kept |= harmless
+    dropped = [key for key in dropped if key not in harmless]
     if not _BUILDING_CLIENT.get():
         if dropped:
             _say(f"ignoring {', '.join(dropped)} in {cfg}: {unknown}")

@@ -258,6 +258,11 @@ and the allowed status values. The file is in its configuration space: on `fr-co
 quiet, and `fr settings paths` prints it as `FR_PLAN_CONFIG_FILE`. Only
 `scripts/validate-plans.sh` reads it.
 The script falls back to defaults when the file is absent, so a repo works without one.
+Under quiet a clone with no `fr-config` worktree reads the file from `origin/fr-config` as
+last fetched. If that branch was not fetched, the script names the fetch to run and exits 2.
+It also exits 2 under stealth when the configuration clone is missing, unless the tracking
+repo has no configuration branch. A shallow clone may lack `fr-config` altogether. The
+script then uses the defaults and prints one line that says so.
 With no file argument it validates the plans directories that `fr settings paths` names. It
 reads `docs/fr/` in the checkout only under the `repo` placement or outside a git repo. When
 fr cannot name the placement and `origin/fr-config` or `origin/fr` was fetched, it validates

@@ -39,7 +39,7 @@ from __future__ import annotations
 import shlex
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
 from pathlib import Path
@@ -255,13 +255,59 @@ WORKFLOW_LABEL = "workflow"
 see the module docstring."""
 
 
+def _fetched_config_issues(
+    repo_root: Path, kinds: Sequence[ArtifactKind], *, shapes: bool
+) -> tuple[int, list[ValidationIssue]]:
+    """How many files the fetched configuration branch holds, and what is wrong with them, where
+    the clone has no checkout of it (a fresh clone, CI): the locators find nothing there, which
+    is not "no configuration" (gh#2197). *shapes*: the workflow shapes' own check too."""
+    from fr.config import degraded
+    from fr.config.migrate import fetched_files
+    from fr.config.space import SPACE_DIR, config_space
+    from fr.settings import SettingsError
+
+    space = config_space(repo_root)
+    if space.checked_out or degraded.lacks_configuration(space):
+        return 0, []
+    checked, out = 0, []
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp).resolve()
+        try:
+            space.snapshot(top)
+        except SettingsError as exc:
+            degraded._say(f"the repo's configuration was not validated: {exc}")
+            return 0, []
+        found: list[ValidationIssue] = []
+        for kind in kinds:
+            paths, stamped = fetched_files(kind.name, top / SPACE_DIR)
+            for path in paths:
+                if stamped:
+                    found.extend(validate_artifact(kind, path))
+                else:
+                    found.extend(ValidationIssue(kind.name, path, m) for m in kind.validate(path))
+            checked += len(paths)
+        if shapes:
+            found.extend(_shape_issues(top / SPACE_DIR / "workflows", repo_root))
+        for issue in found:
+            name = space.tree_path(issue.path.relative_to(top / SPACE_DIR).as_posix())
+            shown = f"{space.ref}:{name}"
+            message = issue.message.replace(str(issue.path), shown)
+            out.append(ValidationIssue(issue.kind, Path(shown), message))
+    return checked, out
+
+
 def _workflow_issues(repo_root: Path) -> list[ValidationIssue]:
-    from fr.workflow.check import check_workflow
-    from fr.workflow.model import WorkflowError, parse_manifest
     from fr.workflow.resolve import repo_workflows_dir
 
+    return _shape_issues(repo_workflows_dir(repo_root), repo_root)
+
+
+def _shape_issues(directory: Path, repo_root: Path) -> list[ValidationIssue]:
+    from fr.workflow.check import check_workflow
+    from fr.workflow.model import WorkflowError, parse_manifest
+
     out: list[ValidationIssue] = []
-    for path in sorted(repo_workflows_dir(repo_root).glob("*.yaml")):
+    for path in sorted(directory.glob("*.yaml")):
         if not path.is_file():
             continue
         try:
@@ -530,6 +576,9 @@ def validate_repo(
                     flown.append(found)
                 else:
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
+    fetched, wrong = _fetched_config_issues(repo_root, kinds, shapes=kind_name is None)
+    checked += fetched
+    issues.extend(wrong)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
         issues.extend(_linked_feature_issues(repo_root))

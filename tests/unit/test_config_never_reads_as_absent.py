@@ -132,6 +132,44 @@ def test_a_shape_the_branch_lacks_asks_no_forge(
     assert client.asked == []
 
 
+def test_a_fresh_clone_validates_the_fetched_configuration(tmp_path: Path) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    bad = {"workflows/bad.yaml": "workflow: [\n", "profiles.yaml": "schema_version: 3\nx: 1\n"}
+    _put(root, "fr-config", {**bad, "models.yaml": MODELS})
+    clone = _clone(tmp_path)
+    issues = validate_repo(clone).issues
+    assert {str(i.path) for i in issues} == {f"origin/fr-config:.fr/{name}" for name in bad}
+    assert not any("/tmp" in i.message for i in issues)
+    assert not config_space(clone).checkout.exists()
+    assert validate_repo(clone, kind_name="models-config").checked == 1
+
+
+def test_a_fresh_clone_knows_a_file_that_was_carried(tmp_path: Path) -> None:
+    from fr.artifacts import is_stale
+
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    for branch in ("fr-config", "main"):
+        _put(root, branch, {"ci.yaml": "gate_checks: [a]\n"})
+    clone = _clone(tmp_path)
+    assert not is_stale(clone)
+    (clone / ".fr" / "ci.yaml").write_text("gate_checks: [b]\n")
+    assert is_stale(clone)
+
+
+@pytest.mark.parametrize("body", ['"\\e[2J": 1', '"\\e[2J": {}', 'omp: {hard: "\\e[2J"}'])
+def test_a_models_name_that_does_not_print_is_refused_escaped(tmp_path: Path, body: str) -> None:
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    _put(root, "fr-config", {"models.yaml": body + "\n"})
+    with pytest.raises(ModelsError) as raised:
+        _models(_clone(tmp_path))
+    assert "\\x1b[2J" in str(raised.value) and "\x1b" not in str(raised.value)
+
+
 def test_a_fresh_clone_lists_the_repos_own_names(fresh: Path) -> None:
     assert "ours" in discover_names(fresh)
     assert ("candidate", "repo") in list_strategies(fresh)
@@ -180,6 +218,24 @@ def test_services_of_a_partial_clone_refuse_a_file_and_say_that_one_may_be_missi
     assert "ignoring" in capsys.readouterr().err
 
 
+@partial
+@pytest.mark.parametrize(
+    "services",
+    ["forge: {type: gitlab, host: git.example.com}\ntracking: {type: none}\n", "backend: gitlab\n"],
+    ids=["v3", "v1"],
+)
+def test_a_lenient_caller_keeps_what_only_restricts(
+    tmp_path: Path, args: tuple[str, ...], services: str
+) -> None:
+    v1 = services.startswith("backend")
+    head = "" if v1 else "schema_version: 3\n"
+    text = f"{head}profiles: {{dev: {{purpose: d}}}}\ndefault: dev\n{services}"
+    clone = _partial(tmp_path, {"profiles.yaml": text}, *args)
+    git(clone, "remote", "set-url", "origin", "https://git.example.com/o/r.git")
+    assert resolve_forge(clone, lenient=True).type == "gitlab"
+    assert (resolve_services(clone, lenient=True).tracking.type == "none") is not v1
+
+
 def test_a_whole_clone_of_a_repo_placement_reads_its_own_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -213,6 +269,44 @@ def test_services_say_nothing_when_there_is_no_configuration_branch(
     assert "protection unknown" not in capsys.readouterr().err
 
 
+def test_stealth_with_no_configuration_branch_has_no_models(tmp_path: Path, home: Path) -> None:
+    root, _ = stealth_repo(tmp_path, home)  # the tracking repo exists, `main-config` does not
+    assert _models(root) == {}
+
+
+def test_stealth_whose_configuration_clone_is_missing_refuses_models(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = stealth_repo(tmp_path, home)
+    monkeypatch.setattr(degraded, "_origin_lacks_branch", lambda _s: False)
+    with pytest.raises(ModelsError):
+        _models(root)
+
+
+@pytest.mark.parametrize("there", [True, False, None], ids=["there", "absent", "unreachable"])
+def test_the_tracking_repo_is_asked_once(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, there: bool | None
+) -> None:
+    from fr.placement import stealth
+
+    asked: list[object] = []
+
+    def remote_has(ref: object, _root: Path) -> bool:
+        asked.append(ref)
+        if there is None:
+            raise SettingsError("unreachable")
+        return there
+
+    monkeypatch.setattr(stealth, "_remote_has", remote_has)
+    root, _ = stealth_repo(tmp_path, home)
+    for _ in range(3):
+        resolve_forge(root, lenient=True)
+    assert len(asked) == 1
+    protection.forget()  # a driver's next pass
+    resolve_forge(root, lenient=True)
+    assert len(asked) == 2
+
+
 # --- the plan format, which a shell script reads ------------------------------------------
 
 
@@ -235,3 +329,54 @@ def test_the_plan_validator_reads_the_fetched_branchs_format(tmp_path: Path) -> 
     done = _validate_plans(clone, plan)
     assert done.returncode == 1
     assert "Owner" in done.stderr + done.stdout
+
+
+def test_the_plan_validator_says_that_a_partial_clone_may_lack_the_format(tmp_path: Path) -> None:
+    clone = _partial(tmp_path, {}, "--depth", "1")
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# X\n\n**Status:** Draft\n")
+    done = _validate_plans(clone, plan)
+    assert done.returncode == 0
+    assert "may lack the branch" in done.stderr
+
+
+def test_the_plan_validator_with_no_fr_reads_the_fetched_format(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    _put(root, "fr-config", {"plan-config.yaml": "header:\n  required:\n    - Owner\n"})
+    clone = _clone(tmp_path)
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# X\n\n**Status:** Draft\n")
+    broken = tmp_path / "fr"
+    broken.write_text("#!/bin/sh\nexit 1\n")
+    broken.chmod(0o755)
+    monkeypatch.setenv("FR_HARNESS_FR", str(broken))
+    done = _validate_plans(clone, plan)
+    assert done.returncode == 1
+    assert "Owner" in done.stderr + done.stdout
+
+
+@pytest.mark.parametrize("branch", [True, False], ids=["clone-missing", "no-branch"])
+def test_the_plan_validator_under_stealth_tells_no_branch_from_no_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: bool
+) -> None:
+    root = make_repo(tmp_path)
+    track = tmp_path / "track.git"
+    git(tmp_path, "clone", "-q", "--bare", (tmp_path / "origin.git").as_uri(), str(track))
+    if branch:
+        git(track, "branch", "main-config", "main")
+    git(tmp_path, "clone", "-q", track.as_uri(), str(tmp_path / "stealth--t"))
+    answer = tmp_path / "fr"
+    config = tmp_path / "stealth--t-config/target/.fr/plan-config.yaml"
+    answer.write_text(
+        f"#!/bin/sh\necho FR_PLACEMENT=stealth\necho FR_PLAN_CONFIG_FILE={config}\n"
+        "echo FR_OLD_PATHS_ENDED=1\n"
+    )
+    answer.chmod(0o755)
+    monkeypatch.setenv("FR_HARNESS_FR", str(answer))
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# X\n\n**Status:** Draft\n")
+    done = _validate_plans(root, plan)
+    assert done.returncode == (2 if branch else 0), done.stderr
