@@ -196,6 +196,26 @@ def test_a_migration_neither_writes_through_a_nested_link_nor_replaces_it(
     assert [(f.path, "is a link" in f.error) for f in report.failed] == [(at, True)]
 
 
+@pytest.mark.parametrize("dangling", [False, True])
+@pytest.mark.parametrize("link", ["acceptance.yaml", "plans", "debug/d.md"])
+def test_the_gate_stops_at_a_link_in_the_own_feature_alone(
+    ws: tuple[Path, Path], tmp_path: Path, link: str, dangling: bool
+) -> None:
+    """With nothing else stale: what the link stands for cannot be told, and a command that
+    read on would miss it (review d-r19)."""
+    from fr.artifacts.runner import inspection_failures, is_stale
+
+    wt, fr_root = ws
+    make(fr_root, "2026-11", "q", branch="feat/q")
+    theirs, _ = _linked(fr_root, tmp_path, "other", link)
+    assert not is_stale(wt) and inspection_failures(wt) == ()
+    at = fr_root / "features/2026-11/q" / link
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.symlink_to(tmp_path / "none" if dangling else theirs.resolve())
+    assert is_stale(wt)
+    assert [f.path for f in inspection_failures(wt)] == [at]
+
+
 def test_another_features_link_fails_no_migration_here(
     ws: tuple[Path, Path], tmp_path: Path
 ) -> None:
@@ -221,7 +241,7 @@ def test_validation_names_a_nested_link_and_judges_nothing_behind_it(
 
 
 @pytest.mark.parametrize("feature", ["q", "other"])
-@pytest.mark.parametrize("kind", [None, "feature", "record"])
+@pytest.mark.parametrize("kind", [None, "feature", "record", "journal", "plan"])
 def test_validation_names_every_link_wherever_it_is(
     ws: tuple[Path, Path], tmp_path: Path, feature: str, kind: str | None
 ) -> None:

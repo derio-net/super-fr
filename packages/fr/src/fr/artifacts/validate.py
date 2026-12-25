@@ -581,7 +581,7 @@ def validate_repo(
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
-    if kind_name in (None, RECORD_KIND, FEATURE_LABEL):
+    if any(kind.clean for kind in kinds):  # it lives on the placement branch
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
         issues.extend(_stray_file_issues(repo_root))

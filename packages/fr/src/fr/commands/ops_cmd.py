@@ -162,7 +162,6 @@ def _current_fingerprint(
     from fr.git import GitUnavailableError
     from fr.ops import trust
     from fr.ops.load import OpsLoadError
-    from fr.ops.mask import strip_control
     from fr.settings import SettingsError
 
     try:
@@ -183,7 +182,7 @@ def _current_fingerprint(
     try:
         fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
     except trust.EscapingLinkError as e:
-        _refuse(strip_control(str(e)), verb)
+        _refuse(str(e), verb)
     return dict(sorted({**fp, **source.fingerprint_extra()}.items())), tree
 
 

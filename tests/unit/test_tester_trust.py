@@ -260,3 +260,14 @@ def test_a_probe_file_linked_out_of_the_workspace_gets_no_grant(repo: Path, tmp_
     assert _ensure(repo, asker) is False
     assert asker.asked == []
     assert any("scripts/check.sh leads out of" in s for s in asker.said)
+
+
+def test_the_refusal_of_a_link_prints_no_control_character(repo: Path) -> None:
+    """The link's target is text of the pull request (review d-r21)."""
+    (repo / "scripts/check.sh").unlink()
+    (repo / "scripts/check.sh").symlink_to("/nowhere\x1b[2K\rfake")
+    _git(repo, "commit", "-qam", "a link")
+    asker = Asker(True)
+    assert _ensure(repo, asker) is False
+    assert "/nowhere[2Kfake" in "".join(asker.said)
+    assert not any(c in line for line in asker.said for c in "\x1b\r")

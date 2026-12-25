@@ -1131,9 +1131,10 @@ def _on_the_placement(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
                 yield path
 
 
-def placement_links(repo_root: Path) -> list[Path]:
-    """Every link on the placement branch, by path; none under `repo`, whose checkout may hold
-    links of its own. fr writes no link there, so each is somebody else's."""
+def placement_links(repo_root: Path, *, own: bool = False) -> list[Path]:
+    """Every link on the placement branch, by path, or with *own* those in the checkout's own
+    feature alone (for what runs before every command); none under `repo`, whose checkout may
+    hold links of its own. fr writes no link there, so each is somebody else's."""
     from fr.artifacts.clean_layout import CleanLayout
     from fr.artifacts.layout import layout_for
     from fr.artifacts.paths import outside_repo
@@ -1141,7 +1142,9 @@ def placement_links(repo_root: Path) -> list[Path]:
     if outside_repo(repo_root) is None:
         return []
     layout = layout_for(repo_root, read_only=True)
-    return layout.links() if isinstance(layout, CleanLayout) else []
+    if not isinstance(layout, CleanLayout) or (own and layout.own is None):
+        return []
+    return layout.links(layout.own if own else None)
 
 
 def _merged(space: ArtifactSpace, repo_root: Path) -> bool:

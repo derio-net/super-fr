@@ -112,6 +112,8 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
     """Repo-relative paths of the regular files inside `repo_root` that a token of
     `texts` names (relative to the repo root, or absolute). A token that names a path inside
     it whose links lead out raises `EscapingLinkError` (gh#1828)."""
+    from fr.ops.mask import strip_control
+
     root = repo_root.resolve()
     tops = (root, Path(os.path.abspath(repo_root)))
     found: set[str] = set()
@@ -129,8 +131,10 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
             named = Path(os.path.normpath(root / token))
             if not inside and any(named.is_relative_to(top) for top in tops):
                 raise EscapingLinkError(
-                    f"{token} leads out of the workspace through a link (to {path}), so no "
-                    "grant can cover it"
+                    strip_control(
+                        f"{token} leads out of the workspace through a link (to {path}), so no "
+                        "grant can cover it"
+                    )
                 )
     return sorted(found)
 

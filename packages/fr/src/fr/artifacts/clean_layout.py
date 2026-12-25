@@ -1277,12 +1277,13 @@ class CleanLayout:
     def linked_out(self) -> Mapping[str, Path]:
         return {fid: self.top / rel for fid, rel in self.index.linked_out.items()}
 
-    def links(self) -> list[Path]:
-        """Every link below the root's own directories, sorted, none followed: no artifact is
-        read or written through one, and whoever reports problems names them."""
+    def links(self, feature: str | None = None) -> list[Path]:
+        """Every link below the root's own directories, or in *feature*'s alone, sorted, none
+        followed: no artifact is read or written through one, and whoever reports problems
+        names them."""
         found: list[Path] = []
-        for name in (FEATURES, EPICS, REPO_DIR):
-            top = self.top / name
+        tops = [self.top / name for name in (FEATURES, EPICS, REPO_DIR)]
+        for top in tops if feature is None else [self.place(feature)]:
             if top.is_symlink():
                 found.append(top)
                 continue
