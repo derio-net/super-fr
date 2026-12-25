@@ -30,7 +30,10 @@ def _git(cwd: Path, *args: str) -> str:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: False)
-    return make_repo(tmp_path)
+    made = make_repo(tmp_path)
+    _git(made, "config", "user.name", "t")  # CI has no identity of its own
+    _git(made, "config", "user.email", "t@example.invalid")
+    return made
 
 
 def _reaped(repo: Path, path: Path | None = None) -> Path:
