@@ -467,3 +467,8 @@ The operator chose to count it as fixed in this PR: the code and its tests are i
 ### ci-after-review · discovery · CI asked for two documentation fixes after the review
 
 The change fragment moved to the fr branch, as quiet asks, and three sentences in docs/ops.md and docs/tester-gate.md became shorter. No code changed. CI is green on cdf8579413.
+
+<!-- fr:journal kind=review scope=debug id=review-14 created=2026-12-25T09:37:52+00:00 -->
+### review-14 · review · Fourteenth independent review, of the delivered head: no findings
+
+ContainmentReviewFourteen confirmed that only documentation changed since the thirteenth review and that the pages say what the code does. It raised nothing.
