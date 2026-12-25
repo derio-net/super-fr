@@ -125,7 +125,59 @@ steps:
           reviewer: QuietLeftoversReviewTen
           findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T09:59:01+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T09:59:01+00:00'
+          ticket:
+            id: 205786b40835ae488548b3df795515639a57e9937b5af8ec1943f329157ff7e7
+            number: 6
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+              followup: followup:2026-12-batch-quiet-leftovers
+            effect: agent
+            inputs:
+              debug: a54facef2667dbc3232e4722e6ac313f515ae9965d0015423dad18545e3d5b04
+              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+            product_head: c333f0cb7ae3b37ee57a6a6793e45b13911353da
+            code_tree: fdf8ccf883c6ff59dc648d61aecfb4bb0e2f130b1ecc7b96a80f62421d768725
+            changes: []
+            predecessor: 8e563088053b88dc2f7b3a9dddca1d6253b392b05dd882701662867cffb19a2e
+            revision: 9d892e753533f9f50b105497539843503283180a56f495f583eadaa1aa605108
+            transitions: []
+          harness: omp
+          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
