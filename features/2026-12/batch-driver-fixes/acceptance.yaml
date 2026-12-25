@@ -95,8 +95,9 @@ rows:
     levels:
       unit:
       - super-fr:tests/unit/test_release_train_drive.py#test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back
-      - super-fr:tests/unit/test_release_train_drive.py#test_a_train_the_executor_must_try_again_is_tried_on_every_pass
       - super-fr:tests/unit/test_release_train_drive.py#test_after_a_pass_that_writes_queue_events_one_more_reads_and_the_next_is_quiet
+      - super-fr:tests/unit/test_release_train_drive.py#test_queue_work_that_did_not_go_through_is_tried_again_on_the_next_pass
+      - super-fr:tests/unit/test_release_train_drive.py#test_queue_work_that_never_goes_through_ends_in_the_full_passes
     status: ci
     notes: The named tests run in CI and fail without the change.
     verify: none
