@@ -101,3 +101,8 @@ omp's hashline edit grammar has a line MV <dest> that renames the section's file
 ### d-r8-resolved · finding [fixed] · resolves d-r8: a hashline MV <dest> line is never judged, so a move into the base clone passes the gate from a workspace
 
 The operator chose to fix it here. In a hashline section the destination of an MV line is a target; a move to a base-clone path is refused, one inside the workspace and MV as text are allowed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-25T10:44:25+00:00 state=fixed resolves=d-r4 answered_by=operator -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: omp's "@/abs/path" shorthand is judged relative to the workspace, so a write to a base-clone file passes the edit gate from a workspace
+
+The operator chose to fix it here. Every target is judged as written and as omp's rewrites make it (paths.ts REWRITES, applied until nothing changes). omp's write resolves its target through the same functions, so the bypass was real. 14 spellings by 3 tools are pinned.
