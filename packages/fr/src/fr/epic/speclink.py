@@ -159,6 +159,11 @@ def read_specs(root: Path) -> Specs:
     return _sorted_out((p, spec_name(layout, p), None, done) for p, done in _specs(root))
 
 
+def _is_spec(key: str) -> bool:
+    """Whether the file *key* of the specs directory is a spec, not something kept beside one."""
+    return key.endswith(".md") and "/" not in key
+
+
 def landed_specs(view: ArtifactView) -> Specs:
     """Every live and archived spec at the ref of *view*, whatever the checkout holds; a link's
     path is then only the spec's name. `ViewUnreachable` when the ref cannot be read."""
@@ -179,8 +184,9 @@ def landed_specs(view: ArtifactView) -> Specs:
                 found += [
                     (Path(key), key, text, kind != "spec")
                     for key, text in files.items()
-                    if key.endswith(".md") and "/" not in key
+                    if _is_spec(key)
                 ]
+        problems = [p for p in problems if _is_spec(p.key)]
     out = _sorted_out(found)
     for p in problems:
         name = p.feature or p.key

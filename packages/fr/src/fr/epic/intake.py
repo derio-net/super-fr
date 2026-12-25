@@ -176,15 +176,17 @@ def _unlanded(path: Path, ref: str) -> bool:
         ahead = git_answer(path.parent, "log", "-1", "--format=%h", f"{ref}..HEAD", "--", path.name)
         if ahead.returncode != 0:
             return False
-        dirty = git_answer(path.parent, "status", "--porcelain", "--", path.name)
+        dirty = git_answer(
+            path.parent, "status", "--porcelain", "--untracked-files=all", "--", path.name
+        )
     except GitUnavailableError as e:
         raise EpicError(f"cannot tell whether {path} has landed: {e}") from e
     return bool(ahead.stdout.strip() or dirty.stdout.strip())
 
 
 def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
-    """The work on *child*'s epic. What landed decides for every spec it holds; the checkout
-    adds only a spec that has not landed yet, never a copy the ref has since removed or changed.
+    """The work on *child*'s epic. What landed counts, and what the checkout holds that has not
+    landed yet, never a copy that the ref has since removed or changed.
     A live spec that cannot be read may name the child, so it is refused."""
     layout = layout_for(root, read_only=True)
     here = read_specs(root)
@@ -196,10 +198,13 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
     except SettingsError as e:
         raise EpicError(f"cannot read the specs: {e}") from e
 
-    def own(name: str, path: Path) -> bool:
-        return name not in there.names and (view.ref is None or _unlanded(path, view.ref))
+    def unlanded(path: Path) -> bool:
+        return view.ref is None or _unlanded(path, view.ref)
 
-    unread = [*there.unread, *(u for u in here.unread if own(u.name, u.path))]
+    unread = [
+        *there.unread,
+        *(u for u in here.unread if u.name not in there.names and unlanded(u.path)),
+    ]
     for spec in unread:
         if not spec.archived:
             raise EpicError(
@@ -208,7 +213,7 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
     named = [(link.path.name, link) for link in there.links if link.epic == child.slug]
     for link in here.links:
         name = spec_name(layout, link.path)
-        if link.epic == child.slug and own(name, link.path):
+        if link.epic == child.slug and unlanded(link.path):
             named.append((name, link))
     links = [link for _, link in named]
     of_child = [(name, link.archived) for name, link in named if link.sub_feature == child.sub.id]
@@ -219,6 +224,12 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
         f.id: f.branch for f in features if f.id in live and f.id not in merged and f.branch
     }
     return Work(links, live, elsewhere, unread)
+
+
+def judged_offline(root: Path, child: EpicChild) -> bool:
+    """Whether *child*'s readiness is judged without the forge: under stealth, for a chart with
+    a parent issue, whose online check would need a public index."""
+    return child.epic.issue is not None and paths.outside_repo(root) == paths.STEALTH
 
 
 def run_intake(
@@ -236,9 +247,10 @@ def run_intake(
         child = child_of(root, f"#{number}", own, view)
         if child is None:
             return "", ""
-        offline = child.epic.issue is not None and paths.outside_repo(root) == paths.STEALTH
         issues: IssueStates = (
-            OfflineIssues() if offline else ForgeIssues(own, lambda: client_for(root))
+            OfflineIssues()
+            if judged_offline(root, child)
+            else ForgeIssues(own, lambda: client_for(root))
         )
         work = work_on(root, child, view)
         reasons = ready(child.epic, child.sub.id, work.links, issues)

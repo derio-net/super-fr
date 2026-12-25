@@ -233,6 +233,8 @@ def test_stealth_intake_judges_a_chart_with_a_parent_offline(
     _seed(fixture, CHART.replace("fr_schema: 1", head))
     forge.issues[REPO, 11].state = "CLOSED"
     refusal, notice = run_intake(fixture.root, 12)
+    hint = _child(fixture.root, "12").stdout.splitlines()[-1]
+    assert hint.endswith("--ready S2 --offline" if parent else "--ready S2")
     if parent:
         assert "cannot read #11" in refusal
     else:
@@ -287,6 +289,18 @@ def test_a_chart_no_parser_takes_is_refused_by_name(
         _land(tmp_path, root)
     result = _child(root, "12")
     assert result.exit_code == 2 and "epic demo" in result.output, result.output
+
+
+def test_a_file_kept_beside_a_spec_is_no_spec(tmp_path: Path, forge: FakeGhClient) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART)
+    spec = write_spec(root, "2026-12-25-x", None)
+    (spec.parent / "2026-12-25-x").mkdir()
+    (spec.parent / "2026-12-25-x/shape.png").write_bytes(b"\x89PNG\xff\xfe")
+    _commit(root)
+    _land(tmp_path, root)
+    result = _child(root, "11")
+    assert result.exit_code == 0 and result.stdout.startswith("epic: demo#S1"), result.output
 
 
 def test_a_file_below_the_charts_is_no_chart(tmp_path: Path, forge: FakeGhClient) -> None:
@@ -458,15 +472,24 @@ def test_what_landed_replaces_a_stale_checkout_copy(
     assert not refusal and "resume" not in notice
 
 
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("landed", [True, False])
 @pytest.mark.parametrize("committed", [True, False])
 def test_work_that_has_not_landed_is_still_found(
-    tmp_path: Path, forge: FakeGhClient, committed: bool
+    kind: str, landed: bool, committed: bool, tmp_path: Path, forge: FakeGhClient
 ) -> None:
-    fixture = placed(paths.QUIET, tmp_path)
+    """A new spec, and a key added to one that landed without it; `status.showUntrackedFiles`
+    hides neither."""
+    fixture = placed(kind, tmp_path)
     _seed(fixture, CHART)
     wt = placement_worktree(fixture)
+    git(wt, "config", "status.showUntrackedFiles", "no")
+    if landed:
+        _push_feature(fixture, tmp_path, {"spec.md": SPEC.replace("epic: demo#S1\n", "")})
+        git(wt, "fetch", "-q", "origin")
+        git(wt, "merge", "-q", "--ff-only", f"origin/{fixture.branch}")
     for rel, text in {"feature.yaml": FEATURE_YAML, "spec.md": SPEC}.items():
-        path = wt / OTHER / rel
+        path = wt / fixture.prefix / OTHER / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     if committed:

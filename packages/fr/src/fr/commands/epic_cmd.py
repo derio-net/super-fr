@@ -27,7 +27,14 @@ from fr.epic import publish
 from fr.epic.check import check_epic, check_spec_links, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
-from fr.epic.intake import ForgeIssues, child_of, landed_view, run_intake, work_on
+from fr.epic.intake import (
+    ForgeIssues,
+    child_of,
+    judged_offline,
+    landed_view,
+    run_intake,
+    work_on,
+)
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.status import NO_STATE, status
@@ -177,7 +184,8 @@ def child_cmd(
     for spec in work.live:
         on = f" on branch {work.elsewhere[spec]}" if spec in work.elsewhere else ""
         typer.echo(f"already started: resume {spec}{on}")
-    typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}")
+    offline = " --offline" if judged_offline(root, child) else ""
+    typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}{offline}")
 
 
 def admit_run_issue(root: Path, number: int) -> None:
