@@ -80,7 +80,7 @@ done
 FR_PLACEMENT_SEEN="$(printf '%s\n' "$FR_PATHS" | sed -n 's/^FR_PLACEMENT=//p' | head -n 1)"
 [ "$FR_PLACEMENT_SEEN" != none ] || FR_PLACEMENT_SEEN=""
 _fr_marked=""  # the placement the marker records, asked only when fr named none
-if [ -z "$FR_PLACEMENT_SEEN" ] && [ -r "$REPO_ROOT/.fr-isolation" ]; then
+if [ -z "$FR_PLACEMENT_SEEN" ] && [ -f "$REPO_ROOT/.fr-isolation" ] && [ -r "$REPO_ROOT/.fr-isolation" ]; then
   _fr_marked="$(sed -n 's/.*"placement"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$REPO_ROOT/.fr-isolation" | head -n 1)"
   case "$_fr_marked" in
     quiet|stealth) FR_PLACEMENT_SEEN="unknown (fr could not name it, and the workspace marker .fr-isolation says $_fr_marked)" ;;
@@ -144,8 +144,8 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
   fi
 fi
 # The product checkout's literal directories hold plans only under `repo`, named or (empty) with
-# no marker or configuration branch that says otherwise, which is also how a directory outside git reads. Under any other
-# placement a directory fr did not name is not read: quiet and stealth have no plans before the
+# no marker or configuration branch that says otherwise, which is also how a directory outside
+# git reads. Under any other placement a directory fr did not name is not read: quiet and stealth have no plans before the
 # branch has a feature, and no archive directories (gh#2056, t8-5); under an unknown one the
 # product's files may be stale (gh#2071). An empty value here means "do not read".
 case "$FR_PLACEMENT_SEEN" in
@@ -175,16 +175,15 @@ if [ -z "$PROFILE" ]; then
   _fr_unseen=0  # 1: the format is the fetched branch's, for there is no checkout to read it from
   case "$FR_PLACEMENT_SEEN" in
     quiet) [ -e "$_fr_space/.git" ] || _fr_unseen=1 ;;
-    unknown*) _fr_unseen="$_fr_fetched" ;;
+    unknown*) if [ "$_fr_marked" = quiet ]; then _fr_unseen=1; else _fr_unseen="$_fr_fetched"; fi ;;
   esac
-  if [ "$_fr_marked" = stealth ]; then
+  if [ "${FR_PLACEMENT_SEEN#unknown}" != "$FR_PLACEMENT_SEEN" ] && [ "${#FILES[@]}" -eq 0 ]; then
+    PROFILE=""  # no plan is read below, so no format is needed
+  elif [ "$_fr_marked" = stealth ]; then
     # The format is in the tracking repo, which only fr can name: neither the product's own
-    # file nor its `fr-config` judges a stealth plan. With no plan named, none is read.
-    if [ "${#FILES[@]}" -gt 0 ]; then
-      echo "fr: cannot read the plan format: this is a stealth workspace, and fr could not say where its format is; run fr settings paths --shell --no-create to see why, or name the format with --profile" >&2
-      exit 2
-    fi
-    PROFILE=""
+    # file nor its `fr-config` judges a stealth plan.
+    echo "fr: cannot read the plan format: this is a stealth workspace, and fr could not say where its format is; run fr settings paths --shell --no-create to see why, or name the format with --profile" >&2
+    exit 2
   elif [ "$_fr_unseen" = 1 ]; then
     if [ "$_fr_fetched" = 0 ]; then
       echo "fr: cannot read the plan format: origin/fr-config was not fetched; run git fetch origin fr-config:refs/remotes/origin/fr-config, then validate again" >&2

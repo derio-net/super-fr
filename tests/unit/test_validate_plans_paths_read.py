@@ -535,6 +535,20 @@ def test_a_plan_named_in_a_stealth_workspace_is_not_judged_by_the_product_s_form
     assert res.returncode == 0, (res.stdout, res.stderr)  # judged by the named format alone
 
 
+def test_a_plan_named_in_a_quiet_workspace_needs_the_fetched_format(
+    repo: Path, tmp_path: Path, script: Path
+) -> None:
+    """The product's own file is not the format under quiet: the fetch is named instead."""
+    _marker(repo, "quiet")
+    (repo / ".fr").mkdir()
+    (repo / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
+    plan = tmp_path / "2026-01-01-x.md"
+    plan.write_text("# x\n\n**Status:** Draft\n")
+    res = _run_script(script, repo, None, str(plan))
+    assert res.returncode == 2, (res.stdout, res.stderr)
+    assert "git fetch origin fr-config" in res.stderr
+
+
 @pytest.mark.parametrize("body", NO_ANSWER.values(), ids=NO_ANSWER.keys())
 @pytest.mark.parametrize("own", [False, True], ids=["default-format", "own-format"])
 def test_an_exported_plan_format_never_selects_the_rules(
