@@ -10,3 +10,8 @@ It prints git's stderr unredacted, but git left the token out of its own connect
 ### one-cause · ruled-out · The six members do not share one root cause
 
 Three independent causes, in different code. (1) Absence is assumed, not established: _locate, usable_bytes, profiles_config and services _read_config take a path that is not there, or a clone that may lack fr-config, as no configuration (#2197, #2202, #2203). (2) ensure_artifacts_current runs the ordinary migration ahead of fr placement migrate-branch unless the marker says drifted; a fresh workspace's marker says quiet, so the cross-space profiles hop refuses before pre_split can carry the file (#2198). (3) Text from a repo file, a remote URL or git is printed without escaping or redaction (#2205, #2206). Fixing any one leaves the other two.
+
+<!-- fr:journal kind=repro scope=debug id=repro-1 created=2026-12-25T00:21:13+00:00 -->
+### repro-1 · repro · All six members reproduce on main bbf7c89b (v11.5.2)
+
+Throwaway probe on synthetic repos, run in the container. #2197: fresh quiet clone, located() gives absent paths for models, trackers and plan-config, load_models is {}, and an ENFORCED repo workflow is silently replaced by the shipped one. #2202: --single-branch clone of a quiet repo uses the product's workflow and whole profiles (secrets, ops, forge host), no refusal. #2203: stealth with no configuration clone, resolve_services answers the defaults with empty stderr. #2205: a dropped key holding ESC[2J reaches stderr raw. #2206: check_reachable, stealth _fetch and protection._check_origin print the token in the URL. #2198: the entry gate exits 2 before migrate-branch in case A (both exist) and case B (not on the default branch).
