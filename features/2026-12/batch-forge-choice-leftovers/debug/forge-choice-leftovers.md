@@ -20,3 +20,8 @@ The bare URL has no path shape and an unknown hostname, so backend_for_url falls
 ### cause-registration · root-cause · up adds a worktree without clearing git's registration of one whose folder is gone, because gc retires fr's record only
 
 LocalWorktreeDevcontainerTarget._git_worktree_add runs git worktree add directly. The quiet placement's worktrees already clear their own stale entry (_forget_own_stale_entry); feature workspaces never did. Unrelated to cause-forge: two causes in this batch.
+
+<!-- fr:journal kind=finding scope=debug id=url-forge-siblings created=2026-12-25T14:10:10+00:00 state=open review_scope=out -->
+### url-forge-siblings · finding [open] (reviewer: out of scope) · The configuration-change pull request (config/change.py, 3 calls) and the placement move (placement/move.py, 2 calls) also choose the forge from origin's bare URL, so a self-hosted GitLab reads as GitHub there too
+
+Same cause as cause-forge, in files neither issue names. fr.config.protection already uses the checkout under quiet.
