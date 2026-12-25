@@ -176,7 +176,7 @@ def test_status_help_shows_the_full_description_and_no_artifact_path() -> None:
         "in progress",
     ):
         assert bucket in text
-    assert "docs/fr/" not in text
+    assert f"{ARTIFACT_ROOT}/" not in text
     assert "the repo's plans" in text
     lines = [ln.strip(" │") for ln in result.output.splitlines() if ln.strip(" │")]
     assert lines[1] == "Read-only plan report (allowlist-safe; never mutates)."

@@ -695,8 +695,8 @@ def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
     extras = RunExtras(
         run_id="r1",
         pr="https://example.com/o/r/pull/7",
-        spec_path="docs/fr/specs/2026-09-29-x.md",
-        plan_path="docs/fr/plans/2026-09-29-x",
+        spec_path=f"{ARTIFACT_ROOT}/specs/2026-09-29-x.md",
+        plan_path=f"{ARTIFACT_ROOT}/plans/2026-09-29-x",
         has_test_plan=True,
         out_of_scope=[("spec/2026-09-29-x/f1", "the log is noisy")],
         test_plan_steps=[(2, "Read the log.")],
@@ -714,14 +714,14 @@ def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
     archive = "chore/archive-2026-09-29-x"
     assert branch_closeout_brief(root, "feat/x", run_extras=extras) == (
         "branch: feat/x\nPR: https://example.com/o/r/pull/7\n"
-        "spec: docs/fr/specs/2026-09-29-x.md\nplan: docs/fr/plans/2026-09-29-x\n\n"
+        f"spec: {ARTIFACT_ROOT}/specs/2026-09-29-x.md\nplan: {ARTIFACT_ROOT}/plans/2026-09-29-x\n\n"
         f"Run this from {root} — the base clone, on the default branch, after the PR above has "
         "merged (the run file lives there; the feature workspace this run happened in may "
         "already be reaped).\n\nCloseout, in order:\n"
         + head
         + up.format(b=archive)
-        + f"  run the spec's Test Plan: docs/fr/specs/2026-09-29-x.md   # inside the new {archive} "
-        "workspace\n"
+        + f"  run the spec's Test Plan: {ARTIFACT_ROOT}/specs/2026-09-29-x.md   # inside the new "
+        f"{archive} workspace\n"
         "  record each step's outcome — `fr archive` holds the plan until every step has one:\n"
         "    step 2: Read the log.\n"
         "      fr closeout outcome --run r1 --step 2 --ran --evidence '<what it showed>'\n"
