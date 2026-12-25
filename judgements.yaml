@@ -47457,9 +47457,6 @@ batches:
     approve or merge.'
   order: 7
   wave: 37
-  after:
-  - reviewed-note-conflicts
-  - isolation-reaping
   skill: debug
   launch:
     runner: herdr-core
