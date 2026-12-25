@@ -204,8 +204,8 @@ refuses the edit. It does not let the edit through.
 Under quiet and stealth, a workspace's branch name is also its feature's path below the
 placement's root. So fr does not rename that branch yet: the rename refuses before it writes
 anything. A "rename" to the name the branch already has moves nothing, so it goes through.
-`fr triage batch adopt` uses that: it takes a session that is already on the batch's branch,
-and it refuses a real rename before it calls the forge.
+`fr triage batch adopt` uses that: it takes a session that is already on the batch's branch
+(or one on the default branch, which it moves to a new workspace), and it refuses a real rename before it calls the forge.
 
 Only a marker that clears every step allows the edit, with one structural exception. Under
 quiet and stealth, fr keeps a feature's spec, plan and journals outside the workspace: in the

@@ -9,7 +9,6 @@ from fr.settings.model import Git
 ASKING = (
     "fr push",
     "fr pr create",
-    "fr triage batch adopt",
     "fr debt archive-pr",
     "fr ops gate",
     "fr tester gate",

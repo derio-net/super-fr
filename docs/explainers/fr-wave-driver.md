@@ -263,8 +263,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     unmoved although a run tested the pull request on another commit. The driver cannot see
     who may bypass the ruleset, and it does not read classic branch protection for this. With
     `--yes` it records this once as a
-    `queue_trusted` event, a record only: the driver checks the proof again on every pass
-    and never takes the event as proof by itself. If any read fails, the combination waits
+    `queue_trusted` event, a record only: the driver checks the proof again on each pass that
+    reads the repo and never takes the event as proof by itself. If any read fails, the combination waits
     for its own checks, and the driver says why once. The queue has two kinds of entry: a
     batch's pull request, and a pull request you add yourself (below). Both enter under one
     rule: open, approved at its head, its own checks green, no conflict, and no `gate:ops-pre`
@@ -564,7 +564,8 @@ A looping driver sorts every failure into one of two kinds.
   push that the remote refused (a permission or a hook), a git error. The pass ends and the
   driver waits. The wait starts at `--interval` and doubles after each failed pass in a row,
   up to 15 minutes (or `--interval`, if that is longer). The first pass that works resets it. After ten failed passes in a row,
-  the driver stops, as if it had met a refusal.
+  the driver stops, as if it had met a refusal. A pass that meets the forge's rate limit is
+  neither kind: the driver waits until the limit resets, and it does not count toward the ten.
 - A **refusal** is one that only you can fix: another writer moved the state ref, another
   driver holds the scope, the forge cannot do what the driver asked, or a setting fr reads
   strictly is wrong. The driver stops with exit 2 and keeps its lease. It writes the
@@ -655,7 +656,7 @@ It refuses to guess. When a push alters a batch's diff, fr removes the label, an
 it again: you approved those changes, not a branch.
 
 The driver hands a real merge conflict back to the batch's session when that session is
-idle or done, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
+idle or done. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
 request that the queue holds in a slot is left to the queue, which rebases or ejects it. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules
@@ -669,7 +670,8 @@ A pull request that has been handed back for its current head is not shown as aw
 approval: its card says it is conflicting and handed back. The brief says to merge the base without
 rebasing, and to regenerate generated files rather than resolve them by hand. A batch gets
 two hand-backs; after that it sits in the board's **Needs you now** until you resolve it. A batch
-with no session to take the conflict, because it has no dispatch and no named runner, goes there at once.
+whose session is gone goes there at once. Only a conflict that the queue itself ejects can go
+to a fresh session on the batch's branch, when the batch was dispatched or names a runner.
 
 When the queue ejects a batch's pull request for a conflict or a red combination, it writes
 down that the session is owed a hand-back before it writes the eject. If the message then
@@ -704,8 +706,8 @@ pull request ahead of it to reach the build before it looks for a conflict. On a
 builds, rebuilds and lands nothing, it tries to merge that batch's head onto the commit a
 hand-back would name now, in a scratch checkout. The try pushes nothing. Its result is
 recorded in the queue's record in the scope's state, so it is tried once for each head and
-commit, whichever driver runs the pass: `--once` and the cloud driver, which start a new
-process for each pass, use a result the same way a driver that keeps running does.
+commit, also with `--once`, which starts a new process for each pass. The cloud driver makes
+no such try: it uses a result a host driver recorded, and otherwise meets the conflict at build.
 On a later pass, if the head and that commit are still the same and the try left a conflict,
 the queue ejects the pull request and hands it back as it would for a conflict met at build.
 The line says `found by a trial merge onto <commit> ahead of the build`. If either moved, the
@@ -813,8 +815,9 @@ We built the driver around the few moments that are yours:
 - **Pass a gate.** A merged pull request holding `gate:tester` or `gate:ops-post` (or an
   environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps
-  and operations close it too. Otherwise it reports `gate-held`, once, naming each open item
-  and the walker command.
+  and operations close it too. When the rows are walked and something else is still open, it
+  reports `gate-held`, once, naming each open item and the walker command. While a row is not
+  walked it reports nothing.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.

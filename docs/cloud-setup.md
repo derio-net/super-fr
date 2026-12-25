@@ -128,8 +128,7 @@ fr asks origin for the default branch (`git remote set-head origin --auto`). Bef
 close-out, the driver checks out the default branch when the clone is detached or on
 another branch. It never switches a clone that has local changes; it does not accept that clone.
 
-A close-out session starts on the default branch, because the batch branch was deleted
-when its PR merged. A session whose start failed (its `last_init_error`) shows as blocked,
+The driver closes a landed batch out in its own process; no session starts for it. A session whose start failed (its `last_init_error`) shows as blocked,
 with the error as its note, never as "working". A pass that restored the state from its ref
 says so. The state lives in `~/.cache/fr/triage/<scope>/`, which is its own git repository.
 So a fresh container restores it from the state branch without a product clone.

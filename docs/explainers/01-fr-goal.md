@@ -1589,7 +1589,7 @@ defaults.
   configuration change asks under `git.pr` only: the branch it pushes is fr's
   own, so `git.push` does not ask for it. Some
   commands push or open a pull request outside any run: `fr placement move` and
-  `migrate-branch`, `fr triage batch adopt`, `fr debt
+  `migrate-branch`, `fr debt
   archive-pr`, `fr ops gate` and `fr tester gate`. Under `ask` each of them asks
   you once, on the terminal, before its first write whose setting is `ask`, and
   names every push and pull request it will make. For `fr ops gate` and `fr tester

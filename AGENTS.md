@@ -358,7 +358,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout-fr`,
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
-    re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
+    re-collects the facts of the repos a pass reads (`triage_cmd.collect_into`), executes the queue
     through `fr.triage.queue_exec`, dispatches through `batch_dispatch.dispatch_batch`,
     fast-forwards, runs the repo's `post_merge` argument list through
     `gitseam.Checkout`, and closes out in process. A `drive.lock` (pid, start time) refuses a second driver.

@@ -360,11 +360,11 @@ an issue with native children (even closed ones) or a trusted [epic index](../ep
 An unreadable relationship is not an empty child list. If an issue gains an open
 child after admission, the dispatch brief uses `Refs` rather than asking the PR to close it.
 
-`adopt` takes a session already on the batch's branch: under quiet and stealth, the only
+`adopt` takes a session already on the batch's branch, or one on the default branch, which it
+moves to a new fr workspace (the base clone must be clean). It takes no other: under quiet and stealth, the only
 placements the batch engine serves, a branch name is the feature's path below the placement's
 root, and renaming one is not built yet, so `adopt` refuses a rename before it calls the forge.
-When the batch's repo sets `git.push: ask` or `git.pr: ask`, `adopt --yes` asks you once on
-the terminal before it pushes a branch or opens a pull request, and refuses with no terminal. Without `--yes`, `adopt` lists each write that would ask.
+It pushes no branch and opens no pull request.
 
 A batch can outlive its repo. When the repo is no longer in the facts of the scope, and the list
 of repos was not cut short, the batch has the stage `left-scope`. It is closed out: it holds no
@@ -428,8 +428,9 @@ page, or one `note:` line on stderr for `fr triage queue list`, with any secret 
 render reads these answers on the facts it draws; the pages the driver writes read them through
 the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.
 
-`fr triage batches --watch` collects and renders again every `--interval` seconds while no
-driver runs. A driver keeps the board fresh itself, so the watch looks for one again after
+`fr triage batches --watch` asks the forge what changed every `--interval` seconds while no
+driver runs, and collects and renders again when something did or 15 minutes have passed. With
+a low quota it waits four times as long. A driver keeps the board fresh itself, so the watch looks for one again after
 its probes, once the collect has read the forge, before it renders and before it publishes.
 When a driver has started, the watch stops that iteration there: it writes nothing more,
 publishes nothing, and says once that a driver holds the lock. Found before the collect
