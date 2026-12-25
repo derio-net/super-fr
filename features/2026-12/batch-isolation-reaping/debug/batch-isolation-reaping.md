@@ -235,3 +235,8 @@ This is #1818's own gap, unchanged from main; the issue stays open by the operat
 ### fix-1818-resolved · finding [deferred → derio-net/super-fr#1818] · resolves fix-1818: work that landed before the fork is judged too
 
 The fix was removed again: see drop-1818.
+
+<!-- fr:journal kind=decision scope=debug id=drop-1818-filed created=2026-12-25T00:41:26+00:00 narrows=derio-net/super-fr#1818 remainder_tracked_by=https://github.com/derio-net/super-fr/issues/2235 -->
+### drop-1818-filed · decision [filed → https://github.com/derio-net/super-fr/issues/2235] · files drop-1818: Take #1818 out of this PR and leave the issue open
+
+Filed the rest of `drop-1818` at deliver as https://github.com/derio-net/super-fr/issues/2235.
