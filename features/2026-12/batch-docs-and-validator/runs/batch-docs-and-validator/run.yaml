@@ -165,6 +165,8 @@ steps:
             revision: bb5d0284db988a85c425ffa6f2d8b9d107c1c9306aa57adb24c4854d1105a33a
             transitions: []
           harness: omp
+          returned: '2026-12-25T15:34:09+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 execution:
