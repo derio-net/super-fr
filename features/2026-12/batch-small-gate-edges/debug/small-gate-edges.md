@@ -96,3 +96,8 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 ### d-r8 · finding [open] (reviewer: out of scope) · a hashline MV <dest> line is never judged, so a move into the base clone passes the gate from a workspace
 
 omp's hashline edit grammar has a line MV <dest> that renames the section's file. The event's derived paths come from the [path#TAG] headers only, and fr's extractor reads only those headers, so the destination is judged nowhere. Observed: the gate allows [w.ts#1A2B] followed by MV <base>/README.md from a workspace. Read, not performed: that omp then moves the file there. origin/main has the same gap.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-25T10:44:03+00:00 state=fixed resolves=d-r8 answered_by=operator -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: a hashline MV <dest> line is never judged, so a move into the base clone passes the gate from a workspace
+
+The operator chose to fix it here. In a hashline section the destination of an MV line is a target; a move to a base-clone path is refused, one inside the workspace and MV as text are allowed.
