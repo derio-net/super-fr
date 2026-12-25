@@ -831,3 +831,39 @@ def test_commit_tree_from_paths_keeps_every_name_exactly(tmp_path: Path, origin:
     sha = gitseam.commit_tree_from_paths(a, root, names, parent=None, message="m")
     held = {rel: gitseam.blob_bytes(a, blob) for _m, blob, rel in gitseam.tree_files(a, sha)}
     assert held == {n: n.encode() for n in names}
+
+
+@pytest.mark.parametrize("how", ["clash", "race", "refused", "failed"])
+def test_no_refusal_holds_the_remotes_credential(
+    tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    from fr.triage import gitseam
+    from fr.triage.errors import TriageError
+
+    url = "https://x:SECRETTOKEN@git.example.com/o/s.git"
+    states = []
+    for name in ("a", "b"):
+        clone = _clone(tmp_path, name, origin)
+        _git(clone, "config", f"url.{origin}.insteadOf", url)
+        states.append(_state(clone))
+    a, b = states
+    _fill(a, EVERY)
+    first = push_state(a, url, SCOPE_ID, expected_old=None, **PRIVATE)
+    fetch_state(b, url, SCOPE_ID)
+    _fill(a, {"judgements.yaml": b"schema: 6\nissues: {}\n# a\n"})
+    push_state(a, url, SCOPE_ID, expected_old=first, **PRIVATE)
+    _fill(b, {"judgements.yaml": b"schema: 6\nissues: {}\n# b\n"})
+    errors = {"refused": gitseam.PushRefusedError, "failed": gitseam.TransientPushError}
+
+    def push(*_a: object, **_k: object) -> bool:
+        raise errors[how]("no")
+
+    if how in errors:
+        monkeypatch.setattr(gitseam, "push_ref_cas", push)
+    with pytest.raises(TriageError) as raised:
+        if how == "clash":
+            fetch_state(b, url, SCOPE_ID)
+        else:
+            push_state(b, url, SCOPE_ID, expected_old=first, **PRIVATE)
+    assert "SECRETTOKEN" not in str(raised.value)
+    assert "https://git.example.com/o/s.git" in str(raised.value)
