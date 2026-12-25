@@ -299,6 +299,20 @@ def test_the_need_for_a_slot_the_forge_never_received_names_the_push() -> None:
             assert not any("workflow" in n for n in needs)
 
 
+def test_a_slot_pushed_late_waits_for_its_checks_from_that_push() -> None:
+    """No CI could run before it, so the build's own hour blames no workflow."""
+    from fr.triage.queue_exec import read_slots
+    from fr.triage.queue_facts import PUSHED
+
+    pushed = {"kind": "queue_wait", "at": "2026-11-20T11:01:00Z", "sha": PUSHED + "c" * 40}
+    record = _record(_OPEN, {**_BUILT, "at": "2026-11-20T10:00:00Z"}, pushed)
+    at = datetime(2026, 11, 20, 11, 1, tzinfo=UTC)
+    for waited, said in ((1, 0), (60, 1)):
+        now = at + timedelta(minutes=waited)
+        _, needs, _ = read_slots(_ChecksOf([]), REPO, record, ["test"], now=now, wait_minutes=60)
+        assert len(needs) == said, needs
+
+
 # ------------------------------------------------------------------ landing method (R2)
 
 

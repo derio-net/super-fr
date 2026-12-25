@@ -74,7 +74,16 @@ from fr.triage.model import (
     TriageConfig,
     VersionBlock,
 )
-from fr.triage.queue_facts import PROOF, PROVEN, RERUN, check_waits, read_back_done, tried
+from fr.triage.queue_facts import (
+    PROOF,
+    PROVEN,
+    PUSHED,
+    RERUN,
+    check_waits,
+    late_pushes,
+    read_back_done,
+    tried,
+)
 from fr.triage.queue_release import (
     ReleaseInputs,
     ReleaseProgramError,
@@ -1439,6 +1448,7 @@ def read_slots(
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
+    pushed = late_pushes(record)
     recorded = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
@@ -1454,10 +1464,10 @@ def read_slots(
                 raise
             checks, absent = [], True  # its push did not go through (`resume` tries it again)
         tested = combo.sha if combo.chain else combo.tip  # R52: a release train's tip
+        since = pushed.get(combo.tip) or built_at.get(tested, now)  # when CI could first run
         verdict, late = slot_check(
-            checks, required,
-            built_at=built_at.get(tested, now), now=now, wait_minutes=wait_minutes,
-        )  # fmt: skip
+            checks, required, built_at=since, now=now, wait_minutes=wait_minutes
+        )
         if verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
             first = check_waits([record]).get(RERUN + combo.tip, now)
@@ -1472,7 +1482,7 @@ def read_slots(
                 if combo.sha not in recorded:  # the audit event is written once (R10)
                     proofs[combo.sha] = proof
         out[tested] = verdict
-        waited = now - built_at.get(tested, now)
+        waited = now - since
         if absent:  # no workflow could run: the push is what is missing, not a check
             if verdict.verdict == "pending" and waited >= timedelta(minutes=wait_minutes):
                 needs.append(
@@ -1948,6 +1958,7 @@ class QueueExecutor:
             except GitError as exc:
                 lines.append(f"queue-build {p.repo}: slot {c.slot} was not re-pushed: {exc}")
                 continue
+            p.record(QueueWaitEvent(kind="queue_wait", at=p.now(), sha=PUSHED + c.tip))
             lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.tip[:12]} "
                          "(recorded before the driver stopped)")  # fmt: skip
         return lines

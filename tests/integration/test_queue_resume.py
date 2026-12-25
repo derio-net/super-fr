@@ -30,7 +30,7 @@ from fr.triage.model import (
     QueueSlotLostEvent,
 )
 from fr.triage.queue_exec import EntryInput, QueueExecutor, QueuePorts, slot_ref
-from fr.triage.queue_facts import durable_conflicts, durable_trials
+from fr.triage.queue_facts import durable_conflicts, durable_trials, late_pushes
 from fr.triage.queue_trial import trial_port
 from fr.triage.wave_queue import QueueConfig, QueueSnapshot, SlotCheck, plan_queue, replay
 
@@ -182,6 +182,7 @@ def test_a_driver_killed_after_queue_built_resumes_and_lands_once(tmp_path: Path
     recorded = d.events(QueueBuiltEvent)[0].sha
     lines = d.executor.resume(d.records[-1])
     assert any("re-pushed" in line for line in lines)
+    assert set(late_pushes(d.records[-1])) == {d.w.remote(slot_ref(SCOPE, 1))}
     assert d.w.remote(slot_ref(SCOPE, 1)) == recorded
     for _ in range(5):
         d.one_pass()
