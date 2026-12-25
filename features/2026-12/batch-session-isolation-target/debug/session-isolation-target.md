@@ -154,3 +154,8 @@ Both pages state the exceptions.
 
 <!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-25T07:35:52+00:00 state=open review_scope=in -->
 ### d-r14 · finding [open] (reviewer: in scope) · the vanished-worktree test claims the profile is entered after `down` but only checks _up_target's type, so it would pass if `down` left git's registration behind; assert the registration is gone
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-25T07:36:11+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: the vanished-worktree test claims the profile is entered after `down` but only checks _up_target's type, so it would pass if `down` left git's registration behind; assert the registration is gone
+
+The test asserts git no longer lists the worktree after `down`.
