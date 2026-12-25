@@ -60,3 +60,13 @@ The operator chose to file it as a follow-up issue (scope-answers).
 ### bare-url-callers-resolved · finding [out-of-scope] · resolves bare-url-callers: gate_cmd, release_cmd and dod_cmd also choose the forge from a rebuilt bare URL
 
 The operator chose to file it as a follow-up issue (scope-answers).
+
+<!-- fr:journal kind=finding scope=debug id=gitlab-gate-acting-resolved-2 created=2026-12-25T10:53:02+00:00 state=open resolves=gitlab-gate-acting tracked_by=https://github.com/derio-net/super-fr/issues/2242 -->
+### gitlab-gate-acting-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2242] · resolves gitlab-gate-acting: GitLab has no settle, checks, labels, comments or post-merge support for fr ops gate and fr pr settle
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2242.
+
+<!-- fr:journal kind=finding scope=debug id=bare-url-callers-resolved-2 created=2026-12-25T10:53:02+00:00 state=open resolves=bare-url-callers tracked_by=https://github.com/derio-net/super-fr/issues/2243 -->
+### bare-url-callers-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2243] · resolves bare-url-callers: gate_cmd, release_cmd and dod_cmd also choose the forge from a rebuilt bare URL
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2243.
