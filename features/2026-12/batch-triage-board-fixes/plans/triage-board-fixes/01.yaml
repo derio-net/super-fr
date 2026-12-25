@@ -1,0 +1,173 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The board's live answers and six fixes beside them (R1-R11)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - board-agrees-with-the-driver
+  - issue-reference-refused
+  - triage-commands-import-alone
+  - queue-report-fits-phone
+  - watch-yields-to-a-driver
+  - shared-files-same-answer
+  tier: standard
+  files:
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/triage/board_reads.py
+  - packages/fr/src/fr/triage/issue_ref.py
+  - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/triage/kanban.py
+  - packages/fr/src/fr/triage/kanban_render.py
+  - packages/fr/src/fr/triage/lanes.py
+  - packages/fr/src/fr/triage/render.py
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/path_match.py
+  - tests/conftest.py
+  - tests/unit/test_*.py
+  - tests/unit/triage_kanban_fixtures.py
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/**
+  - docs/**
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: Every command module imports alone (R8)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_commands_import_alone.py, parametrised over every `*.py` of `fr/commands` read from disk (`__init__` left out), each in a fresh interpreter started with `sys.executable -P -c "import fr.commands.<name>"`; assert exit 0 with stderr in the failure text. A second test: the names of the commands under `fr triage` and `fr triage batch` through `fr.cli`'s app equal the set registered today (written out in the test). Fails for triage_kanban_cmd and triage_admit_cmd.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `fr/commands/triage.py` imports `triage_cmd` and the eleven siblings and exports `triage_app`; `triage_cmd` loses its trailing imports; `fr.cli` imports `triage_app` from the new module; the trailing imports of `triage_drive_loop` move to its top. Correct the comments that describe the cycle (`tests/conftest.py`, `tests/unit/test_tripwire_triage_board_columns.py`) and what they worked around. Run the new test, `test_import_direction.py`, `test_triage_driver_layering.py`, `test_tripwire_triage_board_columns.py`, `test_smoke_cli.py` and `scripts/sync-readme.py --check`. Commit.
+- number: 2
+  title: One parser for an issue reference, one way to print a forge error (R6, R7)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_issue_ref.py over the pure `fr.triage.issue_ref`: accepted `owner/repo#5`, `https://github.com/o/r/issues/5`, a trailing slash, a GitHub Enterprise host with a port, the GitLab `/-/issues/` shape, `n` with a repo; refused `../..#5`, `./x#5`, `o/..#5`, `https://h/../../issues/5`, a non-ASCII letter in a segment, `#0`, a host that starts or ends with `-` or `.`, `..`, an empty label, a port that is no number. In test_triage_admit.py and the issue command's test file: each refusal exits 2 and `make_client` was never called, `--host` with a slash, a space or `..` included; a client whose read raises with a token, an ESC sequence and U+202E prints none of them raw, the token masked and the others as escapes, and keeps its line break. FAIL.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `issue_ref.py` (IssueRef, parse_issue_ref, check_host) and `triage_cmd.fail_forge`; both commands use them, and `_KEY_RE`, `_URL_RE`, `_REPO_RE`, `_checked` and the two `_fail` helpers go. The client URL each command builds stays byte-equal for every reference that was accepted before. Same tests and test_forge_host_trust.py green. Commit.
+- number: 3
+  title: Shared paths by lookup, and the report table's own scroll box (R9, R11)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in test_path_match.py keep the pairwise rule as a reference function and compare it with `shared_paths` over seeded random path sets that include an equal path, a suffix on either side, a leading slash, a trailing slash, an empty string, `a/b` against `xa/b`, and globs, for each pair of sources; and count comparisons, not time: 3000 paths a side never call `same_file` per pair. In test_triage_kanban_render.py and test_triage_history.py: the report table's direct parent is `div.wave-scroll`. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: a suffix lookup in `path_match.py`, the wrapper in `report_table`. Then render both pages from fixture data with a six-column report and open them in a browser at 390px: `document.documentElement.scrollWidth` is at most 390 on each, and the table scrolls inside its box. Keep the shots for the record's `visual` section (states `batches-report-390`, `history-report-390`, interaction `report-table-scroll`). If something else on the page is wider than 390px because of the report, fix it too. Commit.
+- number: 4
+  title: The watch yields to a driver (R10)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: in test_triage_kanban_cmd.py and test_triage_kanban_pacing.py, with the file's `_Watch` helper, a live driver that appears (a) during the probes, (b) while the collect reads the forge, (c) between the collect and the render, (d) between the render and the publish. (a): no collect. (b): `facts.json` keeps its bytes, `after_write` never runs, no render. (c): no page written. (d): nothing published. In each the "now holds the lock" line is printed once and the next iteration waits; when the driver is gone the watch collects again. An abandoned collect is no "collect failed" warning. In a collect test: `before_write` runs before the file is touched, and when it raises nothing is written. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: `collect_into(before_write=)` through `recollect`, and one helper in `_watch` that looks for the driver and says so once, used at every point. Update the `_watch` docstring. Same tests green. Commit.
+- number: 5
+  title: What the driver would decide, read for the board (R1-R5)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_triage_board_reads.py with a fake client that records its calls. Approvals: a labelled PR with no recorded approval, its adder with write permission stays `First`; with triage permission, a bot, a failed events read and a failed permission read each become `Unlabelled(why)`; a recorded approval, an unlabelled PR and a waiting one read nothing. Re-runs: only cancelled jobs beside the gate gives `rerun`, attempt 2 still going gives `wait`, a real failure gives `red`, a refused read gives none and a note; a green PR and one handed back at its head read nothing. Holds: a clone whose settings ask gives the driver's reason, unreadable settings too, auto gives none, no clone gives a note naming the repo; a repo with no queue config or no open batch PR is not read. A client that cannot be built, or any exception from a read, is one note per cause, cleaned with `redact` and `visible`, never a raise. No write method is called. FAIL.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: `board_reads.py`, calling `untrusted_label`, `read_verdict` with `gates_for`, and `refuse_unattended_under_ask`; no copy of their rules. Commit.
+  - id: P1.T5.S3
+    text: |-
+      RED: the surfaces, in test_triage_board_reads.py or beside the existing tests of each. With reads that do not count the label: the readiness fact says `label not counted`, `lane_of` places the delivered PR in the Reviewer lane with the reason, the `approve-pr` Need says why, no surface reads approved. With a `rerun` and with a `wait` verdict: no `failing-ci` Need, no `approve-pr` or Reviewer Need, and the card says so. With a hold: the verdict is `queue-held` with the reason, the queue line has no `ready` entry, for a batch and for an operator entry. With `reads=None` every existing test of views, kanban and lanes passes unchanged. `write_board`, `write_backlog` and `fr triage queue list` each show all three from one fake forge and clone, and the notes are on the pages. FAIL.
+  - id: P1.T5.S4
+    text: |-
+      GREEN: `reads=` through `drive_snapshot`, `needs_you`, `_default_plan`, `build_board` and the Backlog's render; `lane_of(approval=)`; `QueueConfig.hold` and `queue_held_reason`; the command layer's builder in `triage_kanban_cmd` with the driver's checkouts or the clone it runs in. Correct the docstrings that say these views read no forge. Same tests green, and test_triage_ci_rerun.py, test_triage_readiness*.py, test_wave_queue_*.py, test_triage_kanban*.py, test_triage_board_*.py, test_triage_page_writers.py. Commit.
+  - id: P1.T5.S5
+    text: |-
+      REFACTOR: `needs_you`, `_default_plan` and `build_board` now pass the same handful of read inputs (`ci_none`, `final_envs`, `gated`, `reads`); fold what can be folded without changing a caller outside this phase's files, and make sure no approval or re-run rule is stated twice. Same tests green. Commit.
+- number: 6
+  title: Scenarios, pages and the change fragment
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      tests/scenarios/triage-issue-ref.sh: `admit` and `issue show` refuse `../..#5`, a `..` URL and a malformed `--host` with exit 2 and no line in the fake forge's log; a forge error with a token and an ESC sequence prints neither. tests/scenarios/triage-board-truth.sh, over a fake forge like merge-train-label-gate's: a label from an account with triage permission is `label not counted` on batches.html and asked for on backlog.html; a cancelled-only red PR is no Failing CI row; with `git.push: ask` in the clone's settings the card reads `queue held` and `fr triage queue list` lists no `ready` entry; with an account that may write and `auto`, the same PR is approved. Register both in tests/integration/test_scenarios.py and run only those two (`-m scenario -k`). Set each row's levels in the step record. Commit.
+  - id: P1.T6.S2
+    text: |-
+      Update docs/explainers/fr-triage.md (what the board reads live, what a note about an unread answer means, what the watch does when a driver starts) and AGENTS.md where it describes `triage_cmd`'s registration, the board's facts-only views and the new modules. Run `uv run fr docs check --base origin/main`; edit a page that is no longer true, and stamp the others in `.docs-reviews/feat-batch-triage-board-fixes.yaml` with a note that names this change. Add the change fragment with `uv run fr change add` (patch). Commit.
+  - id: P1.T6.S3
+    text: |-
+      Quality gate: `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the mypy command of AGENTS.md, both mirror syncs' `--check`, `test_tripwire_module_budget.py`, `test_gate_vocabulary.py`, `test_tripwire_forge_writes.py`, then the brief's fast tier as the last command. Commit anything the formatter changed before that run.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

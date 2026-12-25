@@ -117,3 +117,9 @@ strategy: candidate
 - queue-report-fits-phone: none — a browser at 390px before the merge, and a render test in CI
 - watch-yields-to-a-driver: none — CI tests drive the watch loop with a lock that appears at each point
 - shared-files-same-answer: none — CI compares the new lookup with the pairwise rule over generated paths
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-triage-board-fixes--triage-board-fixes | `derio-net/super-fr` | `2026-12-batch-triage-board-fixes--triage-board-fixes` | — |
