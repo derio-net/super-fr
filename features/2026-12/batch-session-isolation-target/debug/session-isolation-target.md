@@ -177,3 +177,6 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2237.
 ### d-r15-resolved · finding [fixed] · resolves d-r15: docs/herdr-control-sessions.md:66 (last commit) says the launch line "starts with `command`", but it starts with `p=$(<brief) && command …` (hc_session.py:160); the wording it replaced was correct
 
 The page says the line runs the harness through command.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16 created=2026-12-25T08:22:19+00:00 state=open review_scope=in -->
+### d-r16 · finding [open] (reviewer: in scope) · docs/stations.md:187-189 gives a closed list ("Those are") of commands that stop on a bad host file, but omits `fr triage batch adopt` (adopt.py:53) and the ops/tester gates, which also stop
