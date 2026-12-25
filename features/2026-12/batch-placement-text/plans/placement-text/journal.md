@@ -296,3 +296,88 @@ The reviewer judged that this change did not cause it: main behaves the same or 
 ### p1-r11-resolved · finding [out-of-scope] · resolves p1-r11: `repin` moves only the last of two pinned URLs on one line and leaves the first at the old commit (phase 1)
 
 The reviewer judged that this change did not cause it: main behaves the same or worse.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12 created=2026-12-25T16:57:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r12 · finding [open] (reviewer: in scope) · an outcome no longer discharges an owed step whose key carries a spec name fr does not know; main did, and nothing says so (phase 1)
+
+commands/closeout_cmd.py _owed_to_discharge: main found the entry by its id, this change by its key alone.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13 created=2026-12-25T16:57:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r13 · finding [open] (reviewer: in scope) · a step owed under both the old and the new spec name keeps the earlier entry open after its discharge (phase 1)
+
+journal/model.py owed_superseded groups by the literal key.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14 created=2026-12-25T16:57:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r14 · finding [open] (reviewer: in scope) · a shared before_script install demands full history of unrelated jobs: overwrites an explicit GIT_DEPTH or refuses and stops every fr command (phase 1)
+
+artifacts/pipeline_text.py _read_gitlab and _gitlab_jobs.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15 created=2026-12-25T16:57:30+00:00 phase=1 state=open review_scope=in -->
+### p1-r15 · finding [open] (reviewer: in scope) · in a GitLab file with a spec: header the depth edit silently hides the variables a job gets through a merge key (phase 1)
+
+artifacts/consumer_pipeline.py: the lines alone are read there, and _keeps_variables is skipped.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-3 created=2026-12-25T16:57:30+00:00 phase=1 -->
+### phase-1-review-3 · review · Third independent review of phase 1: close, 4 findings, all in scope (phase 1)
+
+PlacementTextReview3 checked the fixes of p1-r1 to p1-r11, each with a test that fails without it, and ran 59 pipeline shapes through main and this branch. Raised p1-r12 to p1-r15. The review fails until they are fixed.
+
+<!-- fr:journal kind=decision scope=plan id=out-of-scope-fixed-here created=2026-12-25T16:57:30+00:00 phase=1 -->
+### out-of-scope-fixed-here · decision · The operator has p1-r8 to p1-r11 fixed in this pull request (phase 1)
+
+Asked once, after the four were on record: fix all four here, the help text alone, or none. Answer: fix all four here.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: The superseded refusal in record/apply.py permanently blocks `fr closeout outcome --ran --supersede` when a later owed entry of the step has another id (phase 1)
+
+An outcome discharges the open owed entries of its step, whatever their id (dd25af3eea and the commit for p1-r12).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: `_checked` refuses a folded scalar whose install line is last, alone or its own paragraph, which main pins correctly (phase 1)
+
+A folded block is compared line by line (a77b70b9a4).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: An edit to a merged template drops the variables a job got through a merge-key list, and `_checked` passes it (R16) (phase 1)
+
+An edit after which a job lacks a variable it had is refused (7a871c418b).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: `_built_on` aborts the debt comparison or reports a false difference on a malformed or non-mapping `_meta.yaml` (phase 1)
+
+It is "cannot be told" for that plan alone (6c2173fcf7).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: `_built_on` matches a branch name as a substring of an unreadable cursor, so a wrong branch is listed as unread (phase 1)
+
+The whole name is matched (6c2173fcf7).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: An install line with a quoted flag value before the URL is refused, against R13 and outside R14's list of refusals (phase 1)
+
+Closed quoted words are allowed among the flags (a77b70b9a4).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: Three test docstrings tell the change's history instead of the rule (phase 1)
+
+The docstrings state the rule (e45e7eb9c3).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved-2 created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r8 answered_by=operator -->
+### p1-r8-resolved-2 · finding [fixed] · resolves p1-r8: An install line in GitLab's `default:` gets a `variables:` block there, which GitLab does not accept (phase 1)
+
+default: is no job; the depth goes into the jobs (bb7e27a63e).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved-2 created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r9 answered_by=operator -->
+### p1-r9-resolved-2 · finding [fixed] · resolves p1-r9: A column-0 list (hidden anchor or global before_script) is taken for a job, so the pipeline is always refused (phase 1)
+
+A list and a GitLab keyword are no jobs (bb7e27a63e).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved-2 created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r10 answered_by=operator -->
+### p1-r10-resolved-2 · finding [fixed] · resolves p1-r10: The help of `fr run start --no-fetch` names only origin/fr although origin/fr-config is read too (phase 1)
+
+The help and the docstring name both branches (6322ea3c89).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r11-resolved-2 created=2026-12-25T16:57:30+00:00 phase=1 state=fixed resolves=p1-r11 answered_by=operator -->
+### p1-r11-resolved-2 · finding [fixed] · resolves p1-r11: `repin` moves only the last of two pinned URLs on one line and leaves the first at the old commit (phase 1)
+
+repin moves the commit of every fr URL on the line (2922f78bf1).
