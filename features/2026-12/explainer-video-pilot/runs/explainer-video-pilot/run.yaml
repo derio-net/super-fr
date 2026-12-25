@@ -760,8 +760,12 @@ steps:
             code_tree: 1a3e9eda983c815fd0471d62009e1b306200926c0934423682bf684813908d91
             changes: []
             predecessor: 3d775e8548c2e852bda1abffb3affd6158eb097b322e3a71b27e70b8ee212e13
-            revision: e64878de585968f7cbeab5c60ad81d85ad4f9dc8f235d3ad48afb41b3e7cb82b
-            transitions: []
+            revision: fc7dd56b70b9291564c9b147765094b3f4f682cde484010cb428b597f0b8f729
+            transitions:
+            - predecessor: e64878de585968f7cbeab5c60ad81d85ad4f9dc8f235d3ad48afb41b3e7cb82b
+              event: claim
+              results: {}
+          agent: FilmMaker
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
