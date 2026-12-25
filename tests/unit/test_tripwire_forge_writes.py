@@ -42,6 +42,13 @@ _VERBS = frozenset({"comment", "edit", "create", "close"})
 _ARGV_VERBS = {"issue": _VERBS, "pr": _VERBS}
 _API_WRITES = {"POST", "PATCH", "DELETE", "PUT"}
 
+CLAIM_GATE = (
+    "_gate: quiet_block (labels, comments) over the caller's policy: ClaimEnv.policy_of, "
+    "the driver's WaveDriver.policy, dispatch's / a dispatched cancel's checkout_policy "
+    "(local_policy); none given: client_policy (2026-12-batch-forge-writes R1)"
+)
+"""What decides a claim write: the policy of the command that makes it."""
+
 GATED: dict[str, str] = {
     # -- tracker writes on this checkout's repo --------------------------------------------
     "fr/src/fr/apply.py::_execute_one":
@@ -107,11 +114,11 @@ GATED: dict[str, str] = {
         "reached only from release/settle_closed, after _gate (quiet_block)",
     "fr/src/fr/triage/claim_writes.py::_drop_orphan_label":
         "reached only from claim, after _gate (quiet_block)",
-    "fr/src/fr/triage/claim_writes.py::claim": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::refresh": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::release": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::settle_closed": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::take": "_gate: quiet_block (labels, comments)",
+    "fr/src/fr/triage/claim_writes.py::claim": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::refresh": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::release": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::settle_closed": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::take": CLAIM_GATE,
     # -- the PR gate ledger (forge.labels / forge.comments only) ---------------------------
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::publish_obligations":

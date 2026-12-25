@@ -502,6 +502,7 @@ class SnapshotMixin(DriverState):
         (the same reading `claim sync` has); a batch of a repo collect skipped is left
         out, its issues' comments were not read."""
         env = self.ports.claim_env(self.target, facts)
+        env.policy_of = lambda repo: self.policy(facts, repo)  # the driver's own answer (R1)
         self._claims = env
         plan = plan_sync(env, judgements.batches, now)
 

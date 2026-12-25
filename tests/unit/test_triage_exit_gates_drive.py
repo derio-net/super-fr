@@ -781,8 +781,42 @@ def test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes(
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
-    # the batch's claim reads its own policy through the forge (`claim_writes.quiet_block`),
-    # which still reads: only the claim's label may be written, none of the driver's own
+    # the batch's claim obeys the driver's own answer too (2026-12-batch-forge-writes R1):
+    # nothing is written, the claim included
     writes = [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
-    assert all("fr:claimed" in c for c in writes), writes
+    assert writes == []
+    assert "no claim is written — its forge policy is unknown" in out
     assert f"not labelled {ISSUE}: its forge policy is unknown, so nothing was written" in out
+
+
+# ---- 2026-12-batch-forge-writes R1: the batch's claim obeys the driver's own policy ----
+
+
+def test_a_clone_that_forbids_comments_writes_no_claim_though_the_forge_allows(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    clone_policy(monkeypatch, "forge:\n  comments: 'off'\n")  # the forge's: no settings
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code == 1, out
+    assert "no claim is written — forge.comments: off" in out
+    assert not [c for c in gworld.calls if "fr:claimed" in c], gworld.calls
+
+
+def test_a_clone_that_allows_comments_writes_the_claim_though_the_forge_forbids(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    clone_policy(monkeypatch, "")
+    gworld.files[SETTINGS] = "forge:\n  comments: 'off'\n"
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert "no claim is written" not in out, out
+    assert [c for c in gworld.calls if "fr:claimed" in c], gworld.calls

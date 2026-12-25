@@ -591,3 +591,61 @@ def test_p3_r2_an_absent_policy_is_the_defaults(gh: FakeGhClient) -> None:
     out = cw.claim(gh, REPO, 1, me=ME, batch="b1", expiry=DAY, now=NOW, trusted=TRUSTED)
     assert out == cw.Done("posted", out.comment_id)  # type: ignore[union-attr]
     assert ("read_file", {"repo": REPO, "path": ".fr/settings.yaml"}) in gh.calls
+
+
+# --- 2026-12-batch-forge-writes R1: a claim follows its command's policy ---
+
+
+def _writers(gh: FakeGhClient, policy: object) -> list:
+    kw = {"me": ME, "now": NOW, "trusted": TRUSTED, "policy": policy}
+    return [
+        lambda: cw.claim(gh, REPO, 1, batch="b1", expiry=DAY, **kw),
+        lambda: cw.refresh(gh, REPO, 1, expiry=DAY, **kw),
+        lambda: cw.release(gh, REPO, 1, **kw),
+        lambda: cw.settle_closed(gh, REPO, 1, **kw),
+        lambda: cw.take(gh, REPO, 1, batch="b1", expiry=DAY, **kw),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["labels", "comments"])
+def test_a_given_policy_that_forbids_claims_writes_nothing_and_reads_no_settings(
+    gh: FakeGhClient, kind: str
+) -> None:
+    from fr.settings.model import Forge
+    from fr.settings.remote import RepoPolicy
+
+    policy = RepoPolicy(Forge.model_validate({kind: "off"}))
+    for call in _writers(gh, policy):
+        with pytest.raises(cw.ClaimError, match=f"forge.{kind}: off"):
+            call()
+    assert gh.attempted_mutations == 0
+    assert not [c for c in gh.calls if c[0] == "read_file"]
+
+
+def test_a_given_reason_refuses_every_claim_write_with_it(gh: FakeGhClient) -> None:
+    for call in _writers(gh, "its forge policy is unknown: boom"):
+        with pytest.raises(cw.ClaimError, match="its forge policy is unknown: boom"):
+            call()
+    assert gh.attempted_mutations == 0
+    assert not [c for c in gh.calls if c[0] == "read_file"]
+
+
+def test_a_given_policy_that_allows_claims_wins_over_the_forge_s(gh: FakeGhClient) -> None:
+    from fr.settings.model import Forge
+    from fr.settings.remote import RepoPolicy
+
+    gh.remote_tree[(REPO, ".fr/settings.yaml")] = "forge:\n  comments: 'off'\n"
+    out = cw.claim(
+        gh, REPO, 1, me=ME, batch="b1", expiry=DAY, now=NOW, trusted=TRUSTED,
+        policy=RepoPolicy(Forge()),
+    )  # fmt: skip
+    assert out == cw.Done("posted", out.comment_id)  # type: ignore[union-attr]
+    assert not [c for c in gh.calls if c[0] == "read_file"]
+
+
+def test_no_given_policy_reads_it_through_the_client(gh: FakeGhClient) -> None:
+    gh.remote_tree[(REPO, ".fr/settings.yaml")] = "forge:\n  comments: 'off'\n"
+    for call in _writers(gh, None):
+        with pytest.raises(cw.ClaimError, match="forge.comments: off"):
+            call()
+    assert ("read_file", {"repo": REPO, "path": ".fr/settings.yaml"}) in gh.calls

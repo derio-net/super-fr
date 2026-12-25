@@ -58,3 +58,21 @@ def calls(gh: FakeGhClient) -> list[str]:
 def held(m: Marker, cid: int = 1) -> dict[str, Any]:
     """`Issue(...)` keyword arguments for an issue *m* claims."""
     return {"claims": [facts_claim(m, cid)], "labels": ["fr:claimed"]}
+
+
+def clone_policy(monkeypatch: Any, text: str) -> list[object]:
+    """The forge policy every checkout reads is *text*'s `forge` block, whatever the forge's
+    own settings say (2026-12-batch-forge-writes R1); the paths read, in order."""
+    import yaml
+    from fr.settings import remote
+    from fr.settings.model import Forge
+
+    forge = Forge.model_validate((yaml.safe_load(text) or {}).get("forge") or {})
+    seen: list[object] = []
+
+    def read(path: object, **_: object) -> remote.RepoPolicy:
+        seen.append(path)
+        return remote.RepoPolicy(forge)
+
+    monkeypatch.setattr(remote, "local_policy", read)
+    return seen

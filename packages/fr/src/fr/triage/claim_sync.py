@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import cached_property
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fr.ghclient import GhClient, UnsupportedBatchOps
 from fr.hostclient import FORGE_ERRORS
@@ -37,6 +37,11 @@ from fr.triage.claims import (
 from fr.triage.model import Batch, ClaimsReleasedEvent, Facts, Issue
 from fr.triage.scope_config import ScopeConfig
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fr.settings.remote import RepoPolicy
+
 OpKind = Literal["claim", "refresh", "release", "settle"]
 # A refused claim write or a forge failure: reported per member, never fatal to the rest.
 _WRITE_ERRORS: tuple[type[Exception], ...] = (cw.ClaimError, *FORGE_ERRORS)
@@ -44,12 +49,18 @@ _WRITE_ERRORS: tuple[type[Exception], ...] = (cw.ClaimError, *FORGE_ERRORS)
 
 @dataclass
 class ClaimEnv:
-    """This scope's identity, its config, the facts, and a forge client per repo."""
+    """This scope's identity, its config, the facts, and a forge client per repo.
+
+    *policy_of* is the forge policy each repo's claim writes obey: the command's own answer
+    (a `RepoPolicy`, or the reason it could not be read), so a claim follows the rule of the
+    command that writes it (2026-12-batch-forge-writes R1). None, for a command with no
+    checkout, has each write read *repo*'s policy through the forge."""
 
     me: str
     config: ScopeConfig
     facts: Facts
     client_for: Callable[[str], GhClient]  # OWNER/REPO -> client
+    policy_of: Callable[[str], RepoPolicy | str] | None = None  # OWNER/REPO -> its policy
     _clients: dict[str, GhClient] = field(default_factory=dict)
 
     @property
@@ -63,6 +74,9 @@ class ClaimEnv:
 
     def trusted(self, owner_repo: str) -> frozenset[str]:
         return claim_authors(owner_repo, self.facts)
+
+    def policy(self, owner_repo: str) -> RepoPolicy | str | None:
+        return self.policy_of(owner_repo) if self.policy_of is not None else None
 
     @cached_property
     def _repo_index(self) -> dict[str, str]:
@@ -213,6 +227,7 @@ def execute(env: ClaimEnv, ops: Sequence[ClaimOp], now: datetime) -> SyncResult:
             continue
         number = int(op.key.rpartition("#")[2])
         client, trusted = env.client(owner_repo), env.trusted(owner_repo)
+        policy = env.policy(owner_repo)
         try:
             if op.kind == "claim":
                 out = cw.claim(
@@ -224,6 +239,7 @@ def execute(env: ClaimEnv, ops: Sequence[ClaimOp], now: datetime) -> SyncResult:
                     expiry=env.expiry,
                     now=now,
                     trusted=trusted,
+                    policy=policy,
                 )
             elif op.kind == "refresh":
                 out = cw.refresh(
@@ -235,10 +251,11 @@ def execute(env: ClaimEnv, ops: Sequence[ClaimOp], now: datetime) -> SyncResult:
                     now=now,
                     trusted=trusted,
                     due_only=True,
+                    policy=policy,
                 )
             elif op.kind == "settle":
                 out = cw.settle_closed(
-                    client, owner_repo, number, me=env.me, now=now, trusted=trusted
+                    client, owner_repo, number, me=env.me, now=now, trusted=trusted, policy=policy
                 )
             else:
                 out = cw.release(
@@ -250,6 +267,7 @@ def execute(env: ClaimEnv, ops: Sequence[ClaimOp], now: datetime) -> SyncResult:
                     trusted=trusted,
                     batch=op.batch,
                     unlabel=op.unlabel,
+                    policy=policy,
                 )
         except _WRITE_ERRORS as exc:
             result.failed.append((op, str(exc)))
@@ -259,6 +277,19 @@ def execute(env: ClaimEnv, ops: Sequence[ClaimOp], now: datetime) -> SyncResult:
         else:
             result.done.append((op, out))
     return result
+
+
+def checkout_policy(path: Path) -> Callable[[str], RepoPolicy | str]:
+    """`ClaimEnv.policy_of` for a command that works in the checkout at *path* (`batch
+    dispatch`, a dispatched batch's `cancel`): its `local_policy`, read once, or the reason
+    it could not be read, which refuses every claim write."""
+    from fr.settings import SettingsError, remote
+
+    try:
+        policy: RepoPolicy | str = remote.local_policy(path)
+    except SettingsError as exc:
+        policy = f"its forge policy is unknown, so nothing was written: {exc}"
+    return lambda owner_repo: policy
 
 
 def record_releases(batches: Sequence[Batch], result: SyncResult, now: datetime) -> list[Batch]:

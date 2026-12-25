@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fr.ghclient import GhClient
 from fr.labels import FR_CLAIMED, FR_IN_PROGRESS
@@ -26,6 +26,9 @@ from fr.triage.claims import (
     stale,
 )
 from fr.triage.errors import TriageError
+
+if TYPE_CHECKING:
+    from fr.settings.remote import RepoPolicy
 
 
 class ClaimError(TriageError):
@@ -51,23 +54,29 @@ class Done:
 Outcome = Done | Held
 
 
-def quiet_block(client: GhClient, repo: str) -> str | None:
+def quiet_block(client: GhClient, repo: str, policy: RepoPolicy | str | None = None) -> str | None:
     """Why *repo* takes no claim write (R9), else None. A claim is an `fr:claimed` label
-    plus a marker comment, so it needs both kinds; the policy is *repo*'s
+    plus a marker comment, so it needs both kinds. The policy is the caller's *policy* when
+    it gives one: the command's own (its checkout's, the driver's answer), or the reason it
+    could not be read, which refuses (2026-12-batch-forge-writes R1). Else it is *repo*'s
     `.fr/settings.yaml` at its default branch, read through *client*
-    (`fr.settings.remote.client_policy`), and an unreadable one refuses."""
+    (`fr.settings.remote.client_policy`); an unreadable one refuses."""
     from fr.settings import SettingsError
     from fr.settings.remote import client_policy
 
+    if isinstance(policy, str):
+        return policy
     try:
-        return client_policy(client, repo).first_block("labels", "comments")
+        return (policy or client_policy(client, repo)).first_block("labels", "comments")
     except SettingsError as exc:
         return str(exc)
 
 
-def _gate(client: GhClient, repo: str, number: int) -> None:
+def _gate(
+    client: GhClient, repo: str, number: int, policy: RepoPolicy | str | None = None
+) -> None:
     """Raise `ClaimError` before any write when *repo*'s policy forbids claims (R9)."""
-    why = quiet_block(client, repo)
+    why = quiet_block(client, repo, policy)
     if why is not None:
         raise ClaimError(f"{repo}#{number}: no claim is written — {why}")
 
@@ -156,6 +165,7 @@ def claim(
     expiry: timedelta,
     now: datetime,
     trusted: Collection[str],
+    policy: RepoPolicy | str | None = None,
 ) -> Outcome:
     """Claim issue *number* for *batch* (R2-R4).
 
@@ -163,8 +173,9 @@ def claim(
     stands: the hold was continuous). Otherwise the label is added and a new marker
     posted, then the comments are re-read and R4 applied over every un-released claim,
     expired ones included: a writer that lost withdraws its marker and reports Held.
+    *policy* is the forge policy the write obeys (`quiet_block`), as for every writer here.
     """
-    _gate(client, repo, number)
+    _gate(client, repo, number, policy)
     _, claims = _read(client, repo, number, trusted)
     own = _own(claims, me)
     rival = holder(claims, me)
@@ -217,11 +228,12 @@ def refresh(
     now: datetime,
     trusted: Collection[str],
     due_only: bool = False,
+    policy: RepoPolicy | str | None = None,
 ) -> Outcome:
     """Edit this scope's un-released marker in place with a new heartbeat and expiry
     (R8). When another scope's take released it, write nothing and report Held.
     *due_only* writes only when `needs_refresh` says the heartbeat is due."""
-    _gate(client, repo, number)
+    _gate(client, repo, number, policy)
     _, claims = _read(client, repo, number, trusted)
     own = _own(claims, me)
     rival = holder(claims, me)
@@ -247,6 +259,7 @@ def release(
     batch: str | None = None,
     allow: Allow = "expired",
     unlabel: bool = False,
+    policy: RepoPolicy | str | None = None,
 ) -> Outcome:
     """Edit the claim of *of* (default: this scope) to its released form; remove
     `fr:claimed` once no un-released claim, live or expired, remains (R10). Open or
@@ -257,7 +270,7 @@ def release(
     released only once expired (R9), and its released form names this scope as
     `released_by`. With *batch*, the release is that batch's: a marker naming any other
     batch serves it and is left standing (p1-r3)."""
-    _gate(client, repo, number)
+    _gate(client, repo, number, policy)
     signer = of or me
     _, claims = _read(client, repo, number, trusted)
     target = _own(claims, signer)
@@ -288,6 +301,7 @@ def settle_closed(
     me: str,
     now: datetime,
     trusted: Collection[str],
+    policy: RepoPolicy | str | None = None,
 ) -> Outcome:
     """Settle a closed issue (post-merge truth R1-R3): release this scope's own un-released
     marker, if one stands, and remove `fr:claimed` and `fr:in-progress` in one edit.
@@ -295,7 +309,7 @@ def settle_closed(
     Re-reads the issue and its comments first and writes nothing (`Done("none")`) when it
     reopened or a trusted, un-released claim of another scope stands. `_remove_label`
     keeps the restore race: a claim that lands during the edit gets its labels back."""
-    _gate(client, repo, number)
+    _gate(client, repo, number, policy)
     view = client.view_issue(repo, number)
     if str(view.get("state") or "").upper() != "CLOSED":
         return Done("none")
@@ -345,15 +359,19 @@ def take(
     now: datetime,
     trusted: Collection[str],
     allow: Allow = "expired",
+    policy: RepoPolicy | str | None = None,
 ) -> Outcome:
     """Replace another scope's EXPIRED claim with this scope's claim for *batch* (R9), or
     a STALE one under `allow="stale"` (gh#1123). Refused otherwise; the operator's
     decision, never automatic."""
-    _gate(client, repo, number)
+    _gate(client, repo, number, policy)
     _, claims = _read(client, repo, number, trusted)
     rival = holder(claims, me)
     if rival is None:
         raise ClaimError(f"{repo}#{number}: no other scope holds it; nothing to take")
     may_displace(rival, now, allow, f"{repo}#{number}", "taken")
     client.edit_issue_comment(repo, rival.comment_id, _released(rival.marker, now, by=me))
-    return claim(client, repo, number, me=me, batch=batch, expiry=expiry, now=now, trusted=trusted)
+    return claim(
+        client, repo, number, me=me, batch=batch, expiry=expiry, now=now, trusted=trusted,
+        policy=policy,
+    )  # fmt: skip
