@@ -126,3 +126,8 @@ The docstring now says: only ever staged, then removed, unstaged first or not, a
 ### d-r5-resolved · finding [fixed] · resolves d-r5: ast_edit entries that omp trims, unquotes or splits on ; , or space (e.g. w.ts;/base/a.ts) still pass the gate from a workspace
 
 ast_edit judges the string as written and each part of it split on ; , or space, trimmed and unquoted. Five list forms are refused from a workspace; a list of workspace paths and a workspace file with a space in its name are allowed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-25T10:46:32+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: write unwraps [...] twice in omp but once in fr, so [[/base/x]] passes the gate; ~\x/.. is also expanded differently
+
+The rewrites run until nothing changes, so [[path]] and [[path#TAG]#TAG] are judged; ~\x is the home directory followed by \x.
