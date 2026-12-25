@@ -22,9 +22,11 @@ Where fr reads or checks something differently:
     artifacts/
       pipeline_text.py
 +       install_parts        # what is before the URL, and the command after it
++       split_header         # a `spec:` header is a document of its own
 +       _read_gitlab         # the GIT_DEPTH, variables and install a GitLab job gets from elsewhere
       consumer_pipeline.py
-+       _checked             # refuses an edit that changes more than the pin and the depth
++       _checked             # refuses a text that is no YAML, and an edit that changes more than
++                            # the pin and the depth
 +       _keeps_variables     # and one that takes a variable from a GitLab job
     acceptance/pin.py        # PIN_RE lets a command follow the URL; repin moves the commits and the tag
     placement/convert_check.py
@@ -35,6 +37,7 @@ Where fr reads or checks something differently:
     journal/model.py
 +     owed_steps             # which Test Plan step an owed entry is for
 +     owed_superseded        # the latest owed entry of a step stands for it
++     owed_issues            # every issue the step was filed as, closed with it
     record/apply.py          # refuses to resolve a superseded one
     commands/closeout_cmd.py # an outcome discharges every open owed entry of its step
     ops/prose.py             # an unreadable spec is refused, naming the error

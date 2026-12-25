@@ -27,7 +27,7 @@ They land as one pull request.
 | R13 | The `consumer-pipeline` migration pins an install line that has flags before the quoted fr URL, or a command after it, or both. It changes the URL's ref and the trailing comment, and keeps every other byte of the line. (#1930) |
 | R14 | Such a pinned line is read as pinned by the version reader, the validator, the stale-pin warning and `repin`, which moves only its commit and its tag. A line the migration cannot edit safely is still refused before a byte moves: a line that continues on the next one, a `#` after the URL that does not start a comment outside every quote, or a quote that does not close on the line. (#1930) |
 | R15 | A GitLab job has full history when the `GIT_DEPTH` it gets is `0`, whether the job sets it, a YAML anchor or merge key brings it, or a job of the same file it names in `extends:` sets it, nearest parent first, or the top-level `variables:` do and the job's `inherit:` lets them in. The migration then adds nothing to that job. (#1931) |
-| R16 | When a job takes its whole `variables:` mapping through a merge key and its depth is not `0`, the migration refuses, because a `variables:` of its own would replace the inherited mapping. A pipeline that cannot be parsed as YAML is read by its lines, as today. (#1931) |
+| R16 | When a job takes its whole `variables:` mapping through a merge key and its depth is not `0`, the migration refuses, because a `variables:` of its own would replace the inherited mapping. A pipeline that cannot be parsed as YAML is read by its lines, only to tell its version, and the migration refuses to edit it. (#1931) |
 | R17 | The conversion check reports a plan that is still open and whose run branch the conversion lost, gained or changed, also when the plan is in the same debt list on both sides. (#2090) |
 | R18 | The conversion check reports a plan that is stale on both sides with another last activity. When the difference is only that the conversion dates a plan by the files it still has, and those files' dates agree, it is listed as expected, with that reason. A plan that changed its debt list is reported in every case. (#2090) |
 | R19 | `fr init scaffold` treats an empty `profiles:` key as no profiles, under `repo` and when it composes the proposal for the configuration branch. (#2166) |
@@ -93,7 +93,8 @@ of a step but the last. `owed_filed_as` gives a new owed entry the filing of the
 only while that one is still open when the new one is written; a filing of its own replaces it. So a
 step that is owed again after its discharge starts with no issue. Every reader goes through these
 two, so none changes. `fr closeout outcome` discharges every open owed entry of the step, whatever its
-id, and closes the issue also when its marker holds an earlier key of the step. `fr journal resolve`
+id, and closes each issue the step was filed as, also when its marker holds an earlier key of the
+step. `fr journal resolve`
 and a record's `resolves:` refuse an entry that a later one replaced, naming that one. An outcome that is not owed supersedes nothing here: `--no-discharge`
 records one on purpose without discharging. `plan_filing` says "superseded by" for an earlier
 entry.
@@ -128,13 +129,14 @@ without `GIT_DEPTH`.
 
 A job is a top-level mapping that is none of GitLab's own keywords, so the depth never goes under
 `default:`. A job needs full history when an install line is in its own lines, or an alias or a merge
-key brings one into its scripts. An install in a `before_script:` that every job shares asks it of
+key or `!reference` brings one into its scripts. A `spec:` header, a YAML document of its own, is
+left out of the reading. An install in a `before_script:` that every job shares asks it of
 `acceptance-report` alone: the text cannot tell which other job runs `fr`, and the reference page says
 so.
 
-Before the migration writes, it reads the old and the new text as YAML and refuses unless they differ
-by the pin and the depth alone, the new text is version 2, and no GitLab job lost or changed another
-variable. Lines stay the only thing the edit works on.
+Before the migration writes, it reads the old and the new text as YAML. It refuses unless both are
+YAML and differ by the pin and the depth alone, the new text is version 2, and no GitLab job lost or
+changed another variable. The refusal names the error, the line or the job. Lines stay the only thing the edit works on.
 
 ### The conversion check (R17, R18)
 
