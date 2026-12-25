@@ -34509,6 +34509,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T18:24:24.450799Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46956,6 +46963,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T18:24:31.033862Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -49245,6 +49259,23 @@ batches:
     pr: 2252
     head: 99acacadc8e28f48513bd31e782edb4ffd347bce
     patch_id: 0a2a00cf3b0821c83459944c32b79490b8e3cc14
+  - kind: closeout
+    at: '2026-12-25T18:25:03.090322Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-docs-and-validator
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T18:25:14.123795Z'
+    keys:
+    - super-fr#2143
+    - super-fr#2151
+    - super-fr#2152
+    - super-fr#2163
+    - super-fr#2164
+    - super-fr#2168
+    - super-fr#2201
+    - super-fr#2221
+    - super-fr#2222
 - id: suite-steadiness
   title: Tests that fail for their own reasons
   ids:
@@ -54208,6 +54239,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T18:17:40.778571Z'
     detail: 'the train ends: landed docs-and-validator'
+  - kind: queue_merged
+    at: '2026-12-25T18:23:30.023013Z'
+    main: 210b25dedc7cb56a6b87522b716a5b73197b11c8
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
