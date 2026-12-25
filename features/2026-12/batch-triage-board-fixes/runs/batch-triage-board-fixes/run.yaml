@@ -6,7 +6,52 @@ started: '2026-12-25T01:20:01+00:00'
 cursor: brainstorm
 steps:
   brainstorm:
-    state: pending
+    state: blocked
+    at: '2026-12-25T01:20:27+00:00'
+    units:
+      step/brainstorm:
+        attempts:
+        - dispatched: '2026-12-25T01:20:28+00:00'
+          ticket:
+            id: fe22d3ced62f00b0eb29882c7377380bd7eb05f85c885e670e0fdb30cddc6c31
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: product-owner
+            terms:
+              step: brainstorm
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-brainstorming
+              requires:
+              - git
+              - tests
+              - scm
+              gate: operator
+              coordinator: null
+              prerequisites: []
+              emits:
+              - spec
+              - journal:spec
+              - acceptance
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: gate
+            inputs: {}
+            product_head: 9ce95bf7631167e6759d041aff8e330a01555120
+            code_tree: 10e90f375a24827971a0759a5108dc91cf4dd8e1ce5664896030601c740a4f8e
+            changes: []
+            predecessor: 6da53b3acb2c83a25a4a8550086bd7835bd31c70f579bc09ffe5f12b6093a42e
+            revision: 5d9a69dca95d15e63d16f90b080a5698361e9c05eb93fbab54c397008f5f6dd8
+            transitions: []
+          harness: omp
+          session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
   spec-review:
     state: pending
   plan:
