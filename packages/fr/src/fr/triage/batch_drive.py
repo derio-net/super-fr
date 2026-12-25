@@ -695,8 +695,8 @@ def _collected_marker_of(
 
 def closeout_hold(batch: Batch) -> CloseoutHoldEvent | None:
     """The batch's `closeout_hold` since its last dispatch with no close-out after it: the
-    driver's in-process close-out tries it again only once the feature's inputs changed, or
-    each pass for a refusal (`batch_closeout.quiet_closeout`)."""
+    driver's in-process close-out tries it again only once the feature's inputs changed; a
+    refusal, on each pass that reads the repo (`batch_closeout.quiet_closeout`)."""
     for event in reversed(batch.events):
         if isinstance(event, (DispatchEvent, CloseoutEvent)):
             return None

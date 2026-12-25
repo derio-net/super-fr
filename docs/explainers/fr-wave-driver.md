@@ -93,7 +93,7 @@ changed files, never a plan or an issue. A waiting pull request that changes a f
 request ahead of it also changes goes behind the ones that share nothing.
 "Ahead" means already built, or earlier and not itself moved back. So with A, B and C ready in
 that order, where B shares a file with A and C shares a file only with B, the queue takes A, C,
-B. A pull request already built never moves, the wave's close-out stays last, and a pull
+B. A pull request already built never moves, and a pull
 request whose files fr could not read shares nothing; the driver says so once for each pull
 request and head. The order moves nothing between waves.
 

@@ -298,21 +298,29 @@ def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_pat
     assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
 
 
+@pytest.mark.parametrize("failed", ["code tree", "settings", "workflow shape"])
 def test_a_failed_read_behind_the_proof_is_unread_and_never_no_plan(
-    clean_quiet, tmp_path, monkeypatch
+    clean_quiet, tmp_path, monkeypatch, failed
 ):
     """Git failing while the fix is judged says nothing about the fix: the hold must not name
     `fr ops gate`, which cannot pass one, and the next pass reads it again."""
     from fr.git import GitUnavailableError
     from fr.run import code_tree
+    from fr.settings import SettingsError
+    from fr.workflow import resolve
 
     product = clean_quiet
     _typed(product, tmp_path, monkeypatch)
 
-    def broken(*_a: object, **_k: object) -> str:
-        raise GitUnavailableError("ls-tree timed out")
+    error = {"code tree": GitUnavailableError, "settings": SettingsError}.get(failed, OSError)
 
-    monkeypatch.setattr(code_tree, "code_tree", broken)
+    def broken(*_a: object, **_k: object) -> str:
+        raise error("ls-tree timed out")
+
+    if failed == "workflow shape":
+        monkeypatch.setattr(resolve, "recorded_workflow", broken)
+    else:
+        monkeypatch.setattr(code_tree, "code_tree", broken)
     facts = _collect(product, cutover=None)
     assert facts.batch_prs[0].cursor_read == "unread", facts.batch_prs[0].cursor
     held = _queue(facts).readiness["a"]

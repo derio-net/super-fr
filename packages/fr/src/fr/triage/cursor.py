@@ -195,9 +195,9 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         ):
             return None
         return _planless_debug(view, pin, pr, name, doc)
-    except ViewUnreachable:
-        raise
-    except OSError, ValueError, SettingsError, TriageError, yaml.YAMLError:
+    except OSError as exc:
+        raise ViewUnreachable(f"the run at the cutover could not be read: {exc}") from exc
+    except ValueError, yaml.YAMLError:
         return None
 
 
@@ -334,7 +334,9 @@ def _planless_debug(
         return None
     try:
         shape = recorded_workflow(state.workflow, view.product)
-    except WorkflowError, OSError, UnicodeError:
+    except OSError as exc:
+        raise ViewUnreachable(f"the workflow shape could not be read: {exc}") from exc
+    except WorkflowError, UnicodeError:
         return None
     # The shipped schema-2 debug step also records the typed declaration (`followup`).
     debug_emits = ("debug", "journal:debug", *(("followup",) if is_debug(state) else ()))
@@ -385,11 +387,10 @@ def _planless_debug(
             source.declaration.policy(view.product)
             if "ops-pre" in source.gates:
                 return None
-        except ViewUnreachable:  # a failed read is no answer: the cursor is unread
-            raise
-        except (GitUnavailableError, OSError) as exc:
+        except (GitUnavailableError, OSError, SettingsError) as exc:  # a failed read is no
+            # answer: the cursor is unread. A refusal of the fix is a `ValueError`.
             raise ViewUnreachable(f"the planless fix could not be judged: {exc}") from exc
-        except ValueError, SettingsError:
+        except ValueError:
             return None
     elif view.files("followup", branch=branch, commit=commit):
         return None

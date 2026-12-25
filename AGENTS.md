@@ -353,9 +353,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `fr_dispatch`, no git, no process, the clock passed in); the command
     re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
     through `fr.triage.queue_exec`, dispatches through `batch_dispatch.dispatch_batch`,
-    fast-forwards and runs the repo's `post_merge` argument list through
-    `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
-    `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
+    fast-forwards, runs the repo's `post_merge` argument list through
+    `gitseam.Checkout`, and closes out in process. A `drive.lock` (pid, start time) refuses a second driver.
     Under quiet and stealth a close-out is `fr.closeout.close_out` (`fr closeout feature`,
     spec `2026-12-03-metadata-off-product-branch` R8-R12): Test Plan outcomes checked, the
     run's out-of-scope findings filed by `archive_followups`' own code, the `merged:` record

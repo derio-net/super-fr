@@ -37,8 +37,8 @@ UNREAD_PLACEMENT = "unread: "
 p8-r4), followed by why: no `repo`, so the engine refuses it as unread (R30)."""
 REFUSED_HOLD = "refused: "
 """How a `closeout_hold` the executor recorded for a refused close-out starts (l-errors-r7):
-nothing was written, so it is a Need that is tried again each pass, not one that waits for
-the feature's inputs to change."""
+nothing was written, so it is a Need that is tried again on each pass that reads the
+repo, not one that waits for the feature's inputs to change."""
 
 
 def hold_text(hold: Any) -> str:

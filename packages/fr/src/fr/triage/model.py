@@ -1447,9 +1447,9 @@ class CloseoutHandbackEvent(_Strict):
 class CloseoutHoldEvent(_Strict):
     """A close-out of this batch was held (*item*: the feature id, or an older collected
     close-out's item), as *reason* says (exit-gates R15; metadata-off-product-branch R9).
-    The driver's in-process close-out tries it again once the feature's inputs change (or
-    each pass for a refusal); one the removed `fr triage batch closeout` verb wrote reads
-    the same. Needs judgements schema 10. Written by the engine only."""
+    The driver's in-process close-out tries it again once the feature's inputs change (a
+    refusal, on each pass that reads the repo); one the removed `fr triage batch closeout` verb
+    wrote reads the same. Needs judgements schema 10. Written by the engine only."""
 
     kind: Literal["closeout_hold"]
     at: AwareDatetime

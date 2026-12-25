@@ -54,7 +54,7 @@ class ArchiveConflictMixin(DriverState):
         what it names (l-errors-r14), and the close-out's notices are printed (r7). A refusal
         writes nothing on the placement branch: it is recorded as a hold whose reason starts
         `refused: ` (once while that reason stands), so it is a Need, and is tried again
-        each pass (l-errors-r7)."""
+        on each pass that reads the repo (l-errors-r7)."""
         from fr.closeout import CloseOutRefused
         from fr.settings import SettingsError
         from fr.triage.batch_closeout import REFUSED_HOLD, hold_text

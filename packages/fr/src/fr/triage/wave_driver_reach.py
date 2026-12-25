@@ -284,7 +284,7 @@ class ReachMixin(DriverState):
         return policy if isinstance(policy, str) else policy.ledger_block(kind)
 
     def unattended_hold(self, repo: str) -> str | None:
-        """Why this driver writes nothing to *repo* this pass, None when it may (spec
+        """Why this driver runs no queue in *repo* this pass, None when it may (spec
         2026-11-30-push-settings-gate R8): its effective settings, read from the checkout
         the driver pushes from, say `ask` for git.push or git.pr. Read once per pass, and
         only after this pass's fetch (review p3-r2): the settings come from the clone's

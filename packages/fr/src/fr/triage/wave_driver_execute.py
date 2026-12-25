@@ -72,7 +72,7 @@ _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "wa
 
 _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
-planned again next pass, never fatal to the pass."""
+planned again later, never fatal to the pass."""
 
 _LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
@@ -665,7 +665,7 @@ class ExecuteMixin(DriverState):
         if action.kind == "ci-rerun":  # batch-driver-resilience R12: the executor is ci_rerun's
             did = ci_rerun.execute(self.client(facts, repo), repo, action, self.ports.say,
                                    self._rerun_memo)  # fmt: skip
-            return ("re-ran" if did else "not re-run; handed back next pass"), did, in_flight
+            return ("re-ran" if did else "not re-run; handed back later"), did, in_flight
         if action.kind == "eject-handback":  # batch-driver-truth R9: retry the owed hand-back
             line, did = self._eject_handback(action, facts, batch, repo)
             return line, did, in_flight
@@ -742,7 +742,7 @@ class ExecuteMixin(DriverState):
 
     def _label_awaiting(self, action: Action, facts: Facts) -> tuple[str, bool]:
         """R13: label an issue a gated row cites `fr:awaiting-live`, through the adapter. A
-        failed write is reported, makes `--once` exit 1, and is planned again next pass."""
+        failed write is reported, makes `--once` exit 1, and is planned again later."""
         repo, _, number = action.key.rpartition("#")
         off = self.forge_off(facts, repo, "labels")
         if off is not None:
@@ -876,7 +876,7 @@ class ExecuteMixin(DriverState):
                 self._report_once(
                     f"drift\0{batch.id}\0view\0{exc}",
                     f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again next pass",
+                    "drift is checked again later",
                 )
                 continue
             if view is None:
@@ -900,7 +900,7 @@ class ExecuteMixin(DriverState):
                 self._report_once(
                     f"drift\0{batch.id}\0{exc}",
                     f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again next pass",
+                    "drift is checked again later",
                 )
                 continue
             if got is None:
@@ -929,10 +929,10 @@ class ExecuteMixin(DriverState):
             runner, item = runners[rehome.item]
             try:
                 handle = runner.rehome(item, rehome.brief)
-            except Exception as exc:  # noqa: BLE001 - asked again next pass
+            except Exception as exc:  # noqa: BLE001 - asked again later
                 self._report_once(
                     f"rehome\0{rehome.item}\0{exc}",
-                    f"re-homing run {rehome.run} failed ({exc}); asked again next pass",
+                    f"re-homing run {rehome.run} failed ({exc}); asked again later",
                 )
                 continue
             asked.append(rehome)
