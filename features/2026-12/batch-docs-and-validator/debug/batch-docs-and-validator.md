@@ -135,3 +135,8 @@ Older than this change. The operator is asked whether to fix it here or file it.
 ### d-r7-resolved · finding [fixed] · resolves d-r7: The adopt text promises to supersede an open PR, which no served placement can reach
 
 The docstring, the skill and its mirrors no longer promise it, and the help names the default-branch case.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-25T16:14:52+00:00 state=fixed resolves=d-r8 -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: The fr-origins skill still says origins check always exits 0
+
+The skill and its mirrors name exit 2.
