@@ -128,8 +128,9 @@ entry's pull request, a merge-ref proof and its two rules, the patch-id and the 
 approval is judged by, who added its label and when the branch was pushed, an entry's lineage, and
 the merged pull requests that wait on a gate. An approval that fr refused to record is no approval
 anywhere else in the pass: the snapshot asks the same rule, so its batch does not enter the queue.
-The last two reads of this kind are an approved pull request's run cursor and, for a preapproval, the
-login and the settings fr writes under. This list is closed: any other failed read is made again by
+The other reads of this kind are an approved pull request's run cursor and plan, the repo's `ci none`
+declaration, the checks its default branch requires and, for a preapproval, the login and the
+settings fr writes under. This list is closed: any other failed read is made again by
 the next pass that reads the repo, at the latest the full pass, as before.
 
 Below the quota floor no pass is a full one, so the pass that read every live repo in its place now
