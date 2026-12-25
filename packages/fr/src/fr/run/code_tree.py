@@ -303,11 +303,20 @@ def newest_code_mtime(
     deletions cannot all be named, so every such directory counts by its
     mtime: stricter, never looser.
 
-    THE STATED LIMITS of that exception: an untracked file deleted from an
-    ambiguous directory after the log leaves nothing to stat (it was never
-    part of the code being delivered; so one that `git rm --cached` had taken out
-    of the index before the log), and a change that moves only a file's
-    ctime (`chmod`, an extended attribute) reads as a change there.
+    THE STATED LIMITS of that exception. A change that moves only a file's
+    ctime (`chmod`, an extended attribute) reads as a change there. And a file
+    that left an ambiguous directory after the log is MISSED, so the log still
+    counts as fresh, when neither the branch's log nor `git diff` names it:
+
+    - an untracked file (never part of the code being delivered; so one that
+      `git rm --cached` had taken out of the index before the log);
+    - a file only ever staged, then unstaged and removed: no commit holds it;
+    - a file the branch added in a commit that `git reset --hard HEAD~` or
+      `git commit --amend` then dropped: only the reflog still names it, and
+      reading that would count ignored churn beside every file a dropped
+      commit ever held (gh#1980's false refusal);
+    - a tracked file marked assume-unchanged, or taken out by a sparse
+      checkout: git reports neither as deleted (gh#2229).
 
     `git ls-files` (tracked, then ignored and untracked), `git diff` and
     `git log` over the branch, then stats: O(tracked files). fr's artifact

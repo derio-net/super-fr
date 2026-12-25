@@ -155,8 +155,24 @@ function textPaths(text: string): string[] | undefined {
   return out;
 }
 
-function writePaths(input: Record<string, unknown>): string[] | undefined {
-  return keyedPaths(input);
+/** The omp addresses a `write` may name that are no file (#2231), a closed list:
+ *
+ *   agent://<id>              a message to a running agent (`/model` and `/effort` set its session's)
+ *   proc://<id>/kill, /mode   stops a job or service, or sets whether it persists
+ *
+ * Every other scheme is judged as a path, so refused in a base clone: `local://` and `vault://`
+ * are files, `conflict://` rewrites files of the repo, `cfg://` can save a settings file, `ssh://`
+ * writes a remote file (this host included), `mcp://` does what its server does, and a bare
+ * `proc://<id>` types into a service, perhaps a shell the shell gate never sees. No segment may
+ * be `.` or `..`. */
+const SEGMENT = String.raw`(?!\.{1,2}(?:[/?]|$))[\w.-]+`;
+const NO_FILE = new RegExp(String.raw`^(?:agent://${SEGMENT}(?:/${SEGMENT})*(?:\?[\w=&-]+)?|proc://${SEGMENT}/(?:kill|mode))$`);
+
+/** The paths a `write` names, or "no-file" when every target is an address in `NO_FILE`. A call
+ * that names a path beside such an address is judged whole. */
+function writePaths(input: Record<string, unknown>): string[] | "no-file" | undefined {
+  const found = keyedPaths(input);
+  return found?.length && found.every((target) => NO_FILE.test(target)) ? "no-file" : found;
 }
 
 /** Every mode: the path-named keys (path, paths, a rename target), the paths its `input` text
@@ -179,7 +195,7 @@ function astEditPaths(input: Record<string, unknown>): string[] | undefined {
   return keyedPaths(input);
 }
 
-const WRITERS: Record<string, (input: Record<string, unknown>) => string[] | undefined> = {
+const WRITERS: Record<string, (input: Record<string, unknown>) => string[] | "no-file" | undefined> = {
   write: writePaths,
   edit: editPaths,
   ast_edit: astEditPaths,
@@ -209,6 +225,7 @@ export function writeTargets(toolName: unknown, input: unknown): Targets {
   const extract = WRITERS[toolName];
   if (extract) {
     const found = args ? extract(args) : undefined;
+    if (found === "no-file") return { kind: "skip" };
     const paths = [...new Set(found ?? [])];
     return found !== undefined && paths.length > 0 ? { kind: "paths", paths } : { kind: "unreadable" };
   }

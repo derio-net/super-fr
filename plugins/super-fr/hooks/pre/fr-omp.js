@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:df85f46e73d54994e9f7f7734d22f8dfcea9b57f0b8aa780506289fa86bbe2b3 body:89a82df6538bf8db9eba445b6a462b807399b21b376fd16b99c5d1d903e8f353
+// fr-omp-extension sha256:eddb02c5847c4bc124bd8232dd86a1b34364fe06639147b6586fa9af768354b0 body:c027c97411705fce07c2e48e7fba27a75cdd60e002d21ab84e41fb24a0466044
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1693,8 +1693,11 @@ function textPaths(text) {
   }
   return out;
 }
+var SEGMENT = String.raw`(?!\.{1,2}(?:[/?]|$))[\w.-]+`;
+var NO_FILE = new RegExp(String.raw`^(?:agent://${SEGMENT}(?:/${SEGMENT})*(?:\?[\w=&-]+)?|proc://${SEGMENT}/(?:kill|mode))$`);
 function writePaths(input) {
-  return keyedPaths(input);
+  const found = keyedPaths(input);
+  return found?.length && found.every((target) => NO_FILE.test(target)) ? "no-file" : found;
 }
 function editPaths(input) {
   const out = keyedPaths(input);
@@ -1746,6 +1749,8 @@ function writeTargets(toolName, input) {
   const extract = WRITERS[toolName];
   if (extract) {
     const found2 = args ? extract(args) : undefined;
+    if (found2 === "no-file")
+      return { kind: "skip" };
     const paths = [...new Set(found2 ?? [])];
     return found2 !== undefined && paths.length > 0 ? { kind: "paths", paths } : { kind: "unreadable" };
   }

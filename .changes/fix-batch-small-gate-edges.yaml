@@ -1,0 +1,2 @@
+bump: patch
+summary: "on omp a message to a running agent is no longer refused as a file edit in a base checkout, and a dropped connection during a push is retried whatever the branch is called"

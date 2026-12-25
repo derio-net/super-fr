@@ -42,7 +42,15 @@ if TYPE_CHECKING:
 
 
 class GitError(TriageError):
-    """A git command failed; the message carries git's own words."""
+    """A git command failed; the message carries git's own words.
+
+    *output* is those words alone. The message of a failed run also echoes the command and
+    its directory, so a branch's name: whoever decides what happened reads `output`
+    (gh#2233). An error raised with a message alone has no command in it."""
+
+    def __init__(self, message: str = "", *, output: str | None = None) -> None:
+        super().__init__(message)
+        self.output = message if output is None else output
 
 
 class NotAClone(GitError):  # noqa: N818 - reads as the state it names
@@ -102,7 +110,8 @@ def _run(
             input=stdin,
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitError(f"`{shlex.join(argv)}` timed out after {timeout:g}s in {cwd}") from exc
+        took = f"timed out after {timeout:g}s"
+        raise GitError(f"`{shlex.join(argv)}` {took} in {cwd}", output=took) from exc
     except OSError as exc:
         raise GitError(f"cannot run {argv[0]}: {exc}") from exc
     if coded:
@@ -112,9 +121,8 @@ def _run(
         words = (err.decode("utf-8", "replace") if isinstance(err, bytes) else err).strip()
         if not words:
             words = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out).strip()
-        raise GitError(
-            f"`{shlex.join(argv)}` failed in {cwd}: {words or f'exit {result.returncode}'}"
-        )
+        words = words or f"exit {result.returncode}"
+        raise GitError(f"`{shlex.join(argv)}` failed in {cwd}: {words}", output=words)
     return result.stdout
 
 
@@ -490,17 +498,17 @@ def push_ref_cas(cwd: Path, remote: str, sha: str, ref: str, *, expected_old: st
     try:
         git(["push", "--quiet", "--no-verify", lease, remote, f"{sha}:{ref}"], cwd)
     except GitError as exc:
-        if _STALE_LEASE in str(exc):
+        if _STALE_LEASE in exc.output:
             return False
         try:
             now = remote_ref(cwd, remote, ref)
         except GitError:
-            raise _push_failure(str(exc), read=False) from exc
+            raise _push_failure(exc, read=False) from exc
         if now == sha:
             return True  # the push landed, but its acknowledgement was lost
         if now != expected_old:
             return False
-        raise _push_failure(str(exc)) from exc
+        raise _push_failure(exc) from exc
     return True
 
 
@@ -538,15 +546,23 @@ _DENIED = re.compile(
 not read from remote repository`). `ERROR: ` in capitals is a server's; git writes `error:`."""
 
 
+_NAMED = re.compile(r"'[^'\s]+'| -> \S+|https?://\S+")
+"""What git and a forge print that only names a ref or a repository: a quoted word, the ref of
+a status line (`! [remote failure] <sha> -> <ref>`), a URL. A name denies nothing (gh#2233)."""
+
+
 def is_transport_failure(words: str) -> bool:
-    """Whether git's words read as a failed connection rather than a remote's refusal."""
-    return _DENIED.search(words) is None and _TRANSPORT.search(words) is not None
+    """Whether git's *words* (`GitError.output`, never its message) read as a failed
+    connection rather than a remote's refusal."""
+    return _DENIED.search(_NAMED.sub("", words)) is None and _TRANSPORT.search(words) is not None
 
 
-def _push_failure(words: str, *, read: bool = True) -> PushRefusedError | TransientPushError:
-    """The error a push that failed with git's *words* is. *read* is False when the remote's
-    refs could not be read afterwards: a dead connection then leaves the push unknown."""
-    if not is_transport_failure(words):
+def _push_failure(exc: GitError, *, read: bool = True) -> PushRefusedError | TransientPushError:
+    """The error a push that failed with *exc* is, judged by git's own words. *read* is False
+    when the remote's refs could not be read afterwards: a dead connection then leaves the
+    push unknown."""
+    words = str(exc)
+    if not is_transport_failure(exc.output):
         return PushRefusedError(words)
     if not read:
         words += "; the remote could not be read again, so whether the push landed is not known"
@@ -1353,19 +1369,18 @@ class Checkout:
         try:
             git(argv, self.path)
         except GitError as exc:
-            words = str(exc)
-            if _NO_ATOMIC in words:
-                raise AtomicUnsupportedError(words) from exc
-            if _STALE_LEASE in words:
-                raise LeaseLostError(words) from exc
+            if _NO_ATOMIC in exc.output:
+                raise AtomicUnsupportedError(str(exc)) from exc
+            if _STALE_LEASE in exc.output:
+                raise LeaseLostError(str(exc)) from exc
             # l-errors-r1: a refusal is told from a transport failure by the remote's refs
             try:
                 held = {ref: remote_ref(self.path, "origin", ref) for _sha, ref in refspecs}
             except GitError:
-                raise _push_failure(words, read=False) from exc
+                raise _push_failure(exc, read=False) from exc
             if all(held[ref] == sha for sha, ref in refspecs):
                 return  # the push landed and the connection died on the way back
-            raise _push_failure(words) from exc
+            raise _push_failure(exc) from exc
 
     def remote_sha(self, ref: str) -> str | None:
         """The sha origin holds at the fully qualified *ref* now, None when none."""

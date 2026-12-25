@@ -90,8 +90,12 @@ Each row has a scope note in `packages/fr/src/fr/harness/parity.yaml`. The notes
 most are these.
 
 - **Edit gate.** The extension blocks a write to a base clone while a pipeline is live. It
-  checks every target path. It fails closed on an input whose targets it cannot read. `eval`
-  names no path, so the extension refuses it in a base clone while the pipeline is armed.
+  checks every target path. It fails closed on an input whose targets it cannot read. A `write`
+  to `agent://<id>` (a message to an agent), `proc://<id>/kill` or `proc://<id>/mode` names no
+  file, so it passes. Every other address is judged as a path, and so refused in a base clone:
+  `local://`, `cfg://`, `ssh://`, `mcp://`, `file://`, and text sent to a service with a bare
+  `proc://<id>`. `eval` names no path, so the extension refuses it in a base clone while the
+  pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
 - **Acceptance reads.** omp sets `CI=true` even in a checkout you keep. CI checks still

@@ -126,7 +126,7 @@ def test_a_name_git_prints_is_not_a_denial(named: str) -> None:
     "denial",
     [
         "fatal: Authentication failed for 'https://github.com/o/r.git/'",
-        "fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403",
+        "fatal: unable to access 'https://h.example/r.git/': The requested URL returned error: 403",
         "remote: You don't have write access; 401 Unauthorized, can't push",
         " ! [remote rejected] 0123abc -> fix/x (pre-receive hook declined)",
         "ERROR: Permission to o/r.git denied to someone.",
