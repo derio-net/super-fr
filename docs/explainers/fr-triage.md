@@ -402,12 +402,10 @@ when they render, and only where it can change what they show:
   scope is named in a note as one whose settings were not read.
 
 A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. An answer counts only at the head the facts show. Each cause is one
-note per repo, naming its PRs, at the top of the page, or one `note:` line on stderr for
-`fr triage queue list`, with any secret masked. The pages the driver writes take these answers
-from the pass it just made and read nothing again; for a repo that pass did not read, the
-settings are read from its clone and the last answers stand while the head is unchanged. A pass
-that failed leaves its page to read them live.
+unread checks stay red. Each cause is one note per repo, naming its PRs, at the top of the
+page, or one `note:` line on stderr for `fr triage queue list`, with any secret masked. Every
+render reads these answers on the facts it draws; the pages the driver writes read them through
+the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.
 
 `fr triage batches --watch` collects and renders again every `--interval` seconds while no
 driver runs. A driver keeps the board fresh itself, so the watch looks for one again after

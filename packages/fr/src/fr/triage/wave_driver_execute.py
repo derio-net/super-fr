@@ -215,8 +215,8 @@ class ExecuteMixin(DriverState):
                 _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         self._ci, self._held = {}, 0
         self._ctx_checked, self._ctx_held, self._under_ask = set(), {}, {}
-        self._rules, self._policies = {}, {}
-        self._start_board_pass()  # this pass's answers only (review p1-r2)
+        self._rules = {}
+        self._policies = {}
         self._unknown_said = set()
         self._clone_unread = {}
         self._restart = {}
@@ -440,7 +440,6 @@ class ExecuteMixin(DriverState):
                 # the cloud driver reads its own runners only (p4-o2), the host as always (R10)
                 loader=self.runner if self.adapter.kind == "cloud" else None,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),  # as walked (p1-r2)
-                reads=self.board_reads(),  # the pass's own answers (triage-board-fixes R4)
                 checkouts=self.checkout_paths,
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
@@ -538,7 +537,7 @@ class ExecuteMixin(DriverState):
                 loader=self.runner if self.adapter.kind == "cloud" else None,
                 prefix=self.workspace_prefix,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
-                reads=self.board_reads(),  # the pass's own answers (triage-board-fixes R4)
+                checkouts=self.checkout_paths,  # its clones answer the board (R4)
                 matrix=clone.path if clone is not None else None,
             )
             snap = written.snapshot

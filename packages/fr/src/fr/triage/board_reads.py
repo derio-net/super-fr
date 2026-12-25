@@ -11,12 +11,12 @@ open batch PR. It decides nothing itself: it calls the driver's rules
 (`approval.untrusted_label`, `ci_rerun.read_verdict` with `ci_rerun.gates_for`,
 `git_policy.writer.refuse_unattended_under_ask`). It writes nothing to the forge.
 
-Each answer records the head it was read at, and counts only at the facts' head. A read
+A read
 that fails never raises and never makes the board more optimistic: an unread adder does not
 count, unread checks stay red, and each cause is one note, on one line, per repo. Every text
 that came from the forge or an error is cleaned (`redact`, then `visible`) here, before
-anything prints it. The driver's own pages take its pass's answers instead
-(`SnapshotMixin.board_reads`), so they cost no second read.
+anything prints it. Every render reads them on the facts it draws, the driver's
+pages too, through the clones it was given.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from fr.triage.approval import (
 )
 from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
-from fr.triage.batch_drive import checks_verdict
+from fr.triage.batch_drive import checks_verdict, default_selection
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict
 from fr.triage.label_trust import TrustReader, Unread, label_trusted
@@ -66,7 +66,7 @@ def _cleaned(verdict: ApprovalVerdict) -> ApprovalVerdict:
 @dataclass(frozen=True)
 class BoardReads:
     """The driver's three live answers for one render: each queued batch's judged approval
-    (*approvals*) and red PR's re-run verdict (*reruns*), each at the head in *heads*; each
+    (*approvals*) and red PR's re-run verdict (*reruns*); each
     held repo's reason (*holds*); and what could not be read (*notes*, one line per repo and
     cause). Every text it gives out is clean: an approval's reason is cleaned by `counted`."""
 
@@ -74,20 +74,14 @@ class BoardReads:
     reruns: Mapping[str, RerunVerdict] = field(default_factory=dict)
     holds: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
-    heads: Mapping[str, str] = field(default_factory=dict)
 
-    def counted(self, batch: str, verdict: ApprovalVerdict, head: str) -> ApprovalVerdict:
-        """*verdict*, the facts' own at *head*, as the driver judged it (R1): its answer at
-        that head stands, a `First` only where the driver's is a `First` too; a first label
-        with no answer at that head is not counted."""
-        answer = self.approvals.get(batch) if self.heads.get(batch) == head else None
+    def counted(self, batch: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
+        """*verdict*, the facts' own, as the driver would judge it (R1): a first label counts
+        only where `read_board` answered `First`; its other answers stand, cleaned."""
+        answer = self.approvals.get(batch)
         if answer is not None:
             return _cleaned(answer)
         return Unlabelled(NOT_READ) if isinstance(verdict, First) else verdict
-
-    def rerun(self, batch: str, head: str) -> RerunVerdict | None:
-        """The re-run verdict read at *head*, None at any other (R2)."""
-        return self.reruns.get(batch) if self.heads.get(batch) == head else None
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
@@ -159,10 +153,11 @@ def read_board(
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
     approvals = _approvals(queue, client, notes)
-    reruns = _reruns(queue, client, clone_for, notes, ci_none)
+    selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
+    reruns = _reruns([e for e in queue if e.batch.id in selected], client, clone_for, notes,
+                     ci_none)  # fmt: skip
     holds = _holds(queue, facts, clone_for, notes)
-    heads = {e.batch.id: e.pr.head_oid for e in queue}
-    return BoardReads(approvals, reruns, holds, notes.lines(), heads)
+    return BoardReads(approvals, reruns, holds, notes.lines())
 
 
 def _approvals(
@@ -245,29 +240,19 @@ def _holds(
     """R3: each repo with a configured queue and an open batch PR that the driver holds
     because its git settings ask, or cannot be read; a repo with no clone is a note."""
     out: dict[str, str] = {}
-    for repo in held_candidates(queue, facts):
+    for repo in sorted({e.pr.repo for e in queue}):
+        block = facts.config_for(repo).queue
+        if block is None or block.ci is None:
+            continue  # no queue plans for it: nothing a hold could change
         root = clone_for(repo)
         if root is None:
-            notes.add(repo, NO_CLONE)
+            notes.add(repo, "no local clone here, so whether its git.push or git.pr settings "
+                      "ask was not read")  # fmt: skip
             continue
-        if why := settings_hold(root):
+        try:
+            why = refuse_unattended_under_ask(root)
+        except Exception as exc:  # noqa: BLE001 — fail closed, as the driver's rule does
+            why = f"fr cannot read this repo's settings ({exc}): held, as the driver holds it"
+        if why:
             out[repo] = clean(why)
     return out
-
-
-NO_CLONE = "no local clone here, so whether its git.push or git.pr settings ask was not read"
-
-
-def held_candidates(queue: list[QueueEntry], facts: Facts) -> list[str]:
-    """The repos a hold can change (R4): a configured queue and an open batch PR."""
-    repos = sorted({e.pr.repo for e in queue})
-    return [r for r in repos if (q := facts.config_for(r).queue) is not None and q.ci is not None]
-
-
-def settings_hold(root: Path) -> str | None:
-    """The driver's reason to hold the repo checked out at *root*, read from its settings
-    alone (no fetch, no forge call); fail closed, as the driver's rule does."""
-    try:
-        return refuse_unattended_under_ask(root)
-    except Exception as exc:  # noqa: BLE001
-        return f"fr cannot read this repo's settings ({exc}): held, as the driver holds it"

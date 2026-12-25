@@ -556,7 +556,6 @@ def write_board(
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     writer: bool | None = None,
-    reads: BoardReads | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
     judgements on disk now, with live session statuses, and remove the page's old-named
@@ -569,9 +568,9 @@ def write_board(
     (`_no_driver_anywhere`). False, or None beside a driver here or on another host,
     observes in memory and leaves `dwell.json` alone, so nothing new reaches the ref push.
 
-    *reads* are the driver's live answers the board judges by (triage-board-fixes R1-R4):
-    the driver passes its own pass's, so its page reads nothing again; None reads them now
-    (`board_reads`), and what could not be read is a page note."""
+    The driver's live answers (triage-board-fixes R1-R4) are read on the facts it draws, through
+    the clones in *checkouts* or the one it runs in (`board_reads`); what could not be read
+    is a page note."""
     _, facts, judgements = _load_state(scope, target, None)
     sessions = read_sessions(judgements, facts, prefix=prefix, target=target, loader=loader)
     statuses, notes = sessions.statuses, sessions.notes
@@ -596,8 +595,7 @@ def write_board(
         notes.append(f"plan overlap not checked: {one_line(exc)}")
         card_overlaps = {}
     ci_none = local_ci_none(facts) if ci_none is None else ci_none
-    if reads is None:
-        reads = board_reads(facts, judgements, ci_none, checkouts)
+    reads = board_reads(facts, judgements, ci_none, checkouts)
     notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,

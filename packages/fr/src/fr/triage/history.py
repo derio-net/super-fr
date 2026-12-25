@@ -84,6 +84,8 @@ table.waves th, table.waves td { padding: 4px 8px; text-align: left; vertical-al
    table's sizing; it then takes the cell's width, at most the viewport's less the page's
    padding, and scrolls inside its own box (triage-board-fixes R9). */
 .wave-detail .wave-report .wave-scroll { width: 0; min-width: min(100%, calc(100vw - 32px)); }
+.wave-detail .wave-report h3, .wave-detail .wave-report .meta { max-width: calc(100vw - 32px);
+  overflow-wrap: anywhere; }
 nav.sticky { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px 18px;
   padding: 8px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
 nav.sticky a { color: var(--accent); text-decoration: none; }

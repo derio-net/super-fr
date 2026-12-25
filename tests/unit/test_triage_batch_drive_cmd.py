@@ -2065,44 +2065,6 @@ def test_the_driver_and_the_board_carry_a_batch_prs_files_on_its_queue_entry(
     assert drive_snapshot(facts, jd).live["b1"].files == ("a.py", "pkg/b.py")
 
 
-def test_a_snapshot_leaves_the_boards_answers_and_one_that_raises_leaves_none(
-    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Spec 2026-12-batch-triage-board-fixes R4 (review p1-r1, p1-r2), through the real
-    `snapshot()`: it leaves the board's answers, a paced pass that carries the repo keeps them
-    with no forge read, and a pass whose forge read raises leaves none."""
-    world.config = {"queue": {"ci": "push"}}
-    _pr_open(world, tmp_path)
-    facts = world.facts()
-    jd = load_judgements(tmp_path / "judgements.yaml")
-    driver = make_driver(
-        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
-        checkouts={REPO: checkout.path}, max_inflight=4, yes=False,
-    )  # fmt: skip
-    driver._start_board_pass()
-    driver.snapshot(facts, jd, NOW)
-    first = driver.board_reads()
-    assert first is not None and "b1" in first.approvals
-    assert first.heads == {"b1": world.prs[101]["head_oid"]}
-
-    driver._start_board_pass()
-    world.calls.clear()
-    driver.snapshot(facts, jd, NOW, frozenset({REPO}))
-    kept = driver.board_reads()
-    assert kept is not None
-    assert (kept.approvals, kept.heads) == (first.approvals, first.heads)
-    assert "pr_view 101" not in world.calls
-
-    def boom(repo: str, number: int) -> dict[str, Any]:
-        raise GhError("HTTP 502", returncode=1)
-
-    monkeypatch.setattr(world, "pr_view", boom)
-    driver._start_board_pass()
-    with pytest.raises(Exception, match="502"):
-        driver.snapshot(facts, jd, NOW)
-    assert driver.board_reads() is None
-
-
 def test_the_board_ignores_the_generated_and_version_files_the_driver_ignores(
     tmp_path: Path, world: World, checkout: DriveCheckout
 ) -> None:

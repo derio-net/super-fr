@@ -137,14 +137,17 @@ UNCHECKED = ("not read", "could not read")
 """Words of an approval that could not be checked, as against one that does not count."""
 
 
+LABEL_REMEDY = "an account with write permission removes it and adds it again to merge"
+
+
 def uncounted_label(number: int, why: str) -> str:
     """The Need of a green PR whose `approved-fr` label is on but does not count (review
     p1-r9): the label is there already, so it asks for what the reason needs."""
     if any(w in why for w in UNCHECKED):
         return (f"PR #{number} is green, but whether its {APPROVED_FR.name} label counts could "
                 f"not be checked ({why}); the next render reads it again")  # fmt: skip
-    return (f"PR #{number} is green, but its {APPROVED_FR.name} label does not count ({why}): "
-            "an account with write permission removes it and adds it again to merge")  # fmt: skip
+    head = f"PR #{number} is green, but its {APPROVED_FR.name} label does not count ({why})"
+    return head if why.endswith(LABEL_REMEDY) else f"{head}: {LABEL_REMEDY}"
 
 
 def driver_owns_rerun(pr: LivePr | None) -> bool:
@@ -241,7 +244,7 @@ def drive_snapshot(
             mergeable=entry.pr.mergeable or "",  # batch-merge-readiness R4, R6: the merge fact
             merge_state=entry.pr.merge_state or "",
             files=tuple(entry.pr.files),  # queue-overlap-authority §B: the driver's order
-            rerun=reads.rerun(entry.batch.id, entry.pr.head_oid) if reads is not None else None,
+            rerun=reads.reruns.get(entry.batch.id) if reads is not None else None,
         )
     merged_at: dict[str, datetime] = {}
     for b in batches:
@@ -283,7 +286,6 @@ def drive_snapshot(
         vouch=read.vouch,
         typed=read.typed,
     )  # R36a: the board reads the waiting list like the driver
-    head_of = {e.batch.id: e.pr.head_oid for e in queue}  # where each answer counts (R4)
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -306,7 +308,7 @@ def drive_snapshot(
         awaiting=frozenset(b.id for b in batches if batch_awaits_live(b, facts)),
         rejected=rejected_by_batch(batches, facts),
         approvals={
-            k: reads.counted(k, v, head_of[k]) if reads is not None else v
+            k: reads.counted(k, v) if reads is not None else v
             for k, v in fact_approvals(queue).items()
         },
         cursors=fact_cursors(queue),

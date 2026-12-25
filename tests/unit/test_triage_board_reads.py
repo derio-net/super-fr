@@ -323,7 +323,7 @@ def test_an_unexpected_exception_from_a_read_never_raises() -> None:
 # ================================================================== the surfaces (R1-R5)
 
 WHY = "the approved-fr label: carol not counted: holds triage"
-NOT_COUNTED = BoardReads(approvals={"x": Unlabelled(WHY)}, heads={"x": "sha-20"})
+NOT_COUNTED = BoardReads(approvals={"x": Unlabelled(WHY)})
 HOLD = "git.push: ask: the unattended driver cannot answer, so it pushes no branch"
 
 
@@ -371,7 +371,7 @@ def test_reads_with_no_answer_for_a_first_label_do_not_count_it() -> None:
 
 def test_a_trusted_first_label_still_counts() -> None:
     f, jd = _world(labels=[APPROVED_FR.name])
-    card = _card(f, jd, BoardReads(approvals={"x": First("sha-20")}, heads={"x": "sha-20"}))
+    card = _card(f, jd, BoardReads(approvals={"x": First("sha-20")}))
     assert card.readiness.kind == "merges-next" and card.column != "needs-reviewer"
 
 
@@ -390,7 +390,7 @@ def test_without_reads_a_red_delivered_pr_is_failing_ci() -> None:
 )
 def test_a_cancelled_only_red_pr_is_the_drivers_to_rerun(verdict: RerunVerdict, said: str) -> None:
     f, jd = _world(checks=RED)
-    reads = BoardReads(reruns={"x": verdict}, heads={"x": "sha-20"})
+    reads = BoardReads(reruns={"x": verdict})
     kinds = [n.kind for n in _needs(f, jd, reads)]
     assert "failing-ci" not in kinds and "approve-pr" not in kinds
     assert "needs-reviewer" not in kinds
@@ -400,7 +400,7 @@ def test_a_cancelled_only_red_pr_is_the_drivers_to_rerun(verdict: RerunVerdict, 
 
 def test_a_real_failure_reads_as_today() -> None:
     f, jd = _world(checks=RED)
-    reads = BoardReads(reruns={"x": RerunVerdict("red")}, heads={"x": "sha-20"})
+    reads = BoardReads(reruns={"x": RerunVerdict("red")})
     assert "failing-ci" in [n.kind for n in _needs(f, jd, reads)]
 
 
@@ -585,47 +585,7 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
     assert said in result.stderr and said not in result.stdout
 
 
-def test_a_page_the_driver_writes_takes_its_answers_and_reads_nothing(
-    board: tuple[Path, Forge],
-) -> None:
-    from fr.commands.triage_kanban_cmd import write_board
-    from fr.triage.model import Scope
-
-    state, forge = board
-    reads = BoardReads(approvals={"x": Unlabelled(WHY)}, holds={REPO: HOLD}, heads={"x": "sha-20"})
-    out, _ = write_board(Scope(kind="repo", target=REPO), state, scope_args=SCOPE_ARGS,
-                         reads=reads)  # fmt: skip
-    assert forge.calls == []
-    page = _flat(out)
-    assert "carol not counted" in page and HOLD in page
-
-
 # ================================================================== review p1-r1 .. p1-r9
-
-
-def test_a_driver_verdict_other_than_first_is_kept_and_another_head_is_not_read() -> None:
-    """p1-r3: a Waiting from the driver is no approval; a First at another head is unread."""
-    from fr.triage.approval import Waiting
-    from fr.triage.board_reads import NOT_READ
-    from fr.triage.kanban import _default_plan
-
-    f, jd = _world(labels=[APPROVED_FR.name])
-    waiting = BoardReads(approvals={"x": Waiting("sha-20", "conflicts with main")},
-                         heads={"x": "sha-20"})  # fmt: skip
-    snap, plan = _default_plan(f, jd, reads=waiting)
-    assert isinstance(snap.approvals["x"], Waiting) and "x" not in plan.ready
-    other = BoardReads(approvals={"x": First("OLDHEAD")}, heads={"x": "OLDHEAD"})
-    snap, plan = _default_plan(f, jd, reads=other)
-    assert snap.approvals["x"] == Unlabelled(NOT_READ) and "x" not in plan.ready
-    hostile = BoardReads(approvals={"x": Waiting("sha-20", HOSTILE)}, heads={"x": "sha-20"})
-    snap, _ = _default_plan(f, jd, reads=hostile)
-    assert SECRET not in str(snap.approvals["x"])
-
-
-def test_a_rerun_verdict_of_another_head_is_ignored() -> None:
-    f, jd = _world(checks=RED)
-    reads = BoardReads(reruns={"x": RerunVerdict("rerun", (1,))}, heads={"x": "OLDHEAD"})
-    assert "failing-ci" in [n.kind for n in _needs(f, jd, reads)]
 
 
 def test_a_gate_list_that_cannot_be_read_says_why(tmp_path: Path) -> None:
@@ -641,7 +601,7 @@ def test_a_driver_rerun_takes_the_card_out_of_the_reviewer_lane() -> None:
 
     f, jd = _world(checks=RED)
     for verdict in (RerunVerdict("rerun", (1,)), RerunVerdict("wait")):
-        reads = BoardReads(reruns={"x": verdict}, heads={"x": "sha-20"})
+        reads = BoardReads(reruns={"x": verdict})
         card = _card(f, jd, reads)
         assert card.column != "needs-reviewer" and not card.needs_you
         assert card.readiness.kind == "ci-red"
@@ -685,56 +645,74 @@ def test_the_approve_need_says_what_to_do_about_the_label_on_the_pr(
     assert said in need.text and not_said not in need.text
 
 
-def _driver(tmp_path: Path, clone: Path | None = None) -> Any:
+def test_a_driver_verdict_other_than_first_stands() -> None:
+    """review p1-r3: a Waiting the reads answered is no approval, its text clean."""
+    from fr.triage.approval import Waiting
+    from fr.triage.kanban import _default_plan
+
+    f, jd = _world(labels=[APPROVED_FR.name])
+    snap, plan = _default_plan(f, jd, reads=BoardReads(approvals={"x": Waiting("sha-20", HOSTILE)}))
+    assert isinstance(snap.approvals["x"], Waiting) and "x" not in plan.ready
+    assert SECRET not in str(snap.approvals["x"])
+
+
+def test_the_conftest_default_counts_a_labelled_pr() -> None:
+    """review p1b-r6: the suite's stand-in for the live reads counts every first label."""
+    from fr.commands import triage_kanban_cmd
+    from fr.triage.kanban import _default_plan
+
+    f, jd = _world(labels=[APPROVED_FR.name])
+    reads = triage_kanban_cmd.read_board(f, jd, lambda r: None, lambda r: None)
+    _, plan = _default_plan(f, jd, reads=reads)
+    assert "x" in plan.ready
+
+
+def test_an_unselected_red_pr_reads_no_rerun_and_stays_failing() -> None:
+    """review p1b-r3: the driver re-runs only what it drives (`default_selection`)."""
+    the_pr = pr(20, "feat/batch-x", labels=[], checks=RED, **DELIVERED)
+    f = facts([issue(1, prs=[the_pr])], prs=[the_pr], schema=10,
+              config={REPO: {"queue": {"ci": "push"}}})  # fmt: skip
+    jd = judgements({"widgets#1": j(1), "widgets#2": j(1)},
+                    [batch("x", [1], events=[dispatch("x")]), batch("w", [2], wave=1)],
+                    schema=9)  # fmt: skip  # `w` has a wave, so `x` is not selected
+    reads, forge, _ = _read(f, jd)
+    assert reads.reruns == {} and "commit_checks" not in forge.calls
+    assert "failing-ci" in [n.kind for n in _needs(f, jd, reads)]
+
+
+def test_the_next_action_says_why_the_label_does_not_count() -> None:
+    """review p1b-r8."""
+    f, jd = _world(labels=[APPROVED_FR.name])
+    card = _card(f, jd, NOT_COUNTED)
+    assert WHY in card.readiness.facts.next_action and "again" in card.readiness.facts.next_action
+    (need,) = [n for n in _needs(f, jd, NOT_COUNTED) if n.kind == "approve-pr"]
+    assert need.text.count("again") == 1
+
+
+def test_the_drivers_pages_read_through_its_checkouts(
+    board: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The driver's Backlog and Batches page read the hold through the clones it gave, and a
+    refused re-run read is a note on its page (spec R4)."""
+    from datetime import UTC, datetime
+
+    from fr.commands import triage_kanban_cmd
+    from fr.commands.triage_cmd import write_backlog
     from fr.triage.model import Scope
 
-    from tests.unit.triage_driver_helpers import make_driver
+    state, forge = board
+    clone = tmp_path / "work"  # the `board` fixture's clone, its settings on ask
 
-    checkouts = {REPO.lower(): clone} if clone is not None else {}
-    return make_driver(Scope(kind="repo", target=REPO), tmp_path, named=None,
-                       checkouts=checkouts, max_inflight=2, yes=False)  # fmt: skip
+    def nowhere(cls: Any, path: Any) -> Any:
+        raise OSError("not a git repository")
 
-
-def _drive_snap(head: str = "sha-20", **kw: Any) -> Any:
-    from fr.triage.batch_drive_types import LivePr
-
-    from tests.unit.test_triage_batch_drive import _batch, _snap
-
-    live = LivePr(number=20, state="OPEN", draft=False, head=head, checks="failing", **kw)
-    return _snap([_batch("x", 1)], {"x": "pr-open"}, live={"x": live}, repos={"x": REPO})
-
-
-def test_a_carried_repo_keeps_its_hold_and_its_last_answers_at_the_same_head(
-    tmp_path: Path, clone: Path
-) -> None:
-    """p1-r1: a carried repo's hold is read from the clone's settings; its last answers
-    stand while its head is unchanged; what is still missing is a note."""
-    land_on_main(clone, "git:\n  push: ask\n")
-    f, jd = _world(checks=RED)
-    driver = _driver(tmp_path, clone)
-    driver._remember_board(_drive_snap(rerun=RerunVerdict("wait")), f, jd, frozenset())
-    first = driver.board_reads()
-    assert first is not None and first.reruns == {"x": RerunVerdict("wait")}
-    assert "git.push: ask" in first.holds[REPO]
-    driver._start_board_pass()
-    driver._under_ask = {}  # a new pass: its cache is empty, the repo carried
-    driver._remember_board(_drive_snap(), f, jd, frozenset({REPO}))
-    kept = driver.board_reads()
-    assert kept is not None and kept.reruns == {"x": RerunVerdict("wait")}
-    assert "git.push: ask" in kept.holds[REPO]
-    moved, jd2 = _world(checks=RED, head_oid="sha-99")
-    driver._remember_board(_drive_snap(), moved, jd2, frozenset({REPO}))
-    gone = driver.board_reads()
-    assert gone is not None and gone.reruns == {}
-    assert any(REPO in n and "not read" in n for n in gone.notes)
-
-
-def test_a_pass_that_raises_leaves_no_answers_and_the_board_reads_live(tmp_path: Path) -> None:
-    """p1-r2: a pass clears the answers when it starts; one whose snapshot raised has none,
-    so the page reads live."""
-    f, jd = _world(checks=RED)
-    driver = _driver(tmp_path)
-    driver._remember_board(_drive_snap(rerun=RerunVerdict("wait")), f, jd, frozenset())
-    assert driver.board_reads() is not None
-    driver._start_board_pass()
-    assert driver.board_reads() is None
+    monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(nowhere))
+    forge.checks_error = GhError("HTTP 502: checks refused")
+    checkouts = {REPO.lower(): clone}
+    written = write_backlog(Scope(kind="repo", target=REPO), state, now=datetime.now(UTC),
+                            checkouts=checkouts)  # fmt: skip
+    assert "merge queue is held" in _flat(written.path)
+    out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
+                                           scope_args=SCOPE_ARGS, checkouts=checkouts)  # fmt: skip
+    page = _flat(out)
+    assert "queue held" in page and "HTTP 502: checks refused" in page
