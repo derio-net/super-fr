@@ -1012,24 +1012,61 @@ def open_owed_ids(entries: list[JournalEntry]) -> list[str]:
     The sibling of `open_finding_ids`, over the SAME fold: a resolution record
     naming an owed entry speaks about it exactly as one naming a finding does,
     so `fixed` (discharged) closes it and an `open` record carrying `filed_as`
-    leaves it owed. An owed entry no record names is owed.
+    leaves it owed. An owed entry no record names is owed. A Test Plan step owed
+    more than once is owed once, by its latest entry (`owed_superseded`).
     """
     states = effective_finding_states(entries)
+    superseded = owed_superseded(entries)
     return [
         e.id
         for e in entries
-        if e.kind == "owed" and e.resolves is None and states.get(e.id, "open") == "open"
+        if e.kind == "owed"
+        and e.resolves is None
+        and e.id not in superseded
+        and states.get(e.id, "open") == "open"
     ]
 
 
+def owed_superseded(entries: list[JournalEntry]) -> dict[str, str]:
+    """Owed id -> the later owed entry of the same Test Plan step that replaces it. Only a
+    `spec:<slug>#step<n>` key names a step: the outcome of a step is recorded again, while two
+    owed rows or issues with one key are two obligations."""
+    latest: dict[str, str] = {}
+    superseded: dict[str, str] = {}
+    for e in entries:
+        if e.kind != "owed" or e.resolves is not None:
+            continue
+        key = owed_key(e)
+        if key is None or not key.startswith("spec:"):
+            continue
+        if key in latest:
+            superseded[latest[key]] = e.id
+        latest[key] = e.id
+    return superseded
+
+
 def owed_filed_as(entries: list[JournalEntry]) -> dict[str, str]:
-    """Owed id -> the issue its LAST `filed_as` record names."""
+    """Owed id -> the issue its LAST `filed_as` record names. The latest owed entry of a step
+    carries the filing of the one it replaces while that one was still owed when it was
+    written, so the issue is neither filed twice nor left open once the step is discharged;
+    a filing of its own replaces it."""
     owed = _owed_ids(entries)
     refs: dict[str, str] = {}
     for e in entries:
         if e.resolves in owed and e.filed_as is not None:
             refs[e.resolves] = e.filed_as
-    return refs
+    replaced = {later: earlier for earlier, later in owed_superseded(entries).items()}
+    if not replaced:
+        return refs
+    inherited: dict[str, str] = {}
+    for i, e in enumerate(entries):
+        earlier = replaced.get(e.id) if e.kind == "owed" and e.resolves is None else None
+        if earlier is None:
+            continue
+        ref = refs.get(earlier, inherited.get(earlier))
+        if ref is not None and effective_finding_states(entries[:i]).get(earlier, "open") == "open":
+            inherited[e.id] = ref
+    return {**inherited, **refs}
 
 
 def owed_body(*, what: str, why: str, how: str, key: str) -> str:

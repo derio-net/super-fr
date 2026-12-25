@@ -1206,3 +1206,38 @@ def test_p4_r4_an_unreadable_artifact_pin_refuses_and_writes_nothing(
     assert res.exit_code == 2, res.output
     assert "--pr-head" in res.output
     assert _commits(root) == before
+
+
+def test_a_step_owed_again_after_its_filing_is_closed_by_one_discharge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1819: owe, file, owe again, then discharge: the step is one debt, its filed issue is
+    the one the discharge closes, and the earlier entry is never filed again."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.fakes import FakeGhClient
+
+    _owed_step(repo)  # owed, filed as acme/widgets#7
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    again = _outcome("--step", "1", "--owed", "--why", "still needs main", "--supersede")
+
+    assert again.exit_code == 0, again.output
+    owed = [e.id for e in _entries(repo) if e.kind == "owed"]
+    assert len(owed) == 2 and _open_owed(repo) == [owed[1]]
+    gh = FakeGhClient()
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+    for eid, says in ((owed[0], f"superseded by {owed[1]}"), (owed[1], "already filed as")):
+        filed = runner.invoke(
+            app, ["journal", "file", "--scope", "spec", "--slug", SLUG, "--id", eid]
+        )
+        assert says in " ".join(filed.output.split()), filed.output
+    assert gh.attempted_mutations == 0
+
+    ran = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert ran.exit_code == 0, ran.output
+    assert _open_owed(repo) == []
+    assert "Closes acme/widgets#7" in ran.output

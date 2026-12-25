@@ -923,3 +923,22 @@ def test_under_stealth_an_unreadable_journal_names_no_fr_file(
     section = pr_body._owed_discharged(stealth_branch, _deliver_state())
     assert section == "Unknown: a recorded input could not be read.", section
     assert path.name in capsys.readouterr().err
+
+
+def test_a_step_owed_three_times_is_one_debt_carrying_the_first_entrys_issue(
+    git_repo: Path,
+) -> None:
+    """#1819: only the latest owed entry of a step is debt, and it names the issue filed for
+    the first; once it is discharged no debt is left."""
+    first, second, third = _owed(), _owed("test-plan-step-4-2"), _owed("test-plan-step-4-3")
+    entries = [first, _filed(first, f"{OWN}#12"), second, third]
+    _journal(git_repo, entries)
+    issues = [{"ref": f"{OWN}#12", "title": "Owed: x", "body": f"x\n<!-- fr-owed:{KEY} -->"}]
+    report = compute(git_repo, forge=FakeForge(issues=issues), now=NOW, stale_days=14)
+    (owed,) = report.owed
+    assert owed.key == KEY and owed.ref == f"{OWN}#12"
+    fixed = resolution_entry(target=third, scope="spec", taken={e.id for e in entries},
+                             created="2026-10-11T12:00:00+00:00", state="fixed", body="walked")  # fmt: skip
+    _journal(git_repo, [fixed])  # appended to the same journal
+    report = compute(git_repo, forge=FakeForge(issues=issues), now=NOW, stale_days=14)
+    assert list(report.owed) == []
