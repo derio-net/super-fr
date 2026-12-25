@@ -802,7 +802,7 @@ def run_migrations(
 
         if wanted is not None:
             _refuse_a_partial_run(reg, planned, wanted - found)
-        else:
+        elif owned_given is None:  # the shared epic root's links are its caller's to report
             failed.extend(_links_of(repo_root, owned))
 
         # Extra-locator paths (the archive): repair-only, held by the veto like any

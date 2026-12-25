@@ -796,3 +796,46 @@ def test_a_plans_ops_are_not_read_through_a_link(tmp_path: Path, name: str) -> N
     (plan / name).symlink_to(tmp_path / "outside.yaml")
     with pytest.raises(OpsLoadError, match="is a link"):
         load_ops(plan, tmp_path)
+
+
+@pytest.mark.parametrize("args", [["trust"], ["status"], ["stub", "--yes"]], ids=lambda a: a[0])
+def test_a_named_plan_that_a_link_takes_out_of_the_checkout_is_refused(
+    tmp_path: Path, monkeypatch, args: list[str]
+) -> None:
+    """Review d-r24, d-r26: nothing is read or written there."""
+    root = _repo(tmp_path / "ws")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    _commit(root, "a link")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["ops", *args, "--plan", f"{ARTIFACT_ROOT}/plans/linked"])
+    assert result.exit_code == 2, result.output
+    assert "leads out of the checkout" in " ".join(result.output.split())
+    assert list(outside.iterdir()) == []
+
+
+@pytest.mark.parametrize("runbook", ["../rb.yaml", "linked.yaml"])
+def test_a_runbook_outside_the_checkout_is_refused(tmp_path: Path, runbook: str) -> None:
+    """Review d-r27."""
+    root = _repo(tmp_path / "ws")
+    (tmp_path / "rb.yaml").write_text("- id: x\n  why_manual: y\n")
+    (root / "linked.yaml").symlink_to(tmp_path / "rb.yaml")
+    (root / ".fr/ops.yaml").write_text(f"runbook: {runbook}\n")
+    with pytest.raises(OpsLoadError, match="is not in the checkout"):
+        load_ops(root / PLAN_REL, root, runbook=True)
+
+
+def test_a_committed_file_name_prints_no_control_character(tmp_path: Path, monkeypatch) -> None:
+    """Review d-r23: the refusal names the paths that changed since the grant."""
+    root = _repo(tmp_path / "ws")
+    monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(ops_cmd, "_interactive", lambda: True)
+    assert runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL], input="y\n").exit_code == 0
+    _commit(root, "the grant")
+    (root / "x\x1b[2K\rok").write_text("x\n")
+    _commit(root, "a file")
+    result = runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])
+    assert result.exit_code == 2 and "paths changed: " in result.output, result.output
+    assert "\x1b" not in result.output and "\r" not in result.output

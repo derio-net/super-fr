@@ -362,6 +362,9 @@ def _runbook(repo_root: Path, config: OpsConfig) -> list[LoadedOp]:
     if config.runbook is None:
         return []
     path = repo_root / config.runbook
+    if not path.resolve().is_relative_to(repo_root.resolve()):
+        config_file = config_space(repo_root).file(CONFIG_REL.as_posix())
+        raise OpsLoadError(f"{config_file}:1: runbook {config.runbook} is not in the checkout")
     if not path.is_file():
         config_file = config_space(repo_root).file(CONFIG_REL.as_posix())
         raise OpsLoadError(f"{config_file}:1: runbook {config.runbook} does not exist")

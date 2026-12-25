@@ -926,6 +926,8 @@ class Gate:
         stealth, so trust, status and apply load one directory; `plan_rel` under repo."""
         t = self.target
         if t.placement == "repo":
+            if tree is not None:  # a rebase may have made it a link since the last stage
+                ops_placement.plan_dir(t, tree.path)
             return t.plan
         workspace = (tree if tree is not None else self.tree()).path
         return str(ops_placement.plan_dir(t, workspace))

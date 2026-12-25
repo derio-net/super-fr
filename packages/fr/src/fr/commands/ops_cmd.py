@@ -118,6 +118,7 @@ def _branch_plan(verb: str, root: Path) -> Path | None:
 def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     """`(repo root, plan dir)`, refusing (exit 2) when either cannot be found."""
     from fr.git import repo_root as git_repo_root
+    from fr.ops.trust import leaves_by_link
 
     try:
         root = git_repo_root(Path.cwd())
@@ -126,6 +127,8 @@ def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     plan_dir = (root / plan) if plan is not None else _branch_plan(verb, root)
     if plan_dir is None:
         _refuse("no run on this branch records a plan; pass --plan <dir>", verb)
+    if (left := leaves_by_link(root, plan_dir)) is not None:
+        _refuse(f"{plan_dir} leads out of the checkout through a link (to {left})", verb)
     if not plan_dir.is_dir():
         _refuse(f"no plan at {plan_dir}", verb)
     return root, plan_dir
@@ -176,7 +179,7 @@ def _current_fingerprint(
     if dirty:
         _refuse(
             "paths have uncommitted changes; probes run only against committed "
-            "code: " + ", ".join(dirty),
+            "code: " + trust.shown_paths(dirty),
             verb,
         )
     try:
@@ -283,7 +286,7 @@ def _select(
 
 def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     """Refuse (exit 2) unless the operator trusted exactly this op set (R19)."""
-    from fr.ops.trust import load_trust
+    from fr.ops.trust import load_trust, shown_paths
 
     trusted = load_trust(sel.root, sel.source.key)
     changes = diff(sel.fingerprint, trusted)
@@ -293,7 +296,7 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     lines = changes.lines()
     if trusted is not None and CODE_KEY in changes.changed:
         paths = tree_changes(trusted.tree, sel.tree)
-        lines.append("paths changed: " + (", ".join(paths) if paths else "(unknown)"))
+        lines.append("paths changed: " + (shown_paths(paths) or "(unknown)"))
     # Under quiet and stealth the plan lies in the feature root, outside the checkout.
     _refuse(
         f"the op set is not trusted ({since}); no probe ran.\n  "

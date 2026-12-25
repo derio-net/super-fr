@@ -108,6 +108,17 @@ class EscapingLinkError(ValueError):
     cover what would run, so there is none."""
 
 
+def leaves_by_link(root: Path, name: Path | str) -> Path | None:
+    """Where the path *name*, taken from the checkout *root*, really is, when it names a place
+    inside *root* that a link takes out of it; else None."""
+    real = (root / name).resolve()
+    if real.is_relative_to(root.resolve()):
+        return None
+    named = Path(os.path.normpath(root / name))
+    tops = (root.resolve(), Path(os.path.abspath(root)))
+    return real if any(named.is_relative_to(top) for top in tops) else None
+
+
 def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
     """Repo-relative paths of the regular files inside `repo_root` that a token of
     `texts` names (relative to the repo root, or absolute). A token that names a path inside
@@ -115,7 +126,6 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
     from fr.ops.mask import strip_control
 
     root = repo_root.resolve()
-    tops = (root, Path(os.path.abspath(repo_root)))
     found: set[str] = set()
     for text in texts:
         for token in _tokens(text):
@@ -123,13 +133,12 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
                 continue
             try:
                 path = (root / token).resolve()
-                inside = path.is_relative_to(root)
-                if inside and path.is_file():
+                if path.is_relative_to(root) and path.is_file():
                     found.add(path.relative_to(root).as_posix())
+                left = leaves_by_link(repo_root, token)
             except OSError, ValueError:
                 continue
-            named = Path(os.path.normpath(root / token))
-            if not inside and any(named.is_relative_to(top) for top in tops):
+            if left is not None:
                 raise EscapingLinkError(
                     strip_control(
                         f"{token} leads out of the workspace through a link (to {path}), so no "
@@ -349,6 +358,13 @@ def dirty_paths(repo_root: Path) -> list[str]:
 def tree_changes(old: Mapping[str, str], new: Mapping[str, str]) -> list[str]:
     """Paths added, removed or changed between two trees, sorted."""
     return sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
+
+
+def shown_paths(paths: Iterable[str]) -> str:
+    """File names, which anyone who can commit chooses, on one line of what the operator reads."""
+    from fr.ops.mask import strip_control
+
+    return strip_control(", ".join(paths)).replace("\n", " ")
 
 
 @dataclass(frozen=True)

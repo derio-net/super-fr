@@ -271,3 +271,14 @@ def test_the_refusal_of_a_link_prints_no_control_character(repo: Path) -> None:
     assert _ensure(repo, asker) is False
     assert "/nowhere[2Kfake" in "".join(asker.said)
     assert not any(c in line for line in asker.said for c in "\x1b\r")
+
+
+def test_a_committed_file_name_prints_no_control_character(repo: Path) -> None:
+    """Review d-r23: the names stand right above the question."""
+    assert _ensure(repo, Asker(True))
+    (repo / "x\x1b[2K\rok").write_text("x\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a file")
+    asker = Asker(False)
+    assert _ensure(repo, asker) is False
+    assert any("committed files changed: x[2K ok" in s for s in asker.said)

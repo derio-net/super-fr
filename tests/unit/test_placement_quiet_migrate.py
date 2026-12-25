@@ -330,3 +330,25 @@ def test_a_copy_of_the_branch_keeps_a_linked_merge_record_a_link(
     for ask in (lambda: known_merged(wt), lambda: ops_journal(wt, "2026-11-q--a")):
         with pytest.raises(SettingsError, match="is a link"):
             ask()
+
+
+@pytest.mark.parametrize("yes", [False, True], ids=["preview", "--yes"])
+def test_a_link_in_the_shared_epic_root_is_named_and_fails_nobodys_migration(
+    ws: tuple[Path, Path], tmp_path: Path, yes: bool
+) -> None:
+    """Review d-r25: the preview and the run say the same."""
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    (tmp_path / "notes.md").write_text("x\n")
+    at = fr_root / "epics/e/notes.md"
+    at.parent.mkdir(parents=True)
+    at.symlink_to(tmp_path / "notes.md")
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "a link")
+    git(fr_root, "push", "-q", "origin", "fr")
+    args = ["migrate", "artifacts", *(["--yes"] if yes else [])]
+    result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
+    assert result.exit_code == 0, result.output
+    assert "epics/e/notes.md is a link" in result.output
