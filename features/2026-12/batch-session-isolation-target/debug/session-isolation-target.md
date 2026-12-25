@@ -53,3 +53,6 @@ fr_herdr/restart.py:545,622 types claude ... --resume into the interactive shell
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-25T06:56:44+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · batch adopt (isolation/adopt.py:37-43) ignores the recorded mode, so with `isolation: worktree` it silently turns an existing devcontainer workspace into a host worktree
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-25T06:57:28+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · on an existing host worktree, the refusal's advice `FR_ISOLATION_TARGET=devcontainer` with `--profile X` exits 0 with profile=host: a silent downgrade (hostworktree.py:94-103)
