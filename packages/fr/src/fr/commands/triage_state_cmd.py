@@ -25,6 +25,7 @@ import yaml
 from rich.markup import escape
 
 import fr.commands.triage_cmd as triage_cmd
+from fr._hosts import redact_url
 from fr.artifacts.atomic import write_text_atomic
 from fr.commands.triage_cmd import (
     DirOpt,
@@ -453,7 +454,7 @@ def fetch_command(
     except TriageError as exc:
         _refuse(exc)
     if sha is None:
-        console.print(f"no {ref_name(sid)} on {url}; nothing restored", markup=False)
+        console.print(f"no {ref_name(sid)} on {redact_url(url)}; nothing restored", markup=False)
         return
     console.print(f"restored {ref_name(sid)} {sha}", markup=False, soft_wrap=True)
 

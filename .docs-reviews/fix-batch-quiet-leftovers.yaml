@@ -9,4 +9,3 @@ pages:
   docs/merge-protection.md: "still true after a refusal in change.py names the remote without its credentials (#2206): the rules and the steps are the same"
   docs/ops.md: "still true after ops/placement.py names a stealth ref without its credentials (#2206): the gate works as described"
   docs/reference/workflow-shapes.md: "still true after run and its briefs read the repo's model bindings from the fetched fr-config when there is no worktree (#2197): shapes, steps and tiers are the same"
-  docs/stations.md: "still true after hosts_cmd takes its escaping from fr.forge_body (#2205): stations.yaml is read as described"

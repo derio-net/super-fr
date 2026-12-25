@@ -377,3 +377,40 @@ def test_push_check_lists_the_remotes_without_a_credential(
     monkeypatch.setattr(target, "_ssh_agent_probe", lambda _s: {})
     listed = target.push_check(carried_state(root, "feat/x", root, "dev", "devcontainer"))
     assert TOKEN not in str(listed) and "git.example.com/o/r.git" in str(listed["remotes"])
+
+
+@pytest.mark.parametrize("gone", [True, False], ids=["gone", "unreadable"])
+def test_the_state_refs_remote_is_named_without_its_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gone: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from fr.triage import gitseam, scope_config, state_ref
+
+    def fetch(*_a: object) -> None:
+        if not gone:
+            raise gitseam.GitError("no route")
+
+    monkeypatch.setattr(scope_config, "load_durable", lambda _d: SimpleNamespace(state_repo="o/r"))
+    monkeypatch.setattr(state_ref, "_repo", lambda *_a: tmp_path)
+    monkeypatch.setattr(gitseam, "fetch_ref", fetch)
+    state_ref._write_base(tmp_path, "0" * 40, remote=URL, ref="refs/heads/fr-triage/x")
+    said = _raised(lambda: state_ref.ref_lease(tmp_path))
+    assert TOKEN not in said and "git.example.com/o/r.git" in said
+
+
+def test_triage_state_fetch_names_the_remote_without_its_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.cli import app
+    from fr.commands import triage_state_cmd
+    from typer.testing import CliRunner
+
+    monkeypatch.setattr(triage_state_cmd, "fetch_state", lambda *_a, **_k: None)
+    done = CliRunner().invoke(
+        app,
+        ["triage", "state", "fetch", "--repo", "o/r", "--state-repo", "o/s", "--remote", URL,
+         "--dir", str(tmp_path / "state")],
+    )  # fmt: skip
+    assert done.exit_code == 0, done.output
+    assert TOKEN not in done.output and "nothing restored" in done.output

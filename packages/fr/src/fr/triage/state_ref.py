@@ -47,6 +47,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
+from fr._hosts import redact_url
 from fr.triage import gitseam, state_sync
 from fr.triage.errors import TriageError
 from fr.triage.model import Scope
@@ -222,13 +223,14 @@ def ref_lease(state_dir: Path) -> tuple[bool, bytes | None] | None:
             f"{state_dir} records no state ref it was fetched from or pushed to, so the drive "
             "lease on it could not be read"
         )
+    shown = redact_url(remote)
     try:
         cwd = _repo(state_dir, None)
         now = gitseam.fetch_ref(cwd, remote, ref)
     except gitseam.GitError as exc:
-        raise TriageError(f"the state ref {ref} on {remote} could not be read: {exc}") from exc
+        raise TriageError(f"the state ref {ref} on {shown} could not be read: {exc}") from exc
     if now is None:
-        raise TriageError(f"the state ref {ref} on {remote} could not be read: it is gone")
+        raise TriageError(f"the state ref {ref} on {shown} could not be read: it is gone")
     if now == sha:
         return False, None
     blobs = {rel: blob for _m, blob, rel in gitseam.tree_files(cwd, now)}

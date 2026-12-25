@@ -96,6 +96,20 @@ def test_without_dry_run_it_dispatches_through_the_client(repo, monkeypatch) -> 
     assert f"git+{REMOTE}@rc/feat-x/{sha[:12]}" in result.output
 
 
+def test_the_printed_source_holds_no_credential(repo, monkeypatch) -> None:
+    root, sha = repo
+    url = REMOTE.replace("https://", "https://x-access-token:SECRET@")
+    _git(root, "remote", "set-url", "origin", url)
+    _git(root, "config", f"url.{root.parent / 'bare.git'}.insteadOf", url)
+
+    argv = ["verification", "prerelease", "--branch", "feat/x", "--dry-run"]
+    result = _invoke(root, argv, _Recorder(), monkeypatch)
+
+    assert result.exit_code == 0, result.output
+    assert "SECRET" not in result.output
+    assert f"git+{REMOTE}@rc/feat-x/{sha[:12]}" in result.output
+
+
 @pytest.mark.parametrize("client", [RealGlabClient(), RealTeaClient()], ids=["glab", "tea"])
 @pytest.mark.parametrize("dry", [False, True], ids=["dispatch", "dry-run"])
 def test_other_forges_exit_2_unsupported(repo, monkeypatch, client, dry) -> None:
