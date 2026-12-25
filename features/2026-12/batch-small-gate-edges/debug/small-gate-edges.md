@@ -73,3 +73,6 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-25T09:54:51+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · _NAMED misses names printed without quotes (GitLab's "merge request for <branch>", ssh "To <url>", a bare host), so a dead connection can still read as a refusal
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-25T09:55:14+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · Push errors are built without output=, so .output holds the echoed command again; refusal_reason still matches GH006/GH013 in a branch name, and GitError's docstring is false
