@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'fr stays inside its folders: no migration, epic or ops write through a link on the placement branch, no plan, probe or runbook from outside the checkout, and no control characters at a trust question'
