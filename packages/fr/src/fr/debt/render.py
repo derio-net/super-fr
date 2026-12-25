@@ -19,8 +19,10 @@ from fr.inert import inert_cell
 from fr.settings import DISABLED
 
 MARKER = "<!-- fr-technical-debt -->"
-BOT_LOGINS = frozenset({"github-actions[bot]", "github-actions", "app/github-actions"})
-"""The workflow's own bot: the one author besides the viewer whose digest is trusted."""
+BOT_LOGINS = frozenset({"github-actions[bot]", "app/github-actions"})
+"""The workflow's own bot: the one author besides the viewer whose digest is trusted. Both
+entries ask for a bot (`fr.triage.logins.matches`), so GraphQL's bare `github-actions` counts
+only on a record that says the account is a bot, never a user who took that name."""
 FIGURES_PREFIX = "<!-- fr-debt-figures:"
 ROW_LIMIT = 50
 BODY_LIMIT = 60000

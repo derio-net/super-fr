@@ -296,9 +296,11 @@ def _trusted(client: GhClient, found: list[dict[str, Any]]) -> list[dict[str, An
     """The marker-bearing issues fr may edit, rename or close: written by the
     viewer or by the workflow's own bot. A marker anyone can paste selects
     nothing by itself; any other match is named and left alone."""
+    from fr.triage.logins import matches, record_is_bot
+
     allowed = set(BOT_LOGINS)
     try:
-        allowed.add(client.authenticated_login().lower())
+        allowed.add(client.authenticated_login())
     except Exception as e:  # any failure: trust the bot accounts only
         import os
 
@@ -314,7 +316,8 @@ def _trusted(client: GhClient, found: list[dict[str, Any]]) -> list[dict[str, An
     for i in found:
         if not _marked(i):
             continue
-        if _login(i).lower() in allowed:
+        author = i.get("author")
+        if matches(_login(i), record_is_bot(author) if isinstance(author, dict) else None, allowed):
             out.append(i)
         else:
             _warn(

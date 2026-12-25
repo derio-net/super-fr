@@ -30,9 +30,13 @@ def _report(debt: bool, *, unavailable: bool = False) -> DebtReport:
 
 class Gh(FakeGhClient):
     capped = False
+    author_is_bot: bool | None = None  # the `is_bot` every listed author record carries
 
     def list_open_issues_with_body(self, repo, *, search, limit):  # noqa: ANN001, ANN201
         got = super().list_open_issues_with_body(repo, search=search, limit=limit)
+        if self.author_is_bot is not None:
+            for issue in got:
+                issue["author"]["is_bot"] = self.author_is_bot
         if self.capped:
             raise ListingCapped(got, limit)
         return got
@@ -238,6 +242,29 @@ def test_the_bot_authored_legacy_issue_is_renamed(env: tuple[Gh, dict]) -> None:
     assert runner.invoke(app, ["debt", "issue", "--yes"]).exit_code == 0
     assert gh.issue_titles[(SLUG, 363)] == "widgets: Technical debt"
     assert _mutations(gh) == ["edit_issue"]
+
+
+@pytest.mark.parametrize(
+    ("login", "is_bot", "edited"),
+    [
+        ("github-actions[bot]", None, True),
+        ("app/github-actions", None, True),
+        ("github-actions", True, True),
+        ("github-actions", False, False),  # super-fr#1853: a user by that name
+        ("github-actions", None, False),  # an account not known to be the bot
+    ],
+)
+def test_the_workflow_bot_is_known_by_its_account_type(
+    env: tuple[Gh, dict], login: str, is_bot: bool | None, edited: bool
+) -> None:
+    gh, _ = env
+    gh.add_issue(SLUG, 363, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 363)] = login
+    gh.author_is_bot = is_bot
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == (["edit_issue"] if edited else ["create_issue"])
+    assert ("ignoring issue #363" in r.output) is not edited
 
 
 def _unavailable_report(**why: str) -> DebtReport:

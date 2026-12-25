@@ -416,15 +416,25 @@ def test_a_foreign_authors_marker_comment_is_never_edited(tmp_path, monkeypatch)
     assert [c[0] for c in forge.calls] == ["list", "post"]  # a fresh comment, not an edit
 
 
-def test_the_workflow_bot_owns_its_marker_comment(tmp_path, monkeypatch):
-    forge = _Forge(
-        [{"id": 4, "author": "github-actions", "body": "<!-- fr:acceptance-report -->\nold"}],
-        login=RuntimeError("Resource not accessible by integration"),
-    )
+@pytest.mark.parametrize(
+    ("author", "is_bot", "kind"),
+    [
+        ("github-actions", True, "edit"),  # GraphQL: the bare login, the type beside it
+        ("github-actions[bot]", None, "edit"),  # REST
+        ("app/github-actions", None, "edit"),  # `gh --json`
+        ("github-actions", False, "post"),  # super-fr#1853: a user by that name
+        ("github-actions", None, "post"),  # an account not known to be the bot
+    ],
+)
+def test_the_workflow_bot_owns_its_marker_comment(tmp_path, monkeypatch, author, is_bot, kind):
+    comment = {"id": 4, "author": author, "body": "<!-- fr:acceptance-report -->\nold"}
+    if is_bot is not None:
+        comment["is_bot"] = is_bot
+    forge = _Forge([comment], login=RuntimeError("Resource not accessible by integration"))
     _comment_repo(tmp_path, monkeypatch, forge, ON)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert runner.invoke(app, ["acceptance", "comment", "--pr", "7", "--yes"]).exit_code == 0
-    assert [c[0] for c in forge.calls] == ["list", "edit"]
+    assert [c[0] for c in forge.calls] == ["list", kind]
 
 
 def test_an_unknown_identity_never_edits(tmp_path, monkeypatch):
