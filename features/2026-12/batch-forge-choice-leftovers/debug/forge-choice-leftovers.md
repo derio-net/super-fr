@@ -10,3 +10,8 @@ tests/unit/test_forge_choice_target.py, red at fc0ecb5c7e: a checkout declaring 
 ### repro-registration · repro · up cannot open a branch whose folder was deleted once gc retired the record
 
 tests/unit/test_isolation_leftover_registration.py, red at fc0ecb5c7e. Own path: 'missing but already registered worktree'. A workspace made at a custom --path: 'already used by worktree at'.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-forge created=2026-12-25T14:09:40+00:00 -->
+### cause-forge · root-cause · The three commands rebuild https://host/repo and ask client_for_url, because they resolve the target to a repo and a host and drop the checkout
+
+The bare URL has no path shape and an unknown hostname, so backend_for_url falls through to github. The declared forge type is only readable from the checkout (client_for_repo, added by #2248).
