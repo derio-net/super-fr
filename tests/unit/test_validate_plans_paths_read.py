@@ -535,11 +535,15 @@ def test_a_plan_named_in_a_stealth_workspace_is_not_judged_by_the_product_s_form
     assert res.returncode == 0, (res.stdout, res.stderr)  # judged by the named format alone
 
 
+@pytest.mark.parametrize("told_by", ["marker", "origin/fr"])
 def test_a_plan_named_in_a_quiet_workspace_needs_the_fetched_format(
-    repo: Path, tmp_path: Path, script: Path
+    repo: Path, tmp_path: Path, script: Path, told_by: str
 ) -> None:
     """The product's own file is not the format under quiet: the fetch is named instead."""
-    _marker(repo, "quiet")
+    if told_by == "marker":
+        _marker(repo, "quiet")
+    else:
+        _fetched_ref(repo, "fr")
     (repo / ".fr").mkdir()
     (repo / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
     plan = tmp_path / "2026-01-01-x.md"

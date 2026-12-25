@@ -239,8 +239,9 @@ inputs: no `facts.json` yet (run `fr triage collect` first), facts of another sc
 
 - **unranked**, issues and PRs: your work queue;
 - **settled**: judged, and now at the stage closed or merged. An issue is at the stage merged as
-  soon as a pull request linked to it merged, so it can still be open. Report what shipped and
-  keep the judgement;
+  soon as a pull request linked to it merged, so it can still be open. A parent issue is not,
+  while one of its child issues is open or could not be read. Report what shipped and keep the
+  judgement;
 - **orphaned**: the key names a repo collect did not read, a typo or a rename. The only
   set safe to act on without the forge;
 - **unreachable**: collect could not settle it (rate limit, lost access). Never prune on

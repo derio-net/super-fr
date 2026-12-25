@@ -10,9 +10,10 @@
   without it, it prints what it would do and writes nothing.
 - `suggest` prints candidate groupings and writes nothing.
 - `adopt` puts a session already running (started by hand) under the wave
-  driver as an existing batch: it renames the session's branch to the batch
-  branch, supersedes an open PR, labels the runner tab, records a dispatch and
-  marks the members (spec 2026-10-06-triage-batch-adopt).
+  driver as an existing batch: the session must be on the batch's branch, or on
+  the default branch, where it gets a workspace of its own (no branch is renamed
+  under quiet and stealth). It supersedes an open PR, labels the runner tab,
+  records a dispatch and marks the members (spec 2026-10-06-triage-batch-adopt).
 - `dispatch` hands a batch to a run-capable runner as one `unit="run"` item
   (§3.C), reserving its version (§3.D) and making it visible on the forge
   (§3.E); `--repair` redoes only the forge writes.
@@ -490,7 +491,9 @@ WaveOpt = Annotated[
 AfterOpt = Annotated[
     list[str] | None,
     typer.Option(
-        "--after", help="A batch id that must be merged first; repeat (on edit: replaces the set)."
+        "--after",
+        help="A batch id that must be done first: merged with no ops-post gate owed, or obsolete; "
+        "repeat (on edit: replaces the set).",
     ),
 ]
 BumpOpt = Annotated[str | None, typer.Option("--bump", help="patch | minor | major.")]

@@ -53,7 +53,7 @@ Stages are derived by `check` and `render`, never stored. Never write facts your
    never the answer); create the accepted ones with `fr triage batch create <id> --title T --issue KEY...`. When suggest, create or edit prints an `overlap in wave N` line, merge the two, move one to wave N+1, or accept that whichever lands second gets the conflict hand-back.
 
 Open PRs are triaged in the same loop: each carries an intent anchor (closing issue, spec, debug journal, else `unanchored`) with CI/merge badges. Judge the diff against it: `delivers | partial | drift | unanchored` plus one line in `delivery_note`. Shallow by design: never a code review.
-To sync later, run the same loop: `check` names what arrived, shipped or went missing.
+To sync later, run the same loop: `check` names what is unranked, what shipped and what went missing. It keeps no record of earlier runs, so a finding nobody acted on is named again.
 
 ## judgements.yaml
 

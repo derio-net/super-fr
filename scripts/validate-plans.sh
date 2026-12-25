@@ -175,7 +175,7 @@ if [ -z "$PROFILE" ]; then
   _fr_unseen=0  # 1: the format is the fetched branch's, for there is no checkout to read it from
   case "$FR_PLACEMENT_SEEN" in
     quiet) [ -e "$_fr_space/.git" ] || _fr_unseen=1 ;;
-    unknown*) if [ "$_fr_marked" = quiet ]; then _fr_unseen=1; else _fr_unseen="$_fr_fetched"; fi ;;
+    unknown*) _fr_unseen=1 ;;
   esac
   if [ "${FR_PLACEMENT_SEEN#unknown}" != "$FR_PLACEMENT_SEEN" ] && [ "${#FILES[@]}" -eq 0 ]; then
     PROFILE=""  # no plan is read below, so no format is needed
