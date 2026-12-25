@@ -538,7 +538,7 @@ def _spec_rows(
     try:
         matrix, spec_ref = load_spec_matrix(root, spec_rel)
         verification = spec_verification(root, spec_rel, _shape_default(root, run))
-    except (AcceptanceError, SectionError) as e:
+    except (AcceptanceError, SectionError, SettingsError) as e:
         unreadable(e)
         return None
     return spec_rel, {r.id: r for r in rows_citing(matrix, spec_ref)}, verification

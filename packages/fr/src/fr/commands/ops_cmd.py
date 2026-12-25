@@ -43,15 +43,20 @@ PROFILE_WARNING = (
 
 
 def _refuse(message: str, verb: str = "status") -> NoReturn:
-    typer.echo(f"fr ops {verb}: {message}", err=True)
+    """Exit 2, saying *message* without control characters: a refusal quotes names and link
+    targets that anyone who can commit chooses."""
+    from fr.ops.mask import strip_control
+
+    typer.echo(f"fr ops {verb}: {strip_control(message)}", err=True)
     raise typer.Exit(code=2)
 
 
 def plan_of_current_branch(repo_root: Path) -> Path | None:
     """The plan dir recorded by the run whose `branch` is the one checked out
-    here; `None` when there is no such run, or the runs disagree."""
+    here; `None` when there is no such run, or the runs disagree. One that is not in the
+    checkout raises `AcceptanceError`."""
+    from fr.artifacts.emitted import inside
     from fr.artifacts.layout import layout_for
-    from fr.artifacts.paths import emitted_path
     from fr.run.adopt import current_branch
     from fr.run.model import RunStateError, parse_run_state
 
@@ -69,7 +74,10 @@ def plan_of_current_branch(repo_root: Path) -> Path | None:
         plans |= {
             r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted
         }
-    return emitted_path(repo_root, plans.pop()) if len(plans) == 1 else None
+    if len(plans) != 1:
+        return None
+    rel = plans.pop()
+    return inside(layout_for(repo_root), rel, f"the plan {rel} of this branch's run")
 
 
 def render_text(rows: list[dict[str, object]], *, explain: bool) -> str:
@@ -101,17 +109,39 @@ def _interactive() -> bool:
     return is_interactive()
 
 
+def _branch_plan(verb: str, root: Path) -> Path | None:
+    """`plan_of_current_branch`, refusing (exit 2) one that is not in the checkout."""
+    from fr.acceptance.model import AcceptanceError
+
+    try:
+        return plan_of_current_branch(root)
+    except AcceptanceError as e:
+        _refuse(str(e), verb)
+
+
 def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     """`(repo root, plan dir)`, refusing (exit 2) when either cannot be found."""
+    from fr.artifacts.clean_layout import unlinked
+    from fr.artifacts.paths import live_space
     from fr.git import repo_root as git_repo_root
+    from fr.ops.trust import leaves_by_link, named_below
+    from fr.settings import SettingsError
 
     try:
         root = git_repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "not in a repo"
         _refuse("not inside a git repository", verb)
-    plan_dir = (root / plan) if plan is not None else plan_of_current_branch(root)
+    plan_dir = (root / plan) if plan is not None else _branch_plan(verb, root)
     if plan_dir is None:
         _refuse("no run on this branch records a plan; pass --plan <dir>", verb)
+    if (left := leaves_by_link(root, plan_dir)) is not None:
+        _refuse(f"{plan_dir} leads out of the checkout through a link (to {left})", verb)
+    try:  # under quiet and stealth a plan is on the placement branch, where nothing is a link
+        space = live_space(root)
+        if space is not None and (rel := named_below(space.root, plan_dir)) is not None:
+            unlinked(space.root, space.root / rel)
+    except SettingsError as e:
+        _refuse(str(e), verb)
     if not plan_dir.is_dir():
         _refuse(f"no plan at {plan_dir}", verb)
     return root, plan_dir
@@ -162,10 +192,13 @@ def _current_fingerprint(
     if dirty:
         _refuse(
             "paths have uncommitted changes; probes run only against committed "
-            "code: " + ", ".join(dirty),
+            "code: " + trust.shown_paths(dirty),
             verb,
         )
-    fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
+    try:
+        fp = trust.fingerprint(ops, config, root, code_tree=trust.tree_digest(tree))
+    except trust.EscapingLinkError as e:
+        _refuse(str(e), verb)
     return dict(sorted({**fp, **source.fingerprint_extra()}.items())), tree
 
 
@@ -266,7 +299,7 @@ def _select(
 
 def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     """Refuse (exit 2) unless the operator trusted exactly this op set (R19)."""
-    from fr.ops.trust import load_trust
+    from fr.ops.trust import load_trust, shown_paths
 
     trusted = load_trust(sel.root, sel.source.key)
     changes = diff(sel.fingerprint, trusted)
@@ -276,7 +309,7 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     lines = changes.lines()
     if trusted is not None and CODE_KEY in changes.changed:
         paths = tree_changes(trusted.tree, sel.tree)
-        lines.append("paths changed: " + (", ".join(paths) if paths else "(unknown)"))
+        lines.append("paths changed: " + (shown_paths(paths) or "(unknown)"))
     # Under quiet and stealth the plan lies in the feature root, outside the checkout.
     _refuse(
         f"the op set is not trusted ({since}); no probe ran.\n  "
@@ -350,7 +383,7 @@ def _require_ops_profile(verb: str, plan: Path | None, run: str | None = None) -
         _refuse("not inside a git repository", verb)
     if in_ops_profile(root):
         return
-    folder = plan if plan is not None or run is not None else plan_of_current_branch(root)
+    folder = plan if plan is not None or run is not None else _branch_plan(verb, root)
     slug = run if run is not None else plan_id(folder) if folder is not None else "<slug>"
     _refuse(refusal_route(root, slug=slug), verb)
 

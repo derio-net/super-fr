@@ -193,6 +193,13 @@ def _ls(repo: Path, commit: str, prefix: str, *, recursive: bool = True) -> list
     return [n for n in names if not base or n.startswith(f"{base}/")]
 
 
+def links_at(repo: Path, commit: str, prefix: str) -> set[str]:
+    """The paths of `_ls` that are links at *commit*."""
+    out = _git(repo, ["ls-tree", "-r", "-z", "--end-of-options", commit, "--", prefix or "."])
+    entries = (raw.decode("utf-8", "surrogateescape").partition("\t") for raw in out.split(b"\0"))
+    return {name for meta, _, name in entries if meta.startswith("120000 ")}
+
+
 def _refuse_unsafe(repo: Path, commit: str, names: list[str]) -> None:
     for name in names:
         if unsafe_path(name):

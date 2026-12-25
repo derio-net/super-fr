@@ -151,13 +151,16 @@ def ensure_grant(
     if dirty:
         say(
             "  probes do not run: the workspace has uncommitted paths, "
-            f"so no grant can cover them: {', '.join(dirty)}"
+            f"so no grant can cover them: {ops_trust.shown_paths(dirty)}"
         )
         return False
     try:
         fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
     except OSError as exc:
         say(f"  probes do not run: {_unreadable(exc)} unreadable")
+        return False
+    except ops_trust.EscapingLinkError as exc:
+        say(f"  probes do not run: {exc}")
         return False
     granted, unreadable = read_grant(repo_root, plan_slug)
     if granted is not None and granted.sha256 == ops_trust.set_hash(fp):
@@ -173,7 +176,7 @@ def ensure_grant(
             say(f"    {line}")
         moved = ops_trust.tree_changes(granted.tree, tree)
         if moved:
-            say(f"    committed files changed: {', '.join(moved[:20])}"
+            say(f"    committed files changed: {ops_trust.shown_paths(moved[:20])}"
                 + (" ..." if len(moved) > 20 else ""))  # fmt: skip
     if not confirm("Trust these probes and the committed code tree, and run them?"):
         say("  not trusted: the steps are walked without probes")
@@ -196,7 +199,8 @@ def grant_problem(
     try:
         dirty = ops_trust.dirty_paths(workdir)
         if dirty:
-            return f"the workspace has uncommitted paths since the grant: {', '.join(dirty)}"
+            names = ops_trust.shown_paths(dirty)
+            return f"the workspace has uncommitted paths since the grant: {names}"
         tree = ops_trust.head_tree(workdir)
     except GitUnavailableError as exc:
         return f"git cannot read the workspace ({exc})"
@@ -207,6 +211,8 @@ def grant_problem(
         fp = fingerprint(probes, workdir, code_tree=ops_trust.tree_digest(tree))
     except OSError as exc:
         return f"{_unreadable(exc)} unreadable"
+    except ops_trust.EscapingLinkError as exc:
+        return str(exc)
     if granted.sha256 == ops_trust.set_hash(fp):
         return None
     if fp.get(ops_trust.CODE_KEY) != granted.ops.get(ops_trust.CODE_KEY):

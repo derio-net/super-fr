@@ -238,6 +238,9 @@ name, and asks for your trust grant. The grant covers that exact set of probes a
 committed code tree, with the same fingerprint as `fr ops trust` for ops.
 
 - Uncommitted paths in the workspace refuse the grant. Commit them first.
+- A probe must not name a workspace path that links to a place outside. fr then refuses
+  the grant.
+- The file `probes.yaml` must not be a link. fr does not read one.
 - fr stores the grant outside the repo, in `~/.local/state/fr/tester-trust/`. The variable
   `FR_TESTER_TRUST_DIR` changes the directory. It is never the ops trust directory, so an
   ops grant never grants a probe.

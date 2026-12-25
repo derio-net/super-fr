@@ -209,6 +209,11 @@ committed tree, except fr's own evidence files. So any other commit makes it inv
 do not run while a covered path has uncommitted changes. An ops profile's container sees
 the store read-only: it can use your grants, never write one.
 
+fr refuses the grant when a probe names a path in the repo that is a link to a place
+outside it. Two examples are a linked `scripts/probe.sh` and `.venv/bin/python`. The target
+could change while the grant holds. Name a file of the repo, or a command on `PATH`. fr
+strips control characters from everything it shows you before it asks.
+
 ## Run ops
 
 ```bash

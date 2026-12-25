@@ -45,7 +45,7 @@ from fr.artifacts.bookkeeping import is_full_sha
 from fr.artifacts.clean_layout import FEATURES, CleanLayout, _names_in, clean_over
 from fr.artifacts.feature_kind import parse_feature
 from fr.artifacts.layout import FEATURE_FILE
-from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, view_for
+from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, links_at, view_for
 from fr.placement import refhistory
 from fr.placement.convert import ENGINE, IDENTITY, _unusable, build
 from fr.placement.forms import (
@@ -391,11 +391,17 @@ def forget_copy(top: Path) -> None:
 
 def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     """The files of the placement's root at *commit*, in a directory of this process, whose
-    history is that of *pushed* (`paths.snapshot_source`)."""
+    history is that of *pushed* (`paths.snapshot_source`). A link is a link here too, one
+    that leads nowhere: so it is refused and named as in a checkout, never read as an artifact
+    nor as "there is none" (gh#2027)."""
     key = (str(repo), commit, base, pushed)
     if key in _LAYOUTS and _LAYOUTS[key].is_dir():
         return _LAYOUTS[key]
-    names = _ls(repo, commit, base)
+    prefix = f"{base}/" if base else ""
+    links = links_at(repo, commit, base)
+    if base in links:
+        raise ViewUnreachable(f"{base} at {commit[:12]} in {repo} is a link: nothing is read there")
+    names = [n for n in _ls(repo, commit, base) if n not in links]
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)
     if absent is not None:
@@ -404,11 +410,14 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     _COPIES.add(tmp)
     if (made := MADE.get()) is not None:
         made.append(tmp)
-    prefix = f"{base}/" if base else ""
     for name, text in texts.items():
         target = tmp / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(text.encode("utf-8", "surrogateescape"))
+    for name in links:
+        target = tmp / name.removeprefix(prefix)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to("a-link-fr-does-not-follow")
     paths.register_source(paths.SnapshotSource(tmp, repo, pushed, base, commit))
     _LAYOUTS[key] = tmp
     return tmp

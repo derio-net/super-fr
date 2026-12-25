@@ -103,9 +103,39 @@ def _tokens(text: str) -> list[str]:
         return text.split()
 
 
+class EscapingLinkError(ValueError):
+    """A probe names a path of the workspace that a link takes out of it: the grant cannot
+    cover what would run, so there is none."""
+
+
+def named_below(root: Path, name: Path | str) -> Path | None:
+    """The path below *root* that *name*, taken from it, spells, no link in it followed; None
+    when it spells none. *root* is found by what it is: it may be reached by another name."""
+    named = Path(os.path.normpath(root / name))
+    for above in (named, *named.parents):
+        try:
+            if above.samefile(root):
+                return named.relative_to(above)
+        except OSError:  # nothing there
+            continue
+    return None
+
+
+def leaves_by_link(root: Path, name: Path | str) -> Path | None:
+    """Where the path *name*, taken from the checkout *root*, really is, when it names a place
+    inside *root* that a link takes out of it; else None."""
+    real = (root / name).resolve()
+    if real.is_relative_to(root.resolve()) or named_below(root, name) is None:
+        return None
+    return real
+
+
 def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
     """Repo-relative paths of the regular files inside `repo_root` that a token of
-    `texts` names (relative to the repo root, or absolute)."""
+    `texts` names (relative to the repo root, or absolute). A token that names a path inside
+    it whose links lead out raises `EscapingLinkError` (gh#1828)."""
+    from fr.ops.mask import strip_control
+
     root = repo_root.resolve()
     found: set[str] = set()
     for text in texts:
@@ -114,10 +144,18 @@ def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
                 continue
             try:
                 path = (root / token).resolve()
-                if path.is_file() and path.is_relative_to(root):
+                if path.is_relative_to(root) and path.is_file():
                     found.add(path.relative_to(root).as_posix())
+                left = leaves_by_link(repo_root, token)
             except OSError, ValueError:
                 continue
+            if left is not None:
+                raise EscapingLinkError(
+                    strip_control(
+                        f"{token} leads out of the workspace through a link (to {path}), so no "
+                        "grant can cover it"
+                    )
+                )
     return sorted(found)
 
 
@@ -333,6 +371,13 @@ def tree_changes(old: Mapping[str, str], new: Mapping[str, str]) -> list[str]:
     return sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
 
 
+def shown_paths(paths: Iterable[str]) -> str:
+    """File names, which anyone who can commit chooses, on one line of what the operator reads."""
+    from fr.ops.mask import strip_control
+
+    return strip_control(", ".join(paths)).replace("\n", " ")
+
+
 @dataclass(frozen=True)
 class Diff:
     added: list[str] = field(default_factory=list)
@@ -346,7 +391,7 @@ class Diff:
 
     def lines(self) -> list[str]:
         groups = (("added", self.added), ("changed", self.changed), ("removed", self.removed))
-        return [f"{label}: {', '.join(ids)}" for label, ids in groups if ids]
+        return [f"{label}: {shown_paths(ids)}" for label, ids in groups if ids]
 
 
 def diff(current: Mapping[str, str], trusted: Trusted | None) -> Diff:
@@ -561,7 +606,9 @@ def _record_grant(
 
 def describe(ops: Sequence[LoadedOp], config: OpsConfig, repo_root: Path) -> str:
     """Every probe and command text of `ops`, the probe settings, and the files the
-    fingerprint hashes."""
+    fingerprint hashes, control characters stripped: the operator decides by this text."""
+    from fr.ops.mask import strip_control
+
     lines: list[str] = []
     for lo in ops:
         op = lo.op
@@ -587,4 +634,4 @@ def describe(ops: Sequence[LoadedOp], config: OpsConfig, repo_root: Path) -> str
         lines.append(f"    {name}: {settings[name]}")
     files = referenced_files(_texts(ops, config), repo_root)
     lines.append("files: " + (", ".join(files) if files else "(none)"))
-    return "\n".join(lines)
+    return strip_control("\n".join(lines))

@@ -54,6 +54,7 @@ from fr.artifacts.registry import (
     UnknownArtifactKindError,
     artifact_kind,
     iter_paths_of,
+    placement_links,
 )
 
 if TYPE_CHECKING:
@@ -281,9 +282,21 @@ FEATURE_LABEL = "feature"
 
 def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     """A feature directory that is a link out of the features directory: readers leave it
-    out, and this names it (the placement branch is pushed by others)."""
+    out, and this names it (the placement branch is pushed by others), as it names every other
+    link there: nothing at or below one is judged."""
     layout = layout_for(repo_root, read_only=True)
-    return [
+    outside = set(layout.linked_out().values())
+    nested = [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=path,
+            message="is a link: fr reads and writes nothing through one on the placement branch, "
+            "so remove it",
+        )
+        for path in placement_links(repo_root)
+        if path not in outside
+    ]
+    return nested + [
         ValidationIssue(
             kind=FEATURE_LABEL,
             path=path,
@@ -303,7 +316,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
     if not isinstance(layout, CleanLayout):
         return []
     try:
-        strays = layout.stray_files()
+        strays, links = layout.stray_files(), set(layout.links())
     except SettingsError as e:
         message = f"cannot tell whether a feature holds a file that is not its own: {e}"
         return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
@@ -314,6 +327,7 @@ def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
             message="is no file of a feature: fr reads nothing from it, so remove it",
         )
         for rel in strays
+        if layout.top / rel not in links  # named as a link
     ]
 
 
@@ -377,12 +391,19 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     parked there was invisible here, got committed, and reached `main`: the
     dir is fr's, and fr empties it, but only of what it put there."""
     from fr.record.pr_body import PR_BODY_NAME
+    from fr.settings import SettingsError
 
     out: list[ValidationIssue] = []
     layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
     ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
-    homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
+    homes: list[Path] = []
+    for fid in ids:
+        try:
+            homes += layout.held("records", feature=fid).values()
+        except SettingsError as e:
+            if not any(str(link) in str(e) for link in placement_links(repo_root)):
+                raise  # a link is named by `_linked_feature_issues`, and is no reason to stop
     for home in sorted(homes):
         if not home.is_dir():
             continue
@@ -464,6 +485,7 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     """Validation sees every feature; migration only writes the caller's unmerged one."""
     from fr.artifacts.layout import Layout
     from fr.placement.merged import merged_features
+    from fr.settings import SettingsError
 
     @cache
     def layout() -> Layout:
@@ -472,7 +494,10 @@ def _repair_hints(repo_root: Path) -> Callable[[Path], str]:
     @cache
     def owners() -> dict[str, str]:
         here = layout()
-        frozen = {f.feature for f in merged_features(here, repo_root).features}
+        try:
+            frozen = {f.feature for f in merged_features(here, repo_root).features}
+        except SettingsError as e:  # a linked merge record, which is named on its own
+            return {f.id: f"whose it is cannot be told: {e}" for f in here.features()}
         hints = {}
         for feature in here.features():
             if feature.id in frozen or feature.records is not None:
@@ -556,6 +581,7 @@ def validate_repo(
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
+    if any(kind.clean for kind in kinds):  # it lives on the placement branch
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
         issues.extend(_stray_file_issues(repo_root))

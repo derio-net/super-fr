@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.artifacts import MIGRATIONS
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, artifact_kind
@@ -83,3 +84,16 @@ def test_probe_fields_are_strict() -> None:
     with pytest.raises(ValidationError):
         Probe.model_validate({"id": "p", "run": "true", "timeout": True})
     assert Probe.model_validate({"id": "p", "run": "true", "timeout": 5}).timeout == 5
+
+
+@pytest.mark.parametrize("dangling", [False, True])
+def test_a_probes_file_that_is_a_link_is_refused(tmp_path: Path, dangling: bool) -> None:
+    """gh#1829: the plan is input, so its probes are never read from somewhere else."""
+    from fr.tester.probes_model import load_probes
+
+    (tmp_path / "plan").mkdir()
+    if not dangling:
+        (tmp_path / "outside.yaml").write_text("schema_version: 1\nprobes: []\n")
+    (tmp_path / "plan/probes.yaml").symlink_to(tmp_path / "outside.yaml")
+    with pytest.raises(ValueError, match="is a link"):
+        load_probes(tmp_path / "plan")

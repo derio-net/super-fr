@@ -265,6 +265,8 @@ def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> 
     for _ in range(attempts):
         with fr_worktree_lock(h.worktree):
             base = _to_tip(h)
+            if h.epic_root.is_symlink():  # others push that branch, and a write follows it
+                raise EpicRootRefused(f"{h.epic_root} is a link; nothing was written")
             try:
                 written = list(build(h.epic_root))
                 head = _commit(h, written, message)

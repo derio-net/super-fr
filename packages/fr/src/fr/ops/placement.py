@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
-from fr.artifacts.clean_layout import feature_at
+from fr.artifacts.clean_layout import feature_at, unlinked
 from fr.artifacts.layout import FEATURE_FILE, Layout, id_of_rel, is_one_file, repo_rel
 
 if TYPE_CHECKING:
@@ -121,7 +121,7 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     from fr.settings import SettingsError
 
     try:
-        top = stealth.worktree_path(root, ref) / stealth.target_dir(root)
+        top = stealth.root_in(stealth.worktree_path(root, ref), stealth.target_dir(root))
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
     return _held(root, top, paths.STEALTH, run_id, ref, f"the stealth ref {ref.text}")
@@ -170,7 +170,11 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     move to quiet and the removal of its artifacts, an op of the cut-over's own stage."""
     plan_rel = target.plan
     if target.placement == paths.REPO:
-        return Path(workspace) / plan_rel
+        here = Path(workspace) / plan_rel
+        if not here.resolve().is_relative_to(Path(workspace).resolve()):
+            raise _refusal(f"the run's plan {plan_rel} leads out of the ops workspace "
+                           f"{workspace} through a link; nothing was read")  # fmt: skip
+        return here
     if target.feature_root is None:
         raise _refusal(f"run {target.run.run}'s feature root under placement "
                        f"{target.placement} is unknown")  # fmt: skip
@@ -218,9 +222,9 @@ def _plan_there(target: GateTarget) -> Path:
     from fr.ops.placement_writes import old_plan_dir
 
     root = feature_directory(target)
-    if (old := old_plan_dir(root, target.run, target.plan)) is not None:
-        return old
     top = placement_root(root)
+    if (old := old_plan_dir(root, target.run, target.plan)) is not None:
+        return unlinked(top, old)
     return _clean(target, top).emitted(target.plan)
 
 

@@ -67,6 +67,7 @@ from fr.artifacts.registry import (
     iter_paths_of,
     no_stamp_write,
     own_feature,
+    placement_links,
 )
 from fr.artifacts.text import NotUtf8Error
 from fr.config.movers import mover as _mover
@@ -388,6 +389,9 @@ class MigrationRegistry:
         return tuple(steps)
 
 
+LINK_REFUSAL = "is a link: fr reads and writes nothing through one on the placement branch"
+"""Why nothing at or below such a link was migrated."""
+
 MIGRATIONS = MigrationRegistry()
 """The shipped registry. `fr.artifacts` imports the built-in migrations into it."""
 
@@ -437,6 +441,17 @@ def _rename_failures(rename: root_rename.RootRename) -> list[FailedAction]:
     ]
 
 
+def _links_of(
+    repo_root: Path, owned: Callable[[Path], bool], *, own: bool = False
+) -> list[FailedAction]:
+    """The links among what *owned* says is this run's to migrate: nothing behind one is."""
+    return [
+        FailedAction("feature", link, "a link on the placement branch", LINK_REFUSAL)
+        for link in placement_links(repo_root, own=own)
+        if owned(link.parent)
+    ]
+
+
 @_mover
 def is_stale(repo_root: Path, *, registry: MigrationRegistry | None = None) -> bool:
     """Is anything under `repo_root` out of date? Bails on the first `yes`.
@@ -460,6 +475,8 @@ def is_stale(repo_root: Path, *, registry: MigrationRegistry | None = None) -> b
                 actions, failures = _actions_for(reg, name, kind, path)
                 if actions or failures:
                     return True
+        if _links_of(repo_root, owned, own=True):
+            return True  # what it stands for cannot be told
         # An extra-locator path counts only when it is repairable: one whose
         # predicate or rewrite check raises is reported by `fr migrate artifacts`
         # and holds nothing (spec 2026-11-12-remove-vk-compat R12).
@@ -486,6 +503,7 @@ def inspection_failures(
             # tree stale, so it can never be why the gate refuses.
             for path in filter(owned, iter_paths_of(repo_root, kind)):
                 failures.extend(_actions_for(reg, name, kind, path)[1])
+        failures.extend(_links_of(repo_root, owned, own=True))
     return tuple(failures)
 
 
@@ -784,6 +802,8 @@ def run_migrations(
 
         if wanted is not None:
             _refuse_a_partial_run(reg, planned, wanted - found)
+        elif owned_given is None:  # the shared epic root's links are its caller's to report
+            failed.extend(_links_of(repo_root, owned))
 
         # Extra-locator paths (the archive): repair-only, held by the veto like any
         # path, and an unrepairable one reported apart from `failed` (R12). A `--path` run

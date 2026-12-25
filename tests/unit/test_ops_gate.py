@@ -3198,3 +3198,18 @@ def test_stage_3_takes_an_old_devops_hold_as_ops_post_when_the_plan_has_no_pre_m
     forge.pr["labels"] = ["gate:dev" + "ops"]
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
     assert merged_head(gate, tree) == "f" * 40
+
+
+def test_no_stage_hands_fr_ops_a_plan_that_a_link_takes_out_of_the_workspace(
+    ops_root: Path, tmp_path: Path
+) -> None:
+    """Review d-r24: a rebase can make it a link after stage 1 read it."""
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    gate.trust(tree)
+    plan = tree.path / gate.target.plan
+    plan.rename(tmp_path / "outside")
+    plan.symlink_to(tmp_path / "outside", target_is_directory=True)
+    before = len(tree.calls)
+    with pytest.raises(gate_mod.StageFailed, match="leads out of"):
+        gate.trust(tree)
+    assert len(tree.calls) == before

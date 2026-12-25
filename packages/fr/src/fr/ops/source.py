@@ -144,6 +144,7 @@ def run_source(root: Path, run_id: str, *, state: RunState | None = None) -> Ops
     planless debug run. Raises `SourceError` naming why nothing can be read. *state*: the
     run as the caller already located it (the DevOps stage's host-side read), whose pin then
     decides, never a cursor the checkout at *root* carries."""
+    from fr.acceptance.model import AcceptanceError
     from fr.artifacts.layout import layout_for
     from fr.run.followup import declaration_path, is_debug, pinned
     from fr.run.model import RunStateError, parse_run_state, validate_run_id
@@ -160,7 +161,10 @@ def run_source(root: Path, run_id: str, *, state: RunState | None = None) -> Ops
     if state.run != run_id:
         raise SourceError(f"run {run_id}: the run given is {state.run}")
     if not is_debug(state):
-        plan_dir = run_plan_dir(root, state, layout=layout)
+        try:
+            plan_dir = run_plan_dir(root, state, layout=layout)
+        except AcceptanceError as exc:
+            raise SourceError(str(exc)) from exc
         if plan_dir is None:
             raise SourceError(f"run {run_id} names no plan and no declaration: no ops to read")
         return OpsSource(
