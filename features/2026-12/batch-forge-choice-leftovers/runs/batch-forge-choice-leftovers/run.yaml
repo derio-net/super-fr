@@ -125,8 +125,10 @@ steps:
           reviewer: ForgeChoiceReviewSix
           findings: url-forge-siblings,forge-fix,registration-fix,earlier-7,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,ci-first-run
   deliver:
-    state: running
-    at: '2026-12-25T17:10:08+00:00'
+    state: done
+    at: '2026-12-25T17:12:54+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2251
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 89c0bf2a2d3eee443d9ce17d84758cc878581f41059f88a3bf3ceb30c18e8ace
             revision: 710f833982dcefbe30ee2b68f4293dace3b4271c77446d20803393a1a3a49fc4
             transitions: []
+            receipt: 8cc59d3161702c19e3705fdb842e61c351f1b576bcef42c391d3cb52ae058a96
+            results: {}
           harness: omp
           session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
+          returned: '2026-12-25T17:11:44+00:00'
+          outcome: done
+        evidence:
+          tests: ci:1587c22d6aa87ec66a6ab73dca0e4f904ae8b7c9+fc0ecb5c7ef3ac4131b2655a222617189b4afb00;proof=00f9b811d48de11310d732ed6ccc618e41a0186e.e873df20567e06df110b9c5479f307e97e97d3f757ad49fd9a16a3b6330684d9;tree=77e68bec687dbb1a27dc655b7d63e69809efd3f5f4a5a88be220b9dc038cd0c7
+          docs: fc0ecb5c7ef3ac4131b2655a222617189b4afb00:ca531702542b84df9b10218e4ce629304a73b1150c71697ca6a5aa7ad774468a
+          tester-pre: none:2716702fe2bb624936423c45a9d4a139d86452c2a2fc15f4106c00f13aabf4cc
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
