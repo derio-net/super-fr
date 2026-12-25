@@ -3,7 +3,7 @@ run: 2026-12-batch-docs-and-validator
 workflow: fr-debugging@2
 branch: fix/batch-docs-and-validator
 started: '2026-12-25T14:05:27+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
   review:
-    state: running
-    at: '2026-12-25T17:02:22+00:00'
+    state: done
+    at: '2026-12-25T17:04:08+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: ed79086daff539c8ad280f7c999563716219b7ec353162f804d304fb0e249fca
             revision: 85937d927174943903dd4c643d116ed59820e2c3c92e835cc461ed907ff9c1ad
             transitions: []
+            receipt: 05dbb5c1b313fdc63041cebd274f37cd3dadd86276b3ebe49cbcb22ffe3c17c4
+            results:
+              debug: 52b197c4687da0ac6af9f2414d0c6556f5703dbcdbe17b6b7169ac321528a733
           harness: omp
           session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
+          returned: '2026-12-25T17:04:08+00:00'
+          outcome: done
+        evidence:
+          review: d-review-2
+          reviewer: DeliveryReview
+          findings: fix-validator,fix-docs-check,fix-prose,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,ci-first-run
   deliver:
     state: pending
 reshape_history:

@@ -212,3 +212,9 @@ answer where it was out of scope (d-r6, d-r9); d-r12 is filed as super-fr#2250.
 ### ci-first-run · finding [fixed] · The first CI run was red for the change fragment and two long sentences
 
 Under quiet a product branch adds no .changes file, so the fragment now lies on the fr branch (fr change add). Two sentences of docs/reference/dispatch-lifecycle.md were over the 25-word limit and are split. Product commit 99acacadc8.
+
+<!-- fr:journal kind=review scope=debug id=d-review-2 created=2026-12-25T17:04:03+00:00 -->
+### d-review-2 · review · Independent review of the delivery head, no findings
+
+DeliveryReview read commit 99acacadc8, the whole diff, the change fragment and the no-follow-up
+declaration, and raised nothing.
