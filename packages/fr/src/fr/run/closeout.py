@@ -290,7 +290,9 @@ def branch_closeout_brief(
     housekeeping PR, `fr isolation down`) is common to both modes and always
     printed, because the branch always has at least its own artifacts (or,
     in run mode, its run cursor) to consider. Under quiet and stealth the
-    housekeeping block is `fr closeout feature --feature <b>` alone.
+    housekeeping block is `fr closeout feature --feature <b>` alone, which files
+    the feature's findings whether or not the brief lists them: with no
+    `run_extras` the brief says so without a list.
     """
     lines = [f"branch: {branch}"]
     if run_extras is not None:
@@ -385,12 +387,13 @@ def branch_closeout_brief(
 
     plan_path = run_extras.plan_path if run_extras is not None else None
     out_of_scope = run_extras.out_of_scope if run_extras is not None else []
-    if out_of_scope:
+    unlisted = placement is not None and run_extras is None
+    if out_of_scope or unlisted:
         filer = "fr archive --issues" if placement is None else "fr closeout feature"
         off, warning = _tracker_note(repo_root, filer)
         if off is not None:
             # R6/R9: nowhere to file — the findings stay in the journal and PR body.
-            out_of_scope = []
+            out_of_scope, unlisted = [], False
             lines.append(
                 "  out-of-scope findings stay recorded in the journal and PR body; "
                 f"no tracker is configured ({off})"
@@ -406,7 +409,15 @@ def branch_closeout_brief(
         if out_of_scope:
             lines.append("  out-of-scope findings — the next command files each one as an issue:")
             lines.extend(f"  - {qid}: {title}" for qid, title in out_of_scope)
-        files = ", files the findings above" if out_of_scope else ""
+        elif unlisted:
+            lines.append(
+                "  out-of-scope findings, if any — the next command files each one as an issue"
+            )
+        files = (
+            ", files the findings above" if out_of_scope
+            else ", files the out-of-scope findings" if unlisted
+            else ""
+        )  # fmt: skip
         lines.append(
             f"  fr closeout feature --feature {shlex.quote(branch)}   # from the checkout "
             f"above: checks every Test Plan step has an outcome{files}, records the merge on "

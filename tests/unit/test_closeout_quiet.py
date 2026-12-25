@@ -1561,3 +1561,46 @@ def test_a_branch_with_shell_characters_is_quoted_in_the_quiet_brief(quiet: Clea
 
     brief = branch_closeout_brief(quiet.root, "feat/a;x")
     assert "fr closeout feature --feature 'feat/a;x'" in brief
+
+
+def _branch_brief(product: CleanProduct) -> str:
+    result = _pickup(product.root, "--branch", "feat/a")
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def test_the_quiet_branch_brief_says_that_the_command_files_the_findings(
+    quiet: CleanProduct, forge_here: FakeForge
+) -> None:
+    """`--branch` lists no finding, and the command it prints files them all the same."""
+    froot = merged(quiet)
+
+    brief = _branch_brief(quiet)
+
+    assert "the next command files each one as an issue" in brief, brief
+    (line,) = [ln for ln in brief.splitlines() if ln.strip().startswith("fr closeout feature")]
+    assert "files the out-of-scope findings" in line
+    result = _run_printed(quiet.root, line.split("   #")[0].strip())
+    assert result.exit_code == 0, result.output
+    assert [c for c in forge_here.gh.calls if c[0] == "create_issue"]
+    assert _merged(froot).is_file()
+
+
+def test_the_stealth_branch_brief_says_that_the_findings_stay_recorded(
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.closeout as closeout
+
+    froot = merged(stealthy)
+    forge = FakeForge()
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+
+    brief = _branch_brief(stealthy)
+
+    assert "out-of-scope findings stay recorded" in brief, brief
+    assert "no tracker is configured" in brief and "files" not in brief
+    (command,) = _printed(brief, "fr closeout feature")
+    result = _run_printed(stealthy.root, command)
+    assert result.exit_code == 0, result.output
+    assert forge.gh.writes() == []
+    assert _merged(froot).is_file()
