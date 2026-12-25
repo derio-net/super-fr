@@ -48,6 +48,7 @@ from fr.isolation.reap import (
     _forge_refused,
     _hazard_detail,
 )
+from fr.isolation.registrations import leftover_advice, taking_over
 from fr.isolation.runner import (
     GcSpawner,
     Runner,
@@ -1304,9 +1305,12 @@ class LocalWorktreeDevcontainerTarget:
             if start_point is not None:
                 argv.append(start_point)
         self._ensure_validator_wrapper_in_ref(checkout)
-        result = self.run(argv, cwd=self.repo_root)
-        if result.returncode != 0:
-            raise IsolationError(f"git worktree add failed: {result.stderr}")
+        # gc retires fr's record of a deleted folder, never git's (gh#2237)
+        with taking_over(self.repo_root, worktree, branch):
+            result = self.run(argv, cwd=self.repo_root)
+            if result.returncode != 0:
+                advice = leftover_advice(self.repo_root, worktree, branch)
+                raise IsolationError(f"git worktree add failed: {result.stderr}{advice}")
         if track:
             self._set_upstream(branch)
         # #575 (spec §3.D.4): only a worktree this call CREATED gets the

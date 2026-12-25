@@ -392,7 +392,7 @@ def test_a_gate_pass_records_nothing_when_the_forge_cannot_label(
 
     monkeypatch.chdir(_repo(tmp_path / "r"))
     recorded: list[object] = []
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: Client())
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: Client())
     monkeypatch.setattr(gate_cmd, "_forge_policy", lambda *a: (False, "off"))
     monkeypatch.setattr(gate_cmd, "_ledger_home", lambda *a, **k: object())
     monkeypatch.setattr(gate_cmd, "_record_in_ledger", lambda *a, **k: recorded.append(a) or True)

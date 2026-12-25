@@ -28,7 +28,8 @@ def _landing(repo_root: Path, state: RunState) -> str | None:
     unreadable input, never "owed"."""
     from fr import _hosts
     from fr.commands.gate_cmd import resolve_target
-    from fr.hostclient import FORGE_ERRORS, client_for_url
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.hostclient import FORGE_ERRORS, client_for_repo
     from fr.ops.gate import pr_number
     from fr.run.dod import DodError
     from fr.run.followup import is_planless
@@ -41,9 +42,11 @@ def _landing(repo_root: Path, state: RunState) -> str | None:
     if pr is None or _hosts.origin_slug(repo_root) is None:
         return None
     repo, host = resolve_target(None, None, repo_root)
-    unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, OSError, ValueError)
+    unread: tuple[type[Exception], ...] = (
+        *FORGE_ERRORS, UnsupportedForgeOperation, OSError, ValueError,
+    )  # fmt: skip
     try:
-        return merged_head(client_for_url(f"https://{host}/{repo}").pr_view(repo, pr))
+        return merged_head(client_for_repo(repo_root).pr_view(repo, pr))
     except unread as exc:
         raise DodError(f"PR #{pr} of {repo} on {host} cannot be read: {exc}") from exc
 

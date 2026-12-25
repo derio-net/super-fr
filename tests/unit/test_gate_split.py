@@ -432,7 +432,7 @@ def _fake_forge(monkeypatch: Any, tmp_path: Path, labels: list[str]) -> Any:
         "state": "MERGED", "draft": False, "head_ref": "feat/x", "base_ref": "main",
         "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
     }  # fmt: skip
-    monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: fake)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
     monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
     return fake
 
