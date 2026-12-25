@@ -838,7 +838,7 @@ class ExecuteMixin(DriverState):
 
     def _drift(self, facts: Facts, snap: Snapshot) -> None:
         """R17, §G: read each live batch's run cursor from its PR head and ask its runner
-        to re-home a run recorded under another fr major, once per (run, major) and at
+        to re-home a run recorded under another fr major, once per (run, major) and once
         the session is idle or done; a run with no recorded version is reported once. Only runners
         this driver carries that can re-home are asked; anything that cannot be read is
         skipped this pass, never guessed."""
