@@ -1293,7 +1293,7 @@ def test_a_failing_post_merge_is_said_and_retried_every_pass(
     for _ in range(2):  # retried every pass
         code, out = _drive(tmp_path, "--once", "--yes")
         assert _lines(out, "post-merge") == [
-            "post-merge b1: post_merge failed, tried again next pass: install.sh: exit 1"
+            "post-merge b1: post_merge failed, tried again later: install.sh: exit 1"
         ]
     assert runner.dispatched == []
     assert "post_merge" not in _events(tmp_path, "b1")
@@ -3113,8 +3113,8 @@ def test_a_busy_session_is_reported_once_and_changes_no_exit_code(
     closer.outcome = "busy"
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert "busy, retried next pass" in out
-    assert out.count("busy, retried next pass") == 1
+    assert "busy, retried later" in out
+    assert out.count("busy, retried later") == 1
 
 
 def test_a_raised_close_is_printed_and_is_not_a_failed_write(
@@ -3152,7 +3152,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
     driver._probes = {BATCH_ITEM: (closer, _ProbeId(BATCH_ITEM))}  # type: ignore[dict-item]
     action = Action("close", "b1", "x", items=(BATCH_ITEM,))
     first = driver._close_sessions(action)
-    assert "busy, retried next pass" in first
+    assert "busy, retried later" in first
     assert driver._close_sessions(action) == ""
     assert driver.failed_write is False
 
@@ -3182,7 +3182,7 @@ def test_a_busy_cause_is_not_reported_again_when_a_sibling_closed(
     closer.outcomes = {CLOSEOUT_ITEM: "busy"}
     driver = _close_driver(tmp_path, closer)
     first = driver._close_sessions(Action("close", "b1", "x", items=(BATCH_ITEM, CLOSEOUT_ITEM)))
-    assert f"closed {BATCH_ITEM}" in first and "busy, retried next pass" in first
+    assert f"closed {BATCH_ITEM}" in first and "busy, retried later" in first
     assert driver._close_sessions(Action("close", "b1", "x", items=(CLOSEOUT_ITEM,))) == ""
 
 
@@ -3275,7 +3275,7 @@ def test_a_busy_conflict_session_stays_open_and_is_tried_again(
     _finished_after_conflicts(world, tmp_path)
     closers["old"].outcome = "busy"
     _, out = _drive(tmp_path, "--once", "--yes")
-    assert f"busy, retried next pass: {CONFLICT_ITEM}" in " ".join(out.split()), out
+    assert f"busy, retried later: {CONFLICT_ITEM}" in " ".join(out.split()), out
     closers["old"].outcome = "closed"
     _, out = _drive(tmp_path, "--once", "--yes")
     assert f"closed {CONFLICT_ITEM}" in out
@@ -4465,7 +4465,7 @@ def test_a_red_pr_whose_session_is_working_waits_and_records_nothing(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and _red_events(tmp_path) == []
     (line,) = _lines(out, "warn")
-    assert "its session is working: nothing sent, retried next pass" in line
+    assert "its session is working: nothing sent, retried later" in line
 
 
 # `done` is a finished turn that still takes a message (R3), so it is no longer here.
@@ -4637,7 +4637,7 @@ def test_a_red_unapproved_draft_whose_session_is_working_waits(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and _red_events(tmp_path) == []
     (line,) = _lines(out, "warn")
-    assert "its session is working: nothing sent, retried next pass" in line
+    assert "its session is working: nothing sent, retried later" in line
 
 
 # `done` is a finished turn that still takes a message (R3), so it is no longer here.
@@ -4884,7 +4884,7 @@ def test_a_failing_status_read_and_a_failing_send_are_each_said_once(
 
     monkeypatch.setattr(messenger, "message", _boom_send)
     out = _two_passes()
-    assert out.count("failed, retried next pass: pane gone") == 1
+    assert out.count("failed, retried later: pane gone") == 1
     assert _red_events(tmp_path) == []
 
 
@@ -5128,7 +5128,7 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and messenger.dispatched == [], out
     assert _archive_conflicts(tmp_path) == []
-    assert "nothing sent, retried next pass" in out
+    assert "nothing sent, retried later" in out
 
 
 # `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.

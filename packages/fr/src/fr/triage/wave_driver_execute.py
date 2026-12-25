@@ -755,7 +755,7 @@ class ExecuteMixin(DriverState):
             )
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
-            return f"label failed, retried next pass: {exc}", False
+            return f"label failed, retried later: {exc}", False
         return f"labelled {action.key} {FR_AWAITING_LIVE.name}", True
 
     def _pass_gate(self, action: Action, facts: Facts, repo: str) -> tuple[str, bool]:
@@ -771,7 +771,7 @@ class ExecuteMixin(DriverState):
             life = self.pr_lifecycle(facts, repo, action.pr)
         except _GATE_WRITE_FAILURES + (ValueError,) as exc:  # unread or unknown obligations
             self.failed_write = True  # (`ObligationsUnknownError`, a ValueError): no pass
-            return f"gate pass not tried, retried next pass: {exc}", False
+            return f"gate pass not tried, retried later: {exc}", False
         try:
             pass_gate(
                 client, repo, action.pr, action.gate, why=why,
@@ -794,7 +794,7 @@ class ExecuteMixin(DriverState):
             return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
-            return f"gate pass failed, retried next pass: {exc}", False
+            return f"gate pass failed, retried later: {exc}", False
         self._ledger_rows.clear()  # another run's row may have waited for this label
         forget_folds()
         line = f"PR #{action.pr}: gate:{action.gate} -> gate:{action.gate}-passed"
@@ -819,7 +819,7 @@ class ExecuteMixin(DriverState):
     def _claim_write(self, action: Action) -> tuple[str, bool]:
         """Execute one claim, refresh or release through `claim_sync.execute` (R3, R8,
         R10). A claim that turned out held (R4) stops the pass acting on its batch; a
-        failed write is reported, makes `--once` exit 1, and is retried next pass."""
+        failed write is reported, makes `--once` exit 1, and is retried later."""
         assert self._claims is not None
         op = ClaimOp(action.kind, action.key, action.batch or None)  # type: ignore[arg-type]
         result = execute(self._claims, [op], self.ports.now())
@@ -896,7 +896,7 @@ class ExecuteMixin(DriverState):
                     if got is not None and self.ports.session_supports(runner, "inspector")
                     else "unknown"
                 )
-            except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
+            except Exception as exc:  # noqa: BLE001 - retried later, never the drive's end
                 self._report_once(
                     f"drift\0{batch.id}\0{exc}",
                     f"batch {batch.id}: its run cursor could not be read ({exc}); version "

@@ -1983,10 +1983,12 @@ class QueueExecutor:
         p = self.ports
         deepest = max(combos, key=lambda c: len(c.chain))
         merged: list[str] = []
+        refs = _refs(record)
         for key in deepest.chain:
-            known = p.pr_of(key)
+            ref = refs.get(key)
+            number = (ref.pr if ref else None) or (p.pr_of(key) or (None, ""))[0]
             try:
-                state = p.client.pr_view(p.repo, known[0]).get("state") if known else None
+                state = p.client.pr_view(p.repo, number).get("state") if number else None
             except FORGE_ERRORS as exc:
                 # l-errors-r8: unread is no "not merged": nothing is recorded on a shorter
                 # prefix; resume stops this pass and reads again

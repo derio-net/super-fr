@@ -83,7 +83,7 @@ def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action
     detail = f"close {feature} out in process: one write to the placement branch"
     if hold is not None and hold.reason.startswith(REFUSED_HOLD):  # nothing written: again
         need = (f"close-out of {feature} {hold.reason}; nothing was written, so the driver "
-                "tries it again each pass: fix what it names, or run `fr closeout feature "
+                "tries it again later: fix what it names, or run `fr closeout feature "
                 f"--feature {feature}` yourself")  # fmt: skip
         return [Action("closeout-held", batch.id, need, key=hold.item),
                 Action("closeout-fr", batch.id, detail, key=feature)], 1  # fmt: skip

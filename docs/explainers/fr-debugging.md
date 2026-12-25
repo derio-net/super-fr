@@ -152,8 +152,8 @@ under quiet and stealth there is no housekeeping pull request, and the only one 
 five of them refuse. `fr debt archive-pr` instead says why, writes nothing and exits 0, so
 its scheduled job stays green. The unattended triage driver does not ask:
 in such a repo it pushes no branch and opens no pull request (it still pushes its own lease
-and state). It holds the merge queue, and
-the close-outs wait.
+and state). It holds the merge queue. It still
+closes a landed feature out, on fr's own branch.
 
 ## When does it stop and ask you?
 

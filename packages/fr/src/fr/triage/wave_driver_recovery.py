@@ -126,7 +126,7 @@ class RecoveryMixin(DriverState):
                 )  # fmt: skip
                 self._probed[key] = paths
         except (GitError, TriageError) as exc:
-            why = f"the conflict probe could not run ({exc}): retried next pass"
+            why = f"the conflict probe could not run ({exc}): retried later"
             return self._said_once(batch, action, "probe", why), False
         if not paths:
             return "", False  # nothing merge would refuse
@@ -169,7 +169,7 @@ class RecoveryMixin(DriverState):
                 batch,
                 action,
                 "failed",
-                f"{said}; hand-back to {target.id} failed, retried next pass: {failure}",
+                f"{said}; hand-back to {target.id} failed, retried later: {failure}",
             ), False
         if takes_message(status):
             event = event.model_copy(update={"delivered": "session", "handle": target.id})
@@ -181,7 +181,7 @@ class RecoveryMixin(DriverState):
                 batch,
                 action,
                 f"wait\0{status}",
-                f"{said}; its session is {status}: nothing sent, retried next pass",
+                f"{said}; its session is {status}: nothing sent, retried later",
             ), False
         self._append(judgements, facts, batch, event)  # no session can take it: it needs you
         return f"{said}; no session can take it: it needs you", True
@@ -229,7 +229,7 @@ class RecoveryMixin(DriverState):
                 ):
                     try:
                         status = runner.session_statuses([target]).get(target.id, "unknown")
-                    except Exception as exc_:  # noqa: BLE001 - retried next pass
+                    except Exception as exc_:  # noqa: BLE001 - retried later
                         return self._said_once(
                             batch, action, "status", f"its session could not be read: {exc_}"
                         ), False
@@ -245,7 +245,7 @@ class RecoveryMixin(DriverState):
         if decision == "wait":
             line = self._said_once(
                 batch, action, f"wait\0{status}",
-                f"its session is {status}: nothing sent, retried next pass",
+                f"its session is {status}: nothing sent, retried later",
             )  # fmt: skip
             return line, False
         assert name is not None  # a hand-back needs a session, and a session needs a runner
@@ -291,8 +291,8 @@ class RecoveryMixin(DriverState):
         )  # fmt: skip
         try:
             runner.message(target, brief)
-        except Exception as exc_:  # noqa: BLE001 - retried next pass, never the drive's end
-            failed = f"hand-back to {target.id} failed, retried next pass: {exc_}"
+        except Exception as exc_:  # noqa: BLE001 - retried later, never the drive's end
+            failed = f"hand-back to {target.id} failed, retried later: {exc_}"
             return self._said_once(batch, action, "send", failed), False
         self._append(judgements, facts, batch, self._red_event(action, batch, "session"))
         if isinstance(runner, Mailbox):  # sent once the agent records it (§F)
@@ -380,7 +380,7 @@ class RecoveryMixin(DriverState):
         status, failure = self._offer(name, target, brief)
         if status == "failed":
             return (
-                f"{stopped}; hand-back to {target.id} failed, retried next pass: {failure}",
+                f"{stopped}; hand-back to {target.id} failed, retried later: {failure}",
                 False,
             )
         if takes_message(status):
@@ -390,7 +390,7 @@ class RecoveryMixin(DriverState):
                 return f"{stopped}; handed-back (pending) to its session {target.id}", True
             return f"{stopped}; handed back to its session {target.id}", True
         if status not in (None, "absent"):
-            return f"{stopped}; its session is {status}: nothing sent, retried next pass", False
+            return f"{stopped}; its session is {status}: nothing sent, retried later", False
         return self._fresh_conflict(
             exc, stopped, judgements, facts, batch, repo, brief=brief, name=name, launch=launch,
             branch=branch,
@@ -441,7 +441,7 @@ class RecoveryMixin(DriverState):
         """The hand-back's session step, shared by batch-PR and archive conflicts: the
         target's status, messaging it the brief when it takes one (`idle`, `done`). None: the
         runner can neither tell nor take a message (a fresh session follows, as on `absent`);
-        `failed` with the error: retried next pass, never the drive's end."""
+        `failed` with the error: retried later, never the drive's end."""
         runner = self.runner(name)
         if not (
             self.ports.session_supports(runner, "messenger")
@@ -452,7 +452,7 @@ class RecoveryMixin(DriverState):
             status = runner.session_statuses([target]).get(target.id, "unknown")
             if takes_message(status):
                 runner.message(target, brief)
-        except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
+        except Exception as exc:  # noqa: BLE001 - retried later, never the drive's end
             return "failed", str(exc)
         return status, ""
 
@@ -493,7 +493,7 @@ class RecoveryMixin(DriverState):
         gated batch's merged build is installed for its walk. From the fast-forwarded
         clone, through the driver adapter (R20); recorded as a `post_merge` event. The
         close-out does not wait for it (it writes the placement branch, in process; review
-        p5-r5). A failure is said and retried next pass. The wave merge
+        p5-r5). A failure is said and retried later. The wave merge
         queue runs it once per landing (wave-merge-queue R33): *also* are the landing's
         other batches, each recorded as done by the one run."""
         foreign = self.adapter.refusal(batch)
@@ -516,7 +516,7 @@ class RecoveryMixin(DriverState):
         try:
             ran = self.adapter.post_merge(checkout, command)  # the host's (R20)
         except TriageError as exc:
-            return f"post_merge failed, tried again next pass: {exc}", False
+            return f"post_merge failed, tried again later: {exc}", False
         if not ran:
             return "post_merge is not this driver's to run", False
         self._append(

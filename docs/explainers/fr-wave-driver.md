@@ -379,13 +379,14 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
     the first pass after a low quota held the dispatches. After a pass that failed once it had read the
-    forge, the next one reads every repo again, or, while the quota is low, those with a live
-    batch. A pass that finds none of this is quiet: it does nothing.
+    forge, the next one reads every repo again, or, while the quota is low, those with
+    open work. A pass that finds none of this is quiet: it does nothing.
 
     While the forge quota is below `--quota-floor`, the driver waits four times as long between
-    passes and dispatches nothing. It then reads a repo that changed only when that repo has a
-    live batch, and it still reads the repos in the cases above. The read every 15 minutes
-    covers only the repos with a live batch.
+    passes and dispatches nothing. It then reads a repo that changed only when work is open
+    there: a live batch, an open train, or an open close-out or archive pull request. It still
+    reads the repos in the cases above. The read every 15 minutes covers only the repos with
+    such work.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
@@ -669,7 +670,7 @@ with no session to take the conflict, because it has no dispatch and no named ru
 
 When the queue ejects a batch's pull request for a conflict or a red combination, it writes
 down that the session is owed a hand-back before it writes the eject. If the message then
-fails, for example because herdr is down, a later pass sends it again, within 15 minutes. It stops once a
+fails, for example because herdr is down, a later pass sends it again, within 15 minutes unless the quota is low. It stops once a
 hand-back of the same kind is recorded at that head, whatever it delivered (to the session, to a
 fresh session, held for you, or to no one), or when the head changes. A hand-back
 still owed after 30 minutes shows under **Needs you now** as "Hand-back owed", with the pull
@@ -709,7 +710,7 @@ driver tries again. When two pull requests conflict on the same file, only the f
 order is handed back on a pass; the second keeps its place and is judged again on the next
 pass, so their sessions are not told about the same file at once. A clean try changes
 nothing. A try that git could not run is said once, with git's reason, the pull request waits as if it were
-clean, and the driver tries again on a later pass that reads the repo, within 15 minutes. Only batches are tried, and only when the queue lands by push with `merge` or
+clean, and the driver tries again on a later pass that reads the repo, within 15 minutes unless the quota is low. Only batches are tried, and only when the queue lands by push with `merge` or
 `squash`.
 
 A repo can set `merge_method` in `.fr/triage.yaml`. The driver uses it before the forge's
@@ -734,12 +735,11 @@ first-parent log cannot see them.
 The driver cannot answer a question, so it does not push to a repo that asks before a push.
 When a repo's settings, read from the driver's clone of it, set `git.push: ask` or
 `git.pr: ask`, the driver pushes no branch and opens no pull request in that repo. It still
-pushes its own lease and state ref, which hold no work of the repo. Its merge
-queue is held, and the queue line names the setting. Its close-out waits, and the close-out
-line says why. Settings that fr cannot read hold
+pushes its own lease and state ref, and, when it closes a landed feature out, fr's own
+bookkeeping branch. Its merge queue is held, and the queue line names the setting. Settings that fr cannot read hold
 the repo too, because they might say `ask`. The other repos of the scope go on as usual.
 `fr triage batch merge` runs the same queue and holds the repo the same way. Under `ask` you
-land those pull requests and run `fr closeout feature --feature <id>` yourself, at a terminal.
+land those pull requests yourself, at a terminal.
 `fr settings check` reports the conflict when `.fr/triage.yaml` sets `queue`, `post_merge`,
 `version` or `post_merge_restart` under `git.push: ask` or `git.pr: ask`, and
 names the setting that asks.

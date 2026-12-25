@@ -265,11 +265,11 @@ class Git(_Closed):
         description="Default: fr pushes without asking.\n"
         "Ask: fr asks before every push of a branch it makes on this repo. fr push and\n"
         "fr pr create ask through the run's journal; fr placement move and migrate-branch,\n"
-        "fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate and fr tester\n"
+        "fr triage batch adopt, fr debt archive-pr, fr ops gate and fr tester\n"
         "gate ask on the terminal (with no terminal they refuse, and the debt sweep skips).\n"
         "The unattended triage driver pushes no branch and opens no PR in such a repo (it\n"
-        "still pushes its own lease and state): its merge queue, close-outs and export wait\n"
-        "(so does fr triage batch merge).",
+        "still pushes its own lease and state, and fr's own branch when it closes a feature\n"
+        "out): its merge queue waits (so does fr triage batch merge).",
     )
     pr: AskType = _choice(
         "auto",
@@ -277,7 +277,7 @@ class Git(_Closed):
         description="Default: fr opens the PR without asking (always a draft).\n"
         "Ask: fr asks before every PR it opens on this repo, the same way as git.push:\n"
         "fr push, fr pr create and configuration changes through the run's journal;\n"
-        "fr triage batch adopt and closeout, fr debt archive-pr, fr ops gate and fr tester\n"
+        "fr triage batch adopt, fr debt archive-pr, fr ops gate and fr tester\n"
         "gate on the terminal. The unattended triage driver pushes no branch and opens no PR\n"
         "in such a repo. Ready and merge are never fr's.",
     )

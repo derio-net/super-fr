@@ -740,7 +740,7 @@ class ReadsMixin(DriverState):
             return done  # every cause reported already: only what closed is news
         parts = [done] if done else []
         if busy:
-            parts.append(f"busy, retried next pass: {', '.join(busy)}")
+            parts.append(f"busy, retried later: {', '.join(busy)}")
         if failed:
             parts.append(f"failed to close {'; '.join(f'{i}: {e}' for i, e in failed)}")
         return "; ".join(parts)

@@ -10,7 +10,6 @@ ASKING = (
     "fr push",
     "fr pr create",
     "fr triage batch adopt",
-    "closeout",
     "fr debt archive-pr",
     "fr ops gate",
     "fr tester gate",

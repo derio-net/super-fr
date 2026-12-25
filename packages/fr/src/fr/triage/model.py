@@ -350,7 +350,7 @@ PLANLESS_MOVED = (
 """Why a delivered planless fix is held at a head its review does not cover (gh#2174)."""
 PLANLESS_UNREAD = (
     "git could not tell whether the planless fix's review covers the PR's head; it is read again "
-    "on the next pass"
+    "on a later pass"
 )
 PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD})
 """The doubts `fr ops gate` cannot settle: whoever prints a hold says these instead."""

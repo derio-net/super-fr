@@ -30,7 +30,7 @@ from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS
-from fr.artifacts.view import ArtifactView
+from fr.artifacts.view import ArtifactView, ViewUnreachable
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -195,6 +195,8 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
         ):
             return None
         return _planless_debug(view, pin, pr, name, doc)
+    except ViewUnreachable:
+        raise
     except OSError, ValueError, SettingsError, TriageError, yaml.YAMLError:
         return None
 
@@ -383,7 +385,11 @@ def _planless_debug(
             source.declaration.policy(view.product)
             if "ops-pre" in source.gates:
                 return None
-        except ValueError, OSError, SettingsError, GitUnavailableError:
+        except ViewUnreachable:  # a failed read is no answer: the cursor is unread
+            raise
+        except (GitUnavailableError, OSError) as exc:
+            raise ViewUnreachable(f"the planless fix could not be judged: {exc}") from exc
+        except ValueError, SettingsError:
             return None
     elif view.files("followup", branch=branch, commit=commit):
         return None

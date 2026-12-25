@@ -4,6 +4,7 @@ a real bare remote."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -200,8 +201,6 @@ def test_a_landed_operator_entry_that_cannot_be_read_is_not_taken_as_merged(
     tmp_path: Path,
 ) -> None:
     """Its number is on record, so a failed read of its PR is no missing PR."""
-    from dataclasses import replace
-
     from fr.triage.model import QueueEntryRef, QueueLandEvent, QueueMergedEvent
     from fr.triage.wave_queue import plan_queue
 
@@ -222,6 +221,27 @@ def test_a_landed_operator_entry_that_cannot_be_read_is_not_taken_as_merged(
     gated = d.executor.gate(plan, record.model_copy(update={"events": events}), d.batches.values())
     assert any("cannot read whether" in a.detail and "#7" in a.detail for a in gated.actions)
     assert len(d.events(QueueMergedEvent)) == before
+
+
+def test_resume_does_not_take_an_unread_operator_entry_as_unmerged(tmp_path: Path) -> None:
+    """`land: merge`: its number is on record; taken as unmerged, a shorter landing would be
+    recorded and the queue halted over a tree that is right."""
+    from types import SimpleNamespace
+
+    from fr.triage.model import QueueBuiltEvent, QueueEntryRef, QueueLandEvent
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    d.one_pass()
+    record, built = d.records[-1], d.events(QueueBuiltEvent)[0]
+    entry = built.model_copy(update={"entry": QueueEntryRef(pr=7, kind="operator")})
+    record = record.model_copy(update={"events": [*record.events, entry]})
+    d.f.pr_view = _unreadable  # type: ignore[method-assign]
+    d.executor.ports = replace(d.executor.ports, pr_of=lambda key: None)
+    (line,) = d.executor._resume_merged(record, [SimpleNamespace(chain=("operator#7",))])
+    assert "could not read whether operator#7 merged" in line and "HTTP 502" in line
+    assert d.events(QueueLandEvent) == []
 
 
 def test_resume_reads_a_failed_merge_check_as_unknown_and_records_nothing(

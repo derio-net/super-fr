@@ -298,6 +298,28 @@ def test_typed_delivery_needs_reviewed_absence_at_this_head(clean_quiet, tmp_pat
     assert not _queue(_collect(product, cutover=None)).readiness["a"].admits
 
 
+def test_a_failed_read_behind_the_proof_is_unread_and_never_no_plan(
+    clean_quiet, tmp_path, monkeypatch
+):
+    """Git failing while the fix is judged says nothing about the fix: the hold must not name
+    `fr ops gate`, which cannot pass one, and the next pass reads it again."""
+    from fr.git import GitUnavailableError
+    from fr.run import code_tree
+
+    product = clean_quiet
+    _typed(product, tmp_path, monkeypatch)
+
+    def broken(*_a: object, **_k: object) -> str:
+        raise GitUnavailableError("ls-tree timed out")
+
+    monkeypatch.setattr(code_tree, "code_tree", broken)
+    facts = _collect(product, cutover=None)
+    assert facts.batch_prs[0].cursor_read == "unread", facts.batch_prs[0].cursor
+    held = _queue(facts).readiness["a"]
+    assert not held.admits and "ls-tree timed out" in str(facts.batch_prs[0].cursor_detail)
+    assert "ops gate" not in held.reason
+
+
 def test_a_clean_merge_of_main_keeps_the_proof(clean_quiet, tmp_path, monkeypatch):
     """gh#2174: a merge that brings in only main, and that git makes alone, leaves the reviewed
     diff as it was. A changed declaration still holds."""

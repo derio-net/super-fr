@@ -1600,8 +1600,8 @@ defaults.
   it refuses, before that write; the debt sweep skips instead and exits 0, so its
   scheduled job stays green. The
   unattended triage driver never asks. In a repo under `ask` it pushes no branch
-  and opens no pull request (it still pushes its own lease and state): it holds the repo's merge queue, and the repo's
-  close-outs wait, each with the reason. `fr triage batch
+  and opens no pull request (it still pushes its own lease and state): it holds the repo's merge queue and
+  says why. It still closes a landed feature out, on fr's own branch. `fr triage batch
   merge` holds the queue the same way.
 
 - **Squashing what you never pushed.** Under `git.history: squash-unpushed`, `fr

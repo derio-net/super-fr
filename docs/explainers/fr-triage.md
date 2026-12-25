@@ -189,9 +189,8 @@ writes `exported-files` there, a record of each file the repo copy then holds an
 edits, deletes or adds a file in the repo copy, the next export stops before it writes
 anything, so it cannot undo that edit, and it names each file. To keep the edit, take it into
 the state first: `fr triage state import --from <dir> --only <path>` moves only the paths you
-name, even over a newer state file, and removes one the repo deleted. When the edit lands
-through the wave driver's merge queue, the driver runs that import itself after the landing
-(see the wave driver page). To keep the state's
+name, even over a newer state file, and removes one the repo deleted. The driver does not do
+this for you: run it after the edit has landed. To keep the state's
 version instead, run `fr triage state export --force`. With no record yet, the export goes
 ahead and writes the first one. A damaged record (not JSON, the wrong shape, a link, or a
 name that is not a durable file) also stops the export, with no import to offer: mend or
