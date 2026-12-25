@@ -281,13 +281,14 @@ def _other(old: yaml.Node, new: yaml.Node, pin: FrPin | None) -> yaml.Node | Non
 
 
 def _same_text(old: yaml.ScalarNode, new: str, pin: FrPin | None) -> bool:
-    """Whether *new* is the string *old*, or that with its fr install pinned. Only the lines of
-    a literal block are the file's own, so only there is the comment part of the string."""
+    """Whether *new* is the string *old*, or that with its fr install pinned. Only in a block is
+    the comment part of the string. It must then end a line of it, which in a folded block may
+    be several of the file's: a command folded after the comment would be lost in it."""
     if old.value == new:
         return True
     if pin is None:
         return False
-    if old.style != "|":
+    if old.style not in ("|", ">"):
         return SUPER_FR_LINE.sub(pin.url(), old.value) == new
     was, now = old.value.split("\n"), new.split("\n")
     return len(was) == len(now) and all(

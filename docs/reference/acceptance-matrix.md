@@ -325,11 +325,12 @@ version 2. It changes only those lines. `fr acceptance check` reports an error f
 version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
 
 An install line written by hand can have flags before the quoted `fr` URL
-(`uv tool install --force "git+…"`), a command after it (`&& fr --version`), or both. The
+(`uv tool install --python "3.12" "git+…"`), a command after it (`&& fr --version`), or both. The
 migration replaces the URL and the trailing comment with the pinned URL and `# <tag>`,
 and keeps the rest of the line. It refuses, and writes nothing, for an install line that
 continues on the next line, a line with a `#` after the URL that is not a comment outside
-every quote, or a line with a quote that does not close. It also refuses a GitLab job that
+every quote, a quoted flag with a `#` or an escaped quote, or a line with a quote that does
+not close. It also refuses a GitLab job that
 gets its whole `variables:` through a merge key and whose depth is not `0`: a `variables:`
 of the job's own would replace that whole mapping.
 
@@ -338,7 +339,8 @@ writes nothing, when the new text is not version 2, or when the old text is YAML
 new text is not YAML or changes more than the pin and the depth. Examples are:
 
 - an install line inside a folded (`>`), plain or quoted string of more than one line,
-  where the comment would become part of the command. A literal block (`|`) is accepted.
+  where the comment would become part of the command. A literal block (`|`) is accepted, and
+  so is a folded one in which nothing is folded after the install line.
 - a quoted key such as `"GIT_DEPTH": "5"`, which would be written a second time.
 
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does

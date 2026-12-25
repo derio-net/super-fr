@@ -372,8 +372,25 @@ def _pinned_url() -> str:
             f"'uv tool install \"{MAIN_URL}\" && fr --version'",
             "'uv tool install \"{url}\" && fr --version'  # {tag}",
         ),
+        (
+            f'uv tool install --python "3.12" "{MAIN_URL}"',
+            'uv tool install --python "3.12" "{url}"  # {tag}',
+        ),
+        (
+            f'uv tool install --python=\'3.12\' --with "it\'s" "{MAIN_URL}"',
+            'uv tool install --python=\'3.12\' --with "it\'s" "{url}"  # {tag}',
+        ),
     ],
-    ids=["force", "python", "command-after", "both", "comment", "single-quoted"],
+    ids=[
+        "force",
+        "python",
+        "command-after",
+        "both",
+        "comment",
+        "single-quoted",
+        "quoted-flag-value",
+        "both-quotes",
+    ],
 )
 def test_a_hand_written_install_line_is_pinned_keeping_every_other_byte(
     tmp_path: Path, before: str, after: str
@@ -401,8 +418,17 @@ def test_a_hand_written_install_line_is_pinned_keeping_every_other_byte(
         f'uv tool install "{MAIN_URL}" && echo "#1"',
         f"'uv tool install \"{MAIN_URL}\" # note'",
         f'uv tool install "{MAIN_URL}" \'unclosed',
+        f'uv tool install --python "3.12 "{MAIN_URL}"',
+        f'uv tool install --with "a #b" "{MAIN_URL}"',
     ],
-    ids=["continues", "hash-in-command", "comment-inside-quotes", "open-quote"],
+    ids=[
+        "continues",
+        "hash-in-command",
+        "comment-inside-quotes",
+        "open-quote",
+        "open-quote-before",
+        "hash-in-a-flag",
+    ],
 )
 def test_an_install_line_the_edit_cannot_place_refuses_byte_identically(
     tmp_path: Path, run: str
@@ -412,6 +438,19 @@ def test_an_install_line_the_edit_cannot_place_refuses_byte_identically(
     report = _migrate(tmp_path)
     assert not report.ok
     assert path.read_text() == text
+
+
+@pytest.mark.parametrize("words", ['"a" ', "'a' ", '"a', "'", " \t"])
+def test_a_long_run_of_words_before_the_url_is_read_in_linear_time(words: str) -> None:
+    """Twice the words take twice the time: a reading that backtracks takes far more."""
+    from time import process_time
+
+    from fr.artifacts.pipeline_text import install_parts
+
+    line = f'uv tool install {words * 200_000}x"{MAIN_URL}"'
+    start = process_time()
+    install_parts(line)
+    assert process_time() - start < 5
 
 
 def test_repin_moves_only_the_commit_and_tag_of_a_line_with_flags_and_a_command(
@@ -602,6 +641,26 @@ def test_a_crlf_line_with_a_command_after_the_url_is_pinned_and_keeps_its_ending
     want = f'uv tool install --force "{_pinned_url()}" && fr --help  # {_pin().tag}'
     after = text.replace(f"{_FORCE} && fr --help", want).replace("\n", "\r\n")
     assert path.read_bytes() == after.encode()
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        f"run: >-\n          {_FORCE}",
+        f"run: >\n          cd x &&\n          {_FORCE}",
+        f"run: >\n          cd x\n\n          {_FORCE}\n\n          fr --version",
+    ],
+    ids=["alone", "last", "its-own-paragraph"],
+)
+def test_an_install_that_ends_a_line_of_a_folded_block_is_pinned(tmp_path: Path, step: str) -> None:
+    """The folded text has the comment at the end of a line of the command, where it is one."""
+    text = _steps(step)
+    path = _seed(tmp_path, "github-actions", text)
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    want = f'uv tool install --force "{_pinned_url()}"  # {_pin().tag}'
+    assert path.read_text() == text.replace(_FORCE, want)
+    assert _kind().read_version(path) == 2
 
 
 def test_two_fr_urls_on_one_line_refuse(tmp_path: Path) -> None:

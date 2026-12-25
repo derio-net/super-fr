@@ -41,8 +41,10 @@ SUPER_FR_LINE = re.compile(
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _INSTALL = "uv tool install"
-_FLAGS = re.compile(r"[^\"'#]*\s\"")
-"""What stands between `uv tool install` and the URL: flags, and the URL's opening quote."""
+_FLAGS = re.compile(r"""(?:[^"'#]|"[^"\\#]*"|'[^'#]*')*\s\"""")
+"""What stands between `uv tool install` and the URL: flags, each quoted word closed, and the
+URL's opening quote. The first character of each part tells which one it is, so a long line is
+read once."""
 
 
 @dataclass(frozen=True)
