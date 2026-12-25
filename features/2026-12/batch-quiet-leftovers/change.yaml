@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'Settings that fr cannot see are no longer read as absent: a fresh clone of a quiet repo reads the fetched fr-config, and a clone that may lack it refuses or says so. fr placement migrate-branch works on a branch cut before the switch. Names from fr-config are printed without terminal escapes, and refusals without credentials.'
