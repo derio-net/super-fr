@@ -608,8 +608,12 @@ steps:
             code_tree: 7b15926f412beec73bce5b827708c1524cb893c258321407282857b396d7c292
             changes: []
             predecessor: 4b3c76579bceab9d283e0e0a76188d5bda2b0164099e72cb9500b6008f0558d1
-            revision: f5607189221896372c25e2e234287e1f0df90795ac3c1f1434fc4fcbc9d978a4
-            transitions: []
+            revision: 00aa4743d44a2080a6b47854529d0d04b58e31fc878cacdbed2a37a498515923
+            transitions:
+            - predecessor: f5607189221896372c25e2e234287e1f0df90795ac3c1f1434fc4fcbc9d978a4
+              event: claim
+              results: {}
+          agent: PhaseReviewerE
           harness: omp
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
   journal-check:
