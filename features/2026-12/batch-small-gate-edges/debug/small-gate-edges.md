@@ -136,3 +136,8 @@ The rewrites run until nothing changes, so [[path]] and [[path#TAG]#TAG] are jud
 ### d-r7-resolved · finding [fixed] · resolves d-r7: sloppy @@:open "/base/x" passes the gate, while omp's edit engine strips the quotes and writes the base-clone file
 
 A surrounding pair of double quotes is one of the rewrites, for every tool; the quoted sloppy header is pinned.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-25T10:47:14+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: the narrowed unauthorized pattern reads denials like 'Unauthorized' or 401-Unauthorized as transient, and still matches a branch named exactly unauthorized
+
+unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hint for a branch called unauthorized is not one. Left as they are, on purpose: 'Unauthorized' in single quotes and 401-Unauthorized, which no forge is known to print and which git's quoted refs and a branch such as 401-unauthorized do look like.
