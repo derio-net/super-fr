@@ -250,7 +250,7 @@ def _used_again(layout: CleanLayout, fid: str, product: Path) -> bool:
     records, _ = parse_cache(layout.index.entries[fid].records or "")
     merges = [r.merged for r in records]
     if not merges:
-        found = merged_features(layout, product, only=(fid,)).get(fid)
+        found = merged_features(layout, product).get(fid)
         merges = [found.sha] if found is not None and found.sha else []
     try:
         return any(

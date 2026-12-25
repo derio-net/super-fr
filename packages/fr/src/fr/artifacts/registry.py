@@ -1146,12 +1146,15 @@ def placement_links(repo_root: Path) -> list[Path]:
 
 def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
     """Whether the feature *space* names has merged to the default ref (`merged_features`).
-    A default ref git cannot read judges nothing merged: the root stays the caller's own; its
-    merge records behind a link are refused, and nothing is migrated."""
+    A default ref git cannot read judges nothing merged: the root stays the caller's own. A
+    linked merge record, of any feature, is refused by name: what runs after the migration gate
+    reads the records of every feature, and relies on that (gh#2027)."""
     from fr.placement.merged import merged_features
 
-    own = space.feature
-    return own is not None and merged_features(space, repo_root, only=(own,)).get(own) is not None
+    return (
+        space.feature is not None
+        and merged_features(space, repo_root).get(space.feature) is not None
+    )
 
 
 def own_feature(repo_root: Path) -> Callable[[Path], bool]:
