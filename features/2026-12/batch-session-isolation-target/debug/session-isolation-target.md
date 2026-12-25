@@ -114,3 +114,8 @@ The change fragment and docs/explainers/fr-isolation.md say it. The followup's a
 
 <!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-25T07:21:33+00:00 state=open review_scope=in -->
 ### d-r9 · finding [open] (reviewer: in scope) · docs/herdr-control-sessions.md:282 still says the report names `claude attach <id>`; it now prints `command claude attach <id>`
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-25T07:21:52+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: docs/herdr-control-sessions.md:282 still says the report names `claude attach <id>`; it now prints `command claude attach <id>`
+
+The page names the printed command.
