@@ -195,7 +195,52 @@ steps:
           reviewer: DriverFixesSpecReview
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T06:47:35+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-25T06:47:35+00:00'
+          ticket:
+            id: 6eebc32828a5231fa1de092e0efc2112d2fedd4dfccc26951d39f503235c9da0
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-fixes
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-driver-fixes
+              plan: plan:2026-12-batch-driver-fixes--driver-fixes
+            effect: command
+            inputs:
+              spec: df51dff95466f2f90ee7c7957c40a69836759efcb979731fee1e476c7e15f572
+              plan: f46bad3c57f7384d50e7a6af21691f35b8116c02f4b8ac2cfa2663c67a3320b0
+            product_head: 6c6f0708bc09f6f81e3d549968d25d22e4639683
+            code_tree: c1fe3767c55cca25c1fd23d8a42052f2380e5be60f54b28f5167b52ca32faf36
+            changes: []
+            predecessor: b7b0d9b912b9430a8333a072131679d2188cc30022e5a435e4c893b8ae631006
+            revision: 38f6a07f101dd7b886ab85e1f31b482f81aeca6e7720098b93df910276ee6960
+            transitions: []
   implement:
     state: pending
     members:
