@@ -111,3 +111,6 @@ The guard judges by the record, whether or not its directory is there, and names
 ### d-r8-resolved · finding [fixed] · resolves d-r8: Hosts without the key do change: a named profile on an existing host worktree is now refused; the change fragment omits it and the "behave as before" reason is inaccurate (no follow-up action owed)
 
 The change fragment and docs/explainers/fr-isolation.md say it. The followup's answer (nothing owed) stands; its reason is corrected here: hosts without the key change in this one refusal only.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-25T07:21:33+00:00 state=open review_scope=in -->
+### d-r9 · finding [open] (reviewer: in scope) · docs/herdr-control-sessions.md:282 still says the report names `claude attach <id>`; it now prints `command claude attach <id>`
