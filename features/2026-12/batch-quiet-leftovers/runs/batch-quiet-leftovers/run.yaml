@@ -62,7 +62,7 @@ steps:
           followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
   review:
     state: running
-    at: '2026-12-25T06:25:35+00:00'
+    at: '2026-12-25T06:25:55+00:00'
     units:
       step/review:
         attempts:
@@ -112,6 +112,57 @@ steps:
             changes: []
             predecessor: 9fa4a4c9e1c2ddc2c1384045eb23383db27d4055d2de3cb29bc78e992d56e2b2
             revision: b891034d6f9295a6c404ef732faa17ea6687609b8156de40df29411ce86056be
+            transitions: []
+          harness: omp
+          session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+          returned: '2026-12-25T06:25:55+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T06:25:55+00:00'
+          ticket:
+            id: 43a5228199aef38a8d0521f93ce97b6d1445f97126b907a502929ed26ad35e2f
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+              followup: followup:2026-12-batch-quiet-leftovers
+            effect: agent
+            inputs:
+              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+            product_head: a3f0b9be725e318534a0af418cfcf82378a6f016
+            code_tree: 37a4f27ad08fc06d5711a2b5d39269db2e046e85b21ec9db10bf46eab1ec5384
+            changes: []
+            predecessor: 79db9e42055fbb77dacabf268d269fe735eef53e97f1025ccce6d05cecd847e0
+            revision: d49c25d2f12cd68b374badc6f1ed6191811dbb52ec059af4842fb6b097dfaf10
             transitions: []
           harness: omp
           session: 37b5b5c6-fd54-4b00-83f7-85556764c200
