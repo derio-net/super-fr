@@ -29,6 +29,7 @@ from fr.artifacts.paths import (
     shell_name,
 )
 from fr.docs.check import Finding
+from fr.docs.stamps import shown
 
 KIND: Final = "placement"
 """The finding kind (`fr.docs.check.Finding.kind`)."""
@@ -180,7 +181,7 @@ def placement_findings(page: str, text: str, placement: str, own: frozenset[str]
                 add(
                     line,
                     path,
-                    f"{page}:{line}: names {path}, which exists only under the repo "
+                    f"{shown(page)}:{line}: names {shown(path)}, which exists only under the repo "
                     f"placement; this repo is {placement}. Fix: "
                     + FIXES.format(unit=_NOUN[unit.kind], placement=placement),
                 )
@@ -188,7 +189,7 @@ def placement_findings(page: str, text: str, placement: str, own: frozenset[str]
         add(
             line,
             path,
-            f"{page}:{line}: tells the reader to commit {path} without saying which "
+            f"{shown(page)}:{line}: tells the reader to commit {shown(path)} without saying which "
             f"configuration space holds it; this repo is {placement}. Fix: "
             + FIXES.format(unit="block", placement=placement),
         )

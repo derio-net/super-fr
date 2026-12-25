@@ -44,8 +44,10 @@ With the default, container-based isolation, the first run in a repo interviews 
 and scaffolds a devcontainer profile; a host without Docker skips that and isolates in a
 worktree alone. Then it isolates, brainstorms and asks its question round, and runs spec,
 plan, test-driven implementation and review on its own. You get one PR to read and merge.
-After the merge, the run's last message gives you one command to start the close-out, which
-archives the plan and removes the workspace.
+After the merge, the run's last message gives you one command to start the close-out. It
+records that the feature is done and removes the workspace. Where fr keeps its files in the
+product branch (the `repo` placement), it also archives the plan; under quiet and stealth the
+plan stays where it is, on the placement branch.
 
 To see what is going on while it works: `fr status` shows plans and phases, and
 `fr isolation status` shows the workspaces.

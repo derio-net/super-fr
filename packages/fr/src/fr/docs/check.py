@@ -20,7 +20,8 @@ from fr.docs.stamps import Review, latest, shown
 class Finding:
     """One thing wrong: `kind` is stale | dead-glob | bad-page | uncovered | bad-stamp |
     mixed-stamps | placement (a page that gives the `repo` layout unqualified in a quiet or
-    stealth repo, `fr.docs.placement`; `message` starts with `<page>:<line>:`). A stale
+    stealth repo, `fr.docs.placement`; `message` starts with `<page>:<line>:`). `page` and
+    `paths` are names as git gives them; `message` is ready to print (`shown`). A stale
     page's `notes` say why a stamp this change wrote for it does not count."""
 
     kind: str
@@ -58,7 +59,7 @@ def check(
     stamp files and a new stamp for no page are findings (R5, R6); a merge queue's
     combination is not judged so."""
     out: list[Finding] = [
-        Finding("bad-page", e.path, (), f"{e.path}: {e.message}") for e in page_errors
+        Finding("bad-page", e.path, (), f"{shown(e.path)}: {shown(e.message)}") for e in page_errors
     ]
     out += [Finding("bad-stamp", e.path, (), f"{e.path}: {e.message}") for e in stamps.errors]
     for page in pages:
@@ -69,7 +70,7 @@ def check(
                         "dead-glob",
                         page.path,
                         (glob,),
-                        f"{page.path}: `covers` glob {glob!r} matches no tracked file",
+                        f"{shown(page.path)}: `covers` glob {glob!r} matches no tracked file",
                     )
                 )
     for pattern in must_cover:
@@ -80,7 +81,7 @@ def check(
                         "uncovered",
                         "",
                         (path,),
-                        f"{path} matches must_cover {pattern!r} but no page covers it",
+                        f"{shown(path)} matches must_cover {pattern!r} but no page covers it",
                     )
                 )
     out = _dedupe_uncovered(out)
@@ -97,7 +98,8 @@ def check(
                     "stale",
                     page.path,
                     hit,
-                    f"{page.path} covers changed paths but was not changed: " + ", ".join(hit),
+                    f"{shown(page.path)} covers changed paths but was not changed: "
+                    + ", ".join(map(shown, hit)),
                     _why_not(page, stamps),
                 )
             )

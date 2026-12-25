@@ -490,7 +490,9 @@ WaveOpt = Annotated[
 AfterOpt = Annotated[
     list[str] | None,
     typer.Option(
-        "--after", help="A batch id that must be merged first; repeat (on edit: replaces the set)."
+        "--after",
+        help="A batch id that must be done first: merged with no ops-post gate owed, or obsolete; "
+        "repeat (on edit: replaces the set).",
     ),
 ]
 BumpOpt = Annotated[str | None, typer.Option("--bump", help="patch | minor | major.")]
@@ -832,7 +834,10 @@ def batch_cancel_command(
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
 ) -> None:
-    """Withdraw a batch: unlabel and comment on each member, append a cancel event."""
+    """Withdraw a batch: append a cancel event; if dispatched, unlabel and comment on its members.
+
+    A batch never dispatched has nothing to withdraw: only this scope's claims are released. A
+    member another scope holds is left to that scope. `--orphaned` writes only the event."""
     target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
     batch = _find(judgements.batches, batch_id)
     stage = derive_batch_stage(batch, facts)
@@ -1453,7 +1458,7 @@ def batch_dispatch_command(
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
 ) -> None:
-    """Hand a batch to a runner as one fr-goal run, and mark its issues taken."""
+    """Hand a batch to a runner as one fr-goal or fr-debugging run, and mark its issues taken."""
     target, facts, judgements = _load_state(_scope(repo, org), dir_override, workspace)
     batch = _find(judgements.batches, batch_id)
     try:

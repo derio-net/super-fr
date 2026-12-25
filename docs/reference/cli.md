@@ -209,10 +209,10 @@ A stale shared epic needs the whole migration, without `--path`.
     - `fr triage batch list`: Print one line per batch in judgements.yaml, or "no batches".
     - `fr triage batch create`: Add a proposed batch of judged issues.
     - `fr triage batch edit`: Change a proposed batch; past `proposed`, only --order (and, until it merges, --wave and --after) may change.
-    - `fr triage batch cancel`: Withdraw a batch: unlabel and comment on each member, append a cancel event.
+    - `fr triage batch cancel`: Withdraw a batch: append a cancel event; if dispatched, unlabel and comment on its members.
     - `fr triage batch suggest`: Print candidate groupings and the overlaps within one wave.
     - `fr triage batch replace`: Replace a managed batch harness/model in place, or reconcile without replay.
-    - `fr triage batch dispatch`: Hand a batch to a runner as one fr-goal run, and mark its issues taken.
+    - `fr triage batch dispatch`: Hand a batch to a runner as one fr-goal or fr-debugging run, and mark its issues taken.
     - `fr triage batch adopt`: Put a running session under the wave driver as an existing batch; launches nothing.
     - `fr triage batch merge`: Merge pr-open batch PRs through the wave merge queue, in the foreground.
     - `fr triage batch drive`: Drive batches to completion: merge what is ready, close out what merged, dispatch what may start (wave order, then merge order, then id).
