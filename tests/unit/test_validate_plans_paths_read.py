@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import stat
 import subprocess
 from pathlib import Path
@@ -551,6 +552,29 @@ def test_a_plan_named_in_a_quiet_workspace_needs_the_fetched_format(
     res = _run_script(script, repo, None, str(plan))
     assert res.returncode == 2, (res.stdout, res.stderr)
     assert "git fetch origin fr-config" in res.stderr
+
+
+@pytest.mark.parametrize("name", ["o'brien", "it's 'two' of them", "plain"])
+def test_a_path_with_an_apostrophe_is_read_as_fr_names_it(
+    repo: Path, tmp_path: Path, script: Path, name: str
+) -> None:
+    """Review d-r14: such a path was dropped, and the product's format filled in for it."""
+    space = tmp_path / name
+    (space / ".fr").mkdir(parents=True)
+    (space / ".git").mkdir()
+    (space / "plans").mkdir()
+    (space / ".fr/plan-config.yaml").write_text(OLD_PROFILE)
+    (space / "plans/2026-01-01--gitops--x.md").write_text("# x\n\n**Status:** Draft\n")
+    (space / "plans/2026-01-01-y.md").write_text("# y\n\n**Status:** Draft\n")
+    answer = tmp_path / "answer"
+    answer.write_text(
+        "FR_PLACEMENT=quiet\n"
+        f"FR_PLANS_DIR={shlex.quote(str(space / 'plans'))}\n"
+        f"FR_PLAN_CONFIG_FILE={shlex.quote(str(space / '.fr/plan-config.yaml'))}\n"
+    )
+    res = _run_script(script, repo, _bindir(tmp_path, f"cat '{answer}'\n"))
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert "2026-01-01-y: malformed" in res.stderr and "gitops" not in res.stderr
 
 
 @pytest.mark.parametrize("marked", [False, True], ids=["no-marker", "quiet-marker"])

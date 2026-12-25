@@ -40,13 +40,16 @@ if [ -z "$FR_BIN" ]; then
   done
 fi
 # _fr_answer <KEY>: one key of the `--shell` answer, unquoted; empty unless it is a plain
-# absolute path (shlex leaves one bare or wraps it in single quotes, nothing else).
+# absolute path (shlex leaves one bare or wraps it in single quotes, an apostrophe inside
+# them written '"'"', nothing else).
 _fr_answer() {
-  local v
+  local v apostrophe="'" written="'\"'\"'"
   v="$(printf '%s\n' "$FR_PATHS" | sed -n "s/^$1=//p" | head -n 1)"
-  case "$v" in \'*\') v="${v#\'}"; v="${v%\'}" ;; esac
+  case "$v" in
+    \'*\') v="${v#\'}"; v="${v%\'}"; v="${v//"$written"/$apostrophe}" ;;
+    *\'*) return 0 ;;
+  esac
   case "$v" in /*) ;; *) return 0 ;; esac
-  case "$v" in *\'*) return 0 ;; esac
   printf '%s' "$v"
 }
 FR_PATHS=""
