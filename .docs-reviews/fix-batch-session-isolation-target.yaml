@@ -1,5 +1,6 @@
 reviewed: 2026-12-25
 pages:
+  docs/explainers/fr-brainstorming-and-plan.md: "still true after gh#2069: fr-brainstorming names one more way a docker-less host declares host-worktree mode; the page does not describe the modes"
   docs/explainers/fr-wave-driver.md: "still true after gh#2069: cloud-setup only says that a host file's isolation key wins over the cloud default; the driver is unchanged"
   docs/explainers/index.md: "still true after gh#2069: the fr-isolation skill names one more way to pick host-worktree mode; the index only introduces it"
   docs/reference/cli.md: "still true after gh#2069: fr isolation keeps its commands and options; only where the default mode comes from changed"
