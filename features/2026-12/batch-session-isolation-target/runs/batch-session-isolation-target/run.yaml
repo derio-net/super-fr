@@ -3,11 +3,13 @@ run: 2026-12-batch-session-isolation-target
 workflow: fr-debugging@2
 branch: fix/batch-session-isolation-target
 started: '2026-12-25T03:31:44+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T06:34:01+00:00'
+    state: done
+    at: '2026-12-25T06:34:56+00:00'
+    emitted:
+      debug: debug/session-isolation-target.md
     units:
       step/debug:
         attempts:
@@ -93,8 +95,14 @@ steps:
             predecessor: 186afd31b25b55f507929658e3a88f19b365cffe6752778593d7c9100d20fd09
             revision: 6dcee2a13db6156fb9d15b63c379bb1e79d09208cf03344b326515d7a6703dd9
             transitions: []
+            receipt: 3961167279c2f5efabd1ca2034a084948b86d93b448909f5e00efdee48c343ec
+            results: {}
           harness: omp
           session: b36948f0-f2e8-48a2-b989-f216285777e6
+          returned: '2026-12-25T06:34:56+00:00'
+          outcome: done
+        evidence:
+          followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
   review:
     state: pending
   deliver:

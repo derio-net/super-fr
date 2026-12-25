@@ -1,0 +1,3 @@
+schema_version: 1
+none: 'The operator chose no step: a host without the new key behaves as before, and
+  tests run the launch line in real bash and zsh.'
