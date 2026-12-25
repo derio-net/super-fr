@@ -121,3 +121,8 @@ All push errors carry output=exc.output; refusal_reason and is_check_pending rea
 ### d-r3-resolved · finding [fixed] · resolves d-r3: newest_code_mtime's staged-only limit says "unstaged and removed", but a plain rm of a staged file still in the index is missed too, and plain git diff names it
 
 The docstring now says: only ever staged, then removed, unstaged first or not, and names git diff <base or HEAD>.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-25T10:46:10+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: ast_edit entries that omp trims, unquotes or splits on ; , or space (e.g. w.ts;/base/a.ts) still pass the gate from a workspace
+
+ast_edit judges the string as written and each part of it split on ; , or space, trimmed and unquoted. Five list forms are refused from a workspace; a list of workspace paths and a workspace file with a space in its name are allowed.
