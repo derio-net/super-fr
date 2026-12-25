@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -123,7 +124,16 @@ def test_the_registration_of_another_branch_at_the_path_is_kept(repo: Path, tmp_
     assert _git(held, "symbolic-ref", "--short", "HEAD") == "other"
 
 
-def _rebasing(repo: Path, path: Path | None) -> Path:
+def _bisecting(repo: Path, path: Path | None) -> None:
+    """A workspace deleted after `git bisect start`, which leaves HEAD on the branch."""
+    target = HostWorktreeTarget(repo)
+    made = target.up(profile=None, branch=BRANCH, path=path).worktree
+    _git(made, "bisect", "start")
+    shutil.rmtree(made)
+    target.gc()
+
+
+def _rebasing(repo: Path, path: Path | None) -> None:
     """A workspace deleted in the middle of a conflicted rebase, its record retired."""
     target = HostWorktreeTarget(repo)
     made = target.up(profile=None, branch=BRANCH, path=path).worktree
@@ -136,7 +146,6 @@ def _rebasing(repo: Path, path: Path | None) -> Path:
     assert stopped.returncode != 0
     shutil.rmtree(made)
     target.gc()
-    return made
 
 
 def _printed(refused: pytest.ExceptionInfo[IsolationError]) -> str:
@@ -144,10 +153,11 @@ def _printed(refused: pytest.ExceptionInfo[IsolationError]) -> str:
 
 
 @pytest.mark.parametrize("custom", [False, True], ids=["own-path", "elsewhere"])
-def test_the_printed_command_frees_a_branch_a_rebase_holds(
-    repo: Path, tmp_path: Path, custom: bool
+@pytest.mark.parametrize("busy", [_rebasing, _bisecting])
+def test_the_printed_command_frees_a_branch_in_the_middle_of_something(
+    repo: Path, tmp_path: Path, busy: Callable[[Path, Path | None], None], custom: bool
 ) -> None:
-    _rebasing(repo, tmp_path / "custom" if custom else None)
+    busy(repo, tmp_path / "custom" if custom else None)
     with pytest.raises(IsolationError) as refused:
         HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
     subprocess.run(_printed(refused), shell=True, check=True)

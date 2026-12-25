@@ -136,7 +136,7 @@ where the folder was, and makes a new worktree. If you only moved the folder, it
 in it, off the branch. If the new worktree cannot be made, the registration is put back.
 
 fr never touches the registration of a folder that still exists, of another branch, or of a
-locked worktree. It also leaves one that was in the middle of a rebase, and every one when it
+locked worktree. It also leaves one that was in the middle of a rebase or bisect, and every one when it
 runs in a container, where a missing folder may be the host's. `up` then stops and prints
 the `git worktree remove` command that clears that one registration.
 
