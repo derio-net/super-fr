@@ -127,3 +127,6 @@ The page names the printed command.
 ### d-r10-resolved · finding [fixed] · resolves d-r10: stale host-worktree refusal still advises "Omit --profile to go on in it", which fails with git's "missing but already registered worktree" when the directory was deleted; the test uses a path git never registered
 
 Only `down` is offered when the directory is gone; the test now deletes a worktree git really made.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-25T07:28:37+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · docstrings in run/workspace.py:70, isolation/routing.py:3, adopt.py:27 and external.py:76 still say FR_ISOLATION_TARGET alone selects the backend
