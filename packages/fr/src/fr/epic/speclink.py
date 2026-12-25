@@ -42,7 +42,7 @@ def spec_epic(path: Path) -> tuple[str, str] | None:
         return None
     try:
         data: Any = yaml.safe_load(m.group(1))
-    except yaml.YAMLError:
+    except yaml.YAMLError, ValueError:  # a ValueError: a date that is none
         return None  # the spec's own validator reports its front matter
     if not isinstance(data, dict) or KEY not in data:
         return None

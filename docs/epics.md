@@ -143,6 +143,34 @@ the key added.
 epic that does not exist. It prints these problems once, on lines that start with `specs:`,
 because they belong to no one epic.
 
+### Start from an issue number
+
+A request often names an issue and no epic. Look the issue up before you start a run or ask
+a question:
+
+```sh
+git fetch origin
+fr epic child 12
+```
+
+fr reads every live chart that landed: on the default branch under `repo`, and on the
+placement branch under quiet and stealth. It reads them as last fetched, so fetch first. The
+answer is one of three:
+
+- `epic: payments-rework#S2`. The issue is a child. That line is what its spec carries. fr
+  also names a live spec that already has the key, so you resume that work, and prints the
+  `fr epic check` to run before you start.
+- `not an epic child`. Every chart was read and none lists the issue. Start an ordinary
+  feature.
+- A refusal, with exit 2. Two rows list the issue, a chart cannot be read, the issue is an
+  epic's parent, or it belongs to another repository. Correct the cause. fr does not guess.
+
+`fr run start --issue 12` makes the same lookup. It refuses a child that is not ready, with
+the reasons, and prints the `epic:` line for one that is.
+
+A child whose `Issue` cell is empty cannot be found by its number. Name it by its epic and
+`S<n>` id.
+
 ## Publish the chart as issues
 
 The file stays authoritative. To see the part of the parent issue that fr owns, run
@@ -301,6 +329,7 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 |------|--------------|
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
+| `fr epic child <issue>` | Prints the sub-feature an issue is, or says it is none. |
 | `fr epic render <slug>` | Prints the issue index without writing. |
 | `fr epic publish <slug> [--yes]` | Previews the issues, links and index. With `--yes`, publishes them. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
@@ -319,8 +348,9 @@ under `repo`. Under quiet and stealth, that spec must be closed out (see "Delive
 sub-feature that has an issue.
 
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
-sub-feature with no issue shows `no issue`. If fr cannot read a run file, `status` names the
-file and the reason on stderr. A sub-feature shown without a run may then have one.
+sub-feature with no issue shows `no issue`. A run belongs to the row of the spec it recorded,
+also when another feature holds that spec. If fr cannot read a run file, or no feature holds
+its spec, `status` names the file and the reason on stderr and still prints every row. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
@@ -385,6 +415,36 @@ parse, every verb that reads it refuses and names the file.
 feature that holds its spec is closed out. Closed out means that the feature's `merged.yaml`
 has a record with `closeout: true`. `status` shows that spec as closed out. If `merged.yaml` does not parse,
 the command refuses and names the file.
+
+**Prerequisites under stealth.** The epic's parent issue and a child's issue have different
+effects:
+
+- With a parent issue (`issue:` in the front matter), only `--offline` checks work under
+  stealth. The parent itself never makes a child unready.
+- With `--offline`, fr reads no issue. A needed child that has an `Issue` cell is then unknown,
+  and `check --ready` refuses, even when that child's spec is closed out. fr never takes an
+  issue that it cannot read as closed.
+
+So choose one of two setups before you add issue references:
+
+| Setup | Parent issue | `Issue` cell of a needed child | What proves the child delivered |
+|-------|--------------|--------------------------------|---------------------------------|
+| Local proof | allowed | empty | Its closed-out spec. Check with `--offline`. |
+| Issue proof | none | filled | Its closed issue. Check without `--offline`. |
+
+With local proof, record the issue number in the epic's journal as a `discovery`, because
+`fr epic child` cannot find a child by a number that is not in the chart.
+
+If a child is already held with `cannot read #11`, change the chart to one of the setups:
+
+1. Make sure that the needed child is delivered. Look at its issue yourself.
+2. Run `fr epic edit <slug>`. If the needed child has a closed-out spec that names it, record its
+   issue number in the journal and clear its `Issue` cell. If it has no such spec, remove
+   the front matter's `issue:` line instead.
+3. Run `fr epic save <slug>`, then the check for your setup again.
+
+Clearing a cell of a child that is not delivered does not release anything: fr then asks for
+its closed-out spec.
 
 **Archive.** No archive or close-out command moves an epic or its journal, under any
 placement. Only `fr epic close` changes the state of an epic.

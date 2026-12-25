@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.layout import repo_rel
 from fr.cli import app
 from fr.epic.model import EpicError
 from fr.epic.root import closed_record, parse_closed
@@ -432,6 +433,8 @@ def test_close_rechecks_when_another_host_closes_it_mid_attempt(
 OWNER = f"{paths.FEATURES_DIR}/2026-11/owner"
 BORROWER = f"{paths.FEATURES_DIR}/2026-11/borrower"
 OLD_SPEC = "2026-11-04-owner"
+SPEC_REL = repo_rel("spec", OLD_SPEC)
+"""What a cursor from before the conversion recorded; below the root of today, or the old one."""
 
 
 def _run_with(spec: str) -> str:
@@ -441,8 +444,8 @@ def _run_with(spec: str) -> str:
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("merged", [False, True])
 @pytest.mark.parametrize(
-    "recorded", [f"docs/fr/specs/{OLD_SPEC}-design.md", f"{OWNER}/spec.md"]
-)  # fr-paths-ok: what a cursor from before the conversion recorded
+    "recorded", [SPEC_REL, paths.to_old_root(SPEC_REL), f"{OWNER}/spec.md"], ids=str
+)
 def test_status_resolves_a_run_spec_through_the_feature_that_owns_it(
     kind: str, merged: bool, recorded: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

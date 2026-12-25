@@ -592,6 +592,12 @@ class ArtifactView:
         """The text of *branch*'s feature's merge records (R8), or None when it has none."""
         return None
 
+    def epics(self) -> dict[str, str]:
+        """Epic slug -> the text of each live epic at the ref, closed ones included under quiet
+        and stealth (`epic_closed` names those)."""
+        found = self.files("epic", branch="")
+        return {k.removesuffix(".md"): t for k, t in found.items() if k.endswith(".md")}
+
     def epic_closed(self) -> dict[str, str]:
         """Epic slug -> the text of its `closed.yaml` at the ref (spec
         2026-12-09-epics-off-repo R8). Empty under `repo`, which has no epic root of its own."""

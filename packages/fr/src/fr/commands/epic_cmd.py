@@ -27,8 +27,9 @@ from fr.epic import publish
 from fr.epic.check import check_epic, check_spec_links, load_epic
 from fr.epic.close import apply_close, close_plan
 from fr.epic.create import create_epic
+from fr.epic.intake import ForgeIssues, child_of, run_intake, started
 from fr.epic.model import EpicError
-from fr.epic.ready import IssueStates, OfflineIssues, State
+from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.status import NO_STATE, status
 from fr.git import default_branch_answer
 from fr.settings import SettingsError
@@ -37,8 +38,8 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
 
 epic_app = typer.Typer(
-    help="Epics: a charted design with decisions and sub-features (create, check, status, "
-    "render, publish, close, edit, save).",
+    help="Epics: a charted design with decisions and sub-features (create, check, child, "
+    "status, render, publish, close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -59,38 +60,8 @@ def _die(message: str) -> NoReturn:
     raise typer.Exit(2)
 
 
-class _ForgeIssues:
-    """`IssueStates` over the forge client's `view_issue`. An issue it cannot read, for any
-    reason, is `None`: the caller says so and refuses, never guesses."""
-
-    def __init__(self, root: Path) -> None:
-        self._own = origin_slug(root)
-        self._client: GhClient | None = None
-        self._failed = False
-
-    def _gh(self) -> GhClient | None:
-        if self._client is None and not self._failed:
-            try:
-                self._client = _make_gh_client()
-            except Exception:
-                self._failed = True
-        return self._client
-
-    def state(self, ref: str) -> State | None:
-        repo, _, number = ref.rpartition("#")
-        repo = repo or (self._own or "")
-        client = self._gh()
-        if not repo or not number.isdigit() or client is None:
-            return None
-        try:
-            raw = str(client.view_issue(repo, int(number)).get("state", "")).lower()
-        except Exception:
-            return None
-        return "closed" if raw == "closed" else "open" if raw == "open" else None
-
-
 def _issues(root: Path, offline: bool) -> IssueStates:
-    return OfflineIssues() if offline else _ForgeIssues(root)
+    return OfflineIssues() if offline else ForgeIssues(origin_slug(root), _make_gh_client)
 
 
 @epic_app.command("create")
@@ -180,6 +151,42 @@ def _live_slugs(root: Path) -> list[str]:
     from fr.epic.check import live_slugs
 
     return live_slugs(root)
+
+
+@epic_app.command("child")
+def child_cmd(
+    issue: Annotated[str, typer.Argument(help="An issue: 12, '#12' or owner/repo#12.")],
+) -> None:
+    """Print the epic child an issue is, from the charts that landed."""
+    from fr import _hosts
+
+    root = resolve_repo_root()
+    try:
+        child = child_of(root, issue, _hosts.origin_slug(root))
+        specs = started(root, child) if child is not None else []
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    if child is None:
+        typer.echo(f"fr epic child: {issue} is not an epic child")
+        return
+    typer.echo(f"epic: {child.key}")
+    if specs:
+        typer.echo(f"already started: resume {', '.join(specs)}")
+    typer.echo(f"before starting: fr epic check {child.slug} --ready {child.sub.id}")
+
+
+def admit_run_issue(root: Path, number: int, *, parent: bool = True) -> None:
+    """Refuse (exit 2) a run on an issue that is a parent, or an epic child that is not ready;
+    name the epic of one that is. *parent*: ask the forge about children too."""
+    from fr.epic.guards import run_issue_refusal
+
+    why, notice = (run_issue_refusal(root, number) if parent else ""), ""
+    if not why:
+        why, notice = run_intake(root, number)
+    if why or notice:
+        typer.echo(why or f"fr: {notice}", err=True)
+    if why:
+        raise typer.Exit(2)
 
 
 @epic_app.command("status")

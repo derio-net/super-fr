@@ -1120,7 +1120,8 @@ class CleanLayout:
         found = id_of_rel(text)
         if found is not None and self._keeps(found[0]):
             kind, name = found
-            inside = text.removeprefix(repo_rel(kind, name)).strip("/")
+            here = paths.from_old_root(text) or text  # as `id_of_rel` read it
+            inside = here.removeprefix(repo_rel(kind, name)).strip("/")
             where = self.path(kind, name, feature=asked)
             return self._u(where / inside) if inside else where
         if parts[0] not in _OWN_NAMES:
