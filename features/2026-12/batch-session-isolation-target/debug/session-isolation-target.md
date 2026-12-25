@@ -40,3 +40,8 @@ Chosen in the same form. Hosts without the key behave as before; tests run the l
 ### fix-2069 · finding [fixed] · hosts.yaml's isolation: picks the mode of a new workspace
 
 fr.isolation.mode.creation_mode is the one answer (variable, host file, cloud default, devcontainer) for fr isolation up, fr run start and the gates. Pinned by tests/unit/test_isolation_host_setting.py, red before the change.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2067 created=2026-12-25T06:33:03+00:00 state=fixed -->
+### fix-2067 · finding [fixed] · The launch line runs the harness program
+
+hc_session.shell_line puts command before the argv; the hand commands do too. Pinned by tests/unit/test_hc_command_resolution.py in real interactive bash and zsh, red before the change.
