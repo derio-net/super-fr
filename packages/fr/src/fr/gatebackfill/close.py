@@ -407,12 +407,11 @@ def _one(run: _Pass, issue: dict[str, Any]) -> None:
     if not isinstance(number, int) or isinstance(number, bool):
         return
     key = owned_owed_key(issue, run.trusted)
-    states = trackers.adoptions(key, run.trusted, lambda: run.read.comments(number))
+    body = str(issue.get("body") or "")
+    states = trackers.adoptions(key, body, run.trusted, lambda: run.read.comments(number))
     if states is not None:
         _adopted(run, number, states)
-    elif key is not None and (
-        trackers.fr_gate_marker(str(issue.get("body") or "")) == (run.gate, run.pr)
-    ):
+    elif key is not None and trackers.fr_gate_marker(body) == (run.gate, run.pr):
         if key in run.keep:
             _keep_owned(run, issue, number, key)
         else:
@@ -510,7 +509,7 @@ def held_keys(read: TrackerRead, pr: int, gate: str) -> set[str]:
         key = owned_owed_key(issue, read.trusted)
         body = str(issue.get("body") or "")
         number = int(issue["number"])
-        states = trackers.adoptions(key, read.trusted, partial(read.comments, number))
+        states = trackers.adoptions(key, body, read.trusted, partial(read.comments, number))
         if states is not None:
             found |= set(_of_gate(states, gate, pr))
         elif key is not None and (
@@ -596,9 +595,10 @@ def list_closes(
         except Exception as exc:  # noqa: BLE001 — one unreadable issue, the rest go on
             out.notes.append(f"{ref}: comments not read: {type(exc).__name__}: {exc}")
             continue
-        states = trackers.adoptions(key, trusted, partial(list, comments))
+        body = str(i.get("body") or "")
+        states = trackers.adoptions(key, body, trusted, partial(list, comments))
         if states is None:  # its body decides
-            if key is not None and trackers.fr_passed_marker(str(i.get("body") or "")) is not None:
+            if key is not None and trackers.fr_passed_marker(body) is not None:
                 owned.append((key, i))
             continue
         posted = trackers.adopt_discharged(comments, trusted)

@@ -145,20 +145,36 @@ AdoptStates = dict[tuple[str, str, int], Literal["held", "passed"]]
 
 
 def adoptions(
-    key: str | None, trusted: Collection[str], comments: Callable[[], list[dict[str, Any]]]
+    key: str | None,
+    body: object,
+    trusted: Collection[str],
+    comments: Callable[[], list[dict[str, Any]]],
 ) -> AdoptStates | None:
     """What decides an open `fr:owed` issue, *key* being its `owned_owed_key`: its
-    `adopt_states`, or None when its body does.
+    `adopt_states`, or None when its *body* does.
 
     A foreign issue (no key) is decided by its comments, adopted or not. So is an issue by a
     trusted login that carries an adopt comment: a host that did not trust its author yet
     adopted it, and that adoption stands, whatever its body says (2026-12-batch-forge-writes,
     p1-r13, p1-r14). One account alone never adopts its own tracker, so with a single trusted
-    login the comments are not read."""
+    login the comments are not read.
+
+    Such an issue still tracks its own *key*: with no adopt comment for that key, the gate
+    and PR its body names are one more state, `held` or `passed` (p1-r15)."""
     if key is not None and len(trusted) < 2:
         return None
     states = adopt_states(comments(), trusted)
-    return states if key is None or states else None
+    if key is None:
+        return states
+    if not states:
+        return None
+    if all(k != key for k, _gate, _pr in states):
+        text = str(body or "")
+        if (held := fr_gate_marker(text)) is not None:
+            states[(key, *held)] = "held"
+        elif (passed := fr_passed_marker(text)) is not None:
+            states[(key, *passed)] = "passed"
+    return states
 
 
 def adopt_discharged(

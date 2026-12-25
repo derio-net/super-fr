@@ -602,7 +602,8 @@ def owners(viewer: str | None, authors: Iterable[str] = ()) -> frozenset[str]:
     fr runs as (an empty one adds nothing), and *authors*, the repo's `pr_authors` where the
     caller trusts them (the gate backfill and its tracker closes, 2026-12-batch-forge-writes
     R7). `fr archive` and `fr journal resolve` pass the viewer alone."""
-    return frozenset(authors) | (frozenset({viewer}) if viewer else frozenset())
+    # one spelling per account: two of a login would count as two accounts (p1-r17)
+    return frozenset(login.lower() for login in (*authors, viewer) if login)
 
 
 def authored_by(record: Mapping[str, object], trusted: Collection[str]) -> bool:

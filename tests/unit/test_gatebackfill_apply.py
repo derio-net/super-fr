@@ -679,6 +679,43 @@ def test_an_issue_adopted_before_its_author_was_listed_is_never_rewritten(
     assert names(c) == [] and rep.failed == 0
 
 
+@pytest.mark.parametrize("held", [True, False])
+def test_an_issue_adopted_for_another_key_still_tracks_its_own(held: bool) -> None:
+    """p1-r15: no second tracker is filed for the key in its body; that key is adopted too,
+    once."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(held))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment("row:r-one", "tester", 99), "author": c.comment_author}
+    ]
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+    assert t.fr_adopt_marker(c.issue_comments[(REPO, 8)][-1]["body"]) == (KEY, "ops-post", 41)
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+
+
+@pytest.mark.parametrize(("pr", "skipped"), [(41, False), (77, True)])
+def test_an_owed_entry_reuses_fr_s_own_tracker_beside_an_adopted_one(
+    pr: int, skipped: bool
+) -> None:
+    """p1-r16: `owed` never closes fr's own tracker in favour of the adopted issue, and a
+    tracker that names another PR still skips the entry."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", pr))
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == []
+    assert ("fix the plan entry's gate" in rep.lines()[0]) is skipped, rep.lines()
+
+
 def test_adopting_an_issue_closes_no_adopted_one_as_its_duplicate() -> None:
     c = client()
     foreign(c, 9)

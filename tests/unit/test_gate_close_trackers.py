@@ -642,6 +642,24 @@ def test_a_tracker_kept_by_comment_is_not_closed_once_its_author_is_listed(body:
     assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
 
 
+@pytest.mark.parametrize("pr", [41, 99])
+def test_an_adoption_for_another_key_does_not_hide_the_issue_s_own(pr: int) -> None:
+    """p1-r15: one issue can carry several keys. The body holds KEY for PR 41, the comment
+    another key for *pr*: a pass over PR 41 names KEY, and `--keep` finds it."""
+    two = frozenset({"fr-two"})
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment("row:r-one", "tester", pr), "held")
+    keys = {KEY, "row:r-one"} if pr == 41 else {KEY}
+    assert held_keys(read_trackers(fake, REPO, two), 41, "tester") == keys
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=two
+    )
+    assert _closes(fake) == [] and rep.errors == []
+    assert len(rep.adopt_commands) == 1
+    assert any("r-live" in line for line in rep.discharge)
+
+
 def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
     fake = _fake()
     _adopted_before_trust(fake, 8, "just a comment")
@@ -651,12 +669,18 @@ def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
     assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
 
 
-def test_one_account_alone_reads_no_comment_of_its_own_owed_issues() -> None:
+@pytest.mark.parametrize("viewer", [ME, ME.title()])
+def test_one_account_alone_reads_no_comment_of_its_own_owed_issues(viewer: str) -> None:
+    """p1-r17: listed in `pr_authors` in another case it is still one account."""
     fake = _fake()
-    _adopted_before_trust(fake, 8, "just a comment")
-    fake.issue_authors[(REPO, 8)] = ME
-    close_gate_trackers(fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"))
+    fake.comment_author = viewer
+    _adopted_before_trust(fake, 8, "just a comment", "held")
+    fake.issue_authors[(REPO, 8)] = viewer
+    close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=[ME.lower()]
+    )
     assert not [c for c in fake.calls if c[0] == "list_issue_comments"]
+    assert _closes(fake) == [8]
 
 
 def test_an_adopted_issue_of_another_pr_authors_login_is_listed() -> None:
