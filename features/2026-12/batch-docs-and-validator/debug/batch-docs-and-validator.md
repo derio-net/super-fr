@@ -50,3 +50,8 @@ super-fr#2143 r2-r12 and r15-r18 in the triage and wave-driver pages, the triage
 ### d-r1 · finding [open] (reviewer: in scope) · A named plan is still judged by the product's format file when only origin/fr was fetched
 
 scripts/validate-plans.sh:178. An unknown placement with origin/fr but no origin/fr-config leaves PROFILE at the product's .fr/plan-config.yaml. Same on main, but contrary to this fix's claim that such a plan is refused.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-25T15:03:17+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · The --after help still says a batch must be merged first
+
+commands/triage_batch_cmd.py:493: the statement super-fr#2143 r9 corrects.
