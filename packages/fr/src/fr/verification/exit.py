@@ -176,6 +176,7 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
     `ops-pre` for a pre-merge op, and for a post-merge op `ops-post@<env>` per environment,
     the unscoped `ops-post` for one with none (spec 2026-12-09-gates-and-queue R29a,
     2026-11-29-tester-gate-walker R2a)."""
+    from fr.acceptance.model import AcceptanceError
     from fr.run.followup import is_debug, obligations
     from fr.settings import SettingsError, disabled
 
@@ -183,7 +184,7 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | Non
         return exit_
     try:
         source = obligations(repo_root, state, layout=layout, reviewed=state.cursor == "deliver")
-    except OSError, ValueError, SettingsError:
+    except OSError, ValueError, SettingsError, AcceptanceError:
         # An unreadable source holds both gates (l-errors-r4). It is not a gate remap
         # failure: `remap_problem` stays for a real `exit:` remap.
         both = frozenset({"ops-pre", "ops-post"})

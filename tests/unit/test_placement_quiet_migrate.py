@@ -270,3 +270,20 @@ def test_validation_of_the_own_features_linked_runs_folder_goes_on(
     at, _ = _linked(fr_root, tmp_path, "q", "runs")
     (issue,) = validate_repo(wt).issues
     assert issue.path == at and "is a link" in issue.message
+
+
+@pytest.mark.parametrize("link", ["after-merge", "after-merge/merged.yaml"])
+def test_the_own_features_linked_merge_records_freeze_its_root(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    """They may say that it merged, and a merged root is never rewritten (review d-r7)."""
+    wt, fr_root = ws
+    mine = _stale_plan(fr_root, "q", "a")
+    before = mine.read_text()
+    (tmp_path / "outside").mkdir()
+    at = mine.parents[2] / link
+    at.parent.mkdir(exist_ok=True)
+    at.symlink_to(tmp_path / "outside")
+    report = run_migrations(wt, dry_run=False)
+    assert report.changed_paths == () and report.elsewhere == (mine,)
+    assert mine.read_text() == before
