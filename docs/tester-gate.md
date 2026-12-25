@@ -44,9 +44,10 @@ human confirms an answer at the terminal, fr also writes a private receipt on th
 outside the checkout. `fr gate pass` passes a planless tester instance only when each `ran`
 or `na` answer has its receipt on this host. A journal entry alone passes nothing, and a step
 recorded on another host is walked again here. When a step has no recorded outcome,
-`fr gate pass` names `fr tester gate --run <id> --yes`, the walk that records it. When an
-ops-post instance comes first in the gate order, it names `fr ops apply <op> --run <id> --yes`
-and the `fr gate pass` of that instance, because a fix with no plan has no DevOps stage. Under `repo` the record is committed in the
+`fr gate pass` names `fr tester gate --run <id> --yes`, the walk that records it. When the
+run still owes an ops-post instance that comes first in the gate order, the walk stops. It
+names `fr ops apply <op> --run <id> --yes` and the `fr gate pass` of that instance, because a
+fix with no plan has no DevOps stage. Under `repo` the record is committed in the
 checkout, so `--yes` refuses on the default branch: run it in a workspace of its own
 (`fr isolation up --branch chore/archive-<id>`).
 
@@ -139,8 +140,9 @@ evidence branch. Under quiet and stealth the walker opens no housekeeping PR, so
 `git.pr: ask` alone asks nothing: the last walker closes the feature out instead. A declined
 question stops the walk before that write.
 
-The walker records each answer with `fr closeout outcome`, and each row walk with
-`fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head
+The walker records each answer of a run that has a plan with `fr closeout outcome`, and each
+row walk with `fr acceptance set-status`. (For a planless fix it writes the debug journal
+itself, as described above, and neither command can record its steps.) It never counts an outcome or a walk that the merged PR's head
 carries. The PR controls its own head, so those records prove nothing.
 
 A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
@@ -169,7 +171,7 @@ passing walk on each of those rows, as harness `operator` and model `human`.
 
 The pass happens only when nothing is owed. When a step or row is owed, the walker lists it
 and exits with 1. Record the outcome later with `fr closeout outcome`, then run the walker
-again.
+again. For a planless fix, only run the walker again: it asks for each owed step.
 
 ## What are probes?
 

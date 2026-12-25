@@ -1399,7 +1399,8 @@ for you. It works through eight recorded stages:
 
 1. apply the pre-merge operations in a separate workspace, on a profile that
    holds the credentials;
-2. merge the pull request once you confirm its exact head;
+2. pass `gate:ops-pre`, so that the merge queue can land the pull request; the stage
+   never merges;
 3. verify the merge;
 4. apply the post-merge operations;
 5. record the specification's ops-post steps;

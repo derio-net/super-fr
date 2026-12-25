@@ -262,8 +262,9 @@ that claim: the key does not close. A close that the plan had recorded for the k
 Without `--from`, nothing marks a key as a manifest's. So a key that names a real row, phase or step
 closes on that evidence, and the dry run shows this. If the registry says done by mistake, correct
 the registry (`set-status walk-owed`, which the fold then holds). An open `owed` journal entry
-still holds its key. A step recorded `--ran --supersede` over an open owed entry stays owed until
-someone resolves that entry.
+still holds its key. `fr closeout outcome --ran --supersede` resolves the open owed entry of its
+step. The entry stays open when the outcome was recorded with `--no-discharge`, as the DevOps stage
+does, or, under quiet and stealth, after the feature merged.
 
 `--yes` checks each close again against the forge and the checkout. The plan file only names what
 to look at. A key that became discharged after the dry run waits for the next dry run. A key that is no longer

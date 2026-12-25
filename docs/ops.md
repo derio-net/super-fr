@@ -739,7 +739,9 @@ The stage's own call records the outcome and leaves the owed entry open. The rec
 command above does the same, with `--no-discharge`. Outside the stage, `--ran` or `--na`
 with `--supersede` over an owed step also resolves that entry `fixed` in the same commit.
 Then fr closes its `fr:owed` issue, or prints the `Closes` line for it. An owed entry
-names that command as its discharge.
+names that command as its discharge. Under quiet and stealth, once the feature has merged,
+its journal is frozen: the outcome goes in the `after-merge/` part, the owed entry stays as
+it was, and fr prints the issue for you to close by hand.
 
 ### Test Plan probes
 
