@@ -55,36 +55,6 @@ def read_issue_record(client: GhClient, repo: str, number: int) -> dict[str, Any
     return record
 
 
-def _run_config(client: GhClient, repo: str, root: Path | None) -> TriageConfig | None:
-    import yaml
-    from pydantic import ValidationError
-
-    from fr.config.protection import read_checked
-    from fr.config.space import config_space, rel
-    from fr.settings import SettingsError
-    from fr.triage.collect import ClientForge, read_config_lenient
-    from fr.triage.model import parse_triage_config
-
-    try:
-        if not declares_unsupported(client, "read_file_at_ref"):
-            return read_config_lenient(ClientForge(client), repo)[0]
-        if root is None:
-            return None
-        # A plain forge cannot serve configuration through the batch API. Read
-        # the same reviewed default tip, never the branch starting this run.
-        space = config_space(root)
-        if space.default_ref is None:
-            raise ConfigError("unknown default ref")
-        text = read_checked(space, client, "triage", "read trusted epic authors")
-        return parse_triage_config(yaml.safe_load(text) or {})[0] if text is not None else None
-    except (SettingsError, TriageError, yaml.YAMLError, ValidationError) as exc:
-        # YAML and validation errors can quote the configuration itself.
-        raise ConfigError(
-            f"cannot read or validate {rel('triage')} for epic author trust; "
-            "check the default ref, configuration and branch protection"
-        ) from exc
-
-
 def _trusted_index(
     client: GhClient,
     repo: str,
@@ -106,7 +76,9 @@ def _trusted_index(
         viewer = client.authenticated_login()
         if not viewer:
             raise ValueError("unknown viewer")
-        config = _run_config(client, repo, root)
+        from fr.triage.config_trust import reviewed_config
+
+        config = reviewed_config(client, repo, root, purpose="epic author trust")
     trusted = intake_trusted(config or TriageConfig(), viewer)
     # Trust the author, not an operator's admission of the issue's text or labels.
     if intake_reason(login, None, (), trusted) is None:

@@ -12,9 +12,10 @@ from fr.commands import debt_cmd
 from fr.debt import render
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
 from fr.ghclient import ListingCapped
+from fr.triage.errors import ConfigError
 from typer.testing import CliRunner
 
-from tests.unit.fakes import FakeGhClient
+from tests.unit.fakes import FakeGhClient, FakeGhError
 
 runner = CliRunner()
 SLUG = "derio-net/widgets"
@@ -55,6 +56,10 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Gh, dict[str, 
     box = {"report": _report(True)}
     monkeypatch.setattr(debt_cmd, "_client", lambda root: gh)
     monkeypatch.setattr(debt_cmd, "_compute", lambda root, c, slug, days, **kw: box["report"])
+    from fr.triage import config_trust
+
+    # no triage configuration unless a test names one (2026-12-batch-forge-writes R8)
+    monkeypatch.setattr(config_trust, "reviewed_config", lambda *a, **k: None)
     return gh, box
 
 
@@ -354,3 +359,110 @@ def test_a_403_on_the_viewer_lookup_in_actions_means_the_workflow_bot(
     assert _mutations(gh) == ["edit_issue"]
     monkeypatch.delenv("GITHUB_ACTIONS")
     assert "cannot tell who the viewer is" in runner.invoke(app, ["debt", "issue"]).output
+
+
+# ---- 2026-12-batch-forge-writes R6, R8: the repo's pr_authors count ----
+
+
+def _authors(monkeypatch: pytest.MonkeyPatch, *logins: str, error: Exception | None = None) -> None:
+    """The repo's reviewed triage configuration lists *logins* as `pr_authors` (or its read
+    raises *error*)."""
+    from fr.triage import config_trust
+    from fr.triage.model import TriageConfig
+
+    def read(client: object, repo: str, root: object, **_: object) -> TriageConfig:
+        if error is not None:
+            raise error
+        return TriageConfig(pr_authors=list(logins))
+
+    monkeypatch.setattr(config_trust, "reviewed_config", read)
+
+
+@pytest.mark.parametrize("author", ["fr-two", "FR-Two"])
+def test_a_debt_issue_by_a_pr_authors_login_is_refreshed(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, author: str
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = author
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
+
+
+def test_a_debt_issue_by_a_pr_authors_login_is_closed_at_zero_debt(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gh, box = env
+    box["report"] = _report(False)
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 5, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 5)] = "fr-two"
+    assert runner.invoke(app, ["debt", "issue", "--yes"]).exit_code == 0
+    assert gh.issues[(SLUG, 5)].state == "CLOSED"
+
+
+def test_a_debt_issue_by_a_stranger_is_left_and_named(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 8, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 8)] = "mallory"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert "ignoring issue #8 by mallory" in r.output
+    assert _mutations(gh) == ["create_issue"]
+
+
+@pytest.mark.parametrize(("is_bot", "edited"), [(True, True), (False, False), (None, False)])
+def test_a_listed_bot_never_matches_a_user_of_its_name(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, is_bot: bool | None, edited: bool
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "x[bot]")
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "x"
+    gh.author_is_bot = is_bot
+    assert runner.invoke(app, ["debt", "issue", "--yes"]).exit_code == 0
+    assert _mutations(gh) == (["edit_issue"] if edited else ["create_issue"])
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ConfigError("cannot read or validate .fr/triage.yaml"), FakeGhError("HTTP 502: bad gateway")],
+    ids=["invalid configuration", "forge error"],
+)
+def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer_and_the_bot(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, error=error)
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")  # the viewer's
+    gh.add_issue(SLUG, 6, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 6)] = "fr-two"
+    gh.add_issue(SLUG, 7, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 7)] = "github-actions[bot]"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    lines = [ln for ln in r.output.splitlines() if "pr_authors not read" in ln]
+    assert len(lines) == 1, r.output
+    assert "ignoring issue #6 by fr-two" in r.output
+    assert "ignoring issue #4" not in r.output and "ignoring issue #7" not in r.output
+
+
+def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import config_trust
+
+    gh, _ = env
+    monkeypatch.setattr(config_trust, "reviewed_config", lambda *a, **k: None)
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")
+    gh.add_issue(SLUG, 6, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 6)] = "fr-two"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert "pr_authors not read" not in r.output and "ignoring issue #6 by fr-two" in r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4

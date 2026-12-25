@@ -226,7 +226,7 @@ def issue_cmd(
         except ListingCapped as e:
             found, capped = e.issues, True
             _warn(f"partial: only the first {e.limit} open issues were scanned for the debt issue")
-        found = _trusted(client, found)
+        found = _trusted(client, found, root, slug)
         zero = _is_zero(report)
         body = render.markdown(report)
         number = _number(found[0]) if found else None
@@ -292,16 +292,21 @@ def _login(issue: dict[str, Any]) -> str:
     return str(a.get("login") or "") if isinstance(a, dict) else str(a or "")
 
 
-def _trusted(client: GhClient, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The marker-bearing issues fr may edit, rename or close: written by the
-    viewer or by the workflow's own bot. A marker anyone can paste selects
-    nothing by itself; any other match is named and left alone."""
+def _trusted(
+    client: GhClient, found: list[dict[str, Any]], root: Path, slug: str
+) -> list[dict[str, Any]]:
+    """The marker-bearing issues fr may edit, rename or close: written by the viewer, by
+    the workflow's own bot or by a login of the repo's `pr_authors` (its reviewed
+    `.fr/triage.yaml`, `trusted_accounts`), compared by account type (`logins.matches`). A
+    marker anyone can paste selects nothing by itself; any other match is named and left
+    alone."""
+    from fr.triage.config_trust import trusted_accounts
     from fr.triage.logins import matches, record_is_bot
 
-    allowed = set(BOT_LOGINS)
+    viewer = ""
     try:
-        allowed.add(client.authenticated_login())
-    except Exception as e:  # any failure: trust the bot accounts only
+        viewer = client.authenticated_login()
+    except Exception as e:  # any failure: trust the bot accounts and pr_authors only
         import os
 
         # In Actions, the workflow's GITHUB_TOKEN may not read `/user` (403): the
@@ -311,7 +316,14 @@ def _trusted(client: GhClient, found: list[dict[str, Any]]) -> list[dict[str, An
             os.environ.get("GITHUB_ACTIONS") == "true"
             and ("403" in text or "resource not accessible" in text)
         ):
-            _warn(f"cannot tell who the viewer is ({_clean(type(e).__name__)}); trusting bots only")
+            _warn(
+                f"cannot tell who the viewer is ({_clean(type(e).__name__)}); trusting the "
+                "bots and pr_authors only"
+            )
+    accounts, unread = trusted_accounts(client, slug, root, viewer)
+    if unread is not None:
+        _warn(_clean(unread, 300))
+    allowed = BOT_LOGINS | accounts
     out = []
     for i in found:
         if not _marked(i):
@@ -322,7 +334,8 @@ def _trusted(client: GhClient, found: list[dict[str, Any]]) -> list[dict[str, An
         else:
             _warn(
                 f"ignoring issue #{_clean(i.get('number'))} by {_clean(_login(i))}: it carries "
-                "the debt marker but was not written by this account or the workflow's bot"
+                "the debt marker but was not written by this account, a pr_authors login or "
+                "the workflow's bot"
             )
     return out
 

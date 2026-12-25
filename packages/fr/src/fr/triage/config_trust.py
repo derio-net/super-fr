@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fr.config.space import ConfigSpace
+    from fr.ghclient import GhClient
     from fr.triage.model import Facts, TriageConfig
 
 _RECOLLECT = (
@@ -234,3 +235,64 @@ def require_current(space: ConfigSpace, grant: Grant | None) -> None:
         or source.config.model_dump_json(by_alias=True) != source.values
     ):
         raise ProtectionError(_RECOLLECT)
+
+
+# --- a command with no collected facts reads the repo's triage configuration ---------------
+
+
+def reviewed_config(
+    client: GhClient, repo: str, root: Path | None, *, purpose: str
+) -> TriageConfig | None:
+    """*repo*'s `.fr/triage.yaml` as a command with no collected facts reads it: through the
+    forge at its reviewed default ref when the forge serves one (`read_config_lenient`, the
+    rule `fr triage collect` uses), else, on a plain forge, the reviewed tip of *root*'s
+    configuration space (None without a checkout). None: no file, the defaults. A file that
+    cannot be read or validated is a `ConfigError` naming *purpose*; the forge's own errors
+    (`FORGE_ERRORS`) pass through."""
+    from fr.config.protection import read_checked
+    from fr.config.space import config_space, rel
+    from fr.ghclient import declares_unsupported
+    from fr.triage.collect import ClientForge, read_config_lenient
+    from fr.triage.errors import ConfigError
+    from fr.triage.model import parse_triage_config
+
+    try:
+        if not declares_unsupported(client, "read_file_at_ref"):
+            return read_config_lenient(ClientForge(client), repo)[0]
+        if root is None:
+            return None
+        # A plain forge cannot serve configuration through the batch API. Read
+        # the same reviewed default tip, never the branch starting this run.
+        space = config_space(root)
+        if space.default_ref is None:
+            raise ConfigError("unknown default ref")
+        text = read_checked(space, client, "triage", f"read the triage configuration ({purpose})")
+        return parse_triage_config(yaml.safe_load(text) or {})[0] if text is not None else None
+    except (SettingsError, TriageError, yaml.YAMLError, ValidationError) as exc:
+        # YAML and validation errors can quote the configuration itself.
+        raise ConfigError(
+            f"cannot read or validate {rel('triage')} for {purpose}; "
+            "check the default ref, configuration and branch protection"
+        ) from exc
+
+
+def trusted_accounts(
+    client: GhClient, repo: str, root: Path | None, viewer: str | None
+) -> tuple[frozenset[str], str | None]:
+    """The logins whose debt issue, trackers and comments count as fr's own on *repo*
+    (2026-12-batch-forge-writes R6-R8): *viewer* and the repo's `pr_authors`, read by
+    `reviewed_config` (`claim_trusted`; an empty viewer adds nothing). When the configuration
+    cannot be read, a forge error included, *viewer* alone, and the one line to print."""
+    from fr.hostclient import FORGE_ERRORS
+    from fr.triage.model import TriageConfig, claim_trusted
+
+    try:
+        config = reviewed_config(client, repo, root, purpose="trusted debt and tracker authors")
+    except (TriageError, *FORGE_ERRORS) as exc:
+        detail = " ".join(str(exc).split())
+        line = (
+            f"{repo}: pr_authors not read ({type(exc).__name__}: {detail}); no other account's "
+            "issues or comments count as fr's own"
+        )
+        return claim_trusted(TriageConfig(), viewer), line
+    return claim_trusted(config or TriageConfig(), viewer), None
