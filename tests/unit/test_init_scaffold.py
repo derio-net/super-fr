@@ -616,6 +616,18 @@ def test_scaffold_profile_still_installs_fr_for_every_backend(repo: Path) -> Non
     assert "super-fr" in config["postCreateCommand"]
 
 
+def test_malformed_declarations_are_refused_by_name_and_nothing_is_written(repo: Path) -> None:
+    from fr.isolation.types import IsolationError
+
+    path = repo / ".fr" / "profiles.yaml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("profiles: [a\n")
+    with pytest.raises(IsolationError, match=r"profiles\.yaml cannot be read as YAML"):
+        scaffold_profile(repo, "dev", "purpose", secrets=[], tools=[])
+    assert not (repo / ".devcontainer").exists()
+    assert path.read_text() == "profiles: [a\n"
+
+
 def test_scaffold_profile_writes_backend_and_host_to_profiles_yaml(repo: Path) -> None:
     """A non-default backend (and optional self-hosted host) is recorded
     as a top-level (repo-level, not per-profile) key in

@@ -494,8 +494,15 @@ def declared_profiles(data: object, where: Path | str) -> dict[str, Any]:
 
 
 def _read_profiles(declarations: Path) -> dict[str, Any]:
-    text = declarations.read_text() if declarations.is_file() else ""
-    return declared_profiles(yaml.safe_load(text) if text else None, declarations)
+    try:
+        text = declarations.read_text(encoding="utf-8") if declarations.is_file() else ""
+        data = yaml.safe_load(text) if text else None
+    except (OSError, ValueError, yaml.YAMLError) as err:
+        raise IsolationError(
+            f"{declarations} cannot be read as YAML ({err}): fix it, then re-run. Nothing was "
+            "written"
+        ) from err
+    return declared_profiles(data, declarations)
 
 
 def _resolve_ops(profiles: dict[str, Any], profile: str, ops: bool | None) -> bool | None:
