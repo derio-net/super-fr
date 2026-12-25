@@ -3,7 +3,7 @@ run: 2026-12-batch-forge-writes
 workflow: fr-goal-light@2
 branch: feat/batch-forge-writes
 started: '2026-12-25T11:01:20+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -931,8 +931,11 @@ steps:
           visual: none
           findings: p2-r1,plan/2026-12-batch-forge-writes--forge-writes/fw-move-lock-flock,plan/2026-12-batch-forge-writes--forge-writes/fw-shared-own-directory
   journal-check:
-    state: running
-    at: '2026-12-25T14:58:32+00:00'
+    state: done
+    at: '2026-12-25T14:58:55+00:00'
+    exit: 0
+    stdout: |
+      1 out-of-scope finding(s): p2-r1
     units:
       step/journal-check:
         attempts:
@@ -977,6 +980,10 @@ steps:
             predecessor: 9fa614418d318bed80149c81dfd1e1079aae50c8c8625cb2f05b203f943ce1f9
             revision: 39b96c975c6a1af73064b48f7910099077d5379982ea8717b8753c884fc1ceb1
             transitions: []
+            receipt: 0f8d4178308fa688c35435b43cf746bab1eb94438c111ae4601587cdd8a0b963
+            results: {}
+          returned: '2026-12-25T14:58:55+00:00'
+          outcome: done
   lens-review:
     state: pending
   deliver:
