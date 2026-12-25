@@ -3,7 +3,7 @@ run: 2026-12-batch-quiet-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-quiet-leftovers
 started: '2026-12-25T00:18:15+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
   review:
-    state: running
-    at: '2026-12-25T06:25:55+00:00'
+    state: done
+    at: '2026-12-25T08:44:31+00:00'
     units:
       step/review:
         attempts:
@@ -468,6 +468,16 @@ steps:
             predecessor: fcc6c58d5a54500af3f114d819fc5e3721daaab2feea108ce35e1258a28fbf35
             revision: 54793ce9ac8bea596460aa32002092b08f814098b6d7eb985f36facbbedef229
             transitions: []
+            receipt: f8f5504d95d3216c1b2bd0f3bbaba6e6ec72fbac53531ef4228e684422cfa519
+            results:
+              debug: 1151b08982e25e3bcfcf491e59bf5772614cec7f1e6745e2224c5e88ec10f183
+          returned: '2026-12-25T08:44:31+00:00'
+          outcome: done
+        evidence:
+          review: review-1
+          reviewer: QuietLeftoversReviewEight
+          findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
+          unobserved: reviewer,reviewer-return
   deliver:
     state: pending
 execution:
