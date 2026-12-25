@@ -184,7 +184,8 @@ def fetch(
             else:
                 sizes[entry] = _content_length(url(entry), entry.name)
         except (OSError, http.client.HTTPException) as e:
-            raise MediaError(f"{entry.name}: {e}") from e
+            missing = f"it is not in {source}, and " if source else ""
+            raise MediaError(f"{entry.name}: {missing}{url(entry)}: {e}") from e
     total = sum(sizes.values())
     if total > budget:
         raise MediaError(

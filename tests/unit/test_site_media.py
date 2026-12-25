@@ -302,6 +302,18 @@ def test_a_file_the_directory_lacks_comes_from_the_release(
     assert not any("new.mp4" in path for _, path in release.requests)
 
 
+def test_a_file_that_is_in_neither_place_is_refused_naming_both(
+    tmp_path: Path, release: Release
+) -> None:
+    (tmp_path / "cuts").mkdir()
+    (tmp_path / "cuts" / "a-v2.mp4").write_bytes(b"film")
+    entry = media("a.mp4", b"film")
+    with pytest.raises(
+        sm.MediaError, match=rf"a\.mp4: it is not in .*cuts, and {release.url}.*-a\.mp4: .*404"
+    ):
+        sm.fetch([entry], tmp_path / "media", base_url=release.url, source=tmp_path / "cuts")
+
+
 def test_a_directory_that_is_not_there_is_refused(tmp_path: Path, release: Release) -> None:
     entry = media("a.mp4", b"film")
     release.hold(entry, b"film")

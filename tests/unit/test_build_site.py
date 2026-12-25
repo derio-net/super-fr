@@ -2015,17 +2015,20 @@ def test_a_build_puts_the_media_and_the_captions_beside_the_pages(
     assert 'src="../media/film.mp4"' in (out / "guides" / "a.html").read_text()
 
 
-@pytest.mark.parametrize("wrong", [None, "another cut"])
+@pytest.mark.parametrize(
+    ("wrong", "reason"), [(None, "it is not in .*files"), ("another cut", "its sha256 is")]
+)
 def test_a_missing_or_wrong_media_file_fails_the_build_and_writes_no_page(
-    tmp_path: Path, film_site: tuple[Path, Path, Path], wrong: str | None
+    tmp_path: Path, film_site: tuple[Path, Path, Path], wrong: str | None, reason: str
 ) -> None:
     root, craft, files = film_site
     (files / "film.mp4").unlink()
     if wrong:
         (files / "film.mp4").write_text(wrong)
     out = tmp_path / "out"
-    with pytest.raises(bs.BuildError, match=r"film\.mp4"):
-        bs.build(root, out, craft, REF, "https://github.com/o/r", files)
+    nowhere = "http://127.0.0.1:1/o/r"  # nothing listens: the test stays off the network
+    with pytest.raises(bs.BuildError, match=rf"film\.mp4: {reason}"):
+        bs.build(root, out, craft, REF, nowhere, files)
     assert not list(out.rglob("*.html"))
 
 

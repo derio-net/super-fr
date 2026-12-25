@@ -1684,7 +1684,8 @@ def main(argv: list[str]) -> int:
         "--media-from",
         type=Path,
         metavar="DIR",
-        help="take the media files from DIR, not from the release (a preview before publishing)",
+        help="take each media file that is in DIR from there, and the others from the release "
+        "(a preview before publishing)",
     )
     a = ap.parse_args(argv)
     try:
