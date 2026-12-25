@@ -312,15 +312,30 @@ its content:
 - Version 1: an `fr` install line names a branch (for example `@main`), or a checkout does
   not fetch full history.
 - Version 2: every `fr` install line is pinned, every GitHub or Gitea checkout sets
-  `fetch-depth: 0`, and every GitLab job that installs `fr` sets `GIT_DEPTH: "0"`.
+  `fetch-depth: 0`, and every GitLab job that installs `fr` gets `GIT_DEPTH: "0"`.
+
+A GitLab job gets `GIT_DEPTH` from its own `variables:`, from a YAML anchor or merge key,
+or from the nearest job of the file it names in `extends:` (the last one named first).
+Without any of these it gets the top-level `variables:`, unless its `inherit: variables:`
+is `false` or a list without `GIT_DEPTH`. A file that is not YAML is read line by line: the
+job's own `variables:`, else the top-level ones.
 
 `fr migrate artifacts --yes` (or the CLI-entry gate) moves a version 1 pipeline to
 version 2. It changes only those lines. `fr acceptance check` reports an error for each
 version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
 
+An install line written by hand can have flags before the quoted `fr` URL
+(`uv tool install --force "git+…"`), a command after it (`&& fr --version`), or both. The
+migration replaces the URL and the trailing comment with the pinned URL and `# <tag>`,
+and keeps the rest of the line. It refuses, and writes nothing, for an install line that
+continues on the next line, a line with a `#` after the URL that is not a comment outside
+every quote, or a line with a quote that does not close. It also refuses a GitLab job that
+gets its whole `variables:` through a merge key and whose depth is not `0`: a `variables:`
+of the job's own would replace that whole mapping.
+
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin
-to an older release.
+to an older release. Only the commit and the tag of the line change.
 
 If the read of the tag fails, `fr acceptance repin` exits 2 and `fr run start` stops
 before it makes the workspace. Nothing is written. `FR_SKIP_MIGRATION=1` makes

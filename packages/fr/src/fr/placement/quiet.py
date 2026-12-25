@@ -664,8 +664,9 @@ def switch_spelling_problem(
 def read_switch(root: Path) -> Any:
     """The quiet settings the switch carries (`fr.settings.model.Settings`), or None
     when there is no switch: no origin, no `origin/fr-config:.fr/settings.yaml`, or one
-    saying `placement: repo`. The old `origin/fr:settings.yaml` is read only before fr 9.2. A file that is there but unreadable or invalid refuses
-    (`SettingsError`, R2): it is never read as absent."""
+    saying `placement: repo`. The old `origin/fr:settings.yaml` is read only before fr 9.2.
+    A file that is there but unreadable or invalid refuses (`SettingsError`, R2): it is
+    never read as absent."""
     switch = _read(Path(root))
     return None if switch is None else switch.settings
 

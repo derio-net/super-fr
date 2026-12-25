@@ -43,7 +43,10 @@ run, the instance, the step, the merged head and the digest of the reviewed obli
 human confirms an answer at the terminal, fr also writes a private receipt on this host,
 outside the checkout. `fr gate pass` passes a planless tester instance only when each `ran`
 or `na` answer has its receipt on this host. A journal entry alone passes nothing, and a step
-recorded on another host is walked again here. Under `repo` the record is committed in the
+recorded on another host is walked again here. When a step has no recorded outcome,
+`fr gate pass` names `fr tester gate --run <id> --yes`, the walk that records it. When an
+ops-post instance comes first in the gate order, it names `fr ops apply <op> --run <id> --yes`
+and the `fr gate pass` of that instance, because a fix with no plan has no DevOps stage. Under `repo` the record is committed in the
 checkout, so `--yes` refuses on the default branch: run it in a workspace of its own
 (`fr isolation up --branch chore/archive-<id>`).
 

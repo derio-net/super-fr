@@ -156,7 +156,9 @@ Do not write a post-merge step as prose. fr refuses it in two places:
   or bold label. The headings that fr writes itself are permitted.
 
 There is no flag that skips these checks. Move the step into `ops.yaml`, or remove the
-command from that section.
+command from that section. The same steps refuse a spec file that is there and cannot be
+read as UTF-8 text, and the refusal names the read error. A run whose spec file is not
+there passes `deliver`'s check.
 
 ## Identities and the probe environment
 
