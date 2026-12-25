@@ -47805,6 +47805,27 @@ batches:
     - super-fr#2214
     - super-fr#2216
     - super-fr#2223
+- id: small-gate-edges
+  title: omp messages pass the edit gate, and old test logs do not
+  ids:
+  - super-fr#2231
+  - super-fr#2229
+  - super-fr#2233
+  rationale: 'Owns packages/fr-omp-extension/src/paths.ts with its built bundle, and run/code_tree.py,
+    and the push-failure reader in triage/gitseam.py. Three separate small causes. #2233: judge the words
+    git printed, never the echoed command or branch name. #2231: allow only a closed list of omp addresses
+    that name no file, for the write tool only; a real base-checkout file must still be refused, and the
+    issue lists the cases to pin. #2229: a rare case; if a safe fix is not small, state the limit instead.
+    Fix small findings in this PR instead of filing them. Ask the operator only for a real product decision,
+    in one round, after the finding is on record. pytest -n 4 at most, one run at a time; CI is the suite
+    evidence. New sessions on Opus only. Leave the PR draft; never approve or merge.'
+  order: 7
+  wave: 37
+  skill: debug
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 2
   title: "S4: stations and the Router"
