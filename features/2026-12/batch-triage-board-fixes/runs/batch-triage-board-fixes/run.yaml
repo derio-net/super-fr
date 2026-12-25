@@ -251,7 +251,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-25T09:47:04+00:00'
+    at: '2026-12-25T09:54:59+00:00'
     members:
     - implement-phase
     - review-phase
@@ -614,6 +614,61 @@ steps:
               event: claim
               results: {}
           agent: PhaseReviewerE
+          harness: omp
+          session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T09:54:59+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T09:54:59+00:00'
+          ticket:
+            id: eccccb4703f13835616f4ab4908a945f024962bc2d23bc01810e8f379a9e3bc9
+            number: 6
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-board-fixes
+              plan: plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+              journal:plan: journal:plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+            effect: agent
+            inputs:
+              spec: 04bc795afa4279ec199bfbe6276966b8be6068cb3e8cba33e53db9658effb0ef
+              plan: 6f9f850d88a36e74769f9acf921c0cdac99552bb59f89a84ebe73ae60d7e8270
+              journal:plan: 6f03ab627203f8e9a5165277b0737d49f809dab9284b5b996f78a02f912128f7
+            product_head: 69eb5d6576035ca6671d8ff54fc08a8582dcb7cb
+            code_tree: 5883284afabf5d6d29265c2f7c1c451d8c315de7901eed967afa51cb748c3396
+            changes: []
+            predecessor: 0456a4e3f401465b5c11d0879de6ff01ee215dba0872bf18992c356542e7dee8
+            revision: 88037df05973f90751fb6a19488f60be3134cb1d5fb3b3dcd158a7303d5a8d1a
+            transitions: []
           harness: omp
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
   journal-check:
