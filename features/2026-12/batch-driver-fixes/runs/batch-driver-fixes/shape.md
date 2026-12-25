@@ -6,6 +6,7 @@ forge unchanged, last full pass under 15 minutes old:
   the repo's queue mark changed         -> partial: reads that repo, plans its queue
   a train slot's checks changed         -> partial: lands the train or hands it back
   queue work did not go through         -> partial: tries it again, ten passes at most
+  any of these below the quota floor    -> essential: the same reads, no dispatch
 ```
 
 Where it lives:
