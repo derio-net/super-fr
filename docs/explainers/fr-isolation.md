@@ -119,6 +119,15 @@ about tools, credentials and working patterns, and scaffolds the profiles with
 while the branch's PR is still open unless you pass `--force`, so cleanup cannot race your
 final pushes.
 
+`fr isolation gc` removes a workspace with no PR only when work committed in that
+workspace has landed. If you open one again on a branch that landed earlier, gc keeps it
+and prints a warning until new work in it lands or you run `fr isolation down`. When
+another sweep is already running, gc prints `sweep-running → skipped`: it looked at
+nothing, which is different from `no isolation workspaces`.
+
+`fr isolation down` also ends the pipeline of the session that held the workspace, from
+the base clone or from inside the workspace.
+
 `fr isolation verify-merge` and `down` distinguish missing work from work that
 landed and was later **superseded**. If a file was deleted and then re-created
 with different content, fr checks the deletion on the default branch's own
