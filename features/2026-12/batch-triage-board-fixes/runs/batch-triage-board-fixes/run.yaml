@@ -301,8 +301,12 @@ steps:
             code_tree: 10e90f375a24827971a0759a5108dc91cf4dd8e1ce5664896030601c740a4f8e
             changes: []
             predecessor: 70ab8f7adc0f0d5d4f6a1a8051db4604d6cab229c3b8c7654d7fcec8617dd79c
-            revision: ddc53fe2731d3f52234f91f1547ee72af06986e3021a7a5bd9b21efb0b9105b3
-            transitions: []
+            revision: 30b081993d968cc49109d947f5818ef8c5bd57c801359fcafc9fb1bdb6277207
+            transitions:
+            - predecessor: ddc53fe2731d3f52234f91f1547ee72af06986e3021a7a5bd9b21efb0b9105b3
+              event: claim
+              results: {}
+          agent: BoardExecutor
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
