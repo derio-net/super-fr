@@ -421,6 +421,53 @@ steps:
           session: 37b5b5c6-fd54-4b00-83f7-85556764c200
           returned: '2026-12-25T08:40:48+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-25T08:40:59+00:00'
+          ticket:
+            id: eab789d53c38748d0ffef8bbd29c6968763a7621378429b3a2ac2b5f4aecc3f6
+            number: 8
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-quiet-leftovers
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-quiet-leftovers--quiet-leftovers
+              followup: followup:2026-12-batch-quiet-leftovers
+            effect: agent
+            inputs:
+              debug: 604c7de2d8dfc1d90556ed42abad351ca7da92968179f8b1a9d0681908437b16
+              followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+            product_head: e13cbf735a203fc3ef44400ee3ed8869f6296a02
+            code_tree: 085c2d0950266d03abafb24b4f7264277328fc3c94bb62be8b36bb07cd84ad74
+            changes: []
+            predecessor: fcc6c58d5a54500af3f114d819fc5e3721daaab2feea108ce35e1258a28fbf35
+            revision: 54793ce9ac8bea596460aa32002092b08f814098b6d7eb985f36facbbedef229
+            transitions: []
   deliver:
     state: pending
 execution:
