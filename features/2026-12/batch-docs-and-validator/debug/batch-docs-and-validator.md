@@ -25,3 +25,8 @@ render.findings_text prints Finding.paths of a stale page raw, and check.py buil
 ### cause-prose · root-cause · Guidance was not updated when the engine changed
 
 super-fr#2143 (r2-r12, r15-r18), #2151, #2152, #2168, #2222 and #2249. Each statement was compared with the current engine. #2249: writeGate reads no pipeline state, so it blocks a base-clone write always.
+
+<!-- fr:journal kind=decision scope=debug id=fix-all-causes created=2026-12-25T14:40:29+00:00 decided_by=operator -->
+### fix-all-causes · decision · Fix all three causes in this one PR
+
+Asked because the batch was dispatched as one root cause and there are three. The operator chose to fix all three here, since they share the files this batch owns.
