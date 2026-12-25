@@ -25,3 +25,8 @@ LocalWorktreeDevcontainerTarget._git_worktree_add runs git worktree add directly
 ### url-forge-siblings · finding [open] (reviewer: out of scope) · The configuration-change pull request (config/change.py, 3 calls) and the placement move (placement/move.py, 2 calls) also choose the forge from origin's bare URL, so a self-hosted GitLab reads as GitHub there too
 
 Same cause as cause-forge, in files neither issue names. fr.config.protection already uses the checkout under quiet.
+
+<!-- fr:journal kind=decision scope=debug id=two-causes created=2026-12-25T14:39:56+00:00 decided_by=operator -->
+### two-causes · decision · Fix both causes in this one PR, and url-forge-siblings too
+
+Asked in one form. The operator chose: both causes here; fix url-forge-siblings here; nothing to do before the merge or after landing.
