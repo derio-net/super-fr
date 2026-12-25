@@ -737,7 +737,59 @@ steps:
           reviewer: ContainmentReviewThirteen
           findings: wc-2027-nested-links,wc-1829-plan-path,wc-1828-dropped-link,wc-1995-moved-journal,wc-1832-control-chars,wc-rev-1,wc-rev-2,wc-rev-3,wc-rev-4,wc-rev-5,wc-rev-6,wc-rev-7,wc-rev-8,wc-rev-9,wc-rev-10,wc-rev-11,wc-rev-12,wc-rev-13,wc-rev-14,wc-rev-15,wc-rev-16,wc-rev-17,wc-rev-18,wc-rev-19,wc-rev-20,wc-rev-21,wc-rev-22,wc-rev-23,wc-rev-24,wc-rev-25,wc-rev-26,wc-rev-27,wc-rev-28,wc-rev-29,wc-rev-30,wc-rev-31,wc-rev-32,wc-rev-33,wc-rev-34,wc-rev-35,wc-rev-36
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T08:33:42+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T08:33:42+00:00'
+          ticket:
+            id: 98c03c862e92d02fd158ab32f53fe6fe85a8452e00bcf7018be7bc7cd52370c3
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-write-containment
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-write-containment--batch-write-containment
+              followup: followup:2026-12-batch-write-containment
+            effect: agent
+            inputs:
+              debug: 46560a1da681c24bbf30e011fa34ef18f7ec4c82f80f14510e971d01980da27b
+              followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
+            product_head: 2dbeb6ba09a58e9d307b09bfb48810883a6cb670
+            code_tree: 98a415b11f56a541a0c06e788fe612af06f824e6c9fc8ff7d49ccc929d6d8891
+            changes: []
+            predecessor: cf28f4c762690d115a69c96c2c49874021fcc2d8f03b33660deeb98074c18c93
+            revision: a0d5b11170c49d3e46e0fb87cc77b6c039a48c0e7007f5f7e536f8ac00d21274
+            transitions: []
+          harness: omp
+          session: 408bca9d-0a38-45b3-9869-f8c390c22604
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
