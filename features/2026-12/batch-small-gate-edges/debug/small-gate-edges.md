@@ -247,3 +247,8 @@ Batch quiet-leftovers (PR 2240) landed first and masks URL credentials in GitErr
 ### d-r18-resolved · finding [fixed] · resolves d-r18: the merge's new credential test passes with masking switched off (git strips the password from that message itself and the command names only origin), so nothing pins the masking of GitError.output
 
 The test now pushes to a remote whose hook prints a URL with a token in it, so git's own words hold it. Run with the masking of output taken out it fails, with it in place it passes.
+
+<!-- fr:journal kind=review scope=debug id=review-9 created=2026-12-25T12:11:44+00:00 -->
+### review-9 · review · Ninth independent review, of the merged head c57d28417c: none
+
+SmallGateReview9 read the commit after the merge and the merged diff and raised nothing. SmallGateReview8 read the merge of main and raised d-r18, fixed. The whole branch before the merge was read clean by SmallGateReview7 (review-7).
