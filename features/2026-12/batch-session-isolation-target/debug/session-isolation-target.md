@@ -50,3 +50,6 @@ hc_session.shell_line puts command before the argv; the hand commands do too. Pi
 ### d-r6 · finding [open] (reviewer: out of scope) · The plain herdr restart still types a bare claude, and prints a bare omp
 
 fr_herdr/restart.py:545,622 types claude ... --resume into the interactive shell when the pane has no name or the name is taken; omp.py:270 prints a bare omp command for the operator. Aliases and functions still change both. Raised by IsolationTargetReview, not caused by this change.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-25T06:56:44+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · batch adopt (isolation/adopt.py:37-43) ignores the recorded mode, so with `isolation: worktree` it silently turns an existing devcontainer workspace into a host worktree
