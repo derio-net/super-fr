@@ -33804,6 +33804,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T03:19:39.066506Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45600,6 +45607,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T03:19:44.237653Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -52407,6 +52421,14 @@ queues:
       sha: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
       kind: final
       version: 11.6.0
+  - kind: queue_land
+    at: '2026-12-25T03:17:27.382758Z'
+    main: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
+    entries:
+    - batch: epic-intake
+  - kind: train_end
+    at: '2026-12-25T03:17:32.544995Z'
+    detail: 'the train ends: landed epic-intake'
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
