@@ -224,3 +224,8 @@ The move line is matched in capitals only, as omp's grammar does, and the commen
 
 <!-- fr:journal kind=finding scope=debug id=d-r17 created=2026-12-25T11:42:41+00:00 state=open review_scope=in -->
 ### d-r17 · finding [open] (reviewer: in scope) · ast_edit's list splitting also cuts ops pat/out text that starts with `/` (a `// a; b` comment) into relative pieces, so an edit of an absolute workspace path is refused from a base-clone cwd or an unknown base; origin/main allowed it and omp splits only `paths`
+
+<!-- fr:journal kind=finding scope=debug id=d-r17-resolved created=2026-12-25T11:43:00+00:00 state=fixed resolves=d-r17 -->
+### d-r17-resolved · finding [fixed] · resolves d-r17: ast_edit's list splitting also cuts ops pat/out text that starts with `/` (a `// a; b` comment) into relative pieces, so an edit of an absolute workspace path is refused from a base-clone cwd or an unknown base; origin/main allowed it and omp splits only `paths`
+
+Only the paths field is split, once, before the rewrites. Compared with main's gate: 9018 calls carrying real source and script lines as content, and 980 lists of workspace paths, none refused by the branch only; 90 lists that reach the base checkout, all refused.
