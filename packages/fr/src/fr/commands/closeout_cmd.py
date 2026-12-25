@@ -189,7 +189,7 @@ def outcome(
 
     selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
     discharged, entries_before = (
-        _owed_to_discharge(journal, numbers)
+        _owed_to_discharge(root, slug, journal, numbers)
         if kind in ("ran", "na") and pr_head is None and not no_discharge and ledger is None
         else ({}, [])
     )
@@ -670,21 +670,30 @@ def _frozen_guidance(root: Path, entries: list[Any], steps: list[int]) -> None:
                 close_guidance(root, ref, at_merge=False)
 
 
-def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any], list[Any]]:
-    """Step -> the owed entry its effective outcome is (R7), for each step of *numbers*
-    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`; with the
-    journal's entries as read here, before the write (`discharge_filed`'s input). A journal
-    that cannot be read refuses, before anything is written (l-errors-r4): read as empty,
-    an owed step would be recorded over and never discharged."""
-    from fr.journal.model import JournalParseError, parse_journal
-    from fr.ops.holds import effective_step_entries, fold_step_outcomes
+def _owed_to_discharge(
+    root: Path, slug: str, journal: Path, numbers: list[int]
+) -> tuple[dict[int, Any], list[Any]]:
+    """Step -> its latest owed entry that is still open (R7), for each step of *numbers* that
+    has one: the entry a `--ran`/`--na` resolves `fixed`; with the journal's entries as read
+    here, before the write (`discharge_filed`'s input). The entry is the step's by its key,
+    under any name the spec has or had: its id is free. A journal that cannot be read refuses,
+    before anything is written (l-errors-r4): read as empty, an owed step would be recorded
+    over and never discharged."""
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import JournalParseError, open_owed_ids, owed_key, parse_journal
 
     try:
         entries = parse_journal(journal.read_text()) if journal.is_file() else []
     except (JournalParseError, OSError) as e:
         raise _refuse(f"the spec journal {journal.name} cannot be read: {e}") from e
-    kinds, latest = fold_step_outcomes(entries), effective_step_entries(entries)
-    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}, entries
+    names = layout_for(root).known_as("spec", slug)
+    steps = {f"spec:{name}#step{n}": n for name in names for n in numbers}
+    still = set(open_owed_ids(entries))
+    found = {}
+    for e in entries:
+        if e.id in still and (n := steps.get(owed_key(e) or "")) is not None:
+            found[n] = e
+    return found, entries
 
 
 def _outcome_journal(root: Path, slug: str, *, after: bool) -> Path:
