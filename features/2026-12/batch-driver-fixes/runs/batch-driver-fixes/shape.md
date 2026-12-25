@@ -35,6 +35,7 @@ Where it lives:
 ~   checkouts.py              # quiet_toplevel is gone
 ~   wave_driver.py, wave_driver_{archive,recovery}.py  # the clock port; the repos to try again
 ~ packages/fr/src/fr/commands/triage_batch_cmd.py  # the notice names the driver's own clone
+~ packages/fr/src/fr/{gh,ghclient}.py              # a probe of a commit the forge lacks is no change
 ~ packages/fr/src/fr/commands/triage_cmd.py        # plan_paced_pass hands over marks and tips
 ~ plugins/super-fr/skills/fr-triage/SKILL.md       # which sessions are closed; and its two mirrors
 ~ tests/unit/test_tripwire_drive_pass_boundary.py  # operator_entries.py; no system clock
