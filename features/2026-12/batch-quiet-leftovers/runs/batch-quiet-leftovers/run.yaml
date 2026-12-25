@@ -125,8 +125,10 @@ steps:
           reviewer: QuietLeftoversReviewTen
           findings: d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20,d-r21,d-r22,d-r23,d-r24,d-r25,d-r26,d-r27
   deliver:
-    state: running
-    at: '2026-12-25T09:59:01+00:00'
+    state: done
+    at: '2026-12-25T10:12:09+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2240
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: 8e563088053b88dc2f7b3a9dddca1d6253b392b05dd882701662867cffb19a2e
             revision: 9d892e753533f9f50b105497539843503283180a56f495f583eadaa1aa605108
             transitions: []
+            receipt: 5d0c999ac266774f7c48c33a0f968be8140d63736958c9f0a9be6d6738496970
+            results: {}
           harness: omp
           session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+          returned: '2026-12-25T10:10:47+00:00'
+          outcome: done
+        evidence:
+          tests: ci:c333f0cb7ae3b37ee57a6a6793e45b13911353da+2044aecf7a001e016f9c312f090c496ef451d371;proof=b800e6961ea8ab4dca6f2470c63dd540c93c4d4e.02f2ffb0eaa2d574957b30c9eacd61c4b4551ad82c28612fb39a9f541129016a;tree=fdf8ccf883c6ff59dc648d61aecfb4bb0e2f130b1ecc7b96a80f62421d768725
+          docs: 2044aecf7a001e016f9c312f090c496ef451d371:34c971283cb5a1a52e74916091c29f46e34b8595929bfc940f8800a7a6a81e43
+          tester-pre: none:856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
