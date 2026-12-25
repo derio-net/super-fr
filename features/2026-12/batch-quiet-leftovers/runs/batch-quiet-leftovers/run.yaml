@@ -3,11 +3,13 @@ run: 2026-12-batch-quiet-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-quiet-leftovers
 started: '2026-12-25T00:18:15+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T00:19:05+00:00'
+    state: done
+    at: '2026-12-25T06:25:19+00:00'
+    emitted:
+      debug: debug/quiet-leftovers.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: 8d32074b3fb4077547237a11a79888fe204d9db98fb18037ad911d9f1f9862df
             revision: ee91fe4ba9f6eea4c6369008beeea2605cced45888f0065d33adb2ea56346b35
             transitions: []
+            receipt: ec904716da4bbb48ace1968fb36f063f72dada338d7976588de94e114eac6c1d
+            results: {}
           harness: omp
           session: 37b5b5c6-fd54-4b00-83f7-85556764c200
+          returned: '2026-12-25T06:25:18+00:00'
+          outcome: done
+        evidence:
+          followup: 856d604f679e919b91cc562a98b0f9e2cda0d31b117c3626d366a0c45f8675c6
   review:
     state: pending
   deliver:

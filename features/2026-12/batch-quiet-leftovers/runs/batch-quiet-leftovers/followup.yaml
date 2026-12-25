@@ -1,0 +1,3 @@
+schema_version: 1
+none: No setting, secret, forge rule or stored file changes; every fix is proven by
+  tests on synthetic repos, and the operator said the tests and CI are enough.
