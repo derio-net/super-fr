@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-small-gate-edges
+captures:
+- host: h-6dcb2e56
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T09:45:16+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+    unavailable: reader failed

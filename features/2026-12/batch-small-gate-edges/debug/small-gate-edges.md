@@ -50,3 +50,18 @@ From the same question round as op-three-causes, where the operator chose statin
 ### proc-2231 · decision · #2231: of proc:// only /kill and /mode pass from the base checkout
 
 From the same question round as op-three-causes. agent:// messages pass; text typed into a running service stays refused, since it can reach a shell the shell gate never sees. local://, cfg://, ssh://, mcp://, conflict:// and vault:// stay refused: each may name a file or a target fr cannot tell.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2231 created=2026-12-25T09:45:14+00:00 state=fixed -->
+### fix-2231 · finding [fixed] · write passes agent:// messages and proc:// kill and mode, and nothing else
+
+paths.ts NO_FILE is a closed pattern used by the write extractor alone, and only when every named target matches. gate.test.ts pins 8 addresses that pass and 18 that stay refused, a file:// address of a real base-clone file, a call that also names a real path, and edit, ast_edit and an unknown tool. The committed bundle is rebuilt.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2233 created=2026-12-25T09:45:14+00:00 state=fixed -->
+### fix-2233 · finding [fixed] · A failed push is judged by git's own output, with names taken out
+
+GitError.output holds git's words without the echoed command; push_leased and push_ref_cas classify that. Quoted words, status-line refs and URLs in it are ignored by the denial pattern. test_queue_errors.py pushes fix/unauthorized-retry over a dead port and past a timeout (transient), and pins that real denials beside a hang-up stay denials.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2229 created=2026-12-25T09:45:14+00:00 state=fixed -->
+### fix-2229 · finding [fixed] · newest_code_mtime states the five removals it cannot see
+
+Docstring only, as the operator chose (limit-2229). Each of the five was reproduced first.

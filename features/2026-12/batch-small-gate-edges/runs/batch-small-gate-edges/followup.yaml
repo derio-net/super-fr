@@ -1,0 +1,3 @@
+schema_version: 1
+none: 'The operator answered that nothing is needed: tests drive the built omp extension
+  and a real git push, and no setting, secret or service changes.'
