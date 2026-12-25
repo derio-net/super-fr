@@ -140,3 +140,8 @@ The docstring, the skill and its mirrors no longer promise it, and the help name
 ### d-r8-resolved · finding [fixed] · resolves d-r8: The fr-origins skill still says origins check always exits 0
 
 The skill and its mirrors name exit 2.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved-2 created=2026-12-25T16:23:44+00:00 state=fixed resolves=d-r9 answered_by=operator -->
+### d-r9-resolved-2 · finding [fixed] · resolves d-r9: The cli.md sync tests fail when they run without the rest of the suite
+
+The operator chose to fix it here. The fixture imports the whole triage tree first; both test files pass on their own (21 passed).
