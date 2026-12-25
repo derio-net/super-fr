@@ -79,3 +79,6 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-25T09:56:38+00:00 state=open review_scope=in -->
 ### d-r3 · finding [open] (reviewer: in scope) · newest_code_mtime's staged-only limit says "unstaged and removed", but a plain rm of a staged file still in the index is missed too, and plain git diff names it
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-25T10:27:37+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · ast_edit entries that omp trims, unquotes or splits on ; , or space (e.g. w.ts;/base/a.ts) still pass the gate from a workspace
