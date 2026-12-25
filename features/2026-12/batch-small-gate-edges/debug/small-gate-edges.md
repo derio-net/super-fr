@@ -82,3 +82,6 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-25T10:27:37+00:00 state=open review_scope=in -->
 ### d-r5 · finding [open] (reviewer: in scope) · ast_edit entries that omp trims, unquotes or splits on ; , or space (e.g. w.ts;/base/a.ts) still pass the gate from a workspace
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-25T10:27:51+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · write unwraps [...] twice in omp but once in fr, so [[/base/x]] passes the gate; ~\x/.. is also expanded differently
