@@ -9,12 +9,13 @@ repo: derio-net/super-fr
 rows:
   - id: explainer-video-plays
     capability: explainer-site
-    acceptance: A reader of the fr-goal explainer can play a narrated film about it
-      on the page, seek in it and switch captions on, and nothing is downloaded or played
-      until they ask.
+    acceptance: A reader of the fr-goal explainer sees a player with a poster, and can
+      play a narrated film about it on the page, seek in it and switch captions on;
+      the video file is not fetched and nothing plays until they ask.
     origin:
     - spec:2026-12-explainer-video-pilot#R1
     - spec:2026-12-explainer-video-pilot#R6
+    - spec:2026-12-explainer-video-pilot#R7
     levels: {}
     status: not-implemented
     notes: ''
