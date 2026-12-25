@@ -1319,8 +1319,7 @@ def start_cmd(
         from fr.commands.epic_cmd import admit_run_child, admit_run_issue
 
         admit_run_issue(repo_root, issue)
-        if stealth_ref is None:  # else its epics are in the workspace's tracking clone
-            admit_run_child(repo_root, issue, branch, fetch=not no_fetch)
+        admit_run_child(repo_root, issue, branch, fetch=not no_fetch, to=stealth_ref)
     pin = _repin_or_exit(run_repin.preflight, repo_root, branch)
     try:
         workspace = ensure_run_workspace(

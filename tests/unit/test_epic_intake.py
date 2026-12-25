@@ -21,6 +21,7 @@ from tests.unit.epic_root_repos import (
     Placed,
     commit_placement,
     placed,
+    placement_worktree,
     push_from,
     second_clone,
 )
@@ -395,3 +396,95 @@ def test_a_stealth_start_judges_the_child_in_the_workspace_it_made(
     else:
         assert result.exit_code == 0, result.output
         assert result.output.count("epic: demo#S1") == 1
+
+
+def test_a_start_inside_a_stealth_workspace_that_names_its_ref_is_judged(
+    tmp_path: Path, forge: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r8: the workspace is where the command already runs, so only one check can."""
+    fixture = placed(paths.STEALTH, tmp_path)
+    _seed(fixture, BLOCKED)
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    shipped = tmp_path / "shipped"
+    _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
+    argv = ["run", "start", "cli-only", "--branch", "feat/s", "--issue", "11"]
+    argv += ["--stealth", f"{fixture.remote}@{fixture.branch}"]
+    result = _invoke(fixture.root, shipped, argv)
+    assert result.exit_code == 2 and "Q1 blocks S1" in result.output, result.output
+
+
+CLOSED = f"- merged: {'a' * 40}\n  closeout: true\n"
+BAD_DATE = SPEC.replace("epic:", "made: 2026-13-45\nepic:")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_unreadable_spec_of_a_closed_feature_blocks_nothing_but_proves_nothing(
+    kind: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """Review d-r9: it is frozen, so nobody could correct it. A child that needs it is told."""
+    fixture = placed(kind, tmp_path)
+    _seed(fixture, CHART.replace("| #11 |", "| |"))
+    _push_feature(fixture, tmp_path, {"spec.md": BAD_DATE, "after-merge/merged.yaml": CLOSED})
+    found = _child(fixture.root, "12")
+    assert found.exit_code == 0 and found.stdout.startswith("epic: demo#S2"), found.output
+    refusal, _ = run_intake(fixture.root, 12)
+    assert "S1 (first) is not delivered" in refusal
+    assert "cannot read archived spec 2026-12-x" in refusal
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("theirs", ["removed", "rekeyed", "corrected"])
+def test_what_landed_replaces_a_stale_checkout_copy(
+    kind: str, theirs: str, tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """Review d-r10: the checkout holds the old copy of a spec another host has changed."""
+    fixture = placed(kind, tmp_path)
+    _seed(fixture, CHART)
+    _push_feature(fixture, tmp_path, {"spec.md": BAD_DATE if theirs == "corrected" else SPEC})
+    wt = placement_worktree(fixture)
+    git(wt, "fetch", "-q", "origin")
+    git(wt, "merge", "-q", "--ff-only", f"origin/{fixture.branch}")
+    assert run_intake(fixture.root, 11, "feat/new")[0]
+    clone = tmp_path / "starter"
+    spec = clone / fixture.prefix / OTHER / "spec.md"
+    if theirs == "removed":
+        spec.unlink()
+    else:
+        spec.write_text(SPEC.replace("epic: demo#S1\n", ""))
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", theirs)
+    git(clone, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    refusal, notice = run_intake(fixture.root, 11, "feat/new")
+    assert not refusal and "resume" not in notice
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_work_that_has_not_landed_is_still_found(
+    tmp_path: Path, forge: FakeGhClient, committed: bool
+) -> None:
+    fixture = placed(paths.QUIET, tmp_path)
+    _seed(fixture, CHART)
+    wt = placement_worktree(fixture)
+    for rel, text in {"feature.yaml": FEATURE_YAML, "spec.md": SPEC}.items():
+        path = wt / OTHER / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    if committed:
+        git(wt, "add", "-A")
+        git(wt, "commit", "-qm", "not pushed")
+    assert "resume 2026-12-x on branch feat/x" in run_intake(fixture.root, 11, "feat/new")[0]
+
+
+def test_two_features_on_one_child_do_not_lock_each_other_out(
+    tmp_path: Path, forge: FakeGhClient
+) -> None:
+    """Review d-r11."""
+    fixture = placed(paths.QUIET, tmp_path)
+    _seed(fixture, CHART)
+    twin = {"../y/feature.yaml": FEATURE_YAML.replace("feat/x", "feat/y"), "../y/spec.md": SPEC}
+    _push_feature(fixture, tmp_path, {"spec.md": SPEC, **twin})
+    for branch in ("feat/x", "feat/y"):
+        refusal, notice = run_intake(fixture.root, 11, branch)
+        assert not refusal and "2026-12-x, 2026-12-y" in notice
+    refusal, _ = run_intake(fixture.root, 11, "feat/new")
+    assert "2026-12-x on branch feat/x, 2026-12-y on branch feat/y" in refusal

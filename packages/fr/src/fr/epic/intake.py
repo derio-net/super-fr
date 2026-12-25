@@ -169,32 +169,51 @@ class Work:
     """Archived specs that cannot be read, so cannot prove a needed child delivered."""
 
 
+def _unlanded(path: Path, ref: str) -> bool:
+    """Whether the checkout's file at *path* holds work that *ref* does not have: a commit of
+    its own, or a change git has not committed. A copy outside the clone of *ref* is no work."""
+    try:
+        ahead = git_answer(path.parent, "log", "-1", "--format=%h", f"{ref}..HEAD", "--", path.name)
+        if ahead.returncode != 0:
+            return False
+        dirty = git_answer(path.parent, "status", "--porcelain", "--", path.name)
+    except GitUnavailableError as e:
+        raise EpicError(f"cannot tell whether {path} has landed: {e}") from e
+    return bool(ahead.stdout.strip() or dirty.stdout.strip())
+
+
 def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
-    """The work on *child*'s epic. A live spec that cannot be read may name the child, so it is
-    refused."""
+    """The work on *child*'s epic. What landed decides for every spec it holds; the checkout
+    adds only a spec that has not landed yet, never a copy the ref has since removed or changed.
+    A live spec that cannot be read may name the child, so it is refused."""
     layout = layout_for(root, read_only=True)
     here = read_specs(root)
     try:
-        there = landed_specs(view) if view.ref is not None else Specs([], [], [])
+        there = landed_specs(view) if view.ref is not None else Specs([], [], [], set())
         features = [*layout.features()]
         if isinstance(view, PlacementView):
             features += view.layout().features()
     except SettingsError as e:
         raise EpicError(f"cannot read the specs: {e}") from e
-    unread = [*there.unread, *here.unread]
+
+    def own(name: str, path: Path) -> bool:
+        return name not in there.names and (view.ref is None or _unlanded(path, view.ref))
+
+    unread = [*there.unread, *(u for u in here.unread if own(u.name, u.path))]
     for spec in unread:
         if not spec.archived:
             raise EpicError(
                 f"cannot tell whether {child.key} is started: spec {spec.name}: {spec.why}"
             )
-    links = [link for link in (*there.links, *here.links) if link.epic == child.slug]
-    named = [
-        (spec_name(layout, link.path) if link.path.is_absolute() else link.path.name, link.archived)
-        for link in links
-        if link.sub_feature == child.sub.id
-    ]
-    done = {name for name, archived in named if archived}
-    live = sorted({name for name, _ in named} - done)
+    named = [(link.path.name, link) for link in there.links if link.epic == child.slug]
+    for link in here.links:
+        name = spec_name(layout, link.path)
+        if link.epic == child.slug and own(name, link.path):
+            named.append((name, link))
+    links = [link for _, link in named]
+    of_child = [(name, link.archived) for name, link in named if link.sub_feature == child.sub.id]
+    done = {name for name, archived in of_child if archived}
+    live = sorted({name for name, _ in of_child} - done)
     merged = {f.id for f in features if f.records}
     elsewhere = {
         f.id: f.branch for f in features if f.id in live and f.id not in merged and f.branch
@@ -229,8 +248,8 @@ def run_intake(
     if reasons:
         reasons += [f"cannot read archived spec {u.name}: {u.why}" for u in work.unread]
         return f"{where}, which is not ready to start: {'; '.join(reasons)}", ""
-    for spec, on in work.elsewhere.items():
-        if on != branch:
-            return f"{where}, which is already started: resume {spec} on branch {on}", ""
+    if work.elsewhere and branch not in work.elsewhere.values():
+        going = ", ".join(f"{spec} on branch {on}" for spec, on in work.elsewhere.items())
+        return f"{where}, which is already started: resume {going}", ""
     resume = f"; already started, resume {', '.join(work.live)}" if work.live else ""
     return "", f"{where}: put `epic: {child.key}` in its spec's front matter{resume}"

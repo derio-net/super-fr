@@ -21,7 +21,7 @@ import typer
 
 from fr._hosts import origin_slug
 from fr.artifacts.layout import layout_for
-from fr.artifacts.paths import outside_repo
+from fr.artifacts.paths import STEALTH, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic import publish
 from fr.epic.check import check_epic, check_spec_links, load_epic
@@ -189,11 +189,20 @@ def admit_run_issue(root: Path, number: int) -> None:
 
 
 def admit_run_child(
-    root: Path, number: int, branch: str, *, fetch: bool, base: Path | None = None
+    root: Path,
+    number: int,
+    branch: str,
+    *,
+    fetch: bool,
+    base: Path | None = None,
+    to: object = None,
 ) -> None:
     """Refuse (exit 2) a run of *branch* on an epic child that is not ready or is under way on
     another branch; name the epic of one that may start. *base*: *root* is the workspace just
-    made for the run from there, judged only when its epics are not where *base*'s are."""
+    made for the run from there, judged only when its epics are not where *base*'s are. *to*: the
+    stealth ref asked for; the epics are then in a tracking clone, which only the workspace has."""
+    if to is not None and outside_repo(root) != STEALTH:
+        return
     if base is not None and outside_repo(root) == outside_repo(base):
         return
     why, notice = run_intake(root, number, branch, fetch=fetch)

@@ -45,6 +45,7 @@ class UnreadSpec:
     name: str
     why: str
     archived: bool
+    path: Path
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,8 @@ class Specs:
     malformed: list[tuple[Path, str]]
     """Each spec whose `epic:` key is present and malformed, with the reason."""
     unread: list[UnreadSpec]
+    names: set[str]
+    """What every one of them is called, whether it names an epic or not."""
 
 
 def spec_epic(path: Path, text: str | None = None) -> tuple[str, str] | None:
@@ -135,12 +138,13 @@ def spec_name(layout: Layout, path: Path) -> str:
 
 def _sorted_out(specs: Iterable[tuple[Path, str, str | None, bool]]) -> Specs:
     """Each of *specs*: its path, what it is called, its text when already read, archived?"""
-    out = Specs([], [], [])
+    out = Specs([], [], [], set())
     for path, name, text, archived in specs:
+        out.names.add(name)
         try:
             named = spec_epic(path, text)
         except SpecUnreadError as e:
-            out.unread.append(UnreadSpec(name, str(e), archived))
+            out.unread.append(UnreadSpec(name, str(e), archived, path))
         except EpicError as e:
             out.malformed.append((path, str(e)))
         else:
@@ -160,11 +164,15 @@ def landed_specs(view: ArtifactView) -> Specs:
     path is then only the spec's name. `ViewUnreachable` when the ref cannot be read."""
     problems: list[FileProblem] = []
     found: list[tuple[Path, str, str | None, bool]] = []
+    done: dict[str, bool] = {}
     if isinstance(view, PlacementView):
         texts = view.every("spec", problems=problems)
+        wanted = {*texts, *(p.feature for p in problems)}
         for f in view.layout().features():
+            if f.id in wanted:
+                done[f.id] = _closed_out(f.id, (f.records,))
             for text in texts.get(f.id, {}).values():
-                found.append((Path(f.id), f.id, text, _closed_out(f.id, (f.records,))))
+                found.append((Path(f.id), f.id, text, done[f.id]))
     else:
         for kind in ("spec", "spec-archived"):
             for files in view.every(kind, problems=problems).values():
@@ -174,7 +182,10 @@ def landed_specs(view: ArtifactView) -> Specs:
                     if key.endswith(".md") and "/" not in key
                 ]
     out = _sorted_out(found)
-    out.unread.extend(UnreadSpec(p.feature or p.key, p.why, False) for p in problems)
+    for p in problems:
+        name = p.feature or p.key
+        out.names.add(name)
+        out.unread.append(UnreadSpec(name, p.why, done.get(name, False), Path(name)))
     return out
 
 

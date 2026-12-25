@@ -208,6 +208,12 @@ def test_status_names_a_run_it_cannot_read(repo: Path, cursor: bytes, why: str) 
     assert why in line and "a sub-feature shown without a run may have this one" in line
 
 
+def test_a_chart_that_is_not_utf8_is_refused_by_name(repo: Path) -> None:
+    write_epic(repo).write_bytes(EPIC.encode() + b"\xff\n")
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 2 and "cannot read" in result.output, result.output
+
+
 def test_a_damaged_run_and_a_valid_one_are_both_reported(repo: Path) -> None:
     write_epic(repo)
     spec = write_spec(repo, "2026-12-25-first", "demo#S1")
@@ -225,16 +231,21 @@ def test_a_damaged_run_and_a_valid_one_are_both_reported(repo: Path) -> None:
     assert "a-damaged" in line and "month must be in 1..12" in line
 
 
-def test_a_spec_with_an_impossible_date_hides_no_row(repo: Path) -> None:
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [("made: 2026-13-45", "month must be in 1..12"), ("x: " + "[" * 100_000, "recursion")],
+    ids=["impossible-date", "nested"],
+)
+def test_a_spec_that_cannot_be_read_hides_no_row(repo: Path, line: str, why: str) -> None:
     write_epic(repo)
     spec = write_spec(repo, "2026-12-25-first", "demo#S1")
     bad = write_spec(repo, "2026-12-26-bad", "demo#S2")
-    bad.write_text(bad.read_text().replace("fr_schema: 2", "fr_schema: 2\nmade: 2026-13-45"))
+    bad.write_text(bad.read_text().replace("fr_schema: 2", f"fr_schema: 2\n{line}"))
     result = _invoke("status", "demo", "--offline")
     assert result.exit_code == 0, result.output
     assert spec.name in result.stdout
-    [line] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
-    assert bad.name in line and "month must be in 1..12" in line, "S2 is never just unstarted"
+    [said] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
+    assert bad.name in said and why in said, "S2 is never just unstarted"
 
 
 def test_a_chart_with_an_impossible_date_is_refused_without_a_traceback(repo: Path) -> None:
