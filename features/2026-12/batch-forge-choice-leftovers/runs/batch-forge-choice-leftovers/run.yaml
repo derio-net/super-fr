@@ -329,7 +329,59 @@ steps:
           reviewer: ForgeChoiceReviewFour
           findings: url-forge-siblings,forge-fix,registration-fix,earlier-7,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T16:35:28+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T16:35:28+00:00'
+          ticket:
+            id: a0ae7243f2e11f4784320da42f38b53a8002cc09a50ef6071a14028b542a3fc1
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-choice-leftovers
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-forge-choice-leftovers--forge-choice-leftovers
+              followup: followup:2026-12-batch-forge-choice-leftovers
+            effect: agent
+            inputs:
+              debug: ff659a15ece5e725e197d1dd986c660aaf89dc55b95f4d13c3b557f06bba782d
+              followup: 2716702fe2bb624936423c45a9d4a139d86452c2a2fc15f4106c00f13aabf4cc
+            product_head: 7434612d5998e9df1ee2ed724eec43a2a359e9bf
+            code_tree: 658c8cf97a98e7995c29b413926e33a8deeba88e5a08aa02ddea58f952a8cb71
+            changes: []
+            predecessor: c74fd80ede2ca5ee458d60babd2f3a3fa1c010da57282042c7c37e4135b99004
+            revision: 0832684391668c8724d5bacf661d30b64d62818f65ba9161fd0a1d56f8f59fec
+            transitions: []
+          harness: omp
+          session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
