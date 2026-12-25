@@ -127,7 +127,13 @@ driver cannot tell the two apart there). The same holds for the other reads a la
 entry's pull request, a merge-ref proof and its two rules, the patch-id and the succession check an
 approval is judged by, who added its label and when the branch was pushed, an entry's lineage, and
 the merged pull requests that wait on a gate. An approval that fr refused to record is no approval
-anywhere else in the pass: the snapshot asks the same rule, so its batch does not enter the queue. `record_summary`
+anywhere else in the pass: the snapshot asks the same rule, so its batch does not enter the queue.
+The last two reads of this kind are an approved pull request's run cursor and, for a preapproval, the
+login and the settings fr writes under. This list is closed: any other failed read is made again by
+the next pass that reads the repo, at the latest the full pass, as before.
+
+Below the quota floor no pass is a full one, so the pass that read every live repo in its place now
+counts for the 15 minutes. Without that, every later low-quota pass read them all again. `record_summary`
 counts the passes in a row per repo in `pacing.json` (`retrying`: the queue mark and the count), and
 the next pass reads the repos below `QUEUE_TRIES` (10). The count is on disk because the cloud
 driver is a new process on every pass. It starts again when the mark changes, goes when a pass that
@@ -172,7 +178,6 @@ neither marks nor tips.
   packages/fr/src/fr/commands/
 ~   triage_batch_cmd.py       # the notice names the driver's own clone; _now_after reads _now
 ~   triage_cmd.py             # plan_paced_pass hands over marks and tips
-~   placement_cmd.py          # the inventory reads the state repos' new shape
 ~ tests/unit/test_tripwire_drive_pass_boundary.py  # operator_entries.py; no system clock
 ```
 
