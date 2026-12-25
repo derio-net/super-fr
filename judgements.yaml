@@ -33689,6 +33689,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T02:02:35.374226Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45410,6 +45417,13 @@ batches:
     archived: 0
   - kind: closeout
     at: '2026-12-25T01:57:16.321949Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
+  - kind: closeout
+    at: '2026-12-25T02:02:40.900572Z'
     runner: herdr
     handle: w45:pD
     run: 2026-11-30-feat-batch-opencode-child-guard
