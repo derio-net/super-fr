@@ -49,11 +49,12 @@ _SAID: set[str] = set()
 """Lines this process has said, so a command says each once."""
 
 _TIP_FILES: dict[tuple[Path, str | None], frozenset[str]] = {}
+"""`_tip_files` by product checkout and branch; cleared by `fr.config.protection` when it
+fetches a tip or forgets its answers."""
+
 _LACKS: dict[tuple[Path, str], bool] = {}
 """`_origin_lacks_branch` of a stealth space with no clone, asked of the network once: every
 forge lookup reads the profiles."""
-"""`_tip_files` by product checkout and branch; cleared by `fr.config.protection` when it
-fetches a tip or forgets its answers."""
 
 _WHOLE: set[Path] = set()
 """Product checkouts `usable_bytes` found to lack no branch. A refusal is never kept: the
@@ -347,12 +348,15 @@ def _origin_lacks_branch(space: ConfigSpace) -> bool:
 def _harmless_services(product: Path, data: dict[str, Any]) -> dict[str, Any]:
     """The service declarations of *data* that send fr nowhere it would not go without them: a
     service that is off (dropping it would allow what it forbids), and a forge type for the
-    origin's own host."""
-    from fr._hosts import origin_hostname
+    origin's own host, which no file makes another forge when the host is a known one: a client
+    of the wrong type asks its own default host."""
+    from fr._hosts import DEFAULT_HOST_BACKENDS, origin_hostname
 
-    def is_origins(host: object) -> bool:
-        origin = origin_hostname(product)
-        return host is None or (origin is not None and str(host).lower() == origin.lower())
+    def is_origins(type_: object, host: object) -> bool:
+        origin = (origin_hostname(product) or "").lower()
+        if not origin or (host is not None and str(host).lower() != origin):
+            return False
+        return DEFAULT_HOST_BACKENDS.get(origin, type_) == type_
 
     kept = {
         key: data[key]
@@ -360,9 +364,9 @@ def _harmless_services(product: Path, data: dict[str, Any]) -> dict[str, Any]:
         if isinstance(data.get(key), dict) and data[key].get("type") == "none"
     }
     forge = data.get("forge")
-    if isinstance(forge, dict) and is_origins(forge.get("host")):
+    if isinstance(forge, dict) and is_origins(forge.get("type"), forge.get("host")):
         kept["forge"] = forge
-    if "backend" in data and is_origins(data.get("host")):  # version 1
+    if "backend" in data and is_origins(data["backend"], data.get("host")):  # version 1
         kept |= {key: data[key] for key in ("backend", "host") if key in data}
     return kept
 

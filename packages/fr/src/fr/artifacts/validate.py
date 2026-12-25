@@ -238,12 +238,16 @@ def validate_artifact(
             f"version {kind.current_version} — {hint}"
         )
 
+    return _structure_issues(kind, path)
+
+
+def _structure_issues(kind: ArtifactKind, path: Path) -> tuple[ValidationIssue, ...]:
     try:
         problems = kind.validate(path)
     except UnicodeDecodeError as e:
-        return issue(f"is not valid UTF-8 and cannot be read: {e}")
+        problems = [f"is not valid UTF-8 and cannot be read: {e}"]
     except OSError as e:
-        return issue(f"cannot be read: {e}")
+        problems = [f"cannot be read: {e}"]
     return tuple(
         ValidationIssue(kind=kind.name, path=path, message=message) for message in problems
     )
@@ -274,6 +278,7 @@ def _fetched_config_issues(
         top = Path(tmp).resolve()
         try:
             space.snapshot(top)
+            _with_origin_of(repo_root, top)
         except SettingsError as exc:
             degraded._say(f"the repo's configuration was not validated: {exc}")
             return 0, []
@@ -281,10 +286,8 @@ def _fetched_config_issues(
         for kind in kinds:
             paths, stamped = fetched_files(kind.name, top / SPACE_DIR)
             for path in paths:
-                if stamped:
-                    found.extend(validate_artifact(kind, path))
-                else:
-                    found.extend(ValidationIssue(kind.name, path, m) for m in kind.validate(path))
+                judge = validate_artifact if stamped else _structure_issues
+                found.extend(judge(kind, path))
             checked += len(paths)
         if shapes:
             found.extend(_shape_issues(top / SPACE_DIR / "workflows", repo_root))
@@ -294,6 +297,18 @@ def _fetched_config_issues(
             message = issue.message.replace(str(issue.path), shown)
             out.append(ValidationIssue(issue.kind, Path(shown), message))
     return checked, out
+
+
+def _with_origin_of(repo_root: Path, top: Path) -> None:
+    """Make *top* a repository with *repo_root*'s origin: a profiles file that declares no forge
+    is judged against the origin's. The URL is there to be read, so without its credentials."""
+    from fr._hosts import redact_url
+    from fr.git import git_answer
+
+    origin = git_answer(repo_root, "remote", "get-url", "origin")
+    if origin.returncode == 0:
+        git_answer(top, "init", "-q")
+        git_answer(top, "remote", "add", "origin", redact_url(origin.stdout.strip()))
 
 
 def _workflow_issues(repo_root: Path) -> list[ValidationIssue]:

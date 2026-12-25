@@ -420,7 +420,7 @@ def _push_stealth(root: Path, ref: StealthRef, place: Place, sha: str) -> None:
         landed = push_ref_cas(place.repo, "origin", sha, place.ref, expected_old=expected)
     except GitError as e:
         raise SettingsError(
-            f"{COMMAND}: {place.name} {push_verb(e)} the copy: {str(e).strip()}"
+            f"{COMMAND}: {place.name} {push_verb(e)} the copy: {stealth._said(str(e))}"
         ) from e
     if not landed:
         raise SettingsError(f"{COMMAND}: {place.name} moved meanwhile; run `{COMMAND}` again")

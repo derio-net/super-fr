@@ -391,7 +391,8 @@ def init_stealth(root: Path, text: str) -> str:
             f"fr settings init --stealth: {cref.shown} holds {target}/{stealth.TARGET_SETTINGS} "
             f"but {ref.shown} has no {target}/{stealth.LEGACY_TARGET_SETTINGS}: an earlier "
             "write stopped before the old file, which an older fr reads. Finish it from a "
-            f"stealth workspace: `fr isolation up --stealth {ref.shown} --branch <branch>`, "
+            f"stealth workspace: `fr isolation up --stealth {stealth.command_ref(ref.text)} "
+            "--branch <branch>`, "
             f"then `{SYNC_COMMAND}` to preview it and `{SYNC_COMMAND} --yes --expect <tip>`"
         )
     if new is not None:
@@ -426,7 +427,7 @@ def init_stealth(root: Path, text: str) -> str:
     )
     return (
         f"pushed {target}/{stealth.TARGET_SETTINGS} to {cref.shown}{also}: start a run with "
-        f"`fr isolation up --stealth {ref.shown}` (stealth is chosen per run)"
+        f"`fr isolation up --stealth {stealth.command_ref(ref.text)}` (stealth is chosen per run)"
     )
 
 

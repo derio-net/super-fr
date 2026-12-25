@@ -116,6 +116,12 @@ def test_a_config_file_the_configuration_branch_changed_since(tmp_path: Path, mi
     git(ws, "fetch", "-q", "origin")
     record_placement(ws, "quiet")
     assert is_stale(ws) is mine
+    if mine:  # migrate-branch carries no such file, so the refusal must not name it
+        said: list[str] = []
+        with pytest.raises(typer.Exit):
+            _gate(ws, "run", "start", said)
+        assert "pull request to the configuration branch" in "\n".join(said)
+        assert "migrate-branch" not in "\n".join(said)
 
 
 # --- the acceptance pipeline ----------------------------------------------------------------

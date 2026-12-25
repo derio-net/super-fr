@@ -265,6 +265,12 @@ def carried_state(
     if prior is not None and tracking is not None and prior.tracking not in (None, tracking):
         from fr.placement.stealth import shown_ref
 
+        if shown_ref(str(prior.tracking)) == shown_ref(tracking):
+            raise IsolationError(
+                f"{state_path(repo_root, branch)}: this workspace tracks its state in "
+                f"{shown_ref(tracking)} with other credentials in the URL; name the ref as "
+                "`tracking.ref` in the workspace's `.fr-isolation` has it"
+            )
         raise IsolationError(
             f"{state_path(repo_root, branch)}: this workspace tracks its state in "
             f"{shown_ref(str(prior.tracking))}, not {shown_ref(tracking)}; fr will not move "

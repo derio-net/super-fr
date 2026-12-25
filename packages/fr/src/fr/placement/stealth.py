@@ -444,7 +444,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     if create and not (wt / ".git").exists():
         raise SettingsError(
             f"placement stealth: the tracking worktree {wt} is gone; re-create it with "
-            f"`fr isolation up --stealth {ref.shown}` (R24 fail-fast)"
+            f"`fr isolation up --stealth {command_ref(ref.text)}` (R24 fail-fast)"
         )
     if create and ref.text not in _REACHED:
         from fr.placement.quiet import fr_worktree_lock

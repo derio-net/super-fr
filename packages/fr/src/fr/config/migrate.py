@@ -1105,8 +1105,8 @@ def branch_remedy(source: Path) -> str:
     from fr.settings import SettingsError
 
     source = Path(source)
-    products = [e.product_of(source) for e in all_moved() if e.across
-                and source.full_match(f"**/{e.old}")]  # fmt: skip
+    entries = [e for e in all_moved() if e.across and source.full_match(f"**/{e.old}")]
+    products = [entry.product_of(source) for entry in entries]
     if source.parent.name == SPACE_DIR and source.name in QUIET_FILES:
         products.append(source.parent.parent)
     try:
@@ -1114,9 +1114,14 @@ def branch_remedy(source: Path) -> str:
             return ""
     except SettingsError:
         return ""
+    if entries and entries[0].kind == "profiles":
+        return (
+            ". If a branch changed the file, run `fr placement migrate-branch` in its workspace: "
+            "that proposes the change to the configuration branch"
+        )
     return (
-        ". If a branch changed the file, run `fr placement migrate-branch` in its workspace: "
-        "that proposes the change to the configuration branch"
+        ". If a branch changed the file, propose the change in a pull request to the configuration "
+        "branch first, then take the default branch's version of the file on that branch"
     )
 
 

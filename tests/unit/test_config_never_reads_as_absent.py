@@ -147,6 +147,35 @@ def test_a_fresh_clone_validates_the_fetched_configuration(tmp_path: Path) -> No
     assert validate_repo(clone, kind_name="models-config").checked == 1
 
 
+def test_the_fetched_profiles_are_judged_by_the_products_origin(tmp_path: Path) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    text = "schema_version: 3\ntracking: {type: gitlab}\nci: {type: gitlab-ci}\n"
+    _put(root, "fr-config", {"profiles.yaml": text})
+    clone = _clone(tmp_path)
+    git(clone, "remote", "set-url", "origin", "https://u:secret@gitlab.com/o/r.git")
+    assert validate_repo(clone, kind_name="profiles").issues == ()
+    git(clone, "remote", "set-url", "origin", "https://github.com/o/r.git")
+    assert validate_repo(clone, kind_name="profiles").issues != ()
+
+
+def test_a_fetched_file_that_is_not_utf8_is_reported(tmp_path: Path) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    root = make_repo(tmp_path)
+    push_quiet_switch(root, QUIET)
+    wt = tmp_path / "wt"
+    git(root, "worktree", "add", "-q", "--detach", str(wt), "origin/fr-config")
+    (wt / ".fr" / "ci.yaml").write_bytes(b"gate_checks: [\xff]\n")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "bytes")
+    git(wt, "push", "-q", "origin", "HEAD:refs/heads/fr-config")
+    [issue] = validate_repo(_clone(tmp_path)).issues
+    assert "UTF-8" in issue.message and str(issue.path) == "origin/fr-config:.fr/ci.yaml"
+
+
 def test_a_fresh_clone_knows_a_file_that_was_carried(tmp_path: Path) -> None:
     from fr.artifacts import is_stale
 
@@ -234,6 +263,17 @@ def test_a_lenient_caller_keeps_what_only_restricts(
     git(clone, "remote", "set-url", "origin", "https://git.example.com/o/r.git")
     assert resolve_forge(clone, lenient=True).type == "gitlab"
     assert (resolve_services(clone, lenient=True).tracking.type == "none") is not v1
+
+
+@pytest.mark.parametrize(
+    "services", ["schema_version: 3\nforge: {type: gitlab}\n", "backend: gitlab\n"]
+)
+def test_a_lenient_caller_takes_no_other_forge_for_a_known_host(
+    tmp_path: Path, services: str
+) -> None:
+    clone = _partial(tmp_path, {"profiles.yaml": services}, "--depth", "1")
+    git(clone, "remote", "set-url", "origin", "https://github.com/o/r.git")
+    assert resolve_forge(clone, lenient=True).type == "github"
 
 
 def test_a_whole_clone_of_a_repo_placement_reads_its_own_files(

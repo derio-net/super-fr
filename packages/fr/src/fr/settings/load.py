@@ -346,6 +346,7 @@ def _stealth(root: Path) -> EffectiveSettings | None:
         LEGACY_TARGET_SETTINGS,
         QUIET_FORGE,
         TARGET_SETTINGS,
+        command_ref,
         config_ref,
         marker_tracking,
         worktree_path,
@@ -362,7 +363,7 @@ def _stealth(root: Path) -> EffectiveSettings | None:
     if sha is None:
         raise SettingsError(
             f"placement stealth: cannot read the tracking ref {ref.shown} in {wt}; re-run "
-            f"`fr isolation up --stealth {ref.shown}` (R24 fail-fast)"
+            f"`fr isolation up --stealth {command_ref(ref.text)}` (R24 fail-fast)"
         )
     old_text = _show(wt, sha, old_rel)
     cref = config_ref(ref)

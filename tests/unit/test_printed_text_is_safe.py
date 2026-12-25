@@ -211,3 +211,40 @@ def test_a_command_takes_a_ref_as_it_is_or_none_of_it() -> None:
         "/tmp/t@main",
     ):
         assert stealth.command_ref(plain) == plain
+
+
+def test_two_refs_that_differ_in_credentials_are_not_told_apart_by_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.isolation import types
+
+    root = make_repo(tmp_path)
+    kept = types.carried_state(
+        root, "feat/x", root, "dev", "worktree", placement="stealth", tracking=REF.text
+    )
+    types.save_state(kept)
+    with pytest.raises(types.IsolationError) as raised:
+        types.carried_state(
+            root, "feat/x", root, "dev", "worktree", placement="stealth", tracking=REF.shown
+        )
+    assert "other credentials" in str(raised.value)
+    assert TOKEN not in str(raised.value) and "isolation down" not in str(raised.value)
+
+
+def test_a_failed_copy_to_the_tracking_repo_holds_no_credential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from fr.placement import drift
+    from fr.triage import gitseam
+
+    def push(*_a: object, **_k: object) -> bool:
+        raise gitseam.GitError(f"fatal: no access to {URL}")
+
+    root = make_repo(tmp_path)
+    monkeypatch.setattr(stealth, "check_privacy", lambda *_a, **_k: None)
+    monkeypatch.setattr(gitseam, "push_ref_cas", push)
+    place = SimpleNamespace(repo=root, name="the tracking branch", ref="refs/heads/main")
+    said = _said(lambda: drift._push_stealth(root, REF, place, "0" * 40))  # type: ignore[arg-type]
+    assert TOKEN not in said and "git.example.com/o/r.git" in said

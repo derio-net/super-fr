@@ -91,7 +91,7 @@ def place_of(product: Path) -> Place:
         if not (clone / ".git").exists():
             raise ConvertError(
                 f"the tracking worktree {clone} is gone; re-create it with "
-                f"`fr isolation up --stealth {ref.shown}`, then convert"
+                f"`fr isolation up --stealth {stealth.command_ref(ref.text)}`, then convert"
             )
         return Place(placement, product, clone, ref.branch, target, clone,
                      f"{target}/ of {ref.shown}")  # fmt: skip
