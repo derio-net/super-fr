@@ -438,3 +438,608 @@ In a held repo a train member reads as its own readiness does.
 ### earlier-review-e-2-resolved · finding [fixed] · resolves earlier-review-e-2: In a held repo an approved PR that is ejected or on the post-merge-gate waiting list shows "awaiting review", and the waiting one names the operator as mover while its card waits for the queue (phase 1)
 
 The operator moves only when the state is the hold itself; no fallback hint beside a held verdict.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r1 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · fr-wave-driver.md:335 still says `fr triage queue list` reads only collected state and asks the forge nothing; it now makes live forge reads, and the page was only stamped
+
+Lens round 1: fr-wave-driver.md:335 still says `fr triage queue list` reads only collected state and asks the forge nothing; it now makes live forge reads, and the page was only stamped
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r2 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · fr-wave-driver.md:795 says the Batches page works from the collected facts, but it now also reads three live answers at render
+
+Lens round 1: fr-wave-driver.md:795 says the Batches page works from the collected facts, but it now also reads three live answers at render
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r3 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr-triage.md:405 says a dead forge costs one timeout; the code stops per repo, so an org scope pays one timeout per repo
+
+Lens round 1: fr-triage.md:405 says a dead forge costs one timeout; the code stops per repo, so an org scope pays one timeout per repo
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r4 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · fr-triage.md:412 says a watch iteration dropped for a driver writes no facts, page or pacing state; at the looks before render and publish those are already written
+
+Lens round 1: fr-triage.md:412 says a watch iteration dropped for a driver writes no facts, page or pacing state; at the looks before render and publish those are already written
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r5 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r5 · finding [open] (reviewer: in scope) · fr-triage.md:394 says the Need says `label not counted`; the approve-pr Need says "its label does not count" and suppresses the lane Need that has the phrase
+
+Lens round 1: fr-triage.md:394 says the Need says `label not counted`; the approve-pr Need says "its label does not count" and suppresses the lane Need that has the phrase
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r6 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r6 · finding [open] (reviewer: in scope) · fr-triage.md:417 says lanes come only from the run cursor and merged gate labels, against the new text and lanes.py, which also use the judged approval and the driver's CI re-run
+
+Lens round 1: fr-triage.md:417 says lanes come only from the run cursor and merged gate labels, against the new text and lanes.py, which also use the judged approval and the driver's CI re-run
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r7 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-docs-accuracy-r7 · finding [open] (reviewer: out of scope) · The pages imply board approval matches the driver's, but the board does not check the head that was labelled, so a fork PR's label reads approved where the driver never records it
+
+Lens round 1: The pages imply board approval matches the driver's, but the board does not check the head that was labelled, so a fork PR's label reads approved where the driver never records it
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r8 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-docs-accuracy-r8 · finding [open] (reviewer: out of scope) · AGENTS.md:272 says judgements schemas 1–17 are read and 17 is written; line 337 and model.py say 18
+
+Lens round 1: AGENTS.md:272 says judgements schemas 1–17 are read and 17 is written; line 337 and model.py say 18
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r1 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r1 · finding [open] (reviewer: in scope) · A CI re-run the forge refused is known only to the driver's memo, so the board keeps saying the driver re-runs CI and drops the failing-ci Need while the hand-back is unrecorded
+
+Lens round 1: A CI re-run the forge refused is known only to the driver's memo, so the board keeps saying the driver re-runs CI and drops the failing-ci Need while the hand-back is unrecorded
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r2 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r2 · finding [open] (reviewer: in scope) · With no clone or an unfetched base, the unread .fr/ci.yaml gate list becomes a confident red verdict with no note, so a cancelled-only PR shows as failing-ci
+
+Lens round 1: With no clone or an unfetched base, the unread .fr/ci.yaml gate list becomes a confident red verdict with no note, so a cancelled-only PR shows as failing-ci
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r3 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r3 · finding [open] (reviewer: in scope) · board_reads swallows any git error on the current clone and the page says "no local clone here", hiding the real cause and its remedy
+
+Lens round 1: board_reads swallows any git error on the current clone and the page says "no local clone here", hiding the real cause and its remedy
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r1 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r1 · finding [open] (reviewer: in scope) · A token directly after an ANSI colour code escapes masking in fail_forge and board_reads.clean, so admit, issue show and the written board page show it in full
+
+Lens round 1: A token directly after an ANSI colour code escapes masking in fail_forge and board_reads.clean, so admit, issue show and the written board page show it in full
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r2 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-security-r2 · finding [open] (reviewer: out of scope) · The driver queues and builds a PR force-pushed after its approved-fr label although it refused to record that approval, because its snapshot skips labelled_first; the board's read_board copies the same gap and shows it ready
+
+Lens round 1: The driver queues and builds a PR force-pushed after its approved-fr label although it refused to record that approval, because its snapshot skips labelled_first; the board's read_board copies the same gap and shows it ready
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r1 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r1 · finding [open] (reviewer: in scope) · No test covers recollect passing before_write to collect_into; dropping it passes the watch and collect tests, and the watch would overwrite a new driver's facts
+
+Lens round 1: No test covers recollect passing before_write to collect_into; dropping it passes the watch and collect tests, and the watch would overwrite a new driver's facts
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r2 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r2 · finding [open] (reviewer: in scope) · Live-read tests use one repo whose origin always matches; applying this clone's settings to every repo, or sharing one dead forge across repos, passes
+
+Lens round 1: Live-read tests use one repo whose origin always matches; applying this clone's settings to every repo, or sharing one dead forge across repos, passes
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r3 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r3 · finding [open] (reviewer: in scope) · No test covers the driver giving its checkouts to write_backlog; deleting that argument passes every driver and page test run
+
+Lens round 1: No test covers the driver giving its checkouts to write_backlog; deleting that argument passes every driver and page test run
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r4 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r4 · finding [open] (reviewer: in scope) · A hold's text is never tested for masking, nor the fail-closed except in _holds; removing either passes, and a token in settings.yaml does reach the raw reason
+
+Lens round 1: A hold's text is never tested for masking, nor the fail-closed except in _holds; removing either passes, and a token in settings.yaml does reach the raw reason
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r5 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r5 · finding [open] (reviewer: in scope) · Three admit forge-error paths (comments read, second read, forge policy) have no masking test; printing the raw error passes
+
+Lens round 1: Three admit forge-error paths (comments read, second read, forge policy) have no masking test; printing the raw error passes
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r6 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r6 · finding [open] (reviewer: in scope) · The fake forge ignores the commit asked for, so reading check runs at the wrong sha passes all board-read tests
+
+Lens round 1: The fake forge ignores the commit asked for, so reading check runs at the wrong sha passes all board-read tests
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r7 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r7 · finding [open] (reviewer: in scope) · No live-read test has a ci none repo; ignoring ci_none in _reruns or in board_reads passes
+
+Lens round 1: No live-read test has a ci none repo; ignoring ci_none in _reruns or in board_reads passes
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r8 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r8 · finding [open] (reviewer: in scope) · Acceptance row shared-files-same-answer cites a test that no longer exists, and the History phone-width test passes with the CSS rule that fixes the width deleted
+
+Lens round 1: Acceptance row shared-files-same-answer cites a test that no longer exists, and the History phone-width test passes with the CSS rule that fixes the width deleted
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r9 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r9 · finding [open] (reviewer: in scope) · The fake driver in test_triage_kanban_cmd.py has an unused board_reads argument left from the dropped hand-over design
+
+Lens round 1: The fake driver in test_triage_kanban_cmd.py has an unused board_reads argument left from the dropped hand-over design
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r9 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r9 · finding [open] (reviewer: in scope) · fr-triage.md:394 says a push after the label does not count, but the driver counts a later head that cleanly keeps the change (fr-wave-driver.md:124, labelled_head.py:89); only the board does not until the driver records it
+
+Lens round 2: fr-triage.md:394 says a push after the label does not count, but the driver counts a later head that cleanly keeps the change (fr-wave-driver.md:124, labelled_head.py:89); only the board does not until the driver records it
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r10 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r10 · finding [open] (reviewer: in scope) · fr-triage.md:397-403 limits only the settings read to the local clone; the gate checks in .fr/ci.yaml come from it too, so another repo's cancelled-only PR can stay under Failing CI
+
+Lens round 2: fr-triage.md:397-403 limits only the settings read to the local clone; the gate checks in .fr/ci.yaml come from it too, so another repo's cancelled-only PR can stay under Failing CI
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r11 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r11 · finding [open] (reviewer: in scope) · fr-wave-driver.md:797-801 says the Batches page uses the facts and three live answers, against lines 370-372 and board_gated, which also read the last final release and the pass labels at render
+
+Lens round 2: fr-wave-driver.md:797-801 says the Batches page uses the facts and three live answers, against lines 370-372 and board_gated, which also read the last final release and the pass labels at render
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r12 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-docs-accuracy-r12 · finding [open] (reviewer: out of scope) · fr-wave-driver.md:334 says `fr triage queue list` prints the Batches page's lines, but the command passes no gate window, vouch reader or final environments, so gated PRs can read as waiting there only
+
+Lens round 2: fr-wave-driver.md:334 says `fr triage queue list` prints the Batches page's lines, but the command passes no gate window, vouch reader or final environments, so gated PRs can read as waiting there only
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r13 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-docs-accuracy-r13 · finding [open] (reviewer: out of scope) · AGENTS.md:273 says `facts.json` is schema 8; model.py:137 has 26
+
+Lens round 2: AGENTS.md:273 says `facts.json` is schema 8; model.py:137 has 26
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r4 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r4 · finding [open] (reviewer: in scope) · After an ordinary push past the approved-fr label, the board says the patch-id "could not be read" though it never tries, hiding the driver's real reason and the re-label remedy
+
+Lens round 2: After an ordinary push past the approved-fr label, the board says the patch-id "could not be read" though it never tries, hiding the driver's real reason and the re-label remedy
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r5 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r5 · finding [open] (reviewer: in scope) · An unread .fr/ci.yaml still gives a confident red with no note when the base requires some other check, because the new note is added only for an empty gate list
+
+Lens round 2: An unread .fr/ci.yaml still gives a confident red with no note when the base requires some other check, because the new note is added only for an empty gate list
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r3 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r3 · finding [open] (reviewer: in scope) · redact's colour-code pattern misses other terminal sequences (ESC[?25h, ESC[>4;2m, ESC(B), so a token directly after one is still printed in full
+
+Lens round 2: redact's colour-code pattern misses other terminal sequences (ESC[?25h, ESC[>4;2m, ESC(B), so a token directly after one is still printed in full
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r4 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-security-r4 · finding [open] (reviewer: out of scope) · safe_reason strips control characters before it redacts, so a token directly after a colour code is stored and shown in full in the queue's waiting reasons
+
+Lens round 2: safe_reason strips control characters before it redacts, so a token directly after a colour code is stored and shown in full in the queue's waiting reasons
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r5 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r5 · finding [open] (reviewer: in scope) · The board's note for an unread push record is garbled ("the pushes's branch") because the shorter replacement in _approvals runs first and leaves the second one dead
+
+Lens round 2: The board's note for an unread push record is garbled ("the pushes's branch") because the shorter replacement in _approvals runs first and leaves the second one dead
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r10 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r10 · finding [open] (reviewer: in scope) · The driver's re-run memo is tested only at its two ends; dropping it in write_board, write_backlog or board_reads, or dropping its done runs, passes, and the page says "re-run CI" again for a re-run the forge refused
+
+Lens round 2: The driver's re-run memo is tested only at its two ends; dropping it in write_board, write_backlog or board_reads, or dropping its done runs, passes, and the page says "re-run CI" again for a re-run the forge refused
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r11 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r11 · finding [open] (reviewer: in scope) · No test covers write_board, write_backlog or queue list handing ci_none to the live reads; dropping it passes, and a ci none repo's delivered PR leaves the Reviewer lane
+
+Lens round 2: No test covers write_board, write_backlog or queue list handing ci_none to the live reads; dropping it passes, and a ci none repo's delivered PR leaves the Reviewer lane
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r12 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r12 · finding [open] (reviewer: in scope) · The note for a PR base this clone never fetched has no test; removing that check passes and the PR shows red with no reason
+
+Lens round 2: The note for a PR base this clone never fetched has no test; removing that check passes and the PR shows red with no reason
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r13 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r13 · finding [open] (reviewer: in scope) · The driver snapshot's labelled-head rule is tested only for a refusal; losing the patch-id passes, so a preview would plan a cleanly updated approved PR as unapproved
+
+Lens round 2: The driver snapshot's labelled-head rule is tested only for a refusal; losing the patch-id passes, so a preview would plan a cleanly updated approved PR as unapproved
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r14 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r14 · finding [open] (reviewer: in scope) · views.py:611 hides a merge-stopped PR from Needs you now while the driver re-runs its CI, though its card is in the Reviewer lane; no test covers it and deleting the line passes
+
+Lens round 2: views.py:611 hides a merge-stopped PR from Needs you now while the driver re-runs its CI, though its card is in the Reviewer lane; no test covers it and deleting the line passes
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r14 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r14 · finding [open] (reviewer: in scope) · fr-wave-driver.md:335 and the command's docstring say `fr triage queue list` changes nothing, but since the r12 fix it runs `git fetch --force --tags origin` in the operator's clone on every run there (release_facts.py:53)
+
+Lens round 3: fr-wave-driver.md:335 and the command's docstring say `fr triage queue list` changes nothing, but since the r12 fix it runs `git fetch --force --tags origin` in the operator's clone on every run there (release_facts.py:53)
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r15 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r15 · finding [open] (reviewer: in scope) · fr-triage.md:410 says a dead forge costs one timeout per repo, but board_gated's tag fetch and per-PR vouch and typed reads bypass that stop, so each merged gated PR can add its own timeout
+
+Lens round 3: fr-triage.md:410 says a dead forge costs one timeout per repo, but board_gated's tag fetch and per-PR vouch and typed reads bypass that stop, so each merged gated PR can add its own timeout
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r16 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r16 · finding [open] (reviewer: in scope) · fr-triage SKILL.md:102 and :105 still say `queue list` reads only the collected state and the lanes come from the cursor and gate labels alone, which this change made untrue and fixed only on the pages
+
+Lens round 3: fr-triage SKILL.md:102 and :105 still say `queue list` reads only the collected state and the lanes come from the cursor and gate labels alone, which this change made untrue and fixed only on the pages
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r6 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r6 · finding [open] (reviewer: in scope) · With no clone or an unfetched base, a PR that really failed (no cancelled check) now gets a note saying whether it failed only on cancelled jobs is unknown, which is false and hides the PRs where the doubt is real
+
+Lens round 3: With no clone or an unfetched base, a PR that really failed (no cancelled check) now gets a note saying whether it failed only on cancelled jobs is unknown, which is false and hides the PRs where the doubt is real
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r7 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r7 · finding [open] (reviewer: in scope) · fr triage queue list now runs git fetch --force --tags in the operator's clone on every call, overwriting local tags and able to stall, while its docstring and explainer say it writes and changes nothing
+
+Lens round 3: fr triage queue list now runs git fetch --force --tags in the operator's clone on every call, overwriting local tags and able to stall, while its docstring and explainer say it writes and changes nothing
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r6 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r6 · finding [open] (reviewer: in scope) · redact's widened escape pattern takes a secret's first letter as the end of a bare ESC or a cut-off ESC[, so a token or Authorization header directly after one is printed in full, which it was not before the feature
+
+Lens round 3: redact's widened escape pattern takes a secret's first letter as the end of a bare ESC or a cut-off ESC[, so a token or Authorization header directly after one is printed in full, which it was not before the feature
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r15 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r15 · finding [open] (reviewer: in scope) · No test covers queue list passing the gate window, vouch reader and final environments; dropping both arguments passes, and gated PRs would again read as waiting there only
+
+Lens round 3: No test covers queue list passing the gate window, vouch reader and final environments; dropping both arguments passes, and gated PRs would again read as waiting there only
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r16 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r16 · finding [open] (reviewer: in scope) · Since the fix, two queue list unit tests run a real `git fetch --force --tags origin` in the developer's own checkout, because board_gated is not stubbed
+
+Lens round 3: Since the fix, two queue list unit tests run a real `git fetch --force --tags origin` in the developer's own checkout, because board_gated is not stubbed
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r17 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-docs-accuracy-r17 · finding [open] (reviewer: out of scope) · `fr triage queue list` explains a gated PR's `waiting` line with "this view reads it only from the clone it runs in" (views.py:178), but the command never reads the last final release, as fr-wave-driver.md:338 says, so the reason is false inside the right clone
+
+Lens round 4: `fr triage queue list` explains a gated PR's `waiting` line with "this view reads it only from the clone it runs in" (views.py:178), but the command never reads the last final release, as fr-wave-driver.md:338 says, so the reason is false inside the right clone
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r8 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r8 · finding [open] (reviewer: in scope) · When the gate list read raises (a 403 on the required checks, a malformed .fr/ci.yaml), a PR that really failed still gets a note saying its CI was not read and the cause is unknown, both false, instead of naming the gate list
+
+Lens round 4: When the gate list read raises (a 403 on the required checks, a malformed .fr/ci.yaml), a PR that really failed still gets a note saying its CI was not read and the cause is unknown, both false, instead of naming the gate list
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r9 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-errors-r9 · finding [open] (reviewer: out of scope) · fr triage queue list, run in the repo's own clone, says a gated PR waits because this view reads the last final release only from the clone it runs in, though the command never reads it
+
+Lens round 4: fr triage queue list, run in the repo's own clone, says a gated PR waits because this view reads the last final release only from the clone it runs in, though the command never reads it
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r7 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r7 · finding [open] (reviewer: in scope) · redact's raw first pass cuts a multi-part colour code at its `;`, so a token after `token=ESC[0;31m` or `Bearer ESC[1;32m` is printed in full by redact and safe_reason, which the third round masked
+
+Lens round 4: redact's raw first pass cuts a multi-part colour code at its `;`, so a token after `token=ESC[0;31m` or `Bearer ESC[1;32m` is printed in full by redact and safe_reason, which the third round masked
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r8 created=2026-12-25T12:09:22+00:00 state=open review_scope=out -->
+### earlier-l-security-r8 · finding [open] (reviewer: out of scope) · an opaque secret after `token=` or `Authorization: Bearer` and a multi-part colour code is printed in full, before this feature and now, because the value patterns stop at the `;` inside the escape sequence
+
+Lens round 4: an opaque secret after `token=` or `Authorization: Bearer` and a multi-part colour code is printed in full, before this feature and now, because the value patterns stop at the `;` inside the escape sequence
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r17 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r17 · finding [open] (reviewer: in scope) · No test covers the unread-gate-list note for a re-run already under way (`wait`): narrowing the condition to `rerun` passes every test, and such a PR would show red with no note
+
+Lens round 4: No test covers the unread-gate-list note for a re-run already under way (`wait`): narrowing the condition to `rerun` passes every test, and such a PR would show red with no note
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r18 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r18 · finding [open] (reviewer: in scope) · `fr triage queue list` now says of every repo's unread last final release "the Batches page does [read it]" (triage_queue_cmd.py:342), but that page reads it only for the repo whose clone it runs in (triage_kanban_cmd.py:423-430, fr-wave-driver.md:371-373), so for another repo of the scope the pointer is false
+
+Lens round 5: `fr triage queue list` now says of every repo's unread last final release "the Batches page does [read it]" (triage_queue_cmd.py:342), but that page reads it only for the repo whose clone it runs in (triage_kanban_cmd.py:423-430, fr-wave-driver.md:371-373), so for another repo of the scope the pointer is false
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r9 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r9 · finding [open] (reviewer: in scope) · the shared issue-reference parser's refusals are printed unredacted, so `fr triage issue show` (which main masks) and `fr triage admit` print a credential carried in a mistyped issue URL's userinfo or `access_token=` query
+
+Lens round 5: the shared issue-reference parser's refusals are printed unredacted, so `fr triage issue show` (which main masks) and `fr triage admit` print a credential carried in a mistyped issue URL's userinfo or `access_token=` query
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r18 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r18 · finding [open] (reviewer: in scope) · No test covers the reason `fr triage queue list` now gives for a waiting gated PR: with the `gated=` argument removed every test passes and the false "only from the clone it runs in" text returns
+
+Lens round 5: No test covers the reason `fr triage queue list` now gives for a waiting gated PR: with the `gated=` argument removed every test passes and the false "only from the clone it runs in" text returns
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r10 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-errors-r10 · finding [open] (reviewer: in scope) · `fr triage issue show --repo <URL with a credential>` prints the credential in its refusal, which origin/main masked; a URL's `#access_token=` fragment is printed too
+
+Lens round 6: `fr triage issue show --repo <URL with a credential>` prints the credential in its refusal, which origin/main masked; a URL's `#access_token=` fragment is printed too
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r10 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-security-r10 · finding [open] (reviewer: in scope) · `fr triage issue show` still prints a credential that main masks when it stands in a `--repo` URL (a pasted remote URL) or after `#access_token=`, because `check_repo` and the "is not an issue" refusal repeat the text and the r9 guard looks only at the reference for `@` or `?`; `fr triage admit` prints it from the fragment and from a `--host` URL's query
+
+Lens round 6: `fr triage issue show` still prints a credential that main masks when it stands in a `--repo` URL (a pasted remote URL) or after `#access_token=`, because `check_repo` and the "is not an issue" refusal repeat the text and the r9 guard looks only at the reference for `@` or `?`; `fr triage admit` prints it from the fragment and from a `--host` URL's query
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r19 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r19 · finding [open] (reviewer: in scope) · The credential test for refused references has no `--repo` or URL-fragment case, and both still print the secret, which main masked
+
+Lens round 6: The credential test for refused references has no `--repo` or URL-fragment case, and both still print the secret, which main masked
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r19 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-docs-accuracy-r19 · finding [open] (reviewer: in scope) · fr-triage.md:403-405 says any repo whose git settings ask shows its queue as held, but board_reads._holds only checks repos with an open batch PR, so a queue holding only operator-added PRs shows no hold and no note while the driver holds it
+
+Lens round 7: fr-triage.md:403-405 says any repo whose git settings ask shows its queue as held, but board_reads._holds only checks repos with an open batch PR, so a queue holding only operator-added PRs shows no hold and no note while the driver holds it
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r20 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### earlier-l-tests-r20 · finding [open] (reviewer: in scope) · The credential test's query and fragment cases use only names `redact` already masks, so dropping `?` and `=` from the refusal check passes every test
+
+Lens round 7: The credential test's query and fragment cases use only names `redact` already masks, so dropping `?` and `=` from the refusal check passes every test
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r21 created=2026-12-25T12:09:22+00:00 state=open review_scope=in -->
+### l-tests-r21 · finding [open] (reviewer: in scope) · No test covers an operator request that is over (removed, landed, closed or another scope's), so showing a false "queue is held" Need for an empty queue passes every test
+
+Lens round 8: No test covers an operator request that is over (removed, landed, closed or another scope's), so showing a false "queue is held" Need for an empty queue passes every test
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-25T12:09:22+00:00 -->
+### lens-review-1 · review · lens reviews: 8 rounds, 60 findings
+
+Four fresh reviewers a round, one lens each (docs-accuracy, errors, security, tests). Rounds 1 to 7 led to fixes, each reviewed by the next round. Round 8, on 2f5561215a, raised one test gap.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r1-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r1 -->
+### earlier-l-docs-accuracy-r1-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r1: fr-wave-driver.md:335 still says `fr triage queue list` reads only collected state and asks the forge nothing; it now makes live forge reads, and the page was only stamped
+
+The paragraph says it reads the live answers too and prints what it could not read; the stamp line is gone, the page is edited.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r2-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r2 -->
+### earlier-l-docs-accuracy-r2-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r2: fr-wave-driver.md:795 says the Batches page works from the collected facts, but it now also reads three live answers at render
+
+The page names the three live answers.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r3-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r3 -->
+### earlier-l-docs-accuracy-r3-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r3: fr-triage.md:405 says a dead forge costs one timeout; the code stops per repo, so an org scope pays one timeout per repo
+
+One timeout per repo.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r4-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r4 -->
+### earlier-l-docs-accuracy-r4-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r4: fr-triage.md:412 says a watch iteration dropped for a driver writes no facts, page or pacing state; at the looks before render and publish those are already written
+
+The page and the docstring say what is already written stays.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r5-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r5 -->
+### earlier-l-docs-accuracy-r5-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r5: fr-triage.md:394 says the Need says `label not counted`; the approve-pr Need says "its label does not count" and suppresses the lane Need that has the phrase
+
+The Need is described by its own words.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r6-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r6 -->
+### earlier-l-docs-accuracy-r6-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r6: fr-triage.md:417 says lanes come only from the run cursor and merged gate labels, against the new text and lanes.py, which also use the judged approval and the driver's CI re-run
+
+The lane sentence names the approval and the re-run.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r7-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r7 -->
+### earlier-l-docs-accuracy-r7-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r7: The pages imply board approval matches the driver's, but the board does not check the head that was labelled, so a fork PR's label reads approved where the driver never records it
+
+Fixed here with l-security-r2: the board and the driver judge a first label by one rule, `approval.first_refusal`, the head included.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r8-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r8 -->
+### earlier-l-docs-accuracy-r8-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r8: AGENTS.md:272 says judgements schemas 1–17 are read and 17 is written; line 337 and model.py say 18
+
+The numbers are gone from the Batches paragraph; the one statement is in the waves paragraph.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r1-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r1 -->
+### earlier-l-errors-r1-resolved · finding [fixed] · resolves earlier-l-errors-r1: A CI re-run the forge refused is known only to the driver's memo, so the board keeps saying the driver re-runs CI and drops the failing-ci Need while the hand-back is unrecorded
+
+The driver's pages get a copy of its re-run memo, so a re-run the forge refused reads as red there. A page rendered outside the driver cannot know of a refusal the driver has not recorded.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r2-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r2 -->
+### earlier-l-errors-r2-resolved · finding [fixed] · resolves earlier-l-errors-r2: With no clone or an unfetched base, the unread .fr/ci.yaml gate list becomes a confident red verdict with no note, so a cancelled-only PR shows as failing-ci
+
+A note says that .fr/ci.yaml was not read, and why.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r3-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r3 -->
+### earlier-l-errors-r3-resolved · finding [fixed] · resolves earlier-l-errors-r3: board_reads swallows any git error on the current clone and the page says "no local clone here", hiding the real cause and its remedy
+
+Only NotAClone reads as no clone; any other git error is in the note.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r1-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r1 -->
+### earlier-l-security-r1-resolved · finding [fixed] · resolves earlier-l-security-r1: A token directly after an ANSI colour code escapes masking in fail_forge and board_reads.clean, so admit, issue show and the written board page show it in full
+
+`redact` puts an edge after a terminal sequence, so every mask matches behind it; unit tests and the scenario have the token right after the colour code.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r2-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r2 -->
+### earlier-l-security-r2-resolved · finding [fixed] · resolves earlier-l-security-r2: The driver queues and builds a PR force-pushed after its approved-fr label although it refused to record that approval, because its snapshot skips labelled_first; the board's read_board copies the same gap and shows it ready
+
+Small enough to fix here, as the brief asks for small findings: the snapshot that plans the queue judges a first label by `approval.first_refusal` (adder and labelled head), and so does the board. A drive test fails without it.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r1-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r1 -->
+### earlier-l-tests-r1-resolved · finding [fixed] · resolves earlier-l-tests-r1: No test covers recollect passing before_write to collect_into; dropping it passes the watch and collect tests, and the watch would overwrite a new driver's facts
+
+A test calls the real recollect.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r2-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r2 -->
+### earlier-l-tests-r2-resolved · finding [fixed] · resolves earlier-l-tests-r2: Live-read tests use one repo whose origin always matches; applying this clone's settings to every repo, or sharing one dead forge across repos, passes
+
+A two-repo test: one clone, one client per URL, one dead forge.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r3-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r3 -->
+### earlier-l-tests-r3-resolved · finding [fixed] · resolves earlier-l-tests-r3: No test covers the driver giving its checkouts to write_backlog; deleting that argument passes every driver and page test run
+
+The Backlog spy checks the driver's clones and memo.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r4-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r4 -->
+### earlier-l-tests-r4-resolved · finding [fixed] · resolves earlier-l-tests-r4: A hold's text is never tested for masking, nor the fail-closed except in _holds; removing either passes, and a token in settings.yaml does reach the raw reason
+
+A hold test with a token in the settings and one with a failing read.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r5-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r5 -->
+### earlier-l-tests-r5-resolved · finding [fixed] · resolves earlier-l-tests-r5: Three admit forge-error paths (comments read, second read, forge policy) have no masking test; printing the raw error passes
+
+A parametrised test over the comments, the second read and the policy.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r6-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r6 -->
+### earlier-l-tests-r6-resolved · finding [fixed] · resolves earlier-l-tests-r6: The fake forge ignores the commit asked for, so reading check runs at the wrong sha passes all board-read tests
+
+The fake answers only for the PRs' heads.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r7-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r7 -->
+### earlier-l-tests-r7-resolved · finding [fixed] · resolves earlier-l-tests-r7: No live-read test has a ci none repo; ignoring ci_none in _reruns or in board_reads passes
+
+A ci none test for read_board and for the wiring.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r8-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r8 -->
+### earlier-l-tests-r8-resolved · finding [fixed] · resolves earlier-l-tests-r8: Acceptance row shared-files-same-answer cites a test that no longer exists, and the History phone-width test passes with the CSS rule that fixes the width deleted
+
+The row names the test that exists; the History test checks the CSS rule.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r9-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r9 -->
+### earlier-l-tests-r9-resolved · finding [fixed] · resolves earlier-l-tests-r9: The fake driver in test_triage_kanban_cmd.py has an unused board_reads argument left from the dropped hand-over design
+
+The argument is gone; the fake carries the memo the driver reads.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r9-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r9 -->
+### earlier-l-docs-accuracy-r9-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r9: fr-triage.md:394 says a push after the label does not count, but the driver counts a later head that cleanly keeps the change (fr-wave-driver.md:124, labelled_head.py:89); only the board does not until the driver records it
+
+The page says the board does not count such a label until the driver records the approval.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r10-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r10 -->
+### earlier-l-docs-accuracy-r10-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r10: fr-triage.md:397-403 limits only the settings read to the local clone; the gate checks in .fr/ci.yaml come from it too, so another repo's cancelled-only PR can stay under Failing CI
+
+The page names the gate checks beside the settings, and the note.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r11-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r11 -->
+### earlier-l-docs-accuracy-r11-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r11: fr-wave-driver.md:797-801 says the Batches page uses the facts and three live answers, against lines 370-372 and board_gated, which also read the last final release and the pass labels at render
+
+The page also names the last final release and the pass labels.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r12-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r12 -->
+### earlier-l-docs-accuracy-r12-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r12: fr-wave-driver.md:334 says `fr triage queue list` prints the Batches page's lines, but the command passes no gate window, vouch reader or final environments, so gated PRs can read as waiting there only
+
+The page and the docstring name what the list does not read; passing the gate window there fetched tags, so it was taken out again.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r13-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r13 -->
+### earlier-l-docs-accuracy-r13-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r13: AGENTS.md:273 says `facts.json` is schema 8; model.py:137 has 26
+
+The number is gone.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r4-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r4 -->
+### earlier-l-errors-r4-resolved · finding [fixed] · resolves earlier-l-errors-r4: After an ordinary push past the approved-fr label, the board says the patch-id "could not be read" though it never tries, hiding the driver's real reason and the re-label remedy
+
+The board has its own words for a moved head, with the remedy.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r5-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r5 -->
+### earlier-l-errors-r5-resolved · finding [fixed] · resolves earlier-l-errors-r5: An unread .fr/ci.yaml still gives a confident red with no note when the base requires some other check, because the new note is added only for an empty gate list
+
+The note no longer needs an empty gate list.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r3-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r3 -->
+### earlier-l-security-r3-resolved · finding [fixed] · resolves earlier-l-security-r3: redact's colour-code pattern misses other terminal sequences (ESC[?25h, ESC[>4;2m, ESC(B), so a token directly after one is still printed in full
+
+The pattern takes every CSI and two-character sequence.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r4-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r4 -->
+### earlier-l-security-r4-resolved · finding [fixed] · resolves earlier-l-security-r4: safe_reason strips control characters before it redacts, so a token directly after a colour code is stored and shown in full in the queue's waiting reasons
+
+`safe_reason` masks before and after it strips.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r5-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r5 -->
+### earlier-l-security-r5-resolved · finding [fixed] · resolves earlier-l-security-r5: The board's note for an unread push record is garbled ("the pushes's branch") because the shorter replacement in _approvals runs first and leaves the second one dead
+
+The longer replacement runs first; the test checks it.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r10-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r10 -->
+### earlier-l-tests-r10-resolved · finding [fixed] · resolves earlier-l-tests-r10: The driver's re-run memo is tested only at its two ends; dropping it in write_board, write_backlog or board_reads, or dropping its done runs, passes, and the page says "re-run CI" again for a re-run the forge refused
+
+A test renders both pages with a memo.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r11-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r11 -->
+### earlier-l-tests-r11-resolved · finding [fixed] · resolves earlier-l-tests-r11: No test covers write_board, write_backlog or queue list handing ci_none to the live reads; dropping it passes, and a ci none repo's delivered PR leaves the Reviewer lane
+
+A test drives both pages and the list for a ci none repo.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r12-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r12 -->
+### earlier-l-tests-r12-resolved · finding [fixed] · resolves earlier-l-tests-r12: The note for a PR base this clone never fetched has no test; removing that check passes and the PR shows red with no reason
+
+The unfetched base has a case.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r13-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r13 -->
+### earlier-l-tests-r13-resolved · finding [fixed] · resolves earlier-l-tests-r13: The driver snapshot's labelled-head rule is tested only for a refusal; losing the patch-id passes, so a preview would plan a cleanly updated approved PR as unapproved
+
+A preview test with a push that kept the change.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r14-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r14 -->
+### earlier-l-tests-r14-resolved · finding [fixed] · resolves earlier-l-tests-r14: views.py:611 hides a merge-stopped PR from Needs you now while the driver re-runs its CI, though its card is in the Reviewer lane; no test covers it and deleting the line passes
+
+The line is gone, and a test holds the Need.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r14-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r14 -->
+### earlier-l-docs-accuracy-r14-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r14: fr-wave-driver.md:335 and the command's docstring say `fr triage queue list` changes nothing, but since the r12 fix it runs `git fetch --force --tags origin` in the operator's clone on every run there (release_facts.py:53)
+
+The list no longer reads the gate window, so it fetches no tags.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r15-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r15 -->
+### earlier-l-docs-accuracy-r15-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r15: fr-triage.md:410 says a dead forge costs one timeout per repo, but board_gated's tag fetch and per-PR vouch and typed reads bypass that stop, so each merged gated PR can add its own timeout
+
+The sentence is limited to these answers.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r16-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r16 -->
+### earlier-l-docs-accuracy-r16-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r16: fr-triage SKILL.md:102 and :105 still say `queue list` reads only the collected state and the lanes come from the cursor and gate labels alone, which this change made untrue and fixed only on the pages
+
+The skill says both, and the mirrors are regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r6-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r6 -->
+### earlier-l-errors-r6-resolved · finding [fixed] · resolves earlier-l-errors-r6: With no clone or an unfetched base, a PR that really failed (no cancelled check) now gets a note saying whether it failed only on cancelled jobs is unknown, which is false and hides the PRs where the doubt is real
+
+The note appears only where a gate list could make the PR a re-run.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r7-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r7 -->
+### earlier-l-errors-r7-resolved · finding [fixed] · resolves earlier-l-errors-r7: fr triage queue list now runs git fetch --force --tags in the operator's clone on every call, overwriting local tags and able to stall, while its docstring and explainer say it writes and changes nothing
+
+As l-docs-accuracy-r14: no fetch.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r6-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r6 -->
+### earlier-l-security-r6-resolved · finding [fixed] · resolves earlier-l-security-r6: redact's widened escape pattern takes a secret's first letter as the end of a bare ESC or a cut-off ESC[, so a token or Authorization header directly after one is printed in full, which it was not before the feature
+
+`redact` masks the text as it stands first, then with the edges.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r15-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r15 -->
+### earlier-l-tests-r15-resolved · finding [fixed] · resolves earlier-l-tests-r15: No test covers queue list passing the gate window, vouch reader and final environments; dropping both arguments passes, and gated PRs would again read as waiting there only
+
+The arguments are gone; the reason the list gives instead has a test.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r16-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r16 -->
+### earlier-l-tests-r16-resolved · finding [fixed] · resolves earlier-l-tests-r16: Since the fix, two queue list unit tests run a real `git fetch --force --tags origin` in the developer's own checkout, because board_gated is not stubbed
+
+The list no longer fetches, so its tests do not.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r17-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r17 -->
+### earlier-l-docs-accuracy-r17-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r17: `fr triage queue list` explains a gated PR's `waiting` line with "this view reads it only from the clone it runs in" (views.py:178), but the command never reads the last final release, as fr-wave-driver.md:338 says, so the reason is false inside the right clone
+
+The list passes its own reason.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r8-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r8 -->
+### earlier-l-errors-r8-resolved · finding [fixed] · resolves earlier-l-errors-r8: When the gate list read raises (a 403 on the required checks, a malformed .fr/ci.yaml), a PR that really failed still gets a note saying its CI was not read and the cause is unknown, both false, instead of naming the gate list
+
+The doubt is judged before the gate list is read, and the note names the gate list.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r9-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r9 -->
+### earlier-l-errors-r9-resolved · finding [fixed] · resolves earlier-l-errors-r9: fr triage queue list, run in the repo's own clone, says a gated PR waits because this view reads the last final release only from the clone it runs in, though the command never reads it
+
+As l-docs-accuracy-r17.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r7-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r7 -->
+### earlier-l-security-r7-resolved · finding [fixed] · resolves earlier-l-security-r7: redact's raw first pass cuts a multi-part colour code at its `;`, so a token after `token=ESC[0;31m` or `Bearer ESC[1;32m` is printed in full by redact and safe_reason, which the third round masked
+
+A masked value may hold a whole terminal sequence.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r8-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r8 -->
+### earlier-l-security-r8-resolved · finding [fixed] · resolves earlier-l-security-r8: an opaque secret after `token=` or `Authorization: Bearer` and a multi-part colour code is printed in full, before this feature and now, because the value patterns stop at the `;` inside the escape sequence
+
+As l-security-r7; an opaque secret has a case.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r17-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r17 -->
+### earlier-l-tests-r17-resolved · finding [fixed] · resolves earlier-l-tests-r17: No test covers the unread-gate-list note for a re-run already under way (`wait`): narrowing the condition to `rerun` passes every test, and such a PR would show red with no note
+
+A re-run under way has a case.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r18-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r18 -->
+### earlier-l-docs-accuracy-r18-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r18: `fr triage queue list` now says of every repo's unread last final release "the Batches page does [read it]" (triage_queue_cmd.py:342), but that page reads it only for the repo whose clone it runs in (triage_kanban_cmd.py:423-430, fr-wave-driver.md:371-373), so for another repo of the scope the pointer is false
+
+The reason says: in this repo's clone.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r9-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r9 -->
+### earlier-l-security-r9-resolved · finding [fixed] · resolves earlier-l-security-r9: the shared issue-reference parser's refusals are printed unredacted, so `fr triage issue show` (which main masks) and `fr triage admit` print a credential carried in a mistyped issue URL's userinfo or `access_token=` query
+
+A refusal repeats nothing that may hold a credential.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r18-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r18 -->
+### earlier-l-tests-r18-resolved · finding [fixed] · resolves earlier-l-tests-r18: No test covers the reason `fr triage queue list` now gives for a waiting gated PR: with the `gated=` argument removed every test passes and the false "only from the clone it runs in" text returns
+
+A test holds the reason.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-errors-r10-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-errors-r10 -->
+### earlier-l-errors-r10-resolved · finding [fixed] · resolves earlier-l-errors-r10: `fr triage issue show --repo <URL with a credential>` prints the credential in its refusal, which origin/main masked; a URL's `#access_token=` fragment is printed too
+
+One rule, `_quoted`, for the reference, `--repo` and `--host`.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-security-r10-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-security-r10 -->
+### earlier-l-security-r10-resolved · finding [fixed] · resolves earlier-l-security-r10: `fr triage issue show` still prints a credential that main masks when it stands in a `--repo` URL (a pasted remote URL) or after `#access_token=`, because `check_repo` and the "is not an issue" refusal repeat the text and the r9 guard looks only at the reference for `@` or `?`; `fr triage admit` prints it from the fragment and from a `--host` URL's query
+
+As l-errors-r10.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r19-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r19 -->
+### earlier-l-tests-r19-resolved · finding [fixed] · resolves earlier-l-tests-r19: The credential test for refused references has no `--repo` or URL-fragment case, and both still print the secret, which main masked
+
+The cases are in the test.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-docs-accuracy-r19-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-docs-accuracy-r19 -->
+### earlier-l-docs-accuracy-r19-resolved · finding [fixed] · resolves earlier-l-docs-accuracy-r19: fr-triage.md:403-405 says any repo whose git settings ask shows its queue as held, but board_reads._holds only checks repos with an open batch PR, so a queue holding only operator-added PRs shows no hold and no note while the driver holds it
+
+The settings are also read for a queue that holds only an operator's PR; spec R4 says so.
+
+<!-- fr:journal kind=finding scope=plan id=earlier-l-tests-r20-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=earlier-l-tests-r20 -->
+### earlier-l-tests-r20-resolved · finding [fixed] · resolves earlier-l-tests-r20: The credential test's query and fragment cases use only names `redact` already masks, so dropping `?` and `=` from the refusal check passes every test
+
+Two cases with names `redact` does not know.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r21-resolved created=2026-12-25T12:09:22+00:00 state=fixed resolves=l-tests-r21 -->
+### l-tests-r21-resolved · finding [fixed] · resolves l-tests-r21: No test covers an operator request that is over (removed, landed, closed or another scope's), so showing a false "queue is held" Need for an empty queue passes every test
+
+A test-only change, made as the reviewer wrote it in the first commit after this record: a removed request leaves no hold.

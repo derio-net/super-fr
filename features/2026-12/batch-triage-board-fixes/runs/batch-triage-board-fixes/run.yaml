@@ -3,7 +3,7 @@ run: 2026-12-batch-triage-board-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-triage-board-fixes
 started: '2026-12-25T01:20:01+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -740,8 +740,8 @@ steps:
           returned: '2026-12-25T10:02:13+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-25T12:06:17+00:00'
+    state: done
+    at: '2026-12-25T12:09:30+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1157,8 +1157,18 @@ steps:
             predecessor: 14435b16f43aab82c68b85b40be47fac6bc6553cf2ee8a3591a7f758a9f68fa2
             revision: 55b4de4c7553ce4915fe19e44fd9b40d8dba432e022eb2f62231f46b65801839
             transitions: []
+            receipt: 48242411075524139ff7ba4f65fd2192b8dcf4e7b526f91d6b90d6e71cdb82a7
+            results: {}
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T12:09:29+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocsH,errors=LensErrorsH,security=LensSecurityH,tests=LensTestsH
+          findings: l-tests-r21
+          lenses: docs-accuracy=20:none;errors=28:none;security=20:none;tests=36:l-tests-r21
   deliver:
     state: pending
 execution:
