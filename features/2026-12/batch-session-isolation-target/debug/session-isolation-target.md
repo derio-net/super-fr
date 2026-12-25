@@ -85,3 +85,8 @@ test_a_relaunch_that_stops_at_a_dialog_is_a_failure_with_the_hand_command now as
 ### d-r4-resolved · finding [fixed] · resolves d-r4: docs/stations.md says a bad host file stops only `up` and `run start`; it also stops `gc`, `verify-merge` on a reaped branch and batch adopt
 
 The page names every command that must pick a mode; adopt now reads the file only for a new workspace.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-25T07:03:17+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: the fr-brainstorming skill's no-profile HARD STOP exemption, the .claude/rules mirror and AGENTS.md still name only FR_ISOLATION_TARGET, not the hosts.yaml setting
+
+All three name the host file key; the mirrors are regenerated.
