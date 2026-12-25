@@ -180,6 +180,12 @@ def test_pass_kinds() -> None:
     held = replace(fresh, held_for_quota=True)
     assert pass_kind(held, NOW, set(), "d", below_floor=False) == "partial"
     assert pass_kind(held, NOW, set(), "d", below_floor=True) == "quiet"
+    # Below the floor no pass is a full one: the read of every live repo stands for it there,
+    # for 15 minutes, and a full one is still due once the quota is back.
+    low = replace(old, essential_at=NOW - timedelta(minutes=1))
+    assert pass_kind(low, NOW, set(), "d", below_floor=True) == "quiet"
+    assert pass_kind(low, NOW, set(), "d", below_floor=False) == "full"
+    assert pass_kind(low, NOW + FULL_EVERY, set(), "d", below_floor=True) == "essential"
 
 
 def test_plan_pass_narrows_to_changed_and_below_the_floor_to_live_repos() -> None:

@@ -432,10 +432,14 @@ class QueueMixin(DriverState):
                 "for the branch, or give the driver's identity a bypass (fr never makes your "
                 "own credential one)"
             )
-        return queue_refusal(
-            self._queue_block(facts, repo), ci_none=self._ci_none(repo),
-            versioned=facts.config_for(repo).version is not None,
-        ) or self.unattended_hold(repo)  # push-settings-gate R8  # fmt: skip
+        refusal = partial(queue_refusal, self._queue_block(facts, repo),
+                          versioned=facts.config_for(repo).version is not None)  # fmt: skip
+        why = refusal(ci_none=self._ci_none(repo))
+        unread = self._ci_unread.get(repo)
+        if why is not None and unread is not None and refusal(ci_none=True) is None:
+            self._queue_again.add(repo)
+            return f"cannot tell whether {repo} declares `ci none` ({unread}): held"
+        return why or self.unattended_hold(repo)  # push-settings-gate R8
 
     def _landing_hold(self, facts: Facts, repo: str) -> str | None:
         """Why *repo*'s queue may not plan builds and landings (spec 2026-11-26-landing-method

@@ -156,6 +156,7 @@ class DriverState(Protocol):
     _queue_again: set[str]
     _gates_unread: set[str]
     _ci: dict[str, bool]
+    _ci_unread: dict[str, str]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
     _clients: dict[str, GhClient]

@@ -302,6 +302,7 @@ def _preapprove(
     ):
         if off is not None:
             driver._report_once(f"preapprove\0{repo}\0{kind}", f"{repo}#{n} not preapproved: {off}")
+            driver._queue_again.add(repo)  # it may be a failed read of the policy
             return view
     # release-app-hardening-2 R1: the label fr adds is fr's login's; it must hold write
     if not isinstance(mine := self_trusted(driver.trust(facts, repo)), Trusted):

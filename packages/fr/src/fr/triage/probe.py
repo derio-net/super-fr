@@ -257,9 +257,13 @@ def judgements_digest(path: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def full_due(state: PacingState, now: datetime) -> bool:
-    """R11: no `pacing.json` yet, or its last full pass 15 minutes old."""
-    return state.full_at is None or now - state.full_at >= FULL_EVERY
+def full_due(state: PacingState, now: datetime, *, below_floor: bool = False) -> bool:
+    """R11: no `pacing.json` yet, or its last full pass 15 minutes old. *below_floor*, the
+    pass that read every live repo in its place counts too: it cannot be a full one there."""
+    if state.full_at is None:
+        return True
+    last = max(state.full_at, state.essential_at or state.full_at) if below_floor else state.full_at
+    return now - last >= FULL_EVERY
 
 
 def pass_kind(
@@ -270,7 +274,7 @@ def pass_kind(
     pass is essential-only (R7); else full when due (R11), partial otherwise (R10). Above
     the floor after a pass that held its dispatches for the quota, never quiet: those
     dispatches are owed a planned pass (p2-r3)."""
-    due = full_due(state, now)
+    due = full_due(state, now, below_floor=below_floor)
     owed = state.held_for_quota and not below_floor
     if (
         not due
@@ -329,7 +333,7 @@ def plan_pass(
         # The last pass never planned (it failed after its collect, p2-r1): its ETags may be
         # promoted, but the actions it owed were never planned, so nothing is carried.
         changed = set(every)
-    due = full_due(state, now) if full is None else full
+    due = full_due(state, now, below_floor=below_floor) if full is None else full
     kind = pass_kind(state, now, changed, digest, below_floor=below_floor)
     reading = every & frozenset(always)
     if marks is not None:

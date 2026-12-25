@@ -21,7 +21,7 @@ from fr.utc_time import parse_as_utc
 
 PACING_FILE = "pacing.json"
 
-_TIMES = ("full_at", "wait_until", "next_pass_at", "planned_at")
+_TIMES = ("full_at", "essential_at", "wait_until", "next_pass_at", "planned_at")
 
 # A quiet pass builds the drive's `Summary` from the recorded one (R9), so a record is
 # usable only when it has exactly that shape (p2-r7).
@@ -36,6 +36,9 @@ class PacingState:
     # {repo: {probe path: ETag}} — the ETags of the last successful collect (R11).
     etags: dict[str, dict[str, str]] = field(default_factory=dict)
     full_at: datetime | None = None
+    # The last pass below the quota floor that read every live repo because a full one was due:
+    # it stands for that one while the quota stays low.
+    essential_at: datetime | None = None
     wait_until: datetime | None = None
     backoff: int = 0  # R4: consecutive secondary-limit responses
     next_pass_at: datetime | None = None  # R7: the essential-only stretch
@@ -125,6 +128,7 @@ def _from_json(data: object) -> PacingState:
     return PacingState(
         etags={r: dict(v) for r, v in etags.items()},
         full_at=_parsed(data.get("full_at")),
+        essential_at=_parsed_or_none(data.get("essential_at")),
         wait_until=_parsed(data.get("wait_until")),
         backoff=backoff,
         next_pass_at=_parsed(data.get("next_pass_at")),

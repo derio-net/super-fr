@@ -253,6 +253,7 @@ class ReadsMixin(DriverState):
                 self._ci[repo] = self.ports.ci_none_at(checkout)
             except TriageError as exc:
                 self._ci[repo] = False  # an unreadable declaration is not `none`
+                self._ci_unread[repo] = str(exc)
                 self._unreadable(repo, exc)
         return self._ci[repo]
 

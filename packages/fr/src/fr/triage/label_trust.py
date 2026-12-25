@@ -117,7 +117,7 @@ class TrustReader:
         self._perms: dict[str, str | Unread] = {}
         self._changes: dict[int, list[HeadChange] | None | Unread] = {}
 
-    def _unread(self, what: str, exc: Exception) -> Unread:
+    def unread(self, what: str, exc: Exception) -> Unread:
         if self._failed is not None and not isinstance(exc, UnsupportedForgeOperation):
             self._failed()
         return Unread(f"could not read {what}: {exc}")
@@ -127,7 +127,7 @@ class TrustReader:
             try:
                 self._events[number] = list(self.client.label_events(self.repo, number))
             except Exception as exc:  # R3: an unread answer records nothing, never raises
-                self._events[number] = self._unread(
+                self._events[number] = self.unread(
                     f"the label events of PR #{number} in {self.repo}", exc
                 )
         return self._events[number]
@@ -143,7 +143,7 @@ class TrustReader:
             except UnsupportedForgeOperation:
                 self._changes[number] = None
             except Exception as exc:  # R3: an unread answer records nothing, never raises
-                self._changes[number] = self._unread(
+                self._changes[number] = self.unread(
                     f"the pushes of PR #{number}'s branch in {self.repo}", exc
                 )
         return self._changes[number]
@@ -153,7 +153,7 @@ class TrustReader:
             try:
                 self._perms[login] = str(self.client.repo_permission(self.repo, login))
             except Exception as exc:  # R3
-                self._perms[login] = self._unread(f"the permission of {login} on {self.repo}", exc)
+                self._perms[login] = self.unread(f"the permission of {login} on {self.repo}", exc)
         return self._perms[login]
 
 
@@ -176,7 +176,7 @@ def self_trusted(reader: TrustReader) -> Trust:
     try:
         login = str(reader.client.viewer_login())
     except Exception as exc:  # R3
-        return Unread(f"could not read the login fr acts as on {reader.repo}: {exc}")
+        return reader.unread(f"the login fr acts as on {reader.repo}", exc)
     return author_trusted(reader, login)
 
 

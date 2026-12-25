@@ -464,7 +464,7 @@ starts the times over and puts one note on the page, naming the file and the fir
 process that stores the ledger finds such a file, it first moves it to `dwell.json.bad`, which
 replaces an older copy and never rides on the state branch. A ledger that cannot be written is
 one more note, and the page still renders. The times are only as precise as the
-renders: the driver renders on each pass that finds something new, unless the quota is low, so a change is dated at the next render that
+renders: the driver renders on each pass that is not quiet, unless the quota is low, so a change is dated at the next render that
 sees it, and a state shorter than the gap between two renders can go unseen.
 
 Several scopes can work one repo, so a scope **claims** each issue it plans to act on with an

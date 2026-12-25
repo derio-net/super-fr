@@ -136,7 +136,7 @@ class Pacer:
         (`probe.train_tips`) are probed, and their repos are live ones below the floor."""
         now = self._now()
         state = replace(self.state, summary=self.state.summary or {}) if board else self.state
-        full = facts is None or probe.full_due(self.state, now)
+        full = facts is None or probe.full_due(self.state, now, below_floor=essential)
         probes = probe.probe_set(repos, facts, judgements, tips)
         changed, pending = probe.run_probes(forge, probes, state, full=full)
         always = probe.closing_repos(facts, judgements)
@@ -178,6 +178,8 @@ class Pacer:
         state = replace(state, summary=None, judgements_digest=None)
         if plan.only is None:
             state = replace(state, full_at=self._now())
+        elif plan.kind == "essential" and plan.full:
+            state = replace(state, essential_at=self._now())
         self._save(state)
 
     def record_summary(

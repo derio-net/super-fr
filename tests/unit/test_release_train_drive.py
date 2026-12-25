@@ -621,6 +621,7 @@ AGAIN = [
     "not authorized, no record", "default branch unread", "rules unread",
     "read-back", "proof unread", "trust rules unread",
     "entry unread", "approval unread", "label unread", "gates unread",
+    "cursor unread", "ci none unread",
 ]  # fmt: skip
 
 
@@ -655,6 +656,10 @@ def _must_try_again(
         tries.append(why)
         raise TriageError("the grant could not be read")
 
+    def ci_unread(checkout: Any) -> bool:
+        tries.append(why)
+        raise TriageError("could not resolve host")
+
     def paused(self: Any, plan: Any, record: Any, batches: Any) -> Any:
         tries.append(why)
         return queue_exec.pause_landings(plan, "#100 was not read; read again next pass")
@@ -685,6 +690,13 @@ def _must_try_again(
         monkeypatch.setattr(protection, "refusal_at", lambda *a: tries.append(why) or "HTTP 502")
     if why == "label unread":
         monkeypatch.setattr(world, "repo_permission", fails)
+    if why == "cursor unread":
+        monkeypatch.setattr(wave_driver_snapshot, "fact_cursors", lambda queue: {
+            e.batch.id: (tries.append(why) or e.pr.head_oid, None, "unread") for e in queue
+        })  # fmt: skip
+    if why == "ci none unread":
+        world.config["queue"]["ci"] = "none"
+        monkeypatch.setattr(triage_batch_cmd, "ci_none_at", ci_unread)
     if why == "gates unread":  # a gated PR's word on the wave could not be read
         monkeypatch.setattr(wave_driver_snapshot, "gated_reads", lambda *a, **kw: (
             tries.append(why) or {}, {REPO: "HTTP 502"}))  # fmt: skip
