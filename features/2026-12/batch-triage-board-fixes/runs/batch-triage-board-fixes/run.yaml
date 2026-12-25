@@ -687,7 +687,52 @@ steps:
           visual: queue-report-fits-phone:4:a7c9509f2308
           findings: earlier-review-a-1,earlier-review-a-2,earlier-review-a-3,earlier-review-a-4,earlier-review-a-5,earlier-review-a-6,earlier-review-a-7,earlier-review-a-8,earlier-review-a-9,earlier-review-a-10,earlier-review-a-11,earlier-review-a-12,earlier-review-a-13,earlier-review-a-14,earlier-review-b-1,earlier-review-b-2,earlier-review-b-3,earlier-review-b-4,earlier-review-b-5,earlier-review-b-6,earlier-review-b-7,earlier-review-b-8,earlier-review-c-1,earlier-review-c-2,earlier-review-c-3,earlier-review-c-4,earlier-review-d-1,earlier-review-d-2,earlier-review-d-3,earlier-review-e-1,earlier-review-e-2
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-25T10:02:01+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-25T10:02:01+00:00'
+          ticket:
+            id: c5ed2c03c2cd671f55edb4612aab3a213baaad5ca7632ae7df8b55c2c568f84d
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+              journal:plan: journal:plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+            effect: command
+            inputs:
+              plan: 6f9f850d88a36e74769f9acf921c0cdac99552bb59f89a84ebe73ae60d7e8270
+              journal:plan: 3100fdbe9f6b4da401499ddde0103bc2580ec7ff265025b3226cbd03e84c4791
+            product_head: 69eb5d6576035ca6671d8ff54fc08a8582dcb7cb
+            code_tree: 5883284afabf5d6d29265c2f7c1c451d8c315de7901eed967afa51cb748c3396
+            changes: []
+            predecessor: 44938072a0f5a3d006ef52045ffea5812aabc493a030cef76e305c0494c5bd66
+            revision: 22c35bb1c4bd7543983e1851bce28f44b2ade2125208f5d4910aa3b0690cdc68
+            transitions: []
   lens-review:
     state: pending
   deliver:
