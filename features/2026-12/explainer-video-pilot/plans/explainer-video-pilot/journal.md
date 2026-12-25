@@ -338,3 +338,23 @@ PhaseOneReviewer4 ran `publish` with a stand-in on Python 3.9, 3.10 and 3.13, an
 ### p1-r7-resolved · finding [fixed] · resolves p1-r7: `--media-from` fails for the second film, or for a new cut in its own directory (phase 1)
 
 A file that is not in the directory comes from the release; a directory that does not exist is refused.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-5 created=2026-12-25T21:17:15+00:00 phase=1 -->
+### phase-1-review-5 · review · Fifth independent review of phase 1: no findings (phase 1)
+
+PhaseOneReviewer5 ran the tests with every outside connection blocked and logged, and each new test against the code before its fix. It raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8-resolved created=2026-12-25T21:17:15+00:00 phase=1 state=fixed resolves=p1-r8 -->
+### p1-r8-resolved · finding [fixed] · resolves p1-r8: a unit test now contacts github.com (phase 1)
+
+The test builds against a loopback address where nothing listens, and asserts the reason.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9-resolved created=2026-12-25T21:17:15+00:00 phase=1 state=fixed resolves=p1-r9 -->
+### p1-r9-resolved · finding [fixed] · resolves p1-r9: a misnamed file in the preview directory gives only "HTTP Error 404" (phase 1)
+
+The refusal names the directory, the URL and the answer.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10-resolved created=2026-12-25T21:17:15+00:00 phase=1 state=fixed resolves=p1-r10 -->
+### p1-r10-resolved · finding [fixed] · resolves p1-r10: `--help` still describes the old `--media-from` (phase 1)
+
+The help text says what is taken from where.
