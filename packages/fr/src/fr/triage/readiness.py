@@ -195,8 +195,9 @@ def delivered(batch: Batch, pr: LivePr, qs: QueueSnapshot) -> Delivered:
 
 
 def _admission(batch: Batch, pr: LivePr, qs: QueueSnapshot, approved: bool) -> bool:
-    """Wave-merge-queue R3 for a batch entry, before delivered."""
-    if qs.stages.get(batch.id) != "pr-open":
+    """Wave-merge-queue R3 for a batch entry, before delivered. A repo the driver holds
+    (`QueueConfig.hold`, triage-board-fixes R3) admits nothing."""
+    if qs.stages.get(batch.id) != "pr-open" or qs.config.hold:
         return False
     if qs.eligible is not None and batch.id not in qs.eligible:
         return False

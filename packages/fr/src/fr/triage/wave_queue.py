@@ -118,6 +118,10 @@ class QueueConfig:
     # two entries "share" when the planner orders by the files their PRs change
     generated: tuple[str, ...] = ()
     versioned: tuple[str, ...] = ()
+    # triage-board-fixes R3: why the driver would hold this repo's queue (its git settings
+    # ask, or cannot be read), set by the board only; the driver replaces a held repo's plan
+    # itself (`held_plan`). A hold admits nothing and plans one `queue-held`.
+    hold: str = ""
 
 
 _OLD_HOLD_HALT = "hold write refused"
@@ -357,14 +361,17 @@ def _ready(batch: Batch, qs: QueueSnapshot) -> bool:
 
 def queue_held_reason(qs: QueueSnapshot) -> str:
     """Why *qs*'s queue lands nothing now, "" when it may (batch-merge-readiness R5): this
-    scope's queue is halted (R11, R28), or the repo's `.fr/triage.yaml` names no `queue.ci`,
-    so the driver plans no queue for it (R7, R22)."""
+    scope's queue is halted (R11, R28), the repo's `.fr/triage.yaml` names no `queue.ci`,
+    so the driver plans no queue for it (R7, R22), or the board read that the driver holds
+    the repo (`QueueConfig.hold`, triage-board-fixes R3)."""
     from fr.triage.model import queue_release_refusal
 
     if why := queue_release_refusal(qs.config.release):
         return why
     if qs.config.ci is None:
         return "queue not configured: no `queue.ci` in .fr/triage.yaml, so nothing merges"
+    if qs.config.hold:
+        return qs.config.hold
     record = current_record(qs)
     halt = live_halt(record, qs) if record is not None else None
     return f"{halt.state}: {halt.detail}" if halt is not None else ""
@@ -1318,6 +1325,9 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     serves both the operator entries' head Needs (R32) and the view."""
     plan = _plan_queue(qs)
     known = states(qs, _leaving(plan.actions))
+    if qs.config.hold:  # one `queue-held` and nothing else, as `held_plan` leaves it
+        return replace(plan, view=queue_view(plan, qs=qs, known=known),
+                       readiness=_readiness(plan, qs))  # fmt: skip
     needs = () if any(a.kind == "queue-held" for a in plan.actions) else _base_needs(qs)
     named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
     heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
@@ -1348,6 +1358,9 @@ def _plan_queue(qs: QueueSnapshot) -> QueuePlan:
     """gates-and-queue R28: the scope's current record, or a new one on the default branch as
     read now. With neither (no record, and `main` unread or no scope to own a record) nothing
     is built: the ready entries are listed only."""
+    if qs.config.hold:  # the driver's `held_plan`, as the board reads it (triage-board-fixes R3)
+        held = f"{qs.repo}'s merge queue is held: {qs.config.hold}"
+        return QueuePlan(qs.repo, (QueueAction("queue-held", qs.repo, held),))
     record = current_record(qs)
     if record is None:
         if not qs.base or not qs.scope:
