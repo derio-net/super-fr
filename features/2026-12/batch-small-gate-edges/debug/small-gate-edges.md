@@ -178,3 +178,8 @@ unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hi
 ### d-r14 · finding [open] (reviewer: in scope) · ast_edit lists of absolute workspace paths with a space after the separator or quoted entries ($W/a.ts, $W/b.ts) are refused from a base-clone cwd or an unknown base, because raw untrimmed entries are judged; origin/main allowed them
 
 omp trims each part of a list and takes its double quotes off before it uses it; the port also judges the raw part, which looks relative. Three earlier fixes of the same surface (387413b763, 14dc01d0e8, b8652445a1) each drew a new finding on how omp reads a path.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved-2 created=2026-12-25T11:05:36+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved-2 · finding [fixed] · resolves d-r10: ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
+
+listEntries ports omp's own rule: an entry that is there is never split; else on ;, else on , when some part is there, else on spaces when every part is. Seven such names are allowed from the base clone and with no known directory.
