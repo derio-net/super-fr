@@ -674,6 +674,8 @@ steps:
           agent: DriverFixesPhase1Last
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T09:37:09+00:00'
+          outcome: abandoned
   journal-check:
     state: pending
   lens-review:
