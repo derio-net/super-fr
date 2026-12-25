@@ -34488,6 +34488,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T17:56:53.552540Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46914,6 +46921,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T17:56:59.590110Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -49439,6 +49453,16 @@ batches:
     pr: 2251
     head: 1587c22d6aa87ec66a6ab73dca0e4f904ae8b7c9
     patch_id: 1fff1113b394ea4d8dc61295d0001b097104557a
+  - kind: closeout
+    at: '2026-12-25T17:57:29.990077Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-forge-choice-leftovers
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T17:57:35.875162Z'
+    keys:
+    - super-fr#2237
+    - super-fr#2243
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
@@ -54126,6 +54150,28 @@ queues:
   - kind: train_end
     at: '2026-12-25T17:49:00.116149Z'
     detail: 'the train ends: landed forge-choice-leftovers'
+  - kind: queue_merged
+    at: '2026-12-25T17:55:20.561329Z'
+    main: 3954d4f1d785a32653619eba82588dbf1b1a09d9
+  - kind: train_open
+    at: '2026-12-25T17:55:28.018865Z'
+    base: 3954d4f1d785a32653619eba82588dbf1b1a09d9
+    members:
+    - batch: docs-and-validator
+  - kind: queue_built
+    at: '2026-12-25T17:56:29.303209Z'
+    slot: 1
+    sha: c65311db832434f8584cbffade24a1501140529f
+    entry:
+      batch: docs-and-validator
+    head: 99acacadc8e28f48513bd31e782edb4ffd347bce
+    patch_id: 0a2a00cf3b0821c83459944c32b79490b8e3cc14
+    base: 3954d4f1d785a32653619eba82588dbf1b1a09d9
+    parent: 3954d4f1d785a32653619eba82588dbf1b1a09d9
+    release:
+      sha: 210b25dedc7cb56a6b87522b716a5b73197b11c8
+      kind: final
+      version: 11.7.6
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
