@@ -191,7 +191,10 @@ def test_status_offline_prints_a_dash_for_the_issue_state(repo: Path) -> None:
         (b"\xff\xfe", "can't decode"),
         (b"", "no `steps` mapping"),
         (b"run: broken\n", "no `steps` mapping"),
+        (b"created: 2026-13-45\nsteps: {}\n", "month must be in 1..12"),
+        (b"x: " + b"[" * 100_000, "recursion"),
     ],
+    ids=["unclosed", "not-utf8", "empty", "no-steps", "impossible-date", "nested"],
 )
 def test_status_names_a_run_it_cannot_read(repo: Path, cursor: bytes, why: str) -> None:
     write_epic(repo)
@@ -203,6 +206,61 @@ def test_status_names_a_run_it_cannot_read(repo: Path, cursor: bytes, why: str) 
     assert "S1" in result.stdout and "cannot read run" not in result.stdout
     [line] = [ln for ln in result.stderr.splitlines() if "cannot read run broken" in ln]
     assert why in line and "a sub-feature shown without a run may have this one" in line
+
+
+def test_a_spec_with_a_malformed_key_is_named(repo: Path) -> None:
+    write_epic(repo)
+    spec = write_spec(repo, "2026-12-26-bad", "demo/S1")
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    [said] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
+    assert spec.name in said and "demo/S1" in said
+
+
+def test_a_chart_that_is_not_utf8_is_refused_by_name(repo: Path) -> None:
+    write_epic(repo).write_bytes(EPIC.encode() + b"\xff\n")
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 2 and "cannot read" in result.output, result.output
+
+
+def test_a_damaged_run_and_a_valid_one_are_both_reported(repo: Path) -> None:
+    write_epic(repo)
+    spec = write_spec(repo, "2026-12-25-first", "demo#S1")
+    runs = repo / f"{ARTIFACT_ROOT}/runs"
+    runs.mkdir(parents=True)
+    (runs / "a-damaged.yaml").write_text("created: 2026-13-45\nsteps: {}\n")
+    (runs / "b-valid.yaml").write_text(
+        f"steps:\n  brainstorm:\n    emitted:\n      spec: {ARTIFACT_ROOT}/specs/{spec.name}\n"
+    )
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    [first] = [ln for ln in result.stdout.splitlines() if ln.startswith("S1")]
+    assert first.endswith("b-valid")
+    [line] = [ln for ln in result.stderr.splitlines() if "cannot read run" in ln]
+    assert "a-damaged" in line and "month must be in 1..12" in line
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [("made: 2026-13-45", "month must be in 1..12"), ("x: " + "[" * 100_000, "recursion")],
+    ids=["impossible-date", "nested"],
+)
+def test_a_spec_that_cannot_be_read_hides_no_row(repo: Path, line: str, why: str) -> None:
+    write_epic(repo)
+    spec = write_spec(repo, "2026-12-25-first", "demo#S1")
+    bad = write_spec(repo, "2026-12-26-bad", "demo#S2")
+    bad.write_text(bad.read_text().replace("fr_schema: 2", f"fr_schema: 2\n{line}"))
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    assert spec.name in result.stdout
+    [said] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
+    assert bad.name in said and why in said, "S2 is never just unstarted"
+
+
+def test_a_chart_with_an_impossible_date_is_refused_without_a_traceback(repo: Path) -> None:
+    write_epic(repo, text=EPIC.replace("fr_schema: 1", "fr_schema: 1\nmade: 2026-13-45"))
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 2 and "month must be in 1..12" in result.output, result.output
 
 
 def test_status_reads_the_forge_through_the_client(

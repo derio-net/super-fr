@@ -47,11 +47,11 @@ Use the scaffold's tables. Allocate stable positive ids from the chart **and its
 | Table | Contents |
 |-------|----------|
 | Decisions | `D<n>`, current decision and the epic entry id in `Journal`. |
-| Sub-features | `S<n>`, unique slug, existing same-repo issue if any, prerequisites as S ids in `Needs`, independent outcome in `Builds`. |
+| Sub-features | `S<n>`, unique slug, existing same-repo issue if any (stealth: see below), prerequisites as S ids in `Needs`, independent outcome in `Builds`. |
 | Open questions | `Q<n>`, one unresolved choice and affected S ids in `Blocks`. |
 
-Keep `Needs` acyclic. Related work, parents and waves are not prerequisites. Record resolved Q ids in their decision or disposition entries.
-Save the blocking Q row and settle earlier writes before asking. Ask **one consequential question** interactively, with options,
+**Stealth issue cells:** with a parent issue, checks run offline, where a needed child that has an issue is never proved delivered. Leave its `Issue` cell empty (its closed-out spec then proves it), or give the chart no parent and check online. Recover per the guide; never treat an unreadable issue as closed.
+Keep `Needs` acyclic. Related work, parents and waves are not prerequisites. Record resolved Q ids in their decision or disposition entries. Save the blocking Q row and settle earlier writes before asking. Ask **one consequential question** interactively, with options,
 tradeoffs and no preselection. On ambiguity, timeout, cancellation, relay or no observable answer, keep the Q open and say why.
 Never infer intent or count a default, prior reply, publication approval or unverifiable exchange as observed proof.
 
@@ -109,7 +109,7 @@ Only with separate issue read/write authority and compatible tracking, git and i
 After review and landing, compare local chart and delivery evidence with the freshly fetched default or placement tip before each handoff.
 On stale, divergent or uncertain evidence, stop and reconcile with the owner. In `Needs` order read `fr epic status "$slug"`; skip delivered, frozen or closed targets.
 An empty Run cell misses pre-spec work: check active workspaces and pending cursors across branches by child issue and slug. Resume existing work; stop if unsure.
-Immediately before `fr-brainstorming` run `fr epic check "$slug" --ready "$child"` (its S id). For stealth with a parent add `--offline`; require sufficient local proof.
+A request that names only an issue: `fr epic child <issue>` finds its S id, says it is no child, or refuses (exit 2: stop). Immediately before `fr-brainstorming` run `fr epic check "$slug" --ready "$child"` (its S id). For stealth with a parent add `--offline`; require sufficient local proof.
 Stop on unknown issue state, blocking Q, open or unreadable need or any failure, even with other green checks. Never rewrite frozen specs.
 Add `epic: <slug>#S<n>` to the new spec and cite implemented decisions as `epic:<slug>#D<n>`.
 

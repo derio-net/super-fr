@@ -120,7 +120,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only, but `reset` writes configuration). |
 | `fr hosts` | This host: who staffs a repo's stations, and its count of agent sessions. |
 | `fr change` | Change fragments: the bump and release note of a feature. |
-| `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, render, publish, close, edit, save). |
+| `fr epic` | Epics: a charted design with decisions and sub-features (create, check, child, status, render, publish, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest, prove. |
 | `fr tester` | The tester gate: walk a delivered run's post-merge tester steps, or a planless fix's pre-merge ones. |
