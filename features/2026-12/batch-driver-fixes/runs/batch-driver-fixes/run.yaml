@@ -371,8 +371,12 @@ steps:
             code_tree: 9d09df8326daec1e2ff1479efb4f6681c230968d10996d328467f93940625690
             changes: []
             predecessor: 10a94f8520464ee6a05ea0c5c20e3011062286cf41a0d98791c43920e9264143
-            revision: 99ecbf7eaf13f324e876942e1fefa831fda90f97da4395b643a159cbd1b09cd9
-            transitions: []
+            revision: c16af88e6dfc8ca190e134b0553da6d1d8457680c0204fe7c3e4ec8319174a93
+            transitions:
+            - predecessor: 99ecbf7eaf13f324e876942e1fefa831fda90f97da4395b643a159cbd1b09cd9
+              event: claim
+              results: {}
+          agent: DriverFixesPhase1Review
           harness: omp
           session: 331c795e-266e-4ec6-9b41-5081443494a4
   journal-check:
