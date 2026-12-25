@@ -2,3 +2,6 @@ reviewed: 2026-12-25
 pages:
   docs/explainers/fr-devops-gate.md: "#1829: the stage now refuses a run whose plan path leaves the checkout; the stages the page describes are unchanged"
   docs/reference/cli.md: "#1828, #1832: fr ops trust refuses a linked-out probe file and strips control characters; no command, option or help line changed"
+  docs/explainers/fr-exit-gates.md: "#1829: a plan path outside the checkout now holds both ops gates, as any plan fr cannot read already did; the gates the page describes are unchanged"
+  docs/explainers/index.md: "#1829: only how a plan path outside the checkout is refused changed; the index describes no such path"
+  docs/verification-strategies.md: "#1829: strategies and their gates are unchanged; a plan path outside the checkout holds the ops gates like an unreadable plan"
