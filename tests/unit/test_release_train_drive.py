@@ -717,9 +717,15 @@ def _must_try_again(
     monkeypatch.setattr(queue_exec, "land_push", land)
     monkeypatch.setattr(queue_exec, "build", fails)
     monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
-    slot = PENDING if why == "not pushed" else GREEN
+    real_read = wave_driver_queue.read_proven_slots
+
+    def absent(repo: str, sha: str) -> Any:
+        raise GhError(f"gh: No commit found for SHA: {sha} (HTTP 422)")
 
     def read(*a: Any, report: Any, **kw: Any) -> Any:
+        if why == "not pushed":  # the forge never saw the slot's commit
+            monkeypatch.setattr(world, "commit_checks", absent)
+            return real_read(*a, report=report, **kw)
         if why == "proof unread":
             tries.append(why)
             report("merge-ref", "the merge-ref witness could not read what it needs (HTTP 502)")
@@ -727,7 +733,7 @@ def _must_try_again(
             tries.append(why)
         if why == "entry unread":
             assert kw["pr_of"]("operator#7") is None  # what the witness asks first
-        return {TIP: PENDING if "unread" in why else slot}, [], []
+        return {TIP: PENDING if "unread" in why else GREEN}, [], []
 
     def allowed(client: Any, repo: str, default: str, land: str, report: Any, unread: Any) -> bool:
         tries.append(why)

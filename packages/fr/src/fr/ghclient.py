@@ -199,6 +199,12 @@ class BaseRules:
     strict_checks: bool = False
 
 
+def no_such_commit(exc: Exception) -> bool:
+    """Whether GitHub refused a read because it does not hold the commit asked about (a 422)."""
+    said = (str(exc), getattr(exc, "stdout", ""), getattr(exc, "stderr", ""))
+    return any("No commit found for SHA" in (text or "") for text in said)
+
+
 class UnsupportedForgeOperation(Exception):  # noqa: N818 — the name the spec (§3.J) fixes
     """A `GhClient` method this backend declares it does not implement.
 

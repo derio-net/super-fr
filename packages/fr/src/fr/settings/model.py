@@ -279,7 +279,7 @@ class Git(_Closed):
         "fr push, fr pr create and configuration changes through the run's journal;\n"
         "fr triage batch adopt, fr debt archive-pr, fr ops gate and fr tester\n"
         "gate on the terminal. The unattended triage driver pushes no branch and opens no PR\n"
-        "in such a repo. Ready and merge are never fr's.",
+        "in such a repo, except what git.push names. Ready and merge are never fr's.",
     )
     history: HistoryType = _choice(
         "keep",

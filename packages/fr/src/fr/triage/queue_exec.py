@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 import yaml
 
 from fr.checkstate import Verdict, is_superseded, verdict_of
-from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
+from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation, no_such_commit
 from fr.hostclient import FORGE_ERRORS
 from fr.queue_slot import PREFIX, Candidate, Release, marked, merge_subject
 from fr.reason_text import safe_reason
@@ -1446,7 +1446,12 @@ def read_slots(
     rep = replay(record)
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
     for combo in standing:
-        checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
+        try:
+            checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
+        except FORGE_ERRORS as exc:
+            if not no_such_commit(exc):
+                raise
+            checks = []  # its push did not go through (`resume` tries it again): no CI yet
         tested = combo.sha if combo.chain else combo.tip  # R52: a release train's tip
         verdict, late = slot_check(
             checks, required,

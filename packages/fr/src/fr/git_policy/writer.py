@@ -187,7 +187,7 @@ def refuse_unattended_under_ask(root: Path) -> str | None:
     if not asking:
         return None
     return (
-        f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes no branch and "
-        "opens no PR in this repo (no queue push or landing); land its "
-        "PRs at a terminal, or set both settings to auto"
+        f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes no queue slot, "
+        "lands nothing and opens no PR in this repo; land its PRs at a terminal, or set both "
+        "settings to auto"
     )
