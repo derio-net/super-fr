@@ -121,9 +121,9 @@ def _branch_plan(verb: str, root: Path) -> Path | None:
 
 def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     """`(repo root, plan dir)`, refusing (exit 2) when either cannot be found."""
-    from fr.git import repo_root as git_repo_root
     from fr.artifacts.clean_layout import unlinked
     from fr.artifacts.paths import live_space
+    from fr.git import repo_root as git_repo_root
     from fr.ops.trust import leaves_by_link, named_below
     from fr.settings import SettingsError
 
