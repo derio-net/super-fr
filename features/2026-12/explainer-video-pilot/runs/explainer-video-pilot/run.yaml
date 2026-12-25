@@ -61,7 +61,7 @@ steps:
           outcome: done
   spec-review:
     state: running
-    at: '2026-12-25T20:07:41+00:00'
+    at: '2026-12-25T20:13:26+00:00'
     units:
       step/spec-review:
         attempts:
@@ -108,6 +108,57 @@ steps:
             changes: []
             predecessor: eb9c8e86477c7d24d2915d392df0f613eab0b1a66367a3953206594e24873fa8
             revision: 5f661738e156343d42e64214493d370ffb6f2ce5a915a81ebc79fc3d1a52294b
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
+          returned: '2026-12-25T20:13:26+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T20:13:26+00:00'
+          ticket:
+            id: ec659394a1e8d254202f799a477fd1e305d93353e2f0e70adea703aa72d15490
+            number: 2
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-explainer-video-pilot
+            station: reviewer
+            terms:
+              step: spec-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-explainer-video-pilot
+            effect: agent
+            inputs:
+              spec: 2e596407f12c19beef893e13a86e16d0fcdfa6e9f7e616fd8192c8a43f7cc35d
+            product_head: acec00d3fd99cf1c2acb2e55436413d9f2c5bdec
+            code_tree: 764ae3880b7a8dabaf421691284b6f6351a9c9b721eec4cd00d37746b2b66314
+            changes: []
+            predecessor: 757ae141e061a7f8153e61507d1c13fb24b8a4991a31e482c102a5e29568eb0a
+            revision: 312e2139c7c1a87134665e6f0f68fb26a4049b0d26c3ea059fe6222b0d01c7f5
             transitions: []
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
