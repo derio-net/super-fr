@@ -100,8 +100,8 @@ request and head. The order moves nothing between waves.
 
 ## What does one pass do?
 
-The driver runs in passes. Each pass starts by re-reading the forge, so it works from what
-is true now, not from what it remembers. In order, a pass:
+The driver runs in passes. Each pass starts by asking the forge what changed, and reads again
+the repos that did (see **What wakes the driver** below). In order, a pass that reads:
 
 1. **Reports what it will not touch.** The driver leaves alone a batch holding an issue that
    another scope has claimed. It also leaves alone a pull request on a batch branch that is
@@ -358,8 +358,8 @@ is true now, not from what it remembers. In order, a pass:
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
     change of `queue.land`, lifts it.
 
-    **What wakes the driver.** Every 15 minutes a pass of a looping driver reads every repo.
-    Between those, a pass first asks the forge what changed, which costs almost nothing. It
+    **What wakes the driver.** Unless the quota is low, every 15 minutes a pass of a looping
+    driver reads every repo. Between those, a pass first asks the forge what changed, which costs almost nothing. It
     reads the repos that changed, and also a repo in these cases:
 
     - Its queue changed. So `fr triage queue add`, `remove`, `retry` and `release` act on the
@@ -372,7 +372,9 @@ is true now, not from what it remembers. In order, a pass:
       in a row with no change to the queue, the driver tries it every 15 minutes.
     - A close-out or a release there is not finished, or a close-out has become due.
 
-    A pass that finds none of these reads nothing.
+    A pass that finds none of these reads nothing. While the forge quota is below
+    `--quota-floor`, a pass reads only the repos with a live batch and those named above, and
+    it dispatches nothing.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the

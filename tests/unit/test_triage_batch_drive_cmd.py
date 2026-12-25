@@ -1299,6 +1299,33 @@ def test_a_failing_post_merge_is_said_and_retried_every_pass(
     assert "post_merge" not in _events(tmp_path, "b1")
 
 
+@pytest.mark.parametrize(
+    ("clean", "verdict"), [(False, "Void"), (None, "Held"), (True, "Approved")]
+)
+def test_the_drivers_patch_id_reader_keeps_the_succession_check(
+    tmp_path: Path, world: World, checkout: DriveCheckout, clean: bool | None, verdict: str
+) -> None:
+    """l-security-r1 through `_patch_id_of`: the same patch-id at a head that did not follow the
+    approved one cleanly is never an approval. A reader with no `clean_since` reads as clean."""
+    from fr.triage.approval import judge_approval
+    from fr.triage.model import ApprovalEvent
+
+    def reader(pr: int, head: str, *, fresh: bool = False) -> str:
+        return "p1"
+
+    reader.clean_since = lambda pr, approved, head: clean  # type: ignore[attr-defined]
+    ports = replace(triage_batch_cmd.command_ports(), patch_id_reader=lambda *a: reader)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    driver.ports = ports
+    approved = ApprovalEvent(kind="approval", at=NOW, pr=101, head="old", patch_id="p1")
+    read = driver._patch_id_of(world.facts(), REPO)
+    got, _ = judge_approval([approved], 101, "new", ["approved-fr"], read)
+    assert type(got).__name__ == verdict
+
+
 def test_what_the_driver_records_is_stamped_by_its_clock_port(
     tmp_path: Path, world: World, checkout: DriveCheckout, train: type[RecordingQueue]
 ) -> None:

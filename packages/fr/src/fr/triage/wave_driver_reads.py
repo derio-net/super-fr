@@ -120,6 +120,23 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
     return None
 
 
+class _NotedPatchIds:
+    """*reader*, whose unread ids are *noted*. Everything else about it is its own: an approval
+    is also judged by the reader's `clean_since`, which must never be missing here."""
+
+    def __init__(self, reader: PatchIdOf, noted: Callable[[], None]) -> None:
+        self._reader, self._noted = reader, noted
+
+    def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
+        found = self._reader(pr, head, fresh=fresh)
+        if not found:
+            self._noted()
+        return found
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._reader, name)
+
+
 class ReadsMixin(DriverState):
     """The wave driver's per-repo and per-PR reads."""
 
@@ -202,14 +219,7 @@ class ReadsMixin(DriverState):
                 pass
             else:
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
-
-            def read(pr: int, head: str, *, fresh: bool = False) -> str | None:
-                found = reader(pr, head, fresh=fresh)
-                if not found:
-                    self._queue_again.add(repo)
-                return found
-
-            self._patch_ids[repo] = read
+            self._patch_ids[repo] = _NotedPatchIds(reader, lambda: self._queue_again.add(repo))
         return self._patch_ids[repo]
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
