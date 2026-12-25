@@ -616,9 +616,10 @@ and an open pull request somebody may have to review; a wave of fifteen would bu
 The driver refuses to merge any of these:
 
 - an unapproved draft;
-- a pull request whose checks are pending, failing or absent. A repo that records its `ci`
-  service as `none` in `.fr/profiles.yaml` has no checks to wait for, so there this refusal
-  does not apply;
+- a pull request whose checks are pending, failing or absent. A repo with no CI has
+  no checks to wait for, so there this refusal does not apply. The driver decides that from the
+  default branch alone, where it finds no CI configuration. It does not read a `ci` service
+  recorded as `none` on `fr-config`;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
 - a batch another scope holds.
