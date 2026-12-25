@@ -102,8 +102,8 @@ def leftover_advice(root: Path, path: Path, branch: str) -> str:
 
 def _detach_holders(root: Path, branch: str, ours: Callable[[Path], bool]) -> list[_Freed]:
     """Detach, at its commit, each entry that has *branch* checked out in a folder this host
-    does not have. One in the middle of a rebase or bisect is left: its state is work, and `HEAD` alone
-    does not free the branch. Never inside a container (review pr1431-n1)."""
+    does not have. One in the middle of a rebase or bisect is left: its state is work, and
+    `HEAD` alone does not free the branch. Never inside a container (review pr1431-n1)."""
     from fr.isolation import where
 
     freed: list[_Freed] = []
