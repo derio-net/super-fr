@@ -10,3 +10,8 @@ Throwaway script against the worktree. #2094: a checkout declaring forge gitlab 
 ### rc-2094 · root-cause · #2094: the client is chosen from a rebuilt bare URL, not from the checkout
 
 ops_gate_cmd._forge(https://host/repo) calls client_for_url, which has no MR path to read and answers github for a self-hosted GitLab. tester_cmd and ops_cmd._post_merge_forge do the same. The checkout is in hand, and client_for reads its declared forge. After selection, RealGlabClient.pr_view and the other gate reads raise UnsupportedForgeOperation, which is not in FORGE_ERRORS, so the command would still end in a traceback.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1899 created=2026-12-25T10:39:41+00:00 -->
+### rc-1899 · root-cause · #1899: Gate.remote is optional and None means no question
+
+approve_remote returns when remote is None. batch_closeout.execute is gone on main, so only the Gate half remains. Both commands pass a gate today.
