@@ -203,3 +203,6 @@ The destination is read without its pair of quotes; the quoted, single-quoted an
 ### d-r14-resolved · finding [fixed] · resolves d-r14: ast_edit lists of absolute workspace paths with a space after the separator or quoted entries ($W/a.ts, $W/b.ts) are refused from a base-clone cwd or an unknown base, because raw untrimmed entries are judged; origin/main allowed them
 
 The operator approved this fourth attempt. An entry is trimmed and its double quotes come off before it is judged, as omp does. Compared with main's gate over 980 lists of workspace paths, from the workspace and from the base checkout: none is refused by the branch only. Six list forms are pinned.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-25T11:21:44+00:00 state=open review_scope=in -->
+### d-r15 · finding [open] (reviewer: in scope) · a bare lower-case `mv a b` body row in a hashline edit is read as an MV move (the regex has /i), so a workspace edit origin/main allowed is refused; omp's MV is upper case only and it accepts rows without `+`
