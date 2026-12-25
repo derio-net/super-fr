@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 from fr.settings import SettingsError
 
@@ -340,9 +341,11 @@ def _timed(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
     """`subprocess.run(argv, timeout=_TIMEOUT_S)`, a timeout refused as a `SettingsError`
     that says nothing was changed (lens review l-errors-r4), never a traceback."""
     try:
-        return subprocess.run(
+        done = subprocess.run(
             argv, capture_output=True, text=True, timeout=_TIMEOUT_S, check=False, **kw
         )
+        done.stderr = without_url_creds(done.stderr or "")
+        return done
     except subprocess.TimeoutExpired as e:
         shown = " ".join(a for a in argv if not a.startswith("safe.directory="))
         raise SettingsError(

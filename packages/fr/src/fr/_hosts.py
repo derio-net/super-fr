@@ -100,6 +100,15 @@ def origin_hostname(repo_root: Path) -> str | None:
 _REMOTE_PATH_RE = re.compile(r"^(?:[\w+.-]+://)?(?:[^@/]+@)?[^/:]+(?::\d+)?[:/](.+?)(?:\.git)?/?$")
 
 
+URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
+
+
+def without_url_creds(text: str) -> str:
+    """*text*, git's own words, with the userinfo of every URL masked: git repeats a remote's
+    (`could not read Password for 'https://<token>@host'`)."""
+    return URL_CREDS.sub("***@", text)
+
+
 def redact_url(url: str) -> str:
     """*url* with any userinfo (`user:password@`, `x-access-token:<token>@`) dropped, host
     and path kept: the one spelling of a remote URL in a message fr shows or publishes

@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from fr._hosts import without_url_creds
 from fr.git import git_env
 from fr.safe_spawn import fr_argv, safe_fr_env
 from fr.triage.errors import TriageError
@@ -106,15 +107,14 @@ def _run(
     except OSError as exc:
         raise GitError(f"cannot run {argv[0]}: {exc}") from exc
     if coded:
-        return result.returncode, f"{result.stdout or ''}{result.stderr or ''}"
+        return result.returncode, f"{result.stdout or ''}{without_url_creds(result.stderr or '')}"
     if result.returncode not in ok:
         err, out = result.stderr, result.stdout
         words = (err.decode("utf-8", "replace") if isinstance(err, bytes) else err).strip()
         if not words:
             words = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out).strip()
-        raise GitError(
-            f"`{shlex.join(argv)}` failed in {cwd}: {words or f'exit {result.returncode}'}"
-        )
+        said = f"`{shlex.join(argv)}` failed in {cwd}: {words or f'exit {result.returncode}'}"
+        raise GitError(without_url_creds(said))
     return result.stdout
 
 

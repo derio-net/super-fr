@@ -4,7 +4,9 @@ escape (super-fr#2205) and no credential (super-fr#2206)."""
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -248,3 +250,79 @@ def test_a_failed_copy_to_the_tracking_repo_holds_no_credential(
     place = SimpleNamespace(repo=root, name="the tracking branch", ref="refs/heads/main")
     said = _said(lambda: drift._push_stealth(root, REF, place, "0" * 40))  # type: ignore[arg-type]
     assert TOKEN not in said and "git.example.com/o/r.git" in said
+
+
+class _Unauthorized(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="x"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *_a: object) -> None:
+        pass
+
+
+@pytest.fixture
+def refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A repo whose origin answers 401 to an expired token: git repeats the URL's userinfo in
+    `could not read Password for ...`."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Unauthorized)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for name in ("GIT_ASKPASS", "SSH_ASKPASS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    root = make_repo(tmp_path)
+    git(root, "config", "credential.helper", "")
+    git(root, "config", "core.askPass", "")
+    git(root, "remote", "set-url", "origin", f"http://{TOKEN}@127.0.0.1:{server.server_port}/r.git")
+    yield root
+    server.shutdown()
+    server.server_close()
+
+
+def _raised(call: Callable[[], object]) -> str:
+    try:
+        call()
+    except Exception as exc:  # noqa: BLE001 - each seam has its own error
+        return str(exc)
+    raise AssertionError("the remote refused nothing")
+
+
+def _seams(root: Path) -> dict[str, Callable[[], str]]:
+    from fr import archive
+    from fr.config import change
+    from fr.git import git_answer
+    from fr.git_policy.push import run_git
+    from fr.isolation.runner import subprocess_runner
+    from fr.placement import move_git
+    from fr.triage import gitseam
+
+    def fetched() -> str:
+        with pytest.raises(subprocess.CalledProcessError) as raised:
+            archive._fetch(root, "origin")
+        return archive._describe_fetch_failure(raised.value)
+
+    ls = ["ls-remote", "origin"]
+    return {
+        "git_answer": lambda: git_answer(root, *ls).stderr,
+        "run_git": lambda: run_git(root, ls).stderr,
+        "gitseam": lambda: _raised(lambda: gitseam._run(["git", *ls], root)),
+        "gitseam-coded": lambda: gitseam._run(["git", *ls], root, coded=True)[1],
+        "move": lambda: _raised(lambda: move_git._git(root, *ls)),
+        "change": lambda: _raised(lambda: change._run(root, *ls)),
+        "isolation": lambda: subprocess_runner(["git", *ls], cwd=root).stderr,
+        "network": lambda: quiet._default_network(root)(["git", *ls]).stderr,
+        "archive": fetched,
+    }
+
+
+@pytest.mark.parametrize(
+    "seam",
+    ["git_answer", "run_git", "gitseam", "gitseam-coded", "move", "change", "isolation", "network",
+     "archive"],
+)  # fmt: skip
+def test_what_git_says_of_a_refused_token_never_holds_it(refused: Path, seam: str) -> None:
+    said = _seams(refused)[seam]()
+    assert TOKEN not in said
+    assert "***@127.0.0.1" in said  # git did repeat the userinfo, so the case is the real one

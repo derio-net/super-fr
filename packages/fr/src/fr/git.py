@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr import git_cache
+from fr._hosts import without_url_creds
 from fr.ci_env import in_ci
 
 # Repository selectors from `git rev-parse --local-env-vars`. Keep command
@@ -167,7 +168,7 @@ def git_answer(
     are no UTF-8 are read: `surrogateescape` for names anyone may have pushed.
     """
     try:
-        return subprocess.run(
+        done = subprocess.run(
             git_argv(root, *args),
             cwd=root,
             capture_output=True,
@@ -177,6 +178,8 @@ def git_answer(
             env=git_env(_GIT_ENV),
             input=stdin,
         )
+        done.stderr = without_url_creds(done.stderr or "")
+        return done
     except FileNotFoundError as e:
         raise GitUnavailableError("git is not installed or not on PATH") from e
     except subprocess.TimeoutExpired as e:
