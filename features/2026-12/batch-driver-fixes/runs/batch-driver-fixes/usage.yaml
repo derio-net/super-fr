@@ -4,9 +4,10 @@ captures:
 - host: h-6ad877b6
   harness: omp
   mode: devcontainer
-  captured_at: '2026-12-25T06:29:20+00:00'
+  captured_at: '2026-12-25T18:55:13+00:00'
   at:
   - resolve:brainstorm
+  - deliver
   sessions:
   - session: 331c795e-266e-4ec6-9b41-5081443494a4
     role: main
