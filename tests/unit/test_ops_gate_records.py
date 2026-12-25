@@ -233,6 +233,90 @@ def test_stage_3s_rebase_keeps_evidence_main_once_had_too(tmp_path: Path) -> Non
     assert (repo / "ev").read_text() == "e\n"
 
 
+def _hand_merge(tmp_path: Path, *, edit: dict[str, str | None]) -> tuple[Path, str, str]:
+    """An ops branch whose hand merge of main also makes *edit* (path to text, None to delete);
+    `(repo, cut, the merge)`."""
+    repo = make_repo(tmp_path)
+
+    def commit(text: str, subject: str, name: str) -> str:
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", subject)
+        return git(repo, "rev-parse", "HEAD").strip()
+
+    cut = commit("1\n", "base", "f")
+    git(repo, "checkout", "-q", "-b", "ops")
+    commit("e\n", "evidence", "ev")
+    git(repo, "checkout", "-q", "main")
+    commit("m\n", "later", "m")
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "merge", "-q", "--no-commit", "--no-ff", "main")
+    for name, text in edit.items():
+        (repo / name).unlink() if text is None else (repo / name).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "hand merge")
+    return repo, cut, git(repo, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [{"proof \u00e9": "only here\n"}, {"ev": "e\nmore\n"}, {"ev": None}],
+    ids=["added", "changed", "deleted"],
+)
+def test_stage_3s_rebase_refuses_evidence_only_a_hand_merge_holds(
+    tmp_path: Path, edit: dict[str, str | None]
+) -> None:
+    """gh#2225: the linear replay drops a merge commit, so what only that commit holds would be
+    lost under a success. It refuses, names both, and leaves the branch where it was."""
+    from fr.triage.gitseam import Worktree
+
+    repo, cut, merge = _hand_merge(tmp_path, edit=edit)
+    (repo / "later").write_text("l\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "later evidence")
+    tip = git(repo, "rev-parse", "HEAD")
+    with pytest.raises(GitError) as caught:
+        Worktree(repo).rebase_onto("main", cut)
+    said = str(caught.value)
+    assert merge[:12] in said and next(iter(edit)) in said
+    assert git(repo, "rev-parse", "HEAD") == tip
+
+
+def test_the_refusals_recipe_carries_the_evidence_over(tmp_path: Path) -> None:
+    from fr.triage.gitseam import Worktree
+
+    repo, cut, merge = _hand_merge(tmp_path, edit={"proof": "only here\n"})
+    git(repo, "reset", "-q", "--hard", f"{merge}^1")
+    git(repo, "checkout", merge, "--", "proof")
+    git(repo, "commit", "-qm", "the merge's evidence")
+    Worktree(repo).rebase_onto("main", cut)
+    assert (repo / "proof").read_text() == "only here\n" and (repo / "m").exists()
+
+
+def test_a_hand_merge_that_took_mains_side_loses_nothing(tmp_path: Path) -> None:
+    """Main holds what the merge took, so the replay onto main keeps it."""
+    from fr.triage.gitseam import Worktree
+
+    repo = make_repo(tmp_path)
+    (repo / "f").write_text("1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    cut = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-q", "-b", "ops")
+    (repo / "ev").write_text("e\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "evidence")
+    git(repo, "checkout", "-q", "main")
+    (repo / "f").write_text("2\n")
+    git(repo, "commit", "-qam", "later")
+    git(repo, "checkout", "-q", "ops")
+    tree = git(repo, "rev-parse", "main^{tree}").strip()
+    taken = git(repo, "commit-tree", tree, "-p", "HEAD", "-p", "main", "-m", "take main").strip()
+    git(repo, "reset", "-q", "--hard", taken)
+    Worktree(repo).rebase_onto("main", cut)
+    assert (repo / "f").read_text() == "2\n" and (repo / "ev").read_text() == "e\n"
+
+
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
 def test_records_are_never_staged_while_a_merge_is_in_progress(
     ops_root: Path,  # noqa: F811

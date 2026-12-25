@@ -683,3 +683,85 @@ def test_open_pr_identity_reports_a_draft_by_its_flag_and_the_title_fr_asked_for
     found = RealGlabClient(host="gl.corp.com").open_pr_identity("g/p", "feat/x")
     assert found is not None
     assert (found["draft"], found["title"]) == (draft, expected)
+
+
+# ------------------------------------------------------------- pr_view (gh#2094)
+
+_VIEW_ROUTE = ("api", "projects/group%2Fsub%2Frepo/merge_requests/9")
+_VIEW = {
+    "iid": 9, "state": "opened", "draft": False, "sha": "b" * 40, "source_branch": "feat/x",
+    "target_branch": "main", "source_project_id": 3, "target_project_id": 3,
+    "has_conflicts": False, "merge_status": "can_be_merged",
+    "detailed_merge_status": "mergeable", "merge_commit_sha": None, "squash_commit_sha": None,
+    "title": "t", "description": None, "labels": ["gate:tester"],
+}  # fmt: skip
+
+
+def _view(monkeypatch: pytest.MonkeyPatch, **over: object) -> dict:
+    data = {k: v for k, v in {**_VIEW, **over}.items() if v is not ...}
+    monkeypatch.setattr(_glab, "_run_glab", _fake_run_glab_factory({_VIEW_ROUTE: json.dumps(data)}))
+    return RealGlabClient(host="gl.corp.com").pr_view("group/sub/repo", 9)
+
+
+def test_pr_view_reads_a_nested_projects_mr_with_its_exact_head(monkeypatch) -> None:
+    assert _view(monkeypatch) == {
+        "state": "OPEN", "draft": False, "head_oid": "b" * 40, "head_ref": "feat/x",
+        "base_ref": "main", "mergeable": "MERGEABLE", "merge_state": "CLEAN", "merge_commit": "",
+        "title": "t", "body": "", "labels": ["gate:tester"], "head_repo": "group/sub/repo",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("raw", "state"),
+    [("merged", "MERGED"), ("closed", "CLOSED"), ("locked", "CLOSED"), ("opened", "OPEN")],
+)
+def test_pr_view_never_reads_a_closed_mr_as_merged(monkeypatch, raw: str, state: str) -> None:
+    assert _view(monkeypatch, state=raw)["state"] == state
+
+
+@pytest.mark.parametrize(
+    ("over", "want"),
+    [
+        ({"merge_commit_sha": "c" * 40, "squash_commit_sha": "d" * 40}, "c" * 40),
+        ({"squash_commit_sha": "d" * 40}, "d" * 40),
+    ],
+)
+def test_pr_view_names_the_commit_that_landed(monkeypatch, over: dict, want: str) -> None:
+    assert _view(monkeypatch, state="merged", **over)["merge_commit"] == want
+
+
+@pytest.mark.parametrize(
+    ("over", "want"),
+    [
+        ({"has_conflicts": True}, ("CONFLICTING", "DIRTY")),
+        ({"detailed_merge_status": "conflict"}, ("CONFLICTING", "DIRTY")),
+        ({"detailed_merge_status": "ci_still_running"}, ("MERGEABLE", "UNKNOWN")),
+        (
+            {"merge_status": "unchecked", "detailed_merge_status": "unchecked"},
+            ("UNKNOWN", "UNKNOWN"),
+        ),
+        ({"merge_status": ..., "detailed_merge_status": ...}, ("UNKNOWN", "UNKNOWN")),
+    ],
+)
+def test_pr_view_says_unknown_until_gitlab_has_checked(monkeypatch, over: dict, want) -> None:
+    view = _view(monkeypatch, **over)
+    assert (view["mergeable"], view["merge_state"]) == want
+
+
+def test_pr_view_never_names_a_forks_head_as_the_repos(monkeypatch) -> None:
+    assert _view(monkeypatch, source_project_id=4)["head_repo"] == ""
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{"sha": None}, {"sha": "abc"}, {"iid": 8}, {"state": "odd"}, {"target_branch": ""},
+     {"draft": None}, {"labels": "gate:x"}, {"source_project_id": None}],
+    ids=lambda o: next(iter(o)) + repr(next(iter(o.values()))),
+)  # fmt: skip
+def test_pr_view_refuses_an_answer_it_cannot_read(monkeypatch, over: dict) -> None:
+    with pytest.raises(_glab.GlabError):
+        _view(monkeypatch, **over)
+
+
+def test_pr_view_reads_a_missing_label_set_as_unread(monkeypatch) -> None:
+    assert _view(monkeypatch, labels=...)["labels"] is None
