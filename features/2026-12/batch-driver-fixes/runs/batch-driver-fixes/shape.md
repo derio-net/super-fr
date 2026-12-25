@@ -21,6 +21,8 @@ Where it lives:
 ~   wave_driver_execute.py    # hands _settled and _record_pass what was not read
 ~   wave_driver_ports.py      # their protocol stubs
 ~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners; an unread patch-id
+~   wave_driver_snapshot.py   # an approval fr refused to record is none for the queue either
+~   label_trust.py, wave_driver_reach.py  # a failed read of who labelled is told to the driver
 ~   queue_exec.py             # a failed read behind a merge-ref proof is told apart from a rule; a
                               # landed PR that could not be read is not taken as merged
 ~   handback_rules.py         # fresh_sessions

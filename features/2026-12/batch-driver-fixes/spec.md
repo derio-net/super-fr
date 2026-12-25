@@ -124,7 +124,10 @@ before the pass may hold it), when `gate` left a `post_merge` or a read-back unf
 `resume` did anything, or when its queue, its default branch or the rules that protect its
 configuration could not be read (a refusal for unprotected configuration counts as well, since the
 driver cannot tell the two apart there). The same holds for the other reads a landing waits on: an
-entry's pull request, a merge-ref proof and its two rules, and the patch-id an approval is judged by. `record_summary`
+entry's pull request, a merge-ref proof and its two rules, the patch-id and the succession check an
+approval is judged by, who added its label and when the branch was pushed, an entry's lineage, and
+the merged pull requests that wait on a gate. An approval that fr refused to record is no approval
+anywhere else in the pass: the snapshot asks the same rule, so its batch does not enter the queue. `record_summary`
 counts the passes in a row per repo in `pacing.json` (`retrying`: the queue mark and the count), and
 the next pass reads the repos below `QUEUE_TRIES` (10). The count is on disk because the cloud
 driver is a new process on every pass. It starts again when the mark changes, goes when a pass that
