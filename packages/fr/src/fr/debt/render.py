@@ -53,9 +53,10 @@ _AUTH_HEADER = re.compile(
 # A token parameter: `access_token=`, `private_token=`, YAML `token: ...`, JSON `"token": "..."`.
 # Spaces and tabs around the separator; the value may sit on the next line only when that
 # line is indented (a YAML continuation), so an unrelated next line is left alone (p1-r3).
-# A bare `token` after `/` is a URL path segment, not a parameter; a `*_token` name never is.
+# A bare `token` after `/` is a URL path segment, not a parameter; a longer word that ends in
+# `token` (`access_token`, `refreshToken`, `authtoken`, in any case) never is (super-fr#1852).
 _TOKEN_PARAM = re.compile(
-    r"(?i)((?<![/\w])token|\b\w+_token)"
+    r"(?i)((?<![/\w])token|\b\w+token)"
     r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)[^\s&'\",;]+"
 )
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.

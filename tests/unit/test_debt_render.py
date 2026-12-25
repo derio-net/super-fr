@@ -170,13 +170,47 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("access_token:\n    s3cr3t", "access_token:\n    ***"),
         ("https://example.com/my_token=s3cr3t", "https://example.com/my_token=***"),
         ("token:\nnext line", "token:\nnext line"),
-        ("mytoken=3", "mytoken=3"),
+        # super-fr#1852: any word that ends in `token` is a parameter name
+        ("mytoken=3", "mytoken=***"),
     ],
 )
 def test_redact_yaml_continuation_and_path_names(text: str, expected: str) -> None:
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("refreshToken=v", "refreshToken=***"),
+        ("apiToken: v", "apiToken: ***"),
+        ('{"accessToken": "v"}', '{"accessToken": "***"}'),
+        ("authtoken=v", "authtoken=***"),
+        ("REFRESH_TOKEN=v", "REFRESH_TOKEN=***"),
+        ("apiToken:\n  s3cr3t", "apiToken:\n  ***"),
+        # left alone: a URL path segment, and words that only contain `token`
+        ("https://example.com/token=x", "https://example.com/token=x"),
+        ("maxTokens: 5", "maxTokens: 5"),
+        ("tokenizer: bpe", "tokenizer: bpe"),
+        ("token_count=5", "token_count=5"),
+    ],
+)
+def test_redact_masks_a_parameter_whose_name_ends_in_token(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected
+
+
+@pytest.mark.parametrize("text", ["a" * 60000, "ab " * 20000, "xtoken" * 10000])
+def test_redact_of_a_token_suffix_stays_linear(text: str) -> None:
+    import time
+
+    from fr.debt.render import redact
+
+    start = time.perf_counter()
+    redact(text)
+    assert time.perf_counter() - start < 2.0
 
 
 @pytest.mark.parametrize(
