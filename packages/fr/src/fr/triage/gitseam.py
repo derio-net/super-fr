@@ -1818,8 +1818,8 @@ class Worktree:
                 what = f"has {len(parents)} parents, so git cannot tell what it changes itself"
             else:
                 out = git_bytes(
-                    ["show", "--format=", "--remerge-diff", "--no-renames", "--name-only", "-z",
-                     merge],
+                    ["show", "--no-show-signature", "--format=", "--remerge-diff",
+                     "--no-renames", "--name-only", "-z", merge],
                     self.path,
                 )  # fmt: skip
                 own = sorted({p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p})

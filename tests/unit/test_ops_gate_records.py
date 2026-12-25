@@ -416,6 +416,33 @@ def test_the_recipe_works_where_merges_must_fast_forward(tmp_path: Path) -> None
     assert "proof" in _refused_then_followed(repo, cut)
 
 
+def test_a_clean_signed_merge_is_no_change_of_its_own(tmp_path: Path) -> None:
+    """`log.showSignature` makes git print its signature check where the paths are read."""
+    from fr.triage.gitseam import Worktree
+
+    signer = tmp_path / "signer"
+    signer.write_text(
+        "#!/bin/sh\ncat >/dev/null\necho '-----BEGIN PGP SIGNATURE-----'\necho\necho x\n"
+        "echo '-----END PGP SIGNATURE-----'\necho '[GNUPG:] SIG_CREATED ' >&2\n"
+    )
+    signer.chmod(0o755)
+    (tmp_path / "w").mkdir()
+    repo = make_repo(tmp_path / "w")
+    cut = _commit(repo, {"f": "1\n"})
+    git(repo, "checkout", "-q", "-b", "ops")
+    _commit(repo, {"ev": "e\n"})
+    git(repo, "checkout", "-q", "main")
+    _commit(repo, {"m": "m\n"})
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "config", "gpg.program", str(signer))
+    git(repo, "merge", "-q", "--no-ff", "-S", "-m", "signed", "main")
+    git(repo, "config", "log.showSignature", "true")
+    assert "gpgsig" in git(repo, "cat-file", "-p", "HEAD")
+    assert git(repo, "show", "--format=", "--remerge-diff", "--name-only", "HEAD").strip()
+    Worktree(repo).rebase_onto("main", cut)
+    assert (repo / "ev").exists() and (repo / "m").exists()
+
+
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
 def test_records_are_never_staged_while_a_merge_is_in_progress(
     ops_root: Path,  # noqa: F811
