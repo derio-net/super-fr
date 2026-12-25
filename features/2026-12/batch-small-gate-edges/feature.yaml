@@ -3,3 +3,4 @@ branch: fix/batch-small-gate-edges
 base: 2044aecf7a001e016f9c312f090c496ef451d371
 heads:
 - e1b6242c6aa480998191e13e2e99ac905f533f5d
+- 610cfd8453a2412ebe9e80bee68783e6442bd86c
