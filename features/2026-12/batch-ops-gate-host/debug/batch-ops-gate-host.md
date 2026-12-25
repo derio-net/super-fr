@@ -35,3 +35,8 @@ _ops_yaml_data, _step_blocks and _runbook call plain yaml.compose first (or only
 ### rc-2225 · root-cause · #2225: the replay drops merge commits without looking at their own content
 
 rebase_onto runs git rebase --no-rebase-merges: a merge commit's change against its automatic merge is replayed nowhere and nothing reports it.
+
+<!-- fr:journal kind=finding scope=debug id=gitlab-gate-acting created=2026-12-25T10:41:12+00:00 state=open review_scope=out -->
+### gitlab-gate-acting · finding [open] (reviewer: out of scope) · GitLab has no settle, checks, labels, comments or post-merge support for fr ops gate and fr pr settle
+
+RealGlabClient declares pr_checks, pr_required_checks, edit_pr_labels, viewer_login, list_issue_comments, comment_pr, edit_issue_comment, label_events, repo_permission, open_pr_for_head and pr_create unsupported. Selecting the right client does not add them. #2094 asks for the whole GitLab delivery lifecycle; proving it needs a live GitLab.
