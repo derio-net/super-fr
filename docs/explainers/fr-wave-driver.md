@@ -36,8 +36,9 @@ request when it is ready, and run the repo's install step so your tools match wh
 You close out each finished run.
 
 That bookkeeping is mechanical and easy to get wrong when done by hand late in the evening.
-`fr triage batch drive` is the loop that does it. It does not judge anything and it never
-approves a pull request. Every decision that needs a person stays with you; the driver does
+`fr triage batch drive` is the loop that does it. It does not judge anything, and no approval
+is its own decision. When you approve a pull request in advance (`fr triage queue add
+--preapproved`), it adds your label for you once the checks are green. Every decision that needs a person stays with you; the driver does
 the rest, in the same order, every time.
 
 The driver serves only a repo whose placement is quiet or stealth (see "Only a repo off the
@@ -54,8 +55,10 @@ quiet, and on the tracking repo's configuration branch under stealth.
 A batch carries two optional fields:
 
 - **`wave`**, a number. Batches of the same wave may run at the same time. Lower waves go first.
-- **`after`**, a list of batch ids that must be **merged** before this one may start. Only a
-  merged batch meets an `after`: a dispatch, or an open pull request, is not enough.
+- **`after`**, a list of batch ids that must be done before this one may start. A **merged**
+  batch meets an `after` once its pull request owes no post-merge operation (`gate:ops-post`). If
+  the driver cannot tell whether one is owed, it waits. An **obsolete** batch (never dispatched,
+  and every issue in it is closed or waits for a live walk) meets it too. A dispatch, or an open pull request, is not enough.
 
 You set them with `fr triage batch create` and `fr triage batch edit` (`--wave N`,
 `--after ID`, the second repeatable). These verbs refuse a batch id that does not exist, a
@@ -94,7 +97,7 @@ changed files, never a plan or an issue. A waiting pull request that changes a f
 request ahead of it also changes goes behind the ones that share nothing.
 "Ahead" means already built, or earlier and not itself moved back. So with A, B and C ready in
 that order, where B shares a file with A and C shares a file only with B, the queue takes A, C,
-B. A pull request already built never moves, the wave's close-out stays last, and a pull
+B. A pull request already built never moves. A close-out is never in the queue. A pull
 request whose files fr could not read shares nothing; the driver says so once for each pull
 request and head. The order moves nothing between waves.
 
@@ -447,7 +450,7 @@ is true now, not from what it remembers. In order, a pass:
     hands nothing back. If the forge still does not show the re-run after 30 minutes, the
     driver hands the pull request back. If the re-run fails again, or the forge refuses to read or to re-run, the
     driver hands the pull request back as before and says so once. The merge queue follows the same rule for its own builds.
-    The driver never approves, and it never waits for CI inside a pass.
+    The driver decides no approval itself, and it never waits for CI inside a pass.
 
     **When you upgrade:** the old driver merged a ready pull request in any repo. The queue
     does not. A repo with no `queue:` block merges nothing, and the driver says so under
@@ -510,8 +513,8 @@ is true now, not from what it remembers. In order, a pass:
    second step counts from the plan, never from batch stages. If the second step must still
    refuse a dispatch the plan ordered, it prints a warning with its own running count, the cap
    and the batches the plan counted, never a plain hold. While that count is under the cap,
-   it starts the next batch by wave, then merge order, then id. It skips any batch whose
-   `after` batches have not all merged. A landing the queue made frees its slots on the next
+   it starts the next batch by wave, then merge order, then id. It skips any batch with an
+   `after` that is not met (see above). A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
 5. **Tidies.** The driver closes a finished batch's sessions, and a close-out session that
    an older driver started, once every batch it closed out is finished. When it sees a wave go from
@@ -613,7 +616,10 @@ and an open pull request somebody may have to review; a wave of fifteen would bu
 The driver refuses to merge any of these:
 
 - an unapproved draft;
-- a pull request whose checks are pending, failing or absent;
+- a pull request whose checks are pending, failing or absent. A repo with no CI has
+  no checks to wait for, so there this refusal does not apply. The driver decides that from the
+  default branch alone, where it finds no CI configuration. It does not read a `ci` service
+  recorded as `none` on `fr-config`;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
 - a batch another scope holds.
@@ -787,7 +793,9 @@ We built the driver around the few moments that are yours:
 
 `fr triage batches` writes the Batches page, `batches.html`: a Kanban of every batch by stage
 with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
-`--yes` it re-renders that page on every pass. (`fr triage board` is the old name of the
+`--yes` it re-renders that page on every pass that collected. A pass that stands quiet because
+nothing changed, and an essential-only one (the quota is low), leave the last page as it is.
+(`fr triage board` is the old name of the
 command and still works.)
 
 Every card of a batch with an open pull request starts with one line, its verdict: for example

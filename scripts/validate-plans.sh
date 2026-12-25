@@ -40,13 +40,16 @@ if [ -z "$FR_BIN" ]; then
   done
 fi
 # _fr_answer <KEY>: one key of the `--shell` answer, unquoted; empty unless it is a plain
-# absolute path (shlex leaves one bare or wraps it in single quotes, nothing else).
+# absolute path (shlex leaves one bare or wraps it in single quotes, an apostrophe inside
+# them written '"'"', nothing else).
 _fr_answer() {
-  local v
+  local v apostrophe="'" written="'\"'\"'"
   v="$(printf '%s\n' "$FR_PATHS" | sed -n "s/^$1=//p" | head -n 1)"
-  case "$v" in \'*\') v="${v#\'}"; v="${v%\'}" ;; esac
+  case "$v" in
+    \'*\') v="${v#\'}"; v="${v%\'}"; v="${v//"$written"/$apostrophe}" ;;
+    *\'*) return 0 ;;
+  esac
   case "$v" in /*) ;; *) return 0 ;; esac
-  case "$v" in *\'*) return 0 ;; esac
   printf '%s' "$v"
 }
 FR_PATHS=""
@@ -64,19 +67,28 @@ if [ -n "$FR_BIN" ]; then
   fi
   rm -f "$FR_ERR"
 fi
-# Only fr's answer names a plans directory, never a variable the caller exported (gh#2071).
-unset FR_PLANS_DIR FR_ARCHIVED_PLANS_DIR FR_LEGACY_ARCHIVED_PLANS_DIR
+# Only fr's answer names a plans directory or the plan format, never a variable the caller
+# exported (gh#2071, gh#2164).
+unset FR_PLAN_CONFIG_FILE FR_PLANS_DIR FR_ARCHIVED_PLANS_DIR FR_LEGACY_ARCHIVED_PLANS_DIR
 for _fr_key in FR_PLAN_CONFIG_FILE FR_PLANS_DIR FR_ARCHIVED_PLANS_DIR FR_LEGACY_ARCHIVED_PLANS_DIR; do
   _fr_val="$(_fr_answer "$_fr_key")"
   if [ -n "$_fr_val" ]; then printf -v "$_fr_key" '%s' "$_fr_val"; fi
 done
 # The placement, read like the paths above. Empty (no `fr` to ask, or an `fr` that failed
-# without a refusal) is the `repo` layout only when no configuration branch was fetched:
-# a remote-tracking `fr-config` or `fr` means quiet or stealth may hold, and then the old
-# product file must not be read (verification v-r2). `none` is fr seeing no git repo: there is
+# without a refusal) is the `repo` layout only when nothing here says otherwise: the workspace
+# marker records quiet or stealth (stealth leaves no ref in the product, gh#2163), or a
+# remote-tracking `fr-config` or `fr` means quiet may hold. Then the old product file must
+# not be read (verification v-r2). `none` is fr seeing no git repo: there is
 # none, or fr's own git lookup failed where this script's works, so it names nothing either.
 FR_PLACEMENT_SEEN="$(printf '%s\n' "$FR_PATHS" | sed -n 's/^FR_PLACEMENT=//p' | head -n 1)"
 [ "$FR_PLACEMENT_SEEN" != none ] || FR_PLACEMENT_SEEN=""
+_fr_marked=""  # the placement the marker records, asked only when fr named none
+if [ -z "$FR_PLACEMENT_SEEN" ] && [ -f "$REPO_ROOT/.fr-isolation" ] && [ -r "$REPO_ROOT/.fr-isolation" ]; then
+  _fr_marked="$(sed -n 's/.*"placement"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$REPO_ROOT/.fr-isolation" | head -n 1)"
+  case "$_fr_marked" in
+    quiet|stealth) FR_PLACEMENT_SEEN="unknown (fr could not name it, and the workspace marker .fr-isolation says $_fr_marked)" ;;
+  esac
+fi
 if [ -z "$FR_PLACEMENT_SEEN" ]; then
   for _fr_ref in refs/remotes/origin/fr-config refs/remotes/origin/fr; do
     if git -C "$REPO_ROOT" rev-parse --verify -q "$_fr_ref" >/dev/null 2>&1; then
@@ -135,8 +147,8 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
   fi
 fi
 # The product checkout's literal directories hold plans only under `repo`, named or (empty) with
-# no configuration branch fetched, which is also how a directory outside git reads. Under any other
-# placement a directory fr did not name is not read: quiet and stealth have no plans before the
+# no marker or configuration branch that says otherwise, which is also how a directory outside
+# git reads. Under any other placement a directory fr did not name is not read: quiet and stealth have no plans before the
 # branch has a feature, and no archive directories (gh#2056, t8-5); under an unknown one the
 # product's files may be stale (gh#2071). An empty value here means "do not read".
 case "$FR_PLACEMENT_SEEN" in
@@ -166,13 +178,21 @@ if [ -z "$PROFILE" ]; then
   _fr_unseen=0  # 1: the format is the fetched branch's, for there is no checkout to read it from
   case "$FR_PLACEMENT_SEEN" in
     quiet) [ -e "$_fr_space/.git" ] || _fr_unseen=1 ;;
-    unknown*) _fr_unseen="$_fr_fetched" ;;
+    unknown*) _fr_unseen=1 ;;
   esac
-  if [ "$_fr_unseen" = 1 ]; then
+  if [ "${FR_PLACEMENT_SEEN#unknown}" != "$FR_PLACEMENT_SEEN" ] && [ "${#FILES[@]}" -eq 0 ]; then
+    PROFILE=""  # no plan is read below, so no format is needed
+  elif [ "$_fr_marked" = stealth ]; then
+    # The format is in the tracking repo, which only fr can name: neither the product's own
+    # file nor its `fr-config` judges a stealth plan.
+    echo "fr: cannot read the plan format: this is a stealth workspace, and fr could not say where its format is; run fr settings paths --shell --no-create to see why, or name the format with --profile" >&2
+    exit 2
+  elif [ "$_fr_unseen" = 1 ]; then
     if [ "$_fr_fetched" = 0 ]; then
       echo "fr: cannot read the plan format: origin/fr-config was not fetched; run git fetch origin fr-config:refs/remotes/origin/fr-config, then validate again" >&2
       exit 2
     fi
+    PROFILE=""  # no format on that branch is the default one, never the product's own file
     if git -C "$REPO_ROOT" cat-file -e "$_fr_blob" 2>/dev/null; then
       PROFILE="$(mktemp)"
       trap 'rm -f "$PROFILE"' EXIT

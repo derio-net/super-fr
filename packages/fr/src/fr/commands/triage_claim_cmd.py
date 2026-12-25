@@ -112,7 +112,9 @@ def claim_list_command(
     dir_override: DirOpt = None,
     workspace: WorkspaceOpt = None,
 ) -> None:
-    """This scope's held-elsewhere, expired and owed claims, from facts. Always exits 0."""
+    """This scope's held-elsewhere, expired and owed claims, from facts.
+
+    Exits 0 whatever they hold; 2 when facts.json is missing or a state file is unreadable."""
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     env = triage_batch_cmd.claim_env(target, facts)

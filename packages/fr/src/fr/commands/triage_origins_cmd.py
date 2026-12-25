@@ -138,7 +138,8 @@ def check_command(
 ) -> None:
     """List issues with no classification, and classifications for issues not in the facts.
 
-    Always exits 0; nothing is pruned.
+    Exits 0 whatever it lists, and prunes nothing; 2 when its facts are missing or a state
+    file is unreadable.
     """
     _, facts, origins = _load(triage_cmd._scope(repo, org), dir_override, workspace)
     result = check_origins(facts, origins)
