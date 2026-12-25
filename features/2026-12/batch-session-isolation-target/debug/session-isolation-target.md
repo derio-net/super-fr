@@ -185,3 +185,8 @@ The page says the line runs the harness through command.
 ### d-r16-resolved · finding [fixed] · resolves d-r16: docs/stations.md:187-189 gives a closed list ("Those are") of commands that stop on a bad host file, but omits `fr triage batch adopt` (adopt.py:53) and the ops/tester gates, which also stop
 
 The page states the rule (each command that must pick a mode) and gives examples, adopt among them.
+
+<!-- fr:journal kind=review scope=debug id=review-debug-final created=2026-12-25T08:26:34+00:00 -->
+### review-debug-final · review · Independent review of the final head: nothing raised
+
+IsolationTargetReviewSeven read origin/main...HEAD at 8eed3f4ef9, the declaration included, and raised none. Six earlier reviews of earlier heads raised d-r1 to d-r16: d-r6 was fixed on the operator's word, d-r12 is filed as derio-net/super-fr#2237, the rest are fixed.
