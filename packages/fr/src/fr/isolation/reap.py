@@ -58,11 +58,20 @@ class GcAction:
     # | empty-repo-dir | stale-session (cache/index hygiene, spec 2026-09-04 §5)
     # | unverifiable (a refused forge lookup, spec 2026-10-06-forge-remainder)
     # | agent-worktree (a subagent's `agent-*` worktree, gh#1270)
+    # | sweep-running (another sweep holds the lock, so this one looked at nothing)
     verdict: str
     # reaped | skipped | warned | reap-failed | would-reap | would-skip | removed
     # | would-remove | reaping (only to gc's `report`, just before a teardown)
     action: str
     detail: str = ""
+
+
+def sweep_running(cache: Path) -> GcAction:
+    """The one row of a sweep that found the lock held. An empty report means a
+    host with nothing to reconcile, which this sweep never learned (gh#2023)."""
+    return GcAction(
+        str(cache), None, "sweep-running", "skipped", "another sweep is running; nothing was swept"
+    )
 
 
 @dataclass(frozen=True)

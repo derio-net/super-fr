@@ -18,7 +18,7 @@ import typer
 from fr import cloud
 from fr.artifacts.paths import KIND_DIRS
 from fr.isolation import sessions as _sessions
-from fr.isolation.branchrefs import current_default
+from fr.isolation.branchrefs import _main_worktree_root, current_default
 from fr.isolation.external import ExternalTarget
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
@@ -764,6 +764,7 @@ def down(
             )
             return
         state = _resolve_single(root, branch)
+    main_root = _main_worktree_root(root)
     others = [b.session_id for b in state.sessions if b.session_id != session]
     if others:
         typer.echo(
@@ -787,7 +788,10 @@ def down(
     # or of sessions bound to it — never "every sentinel once zero workspaces
     # remain": that also retired a stranger's FRESH pipeline, one whose
     # workspace did not exist yet, and disarmed its guard (#472).
-    clear_workspace_sentinels(root, state.worktree, bound)
+    # A sentinel names the main checkout, and `root` is the cwd's: the worktree
+    # itself when `down` runs from inside it (gh#2060). Resolved before the
+    # teardown, because a cwd inside the removed worktree answers no git.
+    clear_workspace_sentinels(main_root, state.worktree, bound)
     typer.echo(f"isolation down: {state.branch} cleaned up.")
 
 
@@ -879,6 +883,7 @@ def _down_all(
     # whose checkout is gone) is KEPT with the routing error as its reason —
     # even under --force, since there is nothing to tear it down through — and
     # never aborts the sweep over the others.
+    main_root = _main_worktree_root(root)  # what a sentinel names (gh#2060)
     plan: list[tuple[IsolationState, Target | None, str | None]] = []
     for state in list_states(root):
         try:
@@ -938,7 +943,7 @@ def _down_all(
             continue
         _echo_ended_runs(report)
         _sessions.detach_all(state)  # kept workspaces keep their bindings
-    cleared = clear_repo_sentinels(root)
+    cleared = clear_repo_sentinels(main_root)
     summary = f"isolation down --all: {len(torn)} torn down"
     if kept:
         summary += f", {len(kept)} kept"
@@ -1155,7 +1160,7 @@ def gc(
         typer.echo(json.dumps([asdict(a) for a in actions], indent=2))
         return
     if not actions:
-        typer.echo("gc: no isolation workspaces.")
+        typer.echo(f"gc: no {'agent worktrees' if agent_worktrees else 'isolation workspaces'}.")
         return
     if agent_worktrees:
         for a in actions:

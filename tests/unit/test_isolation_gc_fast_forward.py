@@ -121,17 +121,109 @@ def test_gc_still_reaps_rebased_work_main_took(
     assert _only(target.gc()).action == "reaped"
 
 
+def _land_then_reopen(repo: Path, target, up, monkeypatch: pytest.MonkeyPatch) -> Path:  # type: ignore[no-untyped-def]
+    """Work of an hour ago, landed; then its workspace is torn down and opened again."""
+    wt = up(BRANCH)
+    with monkeypatch.context() as past:
+        past.setenv("GIT_COMMITTER_DATE", _ago(1))
+        _commit_in_worktree(wt, "mine.txt")
+    _land_on_origin_main(repo, "mine.txt", "payload\n")
+    state = load_state(repo, BRANCH)
+    assert state is not None
+    target.down(state)
+    assert not wt.exists()
+    return up(BRANCH)
+
+
+def test_gc_keeps_a_workspace_reopened_after_its_branch_landed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2022: the landed commit was made before this workspace existed, so it says
+    nothing about whether this workspace is finished."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+
+    action = _only(target.gc())
+
+    assert (action.verdict, action.action) == ("no-pr", "warned")
+    assert wt.is_dir()
+
+
+def test_gc_keeps_a_workspace_reopened_after_its_pr_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2022: a PR that merged before the workspace existed falls to the content check."""
+    repo, _origin, runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+    runner.pr_by_branch = {BRANCH: f'{{"state": "MERGED", "mergedAt": "{_ago(0.5)}"}}'}
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
+def test_gc_keeps_a_workspace_reopened_after_its_worktree_was_removed_outside_fr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r6: no `down` ran, so the first workspace's record is still there."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = up(BRANCH)
+    old = load_state(repo, BRANCH)
+    assert old is not None
+    save_state(old.model_copy(update={"created_at": _ago(2)}))
+    with monkeypatch.context() as past:
+        past.setenv("GIT_COMMITTER_DATE", _ago(1))
+        _commit_in_worktree(wt, "mine.txt")
+    _land_on_origin_main(repo, "mine.txt", "payload\n")
+    _git(repo, "worktree", "remove", "--force", str(wt))
+    assert up(BRANCH) == wt
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize("move", ["merge", "empty-commit"])
+def test_gc_keeps_a_workspace_that_took_main_in_after_landing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move: str
+) -> None:
+    """d-r2: the session goes on from the newer main; nothing since then has landed."""
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = up(BRANCH)
+    _commit_in_worktree(wt, "mine.txt")
+    _git(repo, "merge", "-q", "--ff-only", BRANCH)
+    _land_on_origin_main(repo, "other.txt", "another PR\n")
+    if move == "merge":
+        _git(wt, "merge", "-q", "--no-ff", "-m", "take main in", "origin/main")
+    else:
+        _git(wt, "merge", "-q", "--ff-only", "origin/main")
+        _git(wt, "commit", "-q", "--allow-empty", "-m", "start the next step")
+
+    assert _only(target.gc()).action == "warned"
+    assert wt.is_dir()
+
+
+def test_gc_reaps_a_reopened_workspace_once_its_new_work_landed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _origin, _runner, target, up = _gc_env_origin(tmp_path, monkeypatch)
+    wt = _land_then_reopen(repo, target, up, monkeypatch)
+    _commit_in_worktree(wt, "more.txt")
+    _land_on_origin_main(repo, "more.txt", "payload\n")
+
+    assert _only(target.gc()).action == "reaped"
+
+
 def test_without_a_reflog_nothing_says_the_tip_is_the_branchs_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _repo, _origin, _runner, _target, up = _gc_env_origin(tmp_path, monkeypatch)
     wt = up(BRANCH)
     _commit_in_worktree(wt, "mine.txt")
-    assert tip_made_on_branch(_run, wt, BRANCH)
+    assert tip_made_on_branch(_run, wt, BRANCH, since=_ago(1))
+    assert not tip_made_on_branch(_run, wt, BRANCH, since="t")
 
     _git(wt, "reflog", "expire", "--expire=all", BRANCH)
 
-    assert not tip_made_on_branch(_run, wt, BRANCH)
+    assert not tip_made_on_branch(_run, wt, BRANCH, since=_ago(1))
 
 
 # --- a feature root on the placement branch ------------------------------------------------
