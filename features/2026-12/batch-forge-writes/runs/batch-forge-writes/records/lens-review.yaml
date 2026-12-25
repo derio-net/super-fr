@@ -41,6 +41,9 @@ journal:
   - {kind: finding, id: fw-lens-e5, global: true, review_scope: in, title: "fr debt issue cuts the pr_authors-not-read line at 300 characters, so the remedy and the consequence are lost"}
   - {kind: finding, id: fw-lens-e6, global: true, review_scope: in, title: "On GitHub a refusal of the quiet switch (a grant to renew, a malformed settings file) loses its text"}
   - {kind: finding, id: fw-lens-d9, global: true, review_scope: out, title: "The fr-triage skill still says that batch adopt renames the branch and supersedes an open PR"}
+  - {kind: finding, id: fw-lens-s3, global: true, review_scope: in, title: "The fix of fw-lens-s2 takes exponential time on repeated terminal sequences after token:, so a crafted text hangs fr"}
+  - {kind: finding, id: fw-lens-t21, global: true, review_scope: in, title: "No test holds the order of the two token masks"}
+  - {kind: finding, id: fw-lens-d10, global: true, review_scope: out, title: "fr-debugging.md and 01-fr-goal.md list batch adopt and the removed batch closeout among the commands that ask under git.push or git.pr: ask"}
   - {kind: decision, id: fw-later-out-findings, global: true, title: "A later lens finding outside this change goes to a follow-up issue without a question", body: "The operator's answer, given with the one on fw-lens-d9."}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
@@ -81,4 +84,7 @@ resolves:
   - {id: fw-lens-e5, state: fixed, body: "The line is printed whole; tested through the command with the real refusal text."}
   - {id: fw-lens-e6, state: fixed, body: "SwitchError keeps its text through reviewed_config; tested for both cases."}
   - {id: fw-lens-d9, state: fixed, body: "The operator asked for it here; the skill and fr-isolation.md name the two sessions adopt takes."}
+  - {id: fw-lens-s3, state: fixed, body: "Each sequence has one reading; a timing test over seven repeated units and four endings."}
+  - {id: fw-lens-t21, state: fixed, body: "A row with a word before the scheme fails under the old order."}
+  - {id: fw-lens-d10, state: out-of-scope, body: "Both sentences are older than this change. The operator sends later findings of this kind to a follow-up issue (fw-later-out-findings)."}
 evidence: {}
