@@ -1348,7 +1348,8 @@ def slot_check(
     """R7: a combination's verdict from `commit_checks` on its own sha, under the same
     required-checks rule as a PR (`checks_verdict`): the *required* names when the repo has
     any, else every check; nothing reported is pending, never green. With it, the checks
-    that have not reported `wait_minutes` after the build: each a Need. A cancelled check no
+    that have not reported `wait_minutes` after *built_at*, the build or a later push of it
+    (`late_pushes`): each a Need. A cancelled check no
     newer run replaces is pending and, after the wait, late like one that never reported
     (spec 2026-11-24-ci-economy R4)."""
     checks = _unreplaced(checks)

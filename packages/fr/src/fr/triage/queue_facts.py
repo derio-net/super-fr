@@ -65,11 +65,12 @@ def tried(records: Sequence[QueueRecord]) -> set[tuple[str, str]]:
 PROOF = "proof:"
 PROVEN = "proven:"
 RERUN = "rerun:"
-PUSHED = "pushed:"
 """What a `queue_wait` that is not a push's waits on, before its sha (super-fr#2081, #1816): a
 proof of the combination's tree that could not be made, that proof made after all (which ends
-the wait), cancelled CI asked to run again, and the checks of a slot whose push went through
-only later (`late_pushes`). Each has a clock of its own (review d-r7, d-r9)."""
+the wait), and cancelled CI asked to run again. Each has a clock of its own (review d-r7, d-r9)."""
+PUSHED = "pushed:"
+"""Before the sha of a slot commit whose push went through only later: not a wait, but the time
+of that push (`late_pushes`)."""
 
 
 def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
@@ -80,7 +81,7 @@ def check_waits(records: Sequence[QueueRecord]) -> dict[str, datetime]:
     for event in _events(records):
         if isinstance(event, QueueWaitEvent) and event.sha.startswith(PROVEN):
             out.pop(PROOF + event.sha.removeprefix(PROVEN), None)
-        elif isinstance(event, QueueWaitEvent):
+        elif isinstance(event, QueueWaitEvent) and not event.sha.startswith(PUSHED):
             out.setdefault(event.sha, event.at)
         elif isinstance(event, QueueLandEvent | QueueHaltEvent):
             out.clear()
