@@ -1,3 +1,4 @@
 reviewed: 2026-12-25
 pages:
   docs/reference/cli.md: "still true after the small wave driver fixes; no command or option changed, only the help text of `batch drive --keep-sessions` and of `batch adopt`, whose first line, the one shown here, is the same"
+  docs/docs-currency.md: "still true after the wave-of-batches figure says 'checked each pass'; one label's text changed, not how pages or figures are built"
