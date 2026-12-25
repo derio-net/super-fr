@@ -211,3 +211,8 @@ The operator approved this fourth attempt. An entry is trimmed and its double qu
 ### d-r16 · finding [open] (reviewer: out of scope) · the `rename` target of a patch-mode edit is not a judged path key, so a relative or `@/base` rename passes the gate; origin/main has the same gap
 
 Observed: an edit of a workspace file with rename src/b.ts from the base checkout, or @<base>/b.ts from the workspace, is allowed. Read, not performed: that omp then puts the file in the base checkout.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16-resolved created=2026-12-25T11:28:16+00:00 state=fixed resolves=d-r16 answered_by=operator -->
+### d-r16-resolved · finding [fixed] · resolves d-r16: the `rename` target of a patch-mode edit is not a judged path key, so a relative or `@/base` rename passes the gate; origin/main has the same gap
+
+The operator chose to fix it here. rename is a judged path key; a relative rename from the base checkout and an @/base one from a workspace are refused, a workspace one and a null field pass.
