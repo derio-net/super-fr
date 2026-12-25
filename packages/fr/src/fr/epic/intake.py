@@ -21,7 +21,15 @@ from fr.artifacts.view import ArtifactView, view_for
 from fr.epic.model import Epic, EpicError, SubFeature, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, State, ready
 from fr.epic.root import closed
-from fr.epic.speclink import SpecLink, Specs, UnreadSpec, landed_specs, read_specs, spec_name
+from fr.epic.speclink import (
+    SpecLink,
+    Specs,
+    UnreadSpec,
+    landed_specs,
+    read_specs,
+    spec_epic,
+    spec_name,
+)
 from fr.ghclient import GhClient
 from fr.git import GitUnavailableError, git_answer
 from fr.placement.view import PlacementView
@@ -166,27 +174,37 @@ class Work:
     elsewhere: dict[str, str]
     """Those of `live` whose feature has not merged -> the branch it is on (quiet, stealth)."""
     unread: list[UnreadSpec]
-    """Archived specs that cannot be read, so cannot prove a needed child delivered."""
+    """Archived specs that cannot be read or whose key is malformed, so
+    cannot prove a needed child delivered."""
 
 
-def _unlanded(path: Path, ref: str) -> bool:
-    """Whether the checkout's file at *path* holds work that *ref* does not have: a commit of
-    its own, or a change git has not committed. A copy outside the clone of *ref* is no work."""
+def _named(path: Path, text: str) -> tuple[str, str] | str | None:
     try:
-        ahead = git_answer(path.parent, "log", "-1", "--format=%h", f"{ref}..HEAD", "--", path.name)
-        if ahead.returncode != 0:
+        return spec_epic(path, text)
+    except EpicError:
+        return "unreadable"
+
+
+def _added_here(path: Path, ref: str, now: tuple[str, str] | str) -> bool:
+    """Whether what the checkout's spec at *path* says of an epic (*now*, as `_named` gives it)
+    is work of the checkout that has not landed: the spec said something else, or was not there,
+    in the commit the checkout and *ref* have in common. A copy that is only behind *ref* adds
+    nothing, whatever else was edited in it; nor does one outside the clone of *ref*."""
+    try:
+        base = git_answer(path.parent, "merge-base", ref, "HEAD")
+        if base.returncode != 0:
             return False
-        dirty = git_answer(
-            path.parent, "status", "--porcelain", "--untracked-files=all", "--", path.name
-        )
+        blob = f"{base.stdout.strip()}:./{path.name}"
+        before = git_answer(path.parent, "show", blob, errors="surrogateescape")
     except GitUnavailableError as e:
         raise EpicError(f"cannot tell whether {path} has landed: {e}") from e
-    return bool(ahead.stdout.strip() or dirty.stdout.strip())
+    return before.returncode != 0 or _named(path, before.stdout) != now
 
 
 def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
-    """The work on *child*'s epic. What landed counts, and what the checkout holds that has not
-    landed yet, never a copy that the ref has since removed or changed.
+    """The work on *child*'s epic. What landed counts, and the live work the checkout adds to it
+    (`_added_here`), never a copy that the ref has since removed or changed. Only what landed
+    proves a child delivered.
     A live spec that cannot be read may name the child, so it is refused."""
     layout = layout_for(root, read_only=True)
     here = read_specs(root)
@@ -198,12 +216,14 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
     except SettingsError as e:
         raise EpicError(f"cannot read the specs: {e}") from e
 
-    def unlanded(path: Path) -> bool:
-        return view.ref is None or _unlanded(path, view.ref)
+    def added(path: Path, now: tuple[str, str] | str) -> bool:
+        return view.ref is None or _added_here(path, view.ref, now)
 
-    unread = [
-        *there.unread,
-        *(u for u in here.unread if u.name not in there.names and unlanded(u.path)),
+    unread = [*there.unread, *there.malformed]
+    unread += [
+        u
+        for u in (*here.unread, *here.malformed)
+        if u.name not in there.names and added(u.path, "unreadable")
     ]
     for spec in unread:
         if not spec.archived:
@@ -212,9 +232,10 @@ def work_on(root: Path, child: EpicChild, view: ArtifactView) -> Work:
             )
     named = [(link.path.name, link) for link in there.links if link.epic == child.slug]
     for link in here.links:
-        name = spec_name(layout, link.path)
-        if link.epic == child.slug and unlanded(link.path):
-            named.append((name, link))
+        if link.epic != child.slug or (link.archived and view.ref is not None):
+            continue  # an archive that has not landed proves nothing
+        if added(link.path, (link.epic, link.sub_feature)):
+            named.append((spec_name(layout, link.path), link))
     links = [link for _, link in named]
     of_child = [(name, link.archived) for name, link in named if link.sub_feature == child.sub.id]
     done = {name for name, archived in of_child if archived}

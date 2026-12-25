@@ -53,9 +53,10 @@ class Specs:
     """What every spec says of an epic, each read once."""
 
     links: list[SpecLink]
-    malformed: list[tuple[Path, str]]
-    """Each spec whose `epic:` key is present and malformed, with the reason."""
+    malformed: list[UnreadSpec]
+    """Each spec whose `epic:` key is present and malformed."""
     unread: list[UnreadSpec]
+    """Each spec whose front matter cannot be read."""
     names: set[str]
     """What every one of them is called, whether it names an epic or not."""
 
@@ -146,7 +147,7 @@ def _sorted_out(specs: Iterable[tuple[Path, str, str | None, bool]]) -> Specs:
         except SpecUnreadError as e:
             out.unread.append(UnreadSpec(name, str(e), archived, path))
         except EpicError as e:
-            out.malformed.append((path, str(e)))
+            out.malformed.append(UnreadSpec(name, str(e), archived, path))
         else:
             if named is not None:
                 out.links.append(SpecLink(path, named[0], named[1], archived))
@@ -207,4 +208,4 @@ def specs_naming(root: Path, slug: str) -> list[SpecLink]:
 
 def malformed_keys(root: Path) -> list[tuple[Path, str]]:
     """Every spec whose `epic:` key is present and malformed, with the reason."""
-    return read_specs(root).malformed
+    return [(u.path, u.why) for u in read_specs(root).malformed]

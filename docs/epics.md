@@ -352,7 +352,7 @@ sub-feature that has an issue.
 sub-feature with no issue shows `no issue`. A run belongs to the row of the spec it recorded,
 also when another feature holds that spec. If fr cannot read a run file, or no feature holds
 its spec, `status` names the file and the reason on stderr and still prints every row. It names
-a spec whose front matter it cannot read in the same way. A sub-feature shown without a run may then have one.
+a spec whose front matter or `epic:` key it cannot read in the same way. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these

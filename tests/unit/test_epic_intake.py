@@ -448,10 +448,12 @@ def test_an_unreadable_spec_of_a_closed_feature_blocks_nothing_but_proves_nothin
 
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("theirs", ["removed", "rekeyed", "corrected"])
+@pytest.mark.parametrize("edited", ["no", "uncommitted", "committed"])
 def test_what_landed_replaces_a_stale_checkout_copy(
-    kind: str, theirs: str, tmp_path: Path, forge: FakeGhClient
+    kind: str, theirs: str, edited: str, tmp_path: Path, forge: FakeGhClient
 ) -> None:
-    """Review d-r10: the checkout holds the old copy of a spec another host has changed."""
+    """The checkout holds the old copy of a spec another host has changed, with an edit of its
+    own that says nothing of the epic, or none."""
     fixture = placed(kind, tmp_path)
     _seed(fixture, CHART)
     _push_feature(fixture, tmp_path, {"spec.md": BAD_DATE if theirs == "corrected" else SPEC})
@@ -459,6 +461,11 @@ def test_what_landed_replaces_a_stale_checkout_copy(
     git(wt, "fetch", "-q", "origin")
     git(wt, "merge", "-q", "--ff-only", f"origin/{fixture.branch}")
     assert run_intake(fixture.root, 11, "feat/new")[0]
+    if edited != "no":
+        mine = wt / fixture.prefix / OTHER / "spec.md"
+        mine.write_text(mine.read_text() + "A typo corrected.\n")
+    if edited == "committed":
+        git(wt, "commit", "-qam", "typo")
     clone = tmp_path / "starter"
     spec = clone / fixture.prefix / OTHER / "spec.md"
     if theirs == "removed":
@@ -511,3 +518,43 @@ def test_two_features_on_one_child_do_not_lock_each_other_out(
         assert not refusal and "2026-12-x, 2026-12-y" in notice
     refusal, _ = run_intake(fixture.root, 11, "feat/new")
     assert "2026-12-x on branch feat/x, 2026-12-y on branch feat/y" in refusal
+
+
+def _started_notice(root: Path) -> str:
+    """What the lookup of S1 says once S1 has an issue on the chart that landed."""
+    chart = root / f"{ARTIFACT_ROOT}/epics/demo.md"
+    clone = root.parent / "charter"
+    git(root.parent, "clone", "-q", str(root.parent / "landed.git"), str(clone))
+    git(clone, "config", "user.name", "o")
+    git(clone, "config", "user.email", "o@example.invalid")
+    (clone / chart.relative_to(root)).write_text(CHART)
+    git(clone, "commit", "-qam", "S1 has an issue")
+    git(clone, "push", "-q", "origin", "HEAD:main")
+    return _child(root, "11").stdout
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_an_archive_that_has_not_landed_proves_nothing(
+    tmp_path: Path, forge: FakeGhClient, committed: bool
+) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART.replace("| #11 |", "| |"))
+    live = write_spec(root, "2026-10-01-first", "demo#S1")
+    _commit(root)
+    _land(tmp_path, root)
+    write_spec(root, "2026-10-01-first", "demo#S1", archived=True)
+    live.unlink()
+    if committed:
+        _commit(root)
+    assert "S1 (first) is not delivered" in run_intake(root, 12)[0]
+    assert "resume 2026-10-01-first-design.md" in _started_notice(root)
+
+
+def test_a_live_spec_with_a_malformed_key_stops_intake(tmp_path: Path, forge: FakeGhClient) -> None:
+    root = _repo(tmp_path)
+    write_epic(root, text=CHART)
+    spec = write_spec(root, "2026-12-25-x", "demo/S1")
+    _commit(root)
+    _land(tmp_path, root)
+    result = _child(root, "11")
+    assert result.exit_code == 2 and spec.name in result.output, result.output

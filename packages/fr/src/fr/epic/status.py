@@ -42,7 +42,8 @@ class EpicStatus:
     """Each run cursor fr could not read, with why. It cannot say which sub-feature the run
     is for, so a row with no run may be that run's."""
     unreadable_specs: list[str] = field(default_factory=list)
-    """Each spec whose front matter fr could not read, with why: a row with no spec may be its."""
+    """Each spec whose front matter or `epic:` key fr could not read, with why:
+    a row with no spec may be its."""
 
 
 def _issue_text(ref: str | None, issues: IssueStates) -> str:
@@ -138,4 +139,6 @@ def status(root: Path, slug: str, issues: IssueStates) -> EpicStatus:
                 run=_run_of(name, runs),
             )
         )
-    return EpicStatus(rows, unreadable, [f"{u.name}: {u.why}" for u in specs.unread])
+    return EpicStatus(
+        rows, unreadable, [f"{u.name}: {u.why}" for u in (*specs.unread, *specs.malformed)]
+    )

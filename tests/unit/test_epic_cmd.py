@@ -208,6 +208,15 @@ def test_status_names_a_run_it_cannot_read(repo: Path, cursor: bytes, why: str) 
     assert why in line and "a sub-feature shown without a run may have this one" in line
 
 
+def test_a_spec_with_a_malformed_key_is_named(repo: Path) -> None:
+    write_epic(repo)
+    spec = write_spec(repo, "2026-12-26-bad", "demo/S1")
+    result = _invoke("status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    [said] = [ln for ln in result.stderr.splitlines() if "cannot read spec" in ln]
+    assert spec.name in said and "demo/S1" in said
+
+
 def test_a_chart_that_is_not_utf8_is_refused_by_name(repo: Path) -> None:
     write_epic(repo).write_bytes(EPIC.encode() + b"\xff\n")
     result = _invoke("status", "demo", "--offline")
