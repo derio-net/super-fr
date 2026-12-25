@@ -153,7 +153,10 @@ class DriverState(Protocol):
     _first_seen: dict[str, datetime]
     _placement_memo: dict[str, str]
     _release_tries: dict[str, int]
+    _queue_again: set[str]
+    _gates_unread: set[str]
     _ci: dict[str, bool]
+    _ci_unread: dict[str, str]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
     _clients: dict[str, GhClient]
@@ -367,12 +370,14 @@ class DriverState(Protocol):
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
 
+    def _unread_repos(self, facts: Facts, carried: Iterable[str]) -> set[str]: ...
+
     def _settled(
-        self, plan: Pass, facts: Facts, judgements: Judgements, left: Mapping[str, str]
+        self, plan: Pass, judgements: Judgements, left: Mapping[str, str], unread: set[str]
     ) -> tuple[Summary, set[str], list[str]]: ...
 
     def _record_pass(
-        self, paced: PassPlan | None, summary: Summary, releasing: set[str]
+        self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
     ) -> None: ...
 
     def _queue_comments(self, facts: Facts, qplan: QueuePlan) -> list[str]: ...

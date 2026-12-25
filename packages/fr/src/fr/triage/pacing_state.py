@@ -21,7 +21,7 @@ from fr.utc_time import parse_as_utc
 
 PACING_FILE = "pacing.json"
 
-_TIMES = ("full_at", "wait_until", "next_pass_at", "planned_at")
+_TIMES = ("full_at", "essential_at", "wait_until", "next_pass_at", "planned_at")
 
 # A quiet pass builds the drive's `Summary` from the recorded one (R9), so a record is
 # usable only when it has exactly that shape (p2-r7).
@@ -36,6 +36,9 @@ class PacingState:
     # {repo: {probe path: ETag}} — the ETags of the last successful collect (R11).
     etags: dict[str, dict[str, str]] = field(default_factory=dict)
     full_at: datetime | None = None
+    # The last pass below the quota floor that read every live repo because a full one was due:
+    # it stands for that one while the quota stays low.
+    essential_at: datetime | None = None
     wait_until: datetime | None = None
     backoff: int = 0  # R4: consecutive secondary-limit responses
     next_pass_at: datetime | None = None  # R7: the essential-only stretch
@@ -53,6 +56,14 @@ class PacingState:
     # The repos whose release-only train the last planned pass left unfinished (#2181): read
     # by the next pass whatever its kind, since nothing on the forge need change meanwhile.
     releasing: tuple[str, ...] = ()
+    # {repo: (its queue mark, the passes in a row at that mark that left its queue work to try
+    # again)} (batch-driver-fixes R14a): read by the next pass whatever its kind while the count
+    # is below `pacing.QUEUE_TRIES`. Kept here, not in the driver: the cloud's is a new process
+    # on every pass.
+    retrying: dict[str, tuple[str | None, int]] = field(default_factory=dict)
+    # {repo: `probe.queue_marks`' digest} as of the last planned pass that read the repo: a
+    # repo whose queue has another one now is read by the next pass (batch-driver-fixes R12).
+    queue_marks: dict[str, str] = field(default_factory=dict)
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -76,6 +87,15 @@ def _parsed_or_none(value: object) -> datetime | None:
         return None
 
 
+def _is_try(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and (value[0] is None or isinstance(value[0], str))
+        and type(value[1]) is int
+    )
+
+
 def _from_json(data: object) -> PacingState:
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
@@ -92,6 +112,10 @@ def _from_json(data: object) -> PacingState:
     releasing = data.get("releasing", [])
     if not isinstance(releasing, list) or not all(isinstance(r, str) for r in releasing):
         raise ValueError("releasing: expected a list of repos")
+    retrying = data.get("retrying")  # an unusable one is none: the full pass reads them
+    retrying = retrying if isinstance(retrying, dict) else {}
+    marks = data.get("queue_marks")  # an unusable one is no mark: its repo is read once
+    marks = marks if isinstance(marks, dict) else {}
     digest = data.get("judgements_digest")
     budget = data.get("budget")
     summary = data.get("summary")
@@ -104,6 +128,7 @@ def _from_json(data: object) -> PacingState:
     return PacingState(
         etags={r: dict(v) for r, v in etags.items()},
         full_at=_parsed(data.get("full_at")),
+        essential_at=_parsed_or_none(data.get("essential_at")),
         wait_until=_parsed(data.get("wait_until")),
         backoff=backoff,
         next_pass_at=_parsed(data.get("next_pass_at")),
@@ -113,6 +138,8 @@ def _from_json(data: object) -> PacingState:
         held_for_quota=data.get("held_for_quota") is True,
         planned_at=_parsed_or_none(data.get("planned_at")),
         releasing=tuple(releasing),
+        retrying={r: (t[0], t[1]) for r, t in retrying.items() if _is_try(t)},
+        queue_marks={r: m for r, m in marks.items() if isinstance(m, str)},
     )
 
 

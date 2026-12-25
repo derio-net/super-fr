@@ -175,7 +175,7 @@ def test_a_failed_label_write_for_a_loose_pr_is_reported_and_exits_one(
     code, out = _drive(tmp_path, "--once", "--yes")
 
     assert code == 1, out
-    assert "gate pass failed, retried next pass" in out
+    assert "gate pass failed, retried later" in out
     assert _lines(out, "gate-pass")
 
 
@@ -213,7 +213,7 @@ def test_a_failed_gate_pass_for_a_loose_pr_is_planned_again_on_the_next_pass(
     _code, out = _drive(tmp_path, "--yes", "--interval", "5")
 
     assert len(sleeps) == 2, out  # two passes ran
-    assert out.count("gate pass failed, retried next pass") == 2, out
+    assert out.count("gate pass failed, retried later") == 2, out
 
 
 def test_two_loose_prs_of_one_repo_read_its_cursors_once_per_pass(

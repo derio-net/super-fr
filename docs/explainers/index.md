@@ -130,7 +130,7 @@ Merging is not the end of the work, and one goal is not a backlog. These two sec
 
 - The gate comes from the run's spec, or DevOps is added when the plan has manual operations, and the merged pull request carries it as a label.
 - While a gate holds the final, a release train can make a release candidate. The workflow checks and tags the landed release.
-- You pass a gate, or the driver does once every row the Tester gate holds reads walked and its recorded steps and operations are closed. Otherwise the driver reports `gate-held` and names the walker.
+- You pass a gate, or the driver does once every row the Tester gate holds reads walked and its recorded steps and operations are closed. When the rows are walked and something else is still open, the driver reports `gate-held` and names the walker.
 
 <!-- site:figure gate-ledger -->
 
@@ -145,9 +145,9 @@ Merging is not the end of the work, and one goal is not a backlog. These two sec
 
 **How.**
 
-- `fr triage` ranks the issues and groups related ones into batches, and each batch is one fr-goal run.
+- `fr triage` ranks the issues and groups related ones into batches, and each batch is one fr-goal run, or one fr-debugging run for a debug batch.
 - `fr triage batch drive` dispatches the batches in waves, with at most four in flight by default.
-- It merges a green batch pull request only once you label it `approved-fr`, and it keeps no state of its own, so you can stop it and start it again.
+- It merges a green batch pull request only once you label it `approved-fr`, and what it decides on is written down, so you can stop it and start it again.
 
 <!-- site:figure wave-of-batches -->
 

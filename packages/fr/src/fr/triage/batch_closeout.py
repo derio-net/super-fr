@@ -37,8 +37,8 @@ UNREAD_PLACEMENT = "unread: "
 p8-r4), followed by why: no `repo`, so the engine refuses it as unread (R30)."""
 REFUSED_HOLD = "refused: "
 """How a `closeout_hold` the executor recorded for a refused close-out starts (l-errors-r7):
-nothing was written, so it is a Need that is tried again each pass, not one that waits for
-the feature's inputs to change."""
+nothing was written, so it is a Need that is tried again on each pass that reads the
+repo, not one that waits for the feature's inputs to change."""
 
 
 def hold_text(hold: Any) -> str:
@@ -83,7 +83,7 @@ def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action
     detail = f"close {feature} out in process: one write to the placement branch"
     if hold is not None and hold.reason.startswith(REFUSED_HOLD):  # nothing written: again
         need = (f"close-out of {feature} {hold.reason}; nothing was written, so the driver "
-                "tries it again each pass: fix what it names, or run `fr closeout feature "
+                "tries it again later: fix what it names, or run `fr closeout feature "
                 f"--feature {feature}` yourself")  # fmt: skip
         return [Action("closeout-held", batch.id, need, key=hold.item),
                 Action("closeout-fr", batch.id, detail, key=feature)], 1  # fmt: skip

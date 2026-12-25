@@ -78,3 +78,15 @@ def test_force_push_rules_that_cannot_be_read_turn_trust_off(land: str) -> None:
     client = _Client([], GhError("HTTP 403: Upgrade to GitHub Pro"))
     assert not merge_ref_trust_allowed(client, "o/r", "main", land, report)
     assert len(lines) == 1 and "could not be read" in lines[0]
+
+
+@pytest.mark.parametrize("client", [_Client(GhError("HTTP 502")), _Client([], GhError("HTTP 502"))])
+def test_only_a_failed_read_is_said_as_unread(client: _Client) -> None:
+    """batch-driver-fixes R14a: the driver tries a failed read again, never a rule it read."""
+    (ruled, report), (failed, unread) = _said(), _said()
+    assert not merge_ref_trust_allowed(client, "o/r", "main", "push", report, unread)
+    assert ruled == [] and len(failed) == 1 and "HTTP 502" in failed[0]
+    failed.clear()
+    for lasting in (_Client(["ci-ok"]), _Client([], [])):
+        assert not merge_ref_trust_allowed(lasting, "o/r", "main", "push", report, unread)
+    assert failed == [] and len(ruled) == 2

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fr.triage.label_trust import label_adder
 
 LABEL = "approved-fr"
@@ -190,3 +192,32 @@ def test_on_equal_timestamps_the_later_list_entry_wins() -> None:
                        LABEL) is None  # fmt: skip
     assert label_adder([_ev("unlabeled", LABEL, "a", at), _ev("labeled", LABEL, "b", at)],
                        LABEL) == "b"  # fmt: skip
+
+
+def test_a_failed_read_is_told_and_one_the_forge_does_not_support_is_not() -> None:
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.triage.label_trust import TrustReader, Unread, self_trusted
+
+    class Forge:
+        error: Exception = RuntimeError("HTTP 502")
+
+        def _fails(self, *a: Any) -> Any:
+            raise self.error
+
+        label_events = head_changes = repo_permission = viewer_login = _fails
+
+    told: list[int] = []
+    for error, times in (
+        (RuntimeError("HTTP 502"), 4),
+        (UnsupportedForgeOperation("label_events", "gitlab"), 0),
+    ):
+        forge = Forge()
+        forge.error = error
+        reader = TrustReader(forge, "o/r", failed=lambda: told.append(1))
+        for _ in range(2):  # a cached failure is told once
+            reader.events(1)
+            reader.changes(1)
+            reader.permission("ana")
+        assert isinstance(self_trusted(reader), Unread)
+        assert len(told) == times
+        told.clear()

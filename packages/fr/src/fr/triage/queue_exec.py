@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 import yaml
 
 from fr.checkstate import Verdict, is_superseded, verdict_of
-from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
+from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation, no_such_commit
 from fr.hostclient import FORGE_ERRORS
 from fr.queue_slot import PREFIX, Candidate, Release, marked, merge_subject
 from fr.reason_text import safe_reason
@@ -74,7 +74,16 @@ from fr.triage.model import (
     TriageConfig,
     VersionBlock,
 )
-from fr.triage.queue_facts import PROOF, PROVEN, RERUN, check_waits, read_back_done, tried
+from fr.triage.queue_facts import (
+    PROOF,
+    PROVEN,
+    PUSHED,
+    RERUN,
+    check_waits,
+    late_pushes,
+    read_back_done,
+    tried,
+)
 from fr.triage.queue_release import (
     ReleaseInputs,
     ReleaseProgramError,
@@ -1238,10 +1247,10 @@ REBASE_WARNING = (
 
 
 def merge_read_hold(exc: Exception, *, transient: bool) -> str:
-    """The hold text when `merge_ctx` raised: a transient read is read again next pass, any
+    """The hold text when `merge_ctx` raised: a transient read is read again later, any
     other failure (main's `.fr/triage.yaml` moved under the pass) promises no retry."""
     if transient:
-        return f"the merge methods could not be read: {exc}; read again next pass"
+        return f"the merge methods could not be read: {exc}; read again later"
     return f"the merge context could not be built: {exc}"
 
 
@@ -1340,7 +1349,8 @@ def slot_check(
     """R7: a combination's verdict from `commit_checks` on its own sha, under the same
     required-checks rule as a PR (`checks_verdict`): the *required* names when the repo has
     any, else every check; nothing reported is pending, never green. With it, the checks
-    that have not reported `wait_minutes` after the build: each a Need. A cancelled check no
+    that have not reported `wait_minutes` after *built_at*, the build or a later push of it
+    (`late_pushes`): each a Need. A cancelled check no
     newer run replaces is pending and, after the wait, late like one that never reported
     (spec 2026-11-24-ci-economy R4)."""
     checks = _unreplaced(checks)
@@ -1440,6 +1450,7 @@ def read_slots(
     built_at = {e.sha: e.at for e in record.events if isinstance(e, QueueBuiltEvent)}
     built_at |= {e.release.sha: e.at for e in record.events
                  if isinstance(e, QueueReleaseTrainEvent)}  # fmt: skip
+    pushed = late_pushes(record)
     recorded = {e.sha for e in record.events if isinstance(e, QueueTrustedEvent)}
     out: dict[str, SlotCheck] = {}
     needs: list[str] = []
@@ -1447,12 +1458,18 @@ def read_slots(
     rep = replay(record)
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
     for combo in standing:
-        checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
+        absent = False
+        try:
+            checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
+        except FORGE_ERRORS as exc:
+            if not no_such_commit(exc):
+                raise
+            checks, absent = [], True  # its push did not go through (`resume` tries it again)
         tested = combo.sha if combo.chain else combo.tip  # R52: a release train's tip
+        since = pushed.get(combo.tip) or built_at.get(tested, now)  # when CI could first run
         verdict, late = slot_check(
-            checks, required,
-            built_at=built_at.get(tested, now), now=now, wait_minutes=wait_minutes,
-        )  # fmt: skip
+            checks, required, built_at=since, now=now, wait_minutes=wait_minutes
+        )
         if verdict.verdict == "failing" and rerun is not None:
             asked = rerun(combo.tip)
             first = check_waits([record]).get(RERUN + combo.tip, now)
@@ -1467,10 +1484,18 @@ def read_slots(
                 if combo.sha not in recorded:  # the audit event is written once (R10)
                     proofs[combo.sha] = proof
         out[tested] = verdict
+        waited = now - since
+        if absent:  # no workflow could run: the push is what is missing, not a check
+            if verdict.verdict == "pending" and waited >= timedelta(minutes=wait_minutes):
+                needs.append(
+                    f"{repo}: slot {combo.slot}'s combination {tested[:12]} is not on the forge "
+                    f"{wait_minutes} min after it was built: its push did not go through; the "
+                    f'driver\'s line "slot {combo.slot} was not re-pushed" says why'
+                )
+            continue
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
         cancelled = [n for n in late if n in reported]
-        waited = now - built_at.get(tested, now)
         if not (combo.chain or required or checks) and waited > timedelta(minutes=wait_minutes):
             # review d-r12: with no required check named, nothing above is ever late
             needs.append(f"{repo}: no check reported on the release {tested[:12]} within "
@@ -1632,10 +1657,11 @@ def merge_ref_trust_allowed(
     default: str,
     land: str,
     report: Callable[[str, str], Any] | None = None,
+    unread: Callable[[str, str], Any] | None = None,
 ) -> bool:
     """Whether `queue.trust_merge_ref` may skip a lone combination's own checks. Two rules of
-    the default branch decide, and a read of either that fails turns the shortcut off (fail
-    closed), said once through *report*:
+    the default branch decide, said once through *report*. A read of either that fails turns the
+    shortcut off (fail closed), said through *unread* (default *report*):
 
     - gh#1905: under `queue.land: push` the branch's rules judge the pushed commit itself: when
       they require any check (`required_check_names`: classic protection and rulesets), a
@@ -1644,13 +1670,18 @@ def merge_ref_trust_allowed(
       the PR's head.
     - super-fr#1861: the witness assumes the branch only moves forward
       (`fr.triage.queue_trust`), so a ruleset must block force-pushes."""
-    if land == "push" and _requires_a_check(client, repo, default, report):
+    unread = unread or report
+    if land == "push" and _requires_a_check(client, repo, default, report, unread):
         return False
-    return _only_moves_forward(client, repo, default, report)
+    return _only_moves_forward(client, repo, default, report, unread)
 
 
 def _only_moves_forward(
-    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+    client: Any,
+    repo: str,
+    default: str,
+    report: Callable[[str, str], Any] | None,
+    unread: Callable[[str, str], Any] | None,
 ) -> bool:
     """Whether a ruleset blocks force-pushes to *default*; False when unread."""
     from fr.config.protection import blocks_force_push
@@ -1663,6 +1694,7 @@ def _only_moves_forward(
     except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
         why = f"{default}'s force-push rule could not be read ({cause})"
+        report = unread
     if why and report is not None:
         report(
             f"merge-ref-force-push\0{repo}\0{why}",
@@ -1672,15 +1704,19 @@ def _only_moves_forward(
 
 
 def _requires_a_check(
-    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+    client: Any,
+    repo: str,
+    default: str,
+    report: Callable[[str, str], Any] | None,
+    unread: Callable[[str, str], Any] | None,
 ) -> bool:
     """Whether *default* requires a check on the commit pushed to it; True when unread."""
     try:
         names = client.required_check_names(repo, default)
     except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
-        if report is not None:
-            report(
+        if unread is not None:
+            unread(
                 f"merge-ref-rules\0{repo}\0{cause}",
                 f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
                 f"not be read ({cause}); each slot waits for its own checks",
@@ -1896,7 +1932,11 @@ class QueueExecutor:
         records = list(history) or [record]
         for c in [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]:
             ref = slot_ref(p.scope, c.slot)
-            held = p.checkout.remote_sha(ref)
+            try:
+                held = p.checkout.remote_sha(ref)
+            except GitError as exc:  # said for this slot: what the others got is kept
+                lines.append(f"queue-build {p.repo}: slot {c.slot} could not be read: {exc}")
+                continue
             if held == c.tip:
                 continue
             if not p.checkout.has_commit(c.tip):
@@ -1924,8 +1964,9 @@ class QueueExecutor:
             except GitError as exc:
                 lines.append(f"queue-build {p.repo}: slot {c.slot} was not re-pushed: {exc}")
                 continue
+            p.record(QueueWaitEvent(kind="queue_wait", at=p.now(), sha=PUSHED + c.tip))
             lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.tip[:12]} "
-                         "(recorded before the driver stopped)")  # fmt: skip
+                         "(recorded, but its push had not gone through)")  # fmt: skip
         return lines
 
     def _resume_landing(self, record: QueueRecord) -> list[str]:
@@ -1973,10 +2014,12 @@ class QueueExecutor:
         p = self.ports
         deepest = max(combos, key=lambda c: len(c.chain))
         merged: list[str] = []
+        refs = _refs(record)
         for key in deepest.chain:
-            known = p.pr_of(key)
+            ref = refs.get(key)
+            number = (ref.pr if ref else None) or (p.pr_of(key) or (None, ""))[0]
             try:
-                state = p.client.pr_view(p.repo, known[0]).get("state") if known else None
+                state = p.client.pr_view(p.repo, number).get("state") if number else None
             except FORGE_ERRORS as exc:
                 # l-errors-r8: unread is no "not merged": nothing is recorded on a shorter
                 # prefix; resume stops this pass and reads again
@@ -2071,7 +2114,8 @@ class QueueExecutor:
         land = last_landing(record)
         if land is None or read_back_done(record, land):
             return plan
-        numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
+        found = [ref.pr or (p.pr_of(entry_key(ref)) or (0, ""))[0] for ref in land.entries]
+        numbers = [n for n in found if n]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
         reason: str | None = None
         if unread:  # l-errors-r7: a failed read is no verdict on the merge

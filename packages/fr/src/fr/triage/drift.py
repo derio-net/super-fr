@@ -8,8 +8,8 @@ so a driver restored on a fresh container never re-homes a run twice):
 - `plan_drift`: each active batch's run cursor (read by the pass from the batch branch's
   head: the cursor whose `branch` is the batch's, `cursor_for`, p6-r3) against the
   latest fr release. Equal major → nothing; another major → one re-home per (run,
-  release MAJOR, p6-r2), asked only once the run's session is idle (R17's "next
-  idle moment", the same rule the conflict hand-back keeps); no recorded version →
+  release MAJOR, p6-r2), asked only once the run's session is idle or done (R17's "next
+  idle moment", by `takes_message`, the rule the hand-backs use); no recorded version →
   reported once, never re-homed.
 - `plan_self_update`: the cloud driver before each pass (R18). A release major other
   than the one the driver session started with → re-home the driver itself; else an
@@ -34,6 +34,7 @@ from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.triage.errors import TriageError
+from fr.triage.handback_rules import takes_message
 
 __all__ = ["TriageError"]  # re-exported: a corrupt ledger raises it
 
@@ -240,8 +241,8 @@ def plan_drift(runs: Sequence[RunVersion], release: str | None, ledger: Ledger) 
             continue
         if have == want or rv.run is None or ledger.rehomed(rv.run, release):
             continue
-        if rv.status != "idle":
-            continue  # at the session's next idle moment, never mid-turn
+        if not takes_message(rv.status):
+            continue  # once the session is idle or done, never mid-turn
         rehomes.append(
             Rehome(
                 batch=rv.batch,

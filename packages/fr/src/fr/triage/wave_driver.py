@@ -69,12 +69,11 @@ class WaveDriver(
         driver: Driver = HOST,
         statuses: Any = None,
         lease: LeaseTerms | None = None,
-        single_pass: SinglePass | None = None,
         ports: DriverPorts,
     ) -> None:
         self.ports = ports  # every command-layer effect the driver reads (R1, R3)
         self.scope, self.target, self.named = scope, target, named
-        self.single_pass = single_pass  # `--once --yes` on the host only (gh#1127)
+        self.single_pass: SinglePass | None = None  # `--once --yes` on the host only (gh#1127)
         self.planned_dispatch = False  # the last pass's plan held a dispatch
         self._single_pass_warned = False
         self.adapter = driver  # the runner and post_merge of where this runs (R10, R20)
@@ -105,6 +104,9 @@ class WaveDriver(
         self._first_seen: dict[str, datetime] = {}  # merged with no merge time known
         self._placement_memo: dict[str, str] = {}  # per pass: repo -> its placement (p8-r4)
         self._release_tries: dict[str, int] = {}  # repo -> passes in a row its release waited
+        self._gates_unread: set[str] = set()  # their merged gated PRs were not read
+        self._queue_again: set[str] = set()  # repos whose queue this pass has work to try again
+        self._ci_unread: dict[str, str] = {}  # per pass: repo -> why `_ci` could not be read
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)

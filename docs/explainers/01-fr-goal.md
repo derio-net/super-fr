@@ -1594,7 +1594,7 @@ defaults.
   configuration change asks under `git.pr` only: the branch it pushes is fr's
   own, so `git.push` does not ask for it. Some
   commands push or open a pull request outside any run: `fr placement move` and
-  `migrate-branch`, `fr triage batch adopt` and `closeout`, `fr debt
+  `migrate-branch`, `fr debt
   archive-pr`, `fr ops gate` and `fr tester gate`. Under `ask` each of them asks
   you once, on the terminal, before its first write whose setting is `ask`, and
   names every push and pull request it will make. For `fr ops gate` and `fr tester
@@ -1605,8 +1605,8 @@ defaults.
   it refuses, before that write; the debt sweep skips instead and exits 0, so its
   scheduled job stays green. The
   unattended triage driver never asks. In a repo under `ask` it pushes no branch
-  and opens no pull request (it still pushes its own lease and state): it holds the repo's merge queue, and the repo's
-  close-outs and state export wait, each with the reason. `fr triage batch
+  and opens no pull request (it still pushes its own lease and state): it holds the repo's merge queue and
+  says why. It still closes a landed feature out, on fr's own branch. `fr triage batch
   merge` holds the queue the same way.
 
 - **Squashing what you never pushed.** Under `git.history: squash-unpushed`, `fr
@@ -2073,8 +2073,9 @@ close-out, triage-state or debt-sweep pull request, and one of fr's change
 fragments (a `.changes/<name>.yaml` that holds exactly `bump` and `summary`)
 that no release has used yet. Other files below `.changes/`, such as another
 changelog tool's, do not stop it. It reads the queue and the close-outs from
-this host's triage cache and from every triage state branch on origin and on
-the state repositories the scopes name, so a driver on another host counts
+the scopes in this host's triage cache that cover the repository, or may, and
+from every triage state branch on origin and on the state repositories that
+those scopes or the repository's settings name, so a driver on another host counts
 too. Anything it cannot read (the open pull requests, the default branch, a
 triage state) also stops it, with the reason. When origin is not a forge URL (a
 local bare repository), there is no pull request to read, and the move says

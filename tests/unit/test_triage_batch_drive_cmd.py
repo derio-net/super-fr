@@ -1294,10 +1294,66 @@ def test_a_failing_post_merge_is_said_and_retried_every_pass(
     for _ in range(2):  # retried every pass
         code, out = _drive(tmp_path, "--once", "--yes")
         assert _lines(out, "post-merge") == [
-            "post-merge b1: post_merge failed, tried again next pass: install.sh: exit 1"
+            "post-merge b1: post_merge failed, tried again later: install.sh: exit 1"
         ]
     assert runner.dispatched == []
     assert "post_merge" not in _events(tmp_path, "b1")
+
+
+@pytest.mark.parametrize(
+    ("clean", "verdict"), [(False, "Void"), (None, "Held"), (True, "Approved")]
+)
+def test_the_drivers_patch_id_reader_keeps_the_succession_check(
+    tmp_path: Path, world: World, checkout: DriveCheckout, clean: bool | None, verdict: str
+) -> None:
+    """l-security-r1 through `_patch_id_of`: the same patch-id at a head that did not follow the
+    approved one cleanly is never an approval. A reader with no `clean_since` reads as clean."""
+    from fr.triage.approval import judge_approval
+    from fr.triage.model import ApprovalEvent
+
+    def reader(pr: int, head: str, *, fresh: bool = False) -> str:
+        return "p1"
+
+    reader.clean_since = lambda pr, approved, head: clean  # type: ignore[attr-defined]
+    ports = replace(triage_batch_cmd.command_ports(), patch_id_reader=lambda *a: reader)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    driver.ports = ports
+    approved = ApprovalEvent(kind="approval", at=NOW, pr=101, head="old", patch_id="p1")
+    read = driver._patch_id_of(world.facts(), REPO)
+    got, _ = judge_approval([approved], 101, "new", ["approved-fr"], read)
+    assert type(got).__name__ == verdict
+    assert (REPO in driver._queue_again) is (clean is None)  # R14a: git may answer next pass
+
+
+def test_what_the_driver_records_is_stamped_by_its_clock_port(
+    tmp_path: Path, world: World, checkout: DriveCheckout, train: type[RecordingQueue]
+) -> None:
+    """#1801: the other batches of a landing, a recorded stop and the queue's events, which
+    each read the system clock."""
+    world.config = {"post_merge": ["./scripts/install.sh"]}
+    world.issues.update({1: "open", 2: "closed"})
+    world.pr(101, "feat/batch-b1", [1])
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")),
+           _batch("b2", 2, events=_dispatch_event("b2")))  # fmt: skip
+    train.script[101] = _conflict_error()
+    _drive(tmp_path, "--once", "--yes")
+    assert load_stops(tmp_path)["b1"].at == NOW.isoformat(timespec="seconds")
+    assert train.ports.now() == NOW
+
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    judgements = load_judgements(tmp_path / "judgements.yaml")
+    line, ran = driver._post_merge(
+        world.facts(), judgements, judgements.batches[0], REPO, also=["b2"]
+    )
+    assert ran, line
+    done = {b.id: b.events[-1] for b in load_judgements(tmp_path / "judgements.yaml").batches}
+    assert [(e.kind, e.at) for e in done.values()] == [("post_merge", NOW)] * 2
 
 
 def test_a_kill_after_post_merge_does_not_rerun_it(
@@ -3058,8 +3114,8 @@ def test_a_busy_session_is_reported_once_and_changes_no_exit_code(
     closer.outcome = "busy"
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
-    assert "busy, retried next pass" in out
-    assert out.count("busy, retried next pass") == 1
+    assert "busy, retried later" in out
+    assert out.count("busy, retried later") == 1
 
 
 def test_a_raised_close_is_printed_and_is_not_a_failed_write(
@@ -3097,7 +3153,7 @@ def test_a_repeated_busy_cause_is_reported_once_per_batch(
     driver._probes = {BATCH_ITEM: (closer, _ProbeId(BATCH_ITEM))}  # type: ignore[dict-item]
     action = Action("close", "b1", "x", items=(BATCH_ITEM,))
     first = driver._close_sessions(action)
-    assert "busy, retried next pass" in first
+    assert "busy, retried later" in first
     assert driver._close_sessions(action) == ""
     assert driver.failed_write is False
 
@@ -3127,7 +3183,7 @@ def test_a_busy_cause_is_not_reported_again_when_a_sibling_closed(
     closer.outcomes = {CLOSEOUT_ITEM: "busy"}
     driver = _close_driver(tmp_path, closer)
     first = driver._close_sessions(Action("close", "b1", "x", items=(BATCH_ITEM, CLOSEOUT_ITEM)))
-    assert f"closed {BATCH_ITEM}" in first and "busy, retried next pass" in first
+    assert f"closed {BATCH_ITEM}" in first and "busy, retried later" in first
     assert driver._close_sessions(Action("close", "b1", "x", items=(CLOSEOUT_ITEM,))) == ""
 
 
@@ -3144,6 +3200,120 @@ def test_a_failed_close_is_reported_once_whatever_its_message(
     closer.close_raises = RuntimeError("socket timeout after 3.4s")
     assert driver._close_sessions(action) == ""
     assert driver.failed_write is False
+
+
+CONFLICT_ITEM = f"{REPO}/run/conflict-b1-1"
+ARCHIVE_CONFLICT_ITEM = f"{REPO}/run/archive-conflict-b1-1"
+
+
+def _finished_after_conflicts(
+    world: World, tmp_path: Path, *, closeout: str = "fake", archived: str = ", archived: 201"
+) -> None:
+    """b1 with one fresh conflict session and one fresh archive-conflict session on record,
+    dispatched on runner `old` while its launch names `fake`; finished unless *archived* is ""."""
+    world.issues[1] = "closed"
+    world.pr(101, "feat/batch-b1", [1], state="MERGED",
+             merged_at=(NOW - timedelta(minutes=2)).isoformat())  # fmt: skip
+    events = (
+        _dispatch_event("b1").replace("runner: fake", "runner: old")
+        + "      - {kind: conflict, at: 2026-10-02T11:57:00Z, head: sha-1, paths: [a.py], "
+        "delivered: fresh}\n"
+        f"      - {{kind: closeout, at: 2026-10-02T11:58:00Z, runner: {closeout}, handle: h, "
+        f"run: r1{archived}}}\n"
+        "      - {kind: archive_conflict, at: 2026-10-02T11:59:00Z, head: sha-2, pr: 201, "
+        "delivered: fresh}\n"
+    )
+    _state(tmp_path, world, _batch("b1", 1, events=events))
+    path = tmp_path / "judgements.yaml"
+    path.write_text(path.read_text("utf-8").replace("schema: 3\n", "schema: 11\n"), "utf-8")
+
+
+@pytest.fixture
+def closers(monkeypatch: pytest.MonkeyPatch) -> dict[str, CloserRunner]:
+    """Runner `old`, which holds the conflict session, and `fake`, the archive-conflict one."""
+    found = {"old": CloserRunner(), "fake": CloserRunner()}
+    found["old"].live = {CONFLICT_ITEM}
+    found["fake"].live = {ARCHIVE_CONFLICT_ITEM}
+    monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: found[name])
+    return found
+
+
+@pytest.mark.parametrize("closeout", ["fake", "hand"])
+def test_a_finished_batchs_conflict_sessions_are_closed_where_they_were_started(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner],
+    closeout: str,
+) -> None:  # fmt: skip
+    """#1826: after a close-out by hand the session was started on the runner the batch is
+    launched on, not on its last dispatch's."""
+    _finished_after_conflicts(world, tmp_path, closeout=closeout)
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
+    assert [i.id for i in closers["fake"].closes] == [ARCHIVE_CONFLICT_ITEM], out
+    assert closers["old"].closes[0].payload["group"] == "drive-wave-1"
+
+
+def test_a_finished_batchs_collected_closeout_session_is_closed(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    """gh#1494: an older fr's collected close-out has its own item, not the batch's."""
+    branch, item = "chore/closeout-2026-10-02-1", f"{REPO}/run/closeout-2026-10-02-1"
+    _finished_after_conflicts(world, tmp_path, archived=f", archive: {branch}, archived: 201")
+    path = tmp_path / "judgements.yaml"
+    path.write_text(
+        path.read_text("utf-8") + f"closeouts:\n  - {{repo: {REPO}, item: {item}, "
+        f"branch: {branch}, at: 2026-10-02T11:58:00Z, runner: fake, merged: true, pr: 201}}\n",
+        "utf-8",
+    )
+    closers["fake"].live = {item}
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert [i.id for i in closers["fake"].closes] == [item], out
+
+
+def test_a_busy_conflict_session_stays_open_and_is_tried_again(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    _finished_after_conflicts(world, tmp_path)
+    closers["old"].outcome = "busy"
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert f"busy, retried later: {CONFLICT_ITEM}" in " ".join(out.split()), out
+    closers["old"].outcome = "closed"
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert f"closed {CONFLICT_ITEM}" in out
+    assert len(closers["old"].closes) == 2
+
+
+def test_only_live_conflict_sessions_of_a_finished_batch_are_named(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner]
+) -> None:
+    _finished_after_conflicts(world, tmp_path, archived="")  # its archive PR is not merged
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert closers["old"].closes == closers["fake"].closes == [], out
+    _finished_after_conflicts(world, tmp_path)
+    closers["old"].live = set()
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert CONFLICT_ITEM not in "".join(_lines(out, "close"))
+    assert [i.id for i in closers["fake"].closes] == [ARCHIVE_CONFLICT_ITEM], out
+
+
+def test_a_conflict_session_whose_runner_cannot_be_told_skips_only_itself(
+    tmp_path: Path, world: World, checkout: DriveCheckout, closers: dict[str, CloserRunner],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from fr.triage.drive_errors import DriverRefusal
+    from fr.triage.wave_driver import WaveDriver
+
+    def refused(self: Any, *a: Any) -> Any:
+        raise DriverRefusal("config:TriageError", "no launch.model")
+
+    monkeypatch.setattr(WaveDriver, "_launch", refused)
+    _finished_after_conflicts(world, tmp_path, closeout="hand")
+    code, out = _drive(tmp_path, "--once", "--yes")
+    assert code == 0, out
+    assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
+    assert closers["fake"].closes == []
+    said = " ".join(out.split())
+    assert f"holds {ARCHIVE_CONFLICT_ITEM}, so it is not closed: no launch.model" in said, out
 
 
 # ------------------------------------------------ the merge train (spec §B, §C)
@@ -4034,6 +4204,33 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
     assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
+def test_an_approval_whose_pushes_were_not_read_keeps_its_batch_out_of_the_queue(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: Any,
+) -> None:  # fmt: skip
+    """The label's adder may merge, but which head they labelled cannot be told: the approval
+    is not recorded, and the snapshot must not take the same label for one."""
+    from fr.gh import GhError
+    from fr.triage.approval import Unlabelled
+
+    def changes(repo: str, number: int) -> Any:
+        raise GhError("HTTP 502")
+
+    _pr_open(world, tmp_path)
+    checkout.patch_ids = {"sha-101": "p1"}
+    monkeypatch.setattr(world, "head_changes", changes)
+    snaps: list[Any] = []
+    drive_pass = triage_batch_cmd.drive_pass
+    monkeypatch.setattr(
+        triage_batch_cmd, "drive_pass", lambda snap: snaps.append(snap) or drive_pass(snap)
+    )
+    _, out = _drive(tmp_path, "--once", "--yes")
+    assert "approval of PR #101 at sha-101 not recorded" in out
+    assert _approvals(tmp_path, "b1") == [] and not _opened(world), out
+    verdict = snaps[-1].approvals["b1"]
+    assert isinstance(verdict, Unlabelled) and verdict.why, verdict
+
+
 def test_a_head_force_pushed_after_the_first_label_is_not_queued(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
@@ -4222,6 +4419,29 @@ def test_the_pass_that_voids_an_approval_leaves_facts_and_board_without_the_labe
     ]
 
 
+@pytest.mark.parametrize(("extra", "says"), [
+    ({}, "cannot tell whether"), ({"release": "train"}, "release_program"),
+])  # fmt: skip
+def test_an_unread_ci_none_is_never_told_as_a_wrong_setting(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    extra: dict[str, str], says: str,
+) -> None:  # fmt: skip
+    """The repo may well declare it; another refusal of the block stands on its own."""
+    from fr.triage.errors import TriageError
+
+    def unread(_: Any) -> bool:
+        raise TriageError("could not resolve host")
+
+    world.config = {"queue": {"ci": "none", **extra}}
+    monkeypatch.setattr(triage_batch_cmd, "ci_none_at", unread)
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    why = str(driver._queue_refusal(world.facts(), REPO))
+    assert says in why and "Set `ci: push`" not in why, why
+
+
 def test_the_drivers_board_asks_for_the_label_in_a_ci_none_repo(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: pytest.MonkeyPatch,
@@ -4314,7 +4534,7 @@ def test_a_red_pr_whose_session_is_working_waits_and_records_nothing(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and _red_events(tmp_path) == []
     (line,) = _lines(out, "warn")
-    assert "its session is working: nothing sent, retried next pass" in line
+    assert "its session is working: nothing sent, retried later" in line
 
 
 # `done` is a finished turn that still takes a message (R3), so it is no longer here.
@@ -4486,7 +4706,7 @@ def test_a_red_unapproved_draft_whose_session_is_working_waits(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and _red_events(tmp_path) == []
     (line,) = _lines(out, "warn")
-    assert "its session is working: nothing sent, retried next pass" in line
+    assert "its session is working: nothing sent, retried later" in line
 
 
 # `done` is a finished turn that still takes a message (R3), so it is no longer here.
@@ -4733,7 +4953,7 @@ def test_a_failing_status_read_and_a_failing_send_are_each_said_once(
 
     monkeypatch.setattr(messenger, "message", _boom_send)
     out = _two_passes()
-    assert out.count("failed, retried next pass: pane gone") == 1
+    assert out.count("failed, retried later: pane gone") == 1
     assert _red_events(tmp_path) == []
 
 
@@ -4977,7 +5197,7 @@ def test_archive_conflict_waits_while_the_closeout_session_works(
     code, out = _drive(tmp_path, "--once", "--yes")
     assert messenger.messages == [] and messenger.dispatched == [], out
     assert _archive_conflicts(tmp_path) == []
-    assert "nothing sent, retried next pass" in out
+    assert "nothing sent, retried later" in out
 
 
 # `done` takes the message (R3): see test_a_done_session_takes_the_archive_conflict.
@@ -5014,6 +5234,7 @@ def test_archive_conflict_held_records_a_stop_and_raises_the_need(
     assert (held.head, held.delivered, held.handle) == ("sha-201", "held", None)
     stop = load_stops(tmp_path)["archive:b1"]
     assert (stop.head, stop.reason) == ("sha-201", "archive PR #201 conflicts")
+    assert (held.at, stop.at) == (NOW, NOW.isoformat(timespec="seconds"))  # the port's clock
     assert "b1" not in load_stops(tmp_path)  # never the batch PR's key (p2-r2)
     facts = load_facts(tmp_path / "facts.json")
     rows = needs_you(facts, load_judgements(tmp_path / "judgements.yaml"))
@@ -5949,13 +6170,21 @@ def test_a_preapproved_pr_is_labelled_and_commented_by_the_driver(
 
 def test_an_unreadable_patch_id_holds_a_preapproval_and_writes_nothing(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
+    from fr.triage.wave_driver import WaveDriver
+
+    again: list[set[str]] = []
+    monkeypatch.setattr(
+        WaveDriver, "_record_pass", lambda self, *a: again.append(set(self._queue_again))
+    )
     _operator_added(tmp_path, world, {"kind": "queue_add", "preapproved": True}, labels=[])
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
     assert "could not be read: held for this pass" in out
     assert "label 300" not in world.calls and 300 not in world.comments
+    assert again == [{REPO}], "the next pass tries it again"
 
 
 def test_a_removed_pr_reaches_the_planner_as_removed_and_is_not_read(

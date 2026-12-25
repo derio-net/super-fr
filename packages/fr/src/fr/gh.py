@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from fr.ghclient import HostRefusedError, require_closable
+from fr.ghclient import HostRefusedError, no_such_commit, require_closable
 from fr.issue_relations import ChildState, IssueState, QualifiedIssue
 from fr.labels import LabelDef
 
@@ -979,8 +979,10 @@ def probe(run: Callable[[list[str]], str], path: str, etag: str | None) -> tuple
 
     `(False, etag)` when the forge answered 304 Not Modified, which costs no budget (gh
     exits 1 with the status line first, captured live 2026-10-12); `(True, new etag)` on
-    a 200; `(True, None)` on anything else, a failure included: a failed probe is a
-    change, so the repo is read, never trusted unchanged."""
+    a 200; `(False, None)` for a commit the forge does not hold, which has nothing to read
+    until it is pushed and then answers a first 200; `(True, None)` on anything else, a
+    failure included: a failed probe is a change, so the repo is read, never trusted
+    unchanged."""
     argv = ["api", "-i", *(["-H", f"If-None-Match: {etag}"] if etag else []), path]
     try:
         out = run(argv)
@@ -988,7 +990,7 @@ def probe(run: Callable[[list[str]], str], path: str, etag: str | None) -> tuple
         for text in (exc.stdout, exc.stderr):
             if _status_of(text or "") == 304:
                 return False, etag
-        return True, None
+        return not no_such_commit(exc), None
     except FileNotFoundError:
         return True, None
     if _status_of(out) != 200:

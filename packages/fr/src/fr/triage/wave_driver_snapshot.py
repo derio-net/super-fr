@@ -19,6 +19,7 @@ from fr.triage.approval import (
     First,
     Unlabelled,
     first_refusal,
+    is_approved,
     judge_approval,
     view_waits,
 )
@@ -60,6 +61,7 @@ from fr.triage.checkouts import unclone_reasons
 from fr.triage.ci_rerun import batch_handed_back
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
+from fr.triage.cursor import plan_read_failed
 from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
@@ -328,8 +330,15 @@ class SnapshotMixin(DriverState):
             vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
             typed=self._gate_typed(facts),  # §D: typed obligations, whatever the labels say
         )  # R36a
+        cut = {w.target for w in facts.warnings if w.source == "gated-prs"}  # no failed read
+        self._gates_unread = set(gated_unread) - cut
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
+        cursors = fact_cursors(queue)
+        for bid, (_, position, read) in cursors.items():  # R14a: an approved PR waits on it
+            again = read == "unread" or plan_read_failed(position)
+            if again and is_approved(approvals.get(bid, Unlabelled())):
+                self._queue_again.add(repos[bid])
         return Snapshot(
             gated_merged=gated_merged,
             gated_unread=gated_unread,
@@ -337,7 +346,7 @@ class SnapshotMixin(DriverState):
             envs_unread=envs_unread,
             closeouts=tuple(judgements.closeouts),
             approvals=approvals,
-            cursors=fact_cursors(queue),
+            cursors=cursors,
             cursor_details=fact_cursor_details(queue),
             batches=tuple(judgements.batches),
             stages=stages,
