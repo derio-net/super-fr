@@ -143,3 +143,6 @@ All four name fr.isolation.mode.
 ### d-r12-resolved · finding [out-of-scope] · resolves d-r12: after gc reaps the record of a deleted worktree, `up` fails on the leftover git registration and `down` finds no workspace, so the branch is stuck until `git worktree prune`
 
 True on main too: this change does not touch gc, reaping or the worktree add.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-25T07:35:13+00:00 state=open review_scope=in -->
+### d-r13 · finding [open] (reviewer: in scope) · docs/explainers/fr-isolation.md:40-42 and docs/stations.md:184-185 say a host worktree always refuses a named profile, but with FR_ISOLATION_TARGET=worktree (or the cloud default) it is accepted; state the exception
