@@ -25,3 +25,8 @@ packages/fr-omp-extension/src/paths.ts writePaths returns keyedPaths unfiltered,
 ### cause-2229 · root-cause · Nothing left in the checkout names the removed file, and the stated limits omit it
 
 In an ambiguous directory a removal is counted only through _deleted_code_paths, which reads git diff and the branch's log. reset and amend take the commit out of that log; a staged-only file was never in a commit; assume-unchanged and skip-worktree entries are hidden from git diff. The docstring's THE STATED LIMITS names only untracked files and ctime-only changes. Naming the first two would need the reflog as a second history (more refusals after ignored churn, the false positive gh#1980 removed), and a staged-only file cannot be named at all.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-2233 created=2026-12-25T09:28:03+00:00 -->
+### cause-2233 · root-cause · The denial pattern is run over the echoed command, not git's output
+
+gitseam._run raises GitError with the whole command line in its message. push_leased and push_ref_cas pass str(exc) to _push_failure, so _DENIED (and _STALE_LEASE, _NO_ATOMIC, _TRANSPORT) also match branch names and the directory. f41d57085e added the word unauthorized to _DENIED.
