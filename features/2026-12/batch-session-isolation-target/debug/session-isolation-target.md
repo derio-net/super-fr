@@ -56,3 +56,6 @@ fr_herdr/restart.py:545,622 types claude ... --resume into the interactive shell
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-25T06:57:28+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · on an existing host worktree, the refusal's advice `FR_ISOLATION_TARGET=devcontainer` with `--profile X` exits 0 with profile=host: a silent downgrade (hostworktree.py:94-103)
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-25T06:58:10+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · the `command` prefix in hc_restart.hand_command (hc_restart.py:184) is untested: removing it fails no test
