@@ -10,3 +10,8 @@ No fr on PATH, scratch repo. (1) super-fr#2163: a .fr-isolation marker with plac
 ### one-cause · ruled-out · One shared root cause for all ten issues
 
 Refuted. Three causes: the validator, the docs-check renderer, and prose that fell behind the engine. They share the files this batch owns, not a cause. super-fr#2201 is already corrected on main (AGENTS.md, 'Tests run past S1's transition gate'). super-fr#2152 is corrected there except the unqualified docs/fr/epics path. super-fr#2143 r13 and r14 were corrected by #2145.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-validator created=2026-12-25T14:08:00+00:00 -->
+### cause-validator · root-cause · validate-plans.sh trusts the environment for the format file and never reads the workspace marker
+
+The unset at the top of the fr answer covers the three plans directories but not FR_PLAN_CONFIG_FILE, which a later := then keeps. An unnamed placement is called unknown only from origin/fr-config or origin/fr; stealth leaves neither in the product and records itself only in .fr-isolation.
