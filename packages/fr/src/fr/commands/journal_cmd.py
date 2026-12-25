@@ -43,6 +43,7 @@ from fr.journal.model import (
     open_owed_ids,
     owed_filed_as,
     owed_key,
+    owed_steps,
     parse_journal,
     read_journal,
     resolution_record_id,
@@ -775,7 +776,11 @@ def discharge_filed(
     if filed is None:
         return
     if head_on_default_branch(root) or not _discharge_travels(root):
-        _close_owed_issue(root, filed, note, owed_key(entry))
+        steps = owed_steps(entries)
+        same = {
+            owed_key(e) for e in entries if e.id in steps and steps[e.id] == steps.get(entry.id)
+        }
+        _close_owed_issue(root, filed, note, {owed_key(entry), *same})
     else:
         close_guidance(root, filed, at_merge=True)
 
@@ -922,11 +927,12 @@ def close_guidance(root: Path, ref: str, *, at_merge: bool) -> None:
         typer.echo(f"close {repo}#{number} by hand")
 
 
-def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
+def _close_owed_issue(root: Path, ref: str, note: str, keys: set[str | None]) -> None:
     """R24: close a discharged owed action's issue through the forge, the
     note as its comment — only when it is an open issue in THIS repo (the
     origin remote, review p3-r1) that `owned_owed_key` accepts for this very
-    entry's key (review p3-r4). Never recommend closing an unchecked parent.
+    entry's key (review p3-r4), or for that of another entry of its Test Plan
+    step, whose filing it took over. Never recommend closing an unchecked parent.
     The discharge is already recorded; this never changes the exit code."""
     from fr.archive_followups import owed_identity, owned_owed_key
     from fr.ghclient import require_closable
@@ -957,7 +963,7 @@ def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
         return
     is_open = str(issue.get("state") or "").upper() == "OPEN"
     found = owned_owed_key(issue, me) if is_open else None
-    if key is None or found != key:
+    if found is None or found not in keys:
         typer.echo(
             f"warning: not closing {shown} — it is not an open fr:owed issue this account "
             "filed ending in this entry's marker"

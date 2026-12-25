@@ -1367,6 +1367,32 @@ def test_an_owed_outcome_is_its_steps_whatever_name_its_key_holds(repo: Path) ->
     assert res.output.count("Closes acme/widgets#7") == 1, res.output
 
 
+def test_the_issue_filed_under_a_steps_earlier_key_is_closed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owed and filed, the spec renamed, owed again: the issue's marker holds the earlier key."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.test_debt_owed import OwnedGh
+
+    _owed_step(repo)
+    path = journal_path(repo, "spec", SLUG)
+    path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
+    gh = OwnedGh()
+    marker = "<!-- fr-owed:spec:its-old-name#step1 -->"
+    gh.add_issue("acme/widgets", 7, labels={"fr:owed"}, body=f"Owed\n\n{marker}")
+    monkeypatch.setattr(journal_cmd, "_discharge_travels", lambda root: False)
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+
+    again = _outcome("--step", "1", "--owed", "--why", "not yet", "--supersede")
+    assert again.exit_code == 0, again.output
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    closes = [kw for n, kw in gh.calls if n == "edit_issue_state"]
+    assert [(c["number"], c["state"]) for c in closes] == [(7, "CLOSED")]
+
+
 def test_an_owed_entry_keyed_by_a_name_the_spec_had_is_the_steps(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
