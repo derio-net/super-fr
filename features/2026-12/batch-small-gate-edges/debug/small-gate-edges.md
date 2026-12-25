@@ -234,3 +234,8 @@ Only the paths field is split, once, before the rewrites. Compared with main's g
 ### review-7 · review · Seventh independent review, of the whole branch at 5b6a81d5ee: none
 
 SmallGateReview7 read the whole branch and raised nothing. Six earlier reviewers raised d-r1 to d-r17 over the rounds before it: SmallGateReview d-r1 to d-r4, SmallGateReview2 d-r5 to d-r9, SmallGateReview3 d-r10 to d-r13, SmallGateReview4 d-r14, SmallGateReview5 d-r15 and d-r16, SmallGateReview6 d-r17. All are fixed; d-r4, d-r8 and d-r16 predate the branch and the operator chose to fix them here.
+
+<!-- fr:journal kind=decision scope=debug id=merge-main created=2026-12-25T12:03:54+00:00 -->
+### merge-main · decision · Merged origin/main (a4549bd96a): one conflict, in gitseam._run
+
+Batch quiet-leftovers (PR 2240) landed first and masks URL credentials in GitError's message. Both kept: the message is masked as on main, and output, git's words apart from the command, is masked too. A push to a URL holding a password pins it. Follow-up unchanged: none.

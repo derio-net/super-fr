@@ -3,11 +3,11 @@ run: 2026-12-batch-small-gate-edges
 workflow: fr-debugging@2
 branch: fix/batch-small-gate-edges
 started: '2026-12-25T09:21:46+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T12:02:58+00:00'
+    state: done
+    at: '2026-12-25T12:03:56+00:00'
     emitted:
       debug: debug/small-gate-edges.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 9188aabb4e298ac7f35cad0652c3926aabd76ba2f430eb8e3f205ec41a9cb2c7
             revision: f697672ddcddca0f41fc28c311ea69953fca7c82c599b8abba412dda851daafc
             transitions: []
+            receipt: 0bbf96acea9382be0edd20b29b64130aac5e48d88f575ed89b535e4a83cd3dc0
+            results: {}
           harness: omp
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+          returned: '2026-12-25T12:03:56+00:00'
+          outcome: done
+        evidence:
+          followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
   review:
     state: pending
   deliver:
