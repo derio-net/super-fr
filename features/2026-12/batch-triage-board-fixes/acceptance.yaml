@@ -62,9 +62,13 @@ rows:
     origin:
     - spec:2026-12-batch-triage-board-fixes#R6
     - spec:2026-12-batch-triage-board-fixes#R7
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_issue_ref.py
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_triage_issue_ref
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: candidate
     scenario: tests/scenarios/triage-issue-ref.sh
   - id: triage-commands-import-alone
