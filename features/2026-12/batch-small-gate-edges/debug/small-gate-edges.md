@@ -183,3 +183,8 @@ omp trims each part of a list and takes its double quotes off before it uses it;
 ### d-r10-resolved-2 · finding [fixed] · resolves d-r10: ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
 
 listEntries ports omp's own rule: an entry that is there is never split; else on ;, else on , when some part is there, else on spaces when every part is. Seven such names are allowed from the base clone and with no known directory.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved-2 created=2026-12-25T11:05:54+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved-2 · finding [fixed] · resolves d-r11: ast_edit list splitting cuts on every separator at once, so w.ts;/root/My Proj/a.ts still passes the gate into a base clone whose path has a space
+
+One separator at a time, as omp does, so a ; part keeps its spaces. Pinned with a clone at a path holding a space, plain, quoted and as a glob.
