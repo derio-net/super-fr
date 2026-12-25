@@ -265,3 +265,8 @@ The writing check allows 25 words a sentence. Under quiet a fragment in .changes
 ### d-r19-resolved · finding [fixed] · resolves d-r19: docs/omp.md no longer names `file://` among the addresses refused in a base clone; it now appears only as a spelling omp reads as a path, though `file:///tmp/x` is still refused there
 
 file:// is back in the list of examples (3a4979da76); one word, no code.
+
+<!-- fr:journal kind=finding scope=debug id=d-r20 created=2026-12-25T12:47:23+00:00 state=open review_scope=out -->
+### d-r20 · finding [open] (reviewer: out of scope) · docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
+
+Suggested text: The extension blocks a write to a base clone, whether or not a pipeline is live.
