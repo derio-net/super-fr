@@ -25,6 +25,7 @@ Where it lives:
 ~   operator_entries.py       # an unread lineage or write policy is tried again
 ~   cursor.py                 # a failed read of a plan or a planless fix is told apart, never kept
 ~   label_trust.py, wave_driver_reach.py  # a failed read of who labelled is told to the driver
+~   queue_facts.py            # when a slot whose push failed reached the forge
 ~   queue_exec.py             # a failed read behind a merge-ref proof is told apart from a rule; a
                               # landed PR that could not be read is not taken as merged
 ~   handback_rules.py         # fresh_sessions
