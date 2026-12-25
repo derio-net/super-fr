@@ -47,6 +47,7 @@ journal:
   - {kind: finding, id: fw-lens-s4, global: true, review_scope: in, title: "The wider token mask takes a nested parameter name for a value (InvalidToken: access_token: x), so a credential that was masked before is printed"}
   - {kind: finding, id: fw-lens-t22, global: true, review_scope: in, title: "No test fails when --yes stops checking an adoption's key or state before it posts evidence"}
   - {kind: finding, id: fw-lens-t23, global: true, review_scope: in, title: "No test refuses an adopt decision for a key the issue does not hold"}
+  - {kind: finding, id: fw-lens-t24, global: true, review_scope: in, title: "The timing rows for token names inside a value pass with the quadratic reading they guard against"}
   - {kind: decision, id: fw-later-out-findings, global: true, title: "A later lens finding outside this change goes to a follow-up issue without a question", body: "The operator's answer, given with the one on fw-lens-d9."}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
@@ -93,4 +94,5 @@ resolves:
   - {id: fw-lens-s4, state: fixed, body: "The names are found first and each masks what follows it, so no value can hide a name; a property test over names, separators and prefixes, and timing rows."}
   - {id: fw-lens-t22, state: fixed, body: "test_an_adoption_changed_after_the_dry_run_gets_no_evidence, both halves."}
   - {id: fw-lens-t23, state: fixed, body: "test_an_adopt_decision_for_a_key_the_issue_does_not_hold_is_refused."}
+  - {id: fw-lens-t24, state: fixed, body: "Four times the size under the same limit; the quadratic reading fails it."}
 evidence: {}
