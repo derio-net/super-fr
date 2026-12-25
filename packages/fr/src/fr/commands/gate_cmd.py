@@ -32,7 +32,7 @@ import typer
 
 from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.gates import POST_MERGE_OPS_GATE as OPS
-from fr.ghclient import UnsupportedForgeOperation
+from fr.ghclient import UnsupportedForgeOperation, require_supported
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.labels import held_gates, passed_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
@@ -205,15 +205,20 @@ def _refuse_on_blockers(
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")
     devops = GateInstance.parse(gate).gate == OPS
     if blockers:
-        lines = "\n".join(f"  {b}" for b in blockers)
-        where = (
-            f"through the DevOps stage (`fr ops gate --run {state.run}`)"
-            if devops
-            else "(`fr closeout outcome`, `fr acceptance set-status --walk`)"
+        from fr.run.followup import is_planless
+
+        planless = devops and is_planless(state)
+        stage = (
+            f"with `fr ops apply <op> --run {state.run} --yes` in an ops workspace"
+            if planless
+            else f"through the DevOps stage (`fr ops gate --run {state.run}`)"
         )
+        lines = "\n".join(f"  {b}" for b in blockers)
+        where = stage if devops else "(`fr closeout outcome`, `fr acceptance set-status --walk`)"
         _refuse(
             f"run {state.run}'s {gate} gate is still held by its recorded evidence "
             f"(nothing was probed):\n{lines}\nclose them {where}, then pass again"
+            + (" on the host, from that workspace's worktree" if planless else "")
         )
     owns = (
         "every op, ops-post step and ops-post row"
@@ -632,6 +637,7 @@ def pass_command(
 
     try:
         client = client_for_url(f"https://{forge_host}/{repo}")
+        require_supported(client, "edit_pr_labels")  # before any write: the ledger's comes first
         view = client.pr_view(repo, pr)
     except _FORGE_FAILURES as exc:
         _refuse(f"cannot read PR #{pr} of {repo} on {forge_host}: {exc}")

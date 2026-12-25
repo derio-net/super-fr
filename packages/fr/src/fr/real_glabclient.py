@@ -61,6 +61,9 @@ _MR_URL_RE = re.compile(r"^https://[^/]+/([^:@]+?)(?:/-)?/merge_requests/(\d+)/?
 # compares is the one it asked for (`glab mr create --draft` adds `Draft: `).
 _DRAFT_PREFIX_RE = re.compile(r"^(?:draft:|\[draft\]|\(draft\))\s*", re.IGNORECASE)
 
+_MR_STATES = {"opened": "OPEN", "merged": "MERGED", "closed": "CLOSED", "locked": "CLOSED"}
+_FULL_SHA_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
 # GitLab's contents endpoint REQUIRES `ref`; GitHub's equivalent does
 # not, which is why this adapter was written without one (gh-486).
 # HEAD is the server's own default branch, so one call works on a
@@ -393,6 +396,51 @@ class RealGlabClient(UnsupportedBatchOps):
     @_hosted
     def edit_pr(self, repo: str, number: int, *, body: str) -> None:
         self._glab(["mr", "update", str(number), "--repo", repo, "--description", body])
+
+    @_hosted
+    def pr_view(self, repo: str, number: int) -> dict[str, Any]:
+        """The MR as `RealGhClient.pr_view` shapes a PR (gh#2094). `head_oid` is the MR's own
+        `sha`, which the DevOps stage pins, so an answer without a full one is refused, never
+        passed on as empty. GitLab computes mergeability in the background: until it has,
+        both words are `UNKNOWN`. A `locked` MR is one GitLab is still merging: not merged."""
+        what = f"merge request !{number} of {repo}"
+        out = self._api(f"projects/{quote(repo, safe='')}/merge_requests/{int(number)}")
+        mr = _glab._loads(out, what)
+        state = _MR_STATES.get(str(mr.get("state"))) if isinstance(mr, dict) else None
+        if state is None or mr.get("iid") != number:
+            raise _glab.GlabError(f"unreadable GitLab {what}")
+        source, target = mr.get("source_project_id"), mr.get("target_project_id")
+        labels = mr.get("labels")
+        if (
+            not _FULL_SHA_RE.fullmatch(str(mr.get("sha") or ""))
+            or not mr.get("source_branch")
+            or not mr.get("target_branch")
+            or type(mr.get("draft")) is not bool
+            or type(target) is not int
+            or "source_project_id" not in mr  # null for a deleted fork
+            or not isinstance(labels, list | None)
+        ):
+            raise _glab.GlabError(f"incomplete GitLab {what}")
+        detailed = mr.get("detailed_merge_status")
+        if mr.get("has_conflicts") is True or detailed == "conflict":
+            mergeable, merge_state = "CONFLICTING", "DIRTY"
+        else:
+            mergeable = "MERGEABLE" if mr.get("merge_status") == "can_be_merged" else "UNKNOWN"
+            merge_state = "CLEAN" if detailed == "mergeable" else "UNKNOWN"
+        return {
+            "state": state,
+            "draft": mr["draft"],
+            "head_oid": mr["sha"],
+            "head_ref": mr["source_branch"],
+            "base_ref": mr["target_branch"],
+            "mergeable": mergeable,
+            "merge_state": merge_state,
+            "merge_commit": mr.get("merge_commit_sha") or mr.get("squash_commit_sha") or "",
+            "title": mr.get("title") or "",
+            "body": mr.get("description") or "",
+            "labels": None if labels is None else [str(n) for n in labels],
+            "head_repo": repo if source == target else "",  # a fork's is never this repo
+        }
 
     @_hosted
     def open_pr_identity(self, repo: str, branch: str) -> dict[str, Any] | None:

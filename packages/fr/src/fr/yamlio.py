@@ -9,6 +9,8 @@ this change.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from itertools import chain, count
 from typing import Any, NoReturn
 
@@ -42,6 +44,25 @@ def load_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> 
     lines that expands past `EXPANDED_NODES`, before anything is constructed of it, and a longer
     one as soon as so many nodes are read; fr's own dumper writes an alias for a repeated
     object, so an alias alone is refused nowhere."""
+    with _composed(text, loader) as (parser, node):
+        if node is None:
+            return None
+        return parser.construct_document(node)  # type: ignore[no-untyped-call]
+
+
+def compose_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> yaml.Node | None:
+    """The node tree of *text*, for a reader that needs its lines: held to the same limits as
+    `load_foreign`, before anything past them is parsed."""
+    with _composed(text, loader) as (_, node):
+        return node
+
+
+@contextmanager
+def _composed(
+    text: str, loader: type[yaml.SafeLoader]
+) -> Iterator[tuple[yaml.SafeLoader, yaml.Node | None]]:
+    """The one parse of a foreign text: its parser and its root node, weighed. Whatever is
+    raised here or while the caller constructs from it is a `yaml.YAMLError`."""
     if len(text) > _CHARACTERS:
         raise yaml.YAMLError(f"it has more than {_CHARACTERS} characters")
     try:
@@ -56,10 +77,9 @@ def load_foreign(text: str, loader: type[yaml.SafeLoader] = yaml.SafeLoader) -> 
         parser.compose_node = counted  # type: ignore[method-assign]
         try:
             node = parser.get_single_node()
-            if node is None:
-                return None
-            _weigh(node, {})
-            return parser.construct_document(node)  # type: ignore[no-untyped-call]
+            if node is not None:
+                _weigh(node, {})
+            yield parser, node
         finally:
             parser.dispose()  # type: ignore[no-untyped-call]
     except yaml.YAMLError:

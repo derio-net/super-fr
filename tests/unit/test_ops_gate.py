@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedForgeOperation
+from fr.git_policy.writer import RemoteWriteGate
 from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
@@ -569,8 +570,13 @@ def _gate(
                         primary=PRIMARY)  # fmt: skip
     if up:  # a workspace stage 1 cut from the verified head (p4-r5)
         _host(ops_root).set_cut(HEAD)
-    gate = Gate(target, host, forge, prompt, said.append, _host(ops_root))
+    gate = Gate(target, host, forge, prompt, said.append, _host(ops_root), auto_remote())
     return gate, host, tree, forge, prompt, said
+
+
+def auto_remote() -> RemoteWriteGate:
+    """The remote-write gate of a repo whose `git.push` and `git.pr` are `auto`."""
+    return RemoteWriteGate("auto", "auto", FakePrompt())  # type: ignore[arg-type]
 
 
 def _labelled(forge: FakeForge, label: str) -> bool:
@@ -584,7 +590,7 @@ def _through_the_queue(
     on a fresh gate (a new command run reads the forge afresh)."""
     first = run(gate)
     forge.land()
-    again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root))
+    again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
     return first, run(again)
 
 
@@ -1006,7 +1012,7 @@ def test_a_repo_with_no_queue_is_told_to_merge_by_hand_and_a_hand_merge_complete
     assert _labelled(forge, "gate:ops-pre-passed")
     assert any("does not serve" in line and "merge PR #5 by hand" in line for line in said)
     forge.land()  # the operator merges it
-    again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root))
+    again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
     assert run(again).ran[0] == 3 and 2 not in run(again).ran
 
 
@@ -1090,7 +1096,7 @@ def test_it_stops_at_the_first_failure_naming_the_stage_then_resumes(ops_root: P
     assert "stage 4 (post-merge ops) failed" in first.why and "op post" in first.why
     assert _host(ops_root).stages() == {1, 3}  # stage 2 is the forge's MERGED, never recorded
     host.fail_apply = set()
-    gate2 = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root))
+    gate2 = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
     second = run(gate2)
     assert second.ok and second.ran == (4, 5, 6, 7, 8)
     assert sum(c[0] == "labels" and "gate:ops-pre-passed" in c[1][1] for c in forge.calls) == 1
@@ -1122,7 +1128,9 @@ def test_a_rerun_of_a_complete_stage_does_nothing(ops_root: Path) -> None:
     _tester_walked(ops_root, forge)
     assert run(gate).ok
     n_host, n_tree = len(host.calls), len(tree.calls)
-    again = run(Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root)))
+    again = run(
+        Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
+    )
     assert again.ok and again.ran == ()
     assert len(host.calls) == n_host and len(tree.calls) == n_tree
 
@@ -2836,7 +2844,9 @@ def test_l_errors_r3_a_hand_merge_brings_in_nothing_that_closes_a_reopened_op(
     ).read_text()
     host.live["post"] = "DONE"
     tree.merge_conflict = ()
-    again = Gate(gate.target, host, gate.forge, FakePrompt(), [].append, _host(ops_root))
+    again = Gate(
+        gate.target, host, gate.forge, FakePrompt(), [].append, _host(ops_root), auto_remote()
+    )
 
     gate_mod.stage_4(again)
 

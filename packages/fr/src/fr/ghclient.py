@@ -1032,6 +1032,14 @@ def declares_unsupported(client: object, op: str) -> bool:
     return getattr(method, "__func__", None) is getattr(UnsupportedBatchOps, op, object())
 
 
+def require_supported(client: object, op: str) -> None:
+    """Raise `UnsupportedForgeOperation` when *client*'s adapter declares *op* unsupported,
+    before a caller makes the write that would precede it (a label created on a repo whose
+    PRs cannot be labelled)."""
+    if declares_unsupported(client, op):
+        raise UnsupportedForgeOperation(op, str(getattr(client, "backend", "unknown")))
+
+
 def open_pr_identity(client: GhClient, repo: str, branch: str) -> dict[str, Any] | None:
     """One same-repo open PR, with its URL, number, head, base and live draft contents.
 

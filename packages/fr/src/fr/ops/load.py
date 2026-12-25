@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr, ValidationError
 
 from fr.config.space import config_space, rel
 from fr.ops.model import LegacyOp, LegacyState, Op
-from fr.yamlio import load_foreign
+from fr.yamlio import compose_foreign, load_foreign
 
 if TYPE_CHECKING:
     from fr.config.space import ConfigSpace
@@ -164,10 +164,9 @@ def _safe_load(text: str, path: Path, line_offset: int) -> Any:
 
 def _compose(text: str, path: Path) -> yaml.Node | None:
     try:
-        node: yaml.Node | None = yaml.compose(text, Loader=yaml.SafeLoader)
+        return compose_foreign(text)
     except yaml.YAMLError as e:
         raise _yaml_error(e, path, 0) from None
-    return node
 
 
 def _first_error(e: ValidationError) -> str:
@@ -228,8 +227,9 @@ def _ops_yaml_data(plan_dir: Path) -> tuple[Path, yaml.Node | None, dict[str, An
     path = _own_file(plan_dir / OPS_FILE)
     if not path.is_file():
         return None
-    root = _compose(path.read_text(), path)
-    data = _safe_load(path.read_text(), path, 0) or {}
+    text = path.read_text()
+    root = _compose(text, path)
+    data = _safe_load(text, path, 0) or {}
     if not isinstance(data, dict):
         raise OpsLoadError(f"{path}:1: expected `schema_version` and `ops:`")
     unknown = sorted(set(data) - {"schema_version", "ops", "none"})

@@ -76,6 +76,111 @@ def test_a_failed_connection_that_landed_nothing_is_transient_not_a_halt(
     assert result.outcome == "transient" and "hung up" in result.detail and w.main() == main
 
 
+# ------------------------------------------------------------------ git's words only (#2233)
+
+
+@pytest.mark.parametrize("branch", ["fix/x", "fix/unauthorized-retry"])
+def test_a_dead_connection_is_transient_whatever_the_branch_is_called(
+    tmp_path: Path, branch: str
+) -> None:
+    """The real push over a port nobody listens on: its error message echoes the command, and
+    so the branch's name, which is no word of git's."""
+    w = world(tmp_path)
+    w.fetch()
+    git(w.clone, "remote", "set-url", "origin", "http://127.0.0.1:1/x.git")
+    ref, sha = f"refs/heads/{branch}", w.main()
+    with pytest.raises(TransientPushError) as leased:
+        w.checkout.push_leased([(sha, ref)], {ref: None}, atomic=True)
+    assert branch in str(leased.value)  # the operator still reads which push it was
+    with pytest.raises(TransientPushError):
+        gitseam.push_ref_cas(w.clone, "origin", sha, ref, expected_old=None)
+
+
+def test_the_words_a_push_error_keeps_apart_hold_no_credentials(tmp_path: Path) -> None:
+    """d-r18: the remote's own line names a URL with a token in it, so git's words do."""
+    w = world(tmp_path)
+    w.fetch()
+    hook = w.origin / "hooks" / "pre-receive"
+    hook.write_text('#!/bin/sh\necho "see https://s3cret@h.example/x.git" >&2\nexit 1\n')
+    hook.chmod(0o755)
+    ref = "refs/heads/fix/x"
+    with pytest.raises(PushRefusedError) as refused:
+        w.checkout.push_leased([(w.main(), ref)], {ref: None}, atomic=True)
+    assert "@h.example/x.git" in refused.value.output
+    assert "s3cret" not in refused.value.output and "s3cret" not in str(refused.value)
+
+
+def test_a_push_past_its_timeout_is_transient_whatever_the_branch_is_called(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    w.fetch()
+    monkeypatch.setattr(gitseam, "GIT_TIMEOUT_SECONDS", 0.0001)
+    ref = "refs/heads/fix/unauthorized-retry"
+    with pytest.raises(TransientPushError, match="timed out"):
+        w.checkout.push_leased([("a" * 40, ref)], {ref: None}, atomic=True)
+
+
+_HUNG_UP = "fatal: the remote end hung up unexpectedly"
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        " ! [remote failure]  0123abc -> fix/unauthorized-retry (remote failed to report status)",
+        "remote: Create a pull request for 'fix/unauthorized-retry' on GitHub by visiting:",
+        "remote:      https://github.com/o/r/pull/new/fix/unauthorized-retry",
+        "error: failed to push some refs to 'https://github.com/o/unauthorized.git'",
+        "remote: To create a merge request for fix/unauthorized-retry, visit:",
+        "remote: To create a merge request for unauthorized, visit:",
+        "To github.com:o/unauthorized-app.git",
+        "To git@h.example:unauthorized.git",
+        "ssh: Could not resolve hostname unauthorized.example: Name or service not known",
+        " ! [remote failure]  0123abc -> unauthorized (remote failed to report status)",
+        "fatal: unable to access 'https://unauthorized.example:8443/r.git/': Failed to connect",
+    ],
+)
+def test_a_name_git_prints_is_not_a_denial(named: str) -> None:
+    assert gitseam.is_transport_failure(f"{named}\n{_HUNG_UP}")
+
+
+@pytest.mark.parametrize(
+    "denial",
+    [
+        "fatal: Authentication failed for 'https://github.com/o/r.git/'",
+        "fatal: unable to access 'https://h.example/r.git/': The requested URL returned error: 403",
+        "remote: You don't have write access; 401 Unauthorized, can't push",
+        "remote: Unauthorized.",
+        "remote: unauthorized_client",
+        'remote: {"message": "Unauthorized"}',
+        "remote: error:Unauthorized: token expired",
+        " ! [remote rejected] 0123abc -> fix/x (pre-receive hook declined)",
+        "ERROR: Permission to o/r.git denied to someone.",
+    ],
+)
+def test_a_denial_beside_a_hang_up_is_still_a_denial(denial: str) -> None:
+    assert not gitseam.is_transport_failure(f"{denial}\n{_HUNG_UP}")
+
+
+def test_a_branch_named_like_a_protection_code_is_not_a_protection_refusal(tmp_path: Path) -> None:
+    """d-r2: the refusal a push raises keeps git's words apart too, so the held reason gives
+    the branch-protection advice only when the remote named the rule."""
+    from fr.triage.queue_exec import refusal_reason
+
+    w = world(tmp_path)
+    w.fetch()
+    hook = w.origin / "hooks" / "pre-receive"
+    hook.write_text('#!/bin/sh\necho "denied by policy" >&2\nexit 1\n')
+    hook.chmod(0o755)
+    ref = "refs/heads/fix/GH006"
+    with pytest.raises(PushRefusedError) as refused:
+        w.checkout.push_leased([(w.main(), ref)], {ref: None}, atomic=True)
+    assert "GH006" in str(refused.value)
+    assert refusal_reason(refused.value).startswith("the remote refused")
+    ruled = PushRefusedError("x", output="remote: error: GH006: Protected branch update failed")
+    assert refusal_reason(ruled).startswith("the default branch refused")
+
+
 # ------------------------------------------------------------------ the lease on main (l-tests-r2)
 
 

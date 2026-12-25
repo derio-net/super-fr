@@ -110,10 +110,15 @@ feature's `after-merge/` directory, which holds only those records. `--runbook` 
 named plan.
 
 `fr ops gate` serves such a run only its pre-merge unit: `fr ops gate --run <id> --gate
-ops-pre`. It refuses an open PR whose head holds a change the fix's review did not read, and
+ops-pre`. The last lines of `deliver` and the `fr pickup` brief print that command. It refuses an open PR whose head holds a change the fix's review did not read, and
 names `fr run reshape <id> --reopen-debug`. Any other unit, and a run with no `--gate`, is refused with the post-merge route.
-After the merge, run its post-merge ops in an ops workspace with `fr ops apply --run <id>
---phase post-merge --yes`. Then pass the instance with `fr gate pass --run <id>`. Before a
+After the merge, do its post-merge work one environment at a time, in the declared order.
+If the environment has post-merge ops, run `fr ops apply <op> --run <id> --yes` in an ops
+workspace for each one. Then, on the host, go to the worktree of that workspace, which holds
+the evidence, and pass the instance with `fr gate pass --pr <n> --gate ops-post[@<env>] --run <id>`. If
+the environment has tester steps, walk them with `fr tester gate --run <id> --yes` before
+you start the next one. `fr ops apply --phase post-merge` runs the ops of every environment,
+so use it only when there is one. Under stealth nothing can pass these gates. Before a
 post-merge op runs, fr reads the forge. It runs nothing unless all of these hold:
 
 - The PR merged.
@@ -367,6 +372,15 @@ fr ops gate --run <run-id> --yes --profile <ops-profile>
 ```
 
 `--profile` names the ops profile when the repo declares more than one (`ops: true`).
+When fr cannot read the profiles, every `fr ops` command that needs one says so and names
+the error. It does not say that there is no ops profile.
+
+The stage uses the forge that the checkout declares (`forge:` in `.fr/profiles.yaml`), on
+the host declared there or in the `origin` remote. On GitLab, also self-hosted and with
+nested groups, the preview works. `--yes` does not work there yet: before anything runs, it
+stops and names the operations that fr cannot do on GitLab. `fr ops trust` and `fr ops
+status` work on every forge.
+
 The stage never merges: the merge queue lands the PR (stage 2 below).
 
 The stage is two units, and each can run alone:
@@ -658,7 +672,10 @@ If you confirm, the stage does these steps in order:
 4. It pushes the ops branch, leased on the sha that fr last pushed.
 5. It asks for trust again, on the merged content, before a probe or an apply runs.
 
-The stage-3 rebase is the one rewrite of the ops branch. It occurs before the first push of
+The stage-3 rebase is the one rewrite of the ops branch. It keeps ordinary commits and drops
+merge commits. If a merge commit that you made by hand also holds a change of its own, stage
+3 stops before the rebase. It names the commit and the files, and prints the commands that make your evidence
+one ordinary commit. The rebase occurs before the first push of
 the branch. When the host state records a push, stage 3 does not accept a rebase. There is
 one exception. The recorded push can be the head of the branch and already hold the merged
 PR head. Then stage 3 finishes without a rebase. Every later update merges. The stage uses a merge, not a
