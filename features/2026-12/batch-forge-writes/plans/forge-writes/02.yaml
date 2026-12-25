@@ -1,0 +1,91 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Leftovers — the run's own findings, fixed in the run (spec 2026-12-01-run-leftovers-phase)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  tier: standard
+  files:
+  - packages/fr/src/fr/file_lock.py
+  - packages/fr/src/fr/git_policy/writer.py
+  - packages/fr/src/fr/git_policy/sites.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/debt/render.py
+  - packages/fr/src/fr/commands/debt_cmd.py
+  - packages/fr/src/fr/commands/acceptance_cmd.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/commands/journal_cmd.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/epic/guards.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - packages/fr/src/fr/triage/*.py
+  - tests/unit/*.py
+  - docs/**
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 0
+tasks:
+- number: 1
+  title: plan/2026-12-batch-forge-writes--forge-writes/fw-move-lock-flock — hold_shared
+    turns only BlockingIOError from flock into its own error, so a filesystem without
+    locks gives a traceback
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-batch-forge-writes--forge-writes/fw-move-lock-flock stands.
+
+      triage/state_home.py:272, before this change too.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-batch-forge-writes--forge-writes --id fw-move-lock-flock --state fixed --note "<what changed, and the test that pins it>".
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+- number: 2
+  title: plan/2026-12-batch-forge-writes--forge-writes/fw-shared-own-directory — A
+    lock directory of the user's own that is shared on purpose (mode 1777) loses other
+    users' write
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-batch-forge-writes--forge-writes/fw-shared-own-directory stands.
+
+      R3 as decided removes group and other write from a directory the user owns. With root and FR_TRIAGE_LOCK_DIR=/tmp that would make /tmp unwritable for everyone else. Two reviewers declined to judge it, because the operator's answer asks for it literally.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-batch-forge-writes--forge-writes --id fw-shared-own-directory --state fixed --note "<what changed, and the test that pins it>".
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
