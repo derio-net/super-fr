@@ -840,8 +840,12 @@ steps:
             code_tree: 7b6b720048c7cb70f83c3fe2a21499745e406b360856d06c9187da3565f35a2f
             changes: []
             predecessor: 220844af26b3aa6b799ba7fb4d69ad15b35a184e085f41075004cfa41d9e10ce
-            revision: 63e1855d942f82083f57d632ff46caef794a7fee187f14b7b1a2a8c1f81e13f3
-            transitions: []
+            revision: df64a1966da6b083f8859a3e84c22de853710f558d0984bbf3b6558abd177d0e
+            transitions:
+            - predecessor: 63e1855d942f82083f57d632ff46caef794a7fee187f14b7b1a2a8c1f81e13f3
+              event: claim
+              results: {}
+          agent: ForgeWritesPhase2
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
