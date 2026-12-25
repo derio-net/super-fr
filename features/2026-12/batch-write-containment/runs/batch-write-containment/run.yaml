@@ -174,8 +174,12 @@ steps:
             code_tree: f56566ed03c0c09670ae5ff8b0011a5490be6528d2e12c0987aff2cd58a05deb
             changes: []
             predecessor: 0cd0e672d24c8ece8daffc31191f578e33e21678db68cd306947b63692be9c31
-            revision: 481c6521cbcce5a2e38237b32e4bdf6e2e1c20fd47d27b1b550e56bb503071c6
-            transitions: []
+            revision: 753a00a9bc463628cd959c59e3c39e49bc1cdc717b0b95ac3d84790b3d299544
+            transitions:
+            - predecessor: 481c6521cbcce5a2e38237b32e4bdf6e2e1c20fd47d27b1b550e56bb503071c6
+              event: journal
+              results:
+                debug: 558ab38597977c6b2916916f164f44c41d3230f635f70f9f881cd2926e117542
           harness: omp
           session: 408bca9d-0a38-45b3-9869-f8c390c22604
 reshape_history:

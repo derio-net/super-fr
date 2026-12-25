@@ -492,3 +492,8 @@ packages/fr/src/fr/isolation/hostworktree.py, _profile_guard: when the host file
 ### d-r37-resolved · finding [out-of-scope] · resolves d-r37: The host-worktree notice prints committed .devcontainer directory names with raw control characters above the tester's trust question
 
 Came with main (v11.7.0), in fr/isolation, which this batch does not own.
+
+<!-- fr:journal kind=finding scope=debug id=d-r37-resolved-2 created=2026-12-25T09:43:59+00:00 state=open resolves=d-r37 tracked_by=https://github.com/derio-net/super-fr/issues/2241 -->
+### d-r37-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2241] · resolves d-r37: The host-worktree notice prints committed .devcontainer directory names with raw control characters above the tester's trust question
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2241.
