@@ -62,6 +62,7 @@ from fr.triage.checkouts import unclone_reasons
 from fr.triage.ci_rerun import batch_handed_back
 from fr.triage.claim_sync import ClaimEnv, ClaimOp, plan_sync
 from fr.triage.claims import held_map, held_members
+from fr.triage.cursor import plan_read_failed
 from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
@@ -340,8 +341,9 @@ class SnapshotMixin(DriverState):
         final_envs, envs_unread = self._final_envs(read_repos, refused)  # R36b, p8-r4
         lifecycles = self._lifecycles(facts, judgements.batches, stages)  # §D typed joins
         cursors = fact_cursors(queue)
-        for bid, (_, _, read) in cursors.items():  # R14a: an approved PR waits on it
-            if read == "unread" and is_approved(approvals.get(bid, Unlabelled())):
+        for bid, (_, position, read) in cursors.items():  # R14a: an approved PR waits on it
+            again = read == "unread" or plan_read_failed(position)
+            if again and is_approved(approvals.get(bid, Unlabelled())):
                 self._queue_again.add(repos[bid])
         return Snapshot(
             gated_merged=gated_merged,

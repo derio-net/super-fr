@@ -260,10 +260,9 @@ def judgements_digest(path: Path) -> str:
 def full_due(state: PacingState, now: datetime, *, below_floor: bool = False) -> bool:
     """R11: no `pacing.json` yet, or its last full pass 15 minutes old. *below_floor*, the
     pass that read every live repo in its place counts too: it cannot be a full one there."""
-    if state.full_at is None:
-        return True
-    last = max(state.full_at, state.essential_at or state.full_at) if below_floor else state.full_at
-    return now - last >= FULL_EVERY
+    stands = state.essential_at if below_floor else None
+    times = [t for t in (state.full_at, stands) if t is not None]
+    return not times or now - max(times) >= FULL_EVERY
 
 
 def pass_kind(

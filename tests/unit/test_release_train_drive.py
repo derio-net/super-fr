@@ -621,7 +621,7 @@ AGAIN = [
     "not authorized, no record", "default branch unread", "rules unread",
     "read-back", "proof unread", "trust rules unread",
     "entry unread", "approval unread", "label unread", "gates unread",
-    "cursor unread", "ci none unread",
+    "cursor unread", "plan unread", "ci none unread",
 ]  # fmt: skip
 
 
@@ -634,6 +634,7 @@ def _must_try_again(
     from fr.gh import GhError
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import GitError
+    from fr.triage.model import CursorPosition
     from fr.triage.wave_driver import WaveDriver
     from fr.triage.wave_driver_reach import DefaultBranchUnknown
     from fr.triage.wave_queue import QueueAction
@@ -690,9 +691,12 @@ def _must_try_again(
         monkeypatch.setattr(protection, "refusal_at", lambda *a: tries.append(why) or "HTTP 502")
     if why == "label unread":
         monkeypatch.setattr(world, "repo_permission", fails)
-    if why == "cursor unread":
+    if why in ("cursor unread", "plan unread"):
+        at = CursorPosition(run="r", step="deliver", kind="deliver-done", pre_ops=True,
+                            pre_ops_unread="a read failed (OSError)")  # fmt: skip
+        got = (None, "unread") if why == "cursor unread" else (at, "read")
         monkeypatch.setattr(wave_driver_snapshot, "fact_cursors", lambda queue: {
-            e.batch.id: (tries.append(why) or e.pr.head_oid, None, "unread") for e in queue
+            e.batch.id: (tries.append(why) or e.pr.head_oid, *got) for e in queue
         })  # fmt: skip
     if why == "ci none unread":
         world.config["queue"]["ci"] = "none"

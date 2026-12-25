@@ -448,6 +448,15 @@ def plan_pre_ops_read(
     return False, None
 
 
+READ_FAILED = "a read failed"
+
+
+def plan_read_failed(position: CursorPosition | None) -> bool:
+    """Whether *position* holds the merge only because a read of its plan failed: the next
+    read may pass, so nobody keeps the answer."""
+    return position is not None and (position.pre_ops_unread or "").startswith(READ_FAILED)
+
+
 def _has_pre_op(
     view: ArtifactView, branch: str, commit: str | None, slug: str
 ) -> tuple[bool, str | None]:
@@ -470,7 +479,7 @@ def _has_pre_op(
                 (plan_dir / name).write_text(text, encoding="utf-8")
             gates, unknown = load.plan_op_promotion(Path(tmp), plan_dir)
     except Exception as exc:  # noqa: BLE001 - fail closed: an unread plan holds the merge
-        return True, f"a read failed ({type(exc).__name__})"  # the class alone: no raw text
+        return True, f"{READ_FAILED} ({type(exc).__name__})"  # the class alone: no raw text
     if unknown:
         return True, "the plan could not be parsed"
     return PRE_MERGE_GATE in gates, None

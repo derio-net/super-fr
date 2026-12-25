@@ -242,6 +242,24 @@ def test_the_drivers_reader_never_caches_an_unread_head_and_says_its_cause_once(
     assert err.count("network down") == 1 and f"{REPO}#41" in err
 
 
+def test_the_drivers_reader_never_keeps_a_failed_plan_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cursor was read and its plan was not: kept, that answer would hold an approved PR
+    at `gate:ops-pre` until its head moves or the driver restarts."""
+    from fr.triage import wave_driver_reach
+
+    driver = _driver(tmp_path)
+    driver.checkout_paths = {REPO: tmp_path}
+    driver._reader = lambda repo: FakeCheckout({})  # type: ignore[method-assign]
+    failed = DONE.model_copy(update={"pre_ops": True, "pre_ops_unread": "a read failed (OSError)"})
+    answers = [CursorAnswer(failed, "read"), CursorAnswer(DONE, "read")]
+    monkeypatch.setattr(wave_driver_reach, "answer_at", lambda *a, **kw: answers.pop(0))
+    assert driver.cursor_at(_pr()).position == failed
+    assert driver.cursor_at(_pr()).position == DONE
+    assert driver.cursor_at(_pr()).position == DONE and not answers  # that one is kept
+
+
 def test_the_drivers_reader_carries_a_failed_clone_open(tmp_path: Path) -> None:
     """A clone that cannot be opened is unread with the error, never a bare `unread`."""
     driver = _driver(tmp_path)

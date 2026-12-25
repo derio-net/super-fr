@@ -182,6 +182,9 @@ def test_pass_kinds() -> None:
     assert pass_kind(held, NOW, set(), "d", below_floor=True) == "quiet"
     # Below the floor no pass is a full one: the read of every live repo stands for it there,
     # for 15 minutes, and a full one is still due once the quota is back.
+    never_full = replace(old, full_at=None, essential_at=NOW - timedelta(minutes=1))
+    assert pass_kind(never_full, NOW, set(), "d", below_floor=True) == "quiet"
+    assert pass_kind(never_full, NOW, set(), "d", below_floor=False) == "full"
     low = replace(old, essential_at=NOW - timedelta(minutes=1))
     assert pass_kind(low, NOW, set(), "d", below_floor=True) == "quiet"
     assert pass_kind(low, NOW, set(), "d", below_floor=False) == "full"

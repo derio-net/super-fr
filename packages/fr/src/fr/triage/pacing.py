@@ -145,7 +145,7 @@ class Pacer:
             always |= {*releasing, *self.state.releasing}
             always |= {r for r, (_, n) in self.state.retrying.items() if n < QUEUE_TRIES}
         plan = probe.plan_pass(
-            state if facts is not None else replace(state, full_at=None),
+            state if facts is not None else replace(state, full_at=None, essential_at=None),
             now,
             repos=repos,
             changed=changed,

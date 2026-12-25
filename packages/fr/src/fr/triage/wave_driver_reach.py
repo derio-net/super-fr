@@ -33,7 +33,7 @@ from fr.triage.batch_dispatch import (
 from fr.triage.batch_drive import wave_group
 from fr.triage.batch_merge import MergeContext, choose_method_source
 from fr.triage.batch_preflight import _host_of as _host_of
-from fr.triage.cursor import answer_at
+from fr.triage.cursor import answer_at, plan_read_failed
 from fr.triage.drive_errors import DriverRefusal, classify
 from fr.triage.driver import Mailbox
 from fr.triage.errors import TriageError
@@ -201,7 +201,8 @@ class ReachMixin(DriverState):
         # workflow override, which can move without either of these two commits moving.
         pos = got.position
         reconsider = pos is not None and pos.kind == "deliver-done" and pos.pre_ops_unread
-        if got.read == "read" and tip is not None and not (tip and reconsider):
+        keeps = got.read == "read" and not plan_read_failed(pos)
+        if keeps and tip is not None and not (tip and reconsider):
             self._cursors[key] = got
         return got
 

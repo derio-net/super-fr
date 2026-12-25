@@ -5,8 +5,7 @@ draft: false
 tldr: |
   Triage turns a backlog into batches, each one run and one pull request. The wave driver
   is the loop that takes those batches through to merged: it dispatches them in waves up to
-  a cap, merges what you approved, and closes out what landed. It keeps no record of the work that only
-  it has, so you can stop it and start it again.
+  a cap, merges what you approved, and closes out what landed. What it decides on is written down, so you can stop it and start it again.
 standalone: true
 standalone_style: broadsheet
 covers:
@@ -315,7 +314,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     until every `ops-post` instance of that batch's PR has passed. After it lands, **Needs you
     now** names `fr ops gate --run <id>`, where the id is the name of the run's cursor file.
 
-    **How you see the queue.** Each pass prints one line per repo: the base, then each
+    **How you see the queue.** Each pass prints one line for each repo it reads: the base, then each
     pull request the queue knows with exactly one state, then what has landed. The states
     are a closed set:
 
@@ -377,8 +376,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
 
     A change to the batches themselves, for example with `fr triage batch edit`, also wakes the
     driver: the next pass plans again and may dispatch, without reading a repo for it. So does
-    the first pass after a low quota held the dispatches. After a pass that failed, the next one
-    reads every repo. A pass that finds none of this is quiet: it does nothing.
+    the first pass after a low quota held the dispatches. A pass that finds none of this is quiet: it does nothing.
 
     While the forge quota is below `--quota-floor`, the driver waits four times as long between
     passes and dispatches nothing. It then reads a repo that changed only when that repo has a
@@ -649,7 +647,7 @@ It refuses to guess. When a push alters a batch's diff, fr removes the label, an
 it again: you approved those changes, not a branch.
 
 The driver hands a real merge conflict back to the batch's session when that session is
-idle or done, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. Each pass it tries every open batch
+idle or done, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
 request that the queue holds in a slot is left to the queue, which rebases or ejects it. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules
@@ -744,9 +742,10 @@ names the setting that asks.
 
 ## Why can you stop it and start it again?
 
-The driver keeps no record of the work that only it has. Its own small files say what it
-read and drew last, and what failed; none of them holds a fact about the work. It reads the dispatch, merge and close-out events
-recorded in the scope's `judgements.yaml`, and the forge. Kill it between any two actions
+The driver decides on what is written down: the dispatch, merge and close-out events in the
+scope's `judgements.yaml`, and what the forge shows. Beside those it keeps small files of its
+own, which say what it read and drew last, what failed, and which runs it asked to move to a
+new release. Kill it between any two actions
 and run it again: it repeats nothing the files can show. The one thing that can run twice is
 `post_merge`, which is at-least-once; a command that is safe to repeat is a good
 `post_merge`.

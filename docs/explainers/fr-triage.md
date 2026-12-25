@@ -134,7 +134,7 @@ nor inventory performs reconciliation.
 Of the scopes in this host's triage cache, the move reads only those that cover the repo:
 the repo's own, its owner's, or a group that lists it. fr also reads a scope when it cannot
 tell what the scope covers. It then reads every triage state branch on origin and on the
-state repos those scopes name, and a branch it cannot read holds the move.
+state repos that those scopes or the repo's own settings name, and a branch it cannot read holds the move.
 
 A scope may keep its state in a repo that fr cannot read, for example one that was deleted.
 fr then refuses, because "not found" does not prove that nothing is in flight. The refusal
