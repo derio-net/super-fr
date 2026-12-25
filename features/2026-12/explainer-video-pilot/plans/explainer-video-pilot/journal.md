@@ -244,3 +244,55 @@ An autouse fixture sets `no_proxy` for 127.0.0.1; the file passes with a dead `h
 ### opencode-tui-red-on-host-resolved · finding [out-of-scope] · resolves opencode-tui-red-on-host: test_opencode_tui_renders_the_delivered_status_line fails on this host, on main too (phase 1)
 
 The test fails the same way at the merge base on this host: the OpenCode TUI does not start in 30 seconds. Nothing in this change touches it.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-25T21:09:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r6 · finding [open] (reviewer: in scope) · `publish` crashes on Python 3.9, after it has created the release (phase 1)
+
+- **Where:** `scripts/site_media.py:256`, `zip(files, entries, strict=True)`. The command is documented at `docs/docs-currency.md:410` and `.claude/rules/explainers-currency.md:82`.
+- **What goes wrong:** `strict=` needs Python 3.10. On a Mac whose only Python is Apple's, `uv run --no-project python` picks 3.9.6. I confirmed that by hiding the other Pythons.
+    - With a Python stand-in runner, the calls were `view`, then `create`, then `TypeError: zip() takes no keyword arguments`.
+    - The author gets a traceback, a release without their file, and no manifest lines. A second run reaches the same line and crashes again.
+- **Smallest fix:** remove `strict=True`. The two lists always have the same length, and the repo's ruff rules do not ask for it. With that change, `publish` (stand-in runner) and a real site build with `--media-from` both ran on 3.9.
+- **In scope:** this change adds both the line and the command, and HEAD claims to work on "any Python uv picks".
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7 created=2026-12-25T21:09:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r7 · finding [open] (reviewer: in scope) · `--media-from` fails for the second film, or for a new cut in its own directory (phase 1)
+
+- **Where:** `scripts/site_media.py:177` and `:192`. The instructions are at `docs/docs-currency.md:434-436` and `:468`, and `.claude/rules/explainers-currency.md:145-146`.
+- **What goes wrong:** with `--media-from`, every manifest file that is not already in the output must be in that directory, including published ones.
+    - I put `01-fr-goal.mp4`, `01-fr-goal.jpg` and `02.mp4` in the manifest, and gave the build a directory holding only `02.mp4`, as the guide says.
+    - The build stopped with `01-fr-goal.mp4: [Errno 2] No such file or directory`.
+    - Leaving the option out does not help, because the unpublished `02.mp4` is not in the release. The guide mentions neither the limit nor a way round it.
+    - A new cut whose unchanged poster is not beside it fails the same way.
+- **Smallest fix:** take a file from the directory when it is there, and from the release otherwise. That is `source is not None and (source / entry.name).exists()` at both places, plus a few words in the guide. All 59 tests in `test_site_media.py` pass with it. A documentation-only fix would say that the directory must hold every file the manifest names.
+- **In scope:** this change adds the option and its instructions, and the spec says later videos "reuse the path and only add a film".
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-3 created=2026-12-25T21:09:39+00:00 phase=1 -->
+### phase-1-review-3 · review · Third independent review of phase 1: 2 findings, both in scope (phase 1)
+
+PhaseOneReviewer3 confirmed the fixes of p1-r1 to p1-r5, with p1-r1 incomplete for Python 3.9. Raised p1-r6 and p1-r7. The review fails until they are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-25T21:09:39+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: the documented commands crash on Python 3.10 (phase 1)
+
+`_file_sha256` reads in chunks with `hashlib.sha256()`; a test runs without `file_digest`, and two previews into one directory ran on Python 3.10.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-25T21:09:39+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: `--media-from` can still delete the author's only copy (phase 1)
+
+The guard asks the file system (`samefile`); a case variant was refused on this Mac and the file stayed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-25T21:09:39+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: the guide says absolute URLs are fine, but players refuse them (phase 1)
+
+The guide excepts players, and the refusal names `media/<name>`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-25T21:09:39+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: the guide is wrong about a player below the illustration marker (phase 1)
+
+The guide says the marker stays directly above its heading.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-25T21:09:39+00:00 phase=1 state=fixed resolves=p1-r5 -->
+### p1-r5-resolved · finding [fixed] · resolves p1-r5: the preview-before-upload steps leave out the manifest line (phase 1)
+
+The guide gives `shasum -a 256` for a preview before any upload.
