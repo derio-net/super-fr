@@ -534,3 +534,50 @@ def test_text_that_is_not_yaml_is_read_by_its_lines(tmp_path: Path) -> None:
     assert _migrate(tmp_path).ok
     assert 'GIT_DEPTH: "0"' not in path.read_text()[path.read_text().index("acceptance-report:") :]
     assert _kind().read_version(path) == 2
+
+
+# --- `extends:` over many jobs ---------------------------------------------------------
+
+
+def _version_of(tmp_path: Path, text: str) -> int | None:
+    """The version of *text* with its fr install pinned, so that the depth alone decides."""
+    text = text.replace(_GL_INSTALL, "    - " + FrPin("b" * 40, "v99.0.0").install_line() + "\n")
+    return _kind().read_version(_seed(tmp_path, "gitlab-ci", text))
+
+
+@pytest.mark.parametrize(("depth", "version"), [("0", 2), ("5", 1)])
+def test_a_long_chain_of_extends_is_read_to_its_end(
+    tmp_path: Path, depth: str, version: int
+) -> None:
+    chain = "".join(f".j{i}:\n  extends: .j{i + 1}\n" for i in range(3000))
+    top = f'{chain}.j3000:\n  variables:\n    GIT_DEPTH: "{depth}"\n'
+    assert _version_of(tmp_path, _gl(top, "  extends: .j0\n")) == version
+
+
+def test_parents_that_share_ancestors_are_each_read_once(tmp_path: Path) -> None:
+    """Every job names two that share the next two: 2^60 paths, 120 jobs."""
+    top = "".join(
+        f".a{i}:\n  extends: [.a{i + 1}, .b{i + 1}]\n.b{i}:\n  extends: [.a{i + 1}, .b{i + 1}]\n"
+        for i in range(60)
+    )
+    text = _gl(top + '.a60:\n  variables:\n    GIT_DEPTH: "0"\n', "  extends: .a0\n")
+    assert _version_of(tmp_path, text) == 2
+
+
+@pytest.mark.parametrize("first", [".a", ".b"])
+def test_a_cycle_of_extends_does_not_hide_the_parent_beside_it(tmp_path: Path, first: str) -> None:
+    top = (
+        f".a:\n  extends: [.full, .b]\n\n.b:\n  extends: [.b, .a]\n\n.full:\n  variables:\n{ZERO}\n"
+    )
+    assert _version_of(tmp_path, _gl(top, f"  extends: {first}\n")) == 2
+
+
+@pytest.mark.parametrize(("said", "version"), [("false", 1), ("[GIT_DEPTH]", 2)])
+def test_an_inherit_that_comes_through_extends_decides_for_the_job(
+    tmp_path: Path, said: str, version: int
+) -> None:
+    top = (
+        'variables:\n  GIT_DEPTH: "0"\n\n'
+        f".base:\n  inherit:\n    variables: {said}\n\n.mid:\n  extends: .base\n\n"
+    )
+    assert _version_of(tmp_path, _gl(top, "  extends: .mid\n")) == version

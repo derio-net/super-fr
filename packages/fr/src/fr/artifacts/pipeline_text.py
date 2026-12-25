@@ -409,26 +409,45 @@ def _depth_in(variables: object) -> object:
     return None if value is None else str(value)
 
 
+def _parents(doc: dict[Any, Any], name: str) -> list[str]:
+    """The jobs of the file that job *name* `extends:`, the last named, which wins, first."""
+    named = doc[name].get("extends")
+    names = [named] if isinstance(named, str) else named if isinstance(named, list) else []
+    return [p for p in reversed(names) if isinstance(p, str) and isinstance(doc.get(p), dict)]
+
+
+def _parents_first(doc: dict[Any, Any]) -> dict[str, list[str]]:
+    """Each job -> its `_parents`, a job after all of them. In a cycle, which GitLab refuses,
+    one job comes before a parent. The stack is a list, for a chain may be longer than Python's
+    own is deep."""
+    out: dict[str, list[str]] = {}
+    entered: dict[str, list[str]] = {}
+    stack = [name for name, job in doc.items() if isinstance(name, str) and isinstance(job, dict)]
+    while stack:
+        name = stack[-1]
+        if name not in entered:
+            entered[name] = _parents(doc, name)
+            stack += [p for p in entered[name] if p not in entered]
+        else:
+            stack.pop()
+            out.setdefault(name, entered[name])
+    return out
+
+
 def _nearest(
-    doc: dict[Any, Any], name: str, read: Callable[[dict[Any, Any]], object], seen: frozenset[str]
-) -> object:
-    """What *read* finds in job *name*, else in the jobs it `extends:`, the last named first
-    and each with its own parents before the next, as GitLab merges them. A parent that is
-    not in the file, or that names one on the way to it, gives nothing."""
-    job = doc.get(name)
-    if not isinstance(job, dict):
-        return _UNSET
-    found = read(job)
-    if found is not _UNSET:
-        return found
-    parents = job.get("extends")
-    names = [parents] if isinstance(parents, str) else parents if isinstance(parents, list) else []
-    for parent in reversed(names):
-        if isinstance(parent, str) and parent not in seen:
-            found = _nearest(doc, parent, read, seen | {name})
-            if found is not _UNSET:
-                return found
-    return _UNSET
+    doc: dict[Any, Any], jobs: dict[str, list[str]], read: Callable[[dict[Any, Any]], object]
+) -> dict[str, object]:
+    """Each of *jobs* (`_parents_first`) -> what *read* finds in it, else in the jobs it
+    `extends:`, each with its own parents before the next, as GitLab merges them. Each job is
+    read once, for parents may share theirs."""
+    out: dict[str, object] = {}
+    for name, parents in jobs.items():
+        found = read(doc[name])
+        if found is _UNSET:
+            brought = (out.get(p, _UNSET) for p in parents)
+            found = next((v for v in brought if v is not _UNSET), _UNSET)
+        out[name] = found
+    return out
 
 
 def _inherit(job: dict[Any, Any]) -> object:
@@ -459,16 +478,16 @@ def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
     top = _depth_in(doc.get("variables"))
     depths: dict[str, str | None] = {}
     with_variables: set[str] = set()
-    for name, job in doc.items():
-        if not isinstance(name, str) or not isinstance(job, dict):
-            continue
-        if "variables" in job:
+    jobs = _parents_first(doc)
+    owns = _nearest(doc, jobs, lambda j: _depth_in(j.get("variables")))
+    inherits = _nearest(doc, jobs, _inherit)
+    for name in jobs:
+        if "variables" in doc[name]:
             with_variables.add(name)
-        own = _nearest(doc, name, lambda j: _depth_in(j.get("variables")), frozenset())
-        if own is not _UNSET:
-            depths[name] = cast("str | None", own)
+        if owns[name] is not _UNSET:
+            depths[name] = cast("str | None", owns[name])
             continue
-        inherit = _nearest(doc, name, _inherit, frozenset())
+        inherit = inherits[name]
         takes = (
             inherit is _UNSET
             or inherit is True
