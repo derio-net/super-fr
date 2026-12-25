@@ -96,14 +96,17 @@ def test_a_dead_connection_is_transient_whatever_the_branch_is_called(
 
 
 def test_the_words_a_push_error_keeps_apart_hold_no_credentials(tmp_path: Path) -> None:
+    """d-r18: the remote's own line names a URL with a token in it, so git's words do."""
     w = world(tmp_path)
     w.fetch()
-    git(w.clone, "remote", "set-url", "origin", "http://bot:s3cret@127.0.0.1:1/x.git")
+    hook = w.origin / "hooks" / "pre-receive"
+    hook.write_text('#!/bin/sh\necho "see https://s3cret@h.example/x.git" >&2\nexit 1\n')
+    hook.chmod(0o755)
     ref = "refs/heads/fix/x"
-    with pytest.raises(TransientPushError) as lost:
+    with pytest.raises(PushRefusedError) as refused:
         w.checkout.push_leased([(w.main(), ref)], {ref: None}, atomic=True)
-    assert "127.0.0.1" in lost.value.output
-    assert "s3cret" not in lost.value.output and "s3cret" not in str(lost.value)
+    assert "@h.example/x.git" in refused.value.output
+    assert "s3cret" not in refused.value.output and "s3cret" not in str(refused.value)
 
 
 def test_a_push_past_its_timeout_is_transient_whatever_the_branch_is_called(
