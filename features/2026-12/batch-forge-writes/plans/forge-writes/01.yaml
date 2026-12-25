@@ -107,7 +107,7 @@ tasks:
       Pages: docs/herdr-control-sessions.md (what fr asks of FR_TRIAGE_LOCK_DIR's owner and mode), docs/gate-backfill.md (whose trackers count), docs/merge-protection.md (what `pr_authors` now also decides, and how the debt bot is recognised), docs/explainers/fr-wave-driver.md (what adopt asks about). Correct `triage/debt.trusted_authors`' docstring, which says `fr debt issue` trusts fewer accounts, and AGENTS.md where it describes the changed modules. Run `uv run fr docs check --base origin/main` and stamp the pages that are still true in `.docs-reviews/feat-batch-forge-writes.yaml`.
   - id: P1.T7.S2
     text: |-
-      The change fragment, `bump: patch`, in the file .changes/README.md names for a quiet repo, one line on the six fixes. Check it with `uv run --no-project python scripts/check-change-fragment.py origin/main`.
+      The change fragment, `bump: patch`, as `change.yaml` in the feature directory (`FR_FEATURE_DIR`; the repo is quiet), one line on the six fixes. Check it with `uv run --no-project python scripts/check-change-fragment.py origin/main`.
   - id: P1.T7.S3
     text: |-
       Quality gate: `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the mypy command of AGENTS.md, test_tripwire_module_budget.py, test_triage_driver_layering.py, test_import_direction.py, test_tripwire_forge_writes.py and test_tripwire_product_push.py, then the brief's fast tier as the last command, with `-n 2`. Commit what the formatter changed before that run.
