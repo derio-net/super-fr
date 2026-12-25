@@ -273,6 +273,46 @@ def test_the_need_for_a_cancelled_check_says_it_was_cancelled() -> None:
     assert "did not report" in missing and "fr-queue/**" in missing
 
 
+def test_the_need_for_a_slot_the_forge_never_received_names_the_push() -> None:
+    """Its push was refused, so no workflow could run: the wait must not blame one."""
+    from fr.gh import GhError
+    from fr.triage.queue_exec import read_slots
+
+    class Forge:
+        def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+            raise GhError(f"gh: No commit found for SHA: {sha} (HTTP 422)")
+
+        def required_check_names(self, repo: str, base: str) -> list[str]:
+            return []
+
+    built = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1,
+             "sha": "c" * 40, "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+             "base": "m" * 40}  # fmt: skip
+    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built)
+    at = datetime(2026, 11, 20, 10, tzinfo=UTC)
+    for required in (["test"], []):
+        for waited, said in ((59, 0), (60, 1)):
+            now = at + timedelta(minutes=waited)
+            out, needs, _ = read_slots(Forge(), REPO, record, required, now=now, wait_minutes=60)
+            assert out["c" * 40].verdict == "pending" and len(needs) == said
+            assert all("slot 1" in n and "push did not go through" in n for n in needs)
+            assert not any("workflow" in n for n in needs)
+
+
+def test_a_slot_pushed_late_waits_for_its_checks_from_that_push() -> None:
+    """No CI could run before it, so the build's own hour blames no workflow."""
+    from fr.triage.queue_exec import read_slots
+    from fr.triage.queue_facts import PUSHED
+
+    pushed = {"kind": "queue_wait", "at": "2026-11-20T11:01:00Z", "sha": PUSHED + "c" * 40}
+    record = _record(_OPEN, {**_BUILT, "at": "2026-11-20T10:00:00Z"}, pushed)
+    at = datetime(2026, 11, 20, 11, 1, tzinfo=UTC)
+    for waited, said in ((1, 0), (60, 1)):
+        now = at + timedelta(minutes=waited)
+        _, needs, _ = read_slots(_ChecksOf([]), REPO, record, ["test"], now=now, wait_minutes=60)
+        assert len(needs) == said, needs
+
+
 # ------------------------------------------------------------------ landing method (R2)
 
 

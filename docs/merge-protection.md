@@ -632,7 +632,8 @@ An issue that is not eligible has these effects:
   unranked, unplaced or suggested for a batch.
 - `batch create`, `batch edit` and `batch dispatch` refuse a batch that holds it. They exit
   2, write nothing, and name the issue, the reason and `fr triage admit <key>`.
-- The wave driver, the board and `drive --plan` show the batch as blocked in every pass.
+- The wave driver, the board and `fr triage batch drive` without `--yes` show the batch as
+  blocked, on each pass that is not quiet.
   The drive stops for the operator once only blocked or held batches remain. The driver dispatches the batch when no member is rejected.
 
 The launch brief marks the issue text. Its first line holds only the skill command and the

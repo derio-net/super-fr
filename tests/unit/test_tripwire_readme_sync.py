@@ -62,8 +62,13 @@ def _app() -> typer.Typer:
 
 
 def test_the_repo_is_in_sync() -> None:
-    drift = sync_readme.find_drift()
-    assert not drift, "\n".join(drift) + (
+    # In its own process: the commands are listed as registered, so as the first import of a
+    # command module in this one, by any test, would order them.
+    script = Path(sync_readme.__file__)
+    got = subprocess.run(
+        [sys.executable, str(script), "--check"], capture_output=True, text=True, check=False
+    )
+    assert got.returncode == 0, (got.stdout + got.stderr) + (
         "\n\nRun `uv run python scripts/sync-readme.py` (no --check) to fix, then commit."
     )
 

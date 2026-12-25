@@ -1330,6 +1330,17 @@ def test_probe_200_and_failure() -> None:
     assert RealGhRestClient(run=boom).probe("p", 'W/"e"') == (True, None)
 
 
+def test_probe_of_a_commit_the_forge_does_not_hold_is_no_change() -> None:
+    """A queue slot whose push is refused: nothing to read there, on any pass."""
+
+    def absent(argv: list[str]) -> str:
+        body = 'HTTP/2.0 422 Unprocessable Entity\n\n{"message":"No commit found for SHA: abc"}'
+        raise GhError("gh: No commit found for SHA: abc (HTTP 422)", stdout=body, returncode=1)
+
+    path = "repos/o/r/commits/abc/check-runs"
+    assert RealGhRestClient(run=absent).probe(path, None) == (False, None)
+
+
 # ------------------------------------------- the author association (triage-intake R1)
 
 

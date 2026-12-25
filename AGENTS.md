@@ -290,7 +290,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
     `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
     snapshot,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
-    close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
+    read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks it
     alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session
@@ -305,7 +305,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each but
     `operator_entries.py` stays under 1,000 lines: `tests/unit/test_triage_driver_layering.py`
     enforces both. The drive-pass
-    boundary tripwire reads `wave_driver.py` and every `wave_driver_*.py` module, and the forge
+    boundary tripwire reads `wave_driver.py`, every `wave_driver_*.py` module and the functions of
+    `operator_entries.py` that take the driver, and refuses a read of the system clock anywhere in
+    those modules (`ports.now()` is the driver's one clock); the forge
     ban and git-seam tripwires glob `batch*.py`, so the moved code stays under them. The
     command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`
     and the rest its other callers and tests reach by name) that pass `command_ports()`;
@@ -358,11 +360,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `batch_drive.py` is the pure pass (a `Snapshot` in, ordered `closeout-fr`,
     `dispatch`, `blocked`, `warn` actions and one `QueuePlan` per repo out; no
     `fr_dispatch`, no git, no process, the clock passed in); the command
-    re-collects facts each pass (`triage_cmd.collect_into`), executes the queue
+    re-collects the facts of the repos a pass reads (`triage_cmd.collect_into`), executes the queue
     through `fr.triage.queue_exec`, dispatches through `batch_dispatch.dispatch_batch`,
-    fast-forwards and runs the repo's `post_merge` argument list through
-    `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
-    `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
+    fast-forwards, runs the repo's `post_merge` argument list through
+    `gitseam.Checkout`, and closes out in process. A `drive.lock` (pid, start time) refuses a second driver.
     Under quiet and stealth a close-out is `fr.closeout.close_out` (`fr closeout feature`,
     spec `2026-12-03-metadata-off-product-branch` R8-R12): Test Plan outcomes checked, the
     run's out-of-scope findings filed by `archive_followups`' own code, the `merged:` record

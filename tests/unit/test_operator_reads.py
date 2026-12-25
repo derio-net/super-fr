@@ -98,6 +98,7 @@ class Driver:
         self.scope_args = ("--repo", REPO)
         self.patch_ids: dict[tuple[int, str], str | None] = {}
         self.warned: list[str] = []
+        self._queue_again: set[str] = set()
 
     def client(self, facts: Any, repo: str) -> Forge:
         return self.forge
@@ -450,6 +451,7 @@ def test_preapproval_does_nothing_while_forge_comments_are_off(tmp_path: Path) -
     assert forge.writes == [] and _approvals(tmp_path) == []  # no comment, label or record
     (said,) = driver.warned
     assert "not preapproved" in said and "comments" in said
+    assert driver._queue_again == {REPO}  # the policy may have failed to be read
 
 
 def test_preapproval_writes_nothing_in_a_dry_run(tmp_path: Path) -> None:

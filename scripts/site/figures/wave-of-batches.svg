@@ -53,6 +53,6 @@
 <path d="M700 364 H760" class="fig-line" marker-end="url(#wave-of-batches--arrow)"/>
 <rect x="740" y="332" width="200" height="64" rx="8" class="fig-panel"/>
 <text x="754" y="359" class="fig-ink fig-text">wait, then repeat</text>
-<text x="754" y="381" class="fig-muted fig-small">read again each pass</text>
+<text x="754" y="381" class="fig-muted fig-small">checked each pass</text>
 <text x="20" y="424" class="fig-you fig-small">you: label a green batch pull request approved-fr</text>
 </svg>

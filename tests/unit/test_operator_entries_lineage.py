@@ -49,6 +49,7 @@ class Driver:
     def __init__(self, records: list[QueueRecord], *, land: str = "push",
                  method: str = "squash") -> None:  # fmt: skip
         self.records, self.land, self.method, self.clone = records, land, method, Clone()
+        self._queue_again: set[str] = set()
 
     def _queue_block(self, facts: Any, repo: str) -> QueueBlock:
         return QueueBlock(ci="push", land=self.land)  # type: ignore[arg-type]
@@ -153,6 +154,7 @@ def test_a_git_error_is_none_and_never_cached() -> None:
     out = _read(driver, onto=ONTO)
     assert out["queue_carries"][REPO] == {"b": None}
     assert out["queue_leads"][REPO] == {"b": None}
+    assert driver._queue_again == {REPO}  # R14a: the next pass reads the repo again
     driver.clone.broken = set()
     again = _read(driver, onto=ONTO)
     assert again["queue_carries"][REPO] == {"b": ()} and again["queue_leads"][REPO] == {"b": True}
