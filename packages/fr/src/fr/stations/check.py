@@ -144,6 +144,13 @@ def _profile(station: str, declared: Station, repo: Repo, host: HostFile) -> lis
             f"the station's profile `{profile}` is not one this repo has "
             f"({', '.join(repo.profiles) or 'none'}); fix `profile:` in {rel('stations')}"
         ]
+    if host.isolation == "worktree":
+        if profile is None:
+            return []  # its session runs in a host worktree, which enters no profile
+        return [
+            f"the station runs in profile `{profile}`, and this host's `isolation: worktree` "
+            "enters no profile; staff the station from a host that can"
+        ]
     if profile is None:
         if not repo.profiles:
             return []  # a repo with no profiles: the station needs none

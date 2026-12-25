@@ -189,8 +189,8 @@ that the workspace is a genuine isolation, per the checks above.
 
 - **devcontainer** (default, operator machines): fr linked worktree +
   devcontainer + secrets env-file. Marker `mode: worktree`.
-- **host-worktree** (`FR_ISOLATION_TARGET=worktree`, docker-less pods/CI): fr
-  linked worktree, the host process env as-is, no profile, no fr-provisioned
+- **host-worktree** (`FR_ISOLATION_TARGET=worktree`, or `worktree` as the
+  `isolation` key of the host's `~/.config/fr/hosts.yaml`; docker-less hosts, pods, CI): fr linked worktree, the host process env as-is, no profile, no fr-provisioned
   secrets. Marker `mode: worktree` — same enforcement surface as devcontainer.
 - **external** (`mode: external`): the **preparer** (k8s operator, image build,
   attach script) writes the marker itself at its checkout toplevel — the

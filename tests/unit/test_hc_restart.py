@@ -731,7 +731,9 @@ def test_a_relaunch_that_stops_at_a_dialog_is_a_failure_with_the_hand_command(
     report = _restart(world)
     line = report.lines[0]
     assert line.verdict == "fail" and "launch-started" in line.detail
-    assert line.resume and line.resume.endswith(f"claude --model haiku --resume {SESSION}")
+    assert line.resume and line.resume.endswith(
+        f" && command claude --model haiku --resume {SESSION}"
+    )
     d = managed.load(term.address, "hc")
     assert d is not None and d.checkpoint == "launch-started"
     # a later restart skips it until repaired

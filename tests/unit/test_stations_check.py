@@ -202,6 +202,14 @@ def test_a_repo_with_no_profiles_needs_none() -> None:
     assert _profiled(ANY, (), {}, profiles=[]) == ()
 
 
+def test_a_worktree_host_staffs_no_station_that_names_a_profile() -> None:
+    """gh#2069: such a host enters no profile, even one its `profiles:` lists."""
+    why = _profiled(DEV, ("dev",), {}, isolation="worktree")
+    assert len(why) == 1 and "`isolation: worktree`" in why[0] and "`dev`" in why[0]
+    assert _profiled(ANY, ("dev", "admin"), {}, isolation="worktree", profiles=[]) == ()
+    assert _profiled(DEV, ("dev",), {}, isolation="devcontainer") == ()
+
+
 def test_a_malformed_reach_on_the_stations_profile_is_refused() -> None:
     bad = {"profiles": {"dev": {"reach": ["*.example.com:443"]}}}
     why = _profiled(DEV, ("dev",), bad)

@@ -269,7 +269,7 @@ def relaunch(d: managed.Descriptor, *, run: Run, sleep: Callable[[float], None])
 
 def hand_command(d: managed.Descriptor) -> str:
     return f"cd {shlex.quote(d.checkout)} && " + shlex.join(
-        ["omp", *restore_args(str(d.session), d.model)]
+        ["command", "omp", *restore_args(str(d.session), d.model)]
     )
 
 

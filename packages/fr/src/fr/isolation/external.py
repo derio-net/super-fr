@@ -73,7 +73,7 @@ class ExternalTarget:
     def detect(cls, repo: Path, runner: Runner = subprocess_runner) -> ExternalTarget | None:
         """Cheap marker probe for `_target` selection: a valid `external` marker
         at the CWD'S git toplevel → an instance that owns every subcommand;
-        otherwise None (fall through to `FR_ISOLATION_TARGET` / the default).
+        otherwise None (fall through to `fr.isolation.mode`).
         Never raises — an absent/foreign marker, a non-repo dir, or a bare host
         with no container evidence is a routing signal, not an error.
 

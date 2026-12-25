@@ -34,14 +34,14 @@ fr isolation up --branch <feature-branch> [--profile <name>]
   Offer to run the fr-init interview immediately; if the operator declines,
   the brainstorm does not proceed. (Under fr-goal, treat it as a blocker:
   pause, fr-init, resume.) On a docker-less host that declares
-  `FR_ISOLATION_TARGET=worktree` (or in a prepared external container), `up`
-  succeeds without a profile — no stop, the worktree is the isolation.
+  `FR_ISOLATION_TARGET=worktree`, or `worktree` as the `isolation` key of `~/.config/fr/hosts.yaml` (or in
+  a prepared external container), `up` succeeds without a profile — no stop, the worktree is the isolation.
 - From here on, follow the fr-isolation skill's exec-bridge discipline:
   read/edit files in the worktree, run every command through
   `fr isolation exec -- ...`.
 - **Epic intake.** Redirect independently deliverable subsystems to `fr-wayfinding` before starting a feature cursor or writing a spec.
   If a gate is open, leave it blocked, report its run ID and chart in a distinct workspace and session. Never use chart answers for the gate or reuse the run as a child.
-  Before child questions read the landed chart, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation (stealth with parent: add `--offline`; require local proof). Stop on failure.
+  A request that names an issue but no epic: run `fr epic child <issue>` in the workspace, on the host (it fetches the charts), before a cursor or a question. It prints the child as `epic: <slug>#S<n>`, or `not an epic child` (an ordinary feature); on exit 2 stop and report, never guess. Before child questions read the landed chart, check target eligibility per `fr-wayfinding` and run `fr epic check <slug> --ready S<n>` in isolation (stealth with parent: add `--offline`; require local proof). Stop on failure.
   Put `epic: <slug>#S<n>` in the new spec's front matter and cite implemented decisions as `epic:<slug>#D<n>`. Never rewrite frozen specs.
 - **Standalone invocation only:** also start the run cursor now —
   `fr run start fr-goal --branch <feature-branch> --driver standalone --stop-after brainstorm`

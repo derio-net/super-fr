@@ -542,7 +542,8 @@ def restart(plan: Plan) -> Outcome:
     and a failure, a session moved to the background is never relaunched. Never raises: any
     failure is an Outcome."""
     pane = plan.pane_id
-    command = shlex.join(["claude", *plan.kept, "--resume", plan.session_id])
+    # `command`: the pane's shell would run the user's alias or function of that name (#2067).
+    command = shlex.join(["command", "claude", *plan.kept, "--resume", plan.session_id])
     cd = f"cd {shlex.quote(plan.cwd)}" if plan.cwd else ""
     # The by-hand line is correct from wherever the pane's shell is, so it carries the cd
     # unless the shell is known to be in claude's cwd already.
@@ -596,7 +597,7 @@ def restart(plan: Plan) -> Outcome:
         if state.kind == "backgrounded":
             # The session runs outside the pane: never relaunch it here (R5).
             if state.value:
-                moved = fail("moved-to-background", resume=f"claude attach {state.value}")
+                moved = fail("moved-to-background", resume=f"command claude attach {state.value}")
             else:
                 moved = fail("moved-to-background", bare=True, hint=_AGENTS_HINT)
             if not state.esc:

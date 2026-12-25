@@ -63,7 +63,9 @@ batch's agent name. fr puts two labels on it:
 fr chooses the session id and starts the harness in that shell. fr writes the brief to a
 private file in its cache. Only your user can read the file. fr sends the launch command to
 the new shell with one `hc send`. The shell reads the brief from the file and gives it to the
-harness as its first prompt. So the brief is not in the command. It does not go into the
+harness as its first prompt. The line runs the harness through `command`, so the shell
+uses the program on `PATH`. It does not run an alias or a function of yours with the same name. When only an alias
+gives you the harness, put the program on `PATH`. The brief is not in the command. It does not go into the
 shell's history. fr deletes the file when the harness has the brief, and also when the launch
 fails. Then the harness gets the brief:
 
@@ -278,7 +280,7 @@ Claude's "Background work is running" dialog, the runner sends one Esc, reports
 the restart again. A session that moved to the background is never relaunched, and the
 report says `moved-to-background`. If Claude offers "esc returns to it", the runner sends
 one Esc. The Esc brings the session back to the pane: wait, then run the restart again.
-Otherwise the report names `claude attach <id>`. When Claude showed no id, the report tells
+Otherwise the report names `command claude attach <id>`. When Claude showed no id, the report tells
 you to open the session from `claude agents`. If an Esc does not reach the pane, the report
 says so. Then press Esc in that pane yourself, never Enter. If `/exit` never takes effect,
 the report says `exit-timeout (claude still in front)`. It gives no command to type, because

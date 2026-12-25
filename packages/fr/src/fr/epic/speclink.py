@@ -9,6 +9,7 @@ scanning live and archived specs for the key. An archived spec is read, never gi
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,9 @@ from typing import Any
 import yaml
 
 from fr.artifacts.layout import Layout, layout_for
+from fr.artifacts.view import ArtifactView, FileProblem
 from fr.epic.model import EpicError
+from fr.placement.view import PlacementView
 
 KEY = "epic"
 _FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
@@ -33,17 +36,40 @@ class SpecLink:
     archived: bool
 
 
-def spec_epic(path: Path) -> tuple[str, str] | None:
-    """`(epic slug, sub-feature id)` the spec at *path* names, `None` without the key.
+class SpecUnreadError(EpicError):
+    """The spec's front matter cannot be read, so whether it names an epic is not known."""
 
-    Raises `EpicError` when the key is present and is not `<slug>#S<n>`."""
-    m = _FRONT_MATTER_RE.match(path.read_text())
-    if m is None:
-        return None
+
+@dataclass(frozen=True)
+class UnreadSpec:
+    name: str
+    why: str
+    archived: bool
+    path: Path
+
+
+@dataclass(frozen=True)
+class Specs:
+    """What every spec says of an epic, each read once."""
+
+    links: list[SpecLink]
+    malformed: list[UnreadSpec]
+    """Each spec whose `epic:` key is present and malformed."""
+    unread: list[UnreadSpec]
+    """Each spec whose front matter cannot be read."""
+
+
+def spec_epic(path: Path, text: str | None = None) -> tuple[str, str] | None:
+    """`(epic slug, sub-feature id)` the spec at *path* (or its *text*, already read) names,
+    `None` without the key.
+
+    Raises `EpicError` when the key is present and is not `<slug>#S<n>`, and `SpecUnreadError`
+    when the front matter cannot be read."""
     try:
-        data: Any = yaml.safe_load(m.group(1))
-    except yaml.YAMLError:
-        return None  # the spec's own validator reports its front matter
+        m = _FRONT_MATTER_RE.match(path.read_text() if text is None else text)
+        data: Any = yaml.safe_load(m.group(1)) if m is not None else None
+    except Exception as e:  # YAML's constructors raise whatever they meet: a date that is none
+        raise SpecUnreadError(" ".join(str(e).split())) from e
     if not isinstance(data, dict) or KEY not in data:
         return None
     value = data[KEY]
@@ -109,18 +135,66 @@ def spec_name(layout: Layout, path: Path) -> str:
     return path.name if found is None else found[1]
 
 
-def spec_links(root: Path) -> list[SpecLink]:
-    """Every live and archived spec that names an epic, whichever epic. A spec whose key is
-    malformed names no epic (`malformed_keys` lists it)."""
-    links: list[SpecLink] = []
-    for path, archived in _specs(root):
+def _sorted_out(specs: Iterable[tuple[Path, str, str | None, bool]]) -> Specs:
+    """Each of *specs*: its path, what it is called, its text when already read, archived?"""
+    out = Specs([], [], [])
+    for path, name, text, archived in specs:
         try:
-            named = spec_epic(path)
-        except EpicError:
-            continue
-        if named is not None:
-            links.append(SpecLink(path, named[0], named[1], archived))
-    return links
+            named = spec_epic(path, text)
+        except SpecUnreadError as e:
+            out.unread.append(UnreadSpec(name, str(e), archived, path))
+        except EpicError as e:
+            out.malformed.append(UnreadSpec(name, str(e), archived, path))
+        else:
+            if named is not None:
+                out.links.append(SpecLink(path, named[0], named[1], archived))
+    return out
+
+
+def read_specs(root: Path) -> Specs:
+    """Every live and archived spec of the checkout."""
+    layout = layout_for(root, read_only=True)
+    return _sorted_out((p, spec_name(layout, p), None, done) for p, done in _specs(root))
+
+
+def _is_spec(key: str) -> bool:
+    """Whether the file *key* of the specs directory is a spec, not something kept beside one."""
+    return key.endswith(".md") and "/" not in key
+
+
+def landed_specs(view: ArtifactView) -> Specs:
+    """Every live and archived spec at the ref of *view*, whatever the checkout holds; a link's
+    path is then only the spec's name. `ViewUnreachable` when the ref cannot be read."""
+    problems: list[FileProblem] = []
+    found: list[tuple[Path, str, str | None, bool]] = []
+    done: dict[str, bool] = {}
+    if isinstance(view, PlacementView):
+        texts = view.every("spec", problems=problems)
+        wanted = {*texts, *(p.feature for p in problems)}
+        for f in view.layout().features():
+            if f.id in wanted:
+                done[f.id] = _closed_out(f.id, (f.records,))
+            for text in texts.get(f.id, {}).values():
+                found.append((Path(f.id), f.id, text, done[f.id]))
+    else:
+        for kind in ("spec", "spec-archived"):
+            for files in view.every(kind, problems=problems).values():
+                found += [
+                    (Path(key), key, text, kind != "spec")
+                    for key, text in files.items()
+                    if _is_spec(key)
+                ]
+        problems = [p for p in problems if _is_spec(p.key)]
+    out = _sorted_out(found)
+    for p in problems:
+        name = p.feature or p.key
+        out.unread.append(UnreadSpec(name, p.why, done.get(name, False), Path(name)))
+    return out
+
+
+def spec_links(root: Path) -> list[SpecLink]:
+    """Every live and archived spec that names an epic, whichever epic."""
+    return read_specs(root).links
 
 
 def specs_naming(root: Path, slug: str) -> list[SpecLink]:
@@ -130,10 +204,4 @@ def specs_naming(root: Path, slug: str) -> list[SpecLink]:
 
 def malformed_keys(root: Path) -> list[tuple[Path, str]]:
     """Every spec whose `epic:` key is present and malformed, with the reason."""
-    bad: list[tuple[Path, str]] = []
-    for path, _ in _specs(root):
-        try:
-            spec_epic(path)
-        except EpicError as e:
-            bad.append((path, str(e)))
-    return bad
+    return [(u.path, u.why) for u in read_specs(root).malformed]

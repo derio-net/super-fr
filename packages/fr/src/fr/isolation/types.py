@@ -670,7 +670,8 @@ def resolve_profile(repo_root: Path, name: str | None) -> str:
     if not available:
         raise IsolationError(
             "no devcontainer profiles found (.devcontainer/<profile>/devcontainer.json). "
-            "Run the fr-init skill to scaffold one — isolation never degrades to unisolated."
+            "Run the fr-init skill to scaffold one, or on a host without docker set "
+            "`isolation: worktree` in its hosts.yaml — isolation never degrades to unisolated."
         )
     if name is None:
         default = profiles_config(repo_root).get("default")

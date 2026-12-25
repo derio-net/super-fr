@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.layout import repo_rel
 from fr.cli import app
 from fr.epic.model import EpicError
 from fr.epic.root import closed_record, parse_closed
@@ -427,3 +428,119 @@ def test_close_rechecks_when_another_host_closes_it_mid_attempt(
     records = yaml.safe_load(fixture.show(fixture.rel(CLOSED_REL)))
     assert [r["epic"] for r in records] == ["demo"]
     assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""
+
+
+OWNER = f"{paths.FEATURES_DIR}/2026-11/owner"
+BORROWER = f"{paths.FEATURES_DIR}/2026-11/borrower"
+OLD_SPEC = "2026-11-04-owner"
+SPEC_REL = repo_rel("spec", OLD_SPEC)
+"""What a cursor from before the conversion recorded; below the root of today, or the old one."""
+
+
+def _run_with(spec: str) -> str:
+    return f"steps:\n  brainstorm:\n    emitted:\n      spec: {spec}\n"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("merged", [False, True])
+@pytest.mark.parametrize(
+    "recorded", [SPEC_REL, paths.to_old_root(SPEC_REL), f"{OWNER}/spec.md"], ids=str
+)
+def test_status_resolves_a_run_spec_through_the_feature_that_owns_it(
+    kind: str, merged: bool, recorded: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2172: two features share one spec. The borrower's run is that spec's too, and a run
+    whose spec nothing holds is named without hiding a row."""
+    fixture = placed(kind, tmp_path)
+    _created(fixture, monkeypatch)
+    _epic_with(fixture, ONE_SUB.format(questions=""))
+    top = paths.space_for(fixture.root).root
+    record = {top / BORROWER / "after-merge/merged.yaml": f"- merged: {'a' * 40}\n"}
+    commit_placement(
+        fixture,
+        {
+            top / OWNER / "feature.yaml": (
+                f"fr_schema: 1\nbranch: feat/owner\nformerly:\n  spec: {OLD_SPEC}\n"
+            ),
+            top / OWNER / "spec.md": (
+                "---\nfr_schema: 2\nepic: demo#S1\n---\n# x\n\n## Implementation Plans\n"
+            ),
+            top / OWNER / "runs/owner/run.yaml": _run_with("spec.md"),
+            top / BORROWER / "feature.yaml": (
+                "fr_schema: 1\nbranch: feat/borrower\nspec: 2026-11-owner\n"
+            ),
+            top / BORROWER / "runs/borrower/run.yaml": _run_with(recorded),
+            top / BORROWER / "runs/lost/run.yaml": _run_with("features/2026-11/gone/spec.md"),
+            **(record if merged else {}),
+        },
+    )
+    result = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
+    assert result.exit_code == 0, result.output
+    [row] = [ln for ln in result.stdout.splitlines() if ln.startswith("S1")]
+    assert "2026-11-borrower" in row and "2026-11-owner" in row
+    [line] = [ln for ln in result.stderr.splitlines() if "cannot read run" in ln]
+    assert "2026-11-lost" in line
+
+
+NEEDS = ONE_SUB.replace(
+    "| S1 | first | | | The first. |",
+    "| S1 | first | {need} | | The first. |\n| S2 | second | #12 | S1 | The second. |",
+).replace("fr_schema: 1", "fr_schema: 1{parent}")
+
+
+@pytest.mark.parametrize("parent", ["", "\nissue: acme/widgets#1"])
+@pytest.mark.parametrize("need", ["", "#11"])
+def test_stealth_readiness_offline_follows_the_needed_child_not_the_parent(
+    parent: str, need: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2171: the setup docs/epics.md describes. A needed child with no issue is proved by its
+    closed-out spec; one with an issue stays unknown offline whatever its spec says; the epic's
+    parent issue changes neither. Clearing the needed child's cell is the way out."""
+    from fr.commands import epic_cmd
+
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: pytest.fail("forge read"))
+    fixture = placed(paths.STEALTH, tmp_path)
+    _created(fixture, monkeypatch)
+    ready = ("epic", "check", "demo", "--ready", "S2", "--offline")
+    _epic_with(fixture, NEEDS.format(need=need, parent=parent, questions=""))
+    _sub_spec(fixture, closeout_here=False, closeout_at_ref=False)
+    before = _fr(fixture, monkeypatch, *ready)
+    assert before.exit_code == 1, before.output
+    _sub_spec(fixture, closeout_here=True, closeout_at_ref=False)
+    after = _fr(fixture, monkeypatch, *ready)
+    if not need:
+        assert "S1 (first) is not delivered" in before.output
+        assert after.exit_code == 0, after.output
+        return
+    assert after.exit_code == 1 and "cannot read #11" in after.output, after.output
+    assert fixture.prefix not in after.output, "the tracking location is not shown"
+    copy = Path(_fr(fixture, monkeypatch, "epic", "edit", "demo").output.split(": ")[-1].strip())
+    copy.write_text(copy.read_text().replace("| S1 | first | #11 |", "| S1 | first | |"))
+    saved = _fr(fixture, monkeypatch, "epic", "save", "demo")
+    assert saved.exit_code == 0, saved.output
+    recovered = _fr(fixture, monkeypatch, *ready)
+    assert recovered.exit_code == 0, recovered.output
+
+
+def test_stealth_readiness_with_no_parent_can_read_the_needed_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other setup: no parent issue, so the online check compares no index and reads the
+    needed child's issue. With a parent it refuses, never showing the tracking location."""
+    from fr.commands import epic_cmd
+
+    class Client:
+        def view_issue(self, repo: str, number: int) -> dict[str, str]:
+            return {"state": "CLOSED"}
+
+    monkeypatch.setattr(epic_cmd, "_make_gh_client", lambda: Client())
+    monkeypatch.setattr(epic_cmd, "origin_slug", lambda root: "acme/widgets")
+    fixture = placed(paths.STEALTH, tmp_path)
+    _created(fixture, monkeypatch)
+    _epic_with(fixture, NEEDS.format(need="#11", parent="", questions=""))
+    online = _fr(fixture, monkeypatch, "epic", "check", "demo", "--ready", "S2")
+    assert online.exit_code == 0, online.output
+    _epic_with(fixture, NEEDS.format(need="#11", parent="\nissue: acme/widgets#1", questions=""))
+    refused = _fr(fixture, monkeypatch, "epic", "check", "demo", "--ready", "S2")
+    assert refused.exit_code == 1 and "stealth" in refused.output, refused.output
+    assert fixture.prefix not in refused.output

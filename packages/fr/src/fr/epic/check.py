@@ -81,7 +81,11 @@ def live_slugs(root: Path) -> list[str]:
 def load_epic(root: Path, slug: str) -> LoadedEpic:
     """Epic *slug*, parsed. `EpicError` when it is missing or its grammar cannot be read."""
     path, archived = locate_epic(root, slug)
-    return LoadedEpic(parse_epic(path.read_text()), path, archived)
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeError) as e:
+        raise EpicError(f"cannot read {path}: {e}") from e
+    return LoadedEpic(parse_epic(text), path, archived)
 
 
 def check_epic(
