@@ -28,6 +28,7 @@ from fr.isolation.types import (
     carried_state,
     discover_profiles,
     load_state,
+    recorded_mode,
     require_acts_for_placement,
     save_state,
 )
@@ -89,14 +90,15 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
             recorded = load_state(self.repo_root, branch)
         except ValueError, OSError:  # an unreadable record: `up` replaces it, as new
             recorded = None
-        resumed = recorded is not None and Path(recorded.worktree).is_dir()
+        ours = recorded is not None and recorded_mode(recorded) == WORKTREE
+        resumed = ours and recorded is not None and Path(recorded.worktree).is_dir()
         if resumed and profile is None:
             return
         chosen = creation_mode()
         if chosen.mode == WORKTREE and chosen.host_file is None:
             return
         if profile is not None:
-            if resumed:
+            if ours:  # its directory may be gone: the record still brings `up` here
                 raise IsolationError(
                     f"profile `{profile}` was asked for, and the workspace of {branch} is a host "
                     "worktree, which has no profile's access. Nothing was changed. Omit "
@@ -109,7 +111,7 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
                 f"access. Nothing was created. Use a host that can enter `{profile}`; or set "
                 f"{ENV}=devcontainer to enter it here, or {ENV}=worktree to go without it"
             )
-        if chosen.host_file is not None and (left_out := discover_profiles(self.repo_root)):
+        if chosen.mode == WORKTREE and (left_out := discover_profiles(self.repo_root)):
             print(
                 f"isolation: {chosen.host_file} says `isolation: worktree`, so this workspace "
                 f"has the host's own environment; no profile applies ({', '.join(left_out)})",

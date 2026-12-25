@@ -128,6 +128,35 @@ def test_asking_for_a_devcontainer_never_resumes_a_host_worktree_as_one(
     assert _up(repo).exit_code == 0  # no profile named: a resume of what is there
 
 
+@pytest.mark.parametrize("host", ["slots: 2", "isolation: devcontainer", "isolation: worktree"])
+def test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    """The refusal never blames a host file that did not choose the mode, and its advice works:
+    after `down` the profile is entered."""
+    repo = _repo(tmp_path, "ops")
+    save_state(carried_state(repo, "fix/a", tmp_path / "gone", "host", "worktree"))
+    _host(host)
+    res = _up(repo, "--profile", "ops")
+    said = res.output.replace("\n", " ")
+    assert res.exit_code == 2 and "hosts.yaml" not in said and "None" not in said
+    assert "fr isolation down --branch fix/a" in said
+    down = ["down", "--repo", str(repo), "--branch", "fix/a"]
+    assert CliRunner().invoke(isolation_cmd.isolation_app, down).exit_code == 0
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "devcontainer")
+    assert type(isolation_cmd._up_target(repo, "fix/a")) is LocalWorktreeDevcontainerTarget
+
+
+def test_a_host_that_says_devcontainer_is_not_said_to_leave_profiles_out(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    repo = _repo(tmp_path, "ops")
+    save_state(carried_state(repo, "fix/a", tmp_path / "gone", "host", "worktree"))
+    _host("isolation: devcontainer")
+    assert _up(repo).exit_code == 0
+    assert "no profile applies" not in capfd.readouterr().err
+
+
 def test_adopt_resumes_a_workspace_in_the_mode_it_was_made_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
