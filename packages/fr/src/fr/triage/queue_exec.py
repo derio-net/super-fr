@@ -1961,7 +1961,7 @@ class QueueExecutor:
                 continue
             p.record(QueueWaitEvent(kind="queue_wait", at=p.now(), sha=PUSHED + c.tip))
             lines.append(f"queue-build {p.repo}: slot {c.slot} re-pushed at {c.tip[:12]} "
-                         "(recorded before the driver stopped)")  # fmt: skip
+                         "(recorded, but its push had not gone through)")  # fmt: skip
         return lines
 
     def _resume_landing(self, record: QueueRecord) -> list[str]:
