@@ -84,12 +84,17 @@ a plan and for the tester gate. The driver never passes a planless run's gate: i
 
 ### Owed entries of one step (R9, R10, R11)
 
-Two owed entries are of the same step when they carry the same `spec:<slug>#step<n>` key in the same
-journal. `journal/model.py` walks the entries in order. `open_owed_ids` leaves out every owed entry
+An owed entry is of Test Plan step n when its id is that of the step's outcome,
+`test-plan-step-<n>` or a later `test-plan-step-<n>-<k>`: the id holds while the spec, and so the
+name in the key, may be renamed. Another owed entry with the key of such an outcome is of the same
+step. For any other the `spec:<slug>#step<n>` key itself names the step. `journal/model.py` walks the
+entries of one journal in order. `open_owed_ids` leaves out every owed entry
 of a step but the last. `owed_filed_as` gives a new owed entry the filing of the entry it replaces,
 only while that one is still open when the new one is written; a filing of its own replaces it. So a
 step that is owed again after its discharge starts with no issue. Every reader goes through these
-two, so none changes. An outcome that is not owed supersedes nothing here: `--no-discharge`
+two, so none changes. `fr closeout outcome` discharges every open owed entry of the step, whatever its
+id, and closes the issue also when its marker holds an earlier key of the step. `fr journal resolve`
+and a record's `resolves:` refuse an entry that a later one replaced, naming that one. An outcome that is not owed supersedes nothing here: `--no-discharge`
 records one on purpose without discharging. `plan_filing` says "superseded by" for an earlier
 entry.
 
@@ -119,7 +124,17 @@ tags such as `!reference` read as nothing, and asks it one question per job: whi
 the job get. Merge keys and aliases are resolved by the parser; `extends:` is followed as GitLab
 does, the last parent first, with a guard against cycles, and a parent that is not in the file
 gives nothing. The top-level value reaches a job unless its `inherit: variables:` is false or a list
-without `GIT_DEPTH`. Lines stay the only thing the edit works on.
+without `GIT_DEPTH`.
+
+A job is a top-level mapping that is none of GitLab's own keywords, so the depth never goes under
+`default:`. A job needs full history when an install line is in its own lines, or an alias or a merge
+key brings one into its scripts. An install in a `before_script:` that every job shares asks it of
+`acceptance-report` alone: the text cannot tell which other job runs `fr`, and the reference page says
+so.
+
+Before the migration writes, it reads the old and the new text as YAML and refuses unless they differ
+by the pin and the depth alone, the new text is version 2, and no GitLab job lost or changed another
+variable. Lines stay the only thing the edit works on.
 
 ### The conversion check (R17, R18)
 

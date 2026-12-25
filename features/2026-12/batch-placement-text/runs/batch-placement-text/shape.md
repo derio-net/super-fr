@@ -33,9 +33,10 @@ Where fr reads or checks something differently:
     debt/engine.py
 +     open_plan_branches     # shared by the debt report and the check
     journal/model.py
-+     owed_superseded        # the latest owed entry of a Test Plan step stands for it
++     owed_steps             # which Test Plan step an owed entry is for
++     owed_superseded        # the latest owed entry of a step stands for it
     record/apply.py          # refuses to resolve a superseded one
-    commands/closeout_cmd.py # an outcome discharges the step's latest open owed entry
+    commands/closeout_cmd.py # an outcome discharges every open owed entry of its step
     ops/prose.py             # an unreadable spec is refused, naming the error
     run/followup.py
 +     ops_post_route         # one wording for a planless run's ops-post pass
