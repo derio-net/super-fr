@@ -381,3 +381,48 @@ The help and the docstring name both branches (6322ea3c89).
 ### p1-r11-resolved-2 · finding [fixed] · resolves p1-r11: `repin` moves only the last of two pinned URLs on one line and leaves the first at the old commit (phase 1)
 
 repin moves the commit of every fr URL on the line (2922f78bf1).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r16 created=2026-12-25T17:07:46+00:00 phase=1 state=open review_scope=in -->
+### p1-r16 · finding [open] (reviewer: in scope) · a step owed again after a spec rename is discharged but its issue stays open where no PR carries the close, and fr debt drops it (phase 1)
+
+commands/journal_cmd.py discharge_filed checks the issue marker against the later entry's key; the issue holds the earlier one.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r17 created=2026-12-25T17:07:46+00:00 phase=1 state=open review_scope=in -->
+### p1-r17 · finding [open] (reviewer: in scope) · _CALLS_FR misses jobs that run fr by path, in backticks, through the shared before_script or !reference, and by extends, merge, alias or one line in line mode; they stay shallow with no warning (phase 1)
+
+artifacts/pipeline_text.py. Such a job fails loudly in a shallow clone, but nothing says so beforehand.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r18 created=2026-12-25T17:07:46+00:00 phase=1 state=open review_scope=in -->
+### p1-r18 · finding [open] (reviewer: in scope) · a job whose own script replaces its parent's still counts as running fr, so its explicit GIT_DEPTH is overwritten or the migration refused (phase 1)
+
+artifacts/pipeline_text.py _read_gitlab.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r19 created=2026-12-25T17:07:46+00:00 phase=1 state=open review_scope=in -->
+### p1-r19 · finding [open] (reviewer: in scope) · spec.md and shape.md still describe grouping by key alone, discharge of the latest entry only, and no limit to jobs that run fr (phase 1)
+
+The spec's Design and the delivered shape.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-4 created=2026-12-25T17:07:46+00:00 phase=1 -->
+### phase-1-review-4 · review · Fourth independent review of phase 1: close, 4 findings, all in scope (phase 1)
+
+PlacementTextReview4, dispatched moments before this unit was reissued, checked the fixes of p1-r12 to p1-r15 and found nothing new in the rest of the branch. Raised p1-r16 to p1-r19. The review fails until they are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r12-resolved created=2026-12-25T17:07:46+00:00 phase=1 state=fixed resolves=p1-r12 -->
+### p1-r12-resolved · finding [fixed] · resolves p1-r12: an outcome no longer discharges an owed step whose key carries a spec name fr does not know; main did, and nothing says so (phase 1)
+
+The id of an outcome names its step, whatever its key holds (90e17a8ee1).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r13-resolved created=2026-12-25T17:07:46+00:00 phase=1 state=fixed resolves=p1-r13 -->
+### p1-r13-resolved · finding [fixed] · resolves p1-r13: a step owed under both the old and the new spec name keeps the earlier entry open after its discharge (phase 1)
+
+Entries of one step are grouped under both names, and an outcome discharges every open one (90e17a8ee1).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved created=2026-12-25T17:07:46+00:00 phase=1 state=fixed resolves=p1-r14 -->
+### p1-r14-resolved · finding [fixed] · resolves p1-r14: a shared before_script install demands full history of unrelated jobs: overwrites an explicit GIT_DEPTH or refuses and stops every fr command (phase 1)
+
+Jobs that do not run fr are left alone (a02d7dfff1); p1-r17 narrows the rule further.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved created=2026-12-25T17:07:46+00:00 phase=1 state=fixed resolves=p1-r15 -->
+### p1-r15-resolved · finding [fixed] · resolves p1-r15: in a GitLab file with a spec: header the depth edit silently hides the variables a job gets through a merge key (phase 1)
+
+Where only the lines are read, a job with a merge key and no variables of its own is refused (a02d7dfff1).
