@@ -662,8 +662,6 @@ def test_a_link_comment_by_another_pr_authors_login_is_not_posted_twice(
     ikey = f"issue:{REPO}#9"
     tracker(c, 5, t.tracker_body(ikey, "x", "ops-post", 41))
     c.issue_authors[(REPO, 5)] = OTHER
-    c.issue_comments[(REPO, 9)] = [
-        {"body": t.link_comment(ikey, f"{REPO}#5"), "author": author}
-    ]
+    c.issue_comments[(REPO, 9)] = [{"body": t.link_comment(ikey, f"{REPO}#5"), "author": author}]
     run2(c, entry(ikey, issue=9), authors=frozenset({OTHER}))
     assert len([1 for n, kw in c.calls if n == "comment_issue" and kw["number"] == 9]) == posted

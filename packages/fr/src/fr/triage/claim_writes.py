@@ -72,9 +72,7 @@ def quiet_block(client: GhClient, repo: str, policy: RepoPolicy | str | None = N
         return str(exc)
 
 
-def _gate(
-    client: GhClient, repo: str, number: int, policy: RepoPolicy | str | None = None
-) -> None:
+def _gate(client: GhClient, repo: str, number: int, policy: RepoPolicy | str | None = None) -> None:
     """Raise `ClaimError` before any write when *repo*'s policy forbids claims (R9)."""
     why = quiet_block(client, repo, policy)
     if why is not None:

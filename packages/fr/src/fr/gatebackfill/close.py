@@ -290,9 +290,7 @@ class TrackerRead:
         return self._comments[number]
 
 
-def read_trackers(
-    client: GhClient, repo: str, authors: Collection[str] = ()
-) -> TrackerRead:
+def read_trackers(client: GhClient, repo: str, authors: Collection[str] = ()) -> TrackerRead:
     """The open `fr:owed` issues of *repo* and who is asking, *authors* (the repo's
     `pr_authors`) trusted beside the viewer; raises the forge's error."""
     viewer = client.viewer_login()

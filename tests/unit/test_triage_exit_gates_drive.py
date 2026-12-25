@@ -842,10 +842,10 @@ def test_the_drivers_gate_pass_closes_a_tracker_by_a_collected_pr_authors_login(
 
     monkeypatch.setattr(config_trust, "reviewed_config", no_read)
     collected = Facts.config_for
-    monkeypatch.setattr(  # the collected configuration lists a second host's account
-        Facts, "config_for",
-        lambda self, repo: collected(self, repo).model_copy(update={"pr_authors": ["operator", "fr-two"]}),
-    )  # fmt: skip
+    listed = {"pr_authors": ["operator", "fr-two"]}  # a second host's account is listed
+    monkeypatch.setattr(
+        Facts, "config_for", lambda self, repo: collected(self, repo).model_copy(update=listed)
+    )
     _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
     gworld.trackers = {31: tracker_body("row:row-a", "t", "tester", 101)}
     gworld.tracker_authors = {31: author}

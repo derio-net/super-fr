@@ -1526,7 +1526,6 @@ def test_unreadable_pr_authors_at_a_pass_say_so_once_and_trust_only_the_viewer(
     if broken is not None:
         fake.remote_tree[(REPO, ".fr/triage.yaml")] = broken
     else:
-
         real = fake.read_file_at_ref
 
         def down(repo: str, path: str, ref: str) -> str:

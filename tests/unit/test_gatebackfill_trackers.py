@@ -114,7 +114,8 @@ def _tracker(author: str, is_bot: bool | None = None) -> dict[str, object]:
 
 
 @pytest.mark.parametrize(
-    ("author", "ours"), [(ME, True), (OTHER, True), ("FR-Two", True), (STRANGER, False), ("", False)]
+    ("author", "ours"),
+    [(ME, True), (OTHER, True), ("FR-Two", True), (STRANGER, False), ("", False)],
 )
 def test_a_tracker_of_any_trusted_login_is_owned(author: str, ours: bool) -> None:
     assert (owned_owed_key(_tracker(author), TWO) == KEY) is ours

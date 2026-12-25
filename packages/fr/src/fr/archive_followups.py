@@ -14,9 +14,9 @@ one that appends to a journal."""
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Collection, Iterable, Mapping
 from typing import TYPE_CHECKING, Never
 
 from fr.artifacts.layout import layout_for, layout_over, repo_rel

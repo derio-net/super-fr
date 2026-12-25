@@ -286,9 +286,10 @@ def trusted_accounts(
     from fr.hostclient import FORGE_ERRORS
     from fr.triage.model import TriageConfig, claim_trusted
 
+    unread: tuple[type[Exception], ...] = (TriageError, *FORGE_ERRORS)
     try:
         config = reviewed_config(client, repo, root, purpose="trusted debt and tracker authors")
-    except (TriageError, *FORGE_ERRORS) as exc:
+    except unread as exc:
         detail = " ".join(str(exc).split())
         line = (
             f"{repo}: pr_authors not read ({type(exc).__name__}: {detail}); no other account's "

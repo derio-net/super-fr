@@ -56,7 +56,9 @@ def test_intake_admits_a_listed_bot_in_either_issue_spelling(login: str) -> None
     assert not intake._admitted_otherwise("x", None, LISTED, "")
 
 
-@pytest.mark.parametrize("login", ["app/github-actions", "github-actions[bot]", "GitHub-Actions[bot]"])
+@pytest.mark.parametrize(
+    "login", ["app/github-actions", "github-actions[bot]", "GitHub-Actions[bot]"]
+)
 def test_intake_admits_the_debt_bot_in_every_spelling_only_with_its_marker(login: str) -> None:
     assert intake._admitted_otherwise(login, None, frozenset(), f"{MARKER}\nbody")
     assert not intake._admitted_otherwise(login, None, frozenset(), "body")

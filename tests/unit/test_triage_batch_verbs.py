@@ -1376,7 +1376,9 @@ COMMENTS_OFF = "forge:\n  comments: 'off'\n"
 
 def _dispatched_with_own_claim(tmp_path: Path, gh: FakeGhClient) -> None:
     ids = ["super-fr#577"]
-    _with6(tmp_path, {"id": "lifecycle", "title": "t", "ids": ids, "wave": 1, "events": [_DISPATCH]})
+    _with6(
+        tmp_path, {"id": "lifecycle", "title": "t", "ids": ids, "wave": 1, "events": [_DISPATCH]}
+    )
     put_marker(gh, REPO, 577, marker(_me(), "lifecycle", expires=FAR), 7)
 
 

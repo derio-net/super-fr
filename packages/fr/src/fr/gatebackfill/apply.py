@@ -472,16 +472,15 @@ def apply_plan(
     """Apply *plan*'s `owed` / `adopt` decisions. *candidates* are the entries re-resolved NOW
     (delivering PR and gate); what is applied is what the plan recorded, and an entry whose
     re-resolution differs is skipped. *authors* (the repo's `pr_authors`) are trusted beside the
-    viewer: their trackers and comments are reused, never written twice (R7). Raises `ApplyRefusedError` before any write when the plan is
-    missing or names another repo; a forge error is recorded on its entry and the rest go on."""
+    viewer: their trackers and comments are reused, never written twice (R7). Raises
+    `ApplyRefusedError` before any write when the plan is missing or names another repo; a
+    forge error is recorded on its entry and the rest go on."""
     if plan is None:
         raise ApplyRefusedError("no plan file: run the dry run first and review it")
     if plan.repo.lower() != repo.lower():
         raise ApplyRefusedError(f"the plan file names {plan.repo}, not {repo}")
     report = ApplyReport()
-    run = _Apply(
-        repo_root, client, repo, report, issues=issues, comments=comments, authors=authors
-    )
+    run = _Apply(repo_root, client, repo, report, issues=issues, comments=comments, authors=authors)
     try:
         run.read()
     except _FAILURES as exc:

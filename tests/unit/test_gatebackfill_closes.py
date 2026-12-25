@@ -792,7 +792,6 @@ def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer(
     if broken is not None:
         env.fake.remote_tree[(REPO, TRIAGE)] = broken
     else:
-
         real = env.fake.read_file_at_ref
 
         def down(repo: str, path: str, ref: str) -> str:

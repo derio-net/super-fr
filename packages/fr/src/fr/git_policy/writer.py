@@ -30,7 +30,12 @@ if TYPE_CHECKING:
 WriteKind = Literal["push", "pr", "delete", "close"]
 NoTerminal = Literal["refuse", "skip"]
 
-_SETTING: dict[str, str] = {"push": "git.push", "pr": "git.pr", "delete": "git.push", "close": "git.pr"}
+_SETTING: dict[str, str] = {
+    "push": "git.push",
+    "pr": "git.pr",
+    "delete": "git.push",
+    "close": "git.pr",
+}
 """Each write's setting: deleting a remote branch is a push, closing a PR a PR write."""
 _MODE_KEY: dict[str, str] = {"git.push": "push", "git.pr": "pr"}
 """The key of `RemoteWriteGate.modes` that holds a setting's mode."""
