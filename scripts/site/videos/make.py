@@ -39,6 +39,12 @@ FONTS = {
 }
 MAX_BYTES = 40_000_000
 LINE = 42  # characters in a caption line; a cue has at most two lines
+# A WebVTT cue setting that script.json's `caption` may hold. A line is a count from the top or,
+# when negative, from the bottom. It may not be a per cent: in Chrome a cue with such a line ignored
+# its `position` on the built page.
+CUE_SETTING = re.compile(
+    r"(line):-?[0-9]{1,2}|(position|size):(?:100|[1-9]?[0-9])%|(align):(?:start|center|end)"
+)
 
 
 class Sound(NamedTuple):
@@ -88,6 +94,10 @@ SOUNDS = {
     "pen": Sound(
         _FREESOUND + "428/428338_8617763-hq.mp3",
         "225199861fda3b6404fc7f5c943f48badb796e5834ff7a6492e1e2b641b27896",
+    ),
+    "room": Sound(
+        _FREESOUND + "203/203297_658546-hq.mp3",
+        "dc6b5bdff4c49c0c0c20fa54fa8b5ede4e658a17c19c1e673b930c909c70d928",
     ),
     "relay": Sound(
         _FREESOUND + "384/384698_1067129-hq.mp3",
@@ -278,25 +288,36 @@ def _stamp(seconds: float) -> str:
     return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}.{ms % 1000:03}"
 
 
+def _cue_place(line: dict[str, str]) -> str:
+    """Where the line's cues stand, as the end of a cue's time line: nothing for the usual place."""
+    settings = line.get("caption", "").split()
+    found = [CUE_SETTING.fullmatch(setting) for setting in settings]
+    names = [match[match.lastindex or 0] for match in found if match]
+    if len(names) != len(settings) or len(set(names)) != len(names):
+        raise SystemExit(f"script.json, {line['id']}: caption {line['caption']!r} is no cue place")
+    return "".join(f" {setting}" for setting in settings)
+
+
 def captions(film: Path) -> str:
     """The VTT: script.json's text, timed by the voice clips in index.html and their pauses."""
     index = read_index(film)
-    texts = {line["id"]: line["text"] for line in _json(film / "script.json")["lines"]}
+    script = {line["id"]: line for line in _json(film / "script.json")["lines"]}
     timings = _json(film / "voice.json")
     shots = {shot.id: shot for shot in index.shots}
     blocks = ["WEBVTT"]
     for clip in index.voice:
-        shot, timing = shots[clip.line], timings[clip.line]
+        shot, timing, line = shots[clip.line], timings[clip.line], script[clip.line]
+        place = _cue_place(line)
         # A cue stays up through the pause after it, and the last one a little past the voice.
         starts = [0.0, *(end for _, end in timing["pauses"])]
         last = min(timing["duration"] + 0.4, shot.start + shot.duration - clip.start)
-        for sentence, start, end in zip(sentences(texts[clip.line]), starts, [*starts[1:], last]):
+        for sentence, start, end in zip(sentences(line["text"]), starts, [*starts[1:], last]):
             pieces = list(_cue_texts(sentence))
             at, each = clip.start + start, (end - start) / sum(map(len, pieces))
             for piece in pieces:
                 until = at + each * len(piece)
                 lines = "\n".join(textwrap.wrap(piece, LINE))
-                blocks.append(f"{_stamp(at)} --> {_stamp(until)}\n{lines}")
+                blocks.append(f"{_stamp(at)} --> {_stamp(until)}{place}\n{lines}")
                 at = until
     return "\n\n".join(blocks) + "\n"
 

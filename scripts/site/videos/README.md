@@ -53,6 +53,7 @@ The same model, voice, text and speed give the same WAV files again, byte for by
 | `page` | "Page Turn" by qubodup, Freesound 442857 | CC0 |
 | `pen` | "Underlining Stroke on Paper" by zembacraftworks, Freesound 428338 | CC0 |
 | `relay` | "A relay switch being activated." by bassmosphere, Freesound 384698 | CC0 |
+| `room` | "Room Tone Office Industrial Ambience 01" by mzui, Freesound 203297 | CC0 |
 | `stamp` | "es-stamp.wav" by eddies2000, Freesound 448474 | CC0 |
 | `thud` | bass impact, HyperFrames' library, from Pixabay | Pixabay Content License |
 | `typing` | typing, HyperFrames' library, from Pixabay | Pixabay Content License |
@@ -86,6 +87,9 @@ page
 pen
   225199861fda3b6404fc7f5c943f48badb796e5834ff7a6492e1e2b641b27896
   https://cdn.freesound.org/previews/428/428338_8617763-hq.mp3
+room
+  dc6b5bdff4c49c0c0c20fa54fa8b5ede4e658a17c19c1e673b930c909c70d928
+  https://cdn.freesound.org/previews/203/203297_658546-hq.mp3
 relay
   b9149d8ca70d77b4a1ee23fb04adb685563491a83a34127ee0b5e5be91f2b931
   https://cdn.freesound.org/previews/384/384698_1067129-hq.mp3
@@ -102,6 +106,23 @@ weld
   ffd8e3cc4eebf2ea6676ac694755f697899f6386eb3ef74dcef2bd4dc947dd3e
   https://cdn.freesound.org/previews/396/396240_453602-hq.mp3
 ```
+
+## Where a caption stands
+
+The browser puts a caption at the bottom of the frame, where it can cover words in the picture, and
+the control bar can cover the caption. So a line in `script.json` may have a `caption`: the WebVTT cue
+settings for its cues, which the `captions` step writes to the VTT. A line without one has the browser's
+usual place.
+
+```json
+{ "id": "s09-record", "caption": "line:0 position:29% size:54%", "text": "..." }
+```
+
+- `line:0` is the first line at the top. `line:-5` is five lines up from the bottom, above the control
+  bar. Give a count, not a per cent: with `line:3%`, Chrome ignored `position` on the built page.
+- `position` and `size` are per cents of the width, and `align` is `start`, `center` or `end`.
+
+Look at each shot that has words in it, in a browser, with the captions on and the control bar visible.
 
 ## Look at a film while you work
 

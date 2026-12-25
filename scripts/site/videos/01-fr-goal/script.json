@@ -4,17 +4,17 @@
   "lang": "en-us",
   "poster": 5,
   "lines": [
-    { "id": "s01-desk", "text": "It's the end of the day. You have a feature in mind, and somewhere else to be." },
-    { "id": "s02-order", "text": "So you hand over the outcome. Not the steps. Just what should be true when you come back." },
-    { "id": "s03-cage", "text": "Before anything is built, fr-goal opens a separate workspace. The work never happens in your own checkout.", "say": "Before anything is built, F R goal opens a separate workspace. The work never happens in your own checkout." },
-    { "id": "s04-questions", "text": "It studies the project first. Then it brings you the decisions that are really yours. One round of questions. Rarely two." },
-    { "id": "s05-leave", "text": "You answer. And you go." },
-    { "id": "s06-plan", "text": "Now it writes the design down, and cuts the work into small pieces." },
-    { "id": "s07-build", "text": "For each piece, a failing test first. Then the code that makes it pass." },
-    { "id": "s08-review", "text": "Then a review. When it finds a real problem, the piece goes back, gets fixed, and is checked again." },
-    { "id": "s09-record", "text": "Every step goes into a record. If the chat ends, the run can pick up where it stopped." },
-    { "id": "s10-return", "text": "And when you come back, a pull request is waiting. What was found. What was fixed. What is left for you." },
-    { "id": "s11-draft", "text": "It is still a draft. The last decision was never the agent's." },
-    { "id": "s12-close", "text": "One conversation. Then a reviewed pull request." }
+    { "id": "s01-desk", "caption": "line:-5", "text": "It's the end of the day. You have a feature in mind, and somewhere else to be." },
+    { "id": "s02-order", "caption": "line:0", "text": "So you hand over the outcome. Not the steps. Just what should be true when you come back." },
+    { "id": "s03-cage", "caption": "line:-5", "text": "Before anything is built, fr-goal opens a separate workspace. The work never happens in your own checkout.", "say": "Before anything is built, F R goal opens a separate workspace. The work never happens in your own checkout." },
+    { "id": "s04-questions", "caption": "line:0", "text": "It studies the project first. Then it brings you the decisions that are really yours. One round of questions. Rarely two." },
+    { "id": "s05-leave", "caption": "line:-5", "text": "You answer. And you go." },
+    { "id": "s06-plan", "caption": "line:-5", "text": "Now it writes the design down, and cuts the work into small pieces." },
+    { "id": "s07-build", "caption": "line:0", "text": "For each piece, a failing test first. Then the code that makes it pass." },
+    { "id": "s08-review", "caption": "line:0", "text": "Then a review. When it finds a real problem, the piece goes back, gets fixed, and is checked again." },
+    { "id": "s09-record", "caption": "line:0 position:29% size:54%", "text": "Every step goes into a record. If the chat ends, the run can pick up where it stopped." },
+    { "id": "s10-return", "caption": "line:0", "text": "And when you come back, a pull request is waiting. What was found. What was fixed. What is left for you." },
+    { "id": "s11-draft", "caption": "line:0", "text": "It is still a draft. The last decision was never the agent's." },
+    { "id": "s12-close", "caption": "line:-5", "text": "One conversation. Then a reviewed pull request." }
   ]
 }

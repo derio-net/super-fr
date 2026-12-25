@@ -24,7 +24,11 @@ FILMS = sorted(path.parent for path in VIDEOS.glob("*/index.html"))
 each_film = pytest.mark.parametrize("film", FILMS, ids=lambda film: film.name)
 
 
-def cues(film: Path) -> list[tuple[float, float, list[str]]]:
+# One cue setting: a line counted from the top or the bottom, a place in per cent, or an alignment.
+SETTING = re.compile(r"line:-?\d{1,2}|(position|size):(100|[1-9]?\d)%|align:(start|center|end)")
+
+
+def cues(film: Path) -> list[tuple[float, float, str, list[str]]]:
     """The committed captions, read on their own terms and not by make.py."""
     text = (REPO / "scripts" / "site" / "captions" / f"{film.name}.vtt").read_text()
     header, *blocks = text.strip().split("\n\n")
@@ -37,8 +41,9 @@ def cues(film: Path) -> list[tuple[float, float, list[str]]]:
     found = []
     for block in blocks:
         times, *lines = block.splitlines()
-        start, end = times.split(" --> ")
-        found.append((seconds(start), seconds(end), lines))
+        start, rest = times.split(" --> ")
+        end, _, place = rest.partition(" ")
+        found.append((seconds(start), seconds(end), place, lines))
     return found
 
 
@@ -111,7 +116,7 @@ def test_captions_say_the_script_inside_its_shots_and_fit(film: Path) -> None:
     script = json.loads((film / "script.json").read_text())
     shown = cues(film)
     clock = 0.0
-    for start, end, lines in shown:
+    for start, end, _, lines in shown:
         assert clock <= start < end
         clock = end
         assert 1 <= len(lines) <= 2
@@ -119,13 +124,28 @@ def test_captions_say_the_script_inside_its_shots_and_fit(film: Path) -> None:
     for line, shot in zip(script["lines"], index.shots, strict=True):
         inside = [
             " ".join(text)
-            for start, end, text in shown
+            for start, end, _, text in shown
             if shot.start <= start and end <= shot.start + shot.duration
         ]
         assert " ".join(inside) == line["text"]
 
 
-def test_a_line_that_is_read_differently_is_captioned_as_written(tmp_path: Path) -> None:
+@each_film
+def test_a_line_s_caption_place_is_well_formed_and_reaches_each_of_its_cues(film: Path) -> None:
+    index = mk.read_index(film)
+    lines = json.loads((film / "script.json").read_text())["lines"]
+    shown = cues(film)
+    for line, shot in zip(lines, index.shots, strict=True):
+        place = line.get("caption", "")
+        settings = place.split()
+        assert all(SETTING.fullmatch(setting) for setting in settings), place
+        names = [setting.partition(":")[0] for setting in settings]
+        assert len(names) == len(set(names)), place
+        end = shot.start + shot.duration
+        assert {at for start, _, at, _ in shown if shot.start <= start < end} == {place}
+
+
+def _one_line_film(tmp_path: Path, line: dict[str, str]) -> Path:
     film = tmp_path / "f"
     film.mkdir()
     (film / "index.html").write_text(
@@ -134,12 +154,26 @@ def test_a_line_that_is_read_differently_is_captioned_as_written(tmp_path: Path)
         ' data-start="0" data-duration="4"></div>'
         '<audio src="assets/voice/a.wav" data-start="1" data-duration="2"></audio></div>'
     )
-    line = {"id": "a", "text": "Run fr-goal. Go.", "say": "Run F R goal. Go."}
-    (film / "script.json").write_text(json.dumps({"lines": [line]}))
+    (film / "script.json").write_text(json.dumps({"lines": [{"id": "a", **line}]}))
     (film / "voice.json").write_text(json.dumps({"a": {"duration": 2.0, "pauses": [[0.9, 1.25]]}}))
+    return film
+
+
+@pytest.mark.parametrize(
+    "place", ["line:top", "line:3%", "size:120%", "line:0 line:9", "top:3", "size:0.5"]
+)
+def test_a_malformed_caption_place_is_refused(tmp_path: Path, place: str) -> None:
+    film = _one_line_film(tmp_path, {"text": "One. Two.", "caption": place})
+    with pytest.raises(SystemExit, match="caption"):
+        mk.captions(film)
+
+
+def test_a_line_that_is_read_differently_is_captioned_as_written(tmp_path: Path) -> None:
+    line = {"text": "Run fr-goal. Go.", "say": "Run F R goal. Go.", "caption": "line:0 size:50%"}
+    film = _one_line_film(tmp_path, line)
     assert mk.captions(film) == (
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.250\nRun fr-goal.\n\n"
-        "00:00:02.250 --> 00:00:03.400\nGo.\n"
+        "WEBVTT\n\n00:00:01.000 --> 00:00:02.250 line:0 size:50%\nRun fr-goal.\n\n"
+        "00:00:02.250 --> 00:00:03.400 line:0 size:50%\nGo.\n"
     )
 
 

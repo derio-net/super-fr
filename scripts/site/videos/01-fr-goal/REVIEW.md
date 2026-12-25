@@ -11,7 +11,7 @@ What was checked before the render that the page plays, and what a later cut can
   the page makes. "Example questions" marks the three questions as examples. The page says "failing
   test" and "test-first" in its step 6, "draft" and "marking it ready is yours" in its step 8.
 - The rendered file, with `ffprobe` and `ffmpeg`: 1920x1080 at 30 frames a second, 91.0 s, H.264
-  yuv420p and AAC, `moov` before `mdat`, 27.2 MB, -16.1 LUFS, true peak -1.1 dBTP. The sound starts at
+  yuv420p and AAC, `moov` before `mdat`, 27.4 MB, -16.1 LUFS, true peak -1.0 dBTP. The sound starts at
   each of the twelve voice clips.
 
 **The sound was measured, not heard.** Levels and hit times come from the waveform. Someone should
@@ -29,6 +29,8 @@ listen to the film once before it is published.
 | shot 7 to 8 | one black frame in the pan | shot 8 starts nearer |
 | shot 8 | the car's outline showed on the plate after it rolled back | the plate has the colours round the hole, and the post is rebuilt |
 | shot 8 to 9 | the light jumped to the other side at the cut | it starts where shot 8 left it and moves to the book |
+| captions | they covered the finding in shot 8, the test lines in shot 7 and the last lines in shot 9 | each shot has a caption place, checked in Chrome with the control bar showing |
+| shots 1 to 4, 10 to 12 | digital silence between the lines | a quiet room tone |
 | shot 12 | the old car's wheels showed on the road | the whole road under it is rebuilt |
 
 ## Choices
@@ -38,7 +40,10 @@ listen to the film once before it is published.
 - The hall lights go out in shot 1 and come on again in shot 5: the line works at night, when you are away.
 - In shot 9 the power goes but the book stays lit, because the record is what survives the chat.
 - The seal in shot 2 is brass, because the reader hands the order over.
-- Shots 1 to 4 and 10 to 12 have no room tone, so the pauses between the lines are silent there.
+- A quiet room is under shots 1 to 4 and 10 to 12, about 14 dB below the factory's hum. It fades out as
+  the lamp goes out and in as the hum leaves. Shot 9's stop has neither.
+- Every line has a caption place. At the top the captions stand clear of the sheet, the cards, the test
+  lines and the record; elsewhere they stand above the control bar.
 
 ## Weakest shot
 

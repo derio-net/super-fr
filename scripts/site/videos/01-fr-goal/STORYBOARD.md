@@ -13,7 +13,8 @@ goal's wording is that page's own example, and the questions, test and finding a
 
 Times are seconds of the film. Each beat lands on the word that says it. Light is what moves the story:
 a lamp goes out, a fence comes on, a gate turns red and then green, a dock waits in brass. A title lands
-and then stays still until it leaves. There is no music. An effect sits on a visible action or is left out.
+and then stays still until it leaves. Evening and morning have the tone of a quiet room, the night
+has the factory's hum. There is no music. An effect sits on a visible action or is left out.
 
 ## Frame 1: The desk (0-7s)
 
@@ -71,7 +72,7 @@ back down when it is answered.
 - src: compositions/s05-leave.html
 - voiceover: "You answer. And you go."
 - reads: the lamp goes out (35s); behind the glass the lights come on and the line starts to move (35.8-38.4s)
-- sound: the lamp switch, then a very low factory hum
+- sound: the room, the lamp switch, then a very low factory hum
 
 The one quiet moment. No words on screen. At the end the camera goes through the glass: the window
 frame passes us faster than the factory comes closer.
@@ -131,7 +132,7 @@ the same place when the run resumes.
 - src: compositions/s10-return.html
 - voiceover: "And when you come back, a pull request is waiting. What was found. What was fixed. What is left for you."
 - reads: the dock's shutter goes up behind the car (70.2-71.8s); the pull request fills in, a line for each thing the voice names (72-77s), and holds to 79.8s
-- sound: a tick on each line
+- sound: the hum gives way to the quiet room; a tick on each line
 
 The dock is dark until the shutter lets the light out round the car. The dock's own lamp waits in brass.
 
