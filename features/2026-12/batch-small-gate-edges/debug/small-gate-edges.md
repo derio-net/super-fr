@@ -280,3 +280,8 @@ There before this branch. The operator said to file any later gap of that kind a
 ### d-r20-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2249] · resolves d-r20: docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2249.
+
+<!-- fr:journal kind=review scope=debug id=review-11 created=2026-12-25T12:49:30+00:00 -->
+### review-11 · review · Eleventh independent review, of the delivered head 3a4979da76: none
+
+SmallGateReview11 read the last commit, one word in docs/omp.md, and raised nothing. SmallGateReview10 read the docs commit before it: d-r19 fixed, d-r20 filed as issue 2249. SmallGateReview7 and SmallGateReview9 read all the code clean.
