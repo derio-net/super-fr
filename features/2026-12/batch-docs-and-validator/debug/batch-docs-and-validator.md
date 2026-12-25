@@ -125,3 +125,8 @@ fr-origins SKILL.md:30 and its mirrors: the claim d-r6 corrected in the help.
 ### d-r9 · finding [open] (reviewer: out of scope) · The cli.md sync tests fail when they run without the rest of the suite
 
 tests/conftest.py:434 imports fr.commands.triage_kanban_cmd before fr.commands.triage, so `fr triage batches` is registered before `admit` and the generated tree differs from docs/reference/cli.md. test_tripwire_readme_sync.py and test_readme_sync_gate.py run alone: 3 failed. The reviewer saw the same on origin/main. A larger selection of tests passes, and so does CI on main.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-25T15:36:19+00:00 state=open resolves=d-r9 out_of_scope=true -->
+### d-r9-resolved · finding [out-of-scope] · resolves d-r9: The cli.md sync tests fail when they run without the rest of the suite
+
+Older than this change. The operator is asked whether to fix it here or file it.
