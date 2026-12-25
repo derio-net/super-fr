@@ -257,3 +257,6 @@ SmallGateReview9 read the commit after the merge and the merged diff and raised 
 ### ci-docs-fragment · decision · First CI run: docs/omp.md in shorter sentences, and the change fragment on the fr branch
 
 The writing check allows 25 words a sentence. Under quiet a fragment in .changes/ is refused; fr change add wrote it to the feature. No code changed. Follow-up unchanged: none.
+
+<!-- fr:journal kind=finding scope=debug id=d-r19 created=2026-12-25T12:46:41+00:00 state=open review_scope=in -->
+### d-r19 · finding [open] (reviewer: in scope) · docs/omp.md no longer names `file://` among the addresses refused in a base clone; it now appears only as a spelling omp reads as a path, though `file:///tmp/x` is still refused there
