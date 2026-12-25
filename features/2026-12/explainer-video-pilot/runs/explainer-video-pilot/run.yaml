@@ -293,7 +293,7 @@ steps:
           outcome: done
   implement:
     state: running
-    at: '2026-12-25T20:38:17+00:00'
+    at: '2026-12-25T20:49:27+00:00'
     members:
     - implement-phase
     - review-phase
@@ -417,6 +417,62 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/1/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-25T20:49:27+00:00'
+          ticket:
+            id: 2af14cfd9e635b7623ef741e0db4ff5ceeceebada284dc080c51cd31fee75927
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-explainer-video-pilot
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-explainer-video-pilot
+              plan: plan:2026-12-explainer-video-pilot--explainer-video-pilot
+              journal:plan: journal:plan:2026-12-explainer-video-pilot--explainer-video-pilot
+            effect: agent
+            inputs:
+              spec: 4c8cd6258eb0b723a04a0a1c2842bbc3624576208d983954fa7694272e3f763d
+              plan: 49d4d62b34bb6c78a0e8d3bbd8ca4e28a1c96ed242a26850a4e67d6016ad1d05
+              journal:plan: d284c2646d05516276bbf03d4c00354eeacb27c9002bf8814b24234142cc11a6
+            product_head: 9e41663a53a873e199135e9ac4f00e07ca41ffe7
+            code_tree: 5cfb7569220628e1e530760f0b0b6cc2fd66bb27d4104c4db8081271190db65d
+            changes: []
+            predecessor: 7a84d2d0626c66fcda6790929694591873882373f0ceebac8ee1bf0b596351f6
+            revision: d137cd32e96a5f07d0c6dba27e5b829669b3d23417057f8b317b0da07f060f11
+            transitions: []
+          harness: omp
+          session: 01a2aecd-e360-73ef-bb0b-7a1f31bb2f29
   journal-check:
     state: pending
   lens-review:
