@@ -196,6 +196,34 @@ def test_the_gate_names_an_unreadable_landing_instead_of_advising_autodetect(
     assert gated is plan or any("cannot read whether" in t for t in texts)
 
 
+def test_a_landed_operator_entry_that_cannot_be_read_is_not_taken_as_merged(
+    tmp_path: Path,
+) -> None:
+    """Its number is on record, so a failed read of its PR is no missing PR."""
+    from dataclasses import replace
+
+    from fr.triage.model import QueueEntryRef, QueueLandEvent, QueueMergedEvent
+    from fr.triage.wave_queue import plan_queue
+
+    from tests.integration.test_queue_resume import _driver
+
+    d = _driver(tmp_path)
+    for _ in range(3):
+        d.one_pass()
+    record = d.records[-1]
+    land = d.events(QueueLandEvent)[-1]
+    operator = QueueEntryRef(pr=7, kind="operator")
+    events = [e.model_copy(update={"entries": [operator]}) if e == land else e
+              for e in record.events if not isinstance(e, QueueMergedEvent)]  # fmt: skip
+    plan = plan_queue(d.snapshot())
+    d.f.pr_view = _unreadable  # type: ignore[method-assign]
+    d.executor.ports = replace(d.executor.ports, pr_of=lambda key: None)
+    before = len(d.events(QueueMergedEvent))
+    gated = d.executor.gate(plan, record.model_copy(update={"events": events}), d.batches.values())
+    assert any("cannot read whether" in a.detail and "#7" in a.detail for a in gated.actions)
+    assert len(d.events(QueueMergedEvent)) == before
+
+
 def test_resume_reads_a_failed_merge_check_as_unknown_and_records_nothing(
     tmp_path: Path,
 ) -> None:

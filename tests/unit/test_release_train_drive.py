@@ -614,6 +614,7 @@ AGAIN = [
     "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
     "not authorized, no record", "default branch unread", "rules unread",
     "read-back", "proof unread", "trust rules unread",
+    "entry unread", "approval unread",
 ]  # fmt: skip
 
 
@@ -623,6 +624,7 @@ def _must_try_again(
     """Batch b1 in a train whose build, slot push or landing never goes through, for *why*,
     over the real executor. Returns the tries as they are made."""
     from fr.config import protection
+    from fr.gh import GhError
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import GitError
     from fr.triage.wave_driver import WaveDriver
@@ -675,6 +677,8 @@ def _must_try_again(
         world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # not ready: no work planned
     if why == "rules unread":
         monkeypatch.setattr(protection, "refusal_at", lambda *a: tries.append(why) or "HTTP 502")
+    if why != "approval unread":
+        checkout.patch_ids = {"sha-101": "p101"}
     if why == "default branch unread":
         monkeypatch.setattr(WaveDriver, "_base_rules", no_branch)
     monkeypatch.setattr(real, "_trees_unproven", lambda self, a, r: "")
@@ -691,6 +695,10 @@ def _must_try_again(
         if why == "proof unread":
             tries.append(why)
             report("merge-ref", "the merge-ref witness could not read what it needs (HTTP 502)")
+        if why == "approval unread":  # the fake clone has no patch-id for the approved head
+            tries.append(why)
+        if why == "entry unread":
+            assert kw["pr_of"]("operator#7") is None  # what the witness asks first
         return {TIP: PENDING if "unread" in why else slot}, [], []
 
     def allowed(client: Any, repo: str, default: str, land: str, report: Any, unread: Any) -> bool:
@@ -698,6 +706,14 @@ def _must_try_again(
         unread("merge-ref-rules", "main's required checks could not be read (HTTP 502)")
         return False
 
+    def view(repo: str, number: int) -> Any:
+        if number == 7:
+            tries.append(why)
+            raise GhError("HTTP 502")
+        return pr_view(repo, number)
+
+    pr_view = world.pr_view
+    monkeypatch.setattr(world, "pr_view", view)
     monkeypatch.setattr(wave_driver_queue, "read_proven_slots", read)
     if why == "trust rules unread":
         world.config["queue"]["trust_merge_ref"] = True

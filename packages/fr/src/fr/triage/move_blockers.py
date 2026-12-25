@@ -258,8 +258,9 @@ def _state_repos(product: Path, dirs: list[Path]) -> tuple[dict[str, str], list[
     cached, unread = cached_state_repos(dirs)
     found = {
         repo: f"Recorded by {', '.join(str(d) for d in where)}. If {repo} is gone for good, move "
-        f"each directory named here out of the triage cache ({where[0].parent}): that retires "
-        "its scope and keeps its files"
+        f"each directory named here out of the triage cache ({where[0].parent}): fr then no "
+        "longer reads its scope on this host, and its files are kept. To release that scope's "
+        "claims, run `fr triage scope retire <id> --yes` from another scope"
         for repo, where in cached.items()
     }
     try:

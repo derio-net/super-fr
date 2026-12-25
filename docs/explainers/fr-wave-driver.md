@@ -358,16 +358,21 @@ is true now, not from what it remembers. In order, a pass:
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
     change of `queue.land`, lifts it.
 
-    **What wakes the driver.** A looping driver first asks the forge what changed, which costs
-    almost nothing, and a pass that finds nothing new reads nothing. Two more things make its
-    next pass read a repo. One is a change to that repo's queue: `fr triage queue add`, `remove`, `retry` and `release`
-    act on the next pass, also when you start the driver again. If that pass cannot read the
-    repo, a later one does, and a driver that still owes a retried release does not end as
-    done. The other is a result for an open train: while one is testing, the driver asks for
-    the checks of each combination and of its pull requests, so the first pass after the
-    result lands the train, builds a red slot once more, or hands a pull request back. Work on
-    a queue that did not go through, a failed push for example, is tried again on the next pass.
-    After ten tries in a row with no change to the queue, the driver tries it every 15 minutes.
+    **What wakes the driver.** Every 15 minutes a pass of a looping driver reads every repo.
+    Between those, a pass first asks the forge what changed, which costs almost nothing. It
+    reads the repos that changed, and also a repo in these cases:
+
+    - Its queue changed. So `fr triage queue add`, `remove`, `retry` and `release` act on the
+      next pass, also when you start the driver again. If that pass cannot read the repo, a
+      later one does, and a driver that still owes a retried release does not end as done.
+    - An open train has a result. While a train is testing, the driver asks for the checks of
+      each combination and of its pull requests. The first pass after the result lands the
+      train, builds a red slot once more, or hands a pull request back.
+    - Work on its queue did not go through, for example because a push failed. After ten tries
+      in a row with no change to the queue, the driver tries it every 15 minutes.
+    - A close-out or a release there is not finished, or a close-out has become due.
+
+    A pass that finds none of these reads nothing.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
@@ -651,7 +656,7 @@ with no session to take the conflict, because it has no dispatch and no named ru
 
 When the queue ejects a batch's pull request for a conflict or a red combination, it writes
 down that the session is owed a hand-back before it writes the eject. If the message then
-fails, for example because herdr is down, the next pass sends it again. It stops once a
+fails, for example because herdr is down, a later pass sends it again, within 15 minutes. It stops once a
 hand-back of the same kind is recorded at that head, whatever it delivered (to the session, to a
 fresh session, held for you, or to no one), or when the head changes. A hand-back
 still owed after 30 minutes shows under **Needs you now** as "Hand-back owed", with the pull
@@ -755,7 +760,7 @@ last push did not carry. If it does, or if it cannot tell, the stop says so and 
 `fr triage state push`.
 
 In loop mode it waits `--interval` seconds between passes (the flag's default applies when
-you give none), and reads the forge again at the start of each. A lock file in the scope's
+you give none), and asks the forge what changed at the start of each. A lock file in the scope's
 state directory refuses a second driver on the same host. The scope's drive lease refuses a
 driver on another host, naming the holder, before that driver reads the queue: there is one
 driver per scope. The merge queue runs only under the lease. `fr triage batch merge` takes
@@ -798,7 +803,7 @@ We built the driver around the few moments that are yours:
 
 `fr triage batches` writes the Batches page, `batches.html`: a Kanban of every batch by stage
 with four "Needs you" lanes (developer, reviewer, tester, devops). While a driver runs with
-`--yes` it re-renders that page on every pass. (`fr triage board` is the old name of the
+`--yes` it re-renders that page on every pass that reads a repo, unless the quota is low. (`fr triage board` is the old name of the
 command and still works.)
 
 Every card of a batch with an open pull request starts with one line, its verdict: for example

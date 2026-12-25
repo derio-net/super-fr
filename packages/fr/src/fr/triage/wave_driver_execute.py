@@ -201,7 +201,7 @@ class ExecuteMixin(DriverState):
         self._trust = {}  # one label-trust reader per repo per pass (release-app-hardening-2)
         # Per pass, and before the settle: its patch-id reads share the pass's one fetch.
         self._forget_fetches()
-        self._patch_ids = {}
+        self._patch_ids, self._queue_again = {}, set()
         if self.yes:
             wrote, voided = self._settle_approvals(facts, judgements, carried)
             if voided:  # what the forge says now: this pass's views never show them approved

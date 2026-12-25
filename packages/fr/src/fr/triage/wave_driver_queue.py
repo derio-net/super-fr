@@ -273,13 +273,15 @@ class QueueMixin(DriverState):
     def _queue_entry_failed(
         self, repo: str, key: str, number: int, what: str, exc: Exception
     ) -> None:
-        """l-errors-r10: the entry the queue could not build, and the read or write that
-        failed, said once per cause (the executor's own line only says "not readable")."""
+        """l-errors-r10: the entry whose PR the queue could not use, and the read or write that
+        failed, said once per cause (the executor's own line only says "not readable"), and
+        tried again on the next pass (R14a)."""
         self._report_once(
             f"queue-entry\0{repo}\0{key}\0{exc}",
-            f"{repo}: queue entry {key} (PR #{number}) not built this pass: could not {what} "
-            f"it: {exc}",
+            f"{repo}: queue entry {key} waits for a later pass: could not {what} PR #{number}: "
+            f"{exc}",
         )
+        self._queue_again.add(repo)
 
     def _queue_pr(self, facts: Facts, key: str, repo: str = "") -> tuple[int, str] | None:
         batch = self._queue_batch(key)
@@ -459,7 +461,6 @@ class QueueMixin(DriverState):
         """R24: before the pass reads anything, finish what a killed driver left in each
         queue repo's current record. Whether it wrote."""
         wrote = False
-        self._queue_again = set()
         owned = {q.repo for q in judgements.queues}  # only a repo the queue has a record of
         for repo in sorted((set(facts.repos) & owned) - set(skip)):
             if self._queue_refusal(facts, repo):

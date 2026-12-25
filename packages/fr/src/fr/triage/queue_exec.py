@@ -2081,7 +2081,8 @@ class QueueExecutor:
         land = last_landing(record)
         if land is None or read_back_done(record, land):
             return plan
-        numbers = [known[0] for ref in land.entries if (known := p.pr_of(entry_key(ref)))]
+        found = [ref.pr or (p.pr_of(entry_key(ref)) or (0, ""))[0] for ref in land.entries]
+        numbers = [n for n in found if n]
         unmerged, unread = read_back_split(p.client, p.repo, numbers)
         reason: str | None = None
         if unread:  # l-errors-r7: a failed read is no verdict on the merge

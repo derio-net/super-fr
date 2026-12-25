@@ -464,7 +464,8 @@ def test_a_gone_state_repo_names_every_scope_that_recorded_it_and_how_to_retire_
     (line,) = _busy(root, tmp_path / "gone.git", [])
     assert "acme/gone could not be read" in line
     assert all(str(d) in line for d in dirs) and "derio-net--other" not in line
-    assert f"out of the triage cache ({dirs[0].parent})" in line and "keeps its files" in line
+    assert f"out of the triage cache ({dirs[0].parent})" in line and "files are kept" in line
+    assert "fr triage scope retire <id> --yes" in line
     assert "triage.state_repo" not in line
 
 

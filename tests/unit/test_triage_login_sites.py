@@ -130,7 +130,6 @@ def test_an_operator_entry_preapproval_trusts_a_listed_bot_adder(by: str, allowe
         _fetched_reader=lambda repo: SimpleNamespace(default_branch=lambda: "main"),
         _report_once=lambda key, line: reports.append(line),
         _patch_id_of=lambda facts, repo: lambda n, head: "",
-        _queue_again=set(),
         ports=SimpleNamespace(authority=ForgeLoginAuthority(lambda repo: None)),  # type: ignore[arg-type,return-value]
     )
     view = {"labels": [], "head_oid": "h" * 40, "base_ref": "main"}

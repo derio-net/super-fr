@@ -192,16 +192,24 @@ class ReadsMixin(DriverState):
 
     def _patch_id_of(self, facts: Facts, repo: str) -> PatchIdOf:
         """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
-        fetched once per pass; one per repo per pass, so each head is read once."""
+        fetched once per pass; one per repo per pass, so each head is read once. An approval may
+        wait on an id that could not be read, so the next pass reads the repo again (R14a)."""
         if repo not in self._patch_ids:
+            reader: PatchIdOf = _no_patch_id
             try:
                 checkout = self._fetched_reader(repo)
             except GitError:
-                self._patch_ids[repo] = _no_patch_id
+                pass
             else:
-                self._patch_ids[repo] = self.ports.patch_id_reader(
-                    checkout, self.ports.pr_branches(facts, repo)
-                )
+                reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
+
+            def read(pr: int, head: str, *, fresh: bool = False) -> str | None:
+                found = reader(pr, head, fresh=fresh)
+                if not found:
+                    self._queue_again.add(repo)
+                return found
+
+            self._patch_ids[repo] = read
         return self._patch_ids[repo]
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:

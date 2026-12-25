@@ -141,7 +141,8 @@ fr then refuses, because "not found" does not prove that nothing is in flight. T
 names each scope directory that recorded the state repo. If that repo is gone for good, move
 each named directory out of `~/.cache/fr/triage/`. fr then no longer reads that scope on this
 host, and its files are kept. Its claims on issues stay until you run
-`fr triage scope retire <id>` from another scope. When the repo's own settings name the
+`fr triage scope retire <id> --yes` from another scope (`fr triage claim list` shows the id;
+add `--force` while one of its claims is still fresh). When the repo's own settings name the
 state repo, the refusal names the `triage.state_repo` setting instead: change it there.
 
 ## Which files hold the state, and who writes them?

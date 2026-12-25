@@ -334,7 +334,8 @@ counts these panes on its `restart:` line and writes `restart: name not restored
 <reason>` for each, because a runner finds a session by its name.
 
 When the merge queue ejects a pull request for a conflict or a red combination, it records the
-hand-back as owed first. A message that fails is sent again on each pass until the hand-back is recorded. After
+hand-back as owed first. A message that fails is sent again on each pass that
+reads the repo, at least every 15 minutes, until the hand-back is recorded. After
 30 minutes the board shows a "Hand-back owed" Need, which names the session's status when the
 board could read it.
 
