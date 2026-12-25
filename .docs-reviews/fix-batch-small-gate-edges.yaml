@@ -1,0 +1,4 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-triage.md: "still true after a failed push is judged by git's own output and not the echoed command (#2233): the page does not describe how the queue tells a refusal from a dropped connection"
+  docs/reference/workflow-shapes.md: "still true after code_tree's docstring names five more removals the log freshness check cannot see (#2229): no behaviour changed"
