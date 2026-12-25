@@ -357,9 +357,9 @@ is true now, not from what it remembers. In order, a pass:
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
     change of `queue.land`, lifts it.
 
-    **What wakes the driver.** A looping driver asks GitHub cheaply what changed, and a pass
-    that finds nothing new reads nothing. Two more things make its next pass read a repo. One
-    is a change to that repo's queue: `fr triage queue add`, `remove`, `retry` and `release`
+    **What wakes the driver.** A looping driver first asks the forge what changed, which costs
+    almost nothing, and a pass that finds nothing new reads nothing. Two more things make its
+    next pass read a repo. One is a change to that repo's queue: `fr triage queue add`, `remove`, `retry` and `release`
     act on the next pass, also when you start the driver again. If that pass cannot read the
     repo, a later one does, and a driver that still owes a retried release does not end as
     done. The other is a result for an open train: while one is testing, the driver asks for
