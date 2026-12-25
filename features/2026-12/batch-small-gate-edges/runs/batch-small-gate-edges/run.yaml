@@ -176,8 +176,10 @@ steps:
           reviewer: SmallGateReview11
           findings: fix-2231,fix-2233,fix-2229,d-r4,d-r1,d-r2,d-r3,d-r5,d-r6,d-r7,d-r9,d-r8,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20
   deliver:
-    state: running
-    at: '2026-12-25T12:49:53+00:00'
+    state: done
+    at: '2026-12-25T13:04:17+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2245
     units:
       step/deliver:
         attempts:
@@ -227,8 +229,17 @@ steps:
             predecessor: 3330a5fd0e17e09c4b7d9994b38cf23b10dc80c6a891ffbe871096a3f6fec47e
             revision: 5189fb32c2c643f7fa14a0f945f86a7c53bf106545317662169a7c0e011b3ece
             transitions: []
+            receipt: ecd7f3eb87870b0c3f972cc9b1f44ee2cb4c66c008248ccdced3927b332d9a96
+            results: {}
           harness: omp
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+          returned: '2026-12-25T13:03:11+00:00'
+          outcome: done
+        evidence:
+          tests: ci:3a4979da76b47d377a4afd5ee6b55076af4b5fd7+ea4aed0d0f7035668544abe6b234222ba7eca5ae;proof=7dbedd6d9f17b98515502df9f2914e404971309b.b889bbba8cb94afcf912ecfabeb1557d0e966e9f1db28f173c137339fd95ab62;tree=53662fa1f4a0b456a92fd9f8bd01514f1f6bcc0c4550663d1680c26b3e350866
+          docs: ea4aed0d0f7035668544abe6b234222ba7eca5ae:f33c1503ca1c42e393f0f98a6ae9dff2bf5b95d38649da76b65356aaf1d21940
+          tester-pre: none:c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
