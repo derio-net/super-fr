@@ -45,3 +45,8 @@ fr.isolation.mode.creation_mode is the one answer (variable, host file, cloud de
 ### fix-2067 · finding [fixed] · The launch line runs the harness program
 
 hc_session.shell_line puts command before the argv; the hand commands do too. Pinned by tests/unit/test_hc_command_resolution.py in real interactive bash and zsh, red before the change.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-25T06:56:16+00:00 state=open review_scope=out -->
+### d-r6 · finding [open] (reviewer: out of scope) · The plain herdr restart still types a bare claude, and prints a bare omp
+
+fr_herdr/restart.py:545,622 types claude ... --resume into the interactive shell when the pane has no name or the name is taken; omp.py:270 prints a bare omp command for the operator. Aliases and functions still change both. Raised by IsolationTargetReview, not caused by this change.
