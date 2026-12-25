@@ -499,6 +499,59 @@ steps:
           session: 331c795e-266e-4ec6-9b41-5081443494a4
           returned: '2026-12-25T09:03:55+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-25T09:04:07+00:00'
+          ticket:
+            id: b3d46948b83eae8022a6f15c1b8326e8b45508e7a2492a1b1f231f4a909c6bf4
+            number: 4
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-fixes
+            station: reviewer
+            terms:
+              step: review-phase
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              - journal:plan
+              emits:
+              - journal:plan
+              evidence:
+              - review
+              - reviewer
+              - findings
+              - visual
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-driver-fixes
+              plan: plan:2026-12-batch-driver-fixes--driver-fixes
+              journal:plan: journal:plan:2026-12-batch-driver-fixes--driver-fixes
+            effect: agent
+            inputs:
+              spec: 5a01b4d890505ee1a18486f1e806b0701004ac7857652e1a184101bc50e666e9
+              plan: adec7f1a80ebc1dd27e6e45b388fb8ce6800197b4068420606f5f63ec49fae95
+              journal:plan: 2ab226a093ce398793a7292dc94e6f021babd10944bfe30b0d372b4dfd4795f3
+            product_head: efb05f93a5389520b3b57730b565a0dab6665abb
+            code_tree: e6d8cd1a59b24170ead53f1680d78e770abb2ac58b90d3945b016c0aa5a578be
+            changes: []
+            predecessor: 4e8c800686e6ea82ddcf03e076b5f7fa1e09c6f28666d43453339e7fc21f52c0
+            revision: 0bf1ff3efef09a8d02e3a263f9d576a1816ec338d65a6916f78faa2fdd6e33b0
+            transitions: []
+          harness: omp
+          session: 331c795e-266e-4ec6-9b41-5081443494a4
   journal-check:
     state: pending
   lens-review:
