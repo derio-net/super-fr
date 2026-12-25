@@ -248,9 +248,10 @@ def report_cmd(
     out: Path | None = typer.Option(
         None,
         "--out",
-        help=f"Output file (repo-relative). Default: {KIND_DIRS['acceptance']}/report.html "
-        "(report.md with --format md): in the checkout, git-ignored, under repo; below the "
-        "feature's directory in the fr worktree (quiet) or the tracking clone (stealth).",
+        help="Output file (repo-relative). Default (report.md with --format md): under repo "
+        f"{KIND_DIRS['acceptance']}/report.html in the checkout, git-ignored; under quiet and "
+        "stealth the same path below the feature's directory, in the fr worktree (quiet) or "
+        "the tracking clone (stealth).",
     ),
     fmt: str = typer.Option("html", "--format", help="html | md."),
     open_it: bool = typer.Option(
@@ -261,10 +262,10 @@ def report_cmd(
     git-ignored in the checkout. Under quiet it is in the fr worktree, and under stealth in
     the tracking clone.
 
-    Reports are derived, never committed (spec 2026-11-04 R20): this writes
-    `docs/acceptance/report.html` (or `report.md`), in the checkout under repo and below
-    the feature's directory on the placement branch's worktree under quiet and stealth
-    (from a checkout with no feature, below its root), and prints the path. Under repo the
+    Reports are derived, never committed (spec 2026-11-04 R20): this writes, under repo,
+    `docs/acceptance/report.html` (or `report.md`) in the checkout; under quiet and stealth
+    the same path below the feature's directory on the placement branch's worktree (from a
+    checkout with no feature, below its root); and prints the path. Under repo the
     CI `fr acceptance init` scaffolds publishes the same render as a job summary, an
     exposed artifact or on Pages."""
     from fr.acceptance.report import REPORT_OUTPUTS, render_report
@@ -1197,8 +1198,10 @@ def add_cmd(
     feature: str | None = typer.Option(
         None,
         "--feature",
-        help=f"The fragment ({KIND_DIRS['acceptance-fragment']}/<feature>.yaml) to write the row "
-        "to, when its origins name no single spec (`legacy` for none).",
+        help="The feature (spec slug) whose fragment gets the row, when its origins name no "
+        "single spec (`legacy` for none): under repo "
+        f"{KIND_DIRS['acceptance-fragment']}/<feature>.yaml; under quiet and stealth "
+        "acceptance.yaml in the feature's directory.",
     ),
     repo: str | None = typer.Option(
         None,

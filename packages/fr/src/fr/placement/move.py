@@ -1340,6 +1340,8 @@ def _switched(ctx: Ctx) -> bool:
 def _switch(ctx: Ctx) -> None:
     """Publish the copy, then make the destination the placement. In this order: a reader asks
     the placement branch from the moment the switch says quiet."""
+    from fr.placement import quiet
+
     root = ctx.root
     if ctx.run is not None:
         if ctx.to == paths.QUIET:
@@ -1359,7 +1361,7 @@ def _switch(ctx: Ctx) -> None:
         _settle_switch(
             root, _to_quiet, "chore(fr): switch this repo to the quiet placement", ctx.to
         )
-        ctx.emit("switched: origin/fr says placement: quiet")
+        ctx.emit(f"switched: {quiet.SWITCH_SOURCE} says placement: quiet")
         return
     if ctx.to == paths.REPO:
         _git(root, "fetch", "--quiet", "--no-tags", "origin")
@@ -1378,7 +1380,9 @@ def _switch(ctx: Ctx) -> None:
         _settle_switch(
             root, _to_repo, "chore(fr): switch this repo back to the repo placement", ctx.to
         )
-        ctx.emit("switched: origin/fr says placement: repo (a new commit; nothing forced)")
+        ctx.emit(
+            f"switched: {quiet.SWITCH_SOURCE} says placement: repo (a new commit; nothing forced)"
+        )
     if ctx.to == paths.STEALTH:
         from fr.placement.stealth import command_ref
 

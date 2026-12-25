@@ -55,6 +55,7 @@ from fr.journal.model import (
     journal_stamp_as_utc,
     journal_write_path,
     owed_key,
+    owed_latest,
     parse_journal,
     resolution_entry,
     spec_journal_slug,
@@ -521,6 +522,12 @@ def _journal_writes(
         hit = next((e for e in [*existing, *new] if e.id == fid), None)
         if hit is None:
             raise RecordRefusedError(f"no journal entry {fid!r} in {path.name} — nothing resolved")
+        if hit.kind == "owed" and (later := owed_latest([*existing, *new], fid)) != fid:
+            # its issue is the later entry's: closed here, that one would stay owed with it
+            raise RecordRefusedError(
+                f"owed entry {fid!r} is superseded by {later}, the step's latest owed entry: "
+                "resolve that one"
+            )
         if hit.kind == "owed" and discharge and ctx.discharges_owed:
             return hit  # discharging an owed action (spec 2026-10-11 §E, R24)
         if hit.kind == "owed" and files:

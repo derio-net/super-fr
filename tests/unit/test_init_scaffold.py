@@ -616,6 +616,18 @@ def test_scaffold_profile_still_installs_fr_for_every_backend(repo: Path) -> Non
     assert "super-fr" in config["postCreateCommand"]
 
 
+def test_malformed_declarations_are_refused_by_name_and_nothing_is_written(repo: Path) -> None:
+    from fr.isolation.types import IsolationError
+
+    path = repo / ".fr" / "profiles.yaml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("profiles: [a\n")
+    with pytest.raises(IsolationError, match=r"profiles\.yaml cannot be read as YAML"):
+        scaffold_profile(repo, "dev", "purpose", secrets=[], tools=[])
+    assert not (repo / ".devcontainer").exists()
+    assert path.read_text() == "profiles: [a\n"
+
+
 def test_scaffold_profile_writes_backend_and_host_to_profiles_yaml(repo: Path) -> None:
     """A non-default backend (and optional self-hosted host) is recorded
     as a top-level (repo-level, not per-profile) key in
@@ -1297,3 +1309,39 @@ def test_scaffold_renders_and_commits_the_agents_artifact(repo: Path) -> None:
         assert (repo / rel).read_text() == render_agent(
             name, ARTIFACT_KINDS["agents"].current_version
         )
+
+
+# --- an empty or a wrong `profiles:` key (#2166) -----------------------------------------
+
+
+def test_an_empty_profiles_key_is_no_profiles(repo: Path) -> None:
+    declarations = repo / ".fr" / "profiles.yaml"
+    declarations.parent.mkdir(parents=True)
+    declarations.write_text("schema_version: 3\n# the operator's note\nprofiles:\n")
+
+    result = scaffold(repo, "--no-commit")
+
+    assert result.exit_code == 0, result.output
+    text = declarations.read_text()
+    assert "# the operator's note" in text
+    data = yaml.safe_load(text)
+    assert list(data["profiles"]) == ["dev"] and data["default"] == "dev"
+
+
+@pytest.mark.parametrize("value", ["\n  - dev\n", " dev\n"], ids=["list", "string"])
+@pytest.mark.parametrize("extra", [(), ("--ops",), ("--no-ops",)], ids=["unset", "ops", "no-ops"])
+def test_profiles_that_are_not_a_mapping_are_refused_before_any_write(
+    repo: Path, value: str, extra: tuple[str, ...]
+) -> None:
+    declarations = repo / ".fr" / "profiles.yaml"
+    declarations.parent.mkdir(parents=True)
+    text = f"schema_version: 3\nprofiles:{value}"
+    declarations.write_text(text)
+
+    result = scaffold(repo, "--no-commit", *extra)
+
+    assert result.exit_code != 0, result.output
+    assert "profiles" in result.output and "mapping" in result.output
+    assert isinstance(result.exception, SystemExit) or result.exception is None
+    assert declarations.read_text() == text
+    assert not (repo / ".devcontainer").exists()

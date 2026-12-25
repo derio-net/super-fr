@@ -249,3 +249,60 @@ def test_the_lane_leads_with_the_instance_the_order_lets_pass() -> None:
     assert lane is not None and lane.lane == "needs-devops"
     unscoped = gated_pr_lane(_gated_pr_of(2, ["gate:tester", "gate:ops-post"]))
     assert unscoped is not None and unscoped.lane == "needs-tester"  # as before
+
+
+# --- a fix with no plan (#2246) ------------------------------------------------------
+
+STAGED = {
+    "schema_version": 1,
+    "environments": ["staging"],
+    "ops": [{"id": "deploy", "phase": "post-merge", "env": "staging", "summary": "Deploy it",
+             "check": "test -f ../deployed", "apply": "touch ../deployed"}],
+    "tester": [{"id": "inspect", "phase": "post-merge", "env": "staging", "action": "Inspect it",
+                "expect": "All ready"}],
+}  # fmt: skip
+
+
+def test_a_planless_tester_pass_behind_ops_post_names_the_commands_such_a_run_accepts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.run.followup import Followup
+
+    from tests.unit.test_ops_run_source import _commit
+    from tests.unit.test_planless_post_merge import _forge
+    from tests.unit.test_solo_debug import _delivering
+
+    # the repo's own environment list is `fr settings`' concern, not this order's
+    monkeypatch.setattr(Followup, "policy", lambda self, root: None)
+    root, _ = _delivering(tmp_path, monkeypatch, STAGED)
+    _commit(root)
+    fake = _forge(root, SCOPED)
+    published = _writes(fake)  # the obligations marker of the delivery
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
+    argv = ["gate", "pass", "--repo", "derio-net/super-fr", "--pr", "5", "--run", "r",
+            "--notes", "w", "--gate", "tester@staging", "--walks", "owed",
+            "--tracker", "derio-net/super-fr#9", "--yes"]  # fmt: skip
+
+    result = CliRunner().invoke(app, argv)
+
+    assert result.exit_code == 2, result.output
+    flat = " ".join(result.output.split())
+    assert "gate:ops-post@staging still holds" in flat
+    assert "fr ops gate" not in flat
+    apply_at = flat.index("`fr ops apply <op> --run r --yes` in an ops workspace")
+    pass_at = flat.index(
+        "`fr gate pass --pr 5 --gate ops-post@staging --run r --notes '<what passed it>' --yes`"
+    )
+    assert apply_at < pass_at
+    assert _writes(fake) == published
+
+
+def test_order_refusal_of_a_planless_run_names_the_ops_route_and_a_planned_one_the_walker() -> None:
+    labels = ["gate:ops-post@staging", "gate:tester@staging"]
+    planned = order_refusal(labels, ("staging",), "tester@staging", run="r1")
+    assert planned is not None and "`fr ops gate --run r1`" in planned
+    planless = order_refusal(labels, ("staging",), "tester@staging", run="r", planless=True, pr=5)
+    assert planless is not None and "fr ops gate" not in planless
+    assert "`fr ops apply <op> --run r --yes`" in planless
+    assert "--gate ops-post@staging --run r" in planless

@@ -265,3 +265,40 @@ def test_all_ci_no_warnings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     result = run_check(root, monkeypatch)
     assert result.exit_code == 0
     assert "::warning" not in result.output
+
+
+# ── help names the placement before each path (#2150) ───────────────────────
+
+
+def _help(*args: str) -> str:
+    result = runner.invoke(app, [*args, "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
+    assert result.exit_code == 0, result.output
+    text = result.output
+    for box in "│╭╮╰╯─":
+        text = text.replace(box, " ")
+    return " ".join(text.split())
+
+
+@pytest.mark.parametrize(
+    ("command", "path"),
+    [
+        (("acceptance", "report"), "docs/acceptance/report.html"),
+        (("acceptance", "add"), "docs/acceptance/features/<feature>.yaml"),
+    ],
+)
+def test_help_names_the_repo_placement_before_each_repo_path(
+    command: tuple[str, ...], path: str
+) -> None:
+    text = _help(*command)
+    assert path in text
+    for at in range(len(text)):
+        if text.startswith("docs/acceptance/", at):
+            assert "under repo" in text[max(0, at - 40) : at], text[max(0, at - 80) : at + 40]
+    assert "under quiet and stealth" in text
+    assert "feature's directory" in text
+
+
+def test_add_feature_help_names_the_feature_file_under_quiet_and_stealth() -> None:
+    text = _help("acceptance", "add")
+    assert "whose fragment gets the row" in text
+    assert "acceptance.yaml in the feature's directory" in text

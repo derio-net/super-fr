@@ -426,13 +426,17 @@ def order_refusal(
     instance: str,
     *,
     run: str | None = None,
+    planless: bool = False,
+    pr: int | None = None,
 ) -> str | None:
     """Why *instance* may not pass on a PR carrying *labels*, or None (spec
     2026-11-29-tester-gate-walker R6, R6a). *envs* is the run's spec's environment order,
     None when no run or no readable section gives one. When neither the labels nor the
     instance name an environment, nothing is checked, as before environments existed. Else
     an environment no declared order holds refuses, and so does an instance earlier in R3's
-    order that the labels still hold, naming it and the command that walks it (*run*)."""
+    order that the labels still hold, naming it and the command that walks it (*run*). A
+    *planless* run has no DevOps stage: its earlier ops-post instance is passed by the
+    commands of `ops_post_route`, on PR *pr*."""
     target = GateInstance.parse(instance)
     if bad := malformed_holds(labels):
         # super-fr#1833: a mistyped hold is no instance, so its place in the order cannot be
@@ -461,9 +465,15 @@ def order_refusal(
     order = [str(i) for i in instance_order(envs)]
     for earlier in order[: order.index(str(target))]:
         if earlier in held:
+            if planless and GateInstance.parse(earlier).gate != "tester":
+                from fr.run.followup import ops_post_route
+
+                first = f"pass it first: {ops_post_route(run or '<id>', pr, earlier)}"
+            else:
+                first = f"walk it first (`{walker_command(earlier, run)}`)"
             return (
                 f"gate:{earlier} still holds the PR and comes before {target} in the gate "
-                f"order: walk it first (`{walker_command(earlier, run)}`)"
+                f"order: {first}"
             )
     return None
 
@@ -479,6 +489,7 @@ def pass_gate(
     labels: Iterable[str] | None = None,
     envs: tuple[str, ...] | None = None,
     run: str | None = None,
+    planless: bool = False,
     walks: str = "ran",
     tracker: str | None = None,
     qualifier: Qualifier | None = None,
@@ -494,7 +505,8 @@ def pass_gate(
     unqualified pass of such an instance raises `GateOrderRefused`: nothing is written.
     Forge failures propagate: the caller decides what one means.
     *gate* is an instance; before any write `order_refusal` over the PR's *labels* (read
-    from the forge when not given) and the run's *envs* raises `GateOrderRefused` (spec
+    from the forge when not given), the run's *envs* and whether it is *planless* raises
+    `GateOrderRefused` (spec
     2026-11-29-tester-gate-walker R6, R6a): `fr gate pass` and the driver share this check.
     The comment goes FIRST and the labels after (p4-r4): a failed comment leaves the
     gate held, so the pass is retried and its record is never lost; a comment already
@@ -513,7 +525,7 @@ def pass_gate(
                 "nothing was passed; try again"
             )
         labels = [str(n) for n in read]
-    refused = order_refusal(labels, envs, gate, run=run)
+    refused = order_refusal(labels, envs, gate, run=run, planless=planless, pr=pr)
     if refused is not None:
         raise GateOrderRefused(refused)
     require_supported(client, "edit_pr_labels")  # before the first write

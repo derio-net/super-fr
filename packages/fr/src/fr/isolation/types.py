@@ -665,6 +665,14 @@ def harden_secret_file(env_file: Path) -> None:
         d = d.parent
 
 
+def profile_names(names: Iterable[str]) -> str:
+    """*names* of `.devcontainer/` directories for a message: anyone can name a directory, so
+    no name may move the cursor, colour the line or reorder what the operator reads."""
+    from fr.ops.mask import strip_control
+
+    return ", ".join(strip_control(name) for name in names)
+
+
 def resolve_profile(repo_root: Path, name: str | None) -> str:
     """Resolve the requested (or default) profile, or explain how to get one.
 
@@ -685,11 +693,11 @@ def resolve_profile(repo_root: Path, name: str | None) -> str:
         if len(available) == 1:
             return available[0]
         raise IsolationError(
-            f"multiple profiles ({', '.join(available)}) and no default in "
+            f"multiple profiles ({profile_names(available)}) and no default in "
             ".fr/profiles.yaml — pass --profile or set a default via fr-init."
         )
     if name not in available:
-        raise IsolationError(f"unknown profile {name!r}; available: {', '.join(available)}")
+        raise IsolationError(f"unknown profile {name!r}; available: {profile_names(available)}")
     return name
 
 

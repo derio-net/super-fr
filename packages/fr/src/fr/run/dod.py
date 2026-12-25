@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 MANUAL_GROUP = "manual phases"
 OWED_GROUP = "owed"
 UNREADABLE = "cannot be read"
-_STEP_OUTCOME = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
 _MANUAL_OWED = re.compile(r"^manual-phase-(\d+)$")
 
 
@@ -223,7 +222,7 @@ def _owed(
     """Each open `owed` entry of the run's spec and plan journals, less those a gate group
     reports (its Test Plan step) or the manual group does (its phase); a resolution record
     in *exclude_entries* closes nothing."""
-    from fr.journal.model import JournalScope, open_owed_ids, parse_journal
+    from fr.journal.model import STEP_OUTCOME_RE, JournalScope, open_owed_ids, parse_journal
     from fr.ops.holds import run_journals
     from fr.requirements import run_spec, run_spec_file
 
@@ -245,7 +244,7 @@ def _owed(
             if e.resolves is None or e.id not in skip
         ]
         titles = {e.id: e.title for e in entries if e.resolves is None}
-        pattern = _STEP_OUTCOME if scope == "spec" else _MANUAL_OWED
+        pattern = STEP_OUTCOME_RE if scope == "spec" else _MANUAL_OWED
         for eid in open_owed_ids(entries):
             m = pattern.match(eid)
             if m and int(m.group(1)) in reported:

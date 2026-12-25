@@ -1187,9 +1187,9 @@ def _stealth_ref_or_exit(cwd: Path, stealth: str | None, target: Path | None) ->
 def _fetch_switch_or_refuse(
     repo_root: Path, *, no_fetch: bool = False, stealth: Any = None
 ) -> None:
-    """R23 "the switch": `run start` fetches `origin/fr` like `fr isolation up`, and
-    refuses (exit 2) when origin is unreachable, even when the workspace already exists.
-    `--no-fetch` reads the last fetched `origin/fr` and says so, as `up --no-fetch` does.
+    """R23 "the switch": `run start` fetches `origin/fr-config` and `origin/fr` as `up` does,
+    and refuses (exit 2) when origin is unreachable, even when the workspace already exists.
+    `--no-fetch` reads both as last fetched and says so, as `fr isolation up --no-fetch` does.
     Under stealth (requested, or recorded by the workspace) the tracking repo must answer
     instead, before anything is written (R24 fail-fast)."""
     from fr.placement.quiet import fetch_switch
@@ -1249,7 +1249,7 @@ def start_cmd(
     no_fetch: bool = typer.Option(
         False,
         "--no-fetch",
-        help="Read the last fetched origin/fr for the placement instead of fetching it "
+        help="Read the last fetched origin/fr-config and origin/fr instead of fetching them "
         "(as `fr isolation up --no-fetch`; not a reachability check).",
     ),
     stealth: str | None = typer.Option(

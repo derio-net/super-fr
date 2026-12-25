@@ -61,16 +61,17 @@ def test_p2_r1_the_early_sync_finds_the_pr_by_the_branch(
     assert "verification:" in " ".join(sorted(fake.pr_labels[("o/r", 5)]))
 
 
-def test_p2_r1_a_run_with_no_pr_says_nothing_even_for_an_undecodable_spec(
+def test_p2_r1_a_run_with_no_pr_says_nothing_of_labels_over_an_undecodable_spec(
     tmp_path: Path,
 ) -> None:
+    """The spec itself is refused, by the read error."""
     root = _at_spec_review(tmp_path)
     (root / "docs" / "spec.md").write_bytes(b"# spec\n\xff\xfe\n")
     commit_all(root, "an undecodable spec")
     reissue(root)  # a changed spec is reviewed by a new attempt (2026-12-batch-workflow-solo §C)
     record = _spec_review_record(ticket=issued_ticket(root, "spec-review"))
     out = _resolve(root, write_record(root, record), step="spec-review", item=None)
-    assert out.exit_code == 0, out.output
+    assert out.exit_code == 2 and "cannot be read as UTF-8" in out.output, out.output
     assert "labels not synced" not in out.output
 
 

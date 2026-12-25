@@ -37,7 +37,10 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+import yaml
+
 from fr import git_cache
+from fr.acceptance.fragment import fragment_slug_for_spec
 from fr.artifacts.clean_index import (
     AFTER,
     FORMERLY_FILE,
@@ -48,7 +51,7 @@ from fr.artifacts.clean_index import (
     one_reading,
 )
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
-from fr.artifacts.layout import FEATURE_FILE, Layout, emitted_specs
+from fr.artifacts.layout import FEATURE_FILE, Layout, RowUnknownError, emitted_specs
 from fr.artifacts.view import FileProblem, ViewUnreachable, _git
 from fr.gates import POST_MERGE_GATES
 from fr.placement import unconverted
@@ -64,10 +67,11 @@ from fr.placement.old_layout import (
     old_id_of,
 )
 from fr.settings import SettingsError
-from fr.yamlio import safe_load
+from fr.yamlio import load_foreign, safe_load
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
+    from fr.closeout import PlanSweep
     from fr.debt.model import DebtReport
     from fr.placement.convert import Built
     from fr.placement.merged import MergedView
@@ -121,6 +125,20 @@ class _Side:
             stale_days=DEFAULT_STALE_DAYS,
             layout=self.layout,
         )
+
+    @cached_property
+    def sweep(self) -> PlanSweep:
+        from fr.archive import merge_evidence
+        from fr.closeout import plan_sweep
+
+        evidence = merge_evidence(self.product, fetch=False)
+        return plan_sweep(self.product, evidence, layout=self.layout)
+
+    def open_branches(self) -> dict[str, str]:
+        """The run branch of each open plan, as the debt report dates its activity."""
+        from fr.debt.engine import open_plan_branches
+
+        return open_plan_branches(self.product, self.sweep, layout=self.layout)[0]
 
     def text(self, path: str) -> str:
         return (self.root / path).read_bytes().decode("utf-8", "surrogateescape")
@@ -827,14 +845,109 @@ class _Check:
                 else:
                     self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
                                f"under {part}")  # fmt: skip
-        was, now = ({p.name: p.last_activity is None for p in d.plans.stale} for d in (old, new))
+        branch_was, branch_now = self.old.open_branches(), self.new.open_branches()
+        for name in sorted(n for n in branch_was.keys() | branch_now.keys()
+                           if branch_was.get(n) != branch_now.get(n)):  # fmt: skip
+            before, after = branch_was.get(name), branch_now.get(name)
+            if before is not None and before.startswith(f"{MOVED}/"):
+                # the move's name for what no run named: no branch, which the conversion
+                # replaces by the branch of the feature whose run names the plan's spec
+                if after is None:
+                    continue
+                said = (f"debt: the plan {name} is of the branch {after} after the conversion: "
+                        f"{before}, its branch before it, never existed")  # fmt: skip
+                built = self._built_on(name, after)
+                if built is True:
+                    self.expected.append(f"{said}, and a run on {after} names the plan's spec")
+                    continue
+                if built:
+                    self.unread.append(f"{said}, and whether a run on {after} names the plan's "
+                                       f"spec cannot be told: {built}")  # fmt: skip
+                    continue
+            self.wrong(f"debt: the plan {name} is of the branch {after or '(none)'} after the "
+                       f"conversion, and was of {before or '(none)'} before it")  # fmt: skip
+        was, now = ({p.name: p.last_activity for p in d.plans.stale} for d in (old, new))
         for name in sorted(n for n in was.keys() & now.keys() if was[n] != now[n]):
-            said = (
-                "has no activity git can date after the conversion, and had before it"
-                if now[name]
-                else "has activity git can date after the conversion, and had none before it"
-            )
-            self.wrong(f"debt: the plan {name} {said}")  # fmt: skip
+            before, after = was[name], now[name]
+            if before is None or after is None:
+                said = (
+                    "has no activity git can date after the conversion, and had before it"
+                    if after is None
+                    else "has activity git can date after the conversion, and had none before it"
+                )
+                self.wrong(f"debt: the plan {name} {said}")
+                continue
+            line = (f"debt: the plan {name} was last active at {after} after the conversion, "
+                    f"and at {before} before it")  # fmt: skip
+            same = branch_was.get(name) == branch_now.get(name)
+            newest = self._files_last_changed(name)
+            if same and newest is not None and newest == self._directory_last_changed(name):
+                why = "the conversion dates each file the plan still has by its own last commit"
+                self.expected.append(f"{line}: {why}, the newest at {newest.isoformat()}")
+            else:
+                self.wrong(line)
+
+    def _built_on(self, name: str, branch: str) -> bool | str:
+        """Whether a run of the old side on *branch* names the spec of plan *name*, or why that
+        cannot be told: the plan's `_meta.yaml` cannot be read, or only a cursor nobody can
+        read could be that run's, for it holds the branch's name."""
+        plan_dir = self.old.sweep.plan_dirs.get(name)
+        if plan_dir is None:
+            return False
+        try:
+            meta = load_foreign((plan_dir / "_meta.yaml").read_text(encoding="utf-8"))
+        except (yaml.YAMLError, OSError, UnicodeDecodeError) as e:
+            return f"its _meta.yaml cannot be read: {' '.join(str(e).split())[:200]}"
+        if not isinstance(meta, dict):
+            return "its _meta.yaml is no mapping"
+        spec = meta.get("spec")
+        if not isinstance(spec, str):
+            return False
+        slug = fragment_slug_for_spec(spec)
+        problems: list[tuple[str, FileProblem]] = []
+        unread: list[str | None] = []
+        for _, text in _cursors(self.old, problems):
+            try:
+                if slug in emitted_specs(text)[1] and _mapping(text).get("branch") == branch:
+                    return True
+            except RowUnknownError:
+                unread.append(text)
+        unread += [self._raw(kind, p) for kind, p in problems]
+        # The whole name: `feat/oth` is not in `feat/other`. Every character but a blank, a quote
+        # and what closes a YAML value may be part of a branch's name.
+        held = re.compile(rf"(?<![^\s\"'\[{{,]){re.escape(branch)}(?!,?[^\s\"',\]}}])")
+        if any(text is None or held.search(text) for text in unread):
+            return "a cursor cannot be read"
+        return False
+
+    def _directory_last_changed(self, name: str) -> datetime | None:
+        """The date of the converted directory of plan *name* alone: its last activity also
+        counts the commits of the product's branch, which are the same on both sides."""
+        from fr.debt.engine import _fr_plan_times
+
+        plan_dir = self.new.sweep.plan_dirs.get(name)
+        if plan_dir is None:
+            return None
+        dates = _fr_plan_times(self.new.layout.placement, plan_dir)
+        return max((d for d in dates if d is not None), default=None)
+
+    def _files_last_changed(self, name: str) -> datetime | None:
+        """The newest of the last commits, on the old branch, of the files the old directory
+        of plan *name* still holds: the date the conversion gives it, since it writes each
+        file with the dates of its own versions. A commit that only took a file away from the
+        plan, or commits dated out of order, make the old directory's own date another one.
+        Read from the old branch alone: no commit of the conversion can explain itself."""
+        from fr.debt.engine import _last_commit
+
+        plan_dir = self.old.sweep.plan_dirs.get(name)
+        if plan_dir is None:
+            return None
+        below = plan_dir.relative_to(self.old.root).as_posix() + "/"
+        prefix = f"{self.base}/" if self.base else ""
+        dates = [_last_commit(self.repo, self.tip, prefix + path)
+                 for path in self.old.tree if path.startswith(below)]  # fmt: skip
+        known = [d for d in dates if d is not None]
+        return max(known) if known else None
 
     def _old_plans_of(self, features: Iterable[str]) -> set[str]:
         entries = self.clean.index.entries

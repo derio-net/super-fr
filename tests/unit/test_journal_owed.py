@@ -312,3 +312,169 @@ def test_appending_an_owed_entry_to_an_archived_unstamped_journal_stamps_it(
     assert ARTIFACT_KINDS["journal"].read_version(path) == ARTIFACT_KINDS["journal"].current_version
     assert path.read_text().count("fr:journal-schema=") == 1
     assert validate_journal(path) == []
+
+
+# --- owed entries of one Test Plan step (#1819) ---------------------------------------
+
+
+def _ran(eid: str) -> JournalEntry:
+    return JournalEntry(
+        kind="discovery", scope="spec", id=eid, created="2026-10-11T12:00:00+00:00",
+        title="Test Plan step 1: ran", body="Step: s\n\nEvidence: green",
+    )  # fmt: skip
+
+
+def test_a_step_owed_twice_is_open_only_in_its_later_entry() -> None:
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    entries = _roundtrip([first, second])
+    assert open_owed_ids(entries) == ["test-plan-step-1-2"]
+
+
+def test_discharging_the_later_entry_leaves_none_open() -> None:
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    fixed = _record(second, {first.id, second.id}, state="fixed", body="ran it")
+    assert open_owed_ids(_roundtrip([first, second, fixed])) == []
+
+
+def test_the_later_entry_takes_the_earlier_ones_filing_unless_it_has_its_own() -> None:
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    entries = _roundtrip([first, filed, second])
+    assert owed_filed_as(entries)["test-plan-step-1-2"] == "derio-net/super-fr#12"
+    own = _record(second, {first.id, filed.id, second.id}, state="open",
+                  filed_as="derio-net/super-fr#13")  # fmt: skip
+    entries = _roundtrip([first, filed, second, own])
+    assert owed_filed_as(entries)["test-plan-step-1-2"] == "derio-net/super-fr#13"
+
+
+def test_a_step_owed_again_after_its_discharge_is_open_with_no_issue() -> None:
+    first = _owed("test-plan-step-1")
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    fixed = _record(first, {first.id, filed.id}, state="fixed", body="ran it")
+    again = _owed("test-plan-step-1-2")
+    entries = _roundtrip([first, filed, fixed, again])
+    assert open_owed_ids(entries) == ["test-plan-step-1-2"]
+    assert "test-plan-step-1-2" not in owed_filed_as(entries)
+
+
+def test_three_owed_entries_of_which_the_first_was_filed() -> None:
+    first, second, third = (_owed(f"test-plan-step-1{s}") for s in ("", "-2", "-3"))
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    entries = _roundtrip([first, filed, second, third])
+    assert open_owed_ids(entries) == ["test-plan-step-1-3"]
+    assert owed_filed_as(entries)["test-plan-step-1-3"] == "derio-net/super-fr#12"
+
+
+def test_the_first_of_three_owed_entries_is_refused_in_favour_of_the_last() -> None:
+    from fr.journal.file import plan_filing
+
+    ids = ["test-plan-step-1", "test-plan-step-1-2", "test-plan-step-1-3"]
+    plan = plan_filing(_roundtrip([_owed(i) for i in ids]), ids[:1])
+    (refusal,) = plan.refusals
+    assert "superseded by test-plan-step-1-3" in refusal
+
+
+def test_a_step_filed_twice_holds_both_issues() -> None:
+    from fr.journal.model import owed_issues
+
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    entries = _roundtrip([
+        first, _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#7"),
+        second, _record(second, {second.id}, state="open", filed_as="derio-net/super-fr#8"),
+    ])  # fmt: skip
+    assert owed_issues(entries)[second.id] == ["derio-net/super-fr#8", "derio-net/super-fr#7"]
+    assert owed_filed_as(entries)[second.id] == "derio-net/super-fr#8"
+
+
+@pytest.mark.parametrize("key", ["issue:derio-net/super-fr#5", "row:r-widget"])
+def test_owed_entries_with_the_same_issue_or_row_key_stay_two(key: str) -> None:
+    first, second = _owed("owed-a", key), _owed("owed-b", key)
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    entries = _roundtrip([first, filed, second])
+    assert open_owed_ids(entries) == ["owed-a", "owed-b"]
+    assert "owed-b" not in owed_filed_as(entries)
+
+
+def test_an_owed_entry_after_a_ran_one_is_open() -> None:
+    entries = _roundtrip([_ran("test-plan-step-1"), _owed("test-plan-step-1-2")])
+    assert open_owed_ids(entries) == ["test-plan-step-1-2"]
+
+
+def test_filing_the_earlier_entry_names_the_one_that_superseded_it() -> None:
+    from fr.journal.file import plan_filing
+
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    plan = plan_filing(_roundtrip([first, second]), ["test-plan-step-1"])
+    (refusal,) = plan.refusals
+    assert "superseded by test-plan-step-1-2" in refusal
+    assert plan.owed == ()
+
+
+def _owed_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """A repository on a branch whose spec journal owes step 1 twice, filed at the first."""
+    root = _repo(tmp_path)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    git("config", "user.email", "t@t")
+    git("config", "user.name", "t")
+    first, second = _owed("test-plan-step-1"), _owed("test-plan-step-1-2")
+    filed = _record(first, {first.id}, state="open", filed_as="derio-net/super-fr#12")
+    path = _write(root, [first, filed, second])
+    git("add", "-A")
+    git("commit", "-qm", "seed")
+    git("checkout", "-qb", "feat/x")
+    monkeypatch.chdir(root)
+    return root, path
+
+
+def test_resolving_a_superseded_owed_entry_is_refused_and_leaves_the_issue_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.commands import journal_cmd
+
+    discharged: list[object] = []
+    monkeypatch.setattr(journal_cmd, "discharge_filed", lambda *a: discharged.append(a))
+    _, path = _owed_twice(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    argv = ["journal", "resolve", "--scope", "spec", "--slug", "2026-10-11-x", "--state", "fixed",
+            "--note", "ran it", "--id"]  # fmt: skip
+
+    res = runner.invoke(app, [*argv, "test-plan-step-1"])
+
+    assert res.exit_code == 2, res.output
+    assert "superseded by test-plan-step-1-2" in " ".join(res.output.split())
+    assert path.read_bytes() == before and discharged == []
+
+    res = runner.invoke(app, [*argv, "test-plan-step-1-2"])
+    assert res.exit_code == 0, res.output
+    assert open_owed_ids(parse_journal(path.read_text())) == [] and len(discharged) == 1
+
+
+@pytest.mark.parametrize("may_discharge", [True, False], ids=["a verb", "a step record"])
+@pytest.mark.parametrize("how", ["resolves", "filed_as"])
+def test_no_record_resolves_or_files_a_superseded_owed_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, may_discharge: bool, how: str
+) -> None:
+    from fr.record import apply as engine
+    from fr.record.model import JournalItem, Resolution, StepRecord
+
+    root, path = _owed_twice(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    if how == "resolves":
+        record = StepRecord(
+            resolves=(Resolution(id="test-plan-step-1", state="fixed", body="ran it"),)
+        )
+    else:
+        filing = {"kind": "finding", "id": "r1", "title": "resolves it", "body": "Filed.",
+                  "state": "open", "resolves": "test-plan-step-1",
+                  "filed_as": "derio-net/super-fr#13"}  # fmt: skip
+        record = StepRecord(journal=(JournalItem.model_validate(filing),))
+    target = engine.RecordTarget(
+        journal_scope="spec", journal_slug="2026-10-11-x", journal_file=path,
+        message="m", discharges_owed=may_discharge,
+    )  # fmt: skip
+    with pytest.raises(engine.RecordRefusedError, match="superseded by test-plan-step-1-2"):
+        engine.apply_record(root, None, record, target=target)
+    assert path.read_bytes() == before

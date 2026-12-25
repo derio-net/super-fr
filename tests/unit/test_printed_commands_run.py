@@ -396,6 +396,67 @@ def test_the_command_a_blocked_planless_ops_pass_prints_closes_the_op(
     gate_cmd._refuse_on_blockers(root, load_run_state(root, "r"), "ops-post")
 
 
+def _planless_pass(root: Path, fake: Any, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: fake)
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda root: None)
+    argv = ["gate", "pass", "--repo", PLANLESS_REPO, "--pr", "5", "--run", "r", "--notes", "w"]
+    return CliRunner().invoke(app, [*argv, *args, "--yes"])
+
+
+PLANLESS_REPO = "derio-net/super-fr"
+
+
+def test_the_command_a_blocked_planless_tester_pass_prints_records_its_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2247: the refusal names `fr tester gate --run <id> --yes`, which records the steps
+    bound to the landing, and once it ran the same pass is no longer held."""
+    from fr.commands import tester_cmd
+    from fr.run.model import load_run_state, save_run_state
+
+    from tests.unit.test_planless_post_merge import TESTER, Prompt, _forge, _passed
+    from tests.unit.test_solo_debug import _delivering
+
+    root, _ = _delivering(tmp_path, monkeypatch, TESTER)
+    state = load_run_state(root, "r")
+    steps = dict(state.steps)
+    deliver = steps["deliver"]
+    emitted = {**(deliver.emitted or {}), "pr": "https://example.com/o/r/pull/5"}
+    steps["deliver"] = deliver.model_copy(update={"emitted": emitted})
+    save_run_state(root, state.model_copy(update={"steps": steps}))
+    _commit(root)
+    fake = _forge(root, ["gate:tester"])
+
+    refused = _planless_pass(root, fake, monkeypatch, "--gate", "tester")
+
+    assert refused.exit_code == 2, refused.output
+    assert "fr closeout outcome" not in refused.output
+    assert "fr acceptance set-status" not in refused.output
+    (command,) = re.findall(r"`(fr tester gate [^`]*)`", refused.output)
+    assert command == "fr tester gate --run r --yes"
+
+    class InProcess:
+        def __init__(self, root: Path) -> None:
+            pass
+
+        def fr(self, argv: list[str]) -> tuple[int, str]:
+            done = CliRunner().invoke(app, argv)
+            return done.exit_code, done.output
+
+    monkeypatch.setattr(tester_cmd, "_interactive", lambda: True)
+    monkeypatch.setattr(tester_cmd, "_forge", lambda root: fake)
+    monkeypatch.setattr(tester_cmd, "_prompt", lambda: Prompt("ran all replicas ready"))
+    monkeypatch.setattr(tester_cmd, "HostCheckout", InProcess)
+    monkeypatch.setattr(gate_cmd, "resolve_target", lambda *a, **k: (PLANLESS_REPO, None))
+    walked = CliRunner().invoke(app, shlex.split(command)[1:])
+    assert walked.exit_code == 0, walked.output
+    assert _passed(fake)  # the walk recorded the step and passed the instance with it
+
+    again = _planless_pass(root, fake, monkeypatch, "--gate", "tester")
+    assert "still held" not in again.output, again.output
+
+
 # --- the guard against a new emitter ------------------------------------------------------
 
 # A guard, not a proof: it notices a new `fr <verb>` literal in these modules, and cannot see one
@@ -422,6 +483,7 @@ COVERED_VERBS = {
     "fr ops apply",  # `test_the_command_a_blocked_planless_ops_pass_prints_closes_the_op`
     "fr ops gate",  # named in a refusal, not printed as a command to run
     "fr plan edit",
+    "fr tester gate",  # `test_the_command_a_blocked_planless_tester_pass_prints_records_its_steps`
 }
 
 
