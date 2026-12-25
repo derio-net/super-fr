@@ -14,6 +14,51 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2225":
+    tier: 4
+    theme: gates
+    cx: S
+    severity: med
+    kind: defect
+    verified: false
+    detail: "Evidence that exists only in a hand-made merge commit is lost when the ops branch is moved onto main, and fr reports success."
+    note: "Wave 37, ops-gate-host. Found while fixing #2012; main had it before."
+  "super-fr#2233":
+    tier: 4
+    theme: driver
+    cx: XS
+    severity: med
+    kind: defect
+    verified: false
+    detail: "A PR branch whose name holds a word like unauthorized turns a dropped connection into a queue halt instead of a retry."
+    note: "Wave 37, small-gate-edges. Came in with #2226."
+  "super-fr#2229":
+    tier: 4
+    theme: evidence
+    cx: S
+    severity: low
+    kind: defect
+    verified: false
+    detail: "In a folder with ignored files, fr can accept a test log that is older than a file removed since."
+    note: "Wave 37, small-gate-edges."
+  "super-fr#2231":
+    tier: 3
+    theme: evidence
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "On omp, a message to a running helper agent is refused as if it were a file edit. Seen in most wave 37 sessions; one started new reviewers instead."
+    note: "Wave 37, small-gate-edges."
+  "super-fr#2235":
+    tier: 4
+    theme: isolation
+    cx: M
+    severity: low
+    kind: defect
+    verified: true
+    detail: "A revert of a branch's first landing is not noticed once the branch lands again. Three designs failed review; the history is rare and the commits survive."
+    note: "With #1818. Decide after wave 37 whether to document the limit instead."
   "super-fr#2221":
     tier: 3
     theme: docs
@@ -47428,6 +47473,7 @@ batches:
   - super-fr#2195
   - super-fr#2204
   - super-fr#2211
+  - super-fr#2225
   rationale: Owns ops_gate_cmd.py and ops/gate.py. The sweep evidence per issue (verdict, files, effect,
     checked on v11.1.0) is in ~/.cache/fr/bug-plan-2026-12-22/sweep/. Confirm each defect on main first;
     one that is gone gets evidence, not code. Fix small findings in this PR instead of filing them. Ask
@@ -47867,6 +47913,7 @@ features:
   - super-fr#2022
   - super-fr#2023
   - super-fr#1818
+  - super-fr#2235
   - super-fr#2079
   why: "Keep clone and workspace identity stable through moves, reopens, cleanup and sentinel retirement."
   start: "Check #2022 and #1818 together; #2060 is a separate teardown fix."
