@@ -1,0 +1,120 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-placement-text
+repo: derio-net/super-fr
+rows:
+  - id: switch-is-named-where-it-is
+    capability: Placement
+    acceptance: When fr moves a repo's placement or cannot reach origin, it names the
+      file that holds the quiet switch today
+    origin:
+    - spec:2026-12-batch-placement-text#R1
+    - spec:2026-12-batch-placement-text#R2
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: conversion-check-sees-lost-provenance
+    capability: Placement
+    acceptance: A conversion that loses an open plan's branch or changes when it was
+      last active is reported before anything is pushed
+    origin:
+    - spec:2026-12-batch-placement-text#R17
+    - spec:2026-12-batch-placement-text#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: help-names-the-placements-own-place
+    capability: CLI help
+    acceptance: The help of fr status, fr acceptance report and fr acceptance add tells
+      a reader where the files are under the repo's own placement
+    origin:
+    - spec:2026-12-batch-placement-text#R3
+    - spec:2026-12-batch-placement-text#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: quiet-brief-hands-over-to-closeout-feature
+    capability: Close-out
+    acceptance: Following the close-out brief under quiet or stealth closes the feature
+      out, with its findings filed and nothing left to file by hand
+    origin:
+    - spec:2026-12-batch-placement-text#R5
+    - spec:2026-12-batch-placement-text#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: planless-gate-refusals-name-working-commands
+    capability: Gates
+    acceptance: A refused gate pass of a fix with no plan names only commands that such
+      a fix accepts
+    origin:
+    - spec:2026-12-batch-placement-text#R7
+    - spec:2026-12-batch-placement-text#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: reowed-step-is-one-debt
+    capability: Owed work
+    acceptance: A Test Plan step recorded as owed more than once is one owed action
+      with one issue, and nothing of it is owed once it is discharged
+    origin:
+    - spec:2026-12-batch-placement-text#R9
+    - spec:2026-12-batch-placement-text#R10
+    - spec:2026-12-batch-placement-text#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: unreadable-spec-is-refused
+    capability: Delivery
+    acceptance: A run whose spec cannot be read is refused with the reason, not passed
+    origin:
+    - spec:2026-12-batch-placement-text#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: hand-written-pipelines-are-pinned
+    capability: Consumer pipelines
+    acceptance: An acceptance pipeline edited by hand, with install flags, a following
+      command or an inherited GitLab depth, is migrated without a manual edit and keeps
+      what its author wrote
+    origin:
+    - spec:2026-12-batch-placement-text#R13
+    - spec:2026-12-batch-placement-text#R14
+    - spec:2026-12-batch-placement-text#R15
+    - spec:2026-12-batch-placement-text#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: scaffold-leaves-nothing-half-made
+    capability: Isolation
+    acceptance: Scaffolding a profile works with an empty profiles key, and an unusable
+      declaration is refused with no file written
+    origin:
+    - spec:2026-12-batch-placement-text#R19
+    - spec:2026-12-batch-placement-text#R20
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: profile-names-print-clean
+    capability: Isolation
+    acceptance: A directory name committed to a repo cannot change what the terminal
+      shows above a trust question
+    origin:
+    - spec:2026-12-batch-placement-text#R21
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

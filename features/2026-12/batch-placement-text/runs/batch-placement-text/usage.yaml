@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-placement-text
+captures:
+- host: h-61c54fad
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T13:34:34+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+    unavailable: reader failed
