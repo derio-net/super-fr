@@ -47,6 +47,7 @@ def test_triggers_cover_every_input_of_the_site() -> None:
         "docs/*.md",
         "docs/reference/**",
         "scripts/build-site.py",
+        "scripts/site_media.py",
         "scripts/site/**",
         ".github/blog-craft.ref",
         "packages/fr/src/fr/acceptance/**",

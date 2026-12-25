@@ -7,6 +7,7 @@ list are pure and need no renderer.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import re
 import subprocess
@@ -135,6 +136,8 @@ def test_an_untracked_relative_path_fails_the_build() -> None:
         "./acceptance/",
         "../acceptance/",
         "acceptance/",
+        "./media/film.mp4",
+        "../media/film.mp4",
     ],
 )
 def test_absolute_urls_fragments_and_site_routes_are_untouched(href: str) -> None:
@@ -156,6 +159,7 @@ def test_links_in_code_are_not_rewritten() -> None:
         "![shot](img/shot.png)\n",
         '<a href="fr-isolation.md">x</a>\n',
         '<img src="img/shot.png">\n',
+        '<video poster="img/shot.png">\n',
     ],
 )
 def test_a_relative_link_in_a_shape_the_build_does_not_rewrite_is_refused(line: str) -> None:
@@ -168,6 +172,7 @@ def test_absolute_links_in_those_shapes_and_code_samples_pass() -> None:
         "[x]: https://example.org/a\n"
         "![shot](https://example.org/s.png)\n"
         '<a href="#top">x</a> and `<a href="nope.md">`\n'
+        '<video src="./media/film.mp4" poster="./media/film.jpg">\n'
         '```html\n<a href="nope.md">x</a>\n```\n'
     )
     assert bs.rewrite_markdown(text, "docs/explainers/index.md", PATTERNS, TRACKED, REF) == text
@@ -795,6 +800,18 @@ def test_the_bar_sits_right_after_the_body_tag_and_its_style_before_the_head_clo
 def test_a_page_that_cannot_take_the_bar_exactly_once_is_refused(html: str) -> None:
     with pytest.raises(bs.BuildError, match="y/x.html"):
         bs.insert_bar(html, "y/x.html", "https://github.com/o/r", "/**/")
+
+
+@pytest.fixture(autouse=True)
+def site_media(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """No test builds with this repo's own media: that would download it. An empty manifest and
+    no captions, in the directory returned."""
+    media = tmp_path_factory.mktemp("site-media")
+    (media / "media.sha256").write_text("")
+    (media / "captions").mkdir()
+    monkeypatch.setattr(bs, "MEDIA_MANIFEST", media / "media.sha256")
+    monkeypatch.setattr(bs, "CAPTIONS_DIR", media / "captions")
+    return media
 
 
 def _mini_repo(tmp_path: Path) -> tuple[Path, Path]:
@@ -1856,3 +1873,210 @@ def test_the_unfetched_ref_exits_2_not_1(
 def test_under_repo_the_checkout_file_is_read(tmp_path: Path) -> None:
     root, _ = _mini_repo(tmp_path)
     assert bs.docs_patterns(root) == ["docs/*.md"]
+
+
+# -- media (spec explainer-video-pilot R4, R6) -----------------------------------------------------
+
+HELD = {"film.mp4", "film.jpg", "film.vtt"}
+
+
+def _check_media(source: str, page: str = "docs/explainers/story.md") -> None:
+    """The check as the build runs it: over the page's rendered HTML."""
+    bs.check_media_names(_real_render(source), page, HELD)
+
+
+PLAYER = """<figure class="explainer-video">
+<video controls preload="none" playsinline poster="./media/film.jpg">
+<source src="./media/film.mp4" type="video/mp4">
+<track kind="captions" src="./media/film.vtt" srclang="en" label="English">
+</video>
+<figcaption>The film</figcaption>
+</figure>
+"""
+
+
+def test_a_player_whose_files_are_all_held_passes() -> None:
+    _check_media(PLAYER)
+    _check_media("[the film](../media/film.mp4#t=10)\n", "docs/ops.md")
+
+
+@pytest.mark.parametrize(
+    ("source", "named"),
+    [
+        ('<video src="./media/nope.mp4"></video>', "nope.mp4"),
+        ("<video src=./media/nope.mp4></video>", "nope.mp4"),
+        ('<video src="./media/film.mp4" poster="./media/nope.jpg"></video>', "nope.jpg"),
+        (PLAYER.replace("film.mp4", "nope.mp4"), "nope.mp4"),
+        (PLAYER.replace("film.vtt", "nope.vtt"), "nope.vtt"),
+        ("see [the film](./media/nope.mp4)", "nope.mp4"),
+        ("see [the film](./media/)", "media/"),
+        ('<video src="./media/cuts/film.mp4"></video>', "cuts/film.mp4"),
+        ('<video src="./media/cuts/../film.mp4"></video>', "cuts/../film.mp4"),
+    ],
+)
+def test_a_media_name_nothing_holds_is_refused_naming_the_page(source: str, named: str) -> None:
+    with pytest.raises(bs.BuildError, match=rf"docs/explainers/story\.md.*{re.escape(named)}"):
+        _check_media(source + "\n")
+
+
+@pytest.mark.parametrize(
+    ("page", "href"),
+    [
+        ("docs/ops.md", "./media/film.mp4"),
+        ("docs/reference/cli.md", "../../media/film.mp4"),
+        ("docs/explainers/story.md", "../media/film.mp4"),
+    ],
+)
+def test_a_prefix_that_misses_the_sites_media_from_the_pages_route_is_refused(
+    page: str, href: str
+) -> None:
+    with pytest.raises(bs.BuildError, match=rf"{re.escape(page)}.*film\.mp4"):
+        _check_media(f"[film]({href})\n", page)
+
+
+def test_media_names_shown_as_code_are_ignored() -> None:
+    _check_media(
+        'Write `<video src="./media/nope.mp4">` or:\n\n'
+        '```html\n<video src="./media/nope.mp4" poster="./media/nope.jpg"></video>\n```\n\n'
+        "```md\n[x](./media/nope.mp4)\n```\n"
+    )
+
+
+def _markdown_renderer(renderer, fonts, source, out):
+    """A stand-in for the renderer that converts the page's Markdown."""
+    html = (
+        "<html><head><style>@font-face{src:url(data:font/woff2;base64,AA)}</style></head>"
+        f"<body><article>{_real_render(source.read_text())}</article></body></html>"
+    )
+    out.write_text(html, encoding="utf-8")
+    return html
+
+
+@pytest.fixture
+def film_site(
+    tmp_path: Path, site_media: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path, Path]:
+    """A repo whose page `a` plays a film the manifest names, the renderer, and the files."""
+    root, craft = _mini_repo(tmp_path)
+    (root / "docs" / "a.md").write_text(
+        "---\ntitle: a\n---\n\n" + PLAYER.replace("./media/", "../media/")
+    )
+    files = tmp_path / "files"
+    files.mkdir()
+    lines = []
+    for name in ("film.mp4", "film.jpg"):
+        (files / name).write_text(name)
+        lines.append(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n")
+    (site_media / "media.sha256").write_text("".join(lines))
+    (site_media / "captions" / "film.vtt").write_text("WEBVTT\n")
+    monkeypatch.setattr(bs, "render_page", _markdown_renderer)
+    return root, craft, files
+
+
+def test_a_build_puts_the_media_and_the_captions_beside_the_pages(
+    tmp_path: Path, film_site: tuple[Path, Path, Path]
+) -> None:
+    root, craft, files = film_site
+    out = tmp_path / "out"
+    bs.build(root, out, craft, REF, "https://github.com/o/r", files)
+    assert {p.name: p.read_text() for p in (out / "media").iterdir()} == {
+        "film.mp4": "film.mp4",
+        "film.jpg": "film.jpg",
+        "film.vtt": "WEBVTT\n",
+    }
+    assert 'src="../media/film.mp4"' in (out / "guides" / "a.html").read_text()
+
+
+@pytest.mark.parametrize("wrong", [None, "another cut"])
+def test_a_missing_or_wrong_media_file_fails_the_build_and_writes_no_page(
+    tmp_path: Path, film_site: tuple[Path, Path, Path], wrong: str | None
+) -> None:
+    root, craft, files = film_site
+    (files / "film.mp4").unlink()
+    if wrong:
+        (files / "film.mp4").write_text(wrong)
+    out = tmp_path / "out"
+    with pytest.raises(bs.BuildError, match=r"film\.mp4"):
+        bs.build(root, out, craft, REF, "https://github.com/o/r", files)
+    assert not list(out.rglob("*.html"))
+
+
+def test_a_page_naming_media_nothing_holds_fails_the_build(
+    tmp_path: Path, film_site: tuple[Path, Path, Path], site_media: Path
+) -> None:
+    root, craft, files = film_site
+    (site_media / "captions" / "film.vtt").unlink()
+    out = tmp_path / "out"
+    with pytest.raises(bs.BuildError, match=r"docs/a\.md.*film\.vtt"):
+        bs.build(root, out, craft, REF, "https://github.com/o/r", files)
+    assert not out.exists()
+
+
+def test_the_front_page_is_checked_for_media_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, craft = _mini_repo(tmp_path)
+    explainers = root / "docs" / "explainers"
+    explainers.mkdir()
+    (root / ".fr" / "docs.yaml").write_text(
+        "pages:\n  - docs/explainers/*.md\n  - docs/reference/*.md\n"
+    )
+    (root / "docs" / "reference").mkdir()
+    (root / "docs" / "reference" / "cli.md").write_text("---\ntitle: c\n---\n\nB\n")
+    front = FRONT.replace('"01-fr-goal.md"', '"./media/nope.mp4"', 1)
+    assert front != FRONT
+    (explainers / "index.md").write_text(acts_text(front=front))
+    for name in ("fr-isolation", "01-fr-goal"):
+        (explainers / f"{name}.md").write_text("---\ntitle: t\n---\n\nB\n")
+    _g(root, "add", "-A")
+    monkeypatch.setattr(bs, "_markdown_converter", lambda: fake_html)
+    monkeypatch.setattr(bs, "render_page", _fake_renderer(None))
+    with pytest.raises(bs.BuildError, match=r"docs/explainers/index\.md.*nope\.mp4"):
+        bs.build(root, tmp_path / "out", craft, REF, "https://github.com/o/r")
+
+
+def test_a_caption_the_manifest_also_names_is_refused(
+    tmp_path: Path, film_site: tuple[Path, Path, Path], site_media: Path
+) -> None:
+    root, craft, files = film_site
+    (site_media / "captions" / "film.mp4.vtt").write_text("WEBVTT\n")
+    with (site_media / "media.sha256").open("a") as f:
+        f.write(f"{'a' * 64}  film.mp4.vtt\n")
+    with pytest.raises(bs.BuildError, match=r"film\.mp4\.vtt"):
+        bs.build(root, tmp_path / "out", craft, REF, "https://github.com/o/r", files)
+
+
+def test_no_media_and_no_captions_make_no_media_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, craft = _mini_repo(tmp_path)
+    monkeypatch.setattr(bs, "render_page", _fake_renderer(None))
+    out = tmp_path / "out"
+    bs.build(root, out, craft, REF, "https://github.com/o/r")
+    assert (out / "guides" / "a.html").exists() and not (out / "media").exists()
+
+
+def test_the_cli_takes_media_from_a_directory_and_exits_1_when_a_file_is_wrong(
+    tmp_path: Path,
+    film_site: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root, craft, files = film_site
+    monkeypatch.setattr(bs, "REPO", root)
+    args = ["--ref", REF, "--blog-craft", str(craft), "--media-from", str(files)]
+    assert bs.main([str(tmp_path / "out"), *args]) == 0
+    assert (tmp_path / "out" / "media" / "film.mp4").exists()
+    (files / "film.mp4").write_text("another cut")
+    assert bs.main([str(tmp_path / "again"), *args]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("build-site: ") and "film.mp4" in err
+
+
+def test_a_malformed_manifest_fails_the_build(
+    tmp_path: Path, film_site: tuple[Path, Path, Path], site_media: Path
+) -> None:
+    root, craft, files = film_site
+    (site_media / "media.sha256").write_text("film.mp4\n")
+    with pytest.raises(bs.BuildError, match=r"media\.sha256:1"):
+        bs.build(root, tmp_path / "out", craft, REF, "https://github.com/o/r", files)

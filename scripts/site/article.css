@@ -8,6 +8,21 @@
   .table-scroll :is(th,td){min-width:6rem}
 }
 
+/* A page's video. The box has its height before the poster loads, so the text
+   below does not jump. On paper only the poster is of use. */
+figure.explainer-video{margin:1.75rem 0}
+.explainer-video video{
+  display:block;width:100%;height:auto;aspect-ratio:16/9;
+  background:var(--ink-2);border-radius:6px;
+}
+.explainer-video figcaption{
+  margin-top:.6rem;color:var(--muted);font:.75rem/1.5 var(--mono);
+}
+@media print{
+  .explainer-video figcaption{display:none}
+  .explainer-video video::-webkit-media-controls{display:none}
+}
+
 .section-nav{display:none}
 body:has(.section-nav) .site-bar{padding-inline:max(1.25rem,50% - 728px)}
 .content .illustrated{display:grid;grid-template-columns:100%;margin-block:2rem}

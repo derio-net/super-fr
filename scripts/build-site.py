@@ -2,7 +2,8 @@
 """Build the published site from Markdown sources (spec 2026-11-11-docs-currency §C).
 
     uv run --isolated --no-project --with markdown --with pyyaml python \\
-        scripts/build-site.py <out-dir> [--ref SHA] [--blog-craft DIR] [--repo-url URL]
+        scripts/build-site.py <out-dir> [--ref SHA] [--blog-craft DIR] [--repo-url URL] \\
+        [--media-from DIR]
 
 Reads `.fr/docs.yaml` (from `origin/fr-config` when the repo is quiet; it shares no code
 with `fr`, so the deploy needs no `fr` to build pages), renders every page it names with
@@ -23,9 +24,16 @@ Relative links are rewritten by one rule: a link to another page's source become
 that page's route, relative to the linking page; a link to any other tracked file
 or directory becomes a github.com blob (or tree) URL at `--ref` (default `HEAD`);
 a relative link to a path git does not track fails the build. Absolute URLs,
-fragments and links that already point at a site route (`./acceptance/`) are left
-alone. The marker `<!-- site:pages -->` is replaced by a list of every page,
+fragments and links that already point at a site route (`./acceptance/`, `./media/`)
+are left alone. The marker `<!-- site:pages -->` is replaced by a list of every page,
 grouped by section, from their front matter.
+
+`<out-dir>/media/` holds the site's large files, which git does not: `site_media.py`
+puts there each file that `scripts/site/media.sha256` names, from the repo's GitHub
+release or from `--media-from DIR`, and checks its hash. The captions in
+`scripts/site/captions/` are copied beside them. A page may name only a file that one
+of the two holds, by the path from its own route (`./media/x.mp4`, or `../media/x.mp4`
+from a guide). Any refusal comes before the first page is written.
 
 The renderer exits 0 and carries on without fonts when it cannot find them, so the
 build checks the fonts directory itself and fails a page with no embedded
@@ -49,9 +57,14 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
+from html.parser import HTMLParser
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import site_media  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_REPO_URL = "https://github.com/derio-net/super-fr"
@@ -63,7 +76,7 @@ FONTS_SUBDIR = Path("templates/content-type-explainers/shared/fonts/broadsheet")
 SECTIONS = (("explainers", "Explainers"), ("guides", "Guides"), ("reference", "Reference"))
 
 _SCHEME = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)")
-_SITE_ROUTE = re.compile(r"^(?:\.{1,2}/)*acceptance/")
+_SITE_ROUTE = re.compile(r"^(?:\.{1,2}/)*(?:acceptance|media)/")
 _LINK = re.compile(r"(\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 _CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?\r?\n)?---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
@@ -179,7 +192,7 @@ def rewrite_markdown(
     Fenced code and backtick spans are skipped. Three shapes the rewrite cannot
     carry are refused when they are relative, so none ships broken: a
     reference-style definition (`[x]: path`), an image (`![alt](path)`) and a raw
-    HTML `href=`/`src=`. Use an inline link, or an absolute URL. An indented
+    HTML `href=`/`src=`/`poster=`. Use an inline link, or an absolute URL. An indented
     (four-space) code block is NOT recognised: fence code that holds a link.
     """
 
@@ -218,7 +231,7 @@ def rewrite_markdown(
 
 _REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s+<?([^\s>]+)")
 _IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
-_RAW_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_RAW_ATTR = re.compile(r"""\b(?:href|src|poster)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
 def _relative(href: str) -> bool:
@@ -1159,6 +1172,49 @@ def check_figures_survived(rendered_html: str, inserted: list[str], route_name: 
             raise BuildError(f"{route_name}: the figure {what!r} did not survive rendering intact")
 
 
+# -- media (spec explainer-video-pilot R4, R6) -----------------------------------------
+
+MEDIA_MANIFEST = SITE_DIR / "media.sha256"
+CAPTIONS_DIR = SITE_DIR / "captions"
+_MEDIA_ROUTE = re.compile(r"^((?:\.{1,2}/)*)media/([^?#]*)")
+
+
+class _MediaNames(HTMLParser):
+    """The media paths a rendered page gives, as (path, prefix before `media/`, name)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[tuple[str, str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for key, value in attrs:
+            if key in ("href", "src", "poster") and (m := _MEDIA_ROUTE.match(value or "")):
+                self.found.append((m.string, m.group(1), m.group(2)))
+
+
+def check_media_names(page_html: str, page: str, held: set[str]) -> None:
+    """Refuse a page that names a media file the site will not hold at that path.
+
+    It reads the rendered page, so a Markdown link, a raw tag and the front page's
+    front matter are checked alike, and a name shown as code is not a reference.
+    """
+    parser = _MediaNames()
+    parser.feed(page_html)
+    parser.close()
+    here = posixpath.dirname(route(page))
+    for path, prefix, name in parser.found:
+        if name not in held:
+            raise BuildError(
+                f"{page}: {path!r} names a file that neither {MEDIA_MANIFEST.name} nor "
+                f"{CAPTIONS_DIR.name}/ holds"
+            )
+        if posixpath.normpath(posixpath.join(here, prefix)) != ".":
+            raise BuildError(
+                f"{page}: {path!r} does not lead to the site's media/ from {route(page)}; "
+                f"use {posixpath.relpath(f'media/{name}', here or '.')!r}"
+            )
+
+
 # -- the top bar (R8, R9) --------------------------------------------------------------
 
 _BODY_OPEN = re.compile(r"<body\b[^>]*>")
@@ -1474,12 +1530,20 @@ def _illustrate(page_html: str, page: str) -> tuple[str, list[str]]:
     return result, names
 
 
-def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) -> list[str]:
+def build(
+    root: Path,
+    out_dir: Path,
+    blog_craft: Path,
+    ref: str,
+    repo_url: str,
+    media_from: Path | None = None,
+) -> list[str]:
     """Render every configured page into `out_dir`; return the routes written.
 
     Three passes: select and parse (every source-level refusal), render into a
-    temporary directory and check and decorate in memory, and only then write. No
-    page reaches `out_dir` while a refusal for any page can still fire.
+    temporary directory and check and decorate in memory, and only then write: the
+    media first, since a fetch can still be refused, then the pages. No page reaches
+    `out_dir` while a refusal for any page can still fire.
     """
     renderer = blog_craft / "tools" / "render_explainer.py"
     if not renderer.is_file():
@@ -1505,6 +1569,16 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
     landing = parse_landing(texts[landing_pages[0]], landing_pages[0]) if landing_pages else None
     artwork = SITE_DIR / "illustrations"
     images = {"factory-line.webp"} if landing else set()
+    try:
+        media = site_media.read_manifest(MEDIA_MANIFEST)
+    except site_media.MediaError as e:
+        raise BuildError(str(e)) from e
+    captions = sorted(CAPTIONS_DIR.glob("*.vtt"))
+    held = {entry.name for entry in media}
+    for caption in captions:
+        if caption.name in held:
+            raise BuildError(f"{MEDIA_MANIFEST.name} names {caption.name}, which is a caption file")
+        held.add(caption.name)
     # 2. render
     pages_html: dict[str, str] = {}
     figures: dict[str, list[str]] = {}
@@ -1544,6 +1618,8 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
             page=landing_pages[0],
         )
         landed.add("index.html")
+    for path in pages:
+        check_media_names(pages_html[route(path)], path, held)
     # 3. decorate, then write
     bar_css = site_file("bar.css")
     article_css = bar_css + "\n" + site_file("article.css")
@@ -1563,6 +1639,14 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
         sidebar = _section_nav(route_name, *sections[route_name])
         page_html = _BODY_OPEN.sub(lambda m: m[0] + sidebar, page_html, count=1)
         final[route_name] = insert_bar(page_html, route_name, repo_url, article_css)
+    try:
+        site_media.fetch(media, out_dir / "media", base_url=repo_url, source=media_from)
+    except site_media.MediaError as e:
+        raise BuildError(str(e)) from e
+    if captions:
+        (out_dir / "media").mkdir(parents=True, exist_ok=True)
+        for caption in captions:
+            shutil.copyfile(caption, out_dir / "media" / caption.name)
     if landing:
         shutil.copytree(fonts, out_dir / "fonts", dirs_exist_ok=True)
     if images:
@@ -1582,12 +1666,18 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--ref", default=None, help="commit the blob links name (default HEAD)")
     ap.add_argument("--blog-craft", type=Path, default=os.environ.get("BLOG_CRAFT_DIR"))
     ap.add_argument("--repo-url", default=DEFAULT_REPO_URL)
+    ap.add_argument(
+        "--media-from",
+        type=Path,
+        metavar="DIR",
+        help="take the media files from DIR, not from the release (a preview before publishing)",
+    )
     a = ap.parse_args(argv)
     try:
         if a.blog_craft is None:
             raise BuildError("no renderer: pass --blog-craft DIR (or set BLOG_CRAFT_DIR)")
         ref = a.ref or _git(REPO, "rev-parse", "HEAD").strip()
-        written = build(REPO, a.out_dir, Path(a.blog_craft), ref, a.repo_url)
+        written = build(REPO, a.out_dir, Path(a.blog_craft), ref, a.repo_url, a.media_from)
     except ConfigRefMissingError as e:
         print(f"build-site: {e}", file=sys.stderr)
         return 2
