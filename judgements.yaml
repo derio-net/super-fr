@@ -34306,6 +34306,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T13:23:03.585751Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46550,6 +46557,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T13:23:09.306370Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -48668,6 +48682,23 @@ batches:
     pr: 2244
     head: 60abf13cfe6470c26f7d34a1ac9f60fe40931934
     patch_id: 13859b5374e856e1b1590647e12d7f913d4c655c
+  - kind: closeout
+    at: '2026-12-25T13:23:33.595726Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-triage-board-fixes
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T13:25:47.538633Z'
+    keys:
+    - super-fr#1179
+    - super-fr#1814
+    - super-fr#1845
+    - super-fr#1847
+    - super-fr#1854
+    - super-fr#1855
+    - super-fr#1900
+    - super-fr#1911
+    - super-fr#2184
 - id: driver-fixes
   title: Small wave driver fixes
   ids:
@@ -48764,6 +48795,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T13:23:48.345743Z'
+    runner: herdr-core
+    handle: t1mk
+    branch: feat/batch-placement-text
 - id: docs-and-validator
   title: Docs and the plan validator match quiet
   ids:
@@ -53616,6 +53653,43 @@ queues:
   - kind: train_end
     at: '2026-12-25T13:15:00.554928Z'
     detail: 'the train ends: landed triage-board-fixes'
+  - kind: queue_merged
+    at: '2026-12-25T13:20:29.772347Z'
+    main: 318448c669b8bd40dec141daf21022aa3fd9b428
+  - kind: train_open
+    at: '2026-12-25T13:20:35.950882Z'
+    base: 318448c669b8bd40dec141daf21022aa3fd9b428
+    members:
+    - batch: small-gate-edges
+    - batch: ops-gate-host
+  - kind: queue_built
+    at: '2026-12-25T13:21:27.416344Z'
+    slot: 1
+    sha: 1653aa7d1e57de8e24ef073a1abdffb269f276a0
+    entry:
+      batch: small-gate-edges
+    head: 3a4979da76b47d377a4afd5ee6b55076af4b5fd7
+    patch_id: 3340feff2b0bf0c380d8c420e17736573a62fc39
+    base: 318448c669b8bd40dec141daf21022aa3fd9b428
+    parent: 318448c669b8bd40dec141daf21022aa3fd9b428
+    release:
+      sha: 9782b22a968dc448cdbf6655ee82f4836923d780
+      kind: final
+      version: 11.7.4
+  - kind: queue_built
+    at: '2026-12-25T13:22:10.970852Z'
+    slot: 2
+    sha: f9dae0f7e8660f705b4ed39e4bcc4e2159615e1e
+    entry:
+      batch: ops-gate-host
+    head: d8ee4e1e37c795c1d34e4978be175c35c006ed34
+    patch_id: a2852aa507443382702a9df10667e358a5646457
+    base: 318448c669b8bd40dec141daf21022aa3fd9b428
+    parent: 1653aa7d1e57de8e24ef073a1abdffb269f276a0
+    release:
+      sha: fc0ecb5c7ef3ac4131b2655a222617189b4afb00
+      kind: final
+      version: 11.7.4
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
