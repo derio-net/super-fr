@@ -193,3 +193,8 @@ One separator at a time, as omp does, so a ; part keeps its spaces. Pinned with 
 ### d-r12-resolved-2 · finding [fixed] · resolves d-r12: single-quoted hashline paths (MV '/base/x', ['/base/x'#TAG]) pass the gate from a workspace, while omp's parser strips the quotes
 
 The quote rewrite takes either kind of quote; both forms are pinned.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved-2 created=2026-12-25T11:06:34+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved-2 · finding [fixed] · resolves d-r13: a quoted MV to an absolute workspace path, the form omp asks for with spaced paths, is refused from a base-clone cwd or an unknown base; origin/main allowed it
+
+The destination is read without its pair of quotes; the quoted, single-quoted and bare forms are allowed from the base clone and with no known directory.
