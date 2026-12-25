@@ -1,0 +1,2 @@
+bump: patch
+summary: "The plan validator no longer reads the product's plans in a stealth workspace without fr, nor an exported plan format; fr docs check escapes file names; triage and wave-driver guidance matches the engine"

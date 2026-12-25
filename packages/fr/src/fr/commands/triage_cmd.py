@@ -3,7 +3,7 @@
 `collect` reads the forge and writes `facts.json` under the scope's state
 directory (`~/.cache/fr/triage/<scope>/`, a git repository of its own, spec 2026-11-19 R17;
 `--dir` names one outright). `check` reports the
-four sets (unranked, settled, orphaned, unreachable) and always exits 0.
+four sets (unranked, settled, orphaned, unreachable) and exits 0 whatever they hold.
 `backlog` writes the Backlog and Issues pages (`render` is its old name), and `--open`
 hands the Backlog to `webbrowser`.
 The `batch` sub-app's verbs live in `fr.commands.triage_batch_cmd` (spec
@@ -1006,7 +1006,8 @@ def check_command(
     """Report unranked issues and PRs, settled, orphaned, unreachable, stale, unplaced,
     duplicate candidates, duplicates, awaiting live and more.
 
-    Always exits 0.
+    Exits 0 whatever the sets hold; 2 when facts.json is missing or a state file is
+    unreadable.
     """
     scope = _scope(repo, org)
     _, facts, judgements = _load_state(scope, dir_override, workspace)

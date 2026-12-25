@@ -11,7 +11,7 @@ import yaml
 
 from fr.docs.check import Finding
 from fr.docs.model import Page, PageError
-from fr.docs.stamps import STAMPS_DIR, Stamp, StampError, latest
+from fr.docs.stamps import STAMPS_DIR, Stamp, StampError, latest, shown
 
 _FIXES = (
     "  fix it one of two ways:\n"
@@ -28,7 +28,10 @@ _FIXES = (
 
 
 def _yaml_key(page: str) -> str:
-    """`page` as a YAML mapping key: plain when YAML reads it back as it is, else quoted."""
+    """`page` as a YAML mapping key: plain when YAML reads it back as it is, else quoted. A
+    page no stamp can name (`parse_stamps` refuses its control character) is only shown."""
+    if shown(page) != page:
+        return shown(page)
     try:
         plain = yaml.safe_load(f"{page}: x") == {page: "x"}
     except yaml.YAMLError:
@@ -43,8 +46,8 @@ def findings_text(findings: Sequence[Finding]) -> str:
     today = datetime.date.today().isoformat()
     for f in findings:
         if f.kind == "stale":
-            lines = [f"stale: {f.page} covers paths this change touched:"]
-            lines += [f"    {p}" for p in f.paths]
+            lines = [f"stale: {shown(f.page)} covers paths this change touched:"]
+            lines += [f"    {shown(p)}" for p in f.paths]
             lines += [f"  {why}" for why in f.notes]
             lines.append(_FIXES.format(today=today, page=_yaml_key(f.page)))
             blocks.append("\n".join(lines))
@@ -61,10 +64,10 @@ def status_text(
     lines: list[str] = []
     last = latest(pages, stamps)
     for p in pages:
-        lines.append(p.path)
-        lines.append(f"  covers:   {', '.join(p.covers) if p.covers else '(none)'}")
-        lines.append(f"  reviewed: {_reviewed_text(last[p.path])}")
-    lines += [f"{e.path}: {e.message}" for e in errors]
+        lines.append(shown(p.path))
+        lines.append(f"  covers:   {', '.join(map(shown, p.covers)) if p.covers else '(none)'}")
+        lines.append(f"  reviewed: {shown(_reviewed_text(last[p.path]))}")
+    lines += [f"{shown(e.path)}: {shown(e.message)}" for e in errors]
     return "\n".join(lines) if lines else "no pages"
 
 

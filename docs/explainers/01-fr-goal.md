@@ -149,10 +149,12 @@ The skill also recognizes `/goal` and natural-language requests such as "build
 this autonomously" or "take this to a PR"
 (`plugins/super-fr/skills/fr-goal/SKILL.md:1-10`). Use interactive
 `fr-brainstorming` instead when you want to shape the design together over
-several conversations. `fr-goal` also requires the repository's isolated
-development environment. If nobody has set that up, it pauses and offers the
-setup interview; it does not work directly on your machine
-(`plugins/super-fr/skills/fr-brainstorming/SKILL.md:23-53`).
+several conversations. `fr-goal` always works in an isolated workspace, never in
+your own checkout. By default that is a devcontainer, which needs a profile in the
+repository. If there is none, `fr-goal` pauses and offers the setup interview. A
+host set to isolate with a git worktree, or a container that was prepared for fr,
+needs no profile, so there is no interview
+(`plugins/super-fr/skills/fr-brainstorming/SKILL.md:20-41`).
 
 If the request spans several independently deliverable features, start with
 [fr-wayfinding](../epics.md#chart-an-epic-with-fr-wayfinding), not a feature run. If

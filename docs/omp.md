@@ -89,7 +89,7 @@ below. A surface that is `partial` works, but one part of it is not proven or no
 Each row has a scope note in `packages/fr/src/fr/harness/parity.yaml`. The notes that matter
 most are these.
 
-- **Edit gate.** The extension blocks a write to a base clone while a pipeline is live. It
+- **Edit gate.** The extension blocks a write to a base clone, whether or not a pipeline is live. It
   checks every target path, as written and as omp reads it. omp also takes `@/path`, `:/path`,
   `~name`, `"path"`, `[path#TAG]` and `file://`. One `ast_edit` entry can hold a list of paths.
   The extension fails closed on an input whose targets it cannot read. A `write` to

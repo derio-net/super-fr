@@ -301,8 +301,11 @@ first step of a job.
 ## How this repo builds its site
 
 The pages you read are Markdown sources only. No rendered HTML is committed. A push to the
-default branch can touch a page, the config, the build script or the renderer pin. On each such
-push, `.github/workflows/pages.yml` runs `scripts/build-site.py`, which:
+default branch can touch a page, the build script, the renderer pin or the acceptance code. On
+each such push, `.github/workflows/pages.yml` runs `scripts/build-site.py`. A change to
+`.fr/docs.yaml` deploys nothing by itself, because the file is on `fr-config` and not on the
+default branch. The site picks it up at the next such push, at the workflow's daily run, or when
+you start the workflow by hand. The script:
 
 1. reads `.fr/docs.yaml` from `origin/fr-config`, since this repo is quiet. The script shares
    no code with `fr`, so the deploy needs no `fr` to build pages;

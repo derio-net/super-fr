@@ -44,8 +44,11 @@ bug, which five belong in one change. fr splits them cleanly. The **engine**, `f
 does the mechanical job and is the same on every harness. The **skill** holds only the
 discipline for the judging, and you write your judgements to a file the engine reads.
 
-The consequence is cheap sync. A second triage is the same loop, and `check` names only
-what arrived, shipped or went missing since your last pass, so nothing is re-judged.
+The consequence is cheap sync. A second triage is the same loop. `check` compares the facts
+of the last collect with your judgements and names what is still open to act on: what has no
+judgement, what shipped and what went missing. An issue that you judged is not in the work
+queue again. A finding that nobody acted on is, on every run, because `check` keeps no record
+of what it told you before.
 
 You reach for it when someone asks you to triage, rank or organise the open issues of a
 repo or a whole organisation. You also reach for it to get a board of "what next", or to
@@ -175,9 +178,9 @@ writes `exported-files` there, a record of each file the repo copy then holds an
 edits, deletes or adds a file in the repo copy, the next export stops before it writes
 anything, so it cannot undo that edit, and it names each file. To keep the edit, take it into
 the state first: `fr triage state import --from <dir> --only <path>` moves only the paths you
-name, even over a newer state file, and removes one the repo deleted. When the edit lands
-through the wave driver's merge queue, the driver runs that import itself after the landing
-(see the wave driver page). To keep the state's
+name, even over a newer state file, and removes one the repo deleted. Nothing runs that import
+for you: the wave driver no longer exports or imports, so do it by hand after the edit lands
+on the default branch. To keep the state's
 version instead, run `fr triage state export --force`. With no record yet, the export goes
 ahead and writes the first one. A damaged record (not JSON, the wrong shape, a link, or a
 name that is not a durable file) also stops the export, with no import to offer: mend or
@@ -230,10 +233,14 @@ it instead of quietly starting a second copy. After you upgrade, restart any run
 
 ## What does `check` tell you?
 
-It always exits 0 and prints sets, not verdicts:
+It prints sets, not verdicts. Whatever they hold, it exits 0. It exits 2 when it cannot read its
+inputs: no `facts.json` yet (run `fr triage collect` first), facts of another scope, or a
+`judgements.yaml` that does not load. The sets are:
 
 - **unranked**, issues and PRs: your work queue;
-- **settled**: judged, now closed. Report what shipped and keep the judgement;
+- **settled**: judged, and now at the stage closed or merged. An issue is at the stage merged as
+  soon as a pull request linked to it merged, so it can still be open. Report what shipped and
+  keep the judgement;
 - **orphaned**: the key names a repo collect did not read, a typo or a rename. The only
   set safe to act on without the forge;
 - **unreachable**: collect could not settle it (rate limit, lost access). Never prune on
@@ -254,8 +261,9 @@ It always exits 0 and prints sets, not verdicts:
   nothing, so check prints each one. When the account is one of your own hosts running as
   another forge user, list it in `pr_authors`; that also lets it admit issues, so never list
   an account you do not run;
-- **obsolete batches**: batches never dispatched whose members are all closed. They no longer
-  hold up a wave or a batch that waits on them. Retire one with
+- **obsolete batches**: batches never dispatched whose members are all closed or waiting for a
+  live walk (`fr:awaiting-live`: the fix merged, and the issue stays open until someone walks
+  it). They no longer hold up a wave or a batch that waits on them. Retire one with
   `fr triage batch cancel <id> --yes`, which closes nothing;
 - **stale members**: closed members of a batch still proposed, listed by batch, so you can
   edit them out before you dispatch it;
@@ -274,8 +282,12 @@ It always exits 0 and prints sets, not verdicts:
   could not read is listed with the reason, so an empty set means nothing overlaps, not that
   nothing was read. To fix an overlap, merge the
   two batches, or run `fr triage batch edit <id> --after <other>`, or give one a later wave;
-- **stale dispatch**, **awaiting live**, **unplaced**, **duplicate candidates**: batches
-  that went quiet, issues waiting on a post-merge walk, issues in no batch, and pairs the
+- **unplaced**: open issues that have no place yet. Only a batch that is still open is a
+  place: the open members of a cancelled, abandoned or finished batch count as unplaced. The
+  set leaves out a member of a feature group, an issue you parked, one you judged a duplicate, and
+  the issues that have a set of their own (awaiting live, debt digests, owed and untrusted);
+- **stale dispatch**, **awaiting live**, **duplicate candidates**: batches
+  that went quiet, issues waiting on a post-merge walk, and pairs the
   engine proposes as duplicates. A proposal is not a verdict: you judge every group.
 
 For a ranked feature backed by a [GitHub epic](../epics.md#read-relationships-on-the-triage-board),
@@ -370,9 +382,11 @@ the tested result. A pull request that changes a file one ahead of it also chang
 the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
-label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A block of changes moved
-unchanged to another place in the same file counts as the same diff. The driver never writes
-to a pull request's branch and never approves its own work.
+label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A clean merge of the default
+branch or an empty commit keeps it. A block of changes moved to another place in the file voids
+it, even when the block itself is unchanged. The driver never writes to a pull request's branch.
+It approves nothing by its own judgement: it adds the label only where you approved in advance
+with `fr triage queue add --preapproved`.
 
 A `debug` batch can deliver a fix without a plan. The driver checks the run against the
 batch's recorded dispatch and the pull request it owns. A run calling itself `fr-debugging`
