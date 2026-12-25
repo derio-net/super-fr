@@ -33612,6 +33612,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T00:48:25.441118Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45261,6 +45268,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T00:48:31.626584Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -47181,6 +47195,11 @@ batches:
     runner: herdr-core
     handle: t1m5
     branch: fix/batch-isolation-reaping
+  - kind: approval
+    at: '2026-12-25T00:45:57.971666Z'
+    pr: 2234
+    head: 035023536a28eeea78c896e4e19c483d248300a2
+    patch_id: a44f361f38924e8174fa0029b28883a51c159e52
 - id: session-isolation-target
   title: A dispatched session knows its isolation target
   ids:
@@ -51915,6 +51934,25 @@ queues:
   - kind: queue_merged
     at: '2026-12-25T00:13:08.720089Z'
     main: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+  - kind: train_open
+    at: '2026-12-25T00:47:11.563476Z'
+    base: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+    members:
+    - batch: isolation-reaping
+  - kind: queue_built
+    at: '2026-12-25T00:48:12.118309Z'
+    slot: 1
+    sha: dc0eda4d741b79b59caf4b0166c85bca7fd76145
+    entry:
+      batch: isolation-reaping
+    head: 035023536a28eeea78c896e4e19c483d248300a2
+    patch_id: a44f361f38924e8174fa0029b28883a51c159e52
+    base: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+    parent: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
+    release:
+      sha: 9ce95bf7631167e6759d041aff8e330a01555120
+      kind: final
+      version: 11.5.3
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
