@@ -716,3 +716,33 @@ PlacementTextLensDocs4 raised l-docs-accuracy-r18 to r23, PlacementTextLensError
 ### l-docs-accuracy-r23-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r23: tester/post.py:347-351 tells a stealth planless walk to "deliver it again", which publishes nothing under stealth; fr gate pass says so (gate_cmd.py:838-839)
 
 The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r24 created=2026-12-25T19:31:55+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r24 · finding [open] (reviewer: in scope) · docs/tester-gate.md:120-121 says `fr pickup --run <id>` prints how to close out a planless fix under repo; for a fix that also has ops it prints the DevOps brief with no close-out step (pickup_cmd.py:151-152, run/closeout.py:880-881), while `fr pickup --branch <branch>` prints it
+
+Raised by PlacementTextLensDocs5, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r25 created=2026-12-25T19:31:55+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r25 · finding [open] (reviewer: in scope) · docs/tester-gate.md:122-123 says no tester step of a planless fix can pass under stealth; its pre-merge steps (lines 30-37) can, because they are checked against the local receipt and not the PR (tester/pre.py:114-136, run/followup.py:363-368)
+
+Raised by PlacementTextLensDocs5, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r26 created=2026-12-25T19:31:55+00:00 state=open review_scope=out -->
+### l-docs-accuracy-r26 · finding [open] (reviewer: out of scope) · docs/tester-gate.md:60-61 says the preview lists the gate instances on the PR; a planless preview shows only its one tester instance, or exits 2 when an ops-post instance is owed first (tester/post.py:363-370,445-467); text and behaviour are older than this change
+
+Raised by PlacementTextLensDocs5, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r16 created=2026-12-25T19:31:55+00:00 state=open review_scope=in -->
+### l-errors-r16 · finding [open] (reviewer: in scope) · docs/tester-gate.md says `fr pickup --run <id>` prints how to close out a planless fix under repo after the last gate; with an ops-post gate it prints the DevOps brief again and no close-out command (pickup_cmd.py devops_gated, run/closeout.py:880-881), while `fr pickup --branch <branch>` does print it
+
+Raised by PlacementTextLensErrors5, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-5 created=2026-12-25T19:31:55+00:00 -->
+### lens-review-5 · review · Fifth lens review: docs-accuracy and errors, 4 findings, 3 in scope
+
+PlacementTextLensDocs5 raised l-docs-accuracy-r24 to r26, PlacementTextLensErrors5 l-errors-r16, the same point as l-docs-accuracy-r24. The code fixes of the fourth round hold. What is left is wording in docs/tester-gate.md.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r26-resolved created=2026-12-25T19:31:55+00:00 state=open resolves=l-docs-accuracy-r26 out_of_scope=true -->
+### l-docs-accuracy-r26-resolved · finding [out-of-scope] · resolves l-docs-accuracy-r26: docs/tester-gate.md:60-61 says the preview lists the gate instances on the PR; a planless preview shows only its one tester instance, or exits 2 when an ops-post instance is owed first (tester/post.py:363-370,445-467); text and behaviour are older than this change
+
+The reviewer judged that this change did not cause it: the text or the behaviour is older.
