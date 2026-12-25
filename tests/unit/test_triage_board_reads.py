@@ -1100,3 +1100,7 @@ def test_a_queue_with_only_an_operators_pr_shows_its_hold(clone: Path) -> None:
                               "scope": scope_id(f.scope), "pr": 7, "by": "op"}]  # fmt: skip
     reads, forge, _ = _read(f, Judgements.model_validate(raw), clone=clone)
     assert "git.pr: ask" in reads.holds[REPO] and forge.calls == []
+    raw["queue_requests"].append({**raw["queue_requests"][0], "kind": "queue_remove",
+                                  "at": "2026-10-01T13:00:00Z"})  # fmt: skip
+    # the request is over: an empty queue again (l-tests-r21)
+    assert _read(f, Judgements.model_validate(raw), clone=clone)[0].holds == {}
