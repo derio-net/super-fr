@@ -15,9 +15,13 @@ rows:
     origin:
     - spec:2026-12-batch-driver-fixes#R1
     - spec:2026-12-batch-driver-fixes#R2
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_finished_batchs_conflict_sessions_are_closed_where_they_were_started
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_busy_conflict_session_stays_open_and_is_tried_again
+      - super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_only_live_conflict_sessions_of_a_finished_batch_are_named
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: drift-rehomes-done-sessions
     capability: triage-batch-drive
