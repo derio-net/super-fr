@@ -6,9 +6,54 @@ started: '2026-12-25T00:19:29+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-25T02:21:15+00:00'
     emitted:
       debug: debug/batch-epic-intake.md
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-25T02:21:15+00:00'
+          ticket:
+            id: 9ef8ed2d64877352828ed06bf429f222118e385d467966b305cd22263d1cd795
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-epic-intake
+            station: developer
+            terms:
+              step: debug
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-debugging
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites: []
+              emits:
+              - debug
+              - journal:debug
+              - followup
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references: {}
+            effect: agent
+            inputs: {}
+            product_head: 10084734c4b549e445aec40ddb36db4cf85077b9
+            code_tree: 6209d8216cef2bc6ad1733d1d48294ddf957e6597b6b114ee4be69fe567a9373
+            changes: []
+            predecessor: 177f629864d64dd75f3539df4bfc772306f7cdcf955bf751e2c21e96297677a2
+            revision: cc84bc6c0d69e3f2cbd2a6686bfc269fc52bc78a9643cef6a733116e0f24218d
+            transitions: []
+          harness: omp
+          session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
   review:
     state: pending
   deliver:
