@@ -291,6 +291,7 @@ def _raised(call: Callable[[], object]) -> str:
 
 def _seams(root: Path) -> dict[str, Callable[[], str]]:
     from fr import archive
+    from fr.acceptance.amend import fetch_default
     from fr.config import change
     from fr.git import git_answer
     from fr.git_policy.push import run_git
@@ -314,13 +315,14 @@ def _seams(root: Path) -> dict[str, Callable[[], str]]:
         "isolation": lambda: subprocess_runner(["git", *ls], cwd=root).stderr,
         "network": lambda: quiet._default_network(root)(["git", *ls]).stderr,
         "archive": fetched,
+        "acceptance": lambda: fetch_default(root, "origin/main") or "",
     }
 
 
 @pytest.mark.parametrize(
     "seam",
     ["git_answer", "run_git", "gitseam", "gitseam-coded", "move", "change", "isolation", "network",
-     "archive"],
+     "archive", "acceptance"],
 )  # fmt: skip
 def test_what_git_says_of_a_refused_token_never_holds_it(refused: Path, seam: str) -> None:
     said = _seams(refused)[seam]()
