@@ -1,0 +1,4 @@
+schema_version: 1
+none: 'The operator chose nothing before merge or after landing: every changed behaviour
+  is a CLI command or skill text covered by unit tests on real quiet, stealth and
+  repo fixtures.'

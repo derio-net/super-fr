@@ -32,3 +32,29 @@ Asked once, at the batch stop for more than one root cause, in a three-question 
 1. Scope: All three in this one PR.
 2. How #2170 recognises an epic child: Lookup command plus refusal in fr run start --issue.
 3. Manual steps: Nothing before merge or after landing.
+
+<!-- fr:journal kind=discovery scope=debug id=old-root-spec created=2026-12-25T00:58:54+00:00 -->
+### old-root-spec · discovery · A spec recorded under the old artifact root resolved to a path below spec.md
+
+Found by running the fix on this repo. CleanLayout.emitted reads an old-root name (docs/superpowers/...) through id_of_rel but stripped the prefix of the new root from it, so it returned `spec.md/docs/superpowers/...`. Such a run could never match a row, and it is the form #2172's second case names. Fixed where it is made, in clean_layout.py, one line; the status test covers the old root, the new root and a `features/...` path.
+
+<!-- fr:journal kind=discovery scope=debug id=fix-2170 created=2026-12-25T00:58:54+00:00 -->
+### fix-2170 · discovery · Fix for #2170: fr epic child, and fr run start --issue refuses a child that is not ready
+
+epic/intake.py looks an issue up in every live chart as it landed (default branch under repo, placement branch under quiet and stealth). It answers a child, no child, or refuses: two rows, an unreadable chart, a parent issue, another repository. fr run start --issue makes the same lookup before a workspace is made and again inside it, since a stealth or freshly cut workspace may hold another chart. fr-goal, fr-brainstorming and fr-wayfinding run it before any question.
+Tests, failing first: tests/unit/test_epic_intake.py (blocked child, ready child, plain issue, same number in another repo, ambiguous and unreadable charts, the printed line carried into a spec that epic status then finds).
+
+<!-- fr:journal kind=discovery scope=debug id=fix-2171 created=2026-12-25T00:58:54+00:00 -->
+### fix-2171 · discovery · Fix for #2171: two supported stealth setups and a way out, documented and tested
+
+ready.py is unchanged: an issue it cannot read stays unknown. docs/epics.md gives two setups (local proof: the needed child's Issue cell empty; issue proof: no parent issue, checked online) and the recovery from `cannot read #n`. tests/unit/test_epic_root_verbs.py tests parent and child references separately, walks the recovery, and asserts the tracking location is never shown. These tests passed before the fix: the gap was the guide.
+
+<!-- fr:journal kind=discovery scope=debug id=fix-2172 created=2026-12-25T00:58:54+00:00 -->
+### fix-2172 · discovery · Fix for #2172: a run that cannot be read or resolved is named, every row is printed
+
+status.py reports whatever reading or parsing one cursor raises, and resolves a recorded spec through the feature that owns it. A spec no feature holds is named in the same list. The same impossible date in a spec's or a chart's front matter no longer gives a traceback. On this repo `fr epic status event-driven-a-la-carte --offline` went from exit 2 with no table to four rows and no unreadable run.
+
+<!-- fr:journal kind=discovery scope=debug id=clean-index-flake created=2026-12-25T00:58:54+00:00 -->
+### clean-index-flake · discovery · An existing timing flake in test_clean_layout_index.py, not touched here
+
+test_a_checkout_read_again_opens_only_the_files_that_changed failed 1 run in 5 in the container: it rewrites a file with the same size within the filesystem's mtime resolution. Unrelated to this change.

@@ -3,11 +3,13 @@ run: 2026-12-batch-epic-intake
 workflow: fr-debugging@2
 branch: fix/batch-epic-intake
 started: '2026-12-25T00:19:29+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T00:20:20+00:00'
+    state: done
+    at: '2026-12-25T00:58:57+00:00'
+    emitted:
+      debug: debug/batch-epic-intake.md
     units:
       step/debug:
         attempts:
@@ -50,8 +52,14 @@ steps:
             predecessor: 0618490bbc82eec04eba419fc3e7169fcc1fa63e53794755a1f92718cdce6060
             revision: 596f3ceca06a14f6ad5af3977877f25cdf92acd373a7f407eadf30188c83f4f0
             transitions: []
+            receipt: 41346f15c6a2bbc3674fe056733ab09449a4a5539e31a5b928bcc657d2f96c1c
+            results: {}
           harness: omp
           session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+          returned: '2026-12-25T00:58:57+00:00'
+          outcome: done
+        evidence:
+          followup: 437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
   review:
     state: pending
   deliver:
