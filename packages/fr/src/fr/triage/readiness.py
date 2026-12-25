@@ -81,6 +81,8 @@ from fr.triage.wave_queue import (
     entry_key,
     old_pre,
     queue_held_reason,
+    state_kind,
+    unheld,
 )
 
 DeliveredState = Literal["delivered", "at-step", "no-cursor", "unread", "no-clone", "stale-head"]
@@ -515,6 +517,27 @@ def merge_refusal(names: Sequence[str], plan: Pass) -> str:
                 f"operator's `{APPROVED_FR.name}` label on it")  # fmt: skip
     lines = [f"{n}: {why.get(n) or verdicts[n].verdict}" for n in held]
     return f"not ready: {'; '.join(lines)}" if lines else ""
+
+
+def held_readiness(key: str, qs: QueueSnapshot, state: str) -> Readiness:
+    """The verdict of entry *key* in a repo the board read as held (`QueueConfig.hold`,
+    triage-board-fixes R3): the hold only where nothing else stops the PR, else the verdict it
+    has without it, so the card names who really moves next. *state* is its queue state: a PR
+    the queue ejected waits for its session, held or not."""
+    batch = next((b for b in qs.batches if b.id == key), None)
+
+    def judged(at: QueueSnapshot) -> Readiness:
+        return batch_readiness(batch, at) if batch is not None else operator_readiness(key, at)
+
+    free = judged(unheld(qs))
+    if not free.admits and free.kind not in ("merges-next", "queued-behind"):
+        return free
+    held = judged(qs)
+    if batch is None or state_kind(state) not in ("red", "conflicts"):
+        return held
+    facts = replace(held.facts, whose_move=_whose_move("session", batch, qs),
+                    next_action=f"answer the queue's eject: {state}")  # fmt: skip
+    return replace(held, facts=facts)
 
 
 def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:

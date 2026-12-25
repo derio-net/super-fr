@@ -525,7 +525,7 @@ def test_the_batches_page_shows_all_three_answers(board: tuple[Path, Forge]) -> 
     page = _flat(out)
     assert "label not counted" in page and "holds triage" in page
     assert "re-run CI" in page
-    assert "queue held" in page and "git.push: ask" in page
+    assert "held (git.push: ask" in page
     assert set(forge.calls) <= READS
 
 
@@ -555,7 +555,7 @@ def test_the_queue_list_lists_no_ready_entry(board: tuple[Path, Forge]) -> None:
     assert result.exit_code == 0, result.output
     entries = [ln for ln in result.stdout.splitlines() if ln.startswith("  ")]
     assert entries and not [ln for ln in entries if ln.split()[-1] == "ready"]
-    assert all("git.push: ask" in ln for ln in entries if ln.split()[0] in ("x", "y"))
+    assert "held (git.push: ask" in result.stdout
 
 
 def test_what_was_not_read_is_on_the_pages_and_on_stderr(
@@ -705,7 +705,7 @@ def test_the_drivers_pages_read_through_its_checkouts(
     out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), state,
                                            scope_args=SCOPE_ARGS, checkouts=checkouts)  # fmt: skip
     page = _flat(out)
-    assert "queue held" in page and "HTTP 502: checks refused" in page
+    assert "held (git.push: ask" in page and "HTTP 502: checks refused" in page
 
 
 # ==================================================== the third review (p1c-r1 to p1c-r3)
@@ -721,11 +721,15 @@ def _two_prs(**kw: Any) -> tuple[Facts, Judgements]:
     return f, jd
 
 
-@pytest.mark.parametrize("text", ["`gh api` timed out after 120s", "HTTP 503", "API rate limit"])
+@pytest.mark.parametrize(
+    "text",
+    ["`gh api` timed out after 120s", "HTTP 503", "HTTP 403: API rate limit exceeded",
+     "GraphQL: API rate limit already exceeded", "HTTP 401: Bad credentials",
+     "error connecting to api.github.com"],
+)  # fmt: skip
 def test_a_forge_that_gives_no_answer_is_asked_once_per_render(text: str) -> None:
     """p1c-r2: a dead forge costs a render one failed read, not one per PR, and one note."""
-    stderr = "HTTP 403: API rate limit exceeded" if "rate" in text else "timeout"
-    forge = Forge(events_error=GhError(text, stderr=stderr))
+    forge = Forge(events_error=GhError(text))
     reads = read_board(*_two_prs(), lambda repo: forge, lambda repo: None)
     assert forge.calls == ["label_events"]
     assert all(isinstance(v, Unlabelled) for v in reads.approvals.values())

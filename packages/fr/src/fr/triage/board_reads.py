@@ -98,11 +98,21 @@ class _Notes:
         )
 
 
+_NO_ANSWER = ("timed out", "error connecting to", "bad credentials", "http 401", "rate limit")
+"""What a forge says when no read of it can work, beyond `forge_error_kind`'s transient kinds:
+the host is offline, or the credential is refused or spent."""
+
+
+def _no_answer(exc: BaseException) -> bool:
+    text = f"{getattr(exc, 'stderr', '')} {exc}".lower()
+    return forge_error_kind(exc) in ("warn", "rate_limit") or any(t in text for t in _NO_ANSWER)
+
+
 class _Forge:
     """A repo's forge client for one render. It keeps the last failure, so a refused read the
     driver's rule swallows can still be said; and once the forge gives no answer (a timeout,
-    a server error, a rate limit) it is *down*: every later read fails at once, so a dead
-    forge costs a render one timeout, not one per PR."""
+    a server error, no network, a spent or refused credential) it is *down*: every later read
+    fails at once, so a dead forge costs a render one timeout, not one per PR."""
 
     def __init__(self, repo: str, client_for: Callable[[str], Any]) -> None:
         self.error: BaseException | None = None
@@ -120,7 +130,7 @@ class _Forge:
                 return getattr(self._client, name)(*args, **kwargs)
             except Exception as exc:
                 self.error = exc
-                self.down = forge_error_kind(exc) in ("warn", "rate_limit")
+                self.down = _no_answer(exc)
                 raise
 
         return call
@@ -178,8 +188,9 @@ def _approvals(
         if forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         else:
+            why = unread.why.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"who added the {label} label was not read, so it does not "
-                      f"count here: {unread.why}", pr.number)  # fmt: skip
+                      f"count here: {why}", pr.number)  # fmt: skip
     return out
 
 

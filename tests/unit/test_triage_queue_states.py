@@ -278,3 +278,24 @@ def test_a_held_repos_entry_waits_on_the_hold_even_in_a_train() -> None:
                   stages={"a": "merged", "b": "pr-open", "c": "pr-open"})  # fmt: skip
     landed = replace(landed, config=replace(landed.config, hold="git.push: ask"))
     assert states(landed)["a"] == "landed s1"
+
+
+def test_a_hold_speaks_only_for_a_pr_nothing_else_stops() -> None:
+    """triage-board-fixes review p1d-r1, p1d-r2: in a held repo a red, ejected or unapproved
+    PR keeps the state and the mover it has in a free one; none is admitted."""
+    from tests.unit.test_wave_queue_planner import _eject
+
+    ejected = _eject("a", head="head-a") | {"checks": ["lint"]}
+    qs = _abc(_built(1, "s1", "a"), ejected)
+    red = _live(101, "head-b", checks="failing", failing=("unit",))
+    qs = replace(qs, live={**qs.live, "b": red}, sessions={"a": "working", "b": "working"})
+    held = replace(qs, config=replace(qs.config, hold="git.push: ask"))
+    assert states(held) == {**states(qs), "c": "waiting: git.push: ask"}
+    free, plan = plan_queue(qs), plan_queue(held)
+    assert [a.kind for a in plan.actions] == ["queue-held"] and plan.entries == ()
+    assert not any(r.admits for r in plan.readiness.values())
+    assert plan.readiness["b"] == free.readiness["b"]  # its own red, its session's move
+    assert plan.readiness["c"].kind == "queue-held"
+    a = plan.readiness["a"]
+    assert a.kind == "queue-held" and a.facts.whose_move == "the session, working"
+    assert "red at head-a: lint" in a.facts.next_action

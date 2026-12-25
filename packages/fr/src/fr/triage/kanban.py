@@ -547,6 +547,12 @@ def _in_merge_queue(plan: Pass) -> frozenset[str]:
     return frozenset(k for q in plan.queues for k in (*q.entries, *q.waiting))
 
 
+def _only_held(plan: Pass) -> frozenset[str]:
+    """The PRs that only their repo's hold stops, by their queue state (triage-board-fixes R3)."""
+    views = [q.view for q in plan.queues if q.view is not None and q.view.hold]
+    return frozenset(k for v in views for k, state in v.entries if state == f"waiting: {v.hold}")
+
+
 def _awaiting(snapshot: Snapshot, plan: Pass) -> frozenset[str]:
     return frozenset(
         b for b in plan.awaiting if (pr := snapshot.live.get(b)) and pr.checks == "green"
@@ -710,6 +716,7 @@ def _card(
     others: Mapping[str, tuple[Readiness, ...]] | None = None,
     snapshot: Snapshot | None = None,
     background: Collection[str] = frozenset(),
+    only_held: Collection[str] = frozenset(),
 ) -> Card:
     stop = stops.get(batch.id)
     approval = snapshot.approvals.get(batch.id) if snapshot is not None else None
@@ -749,14 +756,7 @@ def _card(
     # triage-board-fixes R3: a PR only the driver's hold stops (its repo's git settings ask)
     # waits for the operator; any other PR of that repo waits for what it always waits for
     config = snapshot.wave_queues.get(repo or "") if snapshot is not None else None
-    open_pr = snapshot.live.get(batch.id) if snapshot is not None else None
-    judged = (verdicts or {}).get(batch.id)
-    only_held = (
-        judged is not None and judged.approved and judged.delivered.ok
-        and open_pr is not None and open_pr.state == "OPEN" and open_pr.checks == "green"
-        and not conflicting(open_pr.mergeable, open_pr.merge_state)
-    )  # fmt: skip
-    queue_hold = config.hold if config is not None and only_held else ""
+    queue_hold = config.hold if config is not None and batch.id in only_held else ""
     needs_you = (
         "blocked" in (status, closeout_status)
         or stop is not None
@@ -971,6 +971,7 @@ def build_board(
         if b.id not in verdicts and (pr := snapshot.live.get(b.id)) and pr.state == "OPEN":
             verdicts[b.id] = snapshot_readiness(snapshot, b)
     others = _others_of(plan)
+    only_held = _only_held(plan)
     selected = default_selection(batches)
     live = _board_stops(batches, facts, stops or {}, ci_none)
     cards = [
@@ -994,6 +995,7 @@ def build_board(
             others=others,
             snapshot=snapshot,
             background=background,
+            only_held=only_held,
         )
         for b in batches
     ]

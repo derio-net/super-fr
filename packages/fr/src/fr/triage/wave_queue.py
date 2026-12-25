@@ -1323,11 +1323,10 @@ def _operator_head_needs(qs: QueueSnapshot, known: Mapping[str, str]) -> tuple[Q
 def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     """One pass of one repo's queue (§A). Every known PR's state (R31) is read once and
     serves both the operator entries' head Needs (R32) and the view."""
+    if qs.config.hold:
+        return _held_queue(qs)
     plan = _plan_queue(qs)
     known = states(qs, _leaving(plan.actions))
-    if qs.config.hold:  # one `queue-held` and nothing else, as `held_plan` leaves it
-        return replace(plan, view=queue_view(plan, qs=qs, known=known),
-                       readiness=_readiness(plan, qs))  # fmt: skip
     needs = () if any(a.kind == "queue-held" for a in plan.actions) else _base_needs(qs)
     named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
     heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
@@ -1336,6 +1335,29 @@ def plan_queue(qs: QueueSnapshot) -> QueuePlan:
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
     view = queue_view(plan, qs=qs, known=known)
     return replace(plan, view=view, readiness=_readiness(plan, qs), waiting=tuple(waiting(qs)))
+
+
+def unheld(qs: QueueSnapshot) -> QueueSnapshot:
+    """*qs* as if the driver did not hold the repo (`QueueConfig.hold`)."""
+    return replace(qs, config=replace(qs.config, hold=""))
+
+
+def _held_queue(qs: QueueSnapshot) -> QueuePlan:
+    """The plan of a repo the board read as held (triage-board-fixes R3): one `queue-held` and
+    no entry, as the driver's `held_plan` leaves it, with every PR's state and verdict."""
+    from fr.triage.readiness import held_readiness
+
+    why = f"{qs.repo}'s merge queue is held: {qs.config.hold}"
+    plan = QueuePlan(qs.repo, (QueueAction("queue-held", qs.repo, why),))
+    known = states(qs)
+    judged = [o.key for o in qs.others]
+    judged += [b.id for b in qs.batches
+               if (pr := qs.live.get(b.id)) is not None and pr.state == "OPEN"]  # fmt: skip
+    return replace(
+        plan,
+        view=replace(queue_view(plan, qs=qs, known=known), hold=qs.config.hold),
+        readiness={k: held_readiness(k, qs, known.get(k, "")) for k in judged},
+    )
 
 
 def _readiness(plan: QueuePlan, qs: QueueSnapshot) -> dict[str, Readiness]:
@@ -1358,9 +1380,6 @@ def _plan_queue(qs: QueueSnapshot) -> QueuePlan:
     """gates-and-queue R28: the scope's current record, or a new one on the default branch as
     read now. With neither (no record, and `main` unread or no scope to own a record) nothing
     is built: the ready entries are listed only."""
-    if qs.config.hold:  # the driver's `held_plan`, as the board reads it (triage-board-fixes R3)
-        held = f"{qs.repo}'s merge queue is held: {qs.config.hold}"
-        return QueuePlan(qs.repo, (QueueAction("queue-held", qs.repo, held),))
     record = current_record(qs)
     if record is None:
         if not qs.base or not qs.scope:
@@ -1513,8 +1532,6 @@ def _state_of(
         return leaving[key]
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
-    if qs.config.hold and pr is not None and pr.state == "OPEN":
-        return f"waiting: {qs.config.hold}"  # held before any train (triage-board-fixes R3)
     eject = _eject_at(key, head, index)
     if eject is None and pr is not None:
         for combo in rep.combos.values():
@@ -1555,8 +1572,13 @@ def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[
     `legacy`, less a PR that closed unlanded. A state is the readiness verdict's
     (`fr.triage.readiness`, the one admission rule), so what the rule refuses never reads
     `ready`. The queue line, the board, `fr triage queue list` and the PR comments read it.
-    *leaving* are the states of the entries the pass ejects now (`_leaving`). Pure: no
-    clock, no forge, no git; the record is read once (`_index`)."""
+    *leaving* are the states of the entries the pass ejects now (`_leaving`). In a repo the
+    board read as held, a PR that only the hold stops waits for it, and any other keeps the
+    state it has without the hold (triage-board-fixes R3). Pure: no clock, no forge, no git;
+    the record is read once (`_index`)."""
+    if qs.config.hold:
+        return {k: f"waiting: {qs.config.hold}" if state_kind(s) in ("ready", "in train") else s
+                for k, s in states(unheld(qs), leaving).items()}  # fmt: skip
     record = current_record(qs)
     rep = replay(record) if record is not None else replay(_EMPTY)
     index = _index(record)
@@ -1599,6 +1621,7 @@ class QueueView:
     entries: tuple[tuple[str, str], ...] = ()
     landed: tuple[str, ...] = ()
     halted: str = ""  # "": the queue is not halted; else `held` or `stopped`
+    hold: str = ""  # why the driver would hold the repo (`QueueConfig.hold`), "" when not
 
 
 def queue_view(
@@ -1648,6 +1671,8 @@ def queue_line(
     parts = [f"on {view.base[:12]}" if view.base else "on an unread base"]
     if view.halted:
         parts.append(f"halted ({view.halted})")
+    if view.hold:
+        parts.append(f"held ({view.hold})")
     if view.entries:
         parts.append(", ".join(f"{k} {state}" for k, state in view.entries))
     if view.landed:

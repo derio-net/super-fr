@@ -54,7 +54,7 @@ expect_grep 'data-need="approve-pr" data-ref="x"' "$backlog" "Needs you now asks
 expect_grep "label does not count" "$backlog" "the ask says why the label does not count"
 refuse_grep 'data-need="failing-ci"' "$backlog" "a cancelled-only red PR is no Failing CI row"
 expect_grep "re-run CI" "$batches" "its card says CI is to be re-run"
-expect_grep "queue held" "$batches" "the card reads queue held"
+expect_grep "held \(git.push: ask" "$batches" "the queue line says why it is held"
 expect_grep "git.push: ask" "$batches" "with the driver's reason"
 run_fr list triage queue list --repo "$repo" --dir "$state"
 require_exit 0 "$list"
@@ -68,6 +68,6 @@ settings auto
 pages
 refuse_grep "label not counted" "$batches" "a label from a writer counts"
 refuse_grep 'data-need="approve-pr" data-ref="x"' "$backlog" "an approved PR is not asked for"
-refuse_grep "queue held" "$batches" "auto settings hold nothing"
+refuse_grep "held \(git" "$batches" "auto settings hold nothing"
 expect_grep "<dt>Approval</dt><dd>recorded" "$batches" "the card reads the approval as recorded"
 echo "ok: triage-board-truth"

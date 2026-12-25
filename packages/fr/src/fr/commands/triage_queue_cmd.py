@@ -346,6 +346,7 @@ def queue_list_command(
             continue
         base = f"on {view.base[:12]}" if view.base else "on an unread base"
         halted = f" · halted ({view.halted})" if view.halted else ""
+        halted += f" · held ({view.hold})" if view.hold else ""
         console.print(f"queue {view.repo}: {base}{halted}", markup=False)
         for key, state in view.entries:
             console.print(f"  {key}  {state}", markup=False)
