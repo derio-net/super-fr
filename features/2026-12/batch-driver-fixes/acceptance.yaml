@@ -59,9 +59,13 @@ rows:
     origin:
     - spec:2026-12-batch-driver-fixes#R10
     - spec:2026-12-batch-driver-fixes#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_move_blockers.py#test_an_unrelated_scope_never_blocks_a_move
+      - super-fr:tests/unit/test_placement_move_blockers.py#test_a_scope_that_covers_or_may_cover_still_refuses_unread
+      - super-fr:tests/unit/test_placement_move_blockers.py#test_a_gone_state_repo_names_every_scope_that_recorded_it_and_how_to_retire_it
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: queue-change-wakes-the-driver
     capability: wave merge queue
