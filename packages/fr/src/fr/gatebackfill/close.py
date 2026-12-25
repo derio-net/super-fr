@@ -530,7 +530,8 @@ class CloseListing:
     closes: list[PlanClose] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     adopted_refs: set[str] = field(default_factory=set)
-    """Foreign issues this account's tracked-only comment made trackers: never candidates."""
+    """Foreign issues that a tracked-only comment of a trusted login made trackers: never
+    candidates."""
 
 
 def holders_by_key(issues: list[dict[str, Any]], trusted: Collection[str]) -> dict[str, set[int]]:

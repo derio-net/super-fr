@@ -247,13 +247,14 @@ def reviewed_config(
     forge at its reviewed default ref when the forge serves one (`read_config_lenient`, the
     rule `fr triage collect` uses), else, on a plain forge, the reviewed tip of *root*'s
     configuration space (None without a checkout). None: no file, the defaults. A file that
-    cannot be read or validated is a `ConfigError` naming *purpose*; the forge's own errors
-    (`FORGE_ERRORS`) pass through."""
+    cannot be decoded, read or validated is a `ConfigError` naming *purpose*; the forge's own
+    errors (`FORGE_ERRORS`, or the `ForgeError` `ClientForge` makes of them) pass through, so
+    an outage is never told as a configuration to fix."""
     from fr.config.protection import read_checked
     from fr.config.space import config_space, rel
     from fr.ghclient import declares_unsupported
     from fr.triage.collect import ClientForge, read_config_lenient
-    from fr.triage.errors import ConfigError
+    from fr.triage.errors import ConfigError, ForgeError
     from fr.triage.model import parse_triage_config
 
     try:
@@ -268,7 +269,11 @@ def reviewed_config(
             raise ConfigError("unknown default ref")
         text = read_checked(space, client, "triage", f"read the triage configuration ({purpose})")
         return parse_triage_config(yaml.safe_load(text) or {})[0] if text is not None else None
-    except (SettingsError, TriageError, yaml.YAMLError, ValidationError) as exc:
+    except ForgeError:
+        raise
+    except (
+        SettingsError, TriageError, UnicodeDecodeError, yaml.YAMLError, ValidationError,
+    ) as exc:  # fmt: skip
         # YAML and validation errors can quote the configuration itself.
         raise ConfigError(
             f"cannot read or validate {rel('triage')} for {purpose}; "
@@ -283,6 +288,7 @@ def trusted_accounts(
     (2026-12-batch-forge-writes R6-R8): *viewer* and the repo's `pr_authors`, read by
     `reviewed_config` (`claim_trusted`; an empty viewer adds nothing). When the configuration
     cannot be read, a forge error included, *viewer* alone, and the one line to print."""
+    from fr.debt.render import redact
     from fr.hostclient import FORGE_ERRORS
     from fr.triage.model import TriageConfig, claim_trusted
 
@@ -290,7 +296,7 @@ def trusted_accounts(
     try:
         config = reviewed_config(client, repo, root, purpose="trusted debt and tracker authors")
     except unread as exc:
-        detail = " ".join(str(exc).split())
+        detail = " ".join(redact(str(exc)).split())
         line = (
             f"{repo}: pr_authors not read ({type(exc).__name__}: {detail}); no other account's "
             "issues or comments count as fr's own"

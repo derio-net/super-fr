@@ -449,7 +449,10 @@ class _Apply:
             if key == c.key and state == "passed"
         ]
         if not prs:
-            res.skipped = f"{c.ref} carries no tracked-only comment of this account for this key"
+            res.skipped = (
+                f"{c.ref} carries no tracked-only comment for this key by this account or a "
+                "pr_authors login"
+            )
             return
         posted = trackers.adopt_discharged(comments, self.trusted)
         if not any((c.key, pr) in posted for pr in prs):

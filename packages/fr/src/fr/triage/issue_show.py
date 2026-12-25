@@ -25,7 +25,7 @@ from fr.triage.batch_dispatch import (
 )
 from fr.triage.claims import TRUSTED_ASSOCIATIONS
 from fr.triage.intake import intake_reason, intake_trusted
-from fr.triage.logins import matches, record_is_bot
+from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import TriageConfig
 
 OUTSIDE = "withheld: outside author"
@@ -75,7 +75,7 @@ def render_issue(
     current = content_digest(title, body, comments=comments, pinned_authors=config.pr_authors)
     admitted = latest_admit(comments, trusted)
     reason = intake_reason(
-        author,
+        typed_login(author, author_bot),
         association,
         labels,
         trusted,

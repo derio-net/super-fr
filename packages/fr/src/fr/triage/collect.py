@@ -43,7 +43,7 @@ from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.collect_epics import check_view_identity, collect_relationships, index_body
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
-from fr.triage.logins import account, matches, record_is_bot
+from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
@@ -573,14 +573,10 @@ def _issue(repo: str, raw: dict[str, Any], prs: list[PullRequest], *, state: Iss
 
 
 def _typed_login(raw: dict[str, Any]) -> str | None:
-    """The issue author's login with its account type in the spelling: a bot the record
-    gives as a bare `x` (GraphQL) is stored as `x[bot]`, since facts keep only the string and
-    a bare login must never pass for the bot (super-fr#1853)."""
-    login = _login(raw)
+    """The issue author's login with its account type in the spelling (`typed_login`): facts
+    and intake keep only the string."""
     author = raw.get("author")
-    if login is None or not isinstance(author, dict) or record_is_bot(author) is not True:
-        return login
-    return login if account(login, None).bot else f"{login}[bot]"
+    return typed_login(_login(raw), record_is_bot(author) if isinstance(author, dict) else None)
 
 
 Associations = dict[str, "dict[int, str] | None"]
@@ -1576,7 +1572,7 @@ def _comment_needs(raw: dict[str, Any], trusted: frozenset[str]) -> tuple[bool, 
     names = [str(label.get("name") or "") for label in raw.get("labels") or []]
     claim = bool(set(names) & {FR_IN_PROGRESS.name, FR_CLAIMED.name})
     association = str(raw.get("authorAssociation") or "").upper() or None
-    admit = needs_admit_read(_login(raw), association, names, trusted, raw.get("body") or "")
+    admit = needs_admit_read(_typed_login(raw), association, names, trusted, raw.get("body") or "")
     return claim, admit
 
 

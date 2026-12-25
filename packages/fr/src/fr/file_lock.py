@@ -80,6 +80,15 @@ def _open_dir(directory: Path) -> int:
     return fd
 
 
+def _stands_in(dir_fd: int, name: str) -> bool:
+    """Whether something named *name* is in the directory *dir_fd*, a link not followed."""
+    try:
+        os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+    except OSError:
+        return False
+    return True
+
+
 def open_lock_file(path: Path) -> int:
     """A descriptor of the lock file *path*, open for writing: this user's own regular file
     with one link, made 0600 (created so when missing). Its directory is judged first
@@ -93,6 +102,9 @@ def open_lock_file(path: Path) -> int:
         except OSError as exc:
             if exc.errno in _UNSAFE_ERRNOS:
                 raise _refuse_file(path, "a link, a FIFO or a directory") from exc
+            if isinstance(exc, PermissionError) and _stands_in(dir_fd, path.name):
+                # another user's private file fails the open before it can be judged
+                raise _refuse_file(path, "a file this user cannot write") from exc
             raise
     finally:
         os.close(dir_fd)
@@ -121,11 +133,14 @@ def read_own_file(path: Path) -> bytes:
         if exc.errno in _UNSAFE_ERRNOS:
             raise _refuse_file(path, "a link, a FIFO or a directory") from exc
         raise
-    with os.fdopen(fd, "rb") as handle:
+    try:  # judged before `fdopen`, which raises on a directory and leaves the descriptor open
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():
             raise _refuse_file(path, "no regular file of this user's own")
-        return handle.read()
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(fd)
 
 
 @contextmanager

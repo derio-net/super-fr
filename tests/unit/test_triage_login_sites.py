@@ -94,6 +94,13 @@ def test_collect_s_association_shortcut_takes_a_listed_bot(login, is_bot) -> Non
     assert collect._admitted({"author": {"login": login, "is_bot": is_bot}}, LISTED)
 
 
+@pytest.mark.parametrize(("is_bot", "read"), [(True, False), (False, True), (None, True)])
+def test_the_debt_bot_s_digest_needs_no_admit_read_only_when_it_is_a_bot(is_bot, read) -> None:
+    raw = {"author": {"login": "github-actions", "is_bot": is_bot}, "body": f"{MARKER}\nbody",
+           "authorAssociation": "NONE", "labels": [{"name": "ready-fr"}]}  # fmt: skip
+    assert collect._comment_needs(raw, frozenset()) == (False, read)
+
+
 @pytest.mark.parametrize(("login", "is_bot"), NOT_BOT)
 def test_collect_s_association_shortcut_refuses_another_account(login, is_bot) -> None:
     assert not collect._admitted({"author": {"login": login, "is_bot": is_bot}}, LISTED)

@@ -452,6 +452,50 @@ def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer_and_the_bot
     assert "ignoring issue #4" not in r.output and "ignoring issue #7" not in r.output
 
 
+class _Config:
+    """A forge that serves files, and fails or serves *answer* for the triage configuration."""
+
+    def __init__(self, answer: Exception | str) -> None:
+        self.answer = answer
+
+    def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+        if path.endswith("triage.yaml") and "fr-config" not in ref:
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+        raise FakeGhError("HTTP 404: Not Found")
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "not_said"),
+    [
+        (
+            FakeGhError("HTTP 403: API rate limit exceeded, token=abc123"),
+            "rate limit exceeded",
+            "check the default ref",
+        ),
+        (
+            UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte"),
+            "check the default ref",
+            "continuation byte",
+        ),
+        ("pr_authors: {not: a list}\n", "check the default ref", "not: a list"),
+    ],
+    ids=["outage", "not utf-8", "invalid"],
+)
+def test_the_line_for_unread_pr_authors_names_the_cause(
+    answer: Exception | str, said: str, not_said: str
+) -> None:
+    """p1-r4, p1-r5: an outage is told as one, never as a configuration to fix; a file that
+    cannot be decoded is a line too, never a traceback; no secret and no file text is shown."""
+    from fr.triage.config_trust import trusted_accounts
+
+    accounts, line = trusted_accounts(_Config(answer), SLUG, None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and said in line and not_said not in line
+    assert "abc123" not in line and "\n" not in line
+
+
 def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

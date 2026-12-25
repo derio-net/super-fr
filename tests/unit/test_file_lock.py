@@ -237,6 +237,47 @@ def test_another_user_s_file_is_refused_and_left_as_it_is(native_herdr_cache, mo
     assert path.read_text() == "theirs" and _mode(path) == 0o644
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write any file")
+def test_a_file_this_user_cannot_open_is_refused_naming_it(native_herdr_cache):
+    """p1-r2: another user's 0600 or 0644 file fails the open itself, before any judgement."""
+    path = native_herdr_cache / "shared.lock"
+    path.write_text("theirs")
+    path.chmod(0o444)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it") as raised:
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("an unwritable file was locked")
+    assert str(path) in str(raised.value)
+    assert path.read_text() == "theirs" and _mode(path) == 0o444
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write any directory")
+def test_a_directory_of_the_user_s_own_it_cannot_write_is_the_os_error(native_herdr_cache):
+    """Nothing stands at the path, so there is no file to remove: the error stays its own."""
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    directory.chmod(0o500)
+    try:
+        with pytest.raises(PermissionError):
+            file_lock.open_lock_file(directory / "shared.lock")
+    finally:
+        directory.chmod(0o700)
+
+
+def test_reading_a_directory_as_a_note_is_refused_and_leaks_no_descriptor(
+    native_herdr_cache, monkeypatch
+):
+    """p1-r3: `fdopen` of a directory raises and leaves its descriptor open."""
+    path = native_herdr_cache / "note"
+    path.mkdir()
+    opened, closed = [], []
+    real_open, real_close = os.open, os.close
+    monkeypatch.setattr(os, "open", lambda *a, **k: opened.append(real_open(*a, **k)) or opened[-1])
+    monkeypatch.setattr(os, "close", lambda fd: closed.append(fd) or real_close(fd))
+    with pytest.raises(file_lock.FileLockUnsafe):
+        file_lock.read_own_file(path)
+    assert len(opened) == 1 and closed == opened
+
+
 def test_open_lock_file_returns_a_descriptor_of_the_private_file(native_herdr_cache):
     path = native_herdr_cache / "dir" / "x.lock"
     fd = file_lock.open_lock_file(path)
