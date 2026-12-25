@@ -1278,14 +1278,8 @@ class CleanLayout:
 
     def links(self) -> list[Path]:
         """Every link below the root's own directories, sorted, none followed: no artifact is
-        read or written through one, and whoever reports problems names them. In a copy made
-        from a commit the links are the commit's: a copy holds none."""
+        read or written through one, and whoever reports problems names them."""
         found: list[Path] = []
-        if self.pushed is not None or paths.snapshot_source(self.top) is not None:
-            from fr.artifacts.view import links_at
-
-            repo, tip, base = self._commit()
-            return [self.top / n for n in links_at(repo, tip, base, (FEATURES, EPICS, REPO_DIR))]
         for name in (FEATURES, EPICS, REPO_DIR):
             top = self.top / name
             if top.is_symlink():

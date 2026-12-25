@@ -391,13 +391,14 @@ def forget_copy(top: Path) -> None:
 
 def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     """The files of the placement's root at *commit*, in a directory of this process, whose
-    history is that of *pushed* (`paths.snapshot_source`). A link is left out: its text is a
-    path, which would read as an artifact (gh#2027)."""
+    history is that of *pushed* (`paths.snapshot_source`). A link is a link here too, one
+    that leads nowhere: so it is refused and named as in a checkout, never read as an artifact
+    nor as "there is none" (gh#2027)."""
     key = (str(repo), commit, base, pushed)
     if key in _LAYOUTS and _LAYOUTS[key].is_dir():
         return _LAYOUTS[key]
     prefix = f"{base}/" if base else ""
-    links = {f"{prefix}{n}" for n in links_at(repo, commit, base)}
+    links = links_at(repo, commit, base)
     names = [n for n in _ls(repo, commit, base) if n not in links]
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)
@@ -411,6 +412,10 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
         target = tmp / name.removeprefix(prefix)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(text.encode("utf-8", "surrogateescape"))
+    for name in links:
+        target = tmp / name.removeprefix(prefix)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to("a-link-fr-does-not-follow")
     paths.register_source(paths.SnapshotSource(tmp, repo, pushed, base, commit))
     _LAYOUTS[key] = tmp
     return tmp

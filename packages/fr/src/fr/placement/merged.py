@@ -42,7 +42,7 @@ and its ORDER come from its code branch's merge into the product's default ref.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -566,20 +566,20 @@ def merged_features(
     *,
     forge: MergedPrs | None = None,
     strict_refs: bool = False,
-    only: str | None = None,
+    only: Collection[str] | None = None,
 ) -> MergedView:
     """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
     R17) or not, judged against the default ref of the product repository at *product_root*;
     *forge* finds squash and rebase merges. Under `repo` there is no feature to judge: an
     empty view. A feature whose merge records are behind a link is refused, never read as
-    unmerged; with *only*, a feature's id, no other feature is judged, so another's link
+    unmerged; with *only*, ids of features, no other feature is judged, so another's link
     stops nobody (gh#2027)."""
     from fr.artifacts.layout import MERGED, layout_of
 
     layout = layout_of(where, product_root) if isinstance(where, paths.ArtifactSpace) else where
     if layout.placement == paths.REPO:
         return MergedView(None, (), (), ())
-    features = [f for f in layout.features() if only in (None, f.id)]
+    features = [f for f in layout.features() if only is None or f.id in only]
     ids = tuple(f.id for f in features)
     ref, why = default_ref(product_root)
     if ref is None:

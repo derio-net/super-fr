@@ -323,3 +323,50 @@ def test_another_features_linked_merge_records_stop_no_command_of_this_one(
     result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
     assert result.exit_code == 0, result.output
     assert "migrated: " in result.output
+
+
+@pytest.mark.parametrize("link", ["after-merge", "after-merge/merged.yaml"])
+def test_another_features_linked_merge_records_stop_no_first_write_of_this_one(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    """A write asks whether its own feature merged, and is told of that alone (review d-r12)."""
+    from fr.cli import app
+    from fr.placement.ledger import merged_or_unknown
+    from fr.placement.quiet import worktree_path
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    make(fr_root, "2026-11", "q", branch="feat/q")
+    _linked(fr_root, tmp_path, "other", link)
+    git(fr_root, "push", "-q", "origin", "fr")
+    assert worktree_path(wt) == fr_root
+    args = ["journal", "add", "--scope", "debug", "--slug", "bug", "--kind", "repro"]
+    env = {**os.environ, "FR_REPO_ROOT": str(wt)}
+    result = CliRunner().invoke(app, [*args, "--title", "t"], env=env)
+    assert result.exit_code == 0, result.output
+    from fr.artifacts.paths import space_for
+
+    assert merged_or_unknown(wt, space_for(wt), ["2026-11-q"], "q") == []
+
+
+def test_a_copy_of_the_branch_keeps_a_linked_merge_record_a_link(
+    ws: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """A reader works from a copy while the checkout holds a file of the old layout. The record
+    missing there would read as "it has not merged" (review d-r13)."""
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import KIND_DIRS, snapshot_source
+    from fr.ops.placement_writes import ops_journal
+    from fr.placement.ledger import known_merged
+    from fr.settings import SettingsError
+
+    wt, fr_root = ws
+    _linked(fr_root, tmp_path, "q", "after-merge/merged.yaml")
+    git(fr_root, "push", "-q", "origin", "fr")
+    old = fr_root / "features/feat__old" / KIND_DIRS["plan"] / "p/_meta.yaml"
+    old.parent.mkdir(parents=True)
+    old.write_text("slug: p\n")
+    assert snapshot_source(layout_for(wt, read_only=True).root) is not None
+    for ask in (lambda: known_merged(wt), lambda: ops_journal(wt, "2026-11-q--a")):
+        with pytest.raises(SettingsError, match="is a link"):
+            ask()

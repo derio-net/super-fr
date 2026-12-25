@@ -1150,10 +1150,8 @@ def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
     merge records behind a link are refused, and nothing is migrated."""
     from fr.placement.merged import merged_features
 
-    return (
-        space.feature is not None
-        and merged_features(space, repo_root, only=space.feature).get(space.feature) is not None
-    )
+    own = space.feature
+    return own is not None and merged_features(space, repo_root, only=(own,)).get(own) is not None
 
 
 def own_feature(repo_root: Path) -> Callable[[Path], bool]:

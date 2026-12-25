@@ -85,7 +85,7 @@ def known_merged(repo_root: Path, feature: str | None = None) -> bool:
         return True
     from fr.placement.merged import merged_features
 
-    return merged_features(paths.read_space(repo_root), repo_root, only=own).get(own) is not None
+    return merged_features(paths.read_space(repo_root), repo_root, only=(own,)).get(own) is not None
 
 
 def own_merged(repo_root: Path) -> LedgerTarget | None:
@@ -157,7 +157,7 @@ def merged_or_unknown(
     *unmerged*, what to do if the feature has in fact not merged."""
     from fr.placement.merged import NO_FORGE, forge_for, merged_features
 
-    view = merged_features(space, repo_root)
+    view = merged_features(space, repo_root, only=fids)
     merged = [fid for fid in fids if view.get(fid) is not None]
     if merged:
         return merged
@@ -172,7 +172,9 @@ def merged_or_unknown(
             f"{branch or 'it'} on {on}, and the forge, which alone finds a squash merge, "
             f"was {why}; nothing was written. Make the forge readable and retry.{then}"
         )
-    view = merged_features(space, repo_root, forge=forge)
+    view = merged_features(space, repo_root, forge=forge, only=fids)
+    if view.forge == "not read":  # nothing to ask it about *fids*: can it be read at all?
+        view = merged_features(space, repo_root, forge=forge)
     if view.forge != "read":
         raise LedgerRefused(
             f"cannot tell whether {name} has merged: git finds no merge of "
