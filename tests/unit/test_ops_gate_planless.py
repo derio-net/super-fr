@@ -17,7 +17,16 @@ import pytest
 import typer
 from fr.ops.gate import Gate, GateTarget, HostGateState, run
 
-from tests.unit.test_ops_gate import HEAD, PRIMARY, REPO, FakeForge, FakeHost, FakePrompt, FakeTree
+from tests.unit.test_ops_gate import (
+    HEAD,
+    PRIMARY,
+    REPO,
+    FakeForge,
+    FakeHost,
+    FakePrompt,
+    FakeTree,
+    auto_remote,
+)
 from tests.unit.test_ops_run_source import _commit, fix  # noqa: F401 — the fixture
 
 BRANCH = "chore/ops-r"
@@ -96,7 +105,12 @@ def _gate(root: Path, cli: Any, forge: FakeForge) -> tuple[Gate, Host, Tree, lis
                         primary=PRIMARY, debug_journal="bug")  # fmt: skip
     said: list[str] = []
     state = HostGateState(root.parent / "gate-state" / "r.json")
-    return Gate(target, host, forge, FakePrompt(), said.append, state), host, tree, said
+    return (
+        Gate(target, host, forge, FakePrompt(), said.append, state, auto_remote()),
+        host,
+        tree,
+        said,
+    )
 
 
 @pytest.fixture()

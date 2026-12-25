@@ -53,8 +53,10 @@ def _planless(
     so it never runs on the default branch."""
     from fr.artifacts import paths
     from fr.commands.gate_cmd import resolve_target
+    from fr.ghclient import UnsupportedForgeOperation
     from fr.git import git_answer, remote_default_ref
     from fr.hostclient import FORGE_ERRORS
+    from fr.ops.gate import unsupported_refusal
     from fr.run.followup import is_debug
     from fr.tester.post import PostWalk, PostWalkError, walk
 
@@ -70,7 +72,7 @@ def _planless(
                 "under the repo placement the outcomes are committed in this checkout: run it "
                 f"in a workspace of its own (`fr isolation up --branch chore/archive-{state.run}`)"
             )
-    repo, host = resolve_target(None, None, root)
+    repo, _ = resolve_target(None, None, root)
 
     def gate_pass(argv: list[str]) -> int:
         code, out = HostCheckout(root).fr(argv)
@@ -78,11 +80,15 @@ def _planless(
             typer.echo(out.rstrip())
         return code
 
-    forge = _forge(f"https://{host}/{repo}")
+    forge = _forge(root)
+    if yes and (why := unsupported_refusal(forge)) is not None:
+        _refuse(why)
     prompt = _prompt() if yes else None
     w = PostWalk(root=root, state=state, repo=repo, pr=pr, forge=forge, prompt=prompt,
                  say=typer.echo, gate_pass=gate_pass)  # fmt: skip
-    refused: tuple[type[Exception], ...] = (PostWalkError, *FORGE_ERRORS)
+    refused: tuple[type[Exception], ...] = (
+        PostWalkError, *FORGE_ERRORS, UnsupportedForgeOperation,
+    )  # fmt: skip
     try:
         code = walk(w)
     except refused as exc:
@@ -195,6 +201,9 @@ def gate(
         stealth_ref=located.stealth_ref,
         feature_root=located.feature_root,
     )
+    forge = _forge(root)
+    if yes and (why := ops_engine.unsupported_refusal(forge, engine.TesterForge)) is not None:
+        _refuse(why)
     if reset_step is not None and not yes:
         _refuse("--reset-step changes the walker's state, so it needs --yes; nothing done")
     tester = HostTesterState(tester_state_path(target.primary, state.run))
@@ -212,11 +221,11 @@ def gate(
     g = engine.TesterGate(
         target,
         HostCheckout(target.primary),
-        _forge(f"https://{host}/{repo}"),
+        forge,
         prompt,
         typer.echo,
         ops_engine.HostGateState(ops_engine.gate_state_path(target.primary, state.run)),
-        remote=_remote_gate(target.primary, prompt),
+        _remote_gate(target.primary, prompt),
         root=root,
         ops_post=devops,
         tester=tester,
@@ -225,10 +234,16 @@ def gate(
         record_artifact_pin(g, artifact_pin, _refuse)
         return
     if not yes:
+        from fr.ghclient import UnsupportedForgeOperation
+        from fr.hostclient import FORGE_ERRORS
+
+        unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
         try:
             lines = engine.preview(g)
         except ops_engine.StageFailed as exc:
             _refuse(exc.why)
+        except unread as exc:
+            _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
             typer.echo(line)
         return

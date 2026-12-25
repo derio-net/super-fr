@@ -205,9 +205,12 @@ def _refuse_on_blockers(
         _refuse(f"run {state.run}: its exit cannot be read: {exc}")
     devops = GateInstance.parse(gate).gate == OPS
     if blockers:
+        from fr.run.closeout import ops_commands
+
+        cmds = ops_commands(root, state)
         lines = "\n".join(f"  {b}" for b in blockers)
         where = (
-            f"through the DevOps stage (`fr ops gate --run {state.run}`)"
+            f"through `{(cmds.after_merge or (cmds.gate,))[0]}`"
             if devops
             else "(`fr closeout outcome`, `fr acceptance set-status --walk`)"
         )

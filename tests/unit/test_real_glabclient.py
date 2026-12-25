@@ -748,14 +748,15 @@ def test_pr_view_says_unknown_until_gitlab_has_checked(monkeypatch, over: dict, 
     assert (view["mergeable"], view["merge_state"]) == want
 
 
-def test_pr_view_never_names_a_forks_head_as_the_repos(monkeypatch) -> None:
-    assert _view(monkeypatch, source_project_id=4)["head_repo"] == ""
+@pytest.mark.parametrize("source", [4, None], ids=["fork", "deleted-fork"])
+def test_pr_view_never_names_a_forks_head_as_the_repos(monkeypatch, source: int | None) -> None:
+    assert _view(monkeypatch, source_project_id=source)["head_repo"] == ""
 
 
 @pytest.mark.parametrize(
     "over",
     [{"sha": None}, {"sha": "abc"}, {"iid": 8}, {"state": "odd"}, {"target_branch": ""},
-     {"draft": None}, {"labels": "gate:x"}, {"source_project_id": None}],
+     {"draft": None}, {"labels": "gate:x"}, {"source_project_id": ...}],
     ids=lambda o: next(iter(o)) + repr(next(iter(o.values()))),
 )  # fmt: skip
 def test_pr_view_refuses_an_answer_it_cannot_read(monkeypatch, over: dict) -> None:

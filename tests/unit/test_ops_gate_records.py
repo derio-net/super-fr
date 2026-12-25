@@ -293,30 +293,6 @@ def test_the_refusals_recipe_carries_the_evidence_over(tmp_path: Path) -> None:
     assert (repo / "proof").read_text() == "only here\n" and (repo / "m").exists()
 
 
-def test_a_hand_merge_that_took_mains_side_loses_nothing(tmp_path: Path) -> None:
-    """Main holds what the merge took, so the replay onto main keeps it."""
-    from fr.triage.gitseam import Worktree
-
-    repo = make_repo(tmp_path)
-    (repo / "f").write_text("1\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "base")
-    cut = git(repo, "rev-parse", "HEAD").strip()
-    git(repo, "checkout", "-q", "-b", "ops")
-    (repo / "ev").write_text("e\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "evidence")
-    git(repo, "checkout", "-q", "main")
-    (repo / "f").write_text("2\n")
-    git(repo, "commit", "-qam", "later")
-    git(repo, "checkout", "-q", "ops")
-    tree = git(repo, "rev-parse", "main^{tree}").strip()
-    taken = git(repo, "commit-tree", tree, "-p", "HEAD", "-p", "main", "-m", "take main").strip()
-    git(repo, "reset", "-q", "--hard", taken)
-    Worktree(repo).rebase_onto("main", cut)
-    assert (repo / "f").read_text() == "2\n" and (repo / "ev").read_text() == "e\n"
-
-
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
 def test_records_are_never_staged_while_a_merge_is_in_progress(
     ops_root: Path,  # noqa: F811

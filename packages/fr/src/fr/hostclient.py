@@ -321,10 +321,11 @@ def client_for_url(url: str) -> GhClient:
     the URL's path shape (else its hostname), and a host only when it is not a
     recognized SaaS domain (spec 2026-10-06-forge-remainder §4.D). For callers
     holding a URL and no checkout: the triage batch verbs, `gate_cmd`,
-    `release_cmd`, `ops_gate_cmd` and `fr.cloud`.
+    `release_cmd` and `fr.cloud`.
 
     A self-hosted GitLab URL with no MR path shape still reads as github
-    here; triage facts are GitHub-only, so it cannot arise from them."""
+    here; triage facts are GitHub-only, so it cannot arise from them. A caller with
+    the checkout in hand uses `client_for_repo` instead."""
     return client_for_backend(
         _hosts.backend_for_url(url),
         host=_hosts.self_hosted_hostname(urlparse(url).hostname),
@@ -378,3 +379,20 @@ def client_for(repo_root: Path) -> GhClient:
             client.relationship_host = _hosts.origin_hostname(repo_root)
         return guard(client, repo_root)
     return guard(client_for_backend(backend, host=_hosts.host_for(repo_root)), repo_root)
+
+
+def client_for_repo(repo_root: Path) -> GhClient:
+    """The client for the forge the checkout at `repo_root` declares, for a caller that names
+    the repo in every call (`--repo OWNER/REPO`) instead of letting the CLI read the remote.
+
+    As `client_for`, plus GitHub's own instance: a `gh` call that names its repo reads no
+    remote, so without the host a GitHub Enterprise repo would be looked up on github.com.
+    The host is the declared one, else the origin's (an unknown one, such as an SSH alias, is
+    refused by the trust gate). Rebuilding a bare `https://host/repo` for `client_for_url`
+    instead would lose the declared backend (gh#2094)."""
+    if _hosts.detect_backend(repo_root) != "github":
+        return client_for(repo_root)
+    from fr.placement.forge_guard import guard
+
+    host = _hosts.declared_host(repo_root) or _hosts.origin_hostname(repo_root)
+    return guard(client_for_backend("github", host=host), repo_root)

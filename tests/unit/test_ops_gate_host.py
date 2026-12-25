@@ -254,22 +254,25 @@ def unread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def _in_a_container(monkeypatch: pytest.MonkeyPatch) -> None:
-    kwdefaults = {**(ops_profile.in_ops_profile.__kwdefaults__ or {}), "evidence": lambda: True}
+def _container(monkeypatch: pytest.MonkeyPatch, inside: bool) -> None:
+    kwdefaults = {**(ops_profile.in_ops_profile.__kwdefaults__ or {}), "evidence": lambda: inside}
     monkeypatch.setattr(ops_profile.in_ops_profile, "__kwdefaults__", kwdefaults)
 
 
 def test_apply_in_a_container_names_the_failed_read(
     unread: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _in_a_container(monkeypatch)
+    _container(monkeypatch, True)
     result = runner.invoke(app, ["ops", "apply", "x", "--plan", PLAN_REL, "--yes"])
     assert result.exit_code == 2, result.output
     assert "the ops profiles cannot be read" in result.output
     assert "fr isolation up" not in result.output
 
 
-def test_apply_outside_a_container_gives_the_route_and_the_failed_read(unread: Path) -> None:
+def test_apply_outside_a_container_gives_the_route_and_the_failed_read(
+    unread: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _container(monkeypatch, False)
     result = runner.invoke(app, ["ops", "apply", "x", "--plan", PLAN_REL, "--yes"])
     assert result.exit_code == 2, result.output
     assert "fr isolation up --profile" in result.output
@@ -277,7 +280,7 @@ def test_apply_outside_a_container_gives_the_route_and_the_failed_read(unread: P
 
 
 def test_status_warns_with_the_failed_read(unread: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _in_a_container(monkeypatch)
+    _container(monkeypatch, True)
     result = runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])
     assert "the ops profiles cannot be read" in result.output
     assert "not inside an ops profile" not in result.output

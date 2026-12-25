@@ -725,6 +725,71 @@ def _devops_stage_finished(repo_root: Path, run_id: str) -> bool:
     return last in HostGateState(gate_state_path(repo_root, run_id)).stages()
 
 
+@dataclass(frozen=True)
+class OpsCommands:
+    """What the operator runs for an ops-gated run (gh#2195). A planned run has one command
+    for its whole stage. A planless one is served only its `ops-pre` unit by `fr ops gate`,
+    and its post-merge ops run through `fr ops apply --run` and pass through `fr gate pass`."""
+
+    gate: str | None
+    after_merge: tuple[str, ...] = ()
+
+
+def ops_commands(repo_root: Path, state: RunState) -> OpsCommands:
+    """The one place an ops-gated run's commands are written for a hand-off or a brief."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, gate_of
+    from fr.ops.load import OpsLoadError
+    from fr.run.followup import is_planless
+    from fr.verification.exit import run_exit
+    from fr.verification.spec_section import SectionError
+
+    command = f"fr ops gate --run {state.run}"
+    if not is_planless(state):
+        return OpsCommands(command)
+    pre = f"{command} --gate {PRE_MERGE_GATE}"
+    try:
+        gates = sorted(map(str, run_exit(repo_root, state).gates))
+    except AcceptanceError, OpsLoadError, SectionError, OSError:
+        return OpsCommands(pre)  # which units it owes cannot be told: the gate names the cause
+    from fr.ops.gate import pr_number
+
+    pr = pr_number(_emitted(state, "pr"))
+    named = f" --pr {pr}" if pr is not None else ""
+    passes = tuple(
+        f"fr gate pass{named} --gate {g} --run {state.run} --notes '<what passed it>' --yes"
+        for g in gates
+        if gate_of(g) == POST_MERGE_OPS_GATE
+    )
+    apply = (f"fr ops apply --run {state.run} --phase post-merge",) if passes else ()
+    return OpsCommands(pre if PRE_MERGE_GATE in gates else None, (*apply, *passes))
+
+
+def _planless_ops_lines(commands: OpsCommands) -> list[str]:
+    """The DevOps brief's instructions for a fix with no plan."""
+    lines = [
+        "",
+        "This run is a fix with no plan, so the DevOps stage runs only its pre-merge unit.",
+    ]
+    if commands.gate is not None:
+        lines += [
+            "",
+            "Before the merge, at a terminal on the harness host (it previews without --yes and",
+            "acts with it):",
+            "",
+            f"    {commands.gate}",
+        ]
+    if commands.after_merge:
+        lines += [
+            "",
+            "After the PR merges, run its post-merge ops in an ops workspace, then pass each gate",
+            "it owes from the base clone:",
+            "",
+            *(f"    {c}" for c in commands.after_merge),
+        ]
+    return lines
+
+
 def devops_brief(repo_root: Path, state: RunState) -> str:
     """The DevOps brief `fr pickup --run` prints instead of the close-out brief for a run
     whose effective gates include `ops-post` (R16). The stage owns the merge check and the
@@ -736,6 +801,7 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
             f"{state.cursor!r}, not a done `deliver`"
         )
     from fr.run.dod import dod_section
+    from fr.run.followup import is_planless
 
     pr = _emitted(state, "pr") or "(no PR recorded)"
     dod_text, dod = dod_section(repo_root, state)
@@ -786,6 +852,9 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
         value = _emitted(state, name)
         if value:
             lines.append(f"{name}: {value}")
+    commands = ops_commands(repo_root, state)
+    if is_planless(state):
+        return "\n".join([*lines, *_planless_ops_lines(commands), "", *dod_text])
     lines += [
         "",
         "This run's effective gates include an ops gate (`ops-pre`, `ops-post`), so its",
@@ -799,7 +868,7 @@ def devops_brief(repo_root: Path, state: RunState) -> str:
         "Run, at a terminal on the harness host (it refuses a non-interactive shell; it",
         "previews without --yes and acts with it):",
         "",
-        f"    fr ops gate --run {state.run}",
+        f"    {commands.gate}",
         "",
         "Judgement (reading OPEN reasons, attesting vs writing a check, confirming the",
         "merge): the fr-devops-gate skill.",

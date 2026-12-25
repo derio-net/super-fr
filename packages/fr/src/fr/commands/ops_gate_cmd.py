@@ -39,11 +39,11 @@ def _interactive() -> bool:
     return is_interactive()
 
 
-def _forge(url: str) -> Any:
-    """The forge adapter for *url*; a seam for tests."""
-    from fr.hostclient import client_for_url
+def _forge(root: Path) -> Any:
+    """The adapter for the forge the checkout at *root* declares; a seam for tests."""
+    from fr.hostclient import client_for_repo
 
-    return client_for_url(url)
+    return client_for_repo(root)
 
 
 def _prompt() -> Any:
@@ -427,9 +427,12 @@ class HostCheckout:
 
 
 def _profile(root: Path, named: str | None) -> str:
-    from fr.ops.profile import ops_profiles
+    from fr.ops.profile import ProfilesUnreadError, ops_profiles
 
-    names = ops_profiles(root)
+    try:
+        names = ops_profiles(root)
+    except ProfilesUnreadError as exc:
+        _refuse(f"{exc}; nothing done")
     if named is not None:
         if named not in names:
             _refuse(
@@ -583,28 +586,32 @@ def gate(
     g = engine.Gate(
         target,
         HostCheckout(target.primary),
-        _forge(f"https://{host}/{repo}"),
+        _forge(root),
         prompt,
         typer.echo,
         engine.HostGateState(engine.gate_state_path(target.primary, state.run)),
-        remote=_remote_gate(target.primary, prompt),
+        _remote_gate(target.primary, prompt),
     )
     if artifact_pin is not None:
         record_artifact_pin(g, artifact_pin, _refuse)
         return
+    if yes and (why_not := engine.unsupported_refusal(g.forge)) is not None:
+        _refuse(why_not)
     if unit != "ops-pre":  # the post-merge unit and the whole-stage run (review p3-r1)
         g.order = _landing_order(g)
         g.skip = (before, why or "") if before is not None else None
     if unit is None:  # every unit the whole-stage run reaches is one the profile serves
         g.serves = _served_by(profiles, chosen)
     if not yes:
+        from fr.ghclient import UnsupportedForgeOperation
         from fr.hostclient import FORGE_ERRORS
 
+        unread: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
         try:
             lines = engine.preview(g)
         except engine.StageFailed as exc:  # an unread label set, a refused read: named
             _refuse(exc.why)
-        except FORGE_ERRORS as exc:  # the forge could not be read: named, never a traceback
+        except unread as exc:  # the forge could not be read: named, never a traceback
             _refuse(f"cannot read PR #{pr} of {repo} on {host}: {exc}; nothing done")
         for line in lines:
             typer.echo(line)
@@ -660,12 +667,12 @@ def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]
 
 def _ops_profiles(root: Path) -> dict[str, Any]:
     """The declared profiles; unreadable refuses, never "serves every gate"."""
-    from fr.isolation.types import profiles_config
+    from fr.ops.profile import ProfilesUnreadError, declared_profiles
 
     try:
-        return dict((profiles_config(root) or {}).get("profiles") or {})
-    except Exception as exc:  # noqa: BLE001
-        _refuse(f"the ops profiles cannot be read ({exc}); nothing done")
+        return declared_profiles(root)
+    except ProfilesUnreadError as exc:
+        _refuse(f"{exc}; nothing done")
 
 
 def _refuse_unserved(root: Path, profile: str, unit: str) -> None:

@@ -399,7 +399,8 @@ what you trusted is what runs. Change either, and the stage asks for trust again
 
 - It cannot make an op safe. It shows `undo:` and `side_effects:` at confirmation. A
   mutating op also needs `--yes-mutating` when there is no terminal.
-- On a forge fr cannot label through, stage 2 stops and names the label to add by hand.
+- On GitLab and Gitea, `--yes` stops before anything runs and names what fr cannot do there
+  yet. On GitLab the preview works.
   Add it, then run the command again.
 - `gate:tester` and `gate:ops-post` are separate. Passing one does not pass the other.
 - The repo's settings (`fr settings show`) can remove the stage entirely. Under
