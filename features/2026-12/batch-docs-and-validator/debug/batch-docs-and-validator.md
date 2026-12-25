@@ -105,3 +105,8 @@ The skill and both mirrors say check keeps no record, so findings recur.
 ### d-r5-resolved · finding [fixed] · resolves d-r5: A module docstring still says adopt renames the branch
 
 The docstring says adopt renames no branch under quiet and stealth.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved-2 created=2026-12-25T15:24:33+00:00 state=fixed resolves=d-r6 answered_by=operator -->
+### d-r6-resolved-2 · finding [fixed] · resolves d-r6: The help of fr triage claim list and origins check says Always exits 0
+
+The operator chose to fix it here. Both helps name exit 2 for missing or unreadable facts.
