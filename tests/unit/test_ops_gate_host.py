@@ -297,7 +297,10 @@ def test_a_blocked_ops_pass_names_a_command_that_closes_the_op(
     state = _planless() if planless else _planned(tmp_path, ops=True)
     with pytest.raises(typer.Exit):
         _refuse_on_blockers(tmp_path, state, "ops-post@prod")
-    assert command in " ".join(capsys.readouterr().err.split())
+    err = " ".join(capsys.readouterr().err.split())
+    assert command in err
+    # under `repo` only the ops workspace holds the evidence, so a pass elsewhere loops
+    assert ("then pass again on the host, from that workspace's worktree" in err) is planless
 
 
 def test_a_planned_runs_command_names_no_unit(tmp_path: Path) -> None:

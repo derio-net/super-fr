@@ -207,9 +207,10 @@ def _refuse_on_blockers(
     if blockers:
         from fr.run.followup import is_planless
 
+        planless = devops and is_planless(state)
         stage = (
             f"with `fr ops apply <op> --run {state.run} --yes` in an ops workspace"
-            if is_planless(state)
+            if planless
             else f"through the DevOps stage (`fr ops gate --run {state.run}`)"
         )
         lines = "\n".join(f"  {b}" for b in blockers)
@@ -217,6 +218,7 @@ def _refuse_on_blockers(
         _refuse(
             f"run {state.run}'s {gate} gate is still held by its recorded evidence "
             f"(nothing was probed):\n{lines}\nclose them {where}, then pass again"
+            + (" on the host, from that workspace's worktree" if planless else "")
         )
     owns = (
         "every op, ops-post step and ops-post row"

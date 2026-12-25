@@ -358,7 +358,7 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
             f"`{walker_command(earlier, run)}`"
             if gate_of(earlier) == "tester"
             else f"`fr ops apply <op> --run {run} --yes` in an ops workspace for each of its ops, "
-            f"then `fr gate pass --pr {w.pr} --gate {earlier} --run {run} --notes '<what passed "
+            f"then, on the host from that workspace's worktree, `fr gate pass --pr {w.pr} --gate {earlier} --run {run} --notes '<what passed "
             "it>' --yes`"
         )
         raise PostWalkError(f"{earlier} is owed and comes before {mine}; pass it first: {how}")
