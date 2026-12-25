@@ -168,3 +168,8 @@ unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hi
 
 <!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-25T10:56:19+00:00 state=open review_scope=in -->
 ### d-r13 · finding [open] (reviewer: in scope) · a quoted MV to an absolute workspace path, the form omp asks for with spaced paths, is refused from a base-clone cwd or an unknown base; origin/main allowed it
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-25T10:56:39+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: a quoted MV to an absolute workspace path, the form omp asks for with spaced paths, is refused from a base-clone cwd or an unknown base; origin/main allowed it
+
+1
