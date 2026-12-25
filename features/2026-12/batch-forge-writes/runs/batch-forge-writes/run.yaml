@@ -548,8 +548,12 @@ steps:
             code_tree: 3e10a6d903c32e2bf8f38f31160f97a73907293d9e97772e1bb02a31e543caeb
             changes: []
             predecessor: d4aa48bde93d46118768ac59dd57a0ffe94a6e3db61ccd6b42ae0c0844908041
-            revision: b7a62a83aa2cbf8ad0a6adcc941cc45be5c6ef52d2d4026d8b8584780ce1943a
-            transitions: []
+            revision: 372f446a583abb6896434afe9f6d60695406ded2a4981b3a8068bf56662651a9
+            transitions:
+            - predecessor: b7a62a83aa2cbf8ad0a6adcc941cc45be5c6ef52d2d4026d8b8584780ce1943a
+              event: claim
+              results: {}
+          agent: ForgeWritesPhaseReview4
           harness: omp
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
   journal-check:
