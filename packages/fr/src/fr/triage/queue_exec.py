@@ -1446,12 +1446,13 @@ def read_slots(
     rep = replay(record)
     standing = [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]
     for combo in standing:
+        absent = False
         try:
             checks = client.commit_checks(repo, combo.tip)  # R35a: CI tests the release commit
         except FORGE_ERRORS as exc:
             if not no_such_commit(exc):
                 raise
-            checks = []  # its push did not go through (`resume` tries it again): no CI yet
+            checks, absent = [], True  # its push did not go through (`resume` tries it again)
         tested = combo.sha if combo.chain else combo.tip  # R52: a release train's tip
         verdict, late = slot_check(
             checks, required,
@@ -1471,10 +1472,18 @@ def read_slots(
                 if combo.sha not in recorded:  # the audit event is written once (R10)
                     proofs[combo.sha] = proof
         out[tested] = verdict
+        waited = now - built_at.get(tested, now)
+        if absent:  # no workflow could run: the push is what is missing, not a check
+            if verdict.verdict == "pending" and waited >= timedelta(minutes=wait_minutes):
+                needs.append(
+                    f"{repo}: slot {combo.slot}'s combination {tested[:12]} is not on the forge "
+                    f"{wait_minutes} min after it was built: its push did not go through; the "
+                    f'driver\'s line "slot {combo.slot} was not re-pushed" says why'
+                )
+            continue
         reported = {str(c.get("name")) for c in checks}
         missing = [n for n in late if n not in reported]
         cancelled = [n for n in late if n in reported]
-        waited = now - built_at.get(tested, now)
         if not (combo.chain or required or checks) and waited > timedelta(minutes=wait_minutes):
             # review d-r12: with no required check named, nothing above is ever late
             needs.append(f"{repo}: no check reported on the release {tested[:12]} within "

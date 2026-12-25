@@ -273,6 +273,32 @@ def test_the_need_for_a_cancelled_check_says_it_was_cancelled() -> None:
     assert "did not report" in missing and "fr-queue/**" in missing
 
 
+def test_the_need_for_a_slot_the_forge_never_received_names_the_push() -> None:
+    """Its push was refused, so no workflow could run: the wait must not blame one."""
+    from fr.gh import GhError
+    from fr.triage.queue_exec import read_slots
+
+    class Forge:
+        def commit_checks(self, repo: str, sha: str) -> list[dict[str, Any]]:
+            raise GhError(f"gh: No commit found for SHA: {sha} (HTTP 422)")
+
+        def required_check_names(self, repo: str, base: str) -> list[str]:
+            return []
+
+    built = {"kind": "queue_built", "at": "2026-11-20T10:00:00Z", "slot": 1,
+             "sha": "c" * 40, "entry": {"batch": "a"}, "head": "h" * 40, "patch_id": "p",
+             "base": "m" * 40}  # fmt: skip
+    record = _record({"kind": "queue_open", "at": "2026-11-20T09:00:00Z"}, built)
+    at = datetime(2026, 11, 20, 10, tzinfo=UTC)
+    for required in (["test"], []):
+        for waited, said in ((59, 0), (60, 1)):
+            now = at + timedelta(minutes=waited)
+            out, needs, _ = read_slots(Forge(), REPO, record, required, now=now, wait_minutes=60)
+            assert out["c" * 40].verdict == "pending" and len(needs) == said
+            assert all("slot 1" in n and "push did not go through" in n for n in needs)
+            assert not any("workflow" in n for n in needs)
+
+
 # ------------------------------------------------------------------ landing method (R2)
 
 
