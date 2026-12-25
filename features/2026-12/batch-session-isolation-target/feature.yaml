@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/batch-session-isolation-target
 base: fa80659f2dcdb84005b0597d2ec71d0053c1b0ba
+heads:
+- 41d2de157f142c216d47235f082e3e34aa39c95e
