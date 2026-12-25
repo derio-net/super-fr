@@ -159,3 +159,8 @@ Both pages state the exceptions.
 ### d-r14-resolved · finding [fixed] · resolves d-r14: the vanished-worktree test claims the profile is entered after `down` but only checks _up_target's type, so it would pass if `down` left git's registration behind; assert the registration is gone
 
 The test asserts git no longer lists the worktree after `down`.
+
+<!-- fr:journal kind=review scope=debug id=review-debug created=2026-12-25T07:38:36+00:00 -->
+### review-debug · review · Independent review of the final head: nothing raised
+
+IsolationTargetReviewFive read origin/main...HEAD at f5e0c8fd97, the declaration included, and raised none. Four earlier reviews of earlier heads raised d-r1 to d-r14: d-r6 was fixed on the operator's word, d-r12 is out of scope, the rest are fixed.

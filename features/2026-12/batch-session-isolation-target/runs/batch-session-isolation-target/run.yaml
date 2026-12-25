@@ -3,7 +3,7 @@ run: 2026-12-batch-session-isolation-target
 workflow: fr-debugging@2
 branch: fix/batch-session-isolation-target
 started: '2026-12-25T03:31:44+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -104,8 +104,8 @@ steps:
         evidence:
           followup: d3e6039c0695c29b413d9587c07e6761511f2379c3ca8f849cad7d80b542e9be
   review:
-    state: running
-    at: '2026-12-25T06:35:10+00:00'
+    state: done
+    at: '2026-12-25T07:38:40+00:00'
     units:
       step/review:
         attempts:
@@ -462,8 +462,17 @@ steps:
             predecessor: b05cc5e9ecd630a18f4ebc0c59671d8cf34d76c39202c519d96f8b3d767ebeba
             revision: d16d3536be581d5bfb554f3555b0515800d50080af2c10eb3685c3ea899d798e
             transitions: []
+            receipt: 9b922ffdcb6ec8fefd7cffadd362d9fdcda244304e6c053274eebe24e5c0768f
+            results:
+              debug: 207f0bf7fa0e464aa3db976b6434f884711d6a6806bc29909e2c0c1b832e0583
           harness: omp
           session: b36948f0-f2e8-48a2-b989-f216285777e6
+          returned: '2026-12-25T07:38:39+00:00'
+          outcome: done
+        evidence:
+          review: review-debug
+          reviewer: IsolationTargetReviewFive
+          findings: fix-2069,fix-2067,d-r6,d-r1,d-r2,d-r3,d-r4,d-r5,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14
   deliver:
     state: pending
 execution:
