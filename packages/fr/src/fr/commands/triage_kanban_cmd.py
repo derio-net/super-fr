@@ -904,7 +904,9 @@ def batches_command(
     watch: Annotated[
         bool,
         typer.Option(
-            "--watch", help="Re-collect and re-render every --interval seconds until interrupted."
+            "--watch",
+            help="Every --interval seconds, re-collect and re-render when something changed or 15 "
+            "minutes have passed, until interrupted.",
         ),
     ] = False,
     interval: Annotated[
@@ -960,7 +962,9 @@ def board_command(
     watch: Annotated[
         bool,
         typer.Option(
-            "--watch", help="Re-collect and re-render every --interval seconds until interrupted."
+            "--watch",
+            help="Every --interval seconds, re-collect and re-render when something changed or 15 "
+            "minutes have passed, until interrupted.",
         ),
     ] = False,
     interval: Annotated[

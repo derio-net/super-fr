@@ -20,6 +20,8 @@ covers:
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/triage/batch_dispatch.py
   - packages/fr/src/fr/triage/batch_preflight.py
+  - packages/fr/src/fr/triage/pacing.py
+  - packages/fr/src/fr/triage/probe.py
   - docs/cloud-setup.md
 ---
 
@@ -315,7 +317,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     until every `ops-post` instance of that batch's PR has passed. After it lands, **Needs you
     now** names `fr ops gate --run <id>`, where the id is the name of the run's cursor file.
 
-    **How you see the queue.** Each pass prints one line for each repo it reads: the base, then each
+    **How you see the queue.** Each pass prints one line for each repo it reads that has a batch or a pull request you
+    added: the base, then each
     pull request the queue knows with exactly one state, then what has landed. The states
     are a closed set:
 
@@ -660,7 +663,7 @@ it again: you approved those changes, not a branch.
 The driver hands a real merge conflict back to the batch's session when that session is
 idle or done. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
-request that the queue holds in a slot is left to the queue, which rebases or ejects it. The try is a trial merge with the default
+request that the queue holds in a slot is left to the queue, which builds its combination again or ejects it. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules
 for version files and lock files, so one that the driver would resolve is not a conflict. It
 also sorts the conflicts as the queue's build does: a `reviewed:` stamp is not a conflict.

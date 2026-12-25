@@ -1931,7 +1931,11 @@ class QueueExecutor:
         records = list(history) or [record]
         for c in [*rep.combos.values(), *([rep.release_train] if rep.release_train else [])]:
             ref = slot_ref(p.scope, c.slot)
-            held = p.checkout.remote_sha(ref)
+            try:
+                held = p.checkout.remote_sha(ref)
+            except GitError as exc:  # said for this slot: what the others got is kept
+                lines.append(f"queue-build {p.repo}: slot {c.slot} could not be read: {exc}")
+                continue
             if held == c.tip:
                 continue
             if not p.checkout.has_commit(c.tip):

@@ -10,9 +10,9 @@
   without it, it prints what it would do and writes nothing.
 - `suggest` prints candidate groupings and writes nothing.
 - `adopt` puts a session already running (started by hand) under the wave
-  driver as an existing batch: it renames the session's branch to the batch
-  branch, supersedes an open PR, labels the runner tab, records a dispatch and
-  marks the members (spec 2026-10-06-triage-batch-adopt).
+  driver as an existing batch: one on the batch branch, or one on the default
+  branch, which it moves to a new fr workspace. It labels the runner tab, records
+  a dispatch and marks the members (spec 2026-10-06-triage-batch-adopt).
 - `dispatch` hands a batch to a run-capable runner as one `unit="run"` item
   (§3.C), reserving its version (§3.D) and making it visible on the forge
   (§3.E); `--repair` redoes only the forge writes.

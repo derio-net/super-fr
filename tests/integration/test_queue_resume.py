@@ -405,6 +405,29 @@ def test_a_slot_another_writer_moved_is_never_overwritten_by_a_rebuild(tmp_path:
     assert len(d.events(QueueSlotLostEvent)) == 1
 
 
+def test_a_slot_git_cannot_read_hides_nothing_resume_did_for_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lines are what makes the driver read the record again: lost, the slot just pushed
+    is judged by its build's age."""
+    from fr.triage.gitseam import GitError
+
+    d = _driver(tmp_path)
+    d.one_pass()  # both slots built and pushed
+    checkout, real = d.executor.ports.checkout, d.executor.ports.checkout.remote_sha
+
+    def remote_sha(ref: str) -> str | None:
+        if ref == slot_ref(SCOPE, 2):
+            raise GitError("timed out")
+        return None if ref == slot_ref(SCOPE, 1) else real(ref)
+
+    monkeypatch.setattr(checkout, "remote_sha", remote_sha)
+    monkeypatch.setattr(checkout, "push_leased", lambda *a, **kw: None)
+    lines = d.executor.resume(d.records[-1], d.records)
+    assert ["re-pushed" in line for line in lines] == [True, False], lines
+    assert "slot 2 could not be read: timed out" in lines[1]
+
+
 def test_resume_never_repushes_over_a_slot_another_writer_moved(tmp_path: Path) -> None:
     d = _driver(tmp_path)
     d.kill_on = lambda e: isinstance(e, QueueBuiltEvent)
