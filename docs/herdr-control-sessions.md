@@ -251,7 +251,8 @@ accept that a draft is discarded. A recovery needs no flag, because the source p
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
 The driver does not restart a session that it started in this pass or in the last 10
 minutes. Such a session is a dispatch, a close-out, a fresh conflict session or a
-replacement.
+replacement. When a batch is finished, the driver closes all of these that it started for
+the batch, a conflict session too. It leaves one that is working or blocked for a later pass.
 `fr-herdr restart-idle` also skips a Claude pane whose `claude` process is younger than 10
 minutes, and reports `fresh`. When it cannot read the age of the process, it skips the pane
 and reports `age unreadable`. Use `--grace SECONDS` to change the time, or `--grace 0` to

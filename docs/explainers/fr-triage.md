@@ -131,6 +131,15 @@ before naming it explicitly with `--dir`. Retry the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 
+Only a scope that covers the repo can hold its move: the repo's own, its owner's, or a
+group that lists it. fr also reads a scope when it cannot tell what the scope covers.
+Such a scope may keep its state in a repo that fr cannot read, for example one that was
+deleted. fr then refuses, because "not found" does not prove that nothing is in flight.
+The refusal names each scope directory that recorded the state repo. If that repo is gone
+for good, move each named directory out of `~/.cache/fr/triage/`. That retires the scope
+and keeps its files. When the repo's own settings name the state repo, the refusal names
+the `triage.state_repo` setting instead: change it there.
+
 ## Which files hold the state, and who writes them?
 
 The first collection under the new debug rules fixes one cutover for the
@@ -329,7 +338,7 @@ review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
-`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file; input, never the answer), `dispatch`, `adopt`, `merge`,
+`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file, where an issue such as `owner/repo#12`, a repo's name or `origin/main` is no file; input, never the answer), `dispatch`, `adopt`, `merge`,
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.

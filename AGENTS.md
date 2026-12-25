@@ -300,7 +300,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     imports a command module, `fr_dispatch` or `typer`, at any nesting level, and each but
     `operator_entries.py` stays under 1,000 lines: `tests/unit/test_triage_driver_layering.py`
     enforces both. The drive-pass
-    boundary tripwire reads `wave_driver.py` and every `wave_driver_*.py` module, and the forge
+    boundary tripwire reads `wave_driver.py`, every `wave_driver_*.py` module and the functions of
+    `operator_entries.py` that take the driver, and refuses a read of the system clock in them
+    (`ports.now()` is the driver's one clock); the forge
     ban and git-seam tripwires glob `batch*.py`, so the moved code stays under them. The
     command module keeps thin delegates (`dispatch_batch`, `adopt_batch`, `_tracking_gate`
     and the rest its other callers and tests reach by name) that pass `command_ports()`;

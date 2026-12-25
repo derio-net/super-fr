@@ -1,0 +1,4 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/index.md: "still true after the driver closes a finished batch's conflict sessions; the page only links the driver's page, which says so"
+  docs/reference/cli.md: "still true after the small wave driver fixes; no command or option changed, only the help text of drive --keep-sessions"

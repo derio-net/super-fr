@@ -357,6 +357,15 @@ is true now, not from what it remembers. In order, a pass:
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
     change of `queue.land`, lifts it.
 
+    **What wakes the driver.** A looping driver asks GitHub cheaply what changed, and a pass
+    that finds nothing new reads nothing. Two more things make its next pass read a repo. One
+    is a change to that repo's queue: `fr triage queue add`, `remove`, `retry` and `release`
+    act on the next pass, also when you start the driver again. If that pass cannot read the
+    repo, a later one does, and a driver that still owes a retried release does not end as
+    done. The other is a result for an open train: while one is testing, the driver asks for
+    the checks of each combination and of its pull requests, so the first pass after the
+    result lands the train or hands a pull request back.
+
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
     queue only when every pull request merged since the last final release that still waits
@@ -510,7 +519,9 @@ is true now, not from what it remembers. In order, a pass:
    it starts the next batch by wave, then merge order, then id. It skips any batch whose
    `after` batches have not all merged. A landing the queue made frees its slots on the next
    pass, not in the pass that made it.
-5. **Tidies.** The driver closes a finished batch's sessions, and a close-out session that
+5. **Tidies.** The driver closes a finished batch's sessions: its own, its close-out's, and
+   each session it started to resolve a conflict. One that is still working or blocked stays
+   open until a later pass. It also closes a close-out session that
    an older driver started, once every batch it closed out is finished. When it sees a wave go from
    unfinished to finished while duplicate candidates exist, it prints one `dedupe` line
    naming the `fr triage check` command to judge them.
