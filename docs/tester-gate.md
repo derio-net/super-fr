@@ -3,7 +3,7 @@ title: "fr tester gate: walk a merged run's tester steps"
 tldr: |
   After a run merges, its Tester gate holds the release until someone walks the tester steps.
   fr tester gate asks you each step, records your answer, passes the gate and closes the run out
-  (under the repo placement, it archives the run).
+  (under the repo placement, it archives the run). For a fix with no plan it ends at the gate.
   Probes can show you evidence, but you decide every answer.
 standalone_style: broadsheet
 covers:
@@ -71,6 +71,7 @@ the feature's artifact space. For a stealth run, name the tracking repo with
 
 ### Under quiet and stealth
 
+This section is about a run that has a plan; for a planless fix, see "What are the stages?".
 The walker records its evidence on the artifact branch, not on a product branch. Its
 workspace can be a devcontainer or a host worktree under quiet. In both, it reads the `fr`
 worktree at its host path, which a devcontainer mounts. Under stealth, it must be a host
@@ -114,8 +115,10 @@ preview of a run that has a plan works.
 ## What are the stages?
 
 For a planless fix the walk has fewer: it asks each open step, records the answers, and asks
-you to confirm `fr gate pass`. It opens no housekeeping PR. Under `repo` its records are
-commits in your checkout, and landing them is up to you.
+you to confirm `fr gate pass`. It keeps no artifact pin, asks no `git.push` question, opens no
+housekeeping PR and does not close the feature out. Under `repo` its records are commits in your
+checkout, and landing them is up to you. Under quiet it pushes each record to the artifact
+branch at once. After the last gate, close out with `fr closeout feature --feature <branch>`.
 
 For a run that has a plan, the walker takes the next held tester instance and runs seven stages:
 
