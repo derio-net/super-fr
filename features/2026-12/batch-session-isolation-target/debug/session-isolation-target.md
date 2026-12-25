@@ -95,3 +95,6 @@ All three name the host file key; the mirrors are regenerated.
 ### d-r6-resolved · finding [fixed] · resolves d-r6: The plain herdr restart still types a bare claude, and prints a bare omp
 
 The operator chose to fix it here. The plain herdr restart types command claude ..., and the omp by-hand line starts with command.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-25T07:20:06+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · A host-worktree record whose directory is gone makes `up --profile` refuse with a false reason ("None says `isolation: worktree`", or blames a host file that says devcontainer), and its FR_ISOLATION_TARGET=devcontainer remedy loops; hosts without the key are affected, no test
