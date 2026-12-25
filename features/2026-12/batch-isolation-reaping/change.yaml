@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'fr isolation: gc keeps a workspace reopened on a branch that already landed and says when a running sweep made it skip; down from inside a workspace clears its pipeline sentinel'
