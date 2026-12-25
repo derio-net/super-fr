@@ -296,3 +296,45 @@ The guide says the marker stays directly above its heading.
 ### p1-r5-resolved · finding [fixed] · resolves p1-r5: the preview-before-upload steps leave out the manifest line (phase 1)
 
 The guide gives `shasum -a 256` for a preview before any upload.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r8 created=2026-12-25T21:14:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r8 · finding [open] (reviewer: in scope) · a unit test now contacts github.com (phase 1)
+
+**In scope:** HEAD's fallback to the release caused this, and the test was not adapted.
+
+- **Where:** `tests/unit/test_build_site.py:2028`, the `wrong=None` case of `test_a_missing_or_wrong_media_file_fails_the_build_and_writes_no_page`.
+- **What goes wrong:** the test removes `film.mp4` from the directory and builds with `https://github.com/o/r`. The build used to stop at the missing local file. Now it sends a real request to GitHub, which I confirmed by logging host lookups. When I simulated a network that never answers, this one test took 60.05 s. It also passes on any network error, so it no longer shows that a missing asset is what fails the build.
+- **Smallest fix:** pass a loopback address where nothing listens, such as `http://127.0.0.1:1/o/r`, as `test_site_media.py` does with `NOWHERE`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r9 created=2026-12-25T21:14:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r9 · finding [open] (reviewer: in scope) · a misnamed file in the preview directory gives only "HTTP Error 404" (phase 1)
+
+**In scope:** HEAD replaced a message that named the missing path with one that names neither place it looked.
+
+- **Where:** `scripts/site_media.py:186-187`.
+- **What goes wrong:** the manifest named `01-fr-goal.mp4` and the directory held `01-fr-goal-v2.mp4`. The build said only `build-site: 01-fr-goal.mp4: HTTP Error 404: Not Found`. An author who passed `--media-from` is not told that the file was missing from that directory. Before HEAD, the error was "No such file or directory" with the full path.
+- **Smallest fix:** when `source` is set and `local(entry)` is `None`, add `not in {source}, and the release answered:` to the message.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r10 created=2026-12-25T21:14:39+00:00 phase=1 state=open review_scope=in -->
+### p1-r10 · finding [open] (reviewer: in scope) · `--help` still describes the old `--media-from` (phase 1)
+
+**In scope:** HEAD updated the docstring, guide and rule, but missed this text.
+
+- **Where:** `scripts/build-site.py:1687`.
+- **What goes wrong:** it says "take the media files from DIR, not from the release". That tells an author with a second film to gather every published file into DIR, which is the limit HEAD removed.
+- **Smallest fix:** "take each media file that is in DIR from there, the others from the release (a preview before publishing)".
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review-4 created=2026-12-25T21:14:39+00:00 phase=1 -->
+### phase-1-review-4 · review · Fourth independent review of phase 1: both fixes hold, 3 small findings (phase 1)
+
+PhaseOneReviewer4 ran `publish` with a stand-in on Python 3.9, 3.10 and 3.13, and a real build that mixed local and published files. It found no fault that gives a wrong build or loses data. Raised p1-r8 to p1-r10. The review fails until they are fixed.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved created=2026-12-25T21:14:39+00:00 phase=1 state=fixed resolves=p1-r6 -->
+### p1-r6-resolved · finding [fixed] · resolves p1-r6: `publish` crashes on Python 3.9, after it has created the release (phase 1)
+
+`strict=` is gone; `publish` ran through on Apple's Python 3.9.6.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r7-resolved created=2026-12-25T21:14:39+00:00 phase=1 state=fixed resolves=p1-r7 -->
+### p1-r7-resolved · finding [fixed] · resolves p1-r7: `--media-from` fails for the second film, or for a new cut in its own directory (phase 1)
+
+A file that is not in the directory comes from the release; a directory that does not exist is refused.
