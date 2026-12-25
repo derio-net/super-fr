@@ -91,3 +91,8 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-25T10:28:18+00:00 state=open review_scope=in -->
 ### d-r9 · finding [open] (reviewer: in scope) · the narrowed unauthorized pattern reads denials like 'Unauthorized' or 401-Unauthorized as transient, and still matches a branch named exactly unauthorized
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-25T10:28:30+00:00 state=open review_scope=out -->
+### d-r8 · finding [open] (reviewer: out of scope) · a hashline MV <dest> line is never judged, so a move into the base clone passes the gate from a workspace
+
+omp's hashline edit grammar has a line MV <dest> that renames the section's file. The event's derived paths come from the [path#TAG] headers only, and fr's extractor reads only those headers, so the destination is judged nowhere. Observed: the gate allows [w.ts#1A2B] followed by MV <base>/README.md from a workspace. Read, not performed: that omp then moves the file there. origin/main has the same gap.
