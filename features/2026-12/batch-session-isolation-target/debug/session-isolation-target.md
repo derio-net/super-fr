@@ -130,3 +130,8 @@ Only `down` is offered when the directory is gone; the test now deletes a worktr
 
 <!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-25T07:28:37+00:00 state=open review_scope=in -->
 ### d-r11 · finding [open] (reviewer: in scope) · docstrings in run/workspace.py:70, isolation/routing.py:3, adopt.py:27 and external.py:76 still say FR_ISOLATION_TARGET alone selects the backend
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-25T07:28:59+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: docstrings in run/workspace.py:70, isolation/routing.py:3, adopt.py:27 and external.py:76 still say FR_ISOLATION_TARGET alone selects the backend
+
+All four name fr.isolation.mode.
