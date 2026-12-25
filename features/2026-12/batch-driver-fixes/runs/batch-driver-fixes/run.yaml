@@ -173,8 +173,12 @@ steps:
             code_tree: c1fe3767c55cca25c1fd23d8a42052f2380e5be60f54b28f5167b52ca32faf36
             changes: []
             predecessor: fbbfe01e4b4e26b31c2934f33a11cb742e160ad4e9490c8d3760a96506ed9b83
-            revision: 841b5f0bdee5141217fbff0c5992893a476eb8b0a703994085401e075e5229dc
-            transitions: []
+            revision: 3cb7dd98015e6b591c0331b8e39a06ede176ee2c4cc4db1046bf0586876c7261
+            transitions:
+            - predecessor: 841b5f0bdee5141217fbff0c5992893a476eb8b0a703994085401e075e5229dc
+              event: claim
+              results: {}
+          agent: DriverFixesSpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
           tier: hard
