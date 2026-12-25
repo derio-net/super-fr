@@ -160,6 +160,55 @@ steps:
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
           returned: '2026-12-25T09:52:45+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-25T10:21:50+00:00'
+          ticket:
+            id: 1da6fea29d6b82209b5e6a9ac1b88ccfa66e1a614b825c3af8f54433e4b4f148
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-small-gate-edges
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+              followup: followup:2026-12-batch-small-gate-edges
+            effect: agent
+            inputs:
+              debug: 51da9886440d69b6816d669ba91ca55793d016ad433d5c40b984d25d98a05848
+              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+            product_head: 387413b7636e7b838fd39eca16ae912b7177b641
+            code_tree: 850e9f552054f334febea054c6dee20084f7f14e15ebffefc88cd4c3ce95cfa9
+            changes: []
+            predecessor: 5a66d34c32abc1b3e7ad48ebeafe256f83d5949a581da995d116b132c4089c1a
+            revision: 8835fa37039c0e05214355bf19859a2b10af92c5347764032ebf4fff4e2ba0c9
+            transitions: []
+          harness: omp
+          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
   deliver:
     state: pending
 execution:
