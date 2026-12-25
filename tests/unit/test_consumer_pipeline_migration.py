@@ -569,10 +569,18 @@ def test_a_reference_tag_is_read_as_nothing(tmp_path: Path) -> None:
 def test_text_that_is_not_yaml_is_read_by_its_lines(tmp_path: Path) -> None:
     """The lines see the top-level depth the job does not override; YAML would refuse."""
     text = _gl('variables:\n  GIT_DEPTH: "0"\n\n', "  tags: [unclosed\n")
+    text = text.replace(MAIN_SPAN, FrPin("b" * 40, "v99.0.0").install_line())
     path = _seed(tmp_path, "gitlab-ci", text)
-    assert _migrate(tmp_path).ok
-    assert 'GIT_DEPTH: "0"' not in path.read_text()[path.read_text().index("acceptance-report:") :]
     assert _kind().read_version(path) == 2
+
+
+@pytest.mark.parametrize("ci_type", ["gitlab-ci", "github-actions"])
+def test_text_that_is_not_yaml_is_not_edited(tmp_path: Path, ci_type: str) -> None:
+    """Nothing can tell what an edit did to it."""
+    era = "gitlab-2026-shallow.yml" if ci_type == "gitlab-ci" else "github-2026-shallow.yml"
+    text = (FIXTURES / era).read_text() + "x: [unclosed\n"
+    said = _refused(tmp_path, ci_type, text)
+    assert "no YAML" in said and "line" in said
 
 
 # --- the edit is checked before it is written -----------------------------------------
@@ -700,10 +708,12 @@ def test_a_merged_variables_block_is_not_replaced_when_its_dates_cannot_be_read(
     _refused(tmp_path, "gitlab-ci", text)
 
 
-def test_an_edit_that_leaves_a_text_that_was_no_yaml_at_version_1_refuses(tmp_path: Path) -> None:
-    """The line sees one depth; with the alias gone the text is YAML, where the last key wins."""
-    text = _gl("", '  variables:\n    GIT_DEPTH: *nowhere\n    "GIT_DEPTH": "5"\n')
-    assert "full history" in _refused(tmp_path, "gitlab-ci", text)
+@pytest.mark.parametrize("pinned", [True, False])
+def test_an_edit_that_leaves_version_1_names_the_job(tmp_path: Path, pinned: bool) -> None:
+    """The lines see the depth of the first `variables:`; YAML takes the last."""
+    text = _gl("", '  variables:\n    GIT_DEPTH: "0"\n  variables:\n    FOO: bar\n')
+    text = _with_pin(text) if pinned else text
+    assert "job acceptance-report without full history" in _refused(tmp_path, "gitlab-ci", text)
 
 
 @pytest.mark.parametrize(
@@ -831,7 +841,7 @@ def test_a_shared_before_script_gives_the_report_job_the_depth(tmp_path: Path, t
     assert _migrated(tmp_path, text) == want
 
 
-@pytest.mark.parametrize("head", ["", "spec:\n  inputs: {}\n---\n"], ids=["yaml", "by-lines"])
+@pytest.mark.parametrize("head", ["", "spec:\n  inputs: {}\n---\n"], ids=["plain", "spec-header"])
 @pytest.mark.parametrize(
     "job",
     [
@@ -859,10 +869,7 @@ def test_a_one_line_job_with_an_install_is_refused_by_name(tmp_path: Path) -> No
     assert "job status" in _refused(tmp_path, "gitlab-ci", text)
 
 
-def test_a_job_that_merges_a_template_is_refused_where_only_the_lines_are_read(
-    tmp_path: Path,
-) -> None:
-    """The lines do not show whether the template brings variables, which would be hidden."""
+def test_a_job_that_merges_its_variables_is_refused_after_a_spec_header(tmp_path: Path) -> None:
     top = ".vars: &vars\n  variables:\n    FOO: bar\n\n" + _SHARED_TOPS["default"]
     text = "spec:\n  inputs: {}\n---\n" + _shared(top, "  <<: *vars\n")
     assert "job acceptance-report" in _refused(tmp_path, "gitlab-ci", text)
@@ -947,11 +954,53 @@ def test_a_top_level_keyword_with_a_mapping_is_no_job(tmp_path: Path, key: str) 
     assert _migrated(tmp_path, text) == _with_pin(text)
 
 
-def test_a_text_that_is_no_yaml_document_puts_no_depth_under_default(tmp_path: Path) -> None:
-    """A `spec:` header makes two documents of the file, which the lines alone read."""
-    text = "spec:\n  inputs: {}\n---\n" + _shared(_SHARED_TOPS["default"])
+_SPEC = "spec:\n  inputs: {}\n---\n"
+
+
+@pytest.mark.parametrize("before", ["", "# a pipeline\n---\n"])
+def test_a_pipeline_after_a_spec_header_is_read_as_yaml(tmp_path: Path, before: str) -> None:
+    text = before + _SPEC + _shared(_SHARED_TOPS["default"])
     want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
     assert _migrated(tmp_path, text) == want
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"  after_script:\n    - >\n      {MAIN_SPAN}\n      && fr acceptance check\n",
+        '  variables:\n    "GIT_DEPTH": "5"\n',
+    ],
+    ids=["a-comment-in-a-folded-string", "a-key-written-twice"],
+)
+def test_an_edit_after_a_spec_header_is_checked(tmp_path: Path, body: str) -> None:
+    said = _refused(tmp_path, "gitlab-ci", _SPEC + _gl("", body))
+    assert "more than the pin and the depth" in said
+
+
+@pytest.mark.parametrize(
+    "script",
+    ["[!reference [.x, script], fr acceptance check]", "!reference [.y, script]"],
+    ids=["in-a-list", "through-another"],
+)
+def test_an_install_that_a_reference_brings_gives_the_job_the_depth(
+    tmp_path: Path, script: str
+) -> None:
+    top = f".x:\n  script:\n{_GL_INSTALL}\n.y:\n  script:\n    - !reference [.x, script]\n"
+    text = _shared(top).replace("  script:\n    - fr acceptance check\n", f"  script: {script}\n")
+    assert script in text
+    after = _migrated(tmp_path, text)
+    assert _DEPTH_BLOCK in after[after.index("acceptance-report:") :]
+
+
+def test_a_reference_to_itself_or_to_nothing_ends(tmp_path: Path) -> None:
+    top = ".x:\n  script: !reference [.x, script]\n  variables: !reference [.no, where]\n"
+    _migrated(tmp_path, _gl(top + "\n"))
+
+
+def test_a_depth_that_a_reference_brings_is_read(tmp_path: Path) -> None:
+    top = '.x:\n  variables:\n    GIT_DEPTH: "0"\n\n'
+    text = _gl(top, "  variables: !reference [.x, variables]\n")
+    assert _migrated(tmp_path, text) == _with_pin(text)
 
 
 def test_a_long_line_at_column_0_is_read_in_linear_time() -> None:
@@ -982,7 +1031,7 @@ def test_an_edit_that_would_take_a_merged_variable_from_a_job_refuses(
 
 def test_an_edit_whose_variables_cannot_be_read_refuses(tmp_path: Path) -> None:
     said = _refused(tmp_path, "gitlab-ci", _gl(".x:\n  ? [a, b]\n  : c\n\n"))
-    assert "variables" in said
+    assert "unhashable key" in said and "line" in said
 
 
 def test_a_pin_alone_touches_no_variable_that_cannot_be_read(tmp_path: Path) -> None:

@@ -309,8 +309,9 @@ old ones. It never rewrites `.gitlab-ci.yml`.
 The scaffolded pipeline is the `consumer-pipeline` artifact kind. Its version comes from
 its content:
 
-- Version 1: an `fr` install line names a branch (for example `@main`), or a checkout does
-  not fetch full history.
+- Version 1: an `fr` install line names a branch (for example `@main`), or a commit with no
+  `# v…` comment that names its release, or a checkout does not fetch full history. The
+  migration replaces such a commit with that of the current `fr`.
 - Version 2: every `fr` install line is pinned, every GitHub or Gitea checkout sets
   `fetch-depth: 0`, and every GitLab job that installs `fr` gets `GIT_DEPTH: "0"`.
 
@@ -319,7 +320,7 @@ A GitLab job is a top-level key that holds a mapping and is not one of GitLab's 
 `before_script`, `after_script`, `spec`). It installs `fr` in each of these cases:
 
 - its own lines hold an install line.
-- a YAML alias or merge key brings one into its scripts.
+- a YAML alias, a merge key or `!reference` brings one into its scripts.
 - the top-level `before_script:` or the one in `default:` holds one, and the job is
   `acceptance-report`. That job does not take it if it or a job that it names in `extends:` has
   a `before_script:`, or if its `inherit: default:` is `false` or a list without
@@ -335,29 +336,29 @@ A template that holds an install line is itself such a job. A job that only name
 A GitLab job gets `GIT_DEPTH` from its own `variables:`, from a YAML anchor or merge key,
 or from the nearest job of the file it names in `extends:` (the last one named first).
 Without any of these it gets the top-level `variables:`, unless its `inherit: variables:`
-is `false` or a list without `GIT_DEPTH`. A file that is not one YAML document is read line by
-line: the job's own `variables:`, else the top-level ones.
+is `false` or a list without `GIT_DEPTH`. A `spec:` header before the pipeline is left out. A
+file that is not YAML is read line by line, only to tell its version.
 
 `fr migrate artifacts --yes` (or the CLI-entry gate) moves a version 1 pipeline to
 version 2. It changes only those lines. The depth goes into the job, never into `default:`.
 `fr acceptance check` reports an error for each version 1 pipeline at `HEAD`, and names
 `fr migrate artifacts --yes`.
 
-An install line written by hand can have flags before the quoted `fr` URL
-(`uv tool install --python "3.12" "git+…"`), a command after it (`&& fr --version`), or
-both. The migration replaces the URL and the trailing comment with the pinned URL and
-`# <tag>`, and keeps the rest of the line. It refuses, and writes nothing, for an install line that
+An install line written by hand must be a `uv tool install` command with the `fr` URL in
+double quotes. It can have flags before the URL (`uv tool install --python "3.12" "git+…"`), a
+command after it (`&& fr --version`), or both. The migration replaces the URL and the trailing comment with the pinned URL and
+`# <tag>`, and keeps the rest of the line. It refuses, and writes nothing, for a URL with single
+quotes or none, for another command such as `uvx --from`, for an install line that
 continues on the next line, a line with a `#` after the URL that is not a comment outside
 every quote, a quoted flag with a `#` or an escaped quote, or a line with a quote that does
 not close. It also refuses a GitLab job that gets its whole `variables:` through a merge key
 and whose depth is not `0`: a `variables:` of the job's own would replace that whole mapping.
-(In a file read line by line, any merge key in a job without `variables:` counts.) If the job
-merges a template that gets the depth, the job has the depth from there. A job written on one
+If the job merges a template that gets the depth, the job has the depth from there. A job written on one
 line that needs the depth is refused too.
 
 Before it writes, the migration reads the new text beside the old one. It refuses, and
-writes nothing, when the new text is not version 2, or when the old text is YAML and the
-new text is not YAML or changes more than the pin and the depth. Examples are:
+writes nothing, when the old text is not YAML, when the new text is not YAML or not version 2,
+or when it changes more than the pin and the depth. Examples are:
 
 - an install line inside a folded (`>`), plain or quoted string of more than one line,
   where the comment would become part of the command. A literal block (`|`) is accepted, and
@@ -365,8 +366,8 @@ new text is not YAML or changes more than the pin and the depth. Examples are:
 - a quoted key such as `"GIT_DEPTH": "5"`, which would be written a second time.
 - a GitLab job that merges two templates, one with the install line and one with
   `variables:`. The depth in the first would hide the variables of the second.
-- a GitLab file in which `fr` cannot read the variables of the jobs, for example because a
-  key is a list.
+- a GitLab file in which a job lacks full history and `fr` cannot read the variables of the
+  jobs, for example because a key is a list.
 
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin

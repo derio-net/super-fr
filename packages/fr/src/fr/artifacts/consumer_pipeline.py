@@ -39,8 +39,10 @@ from fr.artifacts.pipeline_text import (
     CheckoutStep,
     GitlabJob,
     PipelineFacts,
+    ci_type_of,
     facts_of_file,
     install_parts,
+    split_header,
 )
 from fr.artifacts.registry import read_verbatim, split_lines
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
@@ -55,12 +57,23 @@ _DEPTH_VALUE = re.compile(
 )
 
 
-def _ways_out(rel: str, what: str) -> str:
-    return (
-        f"{rel}: cannot place the edit in {what}: edit the step into block form, as "
-        "`fr acceptance init` writes it, or run `fr acceptance init --refresh-ci` to "
-        "rewrite the pipeline (spec 2026-12-02-consumer-ci-pin R4)"
+_BLOCK_FORM = "edit the step into block form, as `fr acceptance init` writes it"
+
+
+def _ways_out(rel: str, what: str, by_hand: str = _BLOCK_FORM) -> str:
+    does = (
+        "prints the jobs to paste over the old ones"
+        if ci_type_of(Path(rel)) == "gitlab-ci"
+        else "rewrites the pipeline"
     )
+    return (
+        f"{rel}: cannot place the edit in {what}: {by_hand}, or, under the repo placement, run "
+        f"`fr acceptance init --refresh-ci`, which {does} (spec 2026-12-02-consumer-ci-pin R4)"
+    )
+
+
+def _said(error: Exception) -> str:
+    return " ".join(str(error).split())[:200]
 
 
 def _set_value(line: str, value: str, rel: str, what: str) -> str:
@@ -180,7 +193,7 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
                 )
             lines[inst.index] = pinned
         deep = _joined(lines, endings, {})
-    if deep == text:
+    if deep == text and now.version == 2:
         return None
     _checked(path, text, deep, rel, pin, facts)
     return deep
@@ -253,42 +266,43 @@ def _pinned_line(line: str, pin: FrPin) -> str | None:
 def _checked(
     path: Path, text: str, new: str, rel: str, pin: FrPin | None, before: PipelineFacts
 ) -> None:
-    """Refuse the edited text *new* unless it reads as version 2 and, when *text* is YAML, is
-    YAML that says the same but for the edit and leaves each job its variables. The nodes are
-    compared, not their values: a date no calendar has or an unknown tag hides nothing."""
+    """Refuse the edited text *new* unless it is YAML that says the same as *text* but for the
+    edit, leaves each GitLab job its variables, and reads as version 2. The nodes are compared,
+    not their values: a date no calendar has or an unknown tag hides nothing. A text that is no
+    YAML is refused, for nothing can tell then what the edit did."""
     import yaml
 
     from fr.yamlio import compose_foreign
 
+    (header, body), (new_header, new_body) = split_header(text), split_header(new)
     try:
-        old = compose_foreign(text)
-    except yaml.YAMLError:
-        old = None
-    if old is not None:
-        try:
-            now = compose_foreign(new)
-        except yaml.YAMLError as e:
-            said = " ".join(str(e).split())[:200]
-            raise ValueError(
-                _ways_out(rel, f"the pipeline (the result would be no YAML: {said})")
-            ) from e
-        other = old if now is None else _other(old, now, pin)
-        if other is not None:
-            raise ValueError(
-                _ways_out(
-                    rel,
-                    f"what starts at line {other.start_mark.line + 1} (the edit would change "
-                    "more than the pin and the depth: a comment inside a multi-line string, or "
-                    "a key written twice)",
-                )
+        old = compose_foreign(body)
+    except yaml.YAMLError as e:
+        what = f"the pipeline (it is no YAML: {_said(e)})"
+        raise ValueError(_ways_out(rel, what, "correct it")) from e
+    try:
+        now = compose_foreign(new_body)
+    except yaml.YAMLError as e:
+        raise ValueError(
+            _ways_out(rel, f"the pipeline (the result would be no YAML: {_said(e)})")
+        ) from e
+    other = old if old is None or now is None else _other(old, now, pin)
+    if header != new_header or other is not None:
+        at = other.start_mark.line + 1 if other is not None else 1
+        raise ValueError(
+            _ways_out(
+                rel,
+                f"what starts at line {at} (the edit would change more than the pin and the "
+                "depth: a comment inside a multi-line string, or a key written twice)",
             )
+        )
     facts = _facts(path, new)
-    if old is not None and before.ci_type == "gitlab-ci" and before.shallow:
+    if before.ci_type == "gitlab-ci" and before.shallow:
         _keeps_variables(before, facts, rel)
     if facts.version != 2:
-        raise ValueError(
-            _ways_out(rel, "the pipeline (the result would still lack a pin or full history)")
-        )
+        lack = [f"line {i.index + 1} without a pin" for i in facts.installs if not i.pinned]
+        lack += [f"{name} without full history" for name in facts.shallow]
+        raise ValueError(_ways_out(rel, f"the pipeline (the edit would leave {', '.join(lack)})"))
 
 
 def _keeps_variables(before: PipelineFacts, after: PipelineFacts, rel: str) -> None:
@@ -298,7 +312,8 @@ def _keeps_variables(before: PipelineFacts, after: PipelineFacts, rel: str) -> N
     `extends:`, so what each mapping holds itself decides for all of them."""
     was, now = before.variables, after.variables
     if was is None or now is None:
-        raise ValueError(_ways_out(rel, "the pipeline (the variables of its jobs cannot be read)"))
+        what = f"the pipeline (its jobs cannot be read: {before.unread or after.unread})"
+        raise ValueError(_ways_out(rel, what, "correct it"))
     for name in sorted(was.keys() | now.keys()):
         if was.get(name, {}) != now.get(name, {}):
             raise ValueError(
