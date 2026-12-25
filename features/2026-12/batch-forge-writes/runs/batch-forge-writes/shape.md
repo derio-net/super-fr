@@ -14,6 +14,7 @@ What each write asks before it happens, after this change:
     archive_followups.py          # owned_owed_key(issue, trusted logins)
     commands/                     # debt_cmd, gate_cmd: trusted_accounts; journal_cmd: the viewer
     gatebackfill/                 # trackers and comments of any trusted login
++     trackers.adoptions          # an adopt comment decides, else the body does
     epic/guards.py                # reads through config_trust.reviewed_config
     triage/
       config_trust.py
