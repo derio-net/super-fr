@@ -91,9 +91,10 @@ most are these.
 
 - **Edit gate.** The extension blocks a write to a base clone while a pipeline is live. It
   checks every target path, as written and as omp reads it (omp also takes `@/path`, `:/path`,
-  `~name`, `[path#TAG]` and `file://`). It fails closed on an input whose targets it cannot read. A `write`
-  to `agent://<id>` (a message to an agent), `proc://<id>/kill` or `proc://<id>/mode` names no
-  file, so it passes. Every other address is judged as a path, and so refused in a base clone:
+  `~name`, `"path"`, `[path#TAG]` and `file://`, and a list of paths in one `ast_edit` entry).
+  It fails closed on an input whose targets it cannot read. A `write` to `agent://<id>` (a
+  message to an agent), `proc://<id>/kill` or `proc://<id>/mode` names no file, so it passes.
+  Every other address is judged as a path, and so refused in a base clone:
   `local://`, `cfg://`, `ssh://`, `mcp://`, `file://`, and text sent to a service with a bare
   `proc://<id>`. `eval` names no path, so the extension refuses it in a base clone while the
   pipeline is armed.

@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:94546f60e38befeb99ee7e07e4d5baf934bf55ecbfc596a201ff3d8da9f7dd73 body:f8828e3aa21a4a256a524a0cd819c8c0d025fbbb5dd54b42926cc62c5430e114
+// fr-omp-extension sha256:621dcc45d5d58c02870dbf64498ad878b58b488a9dee8401e4ad242db05ed4af body:a87b3a7255071f388ac07bf8510a205698ba9a405c839f1906bc2ffa1f436ee0
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1586,6 +1586,7 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
+import { homedir as homedir4 } from "os";
 import { isAbsolute as isAbsolute7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 var NOT_WRITERS = new Set([
@@ -1678,12 +1679,19 @@ var TEXT_SHAPES = [
 ];
 function textPaths(text) {
   const out = [];
+  let hashline = false;
   for (const raw of text.split(`
 `)) {
     const line = raw.replace(/\r$/, "");
+    const moved = hashline ? /^\s*MV\s+(.*\S)/i.exec(line) : null;
+    if (moved) {
+      out.push(moved[1]);
+      continue;
+    }
     for (const shape of TEXT_SHAPES) {
       const path = shape.path(line);
       if (path !== undefined) {
+        hashline = shape.name === "hashline";
         if (path)
           out.push(path);
         break;
@@ -1743,20 +1751,36 @@ function scanned(value, key, out) {
       scanned(v, k, out);
   }
 }
-function ompReading(target) {
-  const wrapped = /^\[(?:([^]+)#[0-9A-Fa-f]{4}|([^#]+))\]$/.exec(target.trimEnd());
-  const path = (wrapped?.[1] ?? wrapped?.[2] ?? target).replace(/^:(?=[/\\~]|\.\.?[/\\])/, "").replace(/^@(?=\/|~\/|~$)/, "").replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
-  if (/^file:\/\//i.test(path)) {
+var REWRITES = [
+  (path) => path.trim(),
+  (path) => path.replace(/^"(.*)"$/, "$1"),
+  (path) => path.replace(/^\[(.+)#[0-9A-Fa-f]{4}\]$/, "$1"),
+  (path) => path.replace(/^\[([^#]+)\]$/, "$1"),
+  (path) => path.replace(/^:(?=[/\\~]|\.\.?[/\\])/, ""),
+  (path) => path.replace(/^@(?=\/|~\/|~$)/, ""),
+  (path) => path.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " "),
+  (path) => path.startsWith("~\\") ? (process.env.HOME || homedir4()) + path.slice(1) : path.replace(/^~(?=[^/])/, "~/"),
+  (path) => {
+    if (!/^file:\/\//i.test(path))
+      return path;
     try {
       return fileURLToPath2(path);
     } catch {
       return path;
     }
   }
-  return path.replace(/^~(?=[^/])/, "~/");
-}
-function bothReadings(paths) {
-  return [...new Set([...paths].flatMap((path) => [path, ompReading(path)]))];
+];
+function everyReading(paths, isList) {
+  const out = new Set(paths);
+  for (const path of out) {
+    for (const rewrite of REWRITES)
+      out.add(rewrite(path));
+    if (isList)
+      for (const entry of path.split(/[;,\s]+/))
+        out.add(entry);
+  }
+  out.delete("");
+  return [...out];
 }
 function writeTargets(toolName, input) {
   if (typeof toolName !== "string" || NOT_WRITERS.has(toolName))
@@ -1767,11 +1791,11 @@ function writeTargets(toolName, input) {
     const found2 = args ? extract(args) : undefined;
     if (found2 === "no-file")
       return { kind: "skip" };
-    return found2?.length ? { kind: "paths", paths: bothReadings(found2) } : { kind: "unreadable" };
+    return found2?.length ? { kind: "paths", paths: everyReading(found2, toolName === "ast_edit") } : { kind: "unreadable" };
   }
   const found = new Set;
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: bothReadings(found) } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: everyReading(found, false) } : { kind: "skip" };
 }
 
 // packages/fr-omp-extension/src/own-commands.ts

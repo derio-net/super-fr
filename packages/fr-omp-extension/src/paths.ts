@@ -15,6 +15,7 @@
 // path-named keys, as the OpenCode gate scans every tool, so a new path-carrying tool is judged
 // rather than waved through. bash/user_bash (the shell gate), eval/user_python (the code gate)
 // and task (the subagent guard) are judged elsewhere.
+import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -139,14 +140,23 @@ const TEXT_SHAPES: readonly TextShape[] = [
 // rides along with an allowed path.
 
 /** The paths an `edit` text (its `input`, or a patch item's `diff`) names, in whichever of the
- * three text shapes it is; undefined when a line looks like a header but is not a strict one. */
+ * three text shapes it is; undefined when a line looks like a header but is not a strict one.
+ * A hashline section also names where an `MV <path>` line moves its file (d-r8): its content
+ * lines all start with `+`, so such a line is never content there. */
 function textPaths(text: string): string[] | undefined {
   const out: string[] = [];
+  let hashline = false;
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\r$/, "");
+    const moved = hashline ? /^\s*MV\s+(.*\S)/i.exec(line) : null;
+    if (moved) {
+      out.push(moved[1]);
+      continue;
+    }
     for (const shape of TEXT_SHAPES) {
       const path = shape.path(line);
       if (path !== undefined) {
+        hashline = shape.name === "hashline";
         if (path) out.push(path);
         break;
       }
@@ -219,30 +229,40 @@ function scanned(value: unknown, key: string | undefined, out: Set<string>): voi
   }
 }
 
-/** `target` as omp's own path resolver reads it (`unwrapHashlineHeaderPath` then `expandPath`,
- * read in omp 19.8.14): a copied `[path#TAG]` wrapper, a `:` or an `@` before a path, and a
- * `file://` address come off, Unicode spaces become plain ones, and `~name` is `~/name`. As
- * written, each of these but `file://` looks relative, so a path outside a workspace would be
- * judged inside it (d-r4). */
-function ompReading(target: string): string {
-  const wrapped = /^\[(?:([^]+)#[0-9A-Fa-f]{4}|([^#]+))\]$/.exec(target.trimEnd());
-  const path = (wrapped?.[1] ?? wrapped?.[2] ?? target)
-    .replace(/^:(?=[/\\~]|\.\.?[/\\])/, "")
-    .replace(/^@(?=\/|~\/|~$)/, "")
-    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
-  if (/^file:\/\//i.test(path)) {
+/** One rewrite each that omp makes of a path before it opens it (read in omp 19.8.14: its path
+ * resolver, the `write` header unwrap, the `ast_edit` list and the edit engine's quotes). */
+const REWRITES: ReadonlyArray<(path: string) => string> = [
+  (path) => path.trim(),
+  (path) => path.replace(/^"(.*)"$/, "$1"),
+  (path) => path.replace(/^\[(.+)#[0-9A-Fa-f]{4}\]$/, "$1"),
+  (path) => path.replace(/^\[([^#]+)\]$/, "$1"),
+  (path) => path.replace(/^:(?=[/\\~]|\.\.?[/\\])/, ""),
+  (path) => path.replace(/^@(?=\/|~\/|~$)/, ""),
+  (path) => path.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " "),
+  (path) => (path.startsWith("~\\") ? (process.env.HOME || homedir()) + path.slice(1) : path.replace(/^~(?=[^/])/, "~/")),
+  (path) => {
+    if (!/^file:\/\//i.test(path)) return path;
     try {
       return fileURLToPath(path);
     } catch {
       return path; // omp keeps an address it cannot convert as it is
     }
-  }
-  return path.replace(/^~(?=[^/])/, "~/");
-}
+  },
+];
 
-/** Every path to judge for the paths an input names: each as written and as omp reads it. */
-function bothReadings(paths: Iterable<string>): string[] {
-  return [...new Set([...paths].flatMap((path) => [path, ompReading(path)]))];
+/** Every path to judge for the paths an input names: each as written, and whatever omp's
+ * rewrites make of it, in any order and as often as they apply. As written, most of these
+ * spellings look relative, so a path outside a workspace would be judged inside it (d-r4). A
+ * rewrite omp would not make only adds a path to judge, so it can refuse more, never less.
+ * *isList*: omp may split one string on `;`, `,` or a space (`ast_edit`, d-r5). */
+function everyReading(paths: Iterable<string>, isList: boolean): string[] {
+  const out = new Set(paths);
+  for (const path of out) {
+    for (const rewrite of REWRITES) out.add(rewrite(path));
+    if (isList) for (const entry of path.split(/[;,\s]+/)) out.add(entry);
+  }
+  out.delete("");
+  return [...out];
 }
 
 /** What the gate must judge for one `tool_call`. */
@@ -253,9 +273,9 @@ export function writeTargets(toolName: unknown, input: unknown): Targets {
   if (extract) {
     const found = args ? extract(args) : undefined;
     if (found === "no-file") return { kind: "skip" };
-    return found?.length ? { kind: "paths", paths: bothReadings(found) } : { kind: "unreadable" };
+    return found?.length ? { kind: "paths", paths: everyReading(found, toolName === "ast_edit") } : { kind: "unreadable" };
   }
   const found = new Set<string>();
   scanned(args, undefined, found);
-  return found.size > 0 ? { kind: "paths", paths: bothReadings(found) } : { kind: "skip" };
+  return found.size > 0 ? { kind: "paths", paths: everyReading(found, false) } : { kind: "skip" };
 }

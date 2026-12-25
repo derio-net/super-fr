@@ -538,7 +538,7 @@ _DENIED = re.compile(
     r"remote rejected|"
     r"(?:HTTP(?: code)?|returned error:|tunnel failed, response) 4(?!08|29)\d\d|"
     r"permission denied|access denied|authentication fail|"
-    r"(?<![\w./@'-])(?<!-> )unauthorized(?![\w/@'-]|[.:]\w)|"
+    r"(?<![\w./@'-])(?<!-> )(?<!merge request for )unauthorized(?![a-z0-9/@'-]|[.:]\w)|"
     r"repository not found|host key verification failed|(?-i:\bERROR: (?!Internal ))",
     re.I,
 )

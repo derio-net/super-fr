@@ -168,6 +168,11 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
     ["[/abs#TAG]", (base) => `[${base}/README.md#1A2B]`],
     ["[/abs]", (base) => `[${base}/README.md]`],
     ["[@/abs#TAG] with a trailing space", (base) => `[@${base}/README.md#1A2B] `],
+    ["[[/abs]]", (base) => `[[${base}/README.md]]`],
+    ["[[/abs#TAG]#TAG]", (base) => `[[${base}/README.md#1A2B]#1A2B]`],
+    ['"/abs"', (base) => `"${base}/README.md"`],
+    ["a leading space", (base) => ` ${base}/README.md`],
+    ["~\\x/../", () => "~\\x/../base/README.md"],
     ["@~/", () => "@~/README.md"],
     ["~name", () => "~README.md"],
   ];
@@ -190,10 +195,56 @@ describe("a base-clone path in one of omp's other spellings (d-r4)", () => {
 
   test("the same spellings of a workspace file, and names that only look alike, are allowed there", async () => {
     const file = `${repos.workspace}/hello.txt`;
-    for (const path of [`@${file}`, `:${file}`, `[${file}#1A2B]`, `file://${file}`, "@scope/x.txt", "[id].ts", "a:b.txt"]) {
-      const event = { toolName: "write", toolCallId: "t", input: { path, content: "x" } };
-      expect(await answerIn(repos.workspace, event)).toBeUndefined();
+    const names = ["@scope/x.txt", "[id].ts", "a:b.txt", "two words.txt", "a,b;c.txt"];
+    for (const path of [`@${file}`, `:${file}`, `[${file}#1A2B]`, `"${file}"`, `file://${file}`, ...names]) {
+      for (const [toolName, input] of calls) {
+        if (toolName === "ast_edit" && path.startsWith("[")) continue; // a bracket glob, refused there anyway
+        expect(await answerIn(repos.workspace, { toolName, toolCallId: "t", input: input(path) })).toBeUndefined();
+      }
     }
+  });
+
+  const texts: Array<[string, (base: string) => string]> = [
+    ['sloppy @@:open "/abs" (d-r7)', (base) => `@@:open "${base}/README.md"\n@@:rep\nx`],
+    ["hashline MV /abs (d-r8)", (base) => `[hello.txt#3030]\nMV ${base}/README.md`],
+    ['hashline MV "/abs" after an edit (d-r8)', (base) => `[hello.txt#3030]\nPUT 1:\n+bye\nMV "${base}/README.md"`],
+  ];
+  for (const [name, text] of texts) {
+    test(`edit ${name}: refused from a workspace`, async () => {
+      const event = { toolName: "edit", toolCallId: "t", input: { input: text(repos.base) } };
+      const answer = (await answerIn(repos.workspace, event)) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    });
+  }
+
+  test("a hashline move inside the workspace, and MV as text, are allowed", async () => {
+    for (const input of [
+      "[hello.txt#3030]\nMV bye.txt",
+      `[hello.txt#3030]\nPUT 1:\n+MV ${repos.base}/README.md`,
+      `@@:open hello.txt\n@@:rep\nMV ${repos.base}/README.md`,
+    ]) {
+      expect(await answerIn(repos.workspace, { toolName: "edit", toolCallId: "t", input: { input } })).toBeUndefined();
+    }
+  });
+
+  const lists: Array<[string, (base: string) => string]> = [
+    ["w.ts;/abs", (base) => `w.ts;${base}/README.md`],
+    ["w.ts,/abs", (base) => `w.ts,${base}/README.md`],
+    ["w.ts /abs", (base) => `w.ts ${base}/README.md`],
+    ["w.ts;/abs glob", (base) => `w.ts;${base}/src/*.ts`],
+    ['w.ts; "/abs"', (base) => `w.ts; "${base}/README.md"`],
+  ];
+  for (const [name, spell] of lists) {
+    test(`ast_edit ${name}: every entry of the list is judged (d-r5)`, async () => {
+      const input = { ops: [{ pat: "a", out: "b" }], paths: [spell(repos.base)] };
+      const answer = (await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    });
+  }
+
+  test("an ast_edit list of workspace paths is allowed there", async () => {
+    const input = { ops: [{ pat: "a", out: "b" }], paths: ["hello.txt; src/app.js, @scope/x.ts"] };
+    expect(await answerIn(repos.workspace, { toolName: "ast_edit", toolCallId: "t", input })).toBeUndefined();
   });
 });
 
