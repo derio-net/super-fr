@@ -123,7 +123,63 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: pending
+    state: running
+    at: '2026-12-25T11:13:48+00:00'
+    units:
+      step/spec-plan-review:
+        attempts:
+        - dispatched: '2026-12-25T11:13:48+00:00'
+          ticket:
+            id: c289b1e921c05a078553f0b27bfb6e48719b361d45886226b1a1936595d2583c
+            number: 1
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-writes
+            station: reviewer
+            terms:
+              step: spec-plan-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-forge-writes
+              plan: plan:2026-12-batch-forge-writes--forge-writes
+            effect: agent
+            inputs:
+              spec: 0954c7a6946294a4fb7f6e5eeed9f721e9f3bcba4f49fd41de1a1f7421238e28
+              plan: 8ed4a8488341750dc4a9e57397ef469046ea79eb91bd4ba9a2dd8be25bd62629
+            product_head: ea4aed0d0f7035668544abe6b234222ba7eca5ae
+            code_tree: c096b182e60d8e1374d82645934cce049f927c937cbcfd02cb9b8971192433ac
+            changes: []
+            predecessor: 048e9e46f3a2973ab86e0bb25f365bd239d23d7f84587376d1e9da8fd97d27df
+            revision: e46baa8721b5d9297b43718a6af65897bbc798bb7859198cb606986147109a4c
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: bc452028-dbc8-40ee-b6de-2faff192ef45
   plan-review:
     state: pending
   implement:
