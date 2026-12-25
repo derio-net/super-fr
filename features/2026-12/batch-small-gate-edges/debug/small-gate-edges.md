@@ -221,3 +221,6 @@ The operator chose to fix it here. rename is a judged path key; a relative renam
 ### d-r15-resolved · finding [fixed] · resolves d-r15: a bare lower-case `mv a b` body row in a hashline edit is read as an MV move (the regex has /i), so a workspace edit origin/main allowed is refused; omp's MV is upper case only and it accepts rows without `+`
 
 The move line is matched in capitals only, as omp's grammar does, and the comment says that omp takes content lines without a +. A shell script's mv line under an absolute workspace header passes from the base checkout.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17 created=2026-12-25T11:42:41+00:00 state=open review_scope=in -->
+### d-r17 · finding [open] (reviewer: in scope) · ast_edit's list splitting also cuts ops pat/out text that starts with `/` (a `// a; b` comment) into relative pieces, so an edit of an absolute workspace path is refused from a base-clone cwd or an unknown base; origin/main allowed it and omp splits only `paths`
