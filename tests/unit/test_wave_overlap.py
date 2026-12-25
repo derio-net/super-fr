@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from fr.triage.batch import cited_paths, suggest
 from fr.triage.model import Batch, Facts, Issue, Judgements, PullRequest, TriageConfig
 from fr.triage.path_match import Expected, Unread
 from fr.triage.wave_overlap import (
@@ -326,3 +327,51 @@ def test_an_unread_plan_outside_the_compared_wave_is_not_said() -> None:
     assert overlap_lines(batches, j, f, only="b2", plans=plans) == []
     assert overlap_lines(batches, j, f, only="b1", plans=plans) != []
     assert overlap_lines(batches, j, f, plans={"b1": frozenset({"q.py"})}) == []
+
+
+# ----------------------- an issue citation is no path (batch-driver-fixes R4-R6, #2070)
+
+
+@pytest.mark.parametrize(
+    ("text", "repos", "cited"),
+    [
+        (f"seen in {REPO}#2049: greet.sh fails", (), {"greet.sh"}),
+        (f"({REPO}#2049)", (), set()),
+        (f"`{REPO}#2049`", (), set()),
+        (f"as in {REPO}#2049.", (), set()),
+        (f"{REPO} has it, see Derio-Net/super-fr#1", (), set()),
+        (f"{REPO} has it", ("Derio-Net/Super-FR",), set()),
+        ("behind origin/main", (), set()),
+        ("behind `origin/feat/x`.", (), set()),
+        # kept: no rule names them
+        (f"{REPO} has it", (), {REPO}),
+        ("under docs/fr", (REPO,), {"docs/fr"}),
+        ("docs/x.md#12", (), {"docs/x.md"}),
+        ("a/b/c#3", (), {"a/b/c"}),
+        ("./b/c#3", (), {"b/c"}),
+        ("in .github/workflows/ci.yaml.", (), {".github/workflows/ci.yaml"}),  # dot kept
+        ("origin/readme.md", (), {"origin/readme.md"}),
+        ("b/c.py", (), {"b/c.py"}),
+        (f"{REPO}/docs", (REPO,), {f"{REPO}/docs"}),
+        (f"{REPO}#2049 and {REPO}/a.py", (), {f"{REPO}/a.py"}),
+    ],
+)
+def test_cited_paths_leaves_out_what_names_no_file(
+    text: str, repos: tuple[str, ...], cited: set[str]
+) -> None:
+    assert cited_paths(text, repos) == cited
+
+
+def test_two_batches_that_mention_one_repo_share_only_the_file_both_name() -> None:
+    said = f"see {REPO}#2049 in {REPO}, on origin/main"
+    batches = [_batch("x", 1), _batch("y", 2)]
+    facts = _facts(_issue(1, body=said), _issue(2, body=REPO))
+    judged = _judged(**{"1": said, "2": said})
+    assert expected_paths(batches[0], judged, facts).paths == frozenset()
+    assert overlap_brief_lines(batches[0], batches, judged, facts) == []
+    assert [s for s in suggest(judged, facts) if s.signal == "file"] == []
+
+    judged = _judged(**{"1": f"{said}: greet.sh", "2": f"greet.sh, {said}"})
+    (line,) = overlap_brief_lines(batches[0], batches, judged, facts)
+    assert "also expects to change greet.sh. " in line
+    assert [s.label for s in suggest(judged, facts) if s.signal == "file"] == ["greet.sh"]

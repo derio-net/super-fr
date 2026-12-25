@@ -954,7 +954,12 @@ def withdrawal_body(batch: Batch, item_id: str, reason: str) -> str:
 # ----------------------------------------------------------------- suggest
 
 _URL = re.compile(r"https?://\S+")
-_PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.(?:py|md|ts|js|sh|yaml|yml|json|toml|lock|txt)\b")
+_EXT = r"\.(?:py|md|ts|js|sh|yaml|yml|json|toml|lock|txt)"
+_PATH = re.compile(rf"[\w.-]+(?:/[\w.-]+)+|[\w-]+{_EXT}\b")
+# `owner/repo#12`: an issue, unless it is the tail of a longer path or names a file.
+_CITATION = re.compile(rf"(?<![\w./-])(\w[\w.-]*/(?![\w.-]*{_EXT}#)[\w.-]+)#\d+\b")
+# `origin/main`: a remote-tracking ref, unless it names a file.
+_REMOTE_REF = re.compile(rf"origin/(?!.*{_EXT}$)")
 
 
 @dataclass(frozen=True)
@@ -964,9 +969,14 @@ class Suggestion:
     keys: list[str]
 
 
-def cited_paths(text: str) -> set[str]:
-    """File paths a judgement's `detail` cites: tokens with a `/` or a file extension."""
-    return {m.strip(".,;:") for m in _PATH.findall(_URL.sub(" ", text))}
+def cited_paths(text: str, repos: Iterable[str] = ()) -> set[str]:
+    """File paths *text* (a judgement's `detail`, an issue body) cites: tokens with a `/` or
+    a file extension. Not a URL, an issue citation (`owner/repo#12`), a bare name of a repo
+    *text* cites that way or *repos* holds, nor an `origin/<branch>` ref."""
+    text = _URL.sub(" ", text)
+    named = {r.lower() for r in (*repos, *_CITATION.findall(text))}
+    paths = {m.rstrip(".").removeprefix("./") for m in _PATH.findall(_CITATION.sub(" ", text))}
+    return {p for p in paths if p.lower() not in named and not _REMOTE_REF.match(p)}
 
 
 def same_file(a: str, b: str) -> bool:
@@ -991,7 +1001,7 @@ def suggest(judgements: Judgements, facts: Facts) -> list[Suggestion]:
     free = [k for k in judgements.issues if k in open_keys and k not in held and k not in untrusted]
     out: list[Suggestion] = []
 
-    cites = {k: cited_paths(judgements.issues[k].detail) for k in free}
+    cites = {k: cited_paths(judgements.issues[k].detail, facts.repos) for k in free}
     groups: dict[frozenset[str], str] = {}
     for path in sorted({p for ps in cites.values() for p in ps}):
         members = frozenset(k for k in free if any(same_file(path, q) for q in cites[k]))
