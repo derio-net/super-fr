@@ -3,11 +3,11 @@ run: 2026-12-batch-write-containment
 workflow: fr-debugging@2
 branch: fix/batch-write-containment
 started: '2026-12-24T23:25:16+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-25T09:40:49+00:00'
+    state: done
+    at: '2026-12-25T09:41:09+00:00'
     emitted:
       debug: debug/batch-write-containment.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: abe4341bae62df13ced0dc73bb7ad69f348dcb62e668cc0b67b88b7bbddf5068
             revision: 947c2620305b086114c4bcaf99cf02e29c3212b8c941757bd9fc14fbe7a88961
             transitions: []
+            receipt: 7b0988836a4719ddeef8b79737ea095603c19351f8bcd51ebe37bfe7b00d1fd3
+            results: {}
           harness: omp
           session: 408bca9d-0a38-45b3-9869-f8c390c22604
+          returned: '2026-12-25T09:41:09+00:00'
+          outcome: done
+        evidence:
+          followup: fb1c42be5c42cefd19b57eebe2d8cdbe1658ab5a687fba1366f74cd4cbd5e501
   review:
     state: pending
   deliver:

@@ -472,3 +472,8 @@ The change fragment moved to the fr branch, as quiet asks, and three sentences i
 ### review-14 · review · Fourteenth independent review, of the delivered head: no findings
 
 ContainmentReviewFourteen confirmed that only documentation changed since the thirteenth review and that the pages say what the code does. It raised nothing.
+
+<!-- fr:journal kind=discovery scope=debug id=merged-main-11-7 created=2026-12-25T09:41:06+00:00 -->
+### merged-main-11-7 · discovery · Merged origin/main (v11.7.0) so that CI proves the current base
+
+No conflicts.
