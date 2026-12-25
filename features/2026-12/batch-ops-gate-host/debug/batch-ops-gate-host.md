@@ -50,3 +50,8 @@ fr gate pass, fr gate backfill, fr release status and the planless Definition of
 ### scope-answers · decision · Fix all six causes in one PR; #2094 is client selection, the MR read and an early refusal
 
 The operator answered one form: fix all six in one PR; #2094 covers selection, the merge request read for the preview, and a refusal by name before --yes acts; file gitlab-gate-acting and bare-url-callers as follow-ups; no manual step before the merge or after landing.
+
+<!-- fr:journal kind=finding scope=debug id=gitlab-gate-acting-resolved created=2026-12-25T10:52:20+00:00 state=open resolves=gitlab-gate-acting out_of_scope=true answered_by=operator -->
+### gitlab-gate-acting-resolved · finding [out-of-scope] · resolves gitlab-gate-acting: GitLab has no settle, checks, labels, comments or post-merge support for fr ops gate and fr pr settle
+
+The operator chose to file it as a follow-up issue (scope-answers).
