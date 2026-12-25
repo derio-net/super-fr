@@ -141,3 +141,6 @@ A surrounding pair of double quotes is one of the rewrites, for every tool; the 
 ### d-r9-resolved · finding [fixed] · resolves d-r9: the narrowed unauthorized pattern reads denials like 'Unauthorized' or 401-Unauthorized as transient, and still matches a branch named exactly unauthorized
 
 unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hint for a branch called unauthorized is not one. Left as they are, on purpose: 'Unauthorized' in single quotes and 401-Unauthorized, which no forge is known to print and which git's quoted refs and a branch such as 401-unauthorized do look like.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-25T10:53:51+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
