@@ -165,3 +165,8 @@ docs/explainers/fr-wave-driver.md:619. ci_none_at snapshots only the product's d
 ### d-r11-resolved · finding [fixed] · resolves d-r11: The page says ci none in .fr/profiles.yaml lifts the checks refusal, but the driver never reads fr-config for it
 
 The page says that the driver decides it from the default branch alone and does not read fr-config for it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-25T16:25:32+00:00 state=open review_scope=out -->
+### d-r12 · finding [open] (reviewer: out of scope) · The driver ignores a ci none declared in the configuration space
+
+packages/fr/src/fr/triage/ci_none.py:26-31 reads only the product's default branch. Under quiet a repo that records its ci service as none on fr-config, with a workflow file on the default branch, still waits for checks, and queue_refusal refuses queue.ci none there. Resolve the declaration through the configuration space; keep the CI file detection on the default branch.
