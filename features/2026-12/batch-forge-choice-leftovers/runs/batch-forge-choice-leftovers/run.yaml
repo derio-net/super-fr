@@ -125,7 +125,59 @@ steps:
           reviewer: ForgeChoiceReviewSix
           findings: url-forge-siblings,forge-fix,registration-fix,earlier-7,earlier-1,earlier-2,earlier-3,earlier-4,earlier-5,earlier-6,earlier-8,earlier-9,earlier-10,earlier-11,earlier-12,ci-first-run
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-25T17:10:08+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-25T17:10:08+00:00'
+          ticket:
+            id: 691c698cddf25088cb2540a5bd9924dd9be019341511dfe9b7ac94c3477fdb37
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-choice-leftovers
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-forge-choice-leftovers--forge-choice-leftovers
+              followup: followup:2026-12-batch-forge-choice-leftovers
+            effect: agent
+            inputs:
+              debug: 2d1415d34746012e9d3eec92017dba09dd5230ad2a31b3efe0fdf12bcd5e6225
+              followup: 2716702fe2bb624936423c45a9d4a139d86452c2a2fc15f4106c00f13aabf4cc
+            product_head: 1587c22d6aa87ec66a6ab73dca0e4f904ae8b7c9
+            code_tree: 77e68bec687dbb1a27dc655b7d63e69809efd3f5f4a5a88be220b9dc038cd0c7
+            changes: []
+            predecessor: 89c0bf2a2d3eee443d9ce17d84758cc878581f41059f88a3bf3ceb30c18e8ace
+            revision: 710f833982dcefbe30ee2b68f4293dace3b4271c77446d20803393a1a3a49fc4
+            transitions: []
+          harness: omp
+          session: 23e184f4-5fec-45c0-b9e1-6c0b19fe4688
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
