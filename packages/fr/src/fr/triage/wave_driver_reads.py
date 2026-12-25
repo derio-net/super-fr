@@ -530,8 +530,12 @@ class ReadsMixin(DriverState):
                 if name is None:  # a fresh session, started on the runner `_launch` resolves
                     try:
                         name = str(self._launch(facts, b, repo).runner)
-                    except DriverRefusal, TransientPassFailure:
-                        continue  # that one session is not looked up; the pass goes on
+                    except (DriverRefusal, TransientPassFailure) as exc:  # the pass goes on
+                        self._report_once(
+                            f"closing\0{item_id}\0{exc}",
+                            f"cannot tell which runner holds {item_id}, so it is not closed: {exc}",
+                        )
+                        continue
                 probe = self.ports.work_item(
                     id=item_id, unit="run", workflow=batch_workflow(b), repo=repo, parent=None,
                     inputs=(), payload={"group": self.group_of(b)}, tracking=None,

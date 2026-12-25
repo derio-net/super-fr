@@ -1631,10 +1631,11 @@ def merge_ref_trust_allowed(
     default: str,
     land: str,
     report: Callable[[str, str], Any] | None = None,
+    unread: Callable[[str, str], Any] | None = None,
 ) -> bool:
     """Whether `queue.trust_merge_ref` may skip a lone combination's own checks. Two rules of
-    the default branch decide, and a read of either that fails turns the shortcut off (fail
-    closed), said once through *report*:
+    the default branch decide, said once through *report*. A read of either that fails turns the
+    shortcut off (fail closed), said through *unread* (default *report*):
 
     - gh#1905: under `queue.land: push` the branch's rules judge the pushed commit itself: when
       they require any check (`required_check_names`: classic protection and rulesets), a
@@ -1643,13 +1644,18 @@ def merge_ref_trust_allowed(
       the PR's head.
     - super-fr#1861: the witness assumes the branch only moves forward
       (`fr.triage.queue_trust`), so a ruleset must block force-pushes."""
-    if land == "push" and _requires_a_check(client, repo, default, report):
+    unread = unread or report
+    if land == "push" and _requires_a_check(client, repo, default, report, unread):
         return False
-    return _only_moves_forward(client, repo, default, report)
+    return _only_moves_forward(client, repo, default, report, unread)
 
 
 def _only_moves_forward(
-    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+    client: Any,
+    repo: str,
+    default: str,
+    report: Callable[[str, str], Any] | None,
+    unread: Callable[[str, str], Any] | None,
 ) -> bool:
     """Whether a ruleset blocks force-pushes to *default*; False when unread."""
     from fr.config.protection import blocks_force_push
@@ -1662,6 +1668,7 @@ def _only_moves_forward(
     except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
         why = f"{default}'s force-push rule could not be read ({cause})"
+        report = unread
     if why and report is not None:
         report(
             f"merge-ref-force-push\0{repo}\0{why}",
@@ -1671,15 +1678,19 @@ def _only_moves_forward(
 
 
 def _requires_a_check(
-    client: Any, repo: str, default: str, report: Callable[[str, str], Any] | None
+    client: Any,
+    repo: str,
+    default: str,
+    report: Callable[[str, str], Any] | None,
+    unread: Callable[[str, str], Any] | None,
 ) -> bool:
     """Whether *default* requires a check on the commit pushed to it; True when unread."""
     try:
         names = client.required_check_names(repo, default)
     except _RULE_FAILURES as exc:
         cause = " ".join(str(exc).split()) or type(exc).__name__
-        if report is not None:
-            report(
+        if unread is not None:
+            unread(
                 f"merge-ref-rules\0{repo}\0{cause}",
                 f"{repo}: merge-ref trust is off this pass: {default}'s required checks could "
                 f"not be read ({cause}); each slot waits for its own checks",

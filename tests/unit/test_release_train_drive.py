@@ -613,7 +613,7 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
 AGAIN = [
     "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
     "not authorized, no record", "default branch unread", "rules unread",
-    "read-back",
+    "read-back", "proof unread", "trust rules unread",
 ]  # fmt: skip
 
 
@@ -686,9 +686,22 @@ def _must_try_again(
     monkeypatch.setattr(queue_exec, "build", fails)
     monkeypatch.setattr(wave_driver_queue, "required_names", lambda *a: ("test",))
     slot = PENDING if why == "not pushed" else GREEN
-    monkeypatch.setattr(
-        wave_driver_queue, "read_proven_slots", lambda *a, **kw: ({TIP: slot}, [], [])
-    )
+
+    def read(*a: Any, report: Any, **kw: Any) -> Any:
+        if why == "proof unread":
+            tries.append(why)
+            report("merge-ref", "the merge-ref witness could not read what it needs (HTTP 502)")
+        return {TIP: PENDING if "unread" in why else slot}, [], []
+
+    def allowed(client: Any, repo: str, default: str, land: str, report: Any, unread: Any) -> bool:
+        tries.append(why)
+        unread("merge-ref-rules", "main's required checks could not be read (HTTP 502)")
+        return False
+
+    monkeypatch.setattr(wave_driver_queue, "read_proven_slots", read)
+    if why == "trust rules unread":
+        world.config["queue"]["trust_merge_ref"] = True
+        monkeypatch.setattr(wave_driver_queue, "merge_ref_trust_allowed", allowed)
     return tries
 
 

@@ -2068,8 +2068,9 @@ close-out, triage-state or debt-sweep pull request, and one of fr's change
 fragments (a `.changes/<name>.yaml` that holds exactly `bump` and `summary`)
 that no release has used yet. Other files below `.changes/`, such as another
 changelog tool's, do not stop it. It reads the queue and the close-outs from
-this host's triage cache and from every triage state branch on origin and on
-the state repositories the scopes name, so a driver on another host counts
+the scopes in this host's triage cache that cover the repository, or may, and
+from every triage state branch on origin and on the state repositories that
+those scopes or the repository's settings name, so a driver on another host counts
 too. Anything it cannot read (the open pull requests, the default branch, a
 triage state) also stops it, with the reason. When origin is not a forge URL (a
 local bare repository), there is no pull request to read, and the move says

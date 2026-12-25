@@ -131,14 +131,18 @@ before naming it explicitly with `--dir`. Retry the inventory or move:
 another scope or an independent batch close-out can still hold it. Neither the move
 nor inventory performs reconciliation.
 
-Only a scope that covers the repo can hold its move: the repo's own, its owner's, or a
-group that lists it. fr also reads a scope when it cannot tell what the scope covers.
-Such a scope may keep its state in a repo that fr cannot read, for example one that was
-deleted. fr then refuses, because "not found" does not prove that nothing is in flight.
-The refusal names each scope directory that recorded the state repo. If that repo is gone
-for good, move each named directory out of `~/.cache/fr/triage/`. That retires the scope
-and keeps its files. When the repo's own settings name the state repo, the refusal names
-the `triage.state_repo` setting instead: change it there.
+Of the scopes in this host's triage cache, the move reads only those that cover the repo:
+the repo's own, its owner's, or a group that lists it. fr also reads a scope when it cannot
+tell what the scope covers. It then reads every triage state branch on origin and on the
+state repos those scopes name, and a branch it cannot read holds the move.
+
+A scope may keep its state in a repo that fr cannot read, for example one that was deleted.
+fr then refuses, because "not found" does not prove that nothing is in flight. The refusal
+names each scope directory that recorded the state repo. If that repo is gone for good, move
+each named directory out of `~/.cache/fr/triage/`. fr then no longer reads that scope on this
+host, and its files are kept. Its claims on issues stay until you run
+`fr triage scope retire <id>` from another scope. When the repo's own settings name the
+state repo, the refusal names the `triage.state_repo` setting instead: change it there.
 
 ## Which files hold the state, and who writes them?
 

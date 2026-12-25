@@ -289,6 +289,7 @@ def _preapprove(
         driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0patch-id",
                             f"{repo}#{n} is preapproved but its patch-id at {head[:12]} could "
                             "not be read: held for this pass")  # fmt: skip
+        driver._queue_again.add(repo)
         return view
 
     if not driver.yes:

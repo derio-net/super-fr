@@ -531,8 +531,9 @@ class QueueMixin(DriverState):
                 default_branch=default, pr_of=partial(self._queue_pr, facts, repo=repo),
                 now=self.ports.now(), wait_minutes=block.check_wait_minutes,
                 trust_merge_ref=block.trust_merge_ref and merge_ref_trust_allowed(
-                    client, repo, default, queues[repo].land, self._report_once),
-                report=self._report_once,
+                    client, repo, default, queues[repo].land, self._report_once,
+                    partial(self._unread_witness, repo)),
+                report=partial(self._unread_witness, repo),
                 rerun=partial(self._slot_rerun, client, repo, required))  # fmt: skip
             slots.update(read)
             self._queue_needs[repo] = needs
@@ -555,6 +556,12 @@ class QueueMixin(DriverState):
             "bases": bases,
             "queue_defaults": defaults,
         }
+
+    def _unread_witness(self, repo: str, key: str, line: str) -> None:
+        """A read behind a slot's merge-ref proof failed: said once, and tried again (R14a). The
+        probe that woke this pass is spent, so no other would."""
+        self._report_once(key, line)
+        self._queue_again.add(repo)
 
     def _slot_rerun(
         self, client: Any, repo: str, required: Sequence[str], sha: str

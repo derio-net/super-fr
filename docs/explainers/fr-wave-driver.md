@@ -215,7 +215,7 @@ is true now, not from what it remembers. In order, a pass:
     under `mirrors:` or `version:` changed since the build, or does not write the same output
     each time. `fr triage queue retry` then builds and tests the train again. When a merge
     cannot be made for another reason, such as a failed git command, nothing lands in that pass
-    and the next one tries again. After `queue.check_wait_minutes` of such tries the queue halts
+    and a later one tries again (see **What wakes the driver**). After `queue.check_wait_minutes` of such tries the queue halts
     and names the cause.
 
     When no pull request is ready and no release is blocked, the driver asks the program
@@ -351,7 +351,8 @@ is true now, not from what it remembers. In order, a pass:
     command only prints what it would do. The next pass builds again. A refusal that
     persists halts the queue anew. One refusal is not a halt: a push refused only because a
     check the base branch requires has not yet reported on that commit, when no other rule
-    refused it. The driver tries the push again on each pass. If the check still has not
+    refused it. The driver tries the push again on the next passes (see
+    **What wakes the driver**). If the check still has not
     reported after `check_wait_minutes`, counted from the first refusal the record holds,
     the queue halts and **Needs you now** says why. A push that a rule or a permission
     refuses stays halted when the base branch moves. Only `fr triage queue retry`, or a
@@ -364,9 +365,9 @@ is true now, not from what it remembers. In order, a pass:
     repo, a later one does, and a driver that still owes a retried release does not end as
     done. The other is a result for an open train: while one is testing, the driver asks for
     the checks of each combination and of its pull requests, so the first pass after the
-    result lands the train or hands a pull request back. Work on a queue that did not go
-    through, a failed push for example, is tried again on the next pass, ten times at most.
-    After that the driver tries it again every 15 minutes.
+    result lands the train, builds a red slot once more, or hands a pull request back. Work on
+    a queue that did not go through, a failed push for example, is tried again on the next pass.
+    After ten tries in a row with no change to the queue, the driver tries it every 15 minutes.
 
     **Gated pull requests wait for their wave.** A pull request with a post-merge gate
     (`gate:tester`, `gate:ops-post`, or an instance of one at an environment) joins the
@@ -481,7 +482,7 @@ is true now, not from what it remembers. In order, a pass:
 
     A close-out can also be refused, for example when the forge cannot be read. A refused
     close-out writes nothing, so the driver shows the refusal under Needs you now and tries
-    again on each pass. If the driver cannot read where a repo keeps fr's files, it starts
+    again on each pass that reads the repo, at least every 15 minutes. If the driver cannot read where a repo keeps fr's files, it starts
     no close-out of any kind there, and it shows the read failure under Needs you now. If
     it cannot tell whether a held close-out's files changed, it says so and does not try
     again until it can.
@@ -632,7 +633,7 @@ It refuses to guess. When a push alters a batch's diff, fr removes the label, an
 it again: you approved those changes, not a branch.
 
 The driver hands a real merge conflict back to the batch's session when that session is
-idle, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. Each pass it tries every open batch
+idle or done, or to a fresh session on the batch's branch. It does not wait for the queue to take a pull request. Each pass it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
 request that the queue holds in a slot is left to the queue, which rebases or ejects it. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules

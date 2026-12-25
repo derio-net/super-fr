@@ -3283,6 +3283,8 @@ def test_a_conflict_session_whose_runner_cannot_be_told_skips_only_itself(
     assert code == 0, out
     assert [i.id for i in closers["old"].closes] == [CONFLICT_ITEM], out
     assert closers["fake"].closes == []
+    said = " ".join(out.split())
+    assert f"holds {ARCHIVE_CONFLICT_ITEM}, so it is not closed: no launch.model" in said, out
 
 
 # ------------------------------------------------ the merge train (spec §B, §C)
@@ -6039,13 +6041,21 @@ def test_a_preapproved_pr_is_labelled_and_commented_by_the_driver(
 
 def test_an_unreadable_patch_id_holds_a_preapproval_and_writes_nothing(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
+    from fr.triage.wave_driver import WaveDriver
+
+    again: list[set[str]] = []
+    monkeypatch.setattr(
+        WaveDriver, "_record_pass", lambda self, *a: again.append(set(self._queue_again))
+    )
     _operator_added(tmp_path, world, {"kind": "queue_add", "preapproved": True}, labels=[])
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
     assert "could not be read: held for this pass" in out
     assert "label 300" not in world.calls and 300 not in world.comments
+    assert again == [{REPO}], "the next pass tries it again"
 
 
 def test_a_removed_pr_reaches_the_planner_as_removed_and_is_not_read(
