@@ -120,8 +120,8 @@ quote. The migration puts the pinned URL and `  # <tag>` in place of the old URL
 `repin`, which `fr run start` calls, replaced everything it matched; it now replaces the commit and
 the tag alone.
 
-For GitLab, `pipeline_text` parses the text once with fr's loader for foreign YAML, with unknown
-tags such as `!reference` read as nothing, and asks it one question per job: which `GIT_DEPTH` does
+For GitLab, `pipeline_text` parses the text once with fr's loader for foreign YAML, with
+`!reference` resolved and any other unknown tag read as nothing, and asks it one question per job: which `GIT_DEPTH` does
 the job get. Merge keys and aliases are resolved by the parser; `extends:` is followed as GitLab
 does, the last parent first, with a guard against cycles, and a parent that is not in the file
 gives nothing. The top-level value reaches a job unless its `inherit: variables:` is false or a list
@@ -129,7 +129,8 @@ without `GIT_DEPTH`.
 
 A job is a top-level mapping that is none of GitLab's own keywords, so the depth never goes under
 `default:`. A job needs full history when an install line is in its own lines, or an alias or a merge
-key or `!reference` brings one into its scripts. A `spec:` header, a YAML document of its own, is
+key or `!reference` brings one into its scripts (a `!reference` to the shared `before_script:` counts
+as the shared one does, below). A `spec:` header, a YAML document of its own, is
 left out of the reading. An install in a `before_script:` that every job shares asks it of
 `acceptance-report` alone: the text cannot tell which other job runs `fr`, and the reference page says
 so.
