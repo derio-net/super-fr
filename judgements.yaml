@@ -34586,6 +34586,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T19:44:49.352601Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -47110,6 +47117,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T19:44:58.880395Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -49297,6 +49311,22 @@ batches:
     pr: 2255
     head: 73bc7905da73f4ff3b3bd7c5c116eea6dba758a9
     patch_id: f4b0ffcd1b7ef04badec586fe868173cb35bebbb
+  - kind: closeout
+    at: '2026-12-25T19:45:37.439711Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-driver-fixes
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T19:45:45.701810Z'
+    keys:
+    - super-fr#1801
+    - super-fr#1802
+    - super-fr#1826
+    - super-fr#1827
+    - super-fr#1864
+    - super-fr#2070
+    - super-fr#2179
+    - super-fr#2194
 - id: forge-writes
   title: Claims, locks and debt writes behave
   ids:
@@ -54414,6 +54444,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T19:36:07.014033Z'
     detail: 'the train ends: landed driver-fixes'
+  - kind: queue_merged
+    at: '2026-12-25T19:43:55.154587Z'
+    main: 1f15870fc410884bc5930406f50041691e867056
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
