@@ -44,9 +44,12 @@ rows:
     - spec:2026-12-batch-driver-fixes#R4
     - spec:2026-12-batch-driver-fixes#R5
     - spec:2026-12-batch-driver-fixes#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_wave_overlap.py#test_cited_paths_leaves_out_what_names_no_file
+      - super-fr:tests/unit/test_wave_overlap.py#test_two_batches_that_mention_one_repo_share_only_the_file_both_name
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: unrelated-scope-never-blocks-a-move
     capability: artifact placement
