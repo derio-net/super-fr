@@ -489,3 +489,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2253.
 ### lv-out-2-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2254] · resolves lv-out-2: The triage driver loses or repeats the cause of some failures, and some texts about it are out of date
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2254.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved-2 created=2026-12-25T16:59:00+00:00 state=open resolves=l-docs-accuracy-r1 tracked_by=derio-net/super-fr#2254 -->
+### l-docs-accuracy-r1-resolved-2 · finding [deferred → derio-net/super-fr#2254] · resolves l-docs-accuracy-r1: fr-goal, fr-debugging, fr-brainstorming, fr-spec-reviewer and ops/prose.py give a step that changes only the driver's state to the driver, while docs/ops.md:145 gives the state import to the operator and no driver code does it
+
+One of the items of #2254, which the operator chose to file as one issue.
