@@ -3,7 +3,7 @@ run: 2026-12-explainer-video-pilot
 workflow: fr-goal@2
 branch: feat/explainer-video-pilot
 started: '2026-12-25T19:40:27+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -237,8 +237,12 @@ steps:
           returned: '2026-12-25T20:21:49+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-25T20:22:04+00:00'
+    state: done
+    at: '2026-12-25T20:23:28+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-explainer-video-pilot--explainer-video-pilot'\
+      \ is\n57 chars (>50); it will be truncated + hashed for GitHub. Consider a shorter\
+      \ \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -283,6 +287,10 @@ steps:
             predecessor: fc19b6076f5bcef4235c195ea3526b923c623f45b0f0d048371f36cd4473c1e9
             revision: d5288004f8e8760490e3f76b2f40d5a6b9c8839e7a358e648f37d954ec4f2ccf
             transitions: []
+            receipt: 5be55cf6d990a585f6a81b2c9911c888ac0e2833801566f718b3953488e320e4
+            results: {}
+          returned: '2026-12-25T20:23:28+00:00'
+          outcome: done
   implement:
     state: pending
     members:
