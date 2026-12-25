@@ -342,7 +342,7 @@ review still owes delivery.
 
 A **batch** is a group of judged issues delivered as one [fr-goal](01-fr-goal.md) run (an
 fr-debugging run for a batch created or edited with `--skill debug`) and one pull request. The `fr triage batch` verbs are `list`, `create`, `edit`, `cancel`,
-`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file, where an issue such as `owner/repo#12`, a repo's name or `origin/main` is no file; input, never the answer), `dispatch`, `adopt`, `merge`,
+`suggest` (candidate groupings, and each pair of batches in one wave of one repo that expect to change the same file, where an issue such as `owner/repo#12`, `origin/main`, and the name of a repo that the scope collects or that the same text cites with an issue number are no files; input, never the answer), `dispatch`, `adopt`, `merge`,
 `drive`, `replace` and `focus` (`closeout`, `defer` and `requeue` are gone, and `queue-retry` is now `fr triage queue retry`). `dispatch`, `merge` and `cancel` write to the
 forge only with `--yes`; without it they print the plan. A `cancel` of a batch that was never
 dispatched labels and comments nothing, needs no clone, and only releases the claims of this scope.
