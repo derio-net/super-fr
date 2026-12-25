@@ -180,13 +180,13 @@ class Release:
         self.lengths: dict[str, int | None] = {}  # a Content-Length other than the body's
         self.requests: list[tuple[str, str]] = []
         self.stall = threading.Event()
-        self.stalled = False
+        self.stalled = ""  # the method that gets no answer
         release = self
 
         class Handler(BaseHTTPRequestHandler):
             def _answer(self) -> None:
                 release.requests.append((self.command, self.path))
-                if release.stalled:
+                if release.stalled == self.command:
                     release.stall.wait(10)
                     return
                 body = release.bodies.get(self.path)
@@ -271,13 +271,17 @@ def test_the_sizes_are_summed_before_the_first_body_is_asked_for(
     assert len(release.requests) == 2
 
 
+@pytest.mark.parametrize("method", ["HEAD", "GET"])
 def test_a_download_that_stalls_times_out(
-    tmp_path: Path, release: Release, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, release: Release, monkeypatch: pytest.MonkeyPatch, method: str
 ) -> None:
-    release.stalled = True
-    monkeypatch.setattr(sm, "TIMEOUT", 0.2)
+    entry = media("a.mp4", b"film")
+    release.hold(entry, b"film")
+    release.stalled = method
+    monkeypatch.setattr(sm, "TIMEOUT", 0.5)
     with pytest.raises(sm.MediaError, match=r"a\.mp4.*timed out"):
-        sm.fetch([media("a.mp4", b"film")], tmp_path / "media", base_url=release.url)
+        sm.fetch([entry], tmp_path / "media", base_url=release.url)
+    assert release.requests[-1][0] == method
 
 
 # -- publish -----------------------------------------------------------------------------------
