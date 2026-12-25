@@ -652,3 +652,18 @@ def test_a_waves_detail_shows_only_its_own_prs_of_a_record_two_waves_share() -> 
     assert keys(one) == ["a"] and "example-org/widgets, wave 1" in one
     assert keys(two) == ["b"] and "example-org/widgets, wave 2" in two
     assert "between waves" not in sect
+
+
+def test_the_history_report_table_scrolls_inside_its_own_box() -> None:
+    """triage-board-fixes R9: the wave's report on the History page is in `.wave-scroll`."""
+    from fr.triage.wave_report import PrReport, WaveReport
+
+    f, jd = _finished()
+    report = WaveReport("example-org/widgets", (PrReport("a", "landed", cycles=2),))
+    page = render_history(
+        f, jd, snapshots=[], resolved=_resolved(), notes=[], reports=[report],
+        rendered_at=datetime(2026, 10, 2, 10, 0, tzinfo=UTC),
+    )  # fmt: skip
+    start = page.index('<div class="wave-report">')
+    report_html = page[start : page.index("</div>", page.index("</table>", start)) + 6]
+    assert re.search(r'<div class="wave-scroll"><table>.*?</table></div>', report_html, re.S)

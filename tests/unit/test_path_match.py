@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import pytest
 from fr.triage import path_match, plan_overlap
 from fr.triage.path_match import Expected, shared_paths
@@ -35,3 +37,64 @@ def _e(source: str, *paths: str) -> Expected:
 def test_shared_paths_table(a: Expected, b: Expected, want: tuple[str, ...]) -> None:
     assert shared_paths(a, b) == want
     assert shared_paths(b, a) == want
+
+
+# ------------------------------- by suffix lookup, not pairwise (triage-board-fixes R11)
+
+
+def _pairwise(a: Expected, b: Expected) -> tuple[str, ...]:
+    """The rule `shared_paths` had: every literal pair compared by `same_file`."""
+    from fr.triage.batch import same_file
+    from fr.triage.path_match import _is_glob, matches
+
+    suffix = "plan" != a.source or "plan" != b.source
+    lit_a = {p for p in a.paths if not _is_glob(p)}
+    lit_b = {p for p in b.paths if not _is_glob(p)}
+    glob_a = [p for p in a.paths if _is_glob(p)]
+    glob_b = [p for p in b.paths if _is_glob(p)]
+    common: set[str] = set(lit_a & lit_b)
+    if suffix:
+        common |= {max(p, q, key=len) for p in lit_a for q in lit_b if same_file(p, q)}
+    common |= {p for p in lit_b if matches(p, glob_a)}
+    common |= {p for p in lit_a if matches(p, glob_b)}
+    return tuple(sorted(common))
+
+
+_EDGES = ["", "/", "a", "a/", "/a", "a/b", "xa/b", "/a/b", "a/b/", "src/a/b", "b", "a//b",
+          "src/*.py", "a/**/*.py", "?", "src/x.py", "x.py", "src/a/x.py"]  # fmt: skip
+
+
+def _random_paths(rng: random.Random, n: int) -> frozenset[str]:
+    parts = ["a", "b", "xa", "src", "x.py", "", "*.py", "**", "c?"]
+    out = set(rng.sample(_EDGES, k=min(len(_EDGES), rng.randint(0, 8))))
+    for _ in range(n):
+        path = "/".join(rng.choice(parts) for _ in range(rng.randint(1, 4)))
+        out.add(("/" if rng.random() < 0.1 else "") + path + ("/" if rng.random() < 0.1 else ""))
+    return frozenset(out)
+
+
+@pytest.mark.parametrize("sources", [(x, y) for x in ("pr", "plan", "cited")
+                                     for y in ("pr", "plan", "cited")])  # fmt: skip
+def test_shared_paths_gives_the_pairwise_answer(sources: tuple[str, str]) -> None:
+    rng = random.Random(f"shared-{sources}")
+    for _ in range(150):
+        a = _e(sources[0], *_random_paths(rng, rng.randint(0, 12)))
+        b = _e(sources[1], *_random_paths(rng, rng.randint(0, 12)))
+        assert shared_paths(a, b) == _pairwise(a, b), (a, b)
+
+
+def test_shared_paths_never_compares_each_pair(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+    real = path_match.__dict__.get("same_file")
+
+    def counting(p: str, q: str) -> bool:
+        nonlocal calls
+        calls += 1
+        return bool(real and real(p, q))
+
+    monkeypatch.setattr(path_match, "same_file", counting, raising=False)
+    a = _e("pr", *(f"pkg{i}/mod/file{i}.py" for i in range(3000)))
+    b = _e("pr", *(f"mod/file{i}.py" for i in range(0, 6000, 2)))
+    shared = shared_paths(a, b)
+    assert len(shared) == 1500
+    assert calls < len(a.paths) + len(b.paths)

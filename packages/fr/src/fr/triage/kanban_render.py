@@ -580,7 +580,9 @@ def _held(held: Sequence[HeldIssue]) -> str:
 def report_table(report: WaveReport, label: str = "") -> str:
     """One queue report: its PRs with outcome, CI cycles, wall time and approvals, and the
     release the drain asked for, headed by its repo and *label* (a wave, when the History page
-    shows the wave's part of it). The Batches page and the History page print the same bytes."""
+    shows the wave's part of it). The Batches page and the History page print the same bytes.
+    The table scrolls inside its own `.wave-scroll` box, so neither page is wider than a phone
+    because of it (triage-board-fixes R9)."""
     head = f"{report.repo}, {label}" if label else report.repo
     rows = "".join(
         f'<tr><td class="mono">{esc(p.key)}</td><td>{esc(p.outcome)}</td>'
@@ -590,8 +592,9 @@ def report_table(report: WaveReport, label: str = "") -> str:
     )
     return (
         f'<div class="wave-report"><h3>{esc(head)}</h3>'
-        "<table><thead><tr><th>PR</th><th>outcome</th><th>CI cycles</th><th>wall time</th>"
-        f"<th>approvals</th><th>detail</th></tr></thead><tbody>{rows}</tbody></table>"
+        '<div class="wave-scroll"><table><thead><tr><th>PR</th><th>outcome</th>'
+        "<th>CI cycles</th><th>wall time</th><th>approvals</th><th>detail</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table></div>"
         f'<p class="meta">Release: {esc(report.release or "none asked yet")}</p></div>'
     )
 
