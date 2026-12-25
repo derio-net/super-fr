@@ -843,6 +843,33 @@ def test_a_tracker_adopted_after_the_dry_run_is_not_closed(env: Env) -> None:
     assert env.closes() == []
 
 
+def test_a_tracker_whose_comments_fail_at_yes_is_not_closed(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It may have been adopted since the dry run; the entry reports the failed read."""
+    from fr.gatebackfill import apply
+
+    from tests.unit.fakes import FakeGhError
+
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    real = apply.apply_plan
+
+    def down(*_: object) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    def applying(*args: Any, **kwargs: Any) -> Any:
+        monkeypatch.setattr(env.fake, "list_issue_comments", down)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(apply, "apply_plan", applying)
+    result = env.yes()
+    assert result.exit_code == 1 and "502" in result.output, result.output
+    assert env.closes() == []
+
+
 def test_two_trusted_logins_trackers_for_one_key_both_close(env: Env) -> None:
     """l-tests-r3 (R7): the duplicate two hosts filed; neither holds the key against the
     other."""
@@ -889,6 +916,22 @@ def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env
     result = env.yes()
     assert result.exit_code == 0, result.output
     assert "comment_issue" not in env.writes()
+
+
+def test_evidence_posted_by_the_other_host_after_the_dry_run_is_not_posted_again(
+    env: Env,
+) -> None:
+    """R7: the plan file still lists the issue, so the apply itself has to see the comment."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    env.fake.issue_comments[(REPO, 8)].append(
+        {"author": "fr-two", "body": t.adopt_discharged_comment(DONE, 41, "row r-done is walked")}
+    )
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "comment_issue" not in env.writes() and "gh issue close 8" in result.output
 
 
 @pytest.mark.parametrize(

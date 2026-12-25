@@ -339,7 +339,9 @@ def test_a_session_in_a_linked_worktree_on_another_branch_is_refused(world: Any)
     _git(clone, "worktree", "add", "-q", "-b", "feat/foo", str(linked), "origin/main")
     runner.targets[TAB] = replace(runner.targets[TAB], cwd=str(linked))
     out = _refused(world, f"the agent works in {linked} on feat/foo, not in this checkout")
-    assert "--branch feat/foo" in " ".join(out.split())
+    text = " ".join(out.split())
+    assert "in the main worktree on the default branch" in text
+    assert "--branch feat/foo" not in text  # that rename is always refused
 
 
 def test_a_rerun_from_inside_the_batch_workspace_is_accepted(world: Any) -> None:

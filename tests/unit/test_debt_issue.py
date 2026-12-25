@@ -582,6 +582,31 @@ def test_a_failed_fetch_of_the_configuration_tip_is_told_as_one(
     assert "check the default ref" not in line
 
 
+def test_a_protection_refusal_of_the_configuration_names_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plain forge cannot tell whether `fr-config` is protected: the line says that, and
+    does not send the operator to check a default ref that is fine."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    def refused(*_: object, **__: object) -> str:
+        raise protection.ProtectionError("fr-config on g/r is not protected (cannot read rules)")
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", refused)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "fr-config on g/r is not protected (cannot read rules)" in line
+    assert "check the default ref" not in line
+
+
 def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

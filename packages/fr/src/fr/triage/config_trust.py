@@ -262,7 +262,8 @@ def reviewed_config(
     forge at its reviewed default ref when the forge serves one (`read_config_lenient`, the
     rule `fr triage collect` uses), else, on a plain forge, the reviewed tip of *root*'s
     configuration space (None without a checkout). None: no file, the defaults. A file that
-    cannot be decoded or validated is a `ConfigError` naming *purpose*. A read that failed is
+    cannot be decoded or validated is a `ConfigError` naming *purpose*, and so is a branch whose
+    protection refuses the file, with that refusal's text. A read that failed is
     told as itself, never as a configuration to fix: the forge's own errors (`FORGE_ERRORS`)
     pass through, and one behind a refusal (`_failed_read`: a file, the branch's rules, the
     fetch of its tip) is a `ForgeError` with its text."""
@@ -290,6 +291,8 @@ def reviewed_config(
     ) as exc:  # fmt: skip
         if (failed := _failed_read(exc)) is not None:
             raise ForgeError(str(failed)) from exc
+        if isinstance(exc, ProtectionError):  # it names the branch and the remedy, no content
+            raise ConfigError(f"cannot use {rel('triage')} for {purpose}: {exc}") from exc
         # YAML and validation errors can quote the configuration itself.
         raise ConfigError(
             f"cannot read or validate {rel('triage')} for {purpose}; "

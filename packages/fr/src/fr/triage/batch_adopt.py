@@ -608,9 +608,8 @@ def _refuse_agent_elsewhere(ports: DriverPorts, cwd: Path, root: Path, new: str)
         )
     on = f" on {branch}" if branch else " on a detached HEAD"
     hint = (
-        f"adopt it with --branch {branch} to rename its branch instead"
-        if branch
-        else "check out a branch there, or adopt from the default branch in the main worktree"
+        f"adopt takes a session on {new}, or one in the main worktree on the default branch; "
+        "renaming another branch is not built yet"
     )
     ports.fail(
         f"the agent works in {cwd}{on}, not in this checkout {root} nor in {new}'s fr "

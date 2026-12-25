@@ -1713,8 +1713,9 @@ def batch_adopt_command(
 ) -> None:
     """Put a running session under the wave driver as an existing batch; launches nothing.
 
-    The session must already be on the batch branch: a rename is not built under quiet or
-    stealth, the only placements served. Labels its tab and agent as the batch's and
+    The session is already on the batch branch, or works in a clean base clone on the default
+    branch (`--branch <default>`), and is then moved to a workspace on the batch branch. No
+    other branch: a rename is not built. Labels its tab and agent as the batch's and
     records a dispatch. Not the driver's `adopt` action (a close-out started by hand).
     """
     if list_sessions:

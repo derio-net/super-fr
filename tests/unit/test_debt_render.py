@@ -170,6 +170,13 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("access_token:\n    s3cr3t", "access_token:\n    ***"),
         ("https://example.com/my_token=s3cr3t", "https://example.com/my_token=***"),
         ("token:\nnext line", "token:\nnext line"),
+        # a scheme before the credential is masked with it, never in its place
+        ("giteaToken: token " + "a" * 40, "giteaToken: ***"),
+        ('"authToken": "token ' + "a" * 40 + '"', '"authToken": "***"'),
+        ("apitoken=token " + "a" * 40, "apitoken=***"),
+        ("access_token: token " + "a" * 40, "access_token: ***"),
+        ("apiToken: Bearer abcdef next", "apiToken: *** next"),
+        ("token: bearer", "token: ***"),
         # super-fr#1852: any word that ends in `token` is a parameter name
         ("mytoken=3", "mytoken=***"),
     ],

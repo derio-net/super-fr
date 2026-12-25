@@ -642,6 +642,21 @@ def test_a_tracker_kept_by_comment_is_not_closed_once_its_author_is_listed(body:
     assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
 
 
+def test_keep_on_an_adopted_issue_of_a_trusted_login_comments_and_never_rewrites_it(
+    tmp_path: Path,
+) -> None:
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41), "held")
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "partial", root=_checkout(tmp_path), keep=frozenset({KEY}),
+        authors=["fr-two"],
+    )  # fmt: skip
+    assert rep.kept == [8] and rep.errors == [] and _closes(fake) == []
+    assert fake.issues[(REPO, 8)].body == _bodies()["held"]
+    last = fake.issue_comments[(REPO, 8)][-1]["body"]
+    assert t.fr_adopt_passed_marker(last) == (KEY, "tester", 41)
+
+
 @pytest.mark.parametrize("pr", [41, 99])
 def test_an_adoption_for_another_key_does_not_hide_the_issue_s_own(pr: int) -> None:
     """p1-r15: one issue can carry several keys. The body holds KEY for PR 41, the comment

@@ -63,10 +63,12 @@ _AUTH_HEADER = re.compile(
 # line is indented (a YAML continuation), so an unrelated next line is left alone (p1-r3).
 # A bare `token` after `/` is a URL path segment, not a parameter; a longer word that ends in
 # `token` (`access_token`, `refreshToken`, `authtoken`, in any case) never is (super-fr#1852).
+# A value with a known scheme (`apiToken: Bearer abc`) is masked whole: the scheme word alone
+# would leave the credential behind it, with no name left for another mask to know it by.
 _TOKEN_PARAM = re.compile(
     r"(?i)((?<![/\w])token|\b\w+token)"
     r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)"
-    rf"(?:{_CSI}|[^\s&'\",;])+"
+    rf"(?:(?:{_AUTH_SCHEMES})[ \t]+)?(?:{_CSI}|[^\s&'\",;])+"
 )
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
 _TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")

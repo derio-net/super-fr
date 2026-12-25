@@ -746,6 +746,22 @@ def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(
     assert ("is an fr-owned tracker" in rep.lines()[0]) is not adopted, rep.lines()
 
 
+def test_an_owed_entry_whose_tracker_s_comments_fail_writes_nothing() -> None:
+    """Read as "no comments", the body of an issue that may be adopted would be rewritten."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(False))
+    c.issue_authors[(REPO, 8)] = OTHER
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    c.list_issue_comments = down  # type: ignore[method-assign]
+    rep = run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 1
+    assert "502" in "\n".join(rep.lines())
+
+
 def test_an_adopt_decision_for_the_comment_s_key_still_applies() -> None:
     """l-tests-r6: the body holds another key than the one the plan adopts the issue for."""
     other = "row:r-one"
