@@ -95,7 +95,10 @@ rows:
       the same shared files named as before
     origin:
     - spec:2026-12-batch-triage-board-fixes#R11
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_path_match.py#test_shared_paths_gives_the_pairwise_answer
+      - super-fr:tests/unit/test_path_match.py#test_shared_paths_never_compares_each_pair
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: none
