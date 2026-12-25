@@ -80,3 +80,8 @@ A host worktree refuses a named profile unless this process chose worktree mode 
 ### d-r3-resolved · finding [fixed] · resolves d-r3: the `command` prefix in hc_restart.hand_command (hc_restart.py:184) is untested: removing it fails no test
 
 test_a_relaunch_that_stops_at_a_dialog_is_a_failure_with_the_hand_command now asserts the prefix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-25T07:02:55+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: docs/stations.md says a bad host file stops only `up` and `run start`; it also stops `gc`, `verify-merge` on a reaped branch and batch adopt
+
+The page names every command that must pick a mode; adopt now reads the file only for a new workspace.
