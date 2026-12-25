@@ -102,11 +102,13 @@ class PinForge:
         self.opened: list[tuple[str, str, str]] = []
         self.merged: set[int] = set()
 
-    def open_pr(self, remote: str, head: str, base: str, title: str, body: str) -> str:
+    def open_pr(
+        self, product: object, remote: str, head: str, base: str, title: str, body: str
+    ) -> str:
         self.opened.append((head, base, title))
         return f"https://example.invalid/pull/{len(self.opened)}"
 
-    def prs_for_head(self, remote: str, head: str) -> list[dict[str, object]]:
+    def prs_for_head(self, product: object, remote: str, head: str) -> list[dict[str, object]]:
         return [
             {
                 "state": "MERGED" if n in self.merged else "OPEN",

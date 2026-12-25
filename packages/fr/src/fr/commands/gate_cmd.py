@@ -33,7 +33,7 @@ import typer
 from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation, require_supported
-from fr.hostclient import FORGE_ERRORS, client_for_url
+from fr.hostclient import FORGE_ERRORS, client_for_target
 from fr.labels import held_gates, passed_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
     RunLookupError as RunLookupError,
@@ -636,7 +636,7 @@ def pass_command(
         )  # fmt: skip
 
     try:
-        client = client_for_url(f"https://{forge_host}/{repo}")
+        client = client_for_target(repo, forge_host, _repo_root())
         require_supported(client, "edit_pr_labels")  # before any write: the ledger's comes first
         view = client.pr_view(repo, pr)
     except _FORGE_FAILURES as exc:
@@ -1042,7 +1042,7 @@ def backfill_command(
             refuse(f"no plan file at {path}: run the dry run first and review it")
         if previous is not None and previous.repo.lower() != identity.lower():
             refuse(f"plan file {path} names {previous.repo}, not {identity}")
-        client = client_for_url(f"https://{forge_host}/{identity}")
+        client = client_for_target(identity, forge_host, root)
         forge = ClientBackfillForge(client, cwd=root, repo=identity)
         now = datetime.now(UTC)
         evidence = merge_evidence(root, fetch=False)

@@ -302,7 +302,7 @@ for module in (ops_gate_cmd, tester_cmd):
     module._forge = lambda url: forge
     module._prompt = lambda: Prompt()
     module._interactive = lambda: True
-gate_cmd.client_for_url = lambda url: forge
+gate_cmd.client_for_target = lambda *a: forge
 archive_cmd._make_gh_client = lambda: forge
 import fr.isolation.local as isolation_local  # noqa: E402
 
