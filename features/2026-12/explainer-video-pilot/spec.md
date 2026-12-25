@@ -135,3 +135,9 @@ strategy: candidate
 - Videos for the other explainer pages.
 - Moving the site off GitHub Pages, or hosting video on a third-party service.
 - Music.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-explainer-video-pilot--explainer-video-pilot | `derio-net/super-fr` | `2026-12-explainer-video-pilot--explainer-video-pilot` | — |

@@ -1,0 +1,131 @@
+schema_version: 2
+phase:
+  number: 1
+  title: The site build carries media, and fails closed (R2-R6)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - site-media-fail-closed
+  skeleton: true
+  tier: standard
+  files:
+  - scripts/site_media.py
+  - scripts/build-site.py
+  - scripts/site/media.sha256
+  - scripts/site/article.css
+  - .github/workflows/pages.yml
+  - tests/unit/test_site_media.py
+  - tests/unit/test_build_site.py
+  - tests/unit/test_pages_workflow.py
+  - docs/docs-currency.md
+  - .claude/rules/explainers-currency.md
+  - .opencode/instructions/explainers-currency.md
+  - .docs-reviews/*
+  estimate_lines: 750
+tasks:
+- number: 1
+  title: 'Smoke: the site builds as it is'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Build the unchanged site with the renderer at the commit in `.github/blog-craft.ref` (a checkout outside the repo): `uv run --isolated --no-project --with markdown --with pyyaml python scripts/build-site.py <tmp>/site --blog-craft <dir>` exits 0 and prints the page count. Run tests/unit/test_build_site.py and tests/unit/test_pages_workflow.py: green before any change.
+- number: 2
+  title: 'scripts/site_media.py: manifest and fetch (R2, R4, R5)'
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: new tests/unit/test_site_media.py. `read_manifest`: `<64 hex>  <name>` lines parse; an empty file is no media; blank lines are skipped. Refused, each naming the line: bad hex, one space, a name with `/`, `\`, a leading dot or a character outside `[A-Za-z0-9._-]`, a name listed twice. `asset_name(sha, name)` is `<first 12 hex>-<name>`. `fetch(entries, dest, source=<dir>)` copies the file `<dir>/<name>` and checks its hash. Refused, naming the file: missing, wrong hash. After a refusal `dest` holds no file under the wanted name that does not match its hash (write to a temporary name, then rename). A file already in `dest` with the right hash is kept and its source is not read; one with a wrong hash is replaced. More than 700 MB in total is refused before anything is copied, naming the total and the 1 GB Pages limit (inject the budget as an argument so the test needs no large file).
+  - id: P1.T2.S2
+    text: |-
+      RED: the download path, against a local `http.server` in a thread (no network): the URL is `<base>/releases/download/site-media/<asset name>`; a 200 with the right bytes lands; a 404, a connection refused, a body shorter than its `Content-Length`, a response with no `Content-Length` and a wrong hash are each refused, naming the file. The sizes come from `Content-Length`, summed before the first body is written. A download has a timeout.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: `scripts/site_media.py`, standard library only: `MediaError`, `read_manifest(path)`, `fetch(entries, dest, *, base_url, source=None, budget=700_000_000)`, constants for the tag and the budget. Same tests green. Commit.
+- number: 3
+  title: 'publish: add only (R3)'
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: `publish(files, runner)` with an injected `gh` runner that records argument lists. The release absent: it is created with tag `site-media`, `--prerelease`, `--latest=false`, a title and a note that says what it is for. It exists: no create. An asset already there under its hash name is skipped, one absent is uploaded under its hash name, and no call ever holds `--clobber`, `delete` or `edit`. An answer from `gh` that is neither "release not found" nor a release is a `MediaError`, never read as absent. The manifest lines for all files are printed. A file whose name the manifest would refuse is refused before any call.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: `publish` and a command line `python scripts/site_media.py publish <file>...` (exit 0, or 1 with `site-media: <reason>` on stderr). Uploads go through a temporary directory that holds the file under its asset name. Same tests green. Commit.
+- number: 4
+  title: 'build-site.py: one build (R4, R6)'
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED in test_build_site.py. `./media/x.mp4` and `../media/x.mp4` are site routes: `rewrite_href` leaves them alone and `_refuse_unsupported` accepts them in `src`, as for `./acceptance/`. A page is refused, naming page and name, when it gives a media name that neither the manifest nor `scripts/site/captions/` holds, in `src=`, in `poster=`, in a `<source>` or `<track>`, and in a Markdown link; also when the path has a further `/`, or when the relative prefix does not lead to the site's `media/` from that page's route. Media names inside fenced code and backtick spans are ignored. A relative `poster=` that is not under `media/` is refused like a relative `src`.
+  - id: P1.T4.S2
+    text: |-
+      RED: a whole `build()` over a fixture repo with a stub renderer (follow the existing build tests' way of doing it): with a manifest and `media_from`, `<out>/media/` holds the files and the captions; with a missing file or a wrong hash `build()` raises `BuildError` and `out_dir` holds no page; an empty manifest and no captions give no `media/` directory. `main` exits 1 with `build-site: ...` on a `MediaError`.
+  - id: P1.T4.S3
+    text: |-
+      GREEN: `build-site.py` imports `site_media` (the `sys.path` line other scripts use), checks the names of every page, the landing page included, fetches into `<out>/media` after every page has rendered and before the first page is written, and copies `scripts/site/captions/*.vtt`. New option `--media-from DIR`. Add the empty manifest `scripts/site/media.sha256`. Update the module docstring. Same tests green, and the smoke build of P1.T1.S1 still exits 0. Commit.
+  - id: P1.T4.S4
+    text: |-
+      `scripts/site_media.py` joins `paths:` in pages.yml and the set in `test_triggers_cover_every_input_of_the_site` (test first). `scripts/site/article.css` gains the rule for `figure.explainer-video`: the column's full width, a 16:9 box before the poster loads, `figcaption` in the page's own small type, and nothing for print but the poster. Commit.
+- number: 5
+  title: The author's documentation
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      docs/docs-currency.md: `scripts/site_media.py` in `covers:`; a section "Video" after "Figures": where the files live and why (the 1 GB and 700 MB numbers), the markup to paste, that it goes above an illustration marker, the manifest, `publish`, captions, `--media-from`, what fails the build; the build steps list and "Write a page that builds" say `./media/` too. `.claude/rules/explainers-currency.md`: `./media/` beside `./acceptance/`, the refusals and the preview option; run `scripts/sync-opencode.py`. Checks: `scripts/check-writing-standards.sh <blog-craft>`, `uv run fr docs check --base origin/main` (stamp any page it names that is still true), tests/unit/test_tripwire_opencode_instructions_sync.py. Commit.
+  - id: P1.T5.S2
+    text: |-
+      REFACTOR: read `site_media.py` and the change in `build-site.py` once more for duplicated checks (one definition of a valid media name, one of the budget text). Ruff format and check. The phase's test files green.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

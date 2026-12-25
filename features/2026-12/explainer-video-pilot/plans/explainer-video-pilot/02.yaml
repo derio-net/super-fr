@@ -1,0 +1,131 @@
+schema_version: 2
+phase:
+  number: 2
+  title: 'The film: made, published and on the page (R1, R7, R8)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - explainer-video-plays
+  tier: hard
+  files:
+  - scripts/site/videos/**
+  - scripts/site/captions/**
+  - scripts/site/media.sha256
+  - scripts/site/article.css
+  - docs/explainers/01-fr-goal.md
+  - docs/docs-currency.md
+  - tests/unit/test_site_videos.py
+  - .docs-reviews/*
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: The make command and its checks (R8)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_site_videos.py, over every film directory in scripts/site/videos/, with no render and no network: each `assets/...` path a scene or `index.html` names is one `make.py`'s `assets` step provides (painting, font or effect), and the painting's source is in scripts/site/illustrations/; every shot's host has the id and file of its scene and the shots tile the film's duration with no gap or overlap; every voice clip has a line in script.json, its length in voice.json, and lies inside its own shot; scripts/site/captions/<film>.vtt equals what `captions` makes from the committed files; every cue lies inside its line's shot and cues do not overlap; no cue has more than two lines or a line over 42 characters; a cue shows `text`, never `say`.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: `scripts/site/videos/make.py <assets|voice|captions|render|poster> <film>`, replacing 01-fr-goal/voice.py. `assets`: `<name>@2x.webp` from scripts/site/illustrations/, fonts from `--blog-craft`, effects by pinned URL and SHA-256, a wrong hash refused. `voice`: as voice.py did, plus the times of the pauses between a line's sentences (the longest quiet gaps, one fewer than the sentences) in voice.json. The voice, text and speed stay as they are. `captions`: standard library only. `render`: the pinned HyperFrames, 1920x1080, 30 fps, H.264 and AAC, `+faststart`, under 40 MB. `poster`: one frame as a JPEG. Same tests green, with the voice clips placed in index.html. Commit.
+- number: 2
+  title: Animate the twelve shots (R7)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      Place the twelve voice clips on the film's clock inside their shots, then time each beat of STORYBOARD.md's `reads:` to the word that says it. Commit.
+  - id: P2.T2.S2
+    text: |-
+      Animate s01 to s05 as the approved storyboard says: the drift down to the work order; the order growing to fill the frame and being written; the fence lighting up panel by panel; three questions, each answered in brass; the lamp going out and the line behind the glass starting to move. Look at stills of every beat and at the seams. Commit.
+  - id: P2.T2.S3
+    text: |-
+      Animate s06 to s09: one card splitting into three; the failing test, the weld with sparks, the same test passing; the red stop, the car rolling back and returning, the green release (the film's hero move, seen in full); the record writing itself, the stop, the resume. Look at stills of every beat and at the seams. Commit.
+  - id: P2.T2.S4
+    text: |-
+      Animate s10 to s12: the pull request filling in line by line; the click, and only then the dock turning from brass to green; the car leaving on the road at sunrise and the last line held for at least two seconds. Look at stills of every beat and at the seams. Commit.
+  - id: P2.T2.S5
+    text: |-
+      Effects: recordings under CC0, or from HyperFrames' bundled library, for the actions the storyboard names (key tick, stamp, lamp switch, weld, stop, release, click, the car) and a very low factory hum from the moment the lamp goes out until the return, with its cut and its return in shot 9. Each one is under the voice, sits on its picture, and has its source, licence and hash in the README. A sound that has no fitting recording is left out and STORYBOARD.md says so. Commit.
+- number: 3
+  title: Review the film, then render
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      `hyperframes check` has no error, and each warning is fixed or answered in REVIEW.md. Review the film by the HyperFrames review reference: stills just after each cut, mid-shot and at each beat, a strip across every cut, and the beats at phone width. Fix everything that breaks the read, and the weak shots. Compare every spoken and written claim with docs/explainers/01-fr-goal.md. STORYBOARD.md describes the film as built.
+  - id: P2.T3.S2
+    text: |-
+      Render, then measure the file: 1920x1080, 91 s within a frame, H.264 yuv420p and AAC, `moov` before `mdat`, under 40 MB, loudness between -18 and -14 LUFS with true peak at or below -1 dBTP, sound where each voice clip starts. Watch the rendered file as stills at every second. Make the poster from a frame that reads as a poster. scripts/site/videos/README.md gives the sequence, each input and its source, and how to start the next film. Commit.
+- number: 4
+  title: Publish, and put it on the page (R1, R3)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      docs/explainers/01-fr-goal.md: the `<figure class="explainer-video">` above the first illustration marker, with `controls preload="none" playsinline`, the poster, width and height, an `aria-label`, one MP4 source, one English captions track that is off until the reader turns it on, and a caption line that says what the film shows and how long it is. Manifest lines for the MP4 and the poster. Build with `--media-from` and look at the page at 1440 px and 390 px.
+  - id: P2.T4.S2
+    text: |-
+      Browser proof from a site built with `--media-from`, behind a server that answers range requests with 206, in a real browser, at desktop and phone width: the poster shows, nothing plays, no request for the MP4 and no console error; play runs the film; a seek past the middle lands and plays on; captions switch on and show the line being spoken; the page does not jump when the poster loads. Screenshots of each state, each one opened. Fix what fails.
+  - id: P2.T4.S3
+    text: |-
+      Publish: `python scripts/site_media.py publish <mp4> <jpg>`. The release `site-media` is a prerelease, `releases/latest` still answers a `v` tag, and a second run uploads nothing. Build the site in a fresh directory without `--media-from`: it downloads both files and exits 0. Commit the manifest.
+  - id: P2.T4.S4
+    text: |-
+      REFACTOR and checks: `scripts/check-writing-standards.sh <blog-craft>`, `uv run fr docs check --base origin/main`, ruff format and check, tests/unit/test_site_videos.py, test_site_media.py, test_build_site.py. No binary is tracked: `git ls-files scripts/site docs | grep -E '\.(mp4|jpg|jpeg|mp3|wav)$'` finds nothing new.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T4.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
