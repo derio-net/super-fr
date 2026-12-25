@@ -160,3 +160,8 @@ The page says that adopt pushes no branch and opens no pull request.
 ### d-r11 · finding [open] (reviewer: in scope) · The page says ci none in .fr/profiles.yaml lifts the checks refusal, but the driver never reads fr-config for it
 
 docs/explainers/fr-wave-driver.md:619. ci_none_at snapshots only the product's default branch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-25T16:25:10+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: The page says ci none in .fr/profiles.yaml lifts the checks refusal, but the driver never reads fr-config for it
+
+The page says that the driver decides it from the default branch alone and does not read fr-config for it.
