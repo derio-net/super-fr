@@ -28,7 +28,9 @@ CELL_LIMIT = 200
 _FIGURES_RE = re.compile(r"<!-- fr-debt-figures:([A-Za-z0-9+/=]*) -->")
 
 
-_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]*[0-Z\\^-~])")
+_CSI = r"\x1b\[[0-?]*[ -/]*[@-~]"
+"""A whole terminal sequence such as `ESC[0;31m`: inside a masked value its `;` ends nothing."""
+_ESCAPE = re.compile(rf"{_CSI}|\x1b[ -/]*[0-Z\\^-~]")
 _EDGE = "\ue000"
 """Put after a terminal sequence while the masks run: its last letter (`ESC[31m`) would else
 join the token behind it into one word, and no mask would match."""
@@ -50,7 +52,7 @@ _AUTH_PARAM_SCHEMES = "digest|aws4-hmac-sha256|hoba|mutual|vapid|scram-sha-1|scr
 scheme is kept and everything after it masked, to the closing quote or the end of the line."""
 _AUTH_HEADER = re.compile(
     r"(?i)(?P<head>\bauthorization[\"']?[ \t]*[:=][ \t]*(?P<q>[\"'])?)"
-    rf"(?:(?P<scheme>{_AUTH_SCHEMES})[ \t]+[^\s,;'\"]+"
+    rf"(?:(?P<scheme>{_AUTH_SCHEMES})[ \t]+(?:{_CSI}|[^\s,;'\"])+"
     rf"|(?P<digest>(?:{_AUTH_PARAM_SCHEMES})[ \t]+)(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n]*)"
     r"|(?(q)(?:\\.|(?!(?P=q))[^\\\n])*|[^\n\"']*))"
 )
@@ -60,7 +62,8 @@ _AUTH_HEADER = re.compile(
 # A bare `token` after `/` is a URL path segment, not a parameter; a `*_token` name never is.
 _TOKEN_PARAM = re.compile(
     r"(?i)((?<![/\w])token|\b\w+_token)"
-    r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)[^\s&'\",;]+"
+    r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)"
+    rf"(?:{_CSI}|[^\s&'\",;])+"
 )
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
 _TOKEN_WORD = re.compile(r"(?i)\btoken[ \t]+[0-9a-f]{40}\b")

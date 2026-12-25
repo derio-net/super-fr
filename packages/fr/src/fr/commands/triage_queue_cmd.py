@@ -329,6 +329,7 @@ def queue_list_command(
     and the pass labels of merged gated PRs are not read here (the board fetches tags for
     them), so a gated PR may read as waiting. What could not be read is one
     line per cause on stderr. Writes nothing. Run `fr triage collect` first for a fresh read."""
+    from fr.triage.gated_merged import GatedInputs
     from fr.triage.kanban import _default_plan
     from fr.triage.views import facts_scope_args
 
@@ -338,7 +339,11 @@ def queue_list_command(
     reads = board_reads(facts, judgements, ci_none)
     for note in reads.notes:
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
-    _, plan = _default_plan(facts, judgements, ci_none, facts_scope_args(facts), reads=reads)
+    unread = "fr triage queue list does not read it; the Batches page does"
+    _, plan = _default_plan(
+        facts, judgements, ci_none, facts_scope_args(facts), reads=reads,
+        gated=GatedInputs(since_unread=dict.fromkeys(facts.repos, unread)),
+    )  # fmt: skip
     if not plan.queues:
         console.print("no merge queue in this scope", markup=False)
         return

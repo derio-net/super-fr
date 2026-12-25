@@ -75,7 +75,9 @@ class Forge:
         changes: list[HeadChange] | Exception | None = None,
         required: tuple[str, ...] = ("ci-ok",),
         base: str = "main",
+        required_error: Exception | None = None,
     ) -> None:
+        self.required_error = required_error
         self.changes, self.required, self.base = changes, required, base
         self.adder, self.perm = adder, perm
         self.events_error, self.perm_error = events_error, perm_error
@@ -124,6 +126,8 @@ class Forge:
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         self.calls.append("required_check_names")
+        if self.required_error is not None:
+            raise self.required_error
         return list(self.required)
 
 
@@ -886,6 +890,19 @@ def test_a_gate_list_no_clone_could_give_is_a_note(clone: Path) -> None:
     # a PR that really failed: no gate list could make it a re-run (l-errors-r6)
     real = Forge(checks=[_check("ci-ok", "failure"), _check("test", "failure")], required=())
     assert _pr_notes(_read(*_world(checks=RED), real)[0]) == []
+    for bad in (Forge(checks=real.checks, required_error=GhError("HTTP 403: rules")),
+                Forge(required_error=GhError("HTTP 403: rules"))):  # fmt: skip
+        reads, _, _ = _read(*_world(checks=RED), bad)
+        if bad.checks == real.checks:  # l-errors-r8: red whatever the list says, no note
+            assert reads.reruns["x"].kind == "red" and _pr_notes(reads) == []
+        else:
+            (note,) = _pr_notes(reads)
+            assert "gate checks were not read (HTTP 403: rules" in note
+    # a re-run under way is a doubt too (l-tests-r17)
+    going = [_check("ci-ok", "failure", attempt=2),
+             _check("test", "x", attempt=2, status="in_progress")]  # fmt: skip
+    (note,) = _pr_notes(_read(*_world(checks=RED), Forge(checks=going, required=()))[0])
+    assert ".fr/ci.yaml" in note
     # another required check does not make the unread list known (l-errors-r5)
     (note,) = _pr_notes(_read(*_world(checks=RED), Forge(required=("dco",)))[0])
     assert ".fr/ci.yaml" in note

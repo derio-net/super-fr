@@ -263,48 +263,50 @@ def _reruns(
             continue
         forge = forge_of(pr.repo)
         clone = clone_of(pr.repo)
-        verdict, error, no_gates = _rerun_verdict(pr, forge, clone.path, memo)
+        verdict, error, no_gates = _rerun_verdict(pr, forge, clone, memo)
         if verdict is not None:
             out[entry.batch.id] = verdict
-            if verdict.kind == "red" and no_gates:
-                notes.add(pr.repo, "its gate checks in .fr/ci.yaml were not read "
-                          f"({clone.why or no_gates}), so whether it failed only on cancelled "
-                          "jobs is unknown and it shows red", pr.number)  # fmt: skip
-        elif forge.down:
+        if forge.down and verdict is None:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
-        else:
+        elif no_gates and (verdict is None or verdict.kind == "red"):
+            notes.add(pr.repo, f"its gate checks were not read ({no_gates}), so whether it failed "
+                      "only on cancelled jobs is unknown and it shows red", pr.number)  # fmt: skip
+        elif verdict is None:
             notes.add(pr.repo, "its CI was not read, so whether it failed only on cancelled jobs "
                       f"is unknown and it shows red: {error}", pr.number)  # fmt: skip
     return out
 
 
 def _rerun_verdict(
-    pr: PullRequest, forge: _Forge, root: Path | None, memo: RerunMemo
+    pr: PullRequest, forge: _Forge, clone: _Clone, memo: RerunMemo
 ) -> tuple[RerunVerdict | None, BaseException | None, str]:
-    """*pr*'s re-run verdict, or None and the failure that stopped the read; and why no gate
-    list could be read, "" when one was or the repo names none."""
-    failed: list[BaseException] = []  # the gate list's own (git, `.fr/ci.yaml`)
+    """*pr*'s re-run verdict, or None and the failure that stopped the read; and why the gate
+    list was not read where it could change the verdict, else ""."""
     unread: list[str] = []
 
     def gates() -> list[str]:
+        """The gate list. A PR that no list could make a re-run (every failing check taken for
+        a gate, it is still red) is red whether the list was read or not."""
+        every = [str(c.get("name")) for c in forge.checks if c.get("conclusion")]
+        if rerun_verdict(forge.checks, every).kind == "red":
+            return []
         try:
-            names = gates_for(root, forge, pr.repo, base)
-            failing = [str(c.get("name")) for c in forge.checks if c.get("conclusion")]
-            doubt = rerun_verdict(forge.checks, failing).kind != "red"  # were each one a gate
-            missing = root is None or Checkout(root).short_rev(f"origin/{base}") is None
-            if doubt and missing:
-                unread.append(f"origin/{base} is not fetched")
+            names = gates_for(clone.path, forge, pr.repo, base)
+            if clone.path is None:
+                unread.append(f".fr/ci.yaml: {clone.why}")
+            elif Checkout(clone.path).short_rev(f"origin/{base}") is None:
+                unread.append(f".fr/ci.yaml: origin/{base} is not fetched")
             return names
         except Exception as exc:
-            failed.append(exc)
+            unread.append(str(exc))
             raise
 
     try:
         base = str(forge.pr_view(pr.repo, pr.number).get("base_ref") or "")
         verdict = read_verdict(forge, pr.repo, pr.head_oid, gates, memo, lambda _: None)
     except Exception as exc:  # noqa: BLE001 — unread: red, as the facts say
-        return None, exc, ""
-    return verdict, failed[0] if failed else forge.error, "".join(unread)
+        return None, exc, "".join(unread)
+    return verdict, forge.error, "".join(unread)
 
 
 def _holds(
