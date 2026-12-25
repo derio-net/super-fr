@@ -222,3 +222,20 @@ def test_redact_masks_every_parameter_of_a_multi_parameter_scheme(text: str, exp
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("\x1b[31mghp_" + "d" * 36 + "\x1b[0m", "\x1b[31m***\x1b[0m"),
+        ("\x1b[1;31mtoken " + "a" * 40, "\x1b[1;31mtoken ***"),
+        ("\x1b[31mtoken: abc", "\x1b[31mtoken: ***"),
+        ("\x1b[31mAuthorization: Digest a, b", "\x1b[31mAuthorization: Digest ***"),
+        ("\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m"),
+    ],
+)
+def test_redact_masks_a_token_right_after_a_colour_code(text: str, expected: str) -> None:
+    """triage-board-fixes l-security-r1: the colour code's last letter is no part of the word."""
+    from fr.debt.render import redact
+
+    assert redact(text) == expected

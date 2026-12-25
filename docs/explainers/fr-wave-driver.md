@@ -332,8 +332,10 @@ is true now, not from what it remembers. In order, a pass:
     - `landed <sha>`, and `legacy` for an entry of a kind the queue no longer has.
 
     A pull request that closes without landing leaves the line. The Batches page shows the
-    same lines, and `fr triage queue list` prints them at a terminal. It reads only the state
-    that `fr triage collect` wrote, so it changes nothing and asks the forge nothing. A pull
+    same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
+    reads the state that `fr triage collect` wrote and, where they can change a line, the live
+    answers that [the board reads too](fr-triage.md); what it could not read is a `note:` line
+    on stderr. A pull
     request you added that the driver has not yet built is on the list too. Each queued pull
     request also carries one comment that starts with `<!-- fr-queue -->`. The driver edits it
     as the pull request moves: queued at a place, testing in a combination, ejected (with
@@ -793,7 +795,9 @@ queue held: <reason>". Under it, the card lists the facts that verdict came from
 run delivered, the checks, the merge state, the approval, whose move it is (the session, the
 driver or you) and the next action, with a link. The page and the driver read one function, so
 the page never says "merge ready" for a pull request the driver would hold. The page works
-from the facts it collected, and it shows when that was, because the checks, an approval's diff
+from the facts it collected and from three live answers it reads when it is drawn (whether an
+approval label counts, whether CI failed only on cancelled jobs, whether the repo's git settings
+ask). It shows when the facts were collected, because the checks, an approval's diff
 and the base branch can have moved since. A close-out or archive pull request gets the
 same lines, with its trust rule where a batch has "delivered": the rule admitted it, or this is
 why it did not.

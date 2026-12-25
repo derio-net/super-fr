@@ -4034,6 +4034,39 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
     assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
+def test_a_head_force_pushed_after_the_first_label_is_not_queued(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """triage-board-fixes l-security-r2: the driver refuses to record such an approval, so the
+    same pass must not queue the pull request on it either."""
+    from fr.ghclient import HeadChange
+    from fr.triage.approval import Unlabelled
+
+    snaps: list[Any] = []
+    real = WaveDriver.snapshot
+
+    def recorded(self: Any, *a: Any, **kw: Any) -> Any:
+        snaps.append(real(self, *a, **kw))
+        return snaps[-1]
+
+    monkeypatch.setattr(WaveDriver, "snapshot", recorded)
+    _pr_open(world, tmp_path)
+    pushes = [HeadChange("2026-11-28T00:00:00Z", "", "sha-reviewed", False),
+              HeadChange("2026-11-30T00:00:00Z", "sha-reviewed", "sha-101", True)]  # fmt: skip
+    monkeypatch.setattr(type(world), "head_changes", lambda self, repo, number: pushes)
+    for flags in (("--once",), ("--once", "--yes")):
+        _, out = _drive(tmp_path, *flags)
+        assert _approvals(tmp_path, "b1") == [], out
+        assert world.merged == [] and not _opened(world), out
+        assert "queue-train" not in out and "queue-build" not in out, out
+    assert "not recorded: head moved after the approval: it was force-pushed" in out
+    snap = next(x for x in reversed(snaps) if "b1" in x.approvals)
+    assert isinstance(snap.approvals["b1"], Unlabelled) and "force-pushed" in str(
+        snap.approvals["b1"]
+    )
+
+
 def test_a_session_push_after_labelling_voids_the_approval(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:

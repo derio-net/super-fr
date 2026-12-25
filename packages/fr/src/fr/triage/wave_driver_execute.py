@@ -441,6 +441,7 @@ class ExecuteMixin(DriverState):
                 loader=self.runner if self.adapter.kind == "cloud" else None,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),  # as walked (p1-r2)
                 checkouts=self.checkout_paths,
+                rerun_memo=self._rerun_memo,
                 writer=True,  # this driver holds drive.lock: the dwell ledger's writer
             )
         except Exception as exc:  # noqa: BLE001 - the board is a view; it never fails a pass
@@ -533,11 +534,11 @@ class ExecuteMixin(DriverState):
                 self.target,
                 now=now,
                 warn=warn("backlog"),
-                # the cloud driver reads its own runners only (p4-o2), the host as always (R10)
-                loader=self.runner if self.adapter.kind == "cloud" else None,
+                loader=self.runner if self.adapter.kind == "cloud" else None,  # as `_write_board`
                 prefix=self.workspace_prefix,
                 ci_none=frozenset(r for r, none in self._ci.items() if none),
                 checkouts=self.checkout_paths,  # its clones answer the board (R4)
+                rerun_memo=self._rerun_memo,
                 matrix=clone.path if clone is not None else None,
             )
             snap = written.snapshot

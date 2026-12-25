@@ -62,6 +62,7 @@ from fr.triage.batch_drive import (
 from fr.triage.board_reads import BoardReads, read_board
 from fr.triage.check import clearing_rule
 from fr.triage.ci_none import ci_none_at
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.components import (
     page,
     pages_present,
@@ -75,7 +76,7 @@ from fr.triage.driver import Mailbox
 from fr.triage.driver_record import stopped, stopped_line, view_inputs
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import GatedInputs
-from fr.triage.gitseam import Checkout
+from fr.triage.gitseam import Checkout, NotAClone
 from fr.triage.kanban import BoardStatus, build_board
 from fr.triage.kanban_render import render_board
 from fr.triage.lease import load_lease
@@ -455,27 +456,36 @@ def board_reads(
     judgements: Judgements,
     ci_none: Collection[str] = (),
     checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
 ) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
     command runs in for the repo its origin is, or the clone *checkouts* names for it
-    (`board_reads.read_board`). Never raises."""
+    (`board_reads.read_board`). *rerun_memo* is a driver's own, on the pages it writes. Never
+    raises."""
+    checkout: Checkout | None = None
+    origin, broken = "", None
     try:
-        checkout: Checkout | None = Checkout.at(None)
+        checkout = Checkout.at(None)
         origin = ((checkout.origin_repo() if checkout else None) or "").lower()
-    except Exception:  # noqa: BLE001 — no clone here: each repo's settings are a note
-        checkout, origin = None, ""
+    except NotAClone:
+        pass  # no clone here: each repo's settings are a note
+    except Exception as exc:  # noqa: BLE001 — a clone git refuses: the note says why
+        checkout, broken = None, exc
 
     def clone_for(repo: str) -> Path | None:
         given = (checkouts or {}).get(repo.lower()) or (checkouts or {}).get(repo)
         if given is not None:  # the driver's clone, when it gave its checkouts
             return given
+        if broken is not None:
+            raise broken
         return checkout.path if checkout is not None and repo.lower() == origin else None
 
     def client_for(repo: str) -> Any:
         return make_client(f"https://{_host_of(facts, repo)}/{repo}")
 
-    return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none)
+    return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
+                      rerun_memo=rerun_memo)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -555,6 +565,7 @@ def write_board(
     ci_none: Collection[str] | None = None,
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
     writer: bool | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
@@ -595,7 +606,7 @@ def write_board(
         notes.append(f"plan overlap not checked: {one_line(exc)}")
         card_overlaps = {}
     ci_none = local_ci_none(facts) if ci_none is None else ci_none
-    reads = board_reads(facts, judgements, ci_none, checkouts)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
     notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,
@@ -746,8 +757,9 @@ def _watch(
     The lock is read from *lock_dir* (`triage_cmd.drive_lock_dir`, p3-r3), else *target*.
     It is looked for again after the probes, once the collect has read the forge (before
     its first write), before the render and before the publish (triage-board-fixes R10): a
-    driver found there drops the iteration, which then writes no facts, page or pacing state
-    and publishes nothing, and the watch says once that a driver holds the lock. The watch
+    driver found there stops the iteration, which writes nothing more and publishes nothing
+    (found before the collect's first write, it leaves no facts, page or pacing state), and
+    the watch says once that a driver holds the lock. The watch
     takes no lock itself, so a driver that starts between the last look and a write is not
     excluded, only made very unlikely.
 

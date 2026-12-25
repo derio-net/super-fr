@@ -784,3 +784,34 @@ def test_admit_of_a_bare_number_names_no_option_admit_lacks(monkeypatch: Any) ->
     out, urls = _admit_recording(monkeypatch, FakeClient(), "5")
     assert out.exit_code == 2 and urls == []
     assert "--repo" not in out.output and "owner/repo#n" in " ".join(out.output.split())
+
+
+@pytest.mark.parametrize("fails", ["comments", "second read", "policy"])
+def test_admit_masks_every_forge_error(monkeypatch: Any, fails: str) -> None:
+    """triage-board-fixes l-tests-r5: the comments, the read before the write, the policy."""
+    from fr.settings import SettingsError, remote
+    from fr.triage.errors import TriageError
+
+    class Failing(FakeClient):
+        views = 0
+
+        def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+            self.views += 1
+            if fails == "second read" and self.views > 1:
+                raise TriageError(HOSTILE)
+            return super().view_issue_record(repo, number)
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+            if fails == "comments":
+                raise TriageError(HOSTILE)
+            return super().list_issue_comments(repo, number)
+
+    def policy(client: Any, repo: str) -> Any:
+        raise SettingsError(HOSTILE)
+
+    if fails == "policy":
+        monkeypatch.setattr(remote, "remote_policy", policy)
+    digest = content_digest(TITLE, BODY, comments=(), pinned_authors=())
+    out = _admit(monkeypatch, Failing(), "derio-net/x#5", "--yes", "--digest", digest)
+    assert out.exit_code == 2, out.output
+    _says_hostile_text_safely(out.output)

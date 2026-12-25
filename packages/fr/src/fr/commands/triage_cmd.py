@@ -55,6 +55,7 @@ from fr.triage.batch import (
 from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.check import CLEARING_RULE, ClaimSets, classify, clean_label_targets
+from fr.triage.ci_rerun import RerunMemo
 from fr.triage.collect import (
     PR_LIMIT,
     ClientForge,
@@ -1406,14 +1407,16 @@ def write_backlog(
     ci_none: Collection[str] | None = None,
     matrix: Path | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
+    rerun_memo: RerunMemo | None = None,
 ) -> PageWritten:
     """Render the Backlog and Issues pages into the state directory *target* from the
     facts and judgements on disk (spec 2026-11-18-triage-pages-ux §C), with *now* as the
     render time. Needs you now reads sessions through *loader* and *prefix*, and the repos
     judged `ci none` from *ci_none* (the local clone's when None). *matrix* is the checkout
     whose acceptance rows the snapshot counts. Needs you now judges by the driver's live answers
-    (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in;
-    what could not be read is a page note. Raises `TriageError` for a broken
+    (triage-board-fixes R4), read through the clones in *checkouts* or the one it runs in
+    and with the re-runs a driver knows of (*rerun_memo*); what could not be read is a page
+    note. Raises `TriageError` for a broken
     manifest. Takes no snapshot into the store: the caller stores the one it returns, or not."""
     from fr.commands.triage_kanban_cmd import (  # it imports this
         board_final_envs,
@@ -1447,7 +1450,7 @@ def write_backlog(
     present = pages_present(target, "backlog", "issues")
     out = target / page("backlog").file
     ci_none = local_ci_none(facts) if ci_none is None else ci_none
-    reads = board_reads(facts, judgements, ci_none, checkouts)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,
         board=(target / page("batches").file).is_file(), session_notes=noted,

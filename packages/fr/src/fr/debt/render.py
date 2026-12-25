@@ -28,6 +28,10 @@ _FIGURES_RE = re.compile(r"<!-- fr-debt-figures:([A-Za-z0-9+/=]*) -->")
 
 
 _URL_CREDS = re.compile(r"(?<=://)[^/\s@]+@")
+_COLOUR = re.compile(r"\x1b\[[0-9;:]*[A-Za-z]")
+_EDGE = "\ue000"
+"""Put after a terminal sequence while the masks run: its last letter (`ESC[31m`) would else
+join the token behind it into one word, and no mask would match."""
 _TOKENS = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{10,})"
 )
@@ -76,12 +80,13 @@ def redact(text: str) -> str:
     `*token` parameters, Gitea `token <hex>` credentials and home paths removed.
     Applied to everything fr echoes from a forge or a subprocess, and to every
     cell published in a body."""
+    text = _COLOUR.sub(lambda m: m[0] + _EDGE, text)
     text = _URL_CREDS.sub("***@", text)  # first: `x-access-token:SECRET@host` is no token parameter
     text = _AUTH_HEADER.sub(_mask_auth, text)
     text = _TOKEN_PARAM.sub(r"\1\2***", text)
     text = _TOKEN_WORD.sub("token ***", text)
     text = _TOKENS.sub("***", text)
-    return _HOME.sub("~", text)
+    return _HOME.sub("~", text).replace(_EDGE, "")
 
 
 # `fr.ghclient.UnsupportedForgeOperation`'s fixed message, as `compute` records it

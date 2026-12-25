@@ -391,8 +391,9 @@ read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue 
 when they render, and only where it can change what they show:
 
 - an `approved-fr` label with no recorded approval counts only when the account that added
-  it has write permission and is not a bot. Otherwise the card, its lane and the Need say
-  `label not counted` and why;
+  it has write permission and is not a bot, and only at the head it was put on: a push after
+  the label does not count. Otherwise the card and its lane say `label not counted`, and the
+  Need says that its label does not count, each with the reason;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;
@@ -402,8 +403,8 @@ when they render, and only where it can change what they show:
   scope is named in a note as one whose settings were not read.
 
 A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. When a forge gives no answer, the render stops asking it, so a dead
-forge costs one timeout. Each cause is one note per repo, naming its PRs, at the top of the
+unread checks stay red. When a forge gives no answer, the render stops asking it about that
+repo, so a dead forge costs one timeout per repo. Each cause is one note per repo, naming its PRs, at the top of the
 page, or one `note:` line on stderr for `fr triage queue list`, with any secret masked. Every
 render reads these answers on the facts it draws; the pages the driver writes read them through
 the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.
@@ -411,12 +412,15 @@ the driver's clones. A red PR of a batch the driver does not select keeps its Fa
 `fr triage batches --watch` collects and renders again every `--interval` seconds while no
 driver runs. A driver keeps the board fresh itself, so the watch looks for one again after
 its probes, once the collect has read the forge, before it renders and before it publishes.
-When a driver has started, the watch drops that iteration: it writes no facts, no page and
-no pacing state, publishes nothing, and says once that a driver holds the lock.
+When a driver has started, the watch stops that iteration there: it writes nothing more,
+publishes nothing, and says once that a driver holds the lock. Found before the collect
+writes, the driver costs that iteration its facts, its page and its pacing state; found later,
+what is already written stays.
 
 `fr triage batches` draws `batches.html`, a Kanban of every batch by lifecycle column. It has
 four "Needs you" lanes (developer, reviewer, tester, devops), which the board decides from
-the run's cursor and the merged PR's gate labels, never from a session's status. Below the
+the run's cursor, the PR's approval, whether the driver re-runs its CI, and the merged PR's
+gate labels, never from a session's status. Below the
 columns, an **Activity** panel shows the newest lines of the driver's log. Every column
 header shows how many issues the column's batches hold, folded or open; a merged PR waiting
 on a gate is not an issue, so it adds nothing to that number. The header is also a button that

@@ -14,7 +14,7 @@ world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 export FAKE_GH_LOG="$world/gh.log"
 secret="ghp_$(printf 'd%.0s' $(seq 36))"
-export FAKE_GH_HOSTILE="token $secret $(printf '\033')[31mred"
+export FAKE_GH_HOSTILE="token $secret $(printf '\033')[31m$secret"
 : > "$FAKE_GH_LOG"
 
 refused() {  # refused <what> <fr args...>: exit 2 and no forge call

@@ -356,3 +356,18 @@ def test_before_write_runs_before_any_state_write_and_a_raise_writes_nothing(
     seen: list[bool] = []
     triage_cmd.collect_into(ORG, target, before_write=lambda: seen.append(target.exists()))
     assert seen == [False] and (target / "facts.json").exists()
+
+
+def test_the_watchs_recollect_looks_before_the_first_write(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """triage-board-fixes l-tests-r1: `recollect` hands its look on to the collect."""
+    from fr.commands import triage_cmd, triage_kanban_cmd
+
+    target = tmp_path / "state"
+    monkeypatch.setattr(triage_cmd, "make_forge", lambda: _forge())
+
+    def before() -> None:
+        raise LookupError("a driver started")
+
+    with pytest.raises(LookupError):
+        triage_kanban_cmd.recollect(ORG, target, before_write=before)
+    assert not target.exists()

@@ -5,7 +5,7 @@ board makes live (spec 2026-12-batch-triage-board-fixes R1-R4), for one repo
 
 Captures, never constructions: every record is a capture from tests/fixtures/github_rest
 (that directory's README), served with the WORLD's own facts written over it: the PR's
-number, head and base; the labeling event's actor; the permission it holds; and, for #21's
+number, head and base; the labeling event's actor; the one push of #20's branch; the permission it holds; and, for #21's
 head, the captured check runs and Actions run renamed so that the gate `ci-ok` failed and
 one sibling job was cancelled in the same `pull_request` run at attempt 1 (the only shape
 that differs from the captures: their own words, `failure` and `cancelled`, re-served). The
@@ -53,6 +53,13 @@ def label_events(world: dict) -> list:
     return [{**event, "actor": actor, "label": {**event["label"], "name": "approved-fr"}}]
 
 
+def activity() -> list:
+    """#20's branch, pushed once, before its label: the captured creation at the PR's head."""
+    raw = cap("repo_activity_fix_omp-recover-no-brief-per_page-100-page-1.json")
+    made = next(a for a in raw if a["activity_type"] == "branch_creation")
+    return [{**made, "after": "sha-20", "timestamp": pull(20)["created_at"]}]
+
+
 def check_runs(sha: str) -> dict:
     runs = cap(f"repo_commits_{SHA}_check-runs-per_page-100-page-1.json")
     for i, r in enumerate(runs["check_runs"]):
@@ -91,6 +98,8 @@ def answer(world: dict, route: str) -> object:
             return pull(n)
     if path == f"{REPO}/issues/20/events":
         return label_events(world) if page else []
+    if path == f"{REPO}/activity":
+        return activity()
     if path.startswith(f"{REPO}/collaborators/") and path.endswith("/permission"):
         held = cap("repo_collaborators_YiannisDermitzakis_permission.json")
         return {**held, "permission": world["permission"], "role_name": world["permission"]}

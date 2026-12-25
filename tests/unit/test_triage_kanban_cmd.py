@@ -1044,15 +1044,15 @@ def test_the_drivers_board_reads_through_the_drivers_own_clones(
 
     monkeypatch.setattr(triage_kanban_cmd, "write_board", fake_write_board)
     monkeypatch.setattr(triage_kanban_cmd, "publish", lambda *a, **k: None)
-    checkouts = {"o/r": tmp_path / "clone"}
+    checkouts, memo = {"o/r": tmp_path / "clone"}, object()
     driver = SimpleNamespace(
         scope=None, target=tmp_path, scope_args=[], workspace_prefix="p",
         adapter=SimpleNamespace(kind="host"), runner=None, _ci={},
         checkout_paths=checkouts, board_failures=set(), publish_failures=set(),
-        ports=triage_batch_cmd.command_ports(), board_reads=lambda: None,
+        ports=triage_batch_cmd.command_ports(), _rerun_memo=memo,
     )  # fmt: skip
     WaveDriver._write_board(driver)  # type: ignore[arg-type]
-    assert seen["checkouts"] is checkouts
+    assert seen["checkouts"] is checkouts and seen["rerun_memo"] is memo
 
 
 # ------------------------------------- a driver that starts mid-iteration (triage-board-fixes R10)

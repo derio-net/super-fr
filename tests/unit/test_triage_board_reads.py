@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fr.gh import GhError
+from fr.ghclient import HeadChange
 from fr.labels import APPROVED_FR
 from fr.triage.approval import First, Unlabelled
 from fr.triage.batch_drive_types import RerunVerdict
@@ -33,7 +34,14 @@ from tests.unit.triage_board_fixtures import (
 SECRET = "ghp_" + "c" * 36
 HOSTILE = f"HTTP 502 {SECRET} \x1b[31mred \u202eevil"
 RED = {"pass": 1, "fail": 1, "pending": 0}
-READS = {"label_events", "repo_permission", "pr_view", "commit_checks", "required_check_names"}
+READS = {
+    "label_events",
+    "head_changes",
+    "repo_permission",
+    "pr_view",
+    "commit_checks",
+    "required_check_names",
+}
 
 
 def _check(name: str, conclusion: str, *, attempt: int = 1, status: str = "completed",
@@ -63,7 +71,10 @@ class Forge:
         checks: list[dict[str, Any]] | None = None,
         checks_error: Exception | None = None,
         view_error: Exception | None = None,
+        changes: list[HeadChange] | Exception | None = None,
+        required: tuple[str, ...] = ("ci-ok",),
     ) -> None:
+        self.changes, self.required = changes, required
         self.adder, self.perm = adder, perm
         self.events_error, self.perm_error = events_error, perm_error
         self.checks = CANCELLED_ONLY if checks is None else checks
@@ -83,6 +94,14 @@ class Forge:
         return [{"event": "labeled", "label": APPROVED_FR.name, "actor": self.adder,
                  "created_at": "2026-10-01T11:30:00Z"}]  # fmt: skip
 
+    def head_changes(self, repo: str, number: int) -> list[HeadChange]:
+        self.calls.append("head_changes")
+        if isinstance(self.changes, Exception):
+            raise self.changes
+        if self.changes is not None:
+            return self.changes
+        return [HeadChange("2026-10-01T11:00:00Z", "", f"sha-{number}", False)]
+
     def repo_permission(self, repo: str, login: str) -> str:
         self.calls.append("repo_permission")
         if self.perm_error is not None:
@@ -99,11 +118,11 @@ class Forge:
         self.calls.append("commit_checks")
         if self.checks_error is not None:
             raise self.checks_error
-        return list(self.checks)
+        return list(self.checks) if sha in ("sha-20", "sha-21") else []
 
     def required_check_names(self, repo: str, base: str) -> list[str]:
         self.calls.append("required_check_names")
-        return ["ci-ok"]
+        return list(self.required)
 
 
 def _world(
@@ -571,8 +590,10 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
 
     state, _ = board
 
+    from fr.triage.gitseam import NotAClone
+
     def nowhere(cls: Any, path: Any) -> Any:
-        raise OSError("not a git repository")
+        raise NotAClone("not a git repository")
 
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(nowhere))
     said = f"{REPO}: no local clone here"
@@ -589,10 +610,20 @@ def test_what_was_not_read_is_on_the_pages_and_on_stderr(
 # ================================================================== review p1-r1 .. p1-r9
 
 
-def test_a_gate_list_that_cannot_be_read_says_why(tmp_path: Path) -> None:
+def test_a_gate_list_that_cannot_be_read_says_why(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """p1-r4: the reason of a failed gate-list read is in the note, never `None`."""
-    reads, _, _ = _read(*_world(checks=RED), clone=tmp_path / "no-such-clone")
+    from fr.run.ci_evidence import CiEvidenceRefused
+    from fr.triage import board_reads
+
+    def refused(*a: Any) -> list[str]:
+        raise CiEvidenceRefused("gate_checks is no list")
+
+    monkeypatch.setattr(board_reads, "gates_for", refused)
+    reads, _, _ = _read(*_world(checks=RED), clone=clone)
     (note,) = _pr_notes(reads)
+    assert "gate_checks is no list" in note
     assert not note.rstrip().endswith("None") and "red: None" not in note
 
 
@@ -693,8 +724,10 @@ def test_the_drivers_pages_read_through_its_checkouts(
     state, forge = board
     clone = tmp_path / "work"  # the `board` fixture's clone, its settings on ask
 
+    from fr.triage.gitseam import NotAClone
+
     def nowhere(cls: Any, path: Any) -> Any:
-        raise OSError("not a git repository")
+        raise NotAClone("not a git repository")
 
     monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(nowhere))
     forge.checks_error = GhError("HTTP 502: checks refused")
@@ -793,3 +826,143 @@ def test_a_held_ejected_pr_waits_for_its_session_and_is_not_awaiting_review() ->
     card = board.card("x")
     assert not card.needs_you and card.hint == ""
     assert card.wait is not None and card.wait.party == "agent"
+
+
+# ==================================================== the lens reviews (l-*)
+
+
+@pytest.mark.parametrize(
+    ("changes", "said"),
+    [
+        ([HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
+          HeadChange("2026-10-01T12:30:00Z", "sha-old", "sha-20", True)], "force-pushed"),
+        ([HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
+          HeadChange("2026-10-01T12:30:00Z", "sha-old", "sha-20", False)], "head moved"),
+        (GhError("HTTP 404: activity"), "HTTP 404: activity"),
+    ],
+)  # fmt: skip
+def test_a_label_put_on_an_older_head_does_not_count(changes: Any, said: str) -> None:
+    """l-security-r2: the driver records no approval for a head pushed after the label, so the
+    board shows none; a push record that could not be read is a note."""
+    reads, forge, _ = _read(*_world(labels=[APPROVED_FR.name]), Forge(changes=changes))
+    verdict = reads.approvals["x"]
+    assert isinstance(verdict, Unlabelled) and said in str(verdict)
+    assert bool(_pr_notes(reads)) == isinstance(changes, Exception)
+    assert set(forge.calls) <= READS
+
+
+def test_a_token_right_after_a_colour_code_is_masked() -> None:
+    """l-security-r1."""
+    forge = Forge(events_error=GhError(f"HTTP 404: \x1b[31m{SECRET}\x1b[0m"))
+    reads, _, _ = _read(*_world(labels=[APPROVED_FR.name]), forge)
+    assert SECRET not in f"{reads.approvals} {reads.notes}" and "***" in _pr_notes(reads)[0]
+
+
+def test_the_drivers_own_page_knows_a_rerun_the_forge_refused() -> None:
+    """l-errors-r1: what the driver's memo holds decides on its pages, and is not changed."""
+    from fr.triage.ci_rerun import RerunMemo
+
+    memo = RerunMemo(red={(REPO, "sha-20")})
+    assert _read(*_world(checks=RED))[0].reruns["x"].kind == "rerun"
+    assert _read(*_world(checks=RED), rerun_memo=memo)[0].reruns["x"].kind == "red"
+    fresh = RerunMemo()
+    red = [_check("ci-ok", "failure"), _check("test", "failure")]
+    reads = _read(*_world(checks=RED), Forge(checks=red), rerun_memo=fresh)[0]
+    assert reads.reruns["x"].kind == "red" and fresh == RerunMemo()
+
+
+def test_a_gate_list_no_clone_could_give_is_a_note(clone: Path) -> None:
+    """l-errors-r2: with no `.fr/ci.yaml` to read and no required check, red is a guess."""
+    none = Forge(required=())
+    reads, _, _ = _read(*_world(checks=RED), none)
+    assert reads.reruns["x"].kind == "red"
+    (note,) = _pr_notes(reads)
+    assert ".fr/ci.yaml" in note and "no local clone here" in note
+    # a clone that has the base and names no gate: the driver knows as much, no note
+    reads, _, _ = _read(*_world(checks=RED), Forge(required=()), clone=clone)
+    assert reads.reruns["x"].kind == "red" and _pr_notes(reads) == []
+
+
+def test_a_clone_git_refuses_says_so(
+    board: tuple[Path, Forge], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-errors-r3: `dubious ownership` is not "no local clone here"."""
+    from fr.commands import triage_kanban_cmd
+    from fr.triage.gitseam import GitError
+    from fr.triage.model import Scope
+
+    def refused(cls: Any, path: Any) -> Any:
+        raise GitError("detected dubious ownership in repository")
+
+    monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(refused))
+    out, _ = triage_kanban_cmd.write_board(Scope(kind="repo", target=REPO), board[0],
+                                           scope_args=SCOPE_ARGS)  # fmt: skip
+    page = _flat(out)
+    assert "dubious ownership" in page and "no local clone here" not in page
+
+
+OTHER = "example-org/gadgets"
+
+
+def _two_repos() -> tuple[Facts, Judgements]:
+    """REPO's batch `x` (PR #20) and OTHER's `y` (PR #21), labelled, both with a queue."""
+    a = pr(20, "feat/batch-x", labels=[APPROVED_FR.name], **DELIVERED)
+    b = pr(21, "feat/batch-y", labels=[APPROVED_FR.name], repo=OTHER, **DELIVERED)
+    f = facts([issue(1, prs=[a]), issue(2, repo=OTHER, prs=[b])], prs=[a, b], schema=10,
+              config={r: {"queue": {"ci": "push"}} for r in (REPO, OTHER)})  # fmt: skip
+    f = f.model_copy(update={"repos": [REPO, OTHER]})
+    y = {**batch("y", [2], wave=1, events=[dispatch("y")]), "ids": ["gadgets#2"]}
+    jd = judgements({"widgets#1": j(1), "gadgets#2": j(1)},
+                    [batch("x", [1], wave=1, events=[dispatch("x")]), y], schema=9)  # fmt: skip
+    return f, jd
+
+
+def test_each_repo_of_a_scope_is_read_for_itself(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: this clone's settings hold its own repo only, each repo has its own forge
+    client, and one repo's silent forge leaves the other read."""
+    from fr.commands import triage_kanban_cmd
+
+    land_on_main(clone, "git:\n  push: ask\n")
+    dead = Forge(events_error=GhError("HTTP 503"))
+    alive = Forge()
+    urls = {f"https://github.com/{REPO}": dead, f"https://github.com/{OTHER}": alive}
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", read_board)
+    monkeypatch.setattr(triage_kanban_cmd, "make_client", lambda url: urls[url])
+    monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(lambda cls, p: _Clone(clone)))
+    reads = triage_kanban_cmd.board_reads(*_two_repos())
+    assert set(reads.holds) == {REPO}
+    assert any(n.startswith(OTHER) and "no local clone here" in n for n in reads.notes)
+    assert isinstance(reads.approvals["x"], Unlabelled)
+    assert reads.approvals["y"] == First("sha-21")
+
+
+def test_a_ci_none_repos_red_pr_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """l-tests-r7: the driver takes it as green, so no answer could change the page."""
+    from fr.commands import triage_kanban_cmd
+
+    reads, forge, _ = _read(*_world(checks=RED), ci_none={REPO})
+    assert reads.reruns == {} and "pr_view" not in forge.calls
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(triage_kanban_cmd, "read_board", lambda *a, **kw: seen.update(kw))
+    triage_kanban_cmd.board_reads(*_world(checks=RED), {REPO})
+    assert seen["ci_none"] == {REPO}
+
+
+def test_a_holds_reason_is_masked_and_a_broken_read_holds(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r4."""
+    from fr.triage import board_reads
+
+    land_on_main(clone, f"git:\n  push: {SECRET}\n")
+    reads, _, _ = _read(*_world(), clone=clone)
+    assert reads.holds[REPO] and SECRET not in reads.holds[REPO]
+
+    def broken(root: Path) -> str | None:
+        raise RuntimeError(f"disk gone {SECRET}")
+
+    monkeypatch.setattr(board_reads, "refuse_unattended_under_ask", broken)
+    reads, _, _ = _read(*_world(), clone=clone)
+    assert "disk gone ***" in reads.holds[REPO] and "held" in reads.holds[REPO]
