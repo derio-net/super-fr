@@ -34126,6 +34126,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T10:33:37.011478Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -46244,6 +46251,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T10:33:42.932878Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -48140,6 +48154,19 @@ batches:
     pr: 2239
     head: 6c141f1852d16f594931a7c530ec034d9a86c4be
     patch_id: 5c1aa0d2f6990c583b80860f4987d45029fafb49
+  - kind: closeout
+    at: '2026-12-25T10:34:09.616393Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-write-containment
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T10:35:29.717449Z'
+    keys:
+    - super-fr#1828
+    - super-fr#1829
+    - super-fr#1832
+    - super-fr#1995
+    - super-fr#2027
 - id: isolation-reaping
   title: gc never removes a workspace still in use
   ids:
@@ -48256,6 +48283,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T10:34:22.286734Z'
+    runner: herdr-core
+    handle: t1mg
+    branch: fix/batch-ops-gate-host
 - id: epic-intake
   title: An epic child is recognised at intake, and epic status always prints
   ids:
@@ -53167,6 +53200,28 @@ queues:
   - kind: train_end
     at: '2026-12-25T10:26:37.086238Z'
     detail: 'the train ends: landed write-containment'
+  - kind: queue_merged
+    at: '2026-12-25T10:32:07.344342Z'
+    main: d4de945588b79b1ccbac8a6984ac32f6caf07d59
+  - kind: train_open
+    at: '2026-12-25T10:32:14.101831Z'
+    base: d4de945588b79b1ccbac8a6984ac32f6caf07d59
+    members:
+    - batch: quiet-leftovers
+  - kind: queue_built
+    at: '2026-12-25T10:33:02.750082Z'
+    slot: 1
+    sha: e78bf2b8850c3b8572d86388d8909e9c3003cd8a
+    entry:
+      batch: quiet-leftovers
+    head: c333f0cb7ae3b37ee57a6a6793e45b13911353da
+    patch_id: 39cf5bef7536d635dd8fadb3d84c19af5941c50b
+    base: d4de945588b79b1ccbac8a6984ac32f6caf07d59
+    parent: d4de945588b79b1ccbac8a6984ac32f6caf07d59
+    release:
+      sha: ea4aed0d0f7035668544abe6b234222ba7eca5ae
+      kind: final
+      version: 11.7.2
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
