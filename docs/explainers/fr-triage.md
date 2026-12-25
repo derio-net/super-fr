@@ -402,7 +402,8 @@ when they render, and only where it can change what they show:
   scope is named in a note as one whose settings were not read.
 
 A read that fails never makes the board more optimistic: an unread label does not count and
-unread checks stay red. Each cause is one note per repo, naming its PRs, at the top of the
+unread checks stay red. When a forge gives no answer, the render stops asking it, so a dead
+forge costs one timeout. Each cause is one note per repo, naming its PRs, at the top of the
 page, or one `note:` line on stderr for `fr triage queue list`, with any secret masked. Every
 render reads these answers on the facts it draws; the pages the driver writes read them through
 the driver's clones. A red PR of a batch the driver does not select keeps its Failing CI row.

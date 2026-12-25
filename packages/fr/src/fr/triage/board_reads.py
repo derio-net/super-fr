@@ -28,6 +28,7 @@ from typing import Any
 
 from fr.debt.render import redact
 from fr.git_policy.writer import refuse_unattended_under_ask
+from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
     ApprovalVerdict,
@@ -41,7 +42,7 @@ from fr.triage.batch_drive import checks_verdict, default_selection
 from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict
 from fr.triage.label_trust import TrustReader, Unread, label_trusted
-from fr.triage.model import Facts, Judgements
+from fr.triage.model import Facts, Judgements, PullRequest
 from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
 
@@ -97,22 +98,29 @@ class _Notes:
         )
 
 
-class _Remembered:
-    """*client*, keeping the exception its last failed call raised, so a refused read the
-    driver's rule swallows can still be said in the board's own words."""
+class _Forge:
+    """A repo's forge client for one render. It keeps the last failure, so a refused read the
+    driver's rule swallows can still be said; and once the forge gives no answer (a timeout,
+    a server error, a rate limit) it is *down*: every later read fails at once, so a dead
+    forge costs a render one timeout, not one per PR."""
 
-    def __init__(self, client: Any) -> None:
-        self._client = client
+    def __init__(self, repo: str, client_for: Callable[[str], Any]) -> None:
         self.error: BaseException | None = None
+        self.down = False
+        try:
+            self._client = client_for(repo)
+        except Exception as exc:  # noqa: BLE001 — no client: nothing of the repo is read
+            self._client, self.error, self.down = None, exc, True
 
     def __getattr__(self, name: str) -> Any:
-        method = getattr(self._client, name)
-
         def call(*args: Any, **kwargs: Any) -> Any:
+            if self.down and self.error is not None:
+                raise self.error
             try:
-                return method(*args, **kwargs)
+                return getattr(self._client, name)(*args, **kwargs)
             except Exception as exc:
                 self.error = exc
+                self.down = forge_error_kind(exc) in ("warn", "rate_limit")
                 raise
 
         return call
@@ -129,29 +137,28 @@ def read_board(
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here). Never raises."""
     notes = _Notes()
-    clients: dict[str, Any] = {}
-
-    def client(repo: str) -> Any:
-        if repo not in clients:
-            try:
-                clients[repo] = client_for(repo)
-            except Exception as exc:  # noqa: BLE001 — unread, said once per repo
-                clients[repo] = exc
-                notes.add(repo, f"no forge client, so its live answers were not read: {exc}")
-        return clients[repo]
-
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
-    approvals = _approvals(queue, client, notes)
+    forges: dict[str, _Forge] = {}
+
+    def forge_of(repo: str) -> _Forge:
+        if repo not in forges:
+            forges[repo] = _Forge(repo, client_for)
+        return forges[repo]
+
+    approvals = _approvals(queue, forge_of, notes)
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
-    reruns = _reruns([e for e in queue if e.batch.id in selected], client, clone_for, notes,
+    reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_for, notes,
                      ci_none)  # fmt: skip
     holds = _holds(queue, facts, clone_for, notes)
     return BoardReads(approvals, reruns, holds, notes.lines())
 
 
+DOWN = "the forge gave no answer, so an unrecorded label does not count and red CI shows red here"
+
+
 def _approvals(
-    queue: list[QueueEntry], client: Callable[[str], Any], notes: _Notes
+    queue: list[QueueEntry], forge_of: Callable[[str], _Forge], notes: _Notes
 ) -> dict[str, First | Unlabelled]:
     """R1: each first label's adder, by the driver's rule; nothing for any other verdict."""
     out: dict[str, First | Unlabelled] = {}
@@ -162,14 +169,15 @@ def _approvals(
         if not isinstance(verdict, First):
             continue
         pr = prs[bid]
-        forge = client(pr.repo)
-        if isinstance(forge, Exception):
-            out[bid] = Unlabelled(clean(f"{NOT_READ}: {forge}"))
-            continue
+        forge = forge_of(pr.repo)
         reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo))
         why = untrusted_label(reader, pr.number, label)
         out[bid] = verdict if why is None else Unlabelled(clean(why))
-        if isinstance(unread := label_trusted(reader, pr.number, label), Unread):  # cached
+        if not isinstance(unread := label_trusted(reader, pr.number, label), Unread):  # cached
+            continue
+        if forge.down:
+            notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
+        else:
             notes.add(pr.repo, f"who added the {label} label was not read, so it does not "
                       f"count here: {unread.why}", pr.number)  # fmt: skip
     return out
@@ -177,7 +185,7 @@ def _approvals(
 
 def _reruns(
     queue: list[QueueEntry],
-    client: Callable[[str], Any],
+    forge_of: Callable[[str], _Forge],
     clone_for: Callable[[str], Path | None],
     notes: _Notes,
     ci_none: Collection[str],
@@ -186,39 +194,42 @@ def _reruns(
     handed back red at its head, or one whose base or checks could not be read."""
     out: dict[str, RerunVerdict] = {}
     memo = RerunMemo()  # a render remembers no re-run the driver asked for (spec §Design)
-    unknown = "so whether its CI failed only on cancelled jobs is unknown and it shows red"
     for entry in queue:
         pr = entry.pr
         checks, _ = checks_verdict([], pr.checks or {}, ci_none=pr.repo in ci_none)
         if checks != "failing" or batch_handed_back(entry.batch.events, pr.number, pr.head_oid):
             continue
-        forge = client(pr.repo)
-        if isinstance(forge, Exception):
-            continue
-        try:
-            base = str(forge.pr_view(pr.repo, pr.number).get("base_ref") or "")
-        except Exception as exc:  # noqa: BLE001 — unread: red, as the facts say
-            notes.add(pr.repo, f"its base branch was not read, {unknown}: {exc}", pr.number)
-            continue
-        watched = _Remembered(forge)
-        root = clone_for(pr.repo)
-
-        def gates(root: Path | None = root, base: str = base, repo: str = pr.repo) -> Any:
-            try:
-                return gates_for(root, watched, repo, base)
-            except Exception as exc:  # the gate list's own failure (git, `.fr/ci.yaml`)
-                watched.error = exc
-                raise
-
-        try:
-            verdict = read_verdict(watched, pr.repo, pr.head_oid, gates, memo, lambda _: None)
-        except Exception as exc:  # noqa: BLE001 — anything read_verdict does not catch
-            watched.error, verdict = exc, None
-        if verdict is None:
-            notes.add(pr.repo, f"its CI was not read, {unknown}: {watched.error}", pr.number)
-        else:
+        forge = forge_of(pr.repo)
+        verdict, error = _rerun_verdict(pr, forge, clone_for(pr.repo), memo)
+        if verdict is not None:
             out[entry.batch.id] = verdict
+        elif forge.down:
+            notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
+        else:
+            notes.add(pr.repo, "its CI was not read, so whether it failed only on cancelled jobs "
+                      f"is unknown and it shows red: {error}", pr.number)  # fmt: skip
     return out
+
+
+def _rerun_verdict(
+    pr: PullRequest, forge: _Forge, root: Path | None, memo: RerunMemo
+) -> tuple[RerunVerdict | None, BaseException | None]:
+    """*pr*'s re-run verdict, or None and the failure that stopped the read."""
+    failed: list[BaseException] = []  # the gate list's own (git, `.fr/ci.yaml`)
+
+    def gates() -> list[str]:
+        try:
+            return gates_for(root, forge, pr.repo, base)
+        except Exception as exc:
+            failed.append(exc)
+            raise
+
+    try:
+        base = str(forge.pr_view(pr.repo, pr.number).get("base_ref") or "")
+        verdict = read_verdict(forge, pr.repo, pr.head_oid, gates, memo, lambda _: None)
+    except Exception as exc:  # noqa: BLE001 — unread: red, as the facts say
+        return None, exc
+    return verdict, failed[0] if failed else forge.error
 
 
 def _holds(
@@ -235,7 +246,7 @@ def _holds(
         if block is None or block.ci is None:
             continue  # no queue plans for it: nothing a hold could change
         root = clone_for(repo)
-        if root is None:
+        if root is None or not root.is_dir():  # none, or one deleted since
             notes.add(repo, "no local clone here, so whether its git.push or git.pr settings "
                       "ask was not read")  # fmt: skip
             continue

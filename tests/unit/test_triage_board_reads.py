@@ -706,3 +706,67 @@ def test_the_drivers_pages_read_through_its_checkouts(
                                            scope_args=SCOPE_ARGS, checkouts=checkouts)  # fmt: skip
     page = _flat(out)
     assert "queue held" in page and "HTTP 502: checks refused" in page
+
+
+# ==================================================== the third review (p1c-r1 to p1c-r3)
+
+
+def _two_prs(**kw: Any) -> tuple[Facts, Judgements]:
+    a, b = (pr(n, f"feat/batch-{bid}", labels=[APPROVED_FR.name], checks=RED, **DELIVERED, **kw)
+            for n, bid in ((20, "x"), (21, "y")))  # fmt: skip
+    f = facts([issue(1, prs=[a]), issue(2, prs=[b])], prs=[a, b], schema=10)
+    jd = judgements({"widgets#1": j(1), "widgets#2": j(1)},
+                    [batch("x", [1], wave=1, events=[dispatch("x")]),
+                     batch("y", [2], wave=1, events=[dispatch("y")])], schema=9)  # fmt: skip
+    return f, jd
+
+
+@pytest.mark.parametrize("text", ["`gh api` timed out after 120s", "HTTP 503", "API rate limit"])
+def test_a_forge_that_gives_no_answer_is_asked_once_per_render(text: str) -> None:
+    """p1c-r2: a dead forge costs a render one failed read, not one per PR, and one note."""
+    stderr = "HTTP 403: API rate limit exceeded" if "rate" in text else "timeout"
+    forge = Forge(events_error=GhError(text, stderr=stderr))
+    reads = read_board(*_two_prs(), lambda repo: forge, lambda repo: None)
+    assert forge.calls == ["label_events"]
+    assert all(isinstance(v, Unlabelled) for v in reads.approvals.values())
+    assert set(reads.approvals) == {"x", "y"} and reads.reruns == {}
+    (note,) = [n for n in reads.notes if "#20" in n]
+    assert "#21" in note and text in note
+
+
+def test_a_refused_read_of_one_pr_leaves_the_others_read() -> None:
+    """p1c-r2's other side: a 404 is an answer, so the next PR is still read."""
+
+    class OneGone(Forge):
+        def label_events(self, repo: str, number: int) -> list[dict[str, str]]:
+            if number == 20:
+                raise GhError("HTTP 404: Not Found")
+            return super().label_events(repo, number)
+
+    reads = read_board(*_two_prs(), lambda repo: OneGone(), lambda repo: None)
+    assert isinstance(reads.approvals["x"], Unlabelled)
+    assert isinstance(reads.approvals["y"], First)
+
+
+def test_a_clone_that_is_gone_is_no_clone(tmp_path: Path) -> None:
+    """p1c-r3: the driver was given a clone that was deleted since."""
+    f, jd = _world(labels=[APPROVED_FR.name])
+    reads = read_board(f, jd, lambda repo: Forge(), lambda repo: tmp_path / "gone")
+    assert any("no local clone" in n for n in reads.notes) and reads.holds == {}
+
+
+def test_a_hold_is_the_operators_move_only_for_a_pr_it_alone_stops() -> None:
+    """p1c-r1: a held repo's approved green PR waits for the operator; a PR whose session is
+    still at work waits for its agent, as in any repo."""
+    from fr.triage.kanban import build_board
+
+    held = BoardReads(approvals={"x": First("sha-20")}, holds={REPO: HOLD})
+    f, jd = _world(labels=[APPROVED_FR.name])
+    ready = build_board(f, jd, {}, reads=held).card("x")
+    assert ready.needs_you and HOLD in ready.hint
+    at_work = pr(20, "feat/batch-x", is_draft=True, checks={"pass": 1, "fail": 0, "pending": 0})
+    f2 = facts([issue(1, prs=[at_work])], prs=[at_work], schema=10,
+               config={REPO: {"queue": {"ci": "push"}}})  # fmt: skip
+    card = build_board(f2, jd, {f"{REPO}/run/batch-x": "working"}, reads=held).card("x")
+    assert not card.needs_you and HOLD not in card.hint
+    assert card.wait is not None and card.wait.party == "agent"

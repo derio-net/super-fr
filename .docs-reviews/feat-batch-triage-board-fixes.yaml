@@ -1,5 +1,5 @@
 reviewed: 2026-12-25
 pages:
-  docs/explainers/fr-wave-driver.md: "triage-board-fixes: the driver's pages now take its pass's live answers; the page's driver behaviour is unchanged"
+  docs/explainers/fr-wave-driver.md: "triage-board-fixes: the pages the driver writes read three live answers when they render; what the driver decides and does is unchanged"
   docs/herdr-control-sessions.md: "triage-board-fixes: triage command registration moved to fr.commands.triage and the board reads live answers; nothing on herdr sessions changed"
   docs/reference/cli.md: "triage-board-fixes: no triage command, option or help text was added or removed; fr triage queue list adds note lines on stderr"

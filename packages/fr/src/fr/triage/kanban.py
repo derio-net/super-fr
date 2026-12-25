@@ -746,11 +746,17 @@ def _card(
         else None
     )  # fmt: skip
     handed_back = conflict is not None and conflict.delivered != "held"  # R18
-    # triage-board-fixes R3: a repo the driver holds (its git settings ask) waits for the
-    # operator, never for the queue
+    # triage-board-fixes R3: a PR only the driver's hold stops (its repo's git settings ask)
+    # waits for the operator; any other PR of that repo waits for what it always waits for
     config = snapshot.wave_queues.get(repo or "") if snapshot is not None else None
     open_pr = snapshot.live.get(batch.id) if snapshot is not None else None
-    queue_hold = config.hold if config and open_pr and open_pr.state == "OPEN" else ""
+    judged = (verdicts or {}).get(batch.id)
+    only_held = (
+        judged is not None and judged.approved and judged.delivered.ok
+        and open_pr is not None and open_pr.state == "OPEN" and open_pr.checks == "green"
+        and not conflicting(open_pr.mergeable, open_pr.merge_state)
+    )  # fmt: skip
+    queue_hold = config.hold if config is not None and only_held else ""
     needs_you = (
         "blocked" in (status, closeout_status)
         or stop is not None

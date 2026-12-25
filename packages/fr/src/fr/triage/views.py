@@ -202,8 +202,8 @@ def drive_snapshot(
     unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
     waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
     review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
-    so. *reads* are the driver's live answers the caller read (`board_reads.read_board`) or
-    the driver gave: a first label counts only where its adder may approve, a red PR carries
+    so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
+    a first label counts only where its adder may approve, a red PR carries
     its re-run verdict, and a held repo's queue holds (triage-board-fixes R1-R3)."""
     batches = judgements.batches
     repos = {b.id: r for b in batches if (r := batch_repo(b, facts)) is not None}
