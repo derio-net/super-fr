@@ -30,6 +30,7 @@ from fr.ops.trust import (
     diff,
     fingerprint,
     grant_trust,
+    leaves_by_link,
     load_trust,
     referenced_files,
     repo_key,
@@ -826,16 +827,40 @@ def test_a_runbook_outside_the_checkout_is_refused(tmp_path: Path, runbook: str)
         load_ops(root / PLAN_REL, root, runbook=True)
 
 
-def test_a_committed_file_name_prints_no_control_character(tmp_path: Path, monkeypatch) -> None:
-    """Review d-r23: the refusal names the paths that changed since the grant."""
+def test_no_refusal_prints_a_control_character(tmp_path: Path, monkeypatch) -> None:
+    """Reviews d-r23, d-r30, d-r31: names of files, of a link's target and of the runbook. BEL
+    and a bidirectional override reach the output unless fr takes them out."""
     root = _repo(tmp_path / "ws")
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "trust"))
     monkeypatch.chdir(root)
     monkeypatch.setattr(ops_cmd, "_interactive", lambda: True)
-    assert runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL], input="y\n").exit_code == 0
+    trust = ["ops", "trust", "--plan", PLAN_REL]
+    assert runner.invoke(app, trust, input="y\n").exit_code == 0
     _commit(root, "the grant")
-    (root / "x\x1b[2K\rok").write_text("x\n")
+    bad = "x\x07\u202ey"
+    (root / bad).write_text("x\n")
+    said = [runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])]
     _commit(root, "a file")
-    result = runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])
-    assert result.exit_code == 2 and "paths changed: " in result.output, result.output
-    assert "\x1b" not in result.output and "\r" not in result.output
+    said.append(runner.invoke(app, ["ops", "status", "--plan", PLAN_REL]))
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(tmp_path / bad)
+    said.append(runner.invoke(app, ["ops", "status", "--plan", f"{ARTIFACT_ROOT}/plans/linked"]))
+    (root / ".fr/ops.yaml").write_text(f'runbook: "../{bad.encode("unicode_escape").decode()}"\n')
+    said.append(runner.invoke(app, ["ops", "trust", "--plan", PLAN_REL, "--runbook"]))
+    for result in said:
+        assert result.exit_code == 2 and "xy" in result.output, result.output
+        assert "\x07" not in result.output and "\u202e" not in result.output
+
+
+def test_a_linked_plan_is_refused_by_any_name_of_the_checkout(tmp_path: Path, monkeypatch) -> None:
+    """Review d-r29: `/tmp` for `/private/tmp`."""
+    root = _repo(tmp_path / "real/ws")
+    (tmp_path / "alias").symlink_to(tmp_path / "real", target_is_directory=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / f"{ARTIFACT_ROOT}/plans/linked").symlink_to(outside, target_is_directory=True)
+    monkeypatch.chdir(root)
+    plans = tmp_path / "alias/ws" / ARTIFACT_ROOT / "plans"
+    result = runner.invoke(app, ["ops", "stub", "--yes", "--plan", str(plans / "linked")])
+    assert result.exit_code == 2 and "leads out" in " ".join(result.output.split()), result.output
+    assert list(outside.iterdir()) == []
+    assert leaves_by_link(root, plans / "p") is None

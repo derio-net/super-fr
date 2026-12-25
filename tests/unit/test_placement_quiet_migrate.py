@@ -352,3 +352,41 @@ def test_a_link_in_the_shared_epic_root_is_named_and_fails_nobodys_migration(
     result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
     assert result.exit_code == 0, result.output
     assert "epics/e/notes.md is a link" in result.output
+
+
+@pytest.mark.parametrize("yes", [False, True], ids=["preview", "--yes"])
+def test_a_linked_epic_root_is_named(ws: tuple[Path, Path], tmp_path: Path, yes: bool) -> None:
+    """Review d-r32: every epic is passed over, so it is not all current."""
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    (tmp_path / "epics").mkdir()
+    (fr_root / "epics").symlink_to(tmp_path / "epics", target_is_directory=True)
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "a link")
+    git(fr_root, "push", "-q", "origin", "fr")
+    args = ["migrate", "artifacts", *(["--yes"] if yes else [])]
+    result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
+    assert f"{fr_root / 'epics'} is a link" in result.output, result.output
+
+
+@pytest.mark.parametrize("link", ["plans", "plans/p"])
+def test_no_fr_ops_command_takes_a_linked_plan_of_the_placement_branch(
+    ws: tuple[Path, Path], tmp_path: Path, link: str
+) -> None:
+    """Review d-r28: the absolute path is the one fr prints there."""
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    outside = tmp_path / "outside"
+    (outside / "p").mkdir(parents=True)
+    at = make(fr_root, "2026-11", "other", branch="feat/other") / link
+    at.parent.mkdir(exist_ok=True)
+    at.symlink_to(outside if link == "plans" else outside / "p", target_is_directory=True)
+    plan = fr_root / "features/2026-11/other/plans/p"
+    for args in (["stub", "--yes"], ["trust"], ["status"]):
+        result = CliRunner().invoke(app, ["ops", *args, "--plan", str(plan)])
+        assert result.exit_code == 2 and "is a link" in result.output, result.output
+    assert list((outside / "p").iterdir()) == []

@@ -323,6 +323,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     2026-12-09-epics-off-repo R14): a preview lists it; `--yes` migrates it on the placement
     branch's tip and lands it in one pushed commit through `fr.epic.root.commit_epic`.
     How many artifacts it migrated (or would)."""
+    from fr.artifacts.paths import epic_read_root
     from fr.artifacts.registry import placement_links
     from fr.artifacts.runner import run_migrations
     from fr.epic.root import commit_epic
@@ -335,7 +336,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     top = _epic_root(repo_root)
     assert top is not None
     for link in placement_links(repo_root):  # anyone can push one: named, and nobody's failure
-        if link.parent.resolve().is_relative_to(top):
+        if link.is_relative_to(epic_read_root(repo_root)):
             typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
     if not yes:
         report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))

@@ -108,15 +108,26 @@ class EscapingLinkError(ValueError):
     cover what would run, so there is none."""
 
 
+def named_below(root: Path, name: Path | str) -> Path | None:
+    """The path below *root* that *name*, taken from it, spells, no link in it followed; None
+    when it spells none. *root* is found by what it is: it may be reached by another name."""
+    named = Path(os.path.normpath(root / name))
+    for above in (named, *named.parents):
+        try:
+            if above.samefile(root):
+                return named.relative_to(above)
+        except OSError:  # nothing there
+            continue
+    return None
+
+
 def leaves_by_link(root: Path, name: Path | str) -> Path | None:
     """Where the path *name*, taken from the checkout *root*, really is, when it names a place
     inside *root* that a link takes out of it; else None."""
     real = (root / name).resolve()
-    if real.is_relative_to(root.resolve()):
+    if real.is_relative_to(root.resolve()) or named_below(root, name) is None:
         return None
-    named = Path(os.path.normpath(root / name))
-    tops = (root.resolve(), Path(os.path.abspath(root)))
-    return real if any(named.is_relative_to(top) for top in tops) else None
+    return real
 
 
 def referenced_files(texts: Iterable[str], repo_root: Path) -> list[str]:
@@ -380,7 +391,7 @@ class Diff:
 
     def lines(self) -> list[str]:
         groups = (("added", self.added), ("changed", self.changed), ("removed", self.removed))
-        return [f"{label}: {', '.join(ids)}" for label, ids in groups if ids]
+        return [f"{label}: {shown_paths(ids)}" for label, ids in groups if ids]
 
 
 def diff(current: Mapping[str, str], trusted: Trusted | None) -> Diff:

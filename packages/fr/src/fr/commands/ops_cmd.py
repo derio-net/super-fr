@@ -43,7 +43,11 @@ PROFILE_WARNING = (
 
 
 def _refuse(message: str, verb: str = "status") -> NoReturn:
-    typer.echo(f"fr ops {verb}: {message}", err=True)
+    """Exit 2, saying *message* without control characters: a refusal quotes names and link
+    targets that anyone who can commit chooses."""
+    from fr.ops.mask import strip_control
+
+    typer.echo(f"fr ops {verb}: {strip_control(message)}", err=True)
     raise typer.Exit(code=2)
 
 
@@ -118,7 +122,10 @@ def _branch_plan(verb: str, root: Path) -> Path | None:
 def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
     """`(repo root, plan dir)`, refusing (exit 2) when either cannot be found."""
     from fr.git import repo_root as git_repo_root
-    from fr.ops.trust import leaves_by_link
+    from fr.artifacts.clean_layout import unlinked
+    from fr.artifacts.paths import live_space
+    from fr.ops.trust import leaves_by_link, named_below
+    from fr.settings import SettingsError
 
     try:
         root = git_repo_root(Path.cwd())
@@ -129,6 +136,12 @@ def _plan_dir(verb: str, plan: Path | None) -> tuple[Path, Path]:
         _refuse("no run on this branch records a plan; pass --plan <dir>", verb)
     if (left := leaves_by_link(root, plan_dir)) is not None:
         _refuse(f"{plan_dir} leads out of the checkout through a link (to {left})", verb)
+    try:  # under quiet and stealth a plan is on the placement branch, where nothing is a link
+        space = live_space(root)
+        if space is not None and (rel := named_below(space.root, plan_dir)) is not None:
+            unlinked(space.root, space.root / rel)
+    except SettingsError as e:
+        _refuse(str(e), verb)
     if not plan_dir.is_dir():
         _refuse(f"no plan at {plan_dir}", verb)
     return root, plan_dir
@@ -649,7 +662,6 @@ def trust(
     for audit). Probes are repo-authored code; nothing runs them until then. A run's
     grant holds its pinned declaration: a changed declaration is never trusted by it."""
     from fr.ops.load import OpsLoadError, load_ops_config
-    from fr.ops.mask import strip_control
     from fr.ops.record_commit import recording
     from fr.ops.source import SourceError
     from fr.ops.trust import describe, grant_source_trust, grant_trust, load_trust, set_hash
@@ -669,8 +681,7 @@ def trust(
     typer.echo(describe(opset.ops, config, root))
     changes = diff(fp, trusted)
     if trusted is not None:
-        changed = strip_control("; ".join(changes.lines()))
-        typer.echo(f"since the grant of {trusted.granted}: {changed}")
+        typer.echo(f"since the grant of {trusted.granted}: " + "; ".join(changes.lines()))
     if not _interactive():
         _refuse("trust is granted only at a terminal; nothing written", "trust")
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):
