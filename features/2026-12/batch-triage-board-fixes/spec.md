@@ -19,9 +19,9 @@ comparison (super-fr#1911). All nine were reproduced on v11.5.3.
 | ID | Requirement |
 |----|-------------|
 | R1 | An `approved-fr` label whose approval is not recorded yet counts on the board only when the account that added it may approve, by the rule the driver uses (write permission, not a bot). Otherwise the PR is shown as not approved, with the reason, wherever the board or "Needs you now" speaks of its approval: the verdict, the lane, the card and the Need. |
-| R2 | A PR whose CI failed only on cancelled jobs, by the rule the driver uses, is no `failing-ci` Need, and no Need asks to approve it while that lasts. Its card says that CI is to be re-run, or that the re-run is under way. A PR with any real failure, or one already handed back at its head, reads as today. |
+| R2 | A PR whose CI failed only on cancelled jobs, by the rule the driver uses, is no `failing-ci` Need, and no Need asks to approve it while that lasts. Its card says that CI is to be re-run, or that the re-run is under way. A PR with any real failure, one already handed back at its head, or one of a batch the driver does not take by default, reads as today. |
 | R3 | A repo whose effective settings say `git.push: ask` or `git.pr: ask`, or whose settings cannot be read, shows its queue as held, with the driver's own reason, and none of its PRs as merging next, ready, queued or waiting for the queue, on any surface. |
-| R4 | The answers of R1 to R3 are read when a page is rendered, and only when they can change it: the label's adder only for a labelled PR with no recorded approval, the PR's base and check runs only for a red PR not yet handed back at its head, settings only for a repo with a configured queue and an open batch PR. The forge is never written. The Batches page, the Backlog and `fr triage queue list` use the same answers. A page the driver writes takes them from the pass it just made and reads nothing again. |
+| R4 | The answers of R1 to R3 are read when a page is rendered, and only when they can change it: the label's adder only for a labelled PR with no recorded approval, the PR's base and check runs only for a red PR not yet handed back at its head, settings only for a repo with a configured queue and an open batch PR. The forge is never written. The Batches page, the Backlog and `fr triage queue list` use the same answers. A page the driver writes reads them the same way, through the clones the driver was given: after a pass that recorded its approvals this costs reads only for a label that does not count and for a red PR not handed back. |
 | R5 | A read that fails never fails the render and never makes the board more optimistic: an unread adder does not count, and unread checks stay red. What was not read is said with the reason, one line per cause: on the page, and on stderr for `fr triage queue list`. A repo with no local clone is named as one whose `ask` settings were not read. Every text that came from the forge or from an error, in a note, a verdict, a hold, a card or a Need, has its secrets masked and its control characters made visible. |
 | R6 | `fr triage admit` and `fr triage issue show` read an issue reference through one parser. It refuses, before any forge client is built, a repo segment that is `.` or `..`, a segment with a character outside ASCII letters, digits, `.`, `_` and `-`, and a host that is not a well-formed host name with an optional port, `--host` included. A well-formed host other than github.com is still accepted, and each forge adapter keeps deciding whether it trusts it. |
 | R7 | An error of either command that carries text from the forge is printed with the secrets in that text masked and with every control, bidi or zero-width character shown as an escape. Line breaks and tabs stay, the reference the operator typed is not masked, and exit codes do not change. |
@@ -49,7 +49,8 @@ read is a note, and the PR stays red. The notes are the board's own words, never
 `views.drive_snapshot`, `views.needs_you`, `kanban._default_plan` and `kanban.build_board` take
 `reads: BoardReads | None = None`. With none given they answer from the facts, as today, so they
 stay pure and their other callers do not change. An unrecorded label that given reads hold no answer
-for is not counted either ("not read"), so a gap never reads as an approval. With reads:
+for is not counted either ("not read"), so a gap never reads as an approval. Every render builds its
+own answers from the facts it draws, so an answer is never older than the page. With reads:
 
 - **R1.** A `First` verdict whose adder does not count becomes `Unlabelled(why)`, which readiness
   already prints as `label not counted: <why>`. `lanes.lane_of` judges the approval by itself, so
@@ -70,12 +71,11 @@ for is not counted either ("not read"), so a gap never reads as an approval. Wit
   action as the merge queue's own row. A halted queue plans as today.
 
 The command layer builds the reads in `triage_kanban_cmd` beside `board_gated`, for `write_board`,
-`triage_cmd.write_backlog` and `fr triage queue list`. The clone is the one the command runs in,
-when its origin is the repo. `write_board` and `write_backlog` also take `reads=`: the driver passes
-the answers of its last snapshot (the judged approvals, each `LivePr.rerun`, the ask holds), so its
-two pages agree with its pass and cost no second read. That adds one small method to a
-`wave_driver_*` mixin and the argument to the two port calls in `wave_driver_execute.py`, which
-stays within its 1,000 lines. The driver's supervisor, which has no pass, reads live.
+`triage_cmd.write_backlog` and `fr triage queue list`. The clone is the one the driver was given for
+the repo (`checkouts=`, which `write_board` has and `write_backlog` gains), else the one the command
+runs in when its origin is the repo. The driver does not hand over its own pass's answers: a pass
+that failed, a repo a paced pass carried and a batch outside its selection each leave a gap that the
+page would then have to explain, while the reads it would save are the few R4 allows.
 
 ### Issue references and errors (R6, R7)
 
@@ -141,7 +141,7 @@ Whichever lands second merges.
       views.py              # drive_snapshot and needs_you take reads
       kanban.py             # _default_plan, build_board and column_of take the answers
       render.py             # the Backlog's Needs take reads
-      wave_driver_execute.py # the driver's pages take its own pass's answers
+      wave_driver_execute.py # the driver's Backlog is given its clones
       lanes.py              # lane_of takes the judged approval
       wave_queue.py         # QueueConfig.hold: verdict, admission and plan of a held repo
       kanban_render.py      # the report table in its scroll box
