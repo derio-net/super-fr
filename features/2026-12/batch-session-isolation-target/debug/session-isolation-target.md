@@ -119,3 +119,6 @@ The change fragment and docs/explainers/fr-isolation.md say it. The followup's a
 ### d-r9-resolved · finding [fixed] · resolves d-r9: docs/herdr-control-sessions.md:282 still says the report names `claude attach <id>`; it now prints `command claude attach <id>`
 
 The page names the printed command.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-25T07:27:51+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · stale host-worktree refusal still advises "Omit --profile to go on in it", which fails with git's "missing but already registered worktree" when the directory was deleted; the test uses a path git never registered
