@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.clean_index import AFTER, LEGACY_FILE
+from fr.forge_body import escape_hidden
 from fr.yamlio import StrictLoader
 
 if TYPE_CHECKING:  # pragma: no cover — typing only, keeps the runtime
@@ -951,7 +952,7 @@ def _reach_problems(data: dict[str, Any]) -> list[str]:
     if (shape := profiles_problem(profiles)) is not None:
         return [shape]
     return [
-        f"profile `{name}`: {why}"
+        f"profile `{escape_hidden(str(name))}`: {why}"
         for name, entry in (profiles or {}).items()
         if (why := reach_problem(entry)) is not None
     ]
@@ -1002,13 +1003,13 @@ def validate_profiles(path: Path) -> list[str]:
     profiles = data.get("profiles")
     if isinstance(profiles, dict):
         problems += [
-            f"profile `{name}`: {why}"
+            f"profile `{escape_hidden(str(name))}`: {why}"
             for name, entry in profiles.items()
             if (why := gates_problem(entry)) is not None
         ]
     problems += _reach_problems(data)
     problems += [
-        f"unknown top-level key `{key}:` (expected one of "
+        f"unknown top-level key `{escape_hidden(str(key))}:` (expected one of "
         f"{', '.join(_PROFILES_V2_KEYS)}) — a misspelt service falls back to its default"
         for key in data
         if key not in _PROFILES_V2_KEYS and key not in _PROFILES_LEGACY_KEYS

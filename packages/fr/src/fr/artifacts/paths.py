@@ -613,13 +613,14 @@ def _refuse_a_lost_marker(root: Path) -> None:
     (review pr1431-r2: `git clean -fdx` removes the excluded marker, and the state is
     the other record of the placement `up` chose); else there is no marker to speak of."""
     from fr.isolation.marker import MARKER
+    from fr.placement.stealth import command_ref
     from fr.settings import SettingsError
 
     recorded = _recorded_states(root).get(str(root.resolve()))
     if recorded is None:
         return
     placement, branch, tracking = recorded
-    stealth = f" --stealth {tracking}" if placement == STEALTH and tracking else (
+    stealth = f" --stealth {command_ref(tracking)}" if placement == STEALTH and tracking else (
         " --stealth <repo>@<branch>" if placement == STEALTH else ""
     )  # fmt: skip
     raise SettingsError(

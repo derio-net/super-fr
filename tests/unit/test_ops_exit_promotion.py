@@ -106,6 +106,15 @@ def test_an_unreadable_ops_yaml_holds_rather_than_drops_the_gate(tmp_path: Path)
     assert "ops-post" in run_exit(tmp_path, state).gates
 
 
+def test_a_plan_path_outside_the_checkout_holds_both_ops_gates(tmp_path: Path) -> None:
+    """gh#1829, review d-r9: a refusal for every reader of the exit, never a traceback."""
+    state = _repo(tmp_path / "ws")
+    outside = StepRecord(state="done", emitted={"plan": "../outside"})
+    state = state.model_copy(update={"steps": {**state.steps, "plan": outside}})
+    exit_ = run_exit(tmp_path / "ws", state)
+    assert {"ops-pre", "ops-post"} <= exit_.gates and exit_.promotion_unknown
+
+
 def test_the_gate_constants() -> None:
     assert PRE_MERGE_HOLD_GATES == frozenset({"ops-pre"})
     assert POST_MERGE_GATES == frozenset({"tester", "ops-post"})

@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Final
 
+from fr._hosts import without_url_creds
 from fr.artifacts import paths
 from fr.git import git_argv, git_env
 from fr.placement import forms
@@ -44,7 +45,7 @@ def _git(
         check=False,
     )
     if check and done.returncode != 0:
-        why = done.stderr.decode(errors="replace").strip()
+        why = without_url_creds(done.stderr.decode(errors="replace").strip())
         raise MoveError(f"fr placement move: `git {' '.join(args)}` failed: {why}")
     return done.stdout
 

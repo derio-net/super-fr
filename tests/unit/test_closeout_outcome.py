@@ -1016,18 +1016,23 @@ def test_a_walk_line_keeps_the_status_of_a_row_still_owed_on_another_harness(
     assert "fr acceptance set-status --id r2 --status walk-owed --walk E --harness a" in out
 
 
+@pytest.mark.parametrize("why", ["AcceptanceError", "SettingsError"])
 def test_l_errors_r3_an_unreadable_matrix_warns_after_the_outcome_is_recorded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
     """The walk hints run after the outcome is written: an unreadable matrix is one warning
-    line, never silence and never a refusal."""
+    line, never silence and never a refusal. A link on the placement branch is a
+    `SettingsError` (gh#2027, review d-r16)."""
     from fr.acceptance.model import AcceptanceError
+    from fr.settings import SettingsError
 
     root = _walk_repo(tmp_path)
     before = _commits(root)
 
     def broken(*a, **k):  # noqa: ANN002, ANN003, ANN202
-        raise AcceptanceError("the fold cannot be read")
+        raise {"AcceptanceError": AcceptanceError, "SettingsError": SettingsError}[why](
+            "the fold cannot be read"
+        )
 
     monkeypatch.setattr("fr.requirements.load_spec_matrix", broken)
 

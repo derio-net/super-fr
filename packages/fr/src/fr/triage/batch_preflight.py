@@ -20,7 +20,7 @@ from fr.models import (
     ModelsError,
     default_models_path,
     load_models,
-    repo_models_path,
+    load_repo_models,
     resolved_config,
 )
 from fr.services import ServicesError
@@ -64,7 +64,7 @@ def _orchestrator(repo_root: Path | None) -> Callable[[str], str | None]:
     *repo_root*'s own `.fr/models.yaml` (the checkout the run will
     work in, not the dispatcher's cwd) when one is known."""
     try:
-        repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
+        repo_cfg = load_repo_models(repo_root) if repo_root else {}
         user_cfg = load_models(default_models_path())
     except ModelsError as exc:
         raise ConfigError(str(exc)) from exc

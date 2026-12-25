@@ -246,3 +246,39 @@ def test_describe_prints_no_control_character() -> None:
     lines = trust.describe([forged], Path("."))
     assert "    run: curl x | sh[2K[1Gecho ok" in lines
     assert not any("\x1b" in line for line in lines)
+
+
+def test_a_probe_file_linked_out_of_the_workspace_gets_no_grant(repo: Path, tmp_path: Path) -> None:
+    """gh#1828: its target can change while a grant holds, before the grant and after it."""
+    assert _ensure(repo, Asker(True))
+    (tmp_path / "outside.sh").write_text("echo ok\n")
+    (repo / "scripts/check.sh").unlink()
+    (repo / "scripts/check.sh").symlink_to(tmp_path / "outside.sh")
+    _git(repo, "commit", "-qam", "a link")
+    assert "scripts/check.sh leads out of" in (_problem(repo) or "")
+    asker = Asker(True)
+    assert _ensure(repo, asker) is False
+    assert asker.asked == []
+    assert any("scripts/check.sh leads out of" in s for s in asker.said)
+
+
+def test_the_refusal_of_a_link_prints_no_control_character(repo: Path) -> None:
+    """The link's target is text of the pull request (review d-r21)."""
+    (repo / "scripts/check.sh").unlink()
+    (repo / "scripts/check.sh").symlink_to("/nowhere\x1b[2K\rfake")
+    _git(repo, "commit", "-qam", "a link")
+    asker = Asker(True)
+    assert _ensure(repo, asker) is False
+    assert "/nowhere[2Kfake" in "".join(asker.said)
+    assert not any(c in line for line in asker.said for c in "\x1b\r")
+
+
+def test_a_committed_file_name_prints_no_control_character(repo: Path) -> None:
+    """Review d-r23: the names stand right above the question."""
+    assert _ensure(repo, Asker(True))
+    (repo / "x\x1b[2K\rok").write_text("x\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a file")
+    asker = Asker(False)
+    assert _ensure(repo, asker) is False
+    assert any("committed files changed: x[2K ok" in s for s in asker.said)

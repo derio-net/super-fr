@@ -260,6 +260,12 @@ class ConfigSpace:
             return None
         return qualified.removeprefix("refs/remotes/").removeprefix("refs/heads/")
 
+    @property
+    def checked_out(self) -> bool:
+        """Whether `dir` can be read at all: under `quiet` and `stealth` a fresh clone and CI
+        have no configuration checkout, and a file missing there says nothing."""
+        return self.ref is None or (self.checkout / ".git").exists()
+
     def file(self, name: str) -> Path:
         """The working-tree path of configuration file *name* (`ci.yaml`, a `SPACE_FILES`
         key, or `.fr/ci.yaml`)."""
@@ -280,7 +286,7 @@ class ConfigSpace:
         from fr.settings import SettingsError
 
         try:
-            if self.ref is not None and not (self.checkout / ".git").exists():
+            if not self.checked_out:
                 return self.at_default(name)
             return self.file(name).read_text(encoding="utf-8")
         except FileNotFoundError, NotADirectoryError:
@@ -364,13 +370,16 @@ class ConfigSpace:
         path = self.tree_path(name)
         if self.ref is None:
             return read_at_default(self.product, path)
-        repo = self._git_repo()
-        if repo is None:
-            raise self._missing(f"its configuration clone {self.checkout} does not exist")
-        sha = _commit(repo, f"refs/remotes/{self.ref}")
-        if sha is None:
-            raise self._missing(f"`{self.ref}` is not in {repo}")
-        return show_at_commit(repo, sha, path)
+        return show_at_commit(*self._tip(), path)
+
+    def names_at_default(self, name: str) -> list[str]:
+        """The files below the directory *name* on the configuration branch's fetched tip, each
+        relative to it. Only under `quiet` and `stealth`; raises like `at_default`."""
+        from fr.artifacts.view import _ls
+
+        repo, sha = self._tip()
+        top = self.tree_path(name)
+        return [found.removeprefix(f"{top}/") for found in _ls(repo, sha, top)]
 
     def snapshot(self, dest: Path) -> None:
         """Copy the configuration branch's tip, `.fr/` and all below it, into *dest*`/.fr/`
@@ -379,12 +388,7 @@ class ConfigSpace:
         cannot be read, which never reads as no configuration."""
         from fr.artifacts.view import _cat, _ls
 
-        repo = self._git_repo()
-        if self.ref is None or repo is None:
-            raise self._missing(f"its configuration clone {self.checkout} does not exist")
-        sha = _commit(repo, f"refs/remotes/{self.ref}")
-        if sha is None:
-            raise self._missing(f"`{self.ref}` is not in {repo}")
+        repo, sha = self._tip()
         try:
             names = _ls(repo, sha, self.prefix)
             texts = _cat(repo, sha, names)
@@ -399,6 +403,17 @@ class ConfigSpace:
             if name.endswith(f"/{SETTINGS_FILE}"):
                 text = _without_placement(text)
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
+
+    def _tip(self) -> tuple[Path, str]:
+        """The repository holding the configuration branch and the branch's fetched commit, or
+        the `SettingsError` that says it is not there."""
+        repo = self._git_repo()
+        if self.ref is None or repo is None:
+            raise self._missing(f"its configuration clone {self.checkout} does not exist")
+        sha = _commit(repo, f"refs/remotes/{self.ref}")
+        if sha is None:
+            raise self._missing(f"`{self.ref}` is not in {repo}")
+        return repo, sha
 
     def _missing(self, why: str) -> SettingsError:
         from fr.settings import SettingsError

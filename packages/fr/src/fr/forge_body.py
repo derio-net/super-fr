@@ -49,6 +49,12 @@ def hidden(ch: str, keep: frozenset[str] = frozenset()) -> bool:
     )
 
 
+def escape_hidden(text: str, keep: frozenset[str] = frozenset()) -> str:
+    """*text* with every `hidden` character shown as its escape: text from a file or a probe
+    never moves the cursor, colours the terminal or reorders what it says."""
+    return "".join(ch.encode("unicode_escape").decode() if hidden(ch, keep) else ch for ch in text)
+
+
 def replace_hidden(text: str, repl: str, keep: frozenset[str] = frozenset()) -> str:
     """*text* with every `hidden` character replaced by *repl*."""
     return "".join(repl if hidden(ch, keep) else ch for ch in text)

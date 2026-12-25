@@ -519,6 +519,7 @@ def _stale_read_fragments(root: Path, registry: MigrationRegistry) -> bool:
 PLACEMENT_COMMAND: Final = "placement"
 """`fr placement`: not exempt (it writes artifacts), but the drift check's remedy, so the
 drift refusal alone lets it through."""
+MIGRATE_BRANCH_VERB: Final = "migrate-branch"
 
 
 def _drifted(root: Path) -> bool:
@@ -688,6 +689,11 @@ def ensure_artifacts_current(
         ) from e
 
     if not stale:
+        return
+
+    if invoked_subcommand == PLACEMENT_COMMAND and invoked_verb == MIGRATE_BRANCH_VERB:
+        # It judges what an old branch carries, by which side changed it. The ordinary migration
+        # ahead of it can only refuse, or commit on the branch (gh#2198).
         return
 
     if acceptance_read:

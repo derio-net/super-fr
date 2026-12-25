@@ -181,6 +181,41 @@ def test_a_listing_meets_a_link_and_refuses_naming_it(
         layout(root).held(kind, feature=F)
 
 
+@pytest.mark.parametrize("deep", [False, True], ids=["the folder", "the file"])
+@pytest.mark.parametrize(
+    ("folder", "file"),
+    [
+        ("plans/p", "journal.md"),
+        ("runs/x", "run.yaml"),
+        ("after-merge", "merged.yaml"),
+        ("after-merge", "gate-passes.yaml"),
+        ("after-merge", "acceptance.yaml"),
+    ],
+)
+def test_no_write_target_is_given_through_a_link(
+    root: Path, tmp_path: Path, folder: str, file: str, deep: bool
+) -> None:
+    """gh#2027: every writer asks the layout where a file goes."""
+    here = make(root, "2026-12", "x", branch="feat/x")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / file).write_text("secret\n")
+    at = here / folder / file if deep else here / folder
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.symlink_to(outside / file if deep else outside)
+    lay = layout(root)
+    ask = {
+        "journal.md": lambda: lay.path("journal-plans", f"{F}--p"),
+        "run.yaml": lambda: lay.path("run", F),
+        "merged.yaml": lambda: lay.bookkeeping(F).add_head(A, merged=True),
+        "gate-passes.yaml": lambda: lay.after_merge(F, "gate-passes"),
+        "acceptance.yaml": lambda: lay.after_merge(F, "acceptance-fragment", F),
+    }[file]
+    with pytest.raises(SettingsError, match="link"):
+        ask()
+    assert (outside / file).read_text() == "secret\n"
+
+
 def test_the_epics_are_not_listed_through_a_link(root: Path, tmp_path: Path) -> None:
     (tmp_path / "outside/e").mkdir(parents=True)
     (tmp_path / "outside/e/epic.md").write_text("x\n")

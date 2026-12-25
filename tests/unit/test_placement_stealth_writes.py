@@ -294,3 +294,29 @@ def test_the_migration_veto_sees_the_tracking_clone(
     cursor = _tracking_wt(state) / CURSOR
     cursor.write_text(cursor.read_text() + "# an edit in progress\n")
     assert uncommitted_veto(state.worktree)(cursor) is not None
+
+
+def test_a_target_directory_that_is_a_link_is_refused(
+    ws: tuple[IsolationState, Path, Path], tmp_path: Path
+) -> None:
+    """gh#2027, review d-r33: everything below it is judged from there, so it is judged first."""
+    outside = tmp_path / "outside"
+    meta = outside / feature_path("s") / "plans/a/_meta.yaml"
+    meta.parent.mkdir(parents=True)
+    meta.write_text("schema_version: 2\nplan: a\ntarget_repo: o/r\nfr_version: '>=3.0.0,<4.0.0'\n")
+    before = _snapshot(outside)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(ws[1]), str(other))
+    if (other / "local--origin").exists():
+        shutil.rmtree(other / "local--origin")
+    (other / "local--origin").symlink_to(outside, target_is_directory=True)
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "a link")
+    git(other, "push", "-q", "origin", "HEAD:main")
+    stealth.reset_caches()
+    # The first brings the clone to the pushed tip; the second reads the clone as it is.
+    for argv in (["migrate", "artifacts", "--yes"], ["validate", "artifacts"]):
+        result = _fr(ws, *argv)
+        assert result.exit_code == 2, result.output
+        assert "local--origin is a link" in " ".join(result.output.split())
+    assert _snapshot(outside) == before
