@@ -450,7 +450,7 @@ product branch holds them. The stage then works as follows:
   with `fr isolation down --branch <branch>`, then run the stage again. Under stealth, the
   workspace must be a host worktree (`FR_ISOLATION_TARGET=worktree`) or an external
   workspace, because each stealth commit pushes to the tracking repo at once. Set the
-  variable for the stage also on a host whose host file says `isolation: worktree`: the stage
+  variable for the stage also on a host whose host file says `isolation: worktree`. The stage
   names the ops profile, and the host file alone never answers for a named profile. The stage stops
   a stealth devcontainer before it does anything. The fr worktree lock does not stop a host
   process across the boundary of a container's virtual machine. The lock files of git still
