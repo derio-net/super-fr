@@ -22,10 +22,11 @@ Where fr reads or checks something differently:
     artifacts/
       pipeline_text.py
 +       install_parts        # what is before the URL, and the command after it
-+       _gitlab_depths       # the GIT_DEPTH a job gets: extends, merge keys, inherit
++       _read_gitlab         # the GIT_DEPTH, variables and install a GitLab job gets from elsewhere
       consumer_pipeline.py
 +       _checked             # refuses an edit that changes more than the pin and the depth
-    acceptance/pin.py        # PIN_RE lets a command follow the URL; repin moves commit and tag
++       _keeps_variables     # and one that takes a variable from a GitLab job
+    acceptance/pin.py        # PIN_RE lets a command follow the URL; repin moves the commits and the tag
     placement/convert_check.py
 +     _built_on              # a new branch is expected only from a run that names the spec
 +     _files_last_changed    # the date to expect, read from the old branch alone
@@ -34,6 +35,7 @@ Where fr reads or checks something differently:
     journal/model.py
 +     owed_superseded        # the latest owed entry of a Test Plan step stands for it
     record/apply.py          # refuses to resolve a superseded one
+    commands/closeout_cmd.py # an outcome discharges the step's latest open owed entry
     ops/prose.py             # an unreadable spec is refused, naming the error
     run/followup.py
 +     ops_post_route         # one wording for a planless run's ops-post pass
