@@ -160,3 +160,8 @@ unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hi
 
 <!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-25T10:55:30+00:00 state=open review_scope=in -->
 ### d-r12 · finding [open] (reviewer: in scope) · single-quoted hashline paths (MV '/base/x', ['/base/x'#TAG]) pass the gate from a workspace, while omp's parser strips the quotes
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-25T10:55:55+00:00 state=fixed resolves=d-r12 -->
+### d-r12-resolved · finding [fixed] · resolves d-r12: single-quoted hashline paths (MV '/base/x', ['/base/x'#TAG]) pass the gate from a workspace, while omp's parser strips the quotes
+
+1
