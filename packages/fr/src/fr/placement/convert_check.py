@@ -68,6 +68,7 @@ from fr.yamlio import safe_load
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
+    from fr.closeout import PlanSweep
     from fr.debt.model import DebtReport
     from fr.placement.convert import Built
     from fr.placement.merged import MergedView
@@ -121,6 +122,20 @@ class _Side:
             stale_days=DEFAULT_STALE_DAYS,
             layout=self.layout,
         )
+
+    @cached_property
+    def sweep(self) -> PlanSweep:
+        from fr.archive import merge_evidence
+        from fr.closeout import plan_sweep
+
+        evidence = merge_evidence(self.product, fetch=False)
+        return plan_sweep(self.product, evidence, layout=self.layout)
+
+    def open_branches(self) -> dict[str, str]:
+        """The run branch of each open plan, as the debt report dates its activity."""
+        from fr.debt.engine import open_plan_branches
+
+        return open_plan_branches(self.product, self.sweep, layout=self.layout)[0]
 
     def text(self, path: str) -> str:
         return (self.root / path).read_bytes().decode("utf-8", "surrogateescape")
@@ -827,14 +842,57 @@ class _Check:
                 else:
                     self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
                                f"under {part}")  # fmt: skip
-        was, now = ({p.name: p.last_activity is None for p in d.plans.stale} for d in (old, new))
+        branch_was, branch_now = self.old.open_branches(), self.new.open_branches()
+        for name in sorted(n for n in branch_was.keys() | branch_now.keys()
+                           if branch_was.get(n) != branch_now.get(n)):  # fmt: skip
+            before, after = branch_was.get(name), branch_now.get(name)
+            if before is not None and before.startswith(f"{MOVED}/"):
+                # the move's name for what no run named: no branch, which the conversion
+                # replaces by the branch of the feature whose run names the plan's spec
+                if after is not None:
+                    self.expected.append(f"debt: the plan {name} is of the branch {after} after "
+                                         f"the conversion: {before}, its branch before it, "
+                                         "never existed")  # fmt: skip
+                continue
+            self.wrong(f"debt: the plan {name} is of the branch {after or '(none)'} after the "
+                       f"conversion, and was of {before or '(none)'} before it")  # fmt: skip
+        was, now = ({p.name: p.last_activity for p in d.plans.stale} for d in (old, new))
         for name in sorted(n for n in was.keys() & now.keys() if was[n] != now[n]):
-            said = (
-                "has no activity git can date after the conversion, and had before it"
-                if now[name]
-                else "has activity git can date after the conversion, and had none before it"
-            )
-            self.wrong(f"debt: the plan {name} {said}")  # fmt: skip
+            before, after = was[name], now[name]
+            if before is None or after is None:
+                said = (
+                    "has no activity git can date after the conversion, and had before it"
+                    if after is None
+                    else "has activity git can date after the conversion, and had none before it"
+                )
+                self.wrong(f"debt: the plan {name} {said}")
+                continue
+            line = (f"debt: the plan {name} was last active at {after} after the conversion, "
+                    f"and at {before} before it")  # fmt: skip
+            same = branch_was.get(name) == branch_now.get(name)
+            if same and self._files_last_changed(name) == datetime.fromisoformat(after):
+                self.expected.append(f"{line}: the conversion dates each file the plan still "
+                                     "has by its own last commit, and the newest is that")  # fmt: skip
+            else:
+                self.wrong(line)
+
+    def _files_last_changed(self, name: str) -> datetime | None:
+        """The newest of the last commits, on the old branch, of the files the old directory
+        of plan *name* still holds: the date the conversion gives it, since it writes each
+        file with the dates of its own versions. A commit that only took a file away from the
+        plan, or commits dated out of order, make the old directory's own date another one.
+        Read from the old branch alone: no commit of the conversion can explain itself."""
+        from fr.debt.engine import _last_commit
+
+        plan_dir = self.old.sweep.plan_dirs.get(name)
+        if plan_dir is None:
+            return None
+        below = plan_dir.relative_to(self.old.root).as_posix() + "/"
+        prefix = f"{self.base}/" if self.base else ""
+        dates = [_last_commit(self.repo, self.tip, prefix + path)
+                 for path in self.old.tree if path.startswith(below)]  # fmt: skip
+        known = [d for d in dates if d is not None]
+        return max(known) if known else None
 
     def _old_plans_of(self, features: Iterable[str]) -> set[str]:
         entries = self.clean.index.entries

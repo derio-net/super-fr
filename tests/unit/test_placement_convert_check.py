@@ -491,8 +491,11 @@ def test_a_cursor_no_reader_can_read_is_searched_as_it_is(
     assert [line.partition(":")[0] for line in said.unread] == [
         "the cursor features/2026-12/other/runs/r-new/run.yaml"
     ]
-    # a run that names the spec takes it into its feature (the engine reads the bytes too)
-    assert bool(said.expected) is not names, said.expected
+    # a run that names the spec takes it into its feature (the engine reads the bytes too),
+    # and its plan into that feature's branch, where the move had named none
+    assert any("nobody ever worked on it" in e for e in said.expected) is not names
+    moved = [e for e in said.expected if "never existed" in e]
+    assert bool(moved) is names, said.expected
 
 
 def test_the_engines_word_that_nobody_started_is_not_enough(
@@ -566,3 +569,119 @@ def test_a_plan_only_the_conversion_can_date_is_a_difference(
         "debt: the plan 2026-12-11-open has activity git can date after the conversion, "
         "and had none before it",
     )
+
+
+# --- the open plans' branches and last activity (#2090) -----------------------------
+
+OPEN = "2026-12-11-open"
+OPEN_FEATURE = "features/2026-12/open/feature.yaml"
+FILES_AT = T0 + 10 * DAY
+"""When the world wrote every file of the open plan."""
+
+
+def _activity(monkeypatch: pytest.MonkeyPatch, old_at: int, new_at: int) -> None:
+    """The open plan's directory last changed at *old_at* before the conversion and at *new_at*
+    after it (epoch seconds); git answers the rest."""
+    from datetime import UTC, datetime
+
+    from fr.debt import engine
+
+    def times(placement: str, plan_dir: Path) -> list[Any]:
+        if plan_dir.name not in (OPEN, "open"):
+            return []
+        at = new_at if "features/20" in plan_dir.as_posix() else old_at
+        return [datetime.fromtimestamp(at, tz=UTC)]
+
+    monkeypatch.setattr(engine, "_fr_plan_times", times)
+
+
+def _branch_line(after: str, before: str) -> str:
+    return (f"debt: the plan {OPEN} is of the branch {after} after the conversion, and was of "
+            f"{before} before it")  # fmt: skip
+
+
+@pytest.mark.parametrize("stale", [True, False], ids=["both-stale", "neither-stale"])
+@pytest.mark.parametrize(
+    ("branch", "after"), [("branch: feat/other\n", "feat/other"), ("", "(none)")],
+    ids=["changed", "lost"],
+)
+def test_a_conversion_that_moves_an_open_plans_branch_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, stale: bool, branch: str, after: str
+) -> None:
+    at = FILES_AT if stale else world.NOW.timestamp() - DAY
+    _activity(monkeypatch, int(at), int(at))
+    built = made(repo)
+    feature = show(repo, built, OPEN_FEATURE).replace("branch: feat/open\n", branch)
+    built = changed(repo, built, {OPEN_FEATURE: feature})
+    said = asked(repo, built, "_debts", monkeypatch)
+    assert said.problems.count(_branch_line(after, "feat/open")) == 1, said.problems
+
+
+def test_a_conversion_that_gives_an_open_plan_a_branch_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.placement import convert_check
+
+    real = convert_check._Side.open_branches
+
+    def unowned_before(self: Any) -> dict[str, str]:
+        return real(self) if isinstance(self.layout, CleanLayout) else {}
+
+    monkeypatch.setattr(convert_check._Side, "open_branches", unowned_before)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert said.problems == (_branch_line("feat/open", "(none)"),)
+
+
+def _active(at: int) -> str:
+    from datetime import UTC, datetime
+
+    return datetime.fromtimestamp(at, tz=UTC).isoformat()
+
+
+def test_a_last_commit_that_only_took_a_file_away_is_expected(repo: Path) -> None:
+    """The conversion dates the plan by the files it still has; the old directory by the
+    commit that took one away."""
+    removed_at = FILES_AT + 3600
+    prose = f"features/feat__open/{FR}/plans/{OPEN}/_prose.md"
+    sha = old.commits(repo, "refs/heads/removal", [(removed_at, {prose: None})], parent=tip(repo))
+    git(repo, "update-ref", "refs/remotes/origin/fr", sha)
+    git(repo, "update-ref", "-d", "refs/heads/removal")
+
+    said = asked(repo, made(repo))
+
+    assert said.problems == ()
+    (line,) = [e for e in said.expected if OPEN in e]
+    assert _active(FILES_AT) in line and _active(removed_at) in line
+    assert "dates each file the plan still has by its own last commit" in line
+
+
+@pytest.mark.parametrize("new_at", [FILES_AT + 1800, FILES_AT - 1800], ids=["later", "earlier"])
+def test_a_conversion_that_dates_the_plan_otherwise_than_its_files_is_a_difference(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, new_at: int
+) -> None:
+    _activity(monkeypatch, FILES_AT + 3600, new_at)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert said.problems == (
+        f"debt: the plan {OPEN} was last active at {_active(new_at)} after the conversion, and "
+        f"at {_active(FILES_AT + 3600)} before it",
+    )
+    assert not [e for e in said.expected if OPEN in e]
+
+
+def test_the_files_date_explains_a_difference_of_last_activity_alone(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _activity(monkeypatch, FILES_AT + 3600, FILES_AT)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert said.problems == ()
+    assert [e for e in said.expected if OPEN in e]
+
+
+def test_a_changed_debt_list_is_reported_beside_another_last_activity(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under stale before and not after: never explained away by the files' date."""
+    _activity(monkeypatch, FILES_AT + 3600, int(world.NOW.timestamp()) - DAY)
+    said = asked(repo, made(repo), "_debts", monkeypatch)
+    assert said.problems == (f"debt: the plan {OPEN} is no more under stale",)
