@@ -281,3 +281,8 @@ FixReviewThirteen recomputed the merge and found it unedited, checked what v11.5
 ### main-at-11-5-3 · discovery · origin/main (v11.5.3) merged in for the CI proof
 
 main moved again while CI ran. No conflict; nothing else changed since the last review.
+
+<!-- fr:journal kind=review scope=debug id=review-at-11-5-3 created=2026-12-25T01:27:48+00:00 -->
+### review-at-11-5-3 · review · Independent review of the head with v11.5.3 merged in: nothing raised
+
+FixReviewFourteen recomputed the merge and found it unedited, checked what v11.5.3 brought against this branch, read the whole diff and the follow-up declaration (none). No findings.
