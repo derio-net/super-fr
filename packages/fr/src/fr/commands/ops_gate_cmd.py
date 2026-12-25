@@ -627,16 +627,15 @@ def _planless_journal(root: Path, state: Any, unit: str | None, pin_only: bool) 
     and every other unit: stages 3-8 read a plan, and a planless run's post-merge ops run
     through `fr ops apply --run` and pass through `fr gate pass`."""
     from fr.ops.source import SourceError, run_source
-    from fr.run.followup import is_debug
+    from fr.run.followup import after_merge_route, is_debug
 
     if not is_debug(state):
         _refuse(f"run {state.run} recorded no plan")
     if unit != "ops-pre" and not pin_only:
         _refuse(
             f"run {state.run} has no plan: `fr ops gate` serves only its pre-merge unit "
-            f"(`fr ops gate --run {state.run} --gate ops-pre`). After the merge its post-merge "
-            f"ops run with `fr ops apply --run {state.run} --phase post-merge` in an ops "
-            f"workspace, and pass with `fr gate pass --run {state.run}`"
+            f"(`fr ops gate --run {state.run} --gate ops-pre`). After the merge, do its "
+            f"post-merge work {after_merge_route(state.run)}"
         )
     try:
         source = run_source(root, state.run, state=state)

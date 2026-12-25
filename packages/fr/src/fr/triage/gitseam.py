@@ -1835,9 +1835,10 @@ class Worktree:
                 "own changes would be lost. Make the branch's evidence one ordinary commit "
                 "(commit any other change first; resolve and commit a conflict in the merge "
                 "before you go on), then re-run:\n"
-                f"  {at} merge --no-edit {bound}\n"
-                f"  {at} reset --soft {base}\n"
-                f'  {at} commit -m "chore(ops): the evidence of this branch"'
+                # chained: over a merge git refused, the reset and commit would undo main
+                f"  {at} merge --no-ff --no-edit {bound} \\\n"
+                f"  && {at} reset --soft {base} \\\n"
+                f'  && {at} commit -m "chore(ops): the evidence of this branch"'
             )
 
     def push(self, branch: str, *, force: bool = False) -> None:

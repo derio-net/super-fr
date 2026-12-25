@@ -310,13 +310,14 @@ def _closeout_handoff_lines(repo_root: Path, state: RunState, *, committed: bool
     pre-merge ops and the merge, so the pair names `fr ops gate --run` instead — the
     same decision (`devops_gated`) `fr pickup --run` makes when it picks its brief.
     """
-    from fr.run.closeout import closeout_checkout, devops_gated, ops_commands
+    from fr.run.closeout import closeout_checkout, devops_gated, ops_gate_command
 
     base = closeout_checkout(repo_root)
     run_id = state.run
     try:
-        # None too for a planless run with only post-merge ops: `fr pickup` gives those (gh#2195)
-        command = ops_commands(repo_root, state).gate if devops_gated(repo_root, state) else None
+        # None too for a planless run with nothing to do before the merge (gh#2195): its
+        # `fr pickup` brief says what follows
+        command = ops_gate_command(repo_root, state) if devops_gated(repo_root, state) else None
     except Exception:  # noqa: BLE001 — a hand-off line never fails `deliver`; the
         command = None  # pickup line stays right: `fr pickup` routes to the DevOps brief
     if command is not None:

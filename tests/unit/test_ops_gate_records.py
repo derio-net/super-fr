@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -269,12 +268,12 @@ def _hand_merge(tmp_path: Path, *, edit: dict[str, str | None]) -> tuple[Path, s
     return repo, cut, merge
 
 
-def _follow(said: str) -> None:
-    """Run the refusal's recipe exactly as it is printed."""
-    recipe = [line.strip() for line in said.splitlines() if line.startswith("  git ")]
-    assert recipe
-    for line in recipe:
-        subprocess.run(shlex.split(line), check=True, capture_output=True)
+def _follow(said: str) -> int:
+    """Paste the refusal's recipe into a shell as one block, exactly as it is printed: every
+    line of it is entered, whatever an earlier one did. Its exit code."""
+    block = said.split("then re-run:\n", 1)[1]
+    assert "git -C" in block
+    return subprocess.run(["sh"], input=block, text=True, capture_output=True).returncode
 
 
 @pytest.mark.parametrize(
@@ -305,7 +304,7 @@ def test_stage_3s_rebase_refuses_what_only_a_hand_merge_holds(
     assert merge[:12] in said and repr(next(iter(edit))) in said
     assert git(repo, "rev-parse", "HEAD") == tip
 
-    _follow(said)
+    assert _follow(said) == 0
     Worktree(repo).rebase_onto("main", cut)
     want = {"f": "2\n", "both": "0\n", "m": "m\n", "ev": "e\n", "after": "a\n", **edit}
     for name, text in want.items():
@@ -333,7 +332,7 @@ def _refused_then_followed(repo: Path, cut: str) -> set[str]:
 
     with pytest.raises(GitError) as caught:
         Worktree(repo).rebase_onto("main", cut)
-    _follow(str(caught.value))
+    assert _follow(str(caught.value)) == 0
     Worktree(repo).rebase_onto("main", cut)
     assert git(repo, "rev-list", "--merges", "main..ops") == ""
     return {p.name for p in repo.iterdir()}
@@ -389,18 +388,32 @@ def test_the_recipe_brings_back_nothing_main_reverted(tmp_path: Path) -> None:
     assert git(repo, "diff", "--name-only", "main", "ops").split() == ["proof"]
 
 
-def test_the_recipe_never_drops_an_uncommitted_change(tmp_path: Path) -> None:
+@pytest.mark.parametrize("state", ["unstaged", "staged", "untracked"])
+def test_the_recipe_stops_at_a_merge_git_refuses(tmp_path: Path, state: str) -> None:
+    """Pasted whole over a change git will not merge over, it neither drops that change nor
+    commits the ops branch's old files on top of main."""
     from fr.triage.gitseam import Worktree
 
     repo, cut, _ = _hand_merge(tmp_path, edit={"proof": "only here\n"})
-    (repo / "ev").write_text("e\nnot committed\n")
-    (repo / "f").write_text("mine\n")  # main changed it too: git refuses the merge
+    if state == "untracked":
+        git(repo, "checkout", "-q", "main")
+        _commit(repo, {"new": "main's\n"})
+        git(repo, "checkout", "-q", "ops")
+    name = {"unstaged": "f", "staged": "ev", "untracked": "new"}[state]
+    (repo / name).write_text("mine\n")
+    if state == "staged":
+        git(repo, "add", name)
+    tip = git(repo, "rev-parse", "HEAD")
     with pytest.raises(GitError) as caught:
         Worktree(repo).rebase_onto("main", cut)
-    with pytest.raises(subprocess.CalledProcessError):
-        _follow(str(caught.value))
-    assert (repo / "ev").read_text() == "e\nnot committed\n"
-    assert (repo / "f").read_text() == "mine\n"
+    assert _follow(str(caught.value)) != 0
+    assert git(repo, "rev-parse", "HEAD") == tip and (repo / name).read_text() == "mine\n"
+
+
+def test_the_recipe_works_where_merges_must_fast_forward(tmp_path: Path) -> None:
+    repo, cut, _ = _hand_merge(tmp_path, edit={"proof": "only here\n"})
+    git(repo, "config", "merge.ff", "only")
+    assert "proof" in _refused_then_followed(repo, cut)
 
 
 @pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])

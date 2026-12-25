@@ -112,8 +112,12 @@ named plan.
 `fr ops gate` serves such a run only its pre-merge unit: `fr ops gate --run <id> --gate
 ops-pre`. The last lines of `deliver` and the `fr pickup` brief print that command. It refuses an open PR whose head holds a change the fix's review did not read, and
 names `fr run reshape <id> --reopen-debug`. Any other unit, and a run with no `--gate`, is refused with the post-merge route.
-After the merge, run its post-merge ops in an ops workspace with `fr ops apply --run <id>
---phase post-merge --yes`. Then pass the instance with `fr gate pass --run <id>`. Before a
+After the merge, do its post-merge work one environment at a time, in the declared order.
+Run `fr ops apply <op> --run <id> --yes` in an ops workspace for each op of the environment.
+Then pass the instance with `fr gate pass --pr <n> --gate ops-post[@<env>] --run <id>`. If
+the environment has tester steps, walk them with `fr tester gate --run <id> --yes` before
+you start the next one. `fr ops apply --phase post-merge` runs the ops of every environment,
+so use it only when there is one. Under stealth nothing can pass these gates. Before a
 post-merge op runs, fr reads the forge. It runs nothing unless all of these hold:
 
 - The PR merged.

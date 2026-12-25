@@ -190,14 +190,12 @@ def _planless() -> RunState:
     )
 
 
-def _with_gates(
-    monkeypatch: pytest.MonkeyPatch, gates: list[str], envs: tuple[str, ...] = ()
-) -> RunState:
+def _with_gates(monkeypatch: pytest.MonkeyPatch, gates: list[str]) -> RunState:
     from types import SimpleNamespace
 
     monkeypatch.setattr(
         "fr.verification.exit.run_exit",
-        lambda *a, **k: SimpleNamespace(gates=tuple(gates), envs=envs),
+        lambda *a, **k: SimpleNamespace(gates=tuple(gates)),
     )
     monkeypatch.setattr("fr.run.dod.dod_section", lambda *a, **k: (["DOD"], None))
     return _planless()
@@ -209,16 +207,13 @@ def test_a_planless_runs_hand_off_and_brief_name_the_unit(
     from fr.commands.run_cmd import _closeout_handoff_lines
     from fr.run.closeout import devops_brief
 
-    state = _with_gates(monkeypatch, ["ops-pre", "ops-post@prod"], ("prod",))
+    state = _with_gates(monkeypatch, ["ops-pre", "ops-post@prod"])
     lines = _closeout_handoff_lines(tmp_path, state, committed=False)
     assert lines[-1].strip() == "fr ops gate --run r1 --gate ops-pre"
     brief = devops_brief(tmp_path, state)
-    commands = [line.strip() for line in brief.splitlines() if line.startswith("    fr ")]
-    assert commands == [
-        "fr ops gate --run r1 --gate ops-pre",
-        "fr ops apply --phase post-merge --run r1 --yes",
-        "fr gate pass --pr 1 --gate ops-post@prod --run r1 --notes '<what passed it>' --yes",
-    ]
+    assert "    fr ops gate --run r1 --gate ops-pre" in brief.splitlines()
+    assert "one environment at a time" in brief and "fr gate pass --pr 1 " in brief
+    assert "--phase post-merge" not in brief  # it runs every environment's ops at once
 
 
 def test_a_planless_run_with_only_post_merge_ops_is_handed_the_pickup(
@@ -232,64 +227,49 @@ def test_a_planless_run_with_only_post_merge_ops_is_handed_the_pickup(
     lines = _closeout_handoff_lines(tmp_path, state, committed=False)
     assert lines[-1].strip() == "fr pickup --run r1"
     brief = devops_brief(tmp_path, state)
-    assert "fr ops gate" not in brief and "fr ops apply --phase post-merge --run r1" in brief
+    assert "fr ops gate" not in brief and "fr ops apply <op> --run r1 --yes" in brief
 
 
-def test_a_planless_runs_passes_follow_the_declared_environment_order(
+def test_a_stealth_planless_run_is_told_why_nothing_can_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`fr gate pass` refuses an instance while an earlier one, a tester's included, holds, and
-    an op at prod waits for staging's tester: one phase-wide apply would not."""
-    from types import SimpleNamespace
+    from fr.commands.run_cmd import _closeout_handoff_lines
+    from fr.run.closeout import devops_brief
 
-    from fr.run.closeout import ops_commands
-    from fr.run.followup import parse_followup
-
-    ops = "".join(
-        f"  - {{id: {i}, phase: {p}, env: {e}, summary: s, check: proof, needs: [{n}]}}\n"
-        for i, p, e, n in (
-            ("to-prod", "post-merge", "prod", "to-staging"),
-            ("then", "post-merge", "staging", "to-staging"),
-            ("to-staging", "post-merge", "staging", ""),
-        )
-    )
-    declared = parse_followup(f"schema_version: 1\nenvironments: [staging, prod]\nops:\n{ops}")
-    source = SimpleNamespace(load=lambda: declared.loaded(tmp_path / "followup.yaml"))
-    monkeypatch.setattr("fr.ops.source.run_source", lambda *a, **k: source)
-
-    gates = ["ops-post@prod", "tester@staging", "ops-post@staging", "tester@prod"]
-    state = _with_gates(monkeypatch, gates, ("staging", "prod"))
-    commands = ops_commands(tmp_path, state)
-    assert commands.gate is None
-    assert [c.partition(" --notes")[0] for c in commands.after_merge] == [
-        "fr ops apply to-staging --run r1 --yes",
-        "fr ops apply then --run r1 --yes",
-        "fr gate pass --pr 1 --gate ops-post@staging --run r1",
-        "fr tester gate --run r1 --yes",
-        "fr ops apply to-prod --run r1 --yes",
-        "fr gate pass --pr 1 --gate ops-post@prod --run r1",
-    ]
+    state = _with_gates(monkeypatch, ["ops-pre", "ops-post"])
+    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: "stealth")
+    lines = _closeout_handoff_lines(tmp_path, state, committed=False)
+    assert lines[-1].strip() == "fr pickup --run r1"
+    brief = devops_brief(tmp_path, state)
+    assert "publishes no obligations" in brief
+    assert not any(c in brief for c in ("fr ops apply", "fr ops gate", "fr gate pass"))
 
 
 @pytest.mark.parametrize(
-    ("placement", "where"),
+    ("planless", "command"),
     [
-        (None, "from that workspace's worktree"),
-        ("quiet", "from /the/base/clone"),
-        ("stealth", "from {root}"),
+        (True, "with `fr ops apply <op> --run r1 --yes` in an ops workspace"),
+        (False, "through the DevOps stage (`fr ops gate --run r1`)"),
     ],
 )
-def test_a_planless_brief_passes_gates_where_their_evidence_is(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, placement: str | None, where: str
+def test_a_blocked_ops_pass_names_a_command_that_closes_the_op(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    planless: bool,
+    command: str,
 ) -> None:
-    from fr.run.closeout import devops_brief
+    from types import SimpleNamespace
 
-    state = _with_gates(monkeypatch, ["ops-post"])
-    monkeypatch.setattr("fr.artifacts.paths.outside_repo", lambda root: placement)
-    monkeypatch.setattr("fr.run.closeout.primary_checkout", lambda root: "/the/base/clone")
-    brief = devops_brief(tmp_path, state)
-    assert where.format(root=tmp_path) in brief
-    assert ("fr gate pass" in brief) is (placement != "stealth")  # refused there: no labels
+    import typer
+    from fr.commands.gate_cmd import _refuse_on_blockers
+
+    held = SimpleNamespace(line="op to-prod: never checked", what="op to-prod", discharged=False)
+    monkeypatch.setattr("fr.ops.holds.gate_items", lambda *a, **k: [held])
+    state = _planless() if planless else _planned(tmp_path, ops=True)
+    with pytest.raises(typer.Exit):
+        _refuse_on_blockers(tmp_path, state, "ops-post@prod")
+    assert command in " ".join(capsys.readouterr().err.split())
 
 
 def test_a_planned_runs_command_names_no_unit(tmp_path: Path) -> None:

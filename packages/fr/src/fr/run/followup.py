@@ -43,6 +43,19 @@ def is_planless(state: RunState) -> bool:
     return is_debug(state) and run_plan(state) is None
 
 
+def after_merge_route(run: str, pr: int | None = None) -> str:
+    """How a planless run's post-merge work is done, for every message that names it. One
+    environment at a time: `fr ops apply --phase post-merge` would run a later environment's
+    ops before the earlier one's tester walked it."""
+    named = str(pr) if pr is not None else "<n>"
+    return (
+        "one environment at a time, in the declared order: in an ops workspace "
+        f"`fr ops apply <op> --run {run} --yes` for each of its ops, then `fr gate pass --pr "
+        f"{named} --gate ops-post[@<env>] --run {run} --notes '<what passed it>' --yes`, then "
+        f"`fr tester gate --run {run} --yes` when it has tester steps"
+    )
+
+
 class HumanStep(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     id: StrictStr = Field(pattern=OP_ID_PATTERN)

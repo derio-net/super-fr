@@ -161,7 +161,7 @@ def test_the_pre_unit_runs_a_planless_runs_pinned_ops_and_binds_its_pass(stage) 
     journal = (root / repo_rel("journal-debug", "bug")).read_text()
     assert "op enable: proof" in journal and "DevOps stage 1 done" in journal
     assert not (root / repo_rel("journal-plans", "r")).exists()
-    assert any("fr ops apply --run r --phase post-merge" in line for line in said), said
+    assert any("fr ops apply <op> --run r --yes" in line for line in said), said
 
 
 def test_a_head_no_review_covers_brings_nothing_up_and_names_the_reopening(
@@ -303,7 +303,7 @@ def test_every_other_unit_of_a_planless_run_refuses_naming_its_route(stage, unit
         _planless_journal(root, _state(root), unit, False)
     assert raised.value.exit_code == 2
     err = capsys.readouterr().err
-    assert "--gate ops-pre" in err and "fr ops apply --run r --phase post-merge" in err
+    assert "--gate ops-pre" in err and "fr ops apply <op> --run r --yes" in err
     assert _planless_journal(root, _state(root), "ops-pre", False) == "bug"
 
 

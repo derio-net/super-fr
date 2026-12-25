@@ -3179,11 +3179,9 @@ def after_merge(t: GateTarget) -> str:
     workspace, then the gate pass that folds their evidence."""
     if not t.planless:
         return f"fr ops gate --run {t.run.run} --gate {OPS}"
-    return (
-        f"fr ops apply --run {t.run.run} --phase post-merge in an ops workspace, then "
-        f"fr gate pass --pr {t.pr} --gate {OPS}[@<env>] --run {t.run.run} --notes <what "
-        "passed it> --yes for each ops-post instance it owes"
-    )
+    from fr.run.followup import after_merge_route
+
+    return after_merge_route(t.run.run, t.pr)
 
 
 def run_post_unit(gate: Gate, instance: str) -> GateResult:
