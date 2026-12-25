@@ -33577,6 +33577,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T00:14:07.652087Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -45191,6 +45198,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-25T00:14:13.637631Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -46994,6 +47008,19 @@ batches:
     pr: 2228
     head: 6a2bdd73a50434b1fc490a08027009d4e6a27551
     patch_id: 121ac7a40a2a1e16df658fbc7bd3b02bbed12730
+  - kind: closeout
+    at: '2026-12-25T00:14:39.608869Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-queue-landing
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T00:17:11.919104Z'
+    keys:
+    - super-fr#1816
+    - super-fr#1861
+    - super-fr#1894
+    - super-fr#1913
+    - super-fr#2081
 - id: ops-replay
   title: The ops gate never brings back a reverted commit
   ids:
@@ -47168,6 +47195,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T00:16:26.014905Z'
+    runner: herdr-core
+    handle: t1m7
+    branch: fix/batch-epic-intake
 - id: triage-board-fixes
   title: The triage board tells the truth
   ids:
@@ -47349,6 +47382,20 @@ batches:
     - super-fr#2173
     - super-fr#2177
     - super-fr#2210
+  - kind: closeout
+    at: '2026-12-25T00:15:05.123418Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-suite-steadiness
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-25T00:17:11.919104Z'
+    keys:
+    - super-fr#1579
+    - super-fr#1824
+    - super-fr#1903
+    - super-fr#1904
+    - super-fr#1980
+    - super-fr#2031
 - id: quiet-leftovers
   title: 'Quiet: settings on a fresh clone and branches from before the switch'
   ids:
@@ -47373,6 +47420,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-25T00:15:16.467333Z'
+    runner: herdr-core
+    handle: t1m6
+    branch: fix/batch-quiet-leftovers
 - id: gate-records
   title: Gate records and evidence land where fr reads them
   ids:
@@ -51797,6 +51850,9 @@ queues:
   - kind: train_end
     at: '2026-12-25T00:01:13.066092Z'
     detail: 'the train ends: landed suite-steadiness, queue-landing'
+  - kind: queue_merged
+    at: '2026-12-25T00:13:08.720089Z'
+    main: bbf7c89b81a5340cf777b787bbdac3c90302d1ee
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
