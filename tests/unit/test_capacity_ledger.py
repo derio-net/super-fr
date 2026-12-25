@@ -154,6 +154,19 @@ def test_an_unusable_lock_is_refused_at_once(
     assert sleeps == []
 
 
+def test_an_unsafe_lock_is_refused_at_once_and_left_as_it_is(root: Path) -> None:
+    """2026-12-batch-forge-writes R2: a link at the lock path is no lock to wait on."""
+    root.mkdir()
+    target = root.parent / "elsewhere"
+    target.write_text("keep")
+    (root / "capacity.lock").symlink_to(target)
+    sleeps: list[float] = []
+    with pytest.raises(CapacityError, match="capacity.lock"):
+        _cap(root, Said(), Clock(), sleeps=sleeps).reserve(_req("a"))
+    assert sleeps == [] and target.read_text() == "keep"
+    assert not (root / "capacity.json").exists()
+
+
 @pytest.mark.parametrize(
     "text",
     [

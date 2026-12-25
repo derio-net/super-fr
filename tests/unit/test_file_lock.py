@@ -97,3 +97,151 @@ def test_a_probe_exit_other_than_0_or_3_is_unconfirmed_never_unenforced(
         with file_lock.exclusive_file_lock(native_herdr_cache / "shared.lock"):
             pytest.fail("unconfirmed ownership yielded")
     assert f"exited {code}" in str(raised.value)
+
+
+# -- a lock file only its user can touch (2026-12-batch-forge-writes R2, R3) ---------------
+
+
+import os  # noqa: E402
+import stat  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+
+def _foreign(monkeypatch, *paths):
+    """`os.fstat` reports *paths* (by inode) as another user's; everything else as it is."""
+    inodes = {os.stat(p).st_ino for p in paths}
+    real = os.fstat
+
+    def fstat(fd):
+        st = real(fd)
+        if st.st_ino not in inodes:
+            return st
+        return SimpleNamespace(
+            st_mode=st.st_mode, st_ino=st.st_ino, st_dev=st.st_dev, st_nlink=st.st_nlink,
+            st_uid=os.geteuid() + 1, st_gid=st.st_gid, st_size=st.st_size,
+        )  # fmt: skip
+
+    monkeypatch.setattr(os, "fstat", fstat)
+
+
+def _mode(path) -> int:
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+def test_an_unsafe_lock_is_a_file_lock_error_and_never_held() -> None:
+    assert issubclass(file_lock.FileLockUnsafe, file_lock.FileLockError)
+    assert not issubclass(file_lock.FileLockUnsafe, file_lock.FileLockHeld)
+
+
+@pytest.mark.parametrize("target_exists", [True, False], ids=["existing", "missing"])
+def test_a_link_at_the_lock_path_is_refused_and_its_target_untouched(
+    native_herdr_cache, target_exists
+):
+    target = native_herdr_cache / "target"
+    if target_exists:
+        target.write_text("keep")
+        target.chmod(0o644)
+    path = native_herdr_cache / "shared.lock"
+    path.symlink_to(target)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it") as raised:
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("a link was locked")
+    assert str(path) in str(raised.value)
+    if target_exists:
+        assert target.read_text() == "keep" and _mode(target) == 0o644
+    else:
+        assert not target.exists()
+
+
+def test_a_directory_at_the_lock_path_is_refused(native_herdr_cache):
+    path = native_herdr_cache / "shared.lock"
+    path.mkdir()
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("a directory was locked")
+
+
+def test_a_fifo_at_the_lock_path_is_refused_without_blocking(native_herdr_cache):
+    path = native_herdr_cache / "shared.lock"
+    os.mkfifo(path)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("a FIFO was locked")
+
+
+def test_a_second_hard_link_is_refused_and_its_file_untouched(native_herdr_cache):
+    victim = native_herdr_cache / "victim"
+    victim.write_text("keep")
+    victim.chmod(0o644)
+    path = native_herdr_cache / "shared.lock"
+    os.link(victim, path)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("a hard link was locked")
+    assert victim.read_text() == "keep" and _mode(victim) == 0o644
+
+
+@pytest.mark.parametrize("umask", [0o000, 0o022, 0o277])
+def test_a_new_directory_and_file_are_private_whatever_the_umask(native_herdr_cache, umask):
+    path = native_herdr_cache / "new" / "shared.lock"
+    old = os.umask(umask)
+    try:
+        with file_lock.exclusive_file_lock(path):
+            pass
+    finally:
+        os.umask(old)
+    assert _mode(path.parent) == 0o700 and _mode(path) == 0o600
+
+
+@pytest.mark.parametrize(("loose", "kept"), [(0o775, 0o755), (0o777, 0o755)])
+def test_the_user_s_own_loose_directory_loses_group_and_other_write(
+    native_herdr_cache, loose, kept
+):
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    directory.chmod(loose)
+    with file_lock.exclusive_file_lock(directory / "shared.lock"):
+        pass
+    assert _mode(directory) == kept
+
+
+def test_the_user_s_own_loose_file_becomes_private(native_herdr_cache):
+    path = native_herdr_cache / "shared.lock"
+    path.write_text("")
+    path.chmod(0o644)
+    with file_lock.exclusive_file_lock(path):
+        pass
+    assert _mode(path) == 0o600
+
+
+def test_another_user_s_directory_is_refused_and_nothing_created(native_herdr_cache, monkeypatch):
+    directory = native_herdr_cache / "dir"
+    directory.mkdir()
+    directory.chmod(0o777)
+    _foreign(monkeypatch, directory)
+    with pytest.raises(file_lock.FileLockUnsafe, match="use a directory you own") as raised:
+        with file_lock.exclusive_file_lock(directory / "shared.lock"):
+            pytest.fail("another user's directory was used")
+    assert str(directory) in str(raised.value)
+    assert list(directory.iterdir()) == [] and _mode(directory) == 0o777
+
+
+def test_another_user_s_file_is_refused_and_left_as_it_is(native_herdr_cache, monkeypatch):
+    path = native_herdr_cache / "shared.lock"
+    path.write_text("theirs")
+    path.chmod(0o644)
+    _foreign(monkeypatch, path)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+        with file_lock.exclusive_file_lock(path):
+            pytest.fail("another user's file was locked")
+    assert path.read_text() == "theirs" and _mode(path) == 0o644
+
+
+def test_open_lock_file_returns_a_descriptor_of_the_private_file(native_herdr_cache):
+    path = native_herdr_cache / "dir" / "x.lock"
+    fd = file_lock.open_lock_file(path)
+    try:
+        st = os.fstat(fd)
+        assert stat.S_ISREG(st.st_mode) and st.st_ino == os.stat(path).st_ino
+    finally:
+        os.close(fd)

@@ -387,3 +387,145 @@ def test_an_unwritable_lock_root_refuses_a_pass(
     with pytest.raises(DriverRefusal) as raised:
         operation_lock.pass_state_lock(_state(tmp_path), yes=True, say=print)
     assert raised.value.cause == "state-lock"
+
+
+# -- a lock file only its user can touch (2026-12-batch-forge-writes R2-R4) ----------------
+
+
+def _plant_link(path: Path) -> Path:
+    """A link at *path* to a file of the test's own, which no lock may touch."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    target = path.parent.parent / "elsewhere"
+    target.write_text("keep")
+    path.symlink_to(target)
+    return target
+
+
+def test_an_unsafe_lock_is_unenforced_at_once_naming_the_directory(
+    tmp_path: Path, _lock_dir: Path
+) -> None:
+    target = _state(tmp_path)
+    kept = _plant_link(state_lock_path(target))
+    clock = Clock()
+    with pytest.raises(StateLockUnenforced) as raised:
+        with state_write_lock(
+            target, wait=600, say=print, what="x", clock=clock, sleep=clock.sleep
+        ):
+            pytest.fail("entered with an unsafe lock")
+    assert clock.slept == [] and kept.read_text() == "keep"
+    assert str(_lock_dir) in str(raised.value) and "FR_TRIAGE_LOCK_DIR" in str(raised.value)
+
+
+def _note(target: Path) -> str:
+    import json
+
+    return json.dumps({"pid": os.getpid(), "what": "planted", "since": "now"})
+
+
+def test_a_holder_note_that_is_a_link_names_an_unnamed_holder(tmp_path: Path) -> None:
+    target = _state(tmp_path)
+    note = operation_lock._note_path(target)
+    note.parent.mkdir(parents=True, exist_ok=True)
+    real = tmp_path / "real-note"
+    real.write_text(_note(target))
+    note.symlink_to(real)
+    assert operation_lock.state_lock_holder(target) is None
+    assert operation_lock._holder_text(target) == "an unnamed holder"
+
+
+def test_another_user_s_holder_note_names_an_unnamed_holder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    target = _state(tmp_path)
+    note = operation_lock._note_path(target)
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(_note(target))
+    assert operation_lock.state_lock_holder(target) is not None  # the user's own is read
+    ino, real = note.stat().st_ino, os.fstat
+
+    def fstat(fd: int) -> object:
+        st = real(fd)
+        if st.st_ino != ino:
+            return st
+        return SimpleNamespace(st_mode=st.st_mode, st_ino=ino, st_nlink=1, st_uid=os.geteuid() + 1)
+
+    monkeypatch.setattr(os, "fstat", fstat)
+    assert operation_lock._holder_text(target) == "an unnamed holder"
+
+
+def _blocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A FR_TRIAGE_LOCK_DIR that cannot be made: an `OSError` of the open."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", str(blocker / "locks"))
+
+
+@pytest.mark.parametrize("why", ["unsafe", "oserror"])
+def test_a_replacement_lock_that_cannot_be_used_names_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    from fr.triage.errors import TriageError
+
+    target = _state(tmp_path)
+    if why == "unsafe":
+        _plant_link(operation_lock.lock_root() / f"{operation_lock._key(target)}.lock")
+    else:
+        _blocked(tmp_path, monkeypatch)
+    with pytest.raises(TriageError, match="FR_TRIAGE_LOCK_DIR"):
+        with operation_lock.replacement_scope_lock(target):
+            pytest.fail("entered with no lock")
+
+
+@pytest.mark.parametrize("why", ["unsafe", "oserror"])
+@pytest.mark.parametrize("take", ["hold_shared", "move_lock"])
+def test_a_move_lock_that_cannot_be_used_names_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str, take: str
+) -> None:
+    from fr.triage import state_home
+    from fr.triage.errors import TriageError
+
+    cache = tmp_path / "cache" / "scope"
+    if why == "unsafe":
+        _plant_link(state_home._move_lock_path(cache))
+    else:
+        _blocked(tmp_path, monkeypatch)
+    try:
+        with pytest.raises(TriageError, match="FR_TRIAGE_LOCK_DIR"):
+            if take == "hold_shared":
+                state_home.hold_shared(cache)
+            else:
+                with state_home._move_lock(cache):
+                    pytest.fail("moved with no lock")
+    finally:
+        state_home.release_shared()
+
+
+def test_an_empty_lock_dir_setting_means_the_default_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import state_home
+
+    home, cwd = tmp_path / "home", tmp_path / "cwd"
+    home.mkdir()
+    cwd.mkdir()
+    cwd.chmod(0o775)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FR_TRIAGE_LOCK_DIR", "")
+    monkeypatch.chdir(cwd)
+    target = _state(tmp_path)
+    default = home / ".cache" / "fr" / "triage-locks"
+    try:
+        with operation_lock.replacement_scope_lock(target):
+            pass
+        with state_write_lock(target, wait=0, say=print, what="x"):
+            pass
+        with state_home._move_lock(tmp_path / "scope"):
+            pass
+        state_home.hold_shared(tmp_path / "scope")
+    finally:
+        state_home.release_shared()
+    assert list(cwd.iterdir()) == [] and (cwd.stat().st_mode & 0o777) == 0o775
+    assert {p.suffix for p in default.iterdir()} >= {".lock"}
+    assert operation_lock.lock_root() == default

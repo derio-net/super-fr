@@ -2,8 +2,10 @@
 state-write lock that serialises the driver's passes and `fr triage state import` on one
 state directory (spec 2026-11-30-queue-followups-2 R12, R13, §F).
 
-Both live under one root, `$FR_TRIAGE_LOCK_DIR` (default `~/.cache/fr/triage-locks/`),
-outside every state directory. Lock order: `drive.lock` before the state-write lock;
+Both live under one root, `$FR_TRIAGE_LOCK_DIR` (default `~/.cache/fr/triage-locks/`, also
+when it is empty), outside every state directory: a directory of the user's own, its lock
+files the user's own private regular files (`fr.file_lock.open_lock_file`). Lock order:
+`drive.lock` before the state-write lock;
 import takes only the state-write lock; `replacement_scope_lock` never nests with it.
 
 The lock is not re-entrant (flock is per open file description, so a second take in the
@@ -27,7 +29,14 @@ from pathlib import Path
 from typing import Any
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.file_lock import FileLockError, FileLockHeld, FileLockUnconfirmed, exclusive_file_lock
+from fr.file_lock import (
+    FileLockError,
+    FileLockHeld,
+    FileLockUnconfirmed,
+    FileLockUnsafe,
+    exclusive_file_lock,
+    read_own_file,
+)
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure
 from fr.triage.errors import TriageError
 
@@ -40,8 +49,16 @@ _sleep: Callable[[float], None] = time.sleep
 """The clock and the wait every take reads when given none: a test's one seam."""
 
 
-def _lock_root() -> Path:
-    return Path(os.environ.get("FR_TRIAGE_LOCK_DIR", Path.home() / ".cache/fr/triage-locks"))
+LOCK_DIR_HINT = "set FR_TRIAGE_LOCK_DIR to a reliable local directory you own"
+"""What a triage lock that cannot be used asks of the operator."""
+
+
+def lock_root() -> Path:
+    """Where every triage lock lives: `$FR_TRIAGE_LOCK_DIR`, or the default when it is unset
+    or empty (never the current directory)."""
+    from fr.isolation.types import _home
+
+    return Path(os.environ.get("FR_TRIAGE_LOCK_DIR") or _home() / ".cache" / "fr" / "triage-locks")
 
 
 def _key(target: Path) -> str:
@@ -50,14 +67,14 @@ def _key(target: Path) -> str:
 
 @contextmanager
 def replacement_scope_lock(target: Path) -> Iterator[None]:
-    path = _lock_root() / f"{_key(target)}.lock"
-    try:
-        with exclusive_file_lock(path):
-            yield
-    except FileLockError as exc:
-        raise TriageError(
-            f"scope replacement writer: {exc}; use reliable local FR_TRIAGE_LOCK_DIR"
-        ) from exc
+    path = lock_root() / f"{_key(target)}.lock"
+    stack = ExitStack()
+    try:  # only the take is judged: the body's own errors pass through
+        stack.enter_context(exclusive_file_lock(path))
+    except (FileLockError, OSError) as exc:
+        raise TriageError(f"scope replacement writer: {exc}; {LOCK_DIR_HINT}") from exc
+    with stack:
+        yield
 
 
 class StateLockTimeout(TriageError):  # noqa: N818 - the name the spec gives it
@@ -89,7 +106,7 @@ def _state_key(target: Path) -> str:
 
 def state_lock_path(target: Path) -> Path:
     """The state-write lock of the state directory *target*, keyed on its identity."""
-    return _lock_root() / f"{_state_key(target)}.state.lock"
+    return lock_root() / f"{_state_key(target)}.state.lock"
 
 
 def _note_path(target: Path) -> Path:
@@ -112,10 +129,11 @@ def _alive(pid: object) -> bool:
 
 def state_lock_holder(target: Path) -> dict[str, Any] | None:
     """The holder note of *target*'s state-write lock (`pid`, `what`, `since`), or None:
-    also None for a note whose pid is no longer alive, so a dead process is never named."""
+    also None for a note whose pid is no longer alive, so a dead process is never named, and
+    for a note that is not the user's own regular file (a link, another user's)."""
     try:
-        note = json.loads(_note_path(target).read_text(encoding="utf-8"))
-    except OSError, ValueError:
+        note = json.loads(read_own_file(_note_path(target)).decode("utf-8"))
+    except OSError, ValueError, FileLockUnsafe:
         return None
     if not isinstance(note, dict) or not _alive(note.get("pid")):
         return None
@@ -150,10 +168,13 @@ def _take(
             stack.enter_context(exclusive_file_lock(path))
         except FileLockUnconfirmed as exc:
             raise StateLockUnconfirmed(f"state-write lock {path}: {exc}") from exc
+        except FileLockUnsafe as exc:  # never waited on: no holder will ever release it
+            raise StateLockUnenforced(
+                f"state-write lock in {path.parent}: {exc}; {LOCK_DIR_HINT}"
+            ) from exc
         except OSError as exc:  # the lock root or file cannot be made or opened (l-errors-r2)
             raise StateLockUnenforced(
-                f"state-write lock {path}: cannot open it ({exc}); set FR_TRIAGE_LOCK_DIR "
-                "to a writable local directory"
+                f"state-write lock {path}: cannot open it ({exc}); {LOCK_DIR_HINT}"
             ) from exc
         except FileLockError as exc:
             if not isinstance(exc, FileLockHeld):
