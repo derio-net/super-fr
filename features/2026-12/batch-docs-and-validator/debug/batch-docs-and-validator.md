@@ -60,3 +60,8 @@ commands/triage_batch_cmd.py:493: the statement super-fr#2143 r9 corrects.
 ### d-r3 · finding [open] (reviewer: in scope) · The settled entry overstates stage merged for a parent issue
 
 docs/explainers/fr-triage.md:241. derive_stage drops merged while a child is open or the child list is incomplete.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-25T15:04:10+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · The triage skill still describes check as a delta
+
+fr-triage SKILL.md:56 and its mirrors: super-fr#2143 r2 was fixed on the page only.
