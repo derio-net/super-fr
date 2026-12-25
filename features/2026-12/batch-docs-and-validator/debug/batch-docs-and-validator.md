@@ -65,3 +65,8 @@ docs/explainers/fr-triage.md:241. derive_stage drops merged while a child is ope
 ### d-r4 · finding [open] (reviewer: in scope) · The triage skill still describes check as a delta
 
 fr-triage SKILL.md:56 and its mirrors: super-fr#2143 r2 was fixed on the page only.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-25T15:04:35+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · A module docstring still says adopt renames the branch
+
+commands/triage_batch_cmd.py:13: the statement super-fr#2143 r10 corrects.
