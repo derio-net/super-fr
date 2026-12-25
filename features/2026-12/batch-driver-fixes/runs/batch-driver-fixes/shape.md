@@ -20,15 +20,18 @@ Where it lives:
 ~   wave_driver_queue.py      # _unread_repos; the repos with work to try again; the executor's clock
 ~   wave_driver_execute.py    # hands _settled and _record_pass what was not read
 ~   wave_driver_ports.py      # their protocol stubs
-~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners
+~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners; an unread patch-id
+~   queue_exec.py             # a failed read behind a merge-ref proof is told apart from a rule; a
+                              # landed PR that could not be read is not taken as merged
 ~   handback_rules.py         # fresh_sessions
 ~   batch_drive.py            # step 5 closes them
 ~   drift.py                  # an idle or done session is re-homed
 ~   batch.py, wave_overlap.py # cited_paths: no issue citation, known repo or origin/ ref
 ~   move_blockers.py          # covers: only scopes that cover the product are read
 ~   checkouts.py              # quiet_toplevel is gone
-~   wave_driver_{archive,recovery}.py  # the clock port
+~   wave_driver.py, wave_driver_{archive,recovery}.py  # the clock port; the repos to try again
 ~ packages/fr/src/fr/commands/triage_batch_cmd.py  # the notice names the driver's own clone
 ~ packages/fr/src/fr/commands/triage_cmd.py        # plan_paced_pass hands over marks and tips
+~ plugins/super-fr/skills/fr-triage/SKILL.md       # which sessions are closed; and its two mirrors
 ~ tests/unit/test_tripwire_drive_pass_boundary.py  # operator_entries.py; no system clock
 ```
