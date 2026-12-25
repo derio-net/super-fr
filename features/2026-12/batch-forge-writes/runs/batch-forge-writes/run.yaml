@@ -300,8 +300,12 @@ steps:
             code_tree: c096b182e60d8e1374d82645934cce049f927c937cbcfd02cb9b8971192433ac
             changes: []
             predecessor: ad6d3d07ada3abb93ab5374da759ffd02069f4e59c02abb26abb0477d9ec6c86
-            revision: b1d626cb2b78629396c287b8e73e161e9faeab3f90968f9027d4108d175c8678
-            transitions: []
+            revision: 6d4b0e928fd9246f52ec97802ffbe64c64a72eb11b82c0bc1b97fcc2538d7df5
+            transitions:
+            - predecessor: b1d626cb2b78629396c287b8e73e161e9faeab3f90968f9027d4108d175c8678
+              event: claim
+              results: {}
+          agent: ForgeWritesPhase1
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: standard
