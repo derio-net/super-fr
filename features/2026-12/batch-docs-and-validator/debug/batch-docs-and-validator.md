@@ -175,3 +175,8 @@ packages/fr/src/fr/triage/ci_none.py:26-31 reads only the product's default bran
 ### d-r12-resolved · finding [out-of-scope] · resolves d-r12: The driver ignores a ci none declared in the configuration space
 
 Older than this change, and super-fr#2143 excludes queue behaviour. Filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved-2 created=2026-12-25T16:26:24+00:00 state=open resolves=d-r12 tracked_by=https://github.com/derio-net/super-fr/issues/2250 -->
+### d-r12-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2250] · resolves d-r12: The driver ignores a ci none declared in the configuration space
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2250.
