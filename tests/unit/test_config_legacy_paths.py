@@ -262,13 +262,15 @@ def test_validate_plans_without_fr_reads_no_old_file_beside_a_configuration_bran
 ) -> None:
     """Verification v-r2: with no `fr` to name the placement, the old file is read only when
     the placement is certainly `repo`. A fetched `origin/fr-config` or `origin/fr` says it
-    may be quiet or stealth, so the old file's rules do not take effect."""
+    may be quiet or stealth, so the old file's rules do not take effect. With `origin/fr`
+    alone the format itself is not here: the named plan is refused, and the fetch named."""
     plan = _old_plan_config(root)
     _remote_ref(root, branch)
     done = _validate(root, plan)
     assert NOTICE not in done.stderr, done.stderr
     assert "is ignored" in done.stderr, done.stderr
-    assert done.returncode == 0, done.stderr + done.stdout
+    assert done.returncode == (0 if branch == "fr-config" else 2), done.stderr + done.stdout
+    assert ("git fetch origin fr-config" in done.stderr) is (branch == "fr")
     assert OWNER_MISSING not in done.stdout + done.stderr
 
 

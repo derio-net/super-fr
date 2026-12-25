@@ -46,7 +46,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`fr.artifacts.gate_names`) rewrites them, and a write that raises a lower stamp rewrites
     them in the same write.
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
-    (`docs/fr/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
+    (`docs/fr/epics/<slug>.md` under `repo`, the shared epic root's `epics/` on the placement
+    branch under quiet and stealth; stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
     structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
     (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
@@ -257,7 +258,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     implementing the reads, not an edit to the collector.
     `triage` is in `fr.artifacts.trigger.READ_ONLY_COMMANDS` (it never
     touches a registered artifact), so the migration gate never refuses it.
-    `check` always exits 0; its core sets are unranked (issues and PRs), settled,
+    `check` exits 0 whatever it finds (2 when the facts or judgements are missing or
+    unreadable); its core sets are unranked (issues and PRs), settled,
     orphaned (the key names no repo collect read — the only set safe to act
     on without the forge) and unreachable (the forge would not show the issue,
     the repo was skipped, or the key was judged after the last collect). A

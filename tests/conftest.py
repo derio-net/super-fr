@@ -431,6 +431,9 @@ def _no_live_board_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     """The board's live answers (spec 2026-12-batch-triage-board-fixes R4) read the forge and
     the clone the test runs in: a test reads neither unless it installs `read_board` again.
     Here every first label counts and nothing else is known, as the facts alone say."""
+    # The whole command tree first: a sibling module imported before it would register its
+    # commands ahead of the others, and the generated cli.md would list them in that order.
+    import fr.commands.triage  # noqa: F401
     from fr.commands import triage_kanban_cmd
     from fr.triage.approval import First
     from fr.triage.batch import pr_open_queue

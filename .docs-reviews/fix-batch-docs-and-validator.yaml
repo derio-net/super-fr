@@ -1,0 +1,3 @@
+reviewed: 2026-12-25
+pages:
+  docs/herdr-control-sessions.md: "still true after the help of batch cancel and batch dispatch names orphaned, undispatched and debug batches (#2143): only the help text changed"
