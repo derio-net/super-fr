@@ -176,8 +176,10 @@ steps:
           reviewer: EpicIntakeWordingReview
           findings: rework-1,rework-2,rework-3,rework-4,rework-5,rework-6,rework-7,rework-8,rework-9,rework-10,rework-11,rework-12,rework-13,rework-14,rework-15,rework-16,rework-17,rework-18,rework-19,rework-20,rework-21,rework-22
   deliver:
-    state: running
-    at: '2026-12-25T02:26:14+00:00'
+    state: done
+    at: '2026-12-25T02:41:13+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2236
     units:
       step/deliver:
         attempts:
@@ -227,8 +229,17 @@ steps:
             predecessor: 19a5a865fd9e1302bfb34e5b57ba459d9735b7103504b39e10d9bb912e543119
             revision: b5aeb6bb871652f05702ecaaa5b7969d9f3bccc487cb407b0caec38cf1f9dee5
             transitions: []
+            receipt: f7b439b26ce8c08388ecb4ebc63249abea440ee3242c9ddc641f1db79035b26f
+            results: {}
           harness: omp
           session: 51a85bff-192c-412e-a9cc-9d48fa186d9c
+          returned: '2026-12-25T02:40:10+00:00'
+          outcome: done
+        evidence:
+          tests: ci:1cdbcdc36c3abb402788ea8a695dfd769e8d528d+3727db8cc3b9b0d9a68d5efe772b3f56e81e281d;proof=3726f4b0d2f43defc5a31547b92355df3f826167.7990f57f7b26d1b42f4022f32bfe1a5a56c4eb7ff5971d0a9b3cdede17730418;tree=8ea156f3ac4b72536e561fe86d6aa291d1a0dc9b412f06e018109163713ca478
+          docs: 3727db8cc3b9b0d9a68d5efe772b3f56e81e281d:42bc18497cd4bec32edc3fbf476ffc2398b7f343ad0bbf713deb9f6f2bd42e93
+          tester-pre: none:437d0cd39d284d36ddf434ac69b6d774a71e7fd9e5b0ba9c2a5d35b5837bc591
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
