@@ -200,3 +200,10 @@ scripts/validate-plans.sh:_fr_answer dropped a path that shlex writes with an es
 ### d-r14-resolved · finding [fixed] · resolves d-r14: A plan is judged by the product's format file when fr names a path with an apostrophe
 
 _fr_answer decodes the one escape shlex writes. The new test failed before the fix in both copies; also run with bash 3.2.
+
+<!-- fr:journal kind=review scope=debug id=d-review created=2026-12-25T16:40:02+00:00 -->
+### d-review · review · Independent review of the final head, no findings
+
+LastHead read the whole diff and the no-follow-up declaration at head b25d70dff1 and raised nothing.
+Earlier reviews of earlier heads raised d-r1 to d-r14. Thirteen are fixed here, each with the operator's
+answer where it was out of scope (d-r6, d-r9); d-r12 is filed as super-fr#2250.
