@@ -238,3 +238,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-batch-forge-writes-ed6c1756ac93-e68420fb created=2026-12-25T14:39:41+00:00 decided_by=operator -->
+### leftovers-feat-batch-forge-writes-ed6c1756ac93-e68420fb · decision · Grow
