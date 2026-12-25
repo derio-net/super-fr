@@ -40,3 +40,8 @@ When fr names no placement, a .fr-isolation marker that says quiet or stealth ma
 ### fix-docs-check · finding [fixed] · Every name fr docs prints is escaped
 
 The stale and uncovered findings go through fr.docs.stamps.shown, and so do the page, glob and error texts of the other findings, the placement finding and fr docs status, which had the same leak. Tests: tests/unit/test_docs_check.py (red before the fix).
+
+<!-- fr:journal kind=finding scope=debug id=fix-prose created=2026-12-25T14:49:24+00:00 state=fixed -->
+### fix-prose · finding [fixed] · Guidance matches the engine
+
+super-fr#2143 r2-r12 and r15-r18 in the triage and wave-driver pages, the triage skill with its mirrors, and the command help; #2151 README; #2152 AGENTS.md; #2168 the fr-goal page; #2222 docs-currency; #2249 docs/omp.md. #2201 needed no change: main already says it right.
