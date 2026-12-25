@@ -357,6 +357,10 @@ new text is not YAML or changes more than the pin and the depth. Examples are:
   where the comment would become part of the command. A literal block (`|`) is accepted, and
   so is a folded one in which nothing is folded after the install line.
 - a quoted key such as `"GIT_DEPTH": "5"`, which would be written a second time.
+- a GitLab job that merges two templates, one with the install line and one with
+  `variables:`. The depth in the first would hide the variables of the second.
+- a GitLab file in which `fr` cannot read the variables of the jobs, for example because a
+  key is a list.
 
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin

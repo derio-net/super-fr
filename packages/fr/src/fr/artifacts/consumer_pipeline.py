@@ -20,7 +20,8 @@ holds the CLI-entry gate like any failed migration.
 
 The lines do not show all that YAML reads in them: a comment is text inside a multi-line
 string, and a quoted key is the same key. So the new text is read as YAML beside the old one
-before it is written (`_checked`), and an edit that changes anything else is refused too.
+before it is written (`_checked`), and an edit that changes anything else is refused too, and
+so is one that takes a variable from a GitLab job.
 """
 
 from __future__ import annotations
@@ -179,7 +180,7 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
         deep = _joined(lines, endings, {})
     if deep == text:
         return None
-    _checked(path, text, deep, rel, pin)
+    _checked(path, text, deep, rel, pin, facts)
     return deep
 
 
@@ -247,9 +248,11 @@ def _pinned_line(line: str, pin: FrPin) -> str | None:
     return f"{parts.before}{pin.url()}{parts.rest.rstrip()}  # {pin.tag}"
 
 
-def _checked(path: Path, text: str, new: str, rel: str, pin: FrPin | None) -> None:
+def _checked(
+    path: Path, text: str, new: str, rel: str, pin: FrPin | None, before: PipelineFacts
+) -> None:
     """Refuse the edited text *new* unless it reads as version 2 and, when *text* is YAML, is
-    YAML that says the same but for the edit. The nodes are
+    YAML that says the same but for the edit and leaves each job its variables. The nodes are
     compared, not their values: a date no calendar has or an unknown tag hides nothing."""
     import yaml
 
@@ -278,10 +281,27 @@ def _checked(path: Path, text: str, new: str, rel: str, pin: FrPin | None) -> No
                 )
             )
     facts = _facts(path, new)
+    if old is not None and before.ci_type == "gitlab-ci" and before.shallow:
+        _keeps_variables(before, facts, rel)
     if facts.version != 2:
         raise ValueError(
             _ways_out(rel, "the pipeline (the result would still lack a pin or full history)")
         )
+
+
+def _keeps_variables(before: PipelineFacts, after: PipelineFacts, rel: str) -> None:
+    """Refuse an edit after which a job has not every variable but `GIT_DEPTH` as it was: a
+    `variables:` added to one mapping hides the one that a job merges from another. GitLab adds
+    the variables of the jobs a job `extends:` to its own one by one, and no edit touches
+    `extends:`, so what each mapping holds itself decides for all of them."""
+    was, now = before.variables, after.variables
+    if was is None or now is None:
+        raise ValueError(_ways_out(rel, "the pipeline (the variables of its jobs cannot be read)"))
+    for name in sorted(was.keys() | now.keys()):
+        if was.get(name, {}) != now.get(name, {}):
+            raise ValueError(
+                _ways_out(rel, f"job {name} (it would lose a variable that a merge key brings)")
+            )
 
 
 _DEPTH_KEYS = {"fetch-depth": "with", "GIT_DEPTH": "variables"}

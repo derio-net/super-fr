@@ -930,3 +930,35 @@ def test_a_long_line_at_column_0_is_read_in_linear_time() -> None:
     start = process_time()
     consumer_pipeline_facts("\n".join(lines), "gitlab-ci")
     assert process_time() - start < 5
+
+
+# --- no job loses a variable ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("order", ["*base, *vars", "*vars, *base"])
+@pytest.mark.parametrize("when", ["", ".when:\n  day: 2026-13-45\n\n"], ids=["plain", "a-bad-date"])
+def test_an_edit_that_would_take_a_merged_variable_from_a_job_refuses(
+    tmp_path: Path, order: str, when: str
+) -> None:
+    """A `variables:` in the template with the install would hide the one `.vars` brings."""
+    top = f"{when}.base: &base\n{_BEFORE}\n.vars: &vars\n  variables:\n    FOO: bar\n"
+    assert "acceptance-report" in _refused(
+        tmp_path, "gitlab-ci", _shared(top, f"  <<: [{order}]\n")
+    )
+
+
+def test_an_edit_whose_variables_cannot_be_read_refuses(tmp_path: Path) -> None:
+    said = _refused(tmp_path, "gitlab-ci", _gl(".x:\n  ? [a, b]\n  : c\n\n"))
+    assert "variables" in said
+
+
+def test_a_pin_alone_touches_no_variable_that_cannot_be_read(tmp_path: Path) -> None:
+    top = '.x:\n  ? [a, b]\n  : c\n\nvariables:\n  GIT_DEPTH: "0"\n\n'
+    assert _migrated(tmp_path, _gl(top)) == _with_pin(_gl(top))
+
+
+def test_a_parents_variables_stay_beside_the_jobs_new_depth(tmp_path: Path) -> None:
+    text = _shared(
+        ".vars:\n  variables:\n    FOO: bar\n\n" + _SHARED_TOPS["default"], "  extends: .vars\n"
+    )
+    assert _DEPTH_BLOCK in _migrated(tmp_path, text)
