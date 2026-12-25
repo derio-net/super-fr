@@ -118,8 +118,8 @@
       "column": "running",
       "column_since": "2026-12-25T13:25:56.957980Z",
       "column_first_seen": false,
-      "wait": "agent",
-      "wait_since": "2026-12-25T17:49:34.701890Z",
+      "wait": "you",
+      "wait_since": "2026-12-25T18:51:38.170990Z",
       "wait_first_seen": false,
       "intervals": [
         {
@@ -162,6 +162,13 @@
           "wait": "you",
           "start": "2026-12-25T17:31:26.642423Z",
           "end": "2026-12-25T17:49:34.701890Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-25T17:49:34.701890Z",
+          "end": "2026-12-25T18:51:38.170990Z",
           "first_seen": false
         }
       ],
