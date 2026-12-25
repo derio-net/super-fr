@@ -1401,3 +1401,159 @@ def test_a_finding_deferred_after_the_merge_in_a_bare_plans_journal_is_not_filed
     assert out.state == "closed", [h.reason for h in out.holds]
     assert out.filed == (), out.filed
     assert not [c for c in forge.gh.calls if "issue" in str(c)], forge.gh.calls
+
+
+# --- the brief hands over to `fr closeout feature` under quiet and stealth (#2148) -----
+
+
+def _pickup(root: Path, *argv: str):  # type: ignore[no-untyped-def]
+    clear_fold_cache()
+    return CliRunner().invoke(app, ["pickup", *argv], env={**os.environ, "FR_REPO_ROOT": str(root)})
+
+
+def _brief(product: CleanProduct) -> str:
+    result = _pickup(product.root, "--run", A)
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def _printed(brief: str, prefix: str) -> list[str]:
+    """The command lines of *brief* that start with *prefix*, comments cut."""
+    return [ln.split("   #")[0].strip() for ln in brief.splitlines() if ln.strip().startswith(prefix)]
+
+
+def _run_printed(root: Path, command: str):  # type: ignore[no-untyped-def]
+    import shlex
+
+    argv = shlex.split(command)
+    assert argv[0] == "fr", command
+    clear_fold_cache()
+    return CliRunner().invoke(app, argv[1:], env={**os.environ, "FR_REPO_ROOT": str(root)})
+
+
+@pytest.fixture
+def forge_here(monkeypatch: pytest.MonkeyPatch) -> FakeForge:
+    """The forge `fr closeout feature` finds for the checkout: a fake one."""
+    import fr.closeout as closeout
+
+    forge = FakeForge()
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+    return forge
+
+
+def _asks_to_file(brief: str) -> bool:
+    return any("yourself" in ln or ln.strip().startswith("file ") for ln in brief.splitlines())
+
+
+def test_the_quiet_brief_lists_the_findings_above_closeout_feature_and_the_command_closes(
+    quiet: CleanProduct, forge_here: FakeForge
+) -> None:
+    froot = merged(quiet)
+
+    brief = _brief(quiet)
+
+    assert "fr archive" not in brief and not _asks_to_file(brief), brief
+    (command,) = _printed(brief, "fr closeout feature")
+    assert command == "fr closeout feature --feature feat/a"
+    lines = brief.splitlines()
+    at = next(i for i, ln in enumerate(lines) if ln.strip().startswith("fr closeout feature"))
+    finding = next(i for i, ln in enumerate(lines) if f"spec/{A}/f1" in ln)
+    assert finding < at
+    assert "files each one as an issue" in brief
+    assert "run the same command again" in brief  # the held case
+
+    result = _run_printed(quiet.root, command)
+
+    assert result.exit_code == 0, result.output
+    assert "closed out" in result.output
+    assert [c for c in forge_here.gh.calls if c[0] == "create_issue"]
+    assert _merged(froot).is_file()
+
+
+def test_a_held_quiet_close_out_closes_once_the_printed_outcome_is_recorded(
+    quiet: CleanProduct, forge_here: FakeForge
+) -> None:
+    froot = merged(quiet, outcomes=(1,), finding=False)
+    (command,) = _printed(_brief(quiet), "fr closeout feature")
+
+    held = _run_printed(quiet.root, command)
+
+    assert held.exit_code == 1, held.output
+    (outcome,) = [
+        ln.strip() for ln in held.output.splitlines()
+        if ln.strip().startswith(f"fr closeout outcome --run {A} --step 2 --ran")
+    ]  # fmt: skip
+    git(quiet.root, "checkout", "-q", "feat/a")  # a checkout that acts for the feature
+    recorded = _run_printed(quiet.root, outcome.replace("<what it showed>", "the log read"))
+    assert recorded.exit_code == 0, recorded.output
+    git(quiet.root, "checkout", "-q", quiet.home)
+    git(quiet.root, "fetch", "-q", "origin")
+
+    closed = _run_printed(quiet.root, command)
+
+    assert closed.exit_code == 0, closed.output
+    assert "closed out" in closed.output
+    assert _merged(froot).is_file()
+
+
+def test_the_quiet_brief_with_no_tracker_says_the_findings_stay_recorded_and_closes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.paths import space_for
+
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, "schema: 1\nplacement: quiet\nforge:\n  issues: off\n")
+    git(repo, "checkout", "-q", "-b", "feat/view")
+    monkeypatch.chdir(repo)
+    product = CleanProduct(repo, space_for(repo))
+    froot = merged(product)
+    forge = FakeForge()
+    import fr.closeout as closeout
+
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+
+    brief = _brief(product)
+
+    assert "stay recorded" in brief and "no tracker is configured" in brief, brief
+    assert "fr archive" not in brief and not _asks_to_file(brief)
+    assert "files each one as an issue" not in brief
+    (command,) = _printed(brief, "fr closeout feature")
+    result = _run_printed(repo, command)
+    assert result.exit_code == 0, result.output
+    assert forge.gh.writes() == []
+    assert _merged(froot).is_file()
+
+
+def test_the_stealth_brief_hands_over_to_closeout_feature_which_closes(
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.closeout as closeout
+
+    froot = merged(stealthy)
+    forge = FakeForge()
+    monkeypatch.setattr(closeout, "close_out_forge", lambda root: (forge, ""))
+
+    brief = _brief(stealthy)
+
+    assert "fr archive" not in brief and not _asks_to_file(brief), brief
+    assert "stay recorded" in brief
+    (command,) = _printed(brief, "fr closeout feature")
+    assert command == "fr closeout feature --feature feat/a"
+    result = _run_printed(stealthy.root, command)
+    assert result.exit_code == 0, result.output
+    assert _merged(froot).is_file()
+
+
+def test_pickup_branch_prints_the_same_command_under_quiet(quiet: CleanProduct) -> None:
+    merged(quiet, finding=False)
+    result = _pickup(quiet.root, "--branch", "feat/a")
+    assert result.exit_code == 0, result.output
+    assert _printed(result.output, "fr closeout feature") == ["fr closeout feature --feature feat/a"]
+    assert "fr archive" not in result.output
+
+
+def test_a_branch_with_shell_characters_is_quoted_in_the_quiet_brief(quiet: CleanProduct) -> None:
+    from fr.run.closeout import branch_closeout_brief
+
+    brief = branch_closeout_brief(quiet.root, "feat/a;x")
+    assert "fr closeout feature --feature 'feat/a;x'" in brief

@@ -169,8 +169,8 @@ def test_pickup_run_from_the_base_clone_finds_a_quiet_features_run(
     assert code == 0, out
     assert f"spec: {feature_path('q')}/spec.md" in " ".join(out.split()), out
     assert "run the spec's Test Plan" in out, out  # the spec was read where it lives
-    assert "fr archive --branch feat/q" in out
-    # Under quiet the archive records the merge on `fr` and pushes it: no housekeeping
+    assert "fr closeout feature --feature feat/q" in out
+    # Under quiet the close-out records the merge on `fr` and pushes it: no housekeeping
     # workspace, no product commit, no housekeeping PR.
     assert "fr isolation up --branch chore/" not in out, out
     assert "git add -A" not in out, out

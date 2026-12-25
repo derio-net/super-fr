@@ -677,3 +677,83 @@ def test_the_brief_names_no_tester_walker_without_a_tester_instance(tmp_path: Pa
     _plan_dir(tmp_path)
 
     assert "fr tester gate" not in closeout_brief(tmp_path, _state())
+
+
+# --- #2148: the repo placement's brief is the text it was ---------------------
+
+
+def test_the_repo_brief_is_unchanged(tmp_path: Path) -> None:
+    """The quiet and stealth brief now hands over to `fr closeout feature`; under `repo` the
+    brief keeps every byte it had, findings, Test Plan steps and tester gate included."""
+    import subprocess
+
+    from fr.run.closeout import RunExtras, branch_closeout_brief
+    from fr.settle.instructions import CLOSEOUT_LINE
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    root = tmp_path.resolve()
+    extras = RunExtras(
+        run_id="r1",
+        pr="https://example.com/o/r/pull/7",
+        spec_path="docs/fr/specs/2026-09-29-x.md",
+        plan_path="docs/fr/plans/2026-09-29-x",
+        has_test_plan=True,
+        out_of_scope=[("spec/2026-09-29-x/f1", "the log is noisy")],
+        test_plan_steps=[(2, "Read the log.")],
+        tester_gated=True,
+    )
+    head = (
+        "  fr isolation verify-merge --branch feat/x   # works from the repo root above even "
+        "once the feature workspace is gone\n"
+        "  STOP here if that refuses — the branch is not actually merged yet.\n"
+    )
+    up = (
+        "  fr isolation up --branch {b}   # from the base clone above — do NOT run the steps "
+        "below inside feat/x, that workspace is the just-merged feature branch\n"
+    )
+    archive = "chore/archive-2026-09-29-x"
+    assert branch_closeout_brief(root, "feat/x", run_extras=extras) == (
+        "branch: feat/x\nPR: https://example.com/o/r/pull/7\n"
+        "spec: docs/fr/specs/2026-09-29-x.md\nplan: docs/fr/plans/2026-09-29-x\n\n"
+        f"Run this from {root} — the base clone, on the default branch, after the PR above has "
+        "merged (the run file lives there; the feature workspace this run happened in may "
+        "already be reaped).\n\nCloseout, in order:\n"
+        + head
+        + up.format(b=archive)
+        + f"  run the spec's Test Plan: docs/fr/specs/2026-09-29-x.md   # inside the new {archive} "
+        "workspace\n"
+        "  record each step's outcome — `fr archive` holds the plan until every step has one:\n"
+        "    step 2: Read the log.\n"
+        "      fr closeout outcome --run r1 --step 2 --ran --evidence '<what it showed>'\n"
+        "      fr closeout outcome --run r1 --step 2 --owed --why '<why not now>'\n"
+        "      fr closeout outcome --run r1 --step 2 --na --reason '<why it does not apply>'\n"
+        "  fr tester gate --run r1   # walks the tester steps and rows at your terminal and "
+        "passes the gate; the per-step lines above stay the manual way\n"
+        "  fr status\n"
+        "  out-of-scope findings — `fr archive --issues` files one issue each and defers the "
+        f"finding to it, inside the new {archive} workspace:\n"
+        "  - spec/2026-09-29-x/f1: the log is noisy\n"
+        "  fr archive --branch feat/x --issues spec/2026-09-29-x/f1   # keep the ids you want "
+        "filed; --no-issues files none\n"
+        f"  git add -A && git commit -m 'chore: archive 2026-09-29-x' && git push -u origin {archive}\n"
+        "  open the housekeeping PR (e.g. `gh pr create --fill`)\n"
+        "    its body carries the `Closes` and `Refs` lines printed by `fr closeout outcome`; "
+        "keep `Refs` non-closing until the children are resolved\n"
+        f"{CLOSEOUT_LINE}\n"
+        "  fr isolation down --branch feat/x\n"
+        f"  fr isolation down --branch {archive}   # once the housekeeping PR has merged"
+    )
+    closeout = "chore/closeout-feat-x"
+    assert branch_closeout_brief(root, "feat/x") == (
+        f"branch: feat/x\n\nRun this from {root} — the base clone, after feat/x's PR has "
+        "merged.\n\nCloseout, in order:\n"
+        + head
+        + up.format(b=closeout)
+        + "  fr status\n"
+        f"  fr archive --branch feat/x   # inside the new {closeout} workspace\n"
+        f"  git add -A && git commit -m 'chore: close out feat/x' && git push -u origin {closeout}\n"
+        "  open the housekeeping PR (e.g. `gh pr create --fill`)\n"
+        f"{CLOSEOUT_LINE}\n"
+        "  fr isolation down --branch feat/x\n"
+        f"  fr isolation down --branch {closeout}   # once the housekeeping PR has merged"
+    )
