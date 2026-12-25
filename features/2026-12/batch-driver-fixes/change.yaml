@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: the wave driver acts on a queue verb and on a train's result at its next pass, closes a finished batch's conflict sessions, and an unrelated triage scope no longer blocks fr placement move
