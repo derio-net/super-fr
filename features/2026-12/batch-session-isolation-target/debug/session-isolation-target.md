@@ -122,3 +122,8 @@ The page names the printed command.
 
 <!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-25T07:27:51+00:00 state=open review_scope=in -->
 ### d-r10 · finding [open] (reviewer: in scope) · stale host-worktree refusal still advises "Omit --profile to go on in it", which fails with git's "missing but already registered worktree" when the directory was deleted; the test uses a path git never registered
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-25T07:28:14+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: stale host-worktree refusal still advises "Omit --profile to go on in it", which fails with git's "missing but already registered worktree" when the directory was deleted; the test uses a path git never registered
+
+Only `down` is offered when the directory is gone; the test now deletes a worktree git really made.
