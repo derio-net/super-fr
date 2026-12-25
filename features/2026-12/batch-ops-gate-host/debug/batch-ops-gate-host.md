@@ -25,3 +25,8 @@ _closeout_handoff_lines (run_cmd) and devops_brief (run/closeout) print fr ops g
 ### rc-2204 · root-cause · #2204: ops_profiles turns any read error into an empty list
 
 Its callers cannot tell no ops profile from an unread file, so _require_ops_profile and _profile give the wrong remedy.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2211 created=2026-12-25T10:40:36+00:00 -->
+### rc-2211 · root-cause · #2211: _compose parses the text before load_foreign bounds it
+
+_ops_yaml_data, _step_blocks and _runbook call plain yaml.compose first (or only), so the size and node limits come after the cost.
