@@ -183,6 +183,7 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("giteaToken: (token " + "a" * 40 + ")", "giteaToken: ***"),
         ("giteaToken: `token " + "a" * 40 + "`", "giteaToken: ***"),
         ("apiToken: [Bearer abcdef]", "apiToken: ***"),
+        ("apiToken: v1:token " + "a" * 40, "apiToken: *** ***"),
         # super-fr#1852: any word that ends in `token` is a parameter name
         ("mytoken=3", "mytoken=***"),
     ],
@@ -213,6 +214,20 @@ def test_redact_masks_a_parameter_whose_name_ends_in_token(text: str, expected: 
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize("unit", ["\x1b[@", "\x1b[~", "\x1b[[", "\x1b[", "\x1b", "[", "\x1b[0m"])
+@pytest.mark.parametrize("end", ["", " x", "token", "token "])
+def test_redact_of_a_value_of_terminal_sequences_stays_linear(unit: str, end: str) -> None:
+    """Two ways to read one sequence doubled the time with each: 40 of them hung fr."""
+    import time
+
+    from fr.debt.render import redact
+
+    started = time.monotonic()
+    redact("token: " + unit * 40 + end)
+    redact("token: " + unit * 5000 + end)
+    assert time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize("text", ["a" * 60000, "ab " * 20000, "xtoken" * 10000])

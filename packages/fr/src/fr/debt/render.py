@@ -65,11 +65,12 @@ _AUTH_HEADER = re.compile(
 # `token` (`access_token`, `refreshToken`, `authtoken`, in any case) never is (super-fr#1852).
 # A value with a known scheme (`apiToken: Bearer abc`) is masked whole, whatever punctuation or
 # colour code stands before the scheme (`[token abc]`): the scheme word alone would leave the
-# credential behind it, with no name left for another mask to know it by.
+# credential behind it, with no name left for another mask to know it by. A terminal sequence
+# is never also read as punctuation: two readings of each would double the time per sequence.
 _TOKEN_PARAM = re.compile(
     r"(?i)((?<![/\w])token|\b\w+token)"
     r"([\"']?[ \t]*[:=][ \t]*(?:\r?\n[ \t]+)?[\"']?)"
-    rf"(?:(?:{_CSI}|[^\w\s&'\",;])*(?:{_AUTH_SCHEMES})(?:{_CSI})*[ \t]+)?"
+    rf"(?:(?:{_CSI}|(?!{_CSI})[^\w\s&'\",;])*(?:{_AUTH_SCHEMES})(?:{_CSI})*[ \t]+)?"
     rf"(?:{_CSI}|[^\s&'\",;])+"
 )
 # Gitea's `token <40 hex>` scheme outside a header; a bare SHA or `commit <sha>` stays.
