@@ -200,6 +200,7 @@ def artifacts_cmd(
         os.environ[REPROPOSE_ENV] = "1"
     from fr.artifacts.atomic import migration_lock
     from fr.artifacts.commit import lock_path
+    from fr.artifacts.paths import epic_read_root
     from fr.artifacts.runner import MigrationChainError, run_migrations
     from fr.commands.common import resolve_repo_root
 
@@ -237,8 +238,10 @@ def artifacts_cmd(
         typer.echo(f"  skipped (already done by another writer): {_rel(skip.path, repo_root)}")
     epic_root = _epic_root(repo_root)
     elsewhere = False
+    # What a linked epic root leads to is no epic: a feature there is another feature's.
+    shared = epic_root if epic_root and not epic_read_root(repo_root).is_symlink() else None
     for other in report.elsewhere:
-        if epic_root is not None and other.resolve().is_relative_to(epic_root):
+        if shared is not None and other.resolve().is_relative_to(shared):
             if path:
                 elsewhere = True
                 typer.echo(
@@ -326,28 +329,19 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     from fr.artifacts.paths import epic_read_root
     from fr.artifacts.registry import placement_links
     from fr.artifacts.runner import run_migrations
-    from fr.epic.root import commit_epic
+    from fr.epic.root import commit_epic, to_tip
+    from fr.placement.quiet import branch_of
     from fr.settings import SettingsError
 
     def owned_below(top: Path) -> Callable[[Path], bool]:
         return lambda p: p.resolve().is_relative_to(top)
 
-    verb = "migrated" if yes else "would migrate"
-    top = _epic_root(repo_root)
-    assert top is not None
-    for link in placement_links(repo_root):  # anyone can push one: named, and nobody's failure
-        if link.is_relative_to(epic_read_root(repo_root)):
-            typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
-            if link == epic_read_root(repo_root):
-                return 0  # what is behind it is no epic
-    if not yes:
-        report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
-        for action in report.applied:
-            typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
-        return len(report.applied)
-    from fr.placement.quiet import branch_of
+    def refused(e: SettingsError) -> typer.Exit:
+        err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
+        return typer.Exit(2)
 
-    if branch_of(repo_root) is None:
+    verb = "migrated" if yes else "would migrate"
+    if yes and branch_of(repo_root) is None:
         # A detached checkout reads a temporary copy of the placement branch; the epic
         # root is written only from a checkout on a branch, where the reader and the writer
         # see the same worktree (review p1-r4), made by the write where there is none yet.
@@ -358,6 +352,23 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
             soft_wrap=True,
         )
         raise typer.Exit(2)
+    if yes:
+        try:
+            to_tip(repo_root)  # a link is judged as the remote has it, where it may be gone
+        except SettingsError as e:
+            raise refused(e) from e
+    for link in placement_links(repo_root):  # anyone can push one: named, and nobody's failure
+        if link.is_relative_to(epic_read_root(repo_root)):
+            typer.echo(f"  not migrated (epic root): {link} is a link; remove it")
+            if link == epic_read_root(repo_root):
+                return 0  # what is behind it is no epic
+    if not yes:
+        top = _epic_root(repo_root)
+        assert top is not None
+        report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
+        for action in report.applied:
+            typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
+        return len(report.applied)
     done: list[MigrationReport] = []
 
     def build(epic_root: Path) -> list[Path]:
@@ -371,8 +382,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     try:
         sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
     except SettingsError as e:
-        err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
-        raise typer.Exit(2) from e
+        raise refused(e) from e
     applied = done[0].applied if done else ()
     for action in applied:
         typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")

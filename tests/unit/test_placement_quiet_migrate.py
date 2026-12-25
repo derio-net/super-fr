@@ -412,7 +412,29 @@ def test_a_linked_epic_root_gives_no_way_into_another_feature(
     args = ["migrate", "artifacts", *(["--yes"] if yes else [])]
     result = CliRunner().invoke(app, args, env={**os.environ, "FR_REPO_ROOT": str(wt)})
     assert result.exit_code == 0 and "epics is a link" in result.output, result.output
+    assert "another feature's, not migrated here" in result.output  # review d-r35
     assert "migrated (epic root):" not in result.output.replace("not migrated (epic root):", "")
     assert theirs.read_text() == before
     with pytest.raises(EpicRootRefused, match="is a link"):
         commit_epic(wt, lambda top: [top / "x"], "m", retry=False)
+
+
+def test_a_linked_epic_root_is_judged_as_the_remote_has_it(
+    ws: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """Review d-r36: once somebody removed the link, nobody is told to remove it."""
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    wt, fr_root = ws
+    (fr_root / "epics").symlink_to("features")
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "a link")
+    git(fr_root, "push", "-q", "origin", "fr")
+    git(fr_root, "rm", "-q", "epics")
+    git(fr_root, "commit", "-qm", "no link")
+    git(fr_root, "push", "-q", "origin", "fr")
+    git(fr_root, "reset", "-q", "--hard", "HEAD^")
+    env = {**os.environ, "FR_REPO_ROOT": str(wt)}
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
+    assert result.exit_code == 0 and "is a link" not in result.output, result.output
