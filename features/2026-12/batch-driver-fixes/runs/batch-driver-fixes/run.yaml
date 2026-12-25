@@ -3,7 +3,7 @@ run: 2026-12-batch-driver-fixes
 workflow: fr-goal-light@2
 branch: feat/batch-driver-fixes
 started: '2026-12-25T02:18:02+00:00'
-cursor: spec-plan-review
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -123,8 +123,8 @@ steps:
         evidence:
           single-phase: phase 1
   spec-plan-review:
-    state: running
-    at: '2026-12-25T06:32:12+00:00'
+    state: done
+    at: '2026-12-25T06:46:45+00:00'
     units:
       step/spec-plan-review:
         attempts:
@@ -178,12 +178,22 @@ steps:
             - predecessor: 841b5f0bdee5141217fbff0c5992893a476eb8b0a703994085401e075e5229dc
               event: claim
               results: {}
+            receipt: 8a4d9407844bf433d581000f9410c579d7b58362da8244d2636c5f2f97264dd9
+            results:
+              spec: df51dff95466f2f90ee7c7957c40a69836759efcb979731fee1e476c7e15f572
           agent: DriverFixesSpecReview
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 331c795e-266e-4ec6-9b41-5081443494a4
+          returned: '2026-12-25T06:46:01+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: DriverFixesSpecReview
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14
   plan-review:
     state: pending
   implement:
