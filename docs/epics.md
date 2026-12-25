@@ -158,7 +158,8 @@ cannot. `--no-fetch` reads the charts as last fetched. In a devcontainer workspa
 command on the host, where git can reach the remote. The answer is one of three:
 
 - `epic: payments-rework#S2`. The issue is a child. That line is what its spec carries.
-  If a live spec already has the key, fr names that spec and its branch. Resume that work.
+  If a live spec already has the key, fr names that spec. Resume that work. Under quiet and
+  stealth fr also names the spec's branch, until the feature merges.
   fr also prints the `fr epic check` to run before you start.
 - `not an epic child`. Every chart was read and none lists the issue. Start an ordinary
   feature.
@@ -353,9 +354,9 @@ sub-feature that has an issue.
 
 `status` stores nothing. With `--offline` it prints `—` for a sub-feature that has an issue. A
 sub-feature with no issue shows `no issue`. A run belongs to the row of the spec it recorded,
-also when another feature holds that spec. `status` always prints every row. If fr cannot read
-a run file, or no feature holds its spec, it names the file and the reason on stderr. It does
-the same for a spec whose front matter or `epic:` key it cannot read. A sub-feature shown without a run may then have one.
+also when another feature holds that spec. If fr cannot read a run file, or no feature
+holds its spec, `status` still prints every row. It names the file and the reason on stderr.
+It does the same for a spec whose front matter or `epic:` key it cannot read. A sub-feature shown without a run may then have one.
 
 `close` refuses, with exit 2, while a sub-feature is not delivered, while a question is open,
 and for an epic with no sub-feature. Under `repo`, with `--yes` it also refuses in these
