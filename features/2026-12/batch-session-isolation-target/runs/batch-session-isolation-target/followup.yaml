@@ -1,3 +1,4 @@
 schema_version: 1
-none: 'The operator chose no step: a host without the new key behaves as before, and
-  tests run the launch line in real bash and zsh.'
+none: The operator chose no step. A host without the new key changes in one refusal
+  only (a named profile on an existing host worktree), and tests run the launch line
+  in real bash and zsh.
