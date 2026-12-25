@@ -98,7 +98,7 @@ rows:
     levels:
       unit:
       - super-fr:tests/unit/test_path_match.py#test_shared_paths_gives_the_pairwise_answer
-      - super-fr:tests/unit/test_path_match.py#test_shared_paths_never_compares_each_pair
+      - super-fr:tests/unit/test_path_match.py#test_shared_paths_looks_suffixes_up_instead_of_comparing_pairs
     status: ci
     notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: none

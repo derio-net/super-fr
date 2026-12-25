@@ -1,3 +1,3 @@
 schema_version: 1
 bump: patch
-summary: The triage board, Needs you now and fr triage queue list judge a label's adder, a cancelled-only red PR and a repo held under git ask as the driver does; issue references are checked before any forge read and forge errors print masked; the watch yields to a driver mid-iteration; every fr.commands module imports alone; the queue report scrolls on a phone; shared files are found by lookup
+summary: The triage board, Needs you now and fr triage queue list judge a label's adder, a cancelled-only red PR and a repo held under git ask as the driver does; issue references are checked before any forge read and forge errors print masked; the driver queues no PR on a label whose approval it refused to record (a push after the label); the watch yields to a driver mid-iteration; every fr.commands module imports alone; the queue report scrolls on a phone; shared files are found by lookup
