@@ -80,3 +80,8 @@ commands/triage_claim_cmd.py:115 and commands/triage_origins_cmd.py:141. Both ex
 ### d-r6-resolved · finding [out-of-scope] · resolves d-r6: The help of fr triage claim list and origins check says Always exits 0
 
 Older than this change. The operator is asked whether to fix it here or file it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-25T15:22:17+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A named plan is still judged by the product's format file when only origin/fr was fetched
+
+An unknown placement always reads the format from origin/fr-config, and names the fetch (exit 2) when it was not fetched. Pinned for a marker and for origin/fr alone.
