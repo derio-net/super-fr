@@ -314,14 +314,28 @@ its content:
 - Version 2: every `fr` install line is pinned, every GitHub or Gitea checkout sets
   `fetch-depth: 0`, and every GitLab job that installs `fr` gets `GIT_DEPTH: "0"`.
 
+A GitLab job is a top-level key that holds a mapping and is not one of GitLab's own keywords
+(`default`, `variables`, `include`, `stages`, `workflow`, `image`, `services`, `cache`,
+`before_script`, `after_script`, `spec`). It installs `fr` in each of these cases:
+
+- its own lines hold an install line.
+- a YAML alias or merge key brings one into its scripts.
+- the top-level `before_script:` or the one in `default:` holds one, and the job takes it. A
+  job does not take it if it or a job that it names in `extends:` has a `before_script:`, if
+  its `inherit: default:` is `false` or a list without `before_script`, or if it is a
+  `trigger:` job.
+
+A template that holds an install line is itself such a job. A job that only names it in
+`extends:` is not.
+
 A GitLab job gets `GIT_DEPTH` from its own `variables:`, from a YAML anchor or merge key,
 or from the nearest job of the file it names in `extends:` (the last one named first).
 Without any of these it gets the top-level `variables:`, unless its `inherit: variables:`
-is `false` or a list without `GIT_DEPTH`. A file that is not YAML is read line by line: the
-job's own `variables:`, else the top-level ones.
+is `false` or a list without `GIT_DEPTH`. A file that is not one YAML document is read line by
+line: the job's own `variables:`, else the top-level ones.
 
 `fr migrate artifacts --yes` (or the CLI-entry gate) moves a version 1 pipeline to
-version 2. It changes only those lines. `fr acceptance check` reports an error for each
+version 2. It changes only those lines. The depth goes into the job, never into `default:`. `fr acceptance check` reports an error for each
 version 1 pipeline at `HEAD`, and names `fr migrate artifacts --yes`.
 
 An install line written by hand can have flags before the quoted `fr` URL
@@ -332,7 +346,8 @@ continues on the next line, a line with a `#` after the URL that is not a commen
 every quote, a quoted flag with a `#` or an escaped quote, or a line with a quote that does
 not close. It also refuses a GitLab job that
 gets its whole `variables:` through a merge key and whose depth is not `0`: a `variables:`
-of the job's own would replace that whole mapping.
+of the job's own would replace that whole mapping. If the job merges a template that gets the
+depth, the job has the depth from there.
 
 Before it writes, the migration reads the new text beside the old one. It refuses, and
 writes nothing, when the new text is not version 2, or when the old text is YAML and the

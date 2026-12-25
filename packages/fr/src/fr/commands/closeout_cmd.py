@@ -690,9 +690,9 @@ def _owed_to_discharge(
     steps = {f"spec:{name}#step{n}": n for name in names for n in numbers}
     still = set(open_owed_ids(entries))
     found = {}
-    for e in entries:
-        if e.id in still and (n := steps.get(owed_key(e) or "")) is not None:
-            found[n] = e
+    for entry in entries:
+        if entry.id in still and (n := steps.get(owed_key(entry) or "")) is not None:
+            found[n] = entry
     return found, entries
 
 

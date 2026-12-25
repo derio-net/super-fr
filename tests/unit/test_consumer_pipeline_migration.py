@@ -785,3 +785,148 @@ def test_an_inherit_that_comes_through_extends_decides_for_the_job(
         f".base:\n  inherit:\n    variables: {said}\n\n.mid:\n  extends: .base\n\n"
     )
     assert _version_of(tmp_path, _gl(top, "  extends: .mid\n")) == version
+
+
+# --- which jobs get an install, and which top-level keys are no job ----------------------
+
+_BEFORE = "  before_script:\n" + _GL_INSTALL
+_REPORT = "acceptance-report:\n  stage: acceptance\n{body}  script:\n    - fr acceptance check\n"
+
+
+def _shared(top: str, body: str = "", rest: str = "") -> str:
+    """A GitLab pipeline whose job holds no install line of its own: *top* does."""
+    return _GL_HEAD + top + "\n" + _REPORT.format(body=body) + rest
+
+
+def _migrated(tmp_path: Path, text: str) -> str:
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _kind().read_version(path) == 1
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    assert _kind().read_version(path) == 2
+    return path.read_text()
+
+
+def _with_pin(text: str) -> str:
+    return text.replace(MAIN_SPAN, _pin().install_line())
+
+
+_DEPTH_BLOCK = f'  variables:\n    GIT_DEPTH: "0"{COMMENT}\n'
+
+_SHARED_TOPS = {
+    "default": "default:\n" + _BEFORE,
+    "global": "before_script:\n" + _GL_INSTALL,
+    "global-at-column-0": f"before_script:\n- {MAIN_SPAN}\n",
+    "default-through-an-anchor": (
+        f".install: &install\n  - {MAIN_SPAN}\n\ndefault:\n  before_script: *install\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("top", _SHARED_TOPS.values(), ids=_SHARED_TOPS)
+def test_a_shared_before_script_gives_each_job_that_takes_it_the_depth(
+    tmp_path: Path, top: str
+) -> None:
+    """The depth goes into the job: `default:` takes no `variables:`."""
+    rest = "\ntest:unit:\n  script:\n    - make\n"
+    text = _shared(top, rest=rest)
+    want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
+    want = want.replace("test:unit:\n", f"test:unit:\n{_DEPTH_BLOCK}")
+    assert _migrated(tmp_path, text) == want
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "  before_script: []\n",
+        "  inherit:\n    default: false\n",
+        "  inherit:\n    default: [image]\n",
+        "  extends: .own\n",
+        "  trigger: other/project\n",
+    ],
+    ids=["own-before-script", "inherit-false", "inherit-list-without-it", "a-parents", "trigger"],
+)
+def test_a_job_that_shuts_the_shared_before_script_out_needs_no_depth(
+    tmp_path: Path, body: str
+) -> None:
+    top = ".own:\n  before_script:\n    - make\n\n" + _SHARED_TOPS["default"]
+    text = _shared(top, rest=f"\nother:\n{body}  needs: []\n").replace(
+        "  stage: acceptance\n", '  stage: acceptance\n  variables:\n    GIT_DEPTH: "0"\n'
+    )
+    assert _migrated(tmp_path, text) == _with_pin(text)
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["  inherit:\n    default: [before_script]\n", "  inherit:\n    default: true\n"],
+    ids=["list-with-it", "true"],
+)
+def test_a_job_that_lets_the_shared_before_script_in_gets_the_depth(
+    tmp_path: Path, body: str
+) -> None:
+    assert _DEPTH_BLOCK in _migrated(tmp_path, _shared(_SHARED_TOPS["default"], body))
+
+
+@pytest.mark.parametrize("top", _SHARED_TOPS.values(), ids=_SHARED_TOPS)
+def test_a_pinned_shared_install_with_full_history_is_version_2(tmp_path: Path, top: str) -> None:
+    text = _with_pin(_shared(top, '  variables:\n    GIT_DEPTH: "0"\n'))
+    path = _seed(tmp_path, "gitlab-ci", text)
+    assert _kind().read_version(path) == 2
+    assert _migrate(tmp_path).ok
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize(
+    ("top", "body"),
+    [
+        (f".install: &install\n  - {MAIN_SPAN}\n", "  before_script: *install\n"),
+        (f".install: &install\n  - {MAIN_SPAN}\n", "  before_script:\n    - *install\n"),
+        (f".install: &install\n- {MAIN_SPAN}\n", "  before_script: *install\n"),
+        (f".x:\n  y: &install\n    before_script:\n      - {MAIN_SPAN}\n", "  <<: *install\n"),
+    ],
+    ids=["alias", "alias-in-a-list", "column-0-list", "merge-key"],
+)
+def test_an_install_that_an_alias_or_a_merge_key_brings_gives_the_job_the_depth(
+    tmp_path: Path, top: str, body: str
+) -> None:
+    after = _migrated(tmp_path, _shared(top, body))
+    assert _DEPTH_BLOCK in after[after.index("acceptance-report:") :]
+
+
+def test_a_template_with_the_install_gives_its_depth_to_the_jobs_that_take_it(
+    tmp_path: Path,
+) -> None:
+    """The template is edited, and the job that merges it gets the depth with the rest."""
+    text = _shared(".base: &base\n" + _BEFORE, "  <<: *base\n")
+    assert _migrated(tmp_path, text) == _with_pin(text).replace(
+        ".base: &base\n", f".base: &base\n{_DEPTH_BLOCK}"
+    )
+    text = _shared(".base:\n" + _BEFORE, "  extends: .base\n")
+    assert _migrated(tmp_path, text) == _with_pin(text).replace(
+        ".base:\n", f".base:\n{_DEPTH_BLOCK}"
+    )
+
+
+@pytest.mark.parametrize("key", ["image", "cache", "workflow", "spec", "default"])
+def test_a_top_level_keyword_with_a_mapping_is_no_job(tmp_path: Path, key: str) -> None:
+    top = f"{key}:\n  name: |\n    {MAIN_SPAN}\n"
+    text = _shared(top, "  before_script: []\n")
+    assert _migrated(tmp_path, text) == _with_pin(text)
+
+
+def test_a_text_that_is_no_yaml_document_puts_no_depth_under_default(tmp_path: Path) -> None:
+    """A `spec:` header makes two documents of the file, which the lines alone read."""
+    text = "spec:\n  inputs: {}\n---\n" + _shared(_SHARED_TOPS["default"])
+    want = _with_pin(text).replace("  stage: acceptance\n", f"  stage: acceptance\n{_DEPTH_BLOCK}")
+    assert _migrated(tmp_path, text) == want
+
+
+def test_a_long_line_at_column_0_is_read_in_linear_time() -> None:
+    from time import process_time
+
+    from fr.artifacts.pipeline_text import consumer_pipeline_facts
+
+    lines = ["a" + " " * 200_000 + "x", "a" + ":x" * 200_000, "a: " * 1 + ": " * 200_000]
+    start = process_time()
+    consumer_pipeline_facts("\n".join(lines), "gitlab-ci")
+    assert process_time() - start < 5

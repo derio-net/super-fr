@@ -4,8 +4,9 @@
 This module reads one as lines: the `consumer-pipeline` kind's owner and stamp reader
 (`fr.artifacts.registry`), its 1 -> 2 migration (`fr.artifacts.consumer_pipeline`), its
 validator and `fr acceptance check` all read the same facts, and the migration edits the
-same lines it read, leaving every other byte. Only the `GIT_DEPTH` a GitLab job gets is
-read through a YAML parser as well, because anchors, merge keys and `extends:` bring it.
+same lines it read, leaving every other byte. Only what a GitLab job gets from elsewhere is read
+through a YAML parser as well, because anchors, merge keys, `extends:` and `default:` bring
+its `GIT_DEPTH`, its other variables and its install.
 
 It is import-light on purpose (no runner, no git): the registry imports it.
 
@@ -14,12 +15,16 @@ It is import-light on purpose (no runner, no git): the registry imports it.
   holds `uses: …actions/checkout@…`; its block is the lines indented deeper than its
   `-`. It has full history when that block sets `fetch-depth: 0`.
 - **GitLab.** A file is the kind's when it has a top-level `acceptance-report:` job and
-  a super-fr install line. A job is a column-0 key; its block is the lines up to the next
-  column-0 key. A job holding an install line has full history when the `GIT_DEPTH` it
-  gets is `0`: its own, one an anchor or a merge key brings, the nearest of the jobs it
-  `extends:` (the last named first), else the top-level `variables:` unless its
-  `inherit: variables:` keeps them out. A text that is not YAML is read by its lines: the
-  job's own `variables:`, else the top-level ones.
+  a super-fr install line. A job is a column-0 key that holds a mapping and is none of
+  GitLab's own keywords; its block is the lines up to the next column-0 key. It gets an
+  install when its block holds one, when an alias or a merge key brings one into its
+  scripts, or when a `before_script:` that all jobs share holds one and the job takes it.
+  Such a job has full history when the `GIT_DEPTH` it gets is `0`: its own, one an anchor or
+  a merge key brings, the nearest of the jobs it `extends:` (the last named first), else the
+  top-level `variables:` unless its `inherit: variables:` keeps them out. A template that
+  holds the install is judged itself, and not the jobs that only `extends:` it. A text that
+  is not one YAML document is read by its lines: the job's own `variables:`, else the
+  top-level ones.
 """
 
 from __future__ import annotations
@@ -102,7 +107,13 @@ DEPTH_COMMENT = " # check judges merged rows against the default branch's histor
 
 _HEADER = re.compile(r"^name:\s*acceptance-report\s*(?:#.*)?$")
 _GITLAB_JOB = re.compile(r"^acceptance-report:\s*(?:#.*)?$")
-_TOP_KEY = re.compile(r"^(?P<key>[^\s#'\"][^:]*|\"[^\"]+\"|'[^']+'):(?:\s|$)")
+_TOP_KEY = re.compile(r"^(?P<key>(?!-\s)[^\s#'\"](?:[^:]|:(?=\S))*|\"[^\"]+\"|'[^']+'):(?:\s|$)")
+"""A column-0 key, colons in it included (`test:unit:`), and never an item of a list."""
+_GITLAB_KEYWORDS = frozenset(
+    "default variables include stages workflow image services cache before_script after_script "
+    "spec".split()
+)
+"""GitLab's top-level keys that are no job, whatever they hold."""
 _LIST_ITEM = re.compile(r"^(?P<indent>\s*)-(?:\s+|$)")
 _CHECKOUT_USES = re.compile(r"(?:^|\s)uses:\s*['\"]?\S*actions/checkout@")
 _FETCH_DEPTH = re.compile(
@@ -174,6 +185,9 @@ class GitlabJob:
     index: int
     end: int
     holds_install: bool
+    """An install line is in its own block."""
+    gets_install: bool
+    """It has an install line, its own or one that comes from elsewhere in the file."""
     variables_index: int | None
     variables_flow: bool
     depth_index: int | None
@@ -196,6 +210,9 @@ class PipelineFacts:
     depths: dict[str, str | None] | None = None
     """The `GIT_DEPTH` each GitLab job gets, read through YAML; None when the text is not
     YAML, and the lines alone are read."""
+    variables: dict[str, dict[Any, Any]] | None = None
+    """The variables but `GIT_DEPTH` in the mapping of each GitLab job that has `variables:`,
+    merge keys and aliases resolved; None when `depths` is."""
 
     def job_full(self, job: GitlabJob) -> bool:
         if self.depths is not None and job.name in self.depths:
@@ -207,7 +224,7 @@ class PipelineFacts:
         """Human names of the checkout steps or jobs lacking full history (R3)."""
         if self.ci_type == "gitlab-ci":
             return tuple(
-                f"job {j.name}" for j in self.jobs if j.holds_install and not self.job_full(j)
+                f"job {j.name}" for j in self.jobs if j.gets_install and not self.job_full(j)
             )
         return tuple(step.name() for step in self.checkouts if not step.full)
 
@@ -237,18 +254,13 @@ def consumer_pipeline_facts(text: str, ci_type: str) -> PipelineFacts:
         if not line.lstrip().startswith("#") and SUPER_FR_LINE.search(line)
     )
     if ci_type == "gitlab-ci":
-        parsed = _gitlab_depths(text)
-        jobs, top_depth = _gitlab_jobs(lines, {i.index for i in installs})
-        if parsed is not None:
-            depths, with_variables = parsed
-            jobs = tuple(
-                replace(j, merged_variables=j.variables_index is None and j.name in with_variables)
-                for j in jobs
-            )
+        read = _read_gitlab(text)
+        jobs, top_depth = _gitlab_jobs(lines, {i.index for i in installs}, read)
         owned = bool(installs) and any(_GITLAB_JOB.match(line) for line in lines)
         return PipelineFacts(
             ci_type, lines, owned, installs, (), jobs, top_depth,
-            depths if parsed is not None else None,
+            read.depths if read is not None else None,
+            read.variables if read is not None else None,
         )  # fmt: skip
     owned = bool(installs) and any(_HEADER.match(line) for line in lines)
     return PipelineFacts(ci_type, lines, owned, installs, _checkouts(lines), (), None)
@@ -361,24 +373,40 @@ def _variables(lines: tuple[str, ...], start: int, end: int, key_indent: int | N
     return None, False, None, None
 
 
+@dataclass(frozen=True)
+class _GitlabYaml:
+    """What YAML reads in a GitLab pipeline, by top-level key."""
+
+    depths: dict[str, str | None]
+    """Each key that holds a mapping -> the `GIT_DEPTH` it gets as a job."""
+    variables: dict[str, dict[Any, Any]]
+    """`PipelineFacts.variables`."""
+    installs: frozenset[str]
+    """The jobs with an install in their scripts, their own or a shared one they take."""
+    others: frozenset[str]
+    """The keys that hold no mapping."""
+
+
 def _gitlab_jobs(
-    lines: tuple[str, ...], install_indices: set[int]
+    lines: tuple[str, ...], install_indices: set[int], read: _GitlabYaml | None
 ) -> tuple[tuple[GitlabJob, ...], str | None]:
     tops = [
-        (i, m["key"].strip("'\""))
+        (i, m["key"].strip().strip("'\""))
         for i, line in enumerate(lines)
         if (m := _TOP_KEY.match(line)) is not None
     ]
     jobs: list[GitlabJob] = []
     top_depth: str | None = None
+    # read by lines alone: whether a shared `before_script:` has an install, and who takes it
+    shared = False
+    takers: set[str] = set()
     for n, (i, name) in enumerate(tops):
         end = tops[n + 1][0] if n + 1 < len(tops) else len(lines)
         while end - 1 > i and _blank_or_comment(lines[end - 1]):
             end -= 1
-        child = next(
-            (_indent(lines[j]) for j in range(i + 1, end) if not _blank_or_comment(lines[j])),
-            None,
-        )
+        first = next((j for j in range(i + 1, end) if not _blank_or_comment(lines[j])), None)
+        child = None if first is None else _indent(lines[first])
+        holds = any(i < k < end for k in install_indices)
         if name == "variables":
             rest = lines[i].split(":", 1)[1].split("#", 1)[0].strip()
             if rest:
@@ -390,22 +418,44 @@ def _gitlab_jobs(
                     if dm is not None:
                         top_depth = dm["value"]
                         break
+        if name in _GITLAB_KEYWORDS:
+            shared = shared or (holds and name in ("default", "before_script"))
             continue
+        if read is not None and name in read.others:
+            continue
+        if read is None and first is not None and _LIST_ITEM.match(lines[first]):
+            continue
+        if (
+            read is None
+            and not name.startswith(".")
+            and not any(
+                _indent(lines[j]) == child and _NO_SHARED.match(lines[j]) for j in range(i + 1, end)
+            )
+        ):
+            takers.add(name)
         var_index, flow, depth_index, depth = _variables(lines, i + 1, end, child)
         jobs.append(
             GitlabJob(
                 name=name,
                 index=i,
                 end=end,
-                holds_install=any(i < k < end for k in install_indices),
+                holds_install=holds,
+                gets_install=holds or (read is not None and name in read.installs),
                 variables_index=var_index,
                 variables_flow=flow,
                 depth_index=depth_index,
                 depth=depth,
+                merged_variables=var_index is None and read is not None and name in read.variables,
             )
         )
+    if read is None and shared:
+        jobs = [replace(j, gets_install=j.holds_install or j.name in takers) for j in jobs]
     return tuple(jobs), top_depth
 
+
+_NO_SHARED = re.compile(r"\s*(?:before_script|trigger):(?:\s|$)")
+"""A line of a job that takes no `before_script:` all jobs share: it has its own, or it starts
+another pipeline and runs no script."""
 
 _UNSET = object()
 
@@ -462,23 +512,44 @@ def _nearest(
     return out
 
 
-def _inherit(job: dict[Any, Any]) -> object:
-    inherit = job.get("inherit")
-    if isinstance(inherit, dict) and "variables" in inherit:
-        return inherit["variables"]
-    return _UNSET
+def _inherit(what: str) -> Callable[[dict[Any, Any]], object]:
+    """What a job's `inherit:` says of *what*, `default` or `variables`."""
+
+    def read(job: dict[Any, Any]) -> object:
+        inherit = job.get("inherit")
+        return inherit[what] if isinstance(inherit, dict) and what in inherit else _UNSET
+
+    return read
 
 
-def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
-    """`({job: the GIT_DEPTH it gets}, {jobs whose mapping holds variables:})`, read through
-    YAML with merge keys and aliases resolved and unknown tags (`!reference`) read as nothing.
-    None when the text is not a YAML mapping."""
+def _lets_in(inherit: object, key: str) -> bool:
+    return inherit is _UNSET or inherit is True or (isinstance(inherit, list) and key in inherit)
+
+
+def _installs(script: object) -> bool:
+    """Whether *script*, a string or a list that may hold lists, has a super-fr install."""
+    if isinstance(script, list):
+        return any(_installs(part) for part in script)
+    return isinstance(script, str) and any(
+        SUPER_FR_LINE.search(line)
+        for line in script.split("\n")
+        if not line.lstrip().startswith("#")
+    )
+
+
+def _read_gitlab(text: str) -> _GitlabYaml | None:
+    """*text* read through YAML with merge keys and aliases resolved, unknown tags
+    (`!reference`) read as nothing and dates as text, which no calendar has to have. None when
+    it is not a YAML mapping."""
     import yaml
 
     from fr.yamlio import load_foreign
 
     class Loader(yaml.SafeLoader):
-        pass
+        yaml_implicit_resolvers = {
+            first: [(tag, form) for tag, form in known if not tag.endswith(":timestamp")]
+            for first, known in yaml.SafeLoader.yaml_implicit_resolvers.items()
+        }
 
     Loader.add_multi_constructor("!", lambda loader, suffix, node: None)  # type: ignore[no-untyped-call]
     try:
@@ -487,23 +558,36 @@ def _gitlab_depths(text: str) -> tuple[dict[str, str | None], set[str]] | None:
         return None
     if not isinstance(doc, dict):
         return None
+    doc = {str(name): value for name, value in doc.items()}
     top = _depth_in(doc.get("variables"))
-    depths: dict[str, str | None] = {}
-    with_variables: set[str] = set()
+    default = doc.get("default")
+    shared = _installs(doc.get("before_script")) or (
+        isinstance(default, dict) and _installs(default.get("before_script"))
+    )
     jobs = _parents_first(doc)
-    owns = _nearest(doc, jobs, lambda j: _depth_in(j.get("variables")))
-    inherits = _nearest(doc, jobs, _inherit)
+    depths_set = _nearest(doc, jobs, lambda j: _depth_in(j.get("variables")))
+    lets_variables = _nearest(doc, jobs, _inherit("variables"))
+    lets_default = _nearest(doc, jobs, _inherit("default"))
+    # its own `before_script:` replaces the shared one; a `trigger:` job runs no script
+    shuts = _nearest(
+        doc, jobs, lambda j: True if "before_script" in j or "trigger" in j else _UNSET
+    )
+    depths: dict[str, str | None] = {}
+    variables: dict[str, dict[Any, Any]] = {}
+    installs: set[str] = set()
     for name in jobs:
-        if "variables" in doc[name]:
-            with_variables.add(name)
-        if owns[name] is not _UNSET:
-            depths[name] = cast("str | None", owns[name])
-            continue
-        inherit = inherits[name]
-        takes = (
-            inherit is _UNSET
-            or inherit is True
-            or (isinstance(inherit, list) and "GIT_DEPTH" in inherit)
-        )
-        depths[name] = cast("str | None", top) if takes and top is not _UNSET else None
-    return depths, with_variables
+        job = doc[name]
+        if "variables" in job:
+            own = job["variables"] if isinstance(job["variables"], dict) else {}
+            variables[name] = {k: v for k, v in own.items() if k != "GIT_DEPTH"}
+        takes = not name.startswith(".") and shuts[name] is _UNSET
+        if any(_installs(job.get(s)) for s in ("before_script", "script", "after_script")) or (
+            shared and takes and _lets_in(lets_default[name], "before_script")
+        ):
+            installs.add(name)
+        depth = depths_set[name]
+        if depth is _UNSET and _lets_in(lets_variables[name], "GIT_DEPTH"):
+            depth = top
+        depths[name] = None if depth is _UNSET else cast("str | None", depth)
+    others = frozenset(name for name in doc if name not in depths)
+    return _GitlabYaml(depths, variables, frozenset(installs), others)

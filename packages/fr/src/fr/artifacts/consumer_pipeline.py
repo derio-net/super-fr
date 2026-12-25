@@ -9,8 +9,9 @@ changes only what the kind's version reads (`fr.artifacts.pipeline_text`):
   every other byte: its indentation, key or list marker, flags and the command after the
   URL; a line already pinned stays as it is;
 - each GitHub or Gitea `actions/checkout` step gets `fetch-depth: 0` (inside its
-  `with:`, which is added when absent), and each GitLab job holding an install line
-  gets `GIT_DEPTH: "0"` in its own `variables:` (added after `stage:`/`image:`).
+  `with:`, which is added when absent), and each GitLab job that gets an install line
+  gets `GIT_DEPTH: "0"` in its own `variables:` (added after `stage:`/`image:`), unless a
+  template it merges has it by then.
 
 The pin is resolved once, and only when a line is unpinned. Every refusal fires before a
 byte moves: a tag that cannot be read, or an edit the line model cannot place (a `with:`
@@ -25,6 +26,7 @@ before it is written (`_checked`), and an edit that changes anything else is ref
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -98,11 +100,7 @@ def _checkout_edit(step: CheckoutStep, rel: str, lines: list[str]) -> dict[int, 
     return {step.index: [pad + "with:", pad + "  fetch-depth: 0" + DEPTH_COMMENT]}
 
 
-def _gitlab_edit(
-    facts: PipelineFacts, job: GitlabJob, rel: str, lines: list[str]
-) -> dict[int, list[str]]:
-    if not job.holds_install or facts.job_full(job):
-        return {}
+def _gitlab_edit(job: GitlabJob, rel: str, lines: list[str]) -> dict[int, list[str]]:
     if job.variables_flow:
         raise ValueError(_ways_out(rel, f"job {job.name} (`variables:` in flow style)"))
     if job.merged_variables:
@@ -158,20 +156,13 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
     facts = facts_of_file(path, text)
     if facts is None or not facts.owned:
         raise ValueError(f"{rel}: not a consumer pipeline fr scaffolded")
-    raw = split_lines(text)
-    endings = [line[len(line.rstrip("\r\n")) :] for line in raw]
-    lines = [line.rstrip("\r\n") for line in raw]
-    newline = next((e for e in endings if e), "\n")
-    inserts: dict[int, list[str]] = {}
-    if facts.ci_type == "gitlab-ci":
-        for job in facts.jobs:
-            inserts.update(_gitlab_edit(facts, job, rel, lines))
-    else:
-        for step in facts.checkouts:
-            inserts.update(_checkout_edit(step, rel, lines))
+    deep, now = _deepened(path, text, rel, facts)
     pin = _resolve_pin() if facts.unpinned else None
     if pin is not None:
-        for inst in facts.installs:
+        lines, endings = _lines(deep)
+        # The depth adds no install line, so the two readings hold the same ones in order; the
+        # operator is told the line of the file as it is.
+        for told, inst in zip(facts.installs, now.installs, strict=True):
             if inst.pinned:
                 continue
             pinned = _pinned_line(lines[inst.index], pin)
@@ -179,25 +170,74 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
                 raise ValueError(
                     _ways_out(
                         rel,
-                        f"the fr install at line {inst.index + 1} (not a one-line "
+                        f"the fr install at line {told.index + 1} (not a one-line "
                         '`uv tool install … "git+…"` command with nothing but a comment after '
                         "a `#`)",
                     )
                 )
             lines[inst.index] = pinned
-    out: list[str] = []
-    for i, line in enumerate(lines):
-        out.append(line + endings[i])
-        for extra in inserts.get(i, []):
-            if not endings[i]:  # the last line had no newline: give it one first
-                out[-1] = line + newline
-                endings[i] = newline
-            out.append(extra + newline)
-    new = "".join(out)
-    if new == text:
+        deep = _joined(lines, endings, {})
+    if deep == text:
         return None
-    _checked(path, text, new, rel, pin)
-    return new
+    _checked(path, text, deep, rel, pin)
+    return deep
+
+
+def _lines(text: str) -> tuple[list[str], list[str]]:
+    """The lines of *text* and the ending of each."""
+    raw = split_lines(text)
+    lines = [line.rstrip("\r\n") for line in raw]
+    return lines, [line[len(kept) :] for line, kept in zip(raw, lines)]
+
+
+def _joined(lines: list[str], endings: list[str], inserts: dict[int, list[str]]) -> str:
+    """The text of *lines*, with the new lines of *inserts* after the line of each index."""
+    newline = next((e for e in endings if e), "\n")
+    out: list[str] = []
+    for i, (line, ending) in enumerate(zip(lines, endings)):
+        added = inserts.get(i, [])
+        # a last line that had no newline gets one before what is added after it
+        out += [line, ending or (newline if added else "")]
+        out += [extra + newline for extra in added]
+    return "".join(out)
+
+
+_ROUNDS: tuple[Callable[[GitlabJob], bool], ...] = (
+    lambda job: job.holds_install and not job.merged_variables,
+    lambda job: not job.merged_variables,
+    lambda job: True,
+)
+"""Which of the shallow GitLab jobs each reading edits. The jobs with an install line of their
+own come first, for one may be the template another merges; a job that takes its variables whole
+from a template comes last, when that one has its depth."""
+
+
+def _deepened(path: Path, text: str, rel: str, facts: PipelineFacts) -> tuple[str, PipelineFacts]:
+    """*text* with full history for each checkout and job that lacks it, and its facts."""
+    if facts.ci_type != "gitlab-ci":
+        lines, endings = _lines(text)
+        inserts: dict[int, list[str]] = {}
+        for step in facts.checkouts:
+            inserts.update(_checkout_edit(step, rel, lines))
+        text = _joined(lines, endings, inserts)
+        return text, _facts(path, text)
+    for ready in _ROUNDS:
+        jobs = [j for j in facts.jobs if j.gets_install and not facts.job_full(j) and ready(j)]
+        if not jobs:
+            continue
+        lines, endings = _lines(text)
+        inserts = {}
+        for job in jobs:
+            inserts.update(_gitlab_edit(job, rel, lines))
+        text = _joined(lines, endings, inserts)
+        facts = _facts(path, text)
+    return text, facts
+
+
+def _facts(path: Path, text: str) -> PipelineFacts:
+    facts = facts_of_file(path, text)
+    assert facts is not None  # `path` is a scaffold path: it had facts before
+    return facts
 
 
 def _pinned_line(line: str, pin: FrPin) -> str | None:
@@ -209,8 +249,8 @@ def _pinned_line(line: str, pin: FrPin) -> str | None:
 
 def _checked(path: Path, text: str, new: str, rel: str, pin: FrPin | None) -> None:
     """Refuse the edited text *new* unless it reads as version 2 and, when *text* is YAML, is
-    YAML that says the same but for the edit. The nodes are compared, not their values: a date
-    no calendar has or an unknown tag hides nothing."""
+    YAML that says the same but for the edit. The nodes are
+    compared, not their values: a date no calendar has or an unknown tag hides nothing."""
     import yaml
 
     from fr.yamlio import compose_foreign
@@ -237,8 +277,8 @@ def _checked(path: Path, text: str, new: str, rel: str, pin: FrPin | None) -> No
                     "a key written twice)",
                 )
             )
-    facts = facts_of_file(path, new)
-    if facts is None or facts.version != 2:
+    facts = _facts(path, new)
+    if facts.version != 2:
         raise ValueError(
             _ways_out(rel, "the pipeline (the result would still lack a pin or full history)")
         )
