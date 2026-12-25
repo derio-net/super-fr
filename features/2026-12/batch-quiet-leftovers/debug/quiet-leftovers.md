@@ -315,3 +315,8 @@ Older than this branch. The fix is in the branch already (one line, with a test)
 ### d-r27-resolved · finding [fixed] · resolves d-r27: Four more state-ref refusals printed the --remote URL with its token
 
 Masked in every message of state_ref.py. Pinned by test_no_refusal_holds_the_remotes_credential.
+
+<!-- fr:journal kind=finding scope=debug id=d-r24-resolved-2 created=2026-12-25T09:02:25+00:00 state=fixed resolves=d-r24 answered_by=operator -->
+### d-r24-resolved-2 · finding [fixed] · resolves d-r24: fr isolation status --push-check prints git remote -v with a token
+
+The operator chose to keep the fix here: push_check masks URL credentials. Pinned by test_push_check_lists_the_remotes_without_a_credential.
