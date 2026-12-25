@@ -117,8 +117,10 @@ preview of a run that has a plan works.
 For a planless fix the walk has fewer: it asks each open step, records the answers, and asks
 you to confirm `fr gate pass`. It keeps no artifact pin, asks no `git.push` question, opens no
 housekeeping PR and does not close the feature out. Under `repo` its records are commits in your
-checkout, and landing them is up to you. Under quiet it pushes each record to the artifact
-branch at once. After the last gate, close out with `fr closeout feature --feature <branch>`.
+checkout, and landing them is up to you; after the last gate, `fr pickup --run <id>` prints how
+to close out. Under quiet it pushes each record to the artifact branch at once; after the last
+gate, close out with `fr closeout feature --feature <branch>`. Under stealth no tester step of a
+planless fix can pass, because nothing is published on the PR that it could be checked against.
 
 For a run that has a plan, the walker takes the next held tester instance and runs seven stages:
 

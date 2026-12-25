@@ -329,12 +329,17 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     """The tester instance this walk is for: the run's first owed instance in R3's order,
     refused while an earlier one it owes is unpassed. None: the run owes no tester instance."""
     from fr.gates import gate_of, ordered_instances
+    from fr.placement.forge_guard import in_stealth
     from fr.run.followup import ops_post_route
     from fr.triage.approval import marker_writer, read_lifecycle_markers
     from fr.triage.label_trust import TrustReader
     from fr.verification.exit import run_exit
     from fr.verification.labels import walker_command
-    from fr.verification.lifecycle import ObligationsUnknownError, missing_post
+    from fr.verification.lifecycle import (
+        ObligationsUnknownError,
+        missing_post,
+        stealth_unpublished,
+    )
 
     run = w.state.run
     try:
@@ -344,6 +349,8 @@ def _instance(w: PostWalk, landing: str, digest: str) -> str | None:
     except ObligationsUnknownError as exc:
         raise PostWalkError(f"PR #{w.pr}: {exc}; nothing can pass them") from exc
     published = life.owed.get(run)
+    if published is None and in_stealth(w.root):
+        raise PostWalkError(stealth_unpublished(run, w.pr))
     if published is None or published.digest != digest:
         raise PostWalkError(
             f"run {run}'s reviewed obligations are not the ones published on PR #{w.pr}: "

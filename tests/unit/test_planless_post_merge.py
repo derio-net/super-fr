@@ -223,6 +223,23 @@ def test_a_journal_entry_without_this_hosts_receipt_passes_nothing(
     assert _passed(fake)
 
 
+@pytest.mark.parametrize("stealth", [True, False])
+def test_a_walk_with_nothing_published_says_whether_delivering_again_helps(
+    tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch, stealth: bool
+) -> None:
+    from fr.tester.post import PostWalkError
+
+    root, _ = tester
+    fake = _forge(root, ["gate:tester"])
+    monkeypatch.setattr(fake, "list_issue_comments", lambda *a: [])
+    monkeypatch.setattr("fr.placement.forge_guard.in_stealth", lambda root: stealth)
+    with pytest.raises(PostWalkError) as refused:
+        _walk(root, fake, monkeypatch, "ran all replicas ready")
+    said = str(refused.value)
+    assert ("publishes nothing under stealth" in said) is stealth, said
+    assert ("deliver it again" in said) is not stealth, said
+
+
 def test_the_walker_refuses_a_journal_it_cannot_read(
     tester: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
