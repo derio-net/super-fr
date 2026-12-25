@@ -55,3 +55,8 @@ The operator answered one form: fix all six in one PR; #2094 covers selection, t
 ### gitlab-gate-acting-resolved · finding [out-of-scope] · resolves gitlab-gate-acting: GitLab has no settle, checks, labels, comments or post-merge support for fr ops gate and fr pr settle
 
 The operator chose to file it as a follow-up issue (scope-answers).
+
+<!-- fr:journal kind=finding scope=debug id=bare-url-callers-resolved created=2026-12-25T10:52:35+00:00 state=open resolves=bare-url-callers out_of_scope=true answered_by=operator -->
+### bare-url-callers-resolved · finding [out-of-scope] · resolves bare-url-callers: gate_cmd, release_cmd and dod_cmd also choose the forge from a rebuilt bare URL
+
+The operator chose to file it as a follow-up issue (scope-answers).
