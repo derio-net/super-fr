@@ -82,6 +82,8 @@ _ALLOWED_READS = {
     ("queue_exec.py", "_resolve"),
     ("queue_exec.py", "_combine"),
     ("queue_exec.py", "_build"),
+    # super-fr#2081: the landing proof makes the build's merge again, through the same `Regen`
+    ("queue_exec.py", "_trees_unproven"),
     ("queue_exec.py", "_run_version"),
     # the wave driver (#1520): the executor's ports record (`mirrors=`, run by `run_mirror`
     # in queue_exec) and the conflict hand-back's presence test and brief text

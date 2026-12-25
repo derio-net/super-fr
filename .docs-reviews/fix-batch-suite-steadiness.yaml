@@ -1,0 +1,3 @@
+reviewed: 2026-12-24
+pages:
+  docs/reference/workflow-shapes.md: "still true after code_tree hashes its listing as a stream and a deletion counts no later than the index's last write (#1980, #2210): the page describes suite reuse on an unchanged code tree, and the tree's hash is the same"

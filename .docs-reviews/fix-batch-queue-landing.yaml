@@ -1,0 +1,6 @@
+reviewed: 2026-12-24
+pages:
+  docs/explainers/fr-isolation.md: "still true after a helper that reads whether a ruleset blocks force-pushes; what protects the configuration branch is unchanged"
+  docs/explainers/fr-triage.md: "still true after the queue's landing proof, cancelled re-run and force-push rule, which the wave driver page describes"
+  docs/herdr-control-sessions.md: "still true after the driver learned to re-run a combination's cancelled CI; no session command changed"
+  docs/reference/cli.md: "still true after queue add reads every collected PR; no command, option or help line changed"

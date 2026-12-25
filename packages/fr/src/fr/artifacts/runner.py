@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fr.artifacts import root_rename
+from fr.artifacts.paths import one_reader_layout
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     PRE_FRAMEWORK_VERSION,
@@ -405,11 +406,12 @@ def plan_migrations(
     """
     reg = registry if registry is not None else MIGRATIONS
     actions: list[PlannedAction] = list(_rename_actions(root_rename.plan(repo_root)))
-    owned = own_feature(repo_root)
-    for name, kind in _ordered_kinds(reg):
-        for path in filter(owned, iter_paths_of(repo_root, kind)):
-            actions.extend(_actions_for(reg, name, kind, path)[0])
-    actions.extend(t.action for t in _scan_extra(repo_root, reg).repairable)
+    with one_reader_layout():
+        owned = own_feature(repo_root)
+        for name, kind in _ordered_kinds(reg):
+            for path in filter(owned, iter_paths_of(repo_root, kind)):
+                actions.extend(_actions_for(reg, name, kind, path)[0])
+        actions.extend(t.action for t in _scan_extra(repo_root, reg).repairable)
     return tuple(actions)
 
 
@@ -451,16 +453,17 @@ def is_stale(repo_root: Path, *, registry: MigrationRegistry | None = None) -> b
     reg = registry if registry is not None else MIGRATIONS
     if root_rename.is_pending(repo_root):
         return True  # R48: a tree still below the old root is stale, whatever its stamps
-    owned = own_feature(repo_root)
-    for name, kind in _ordered_kinds(reg):
-        for path in filter(owned, iter_paths_of(repo_root, kind)):
-            actions, failures = _actions_for(reg, name, kind, path)
-            if actions or failures:
-                return True
-    # An extra-locator path counts only when it is repairable: one whose
-    # predicate or rewrite check raises is reported by `fr migrate artifacts`
-    # and holds nothing (spec 2026-11-12-remove-vk-compat R12).
-    return bool(_scan_extra(repo_root, reg, first_only=True).repairable)
+    with one_reader_layout():
+        owned = own_feature(repo_root)
+        for name, kind in _ordered_kinds(reg):
+            for path in filter(owned, iter_paths_of(repo_root, kind)):
+                actions, failures = _actions_for(reg, name, kind, path)
+                if actions or failures:
+                    return True
+        # An extra-locator path counts only when it is repairable: one whose
+        # predicate or rewrite check raises is reported by `fr migrate artifacts`
+        # and holds nothing (spec 2026-11-12-remove-vk-compat R12).
+        return bool(_scan_extra(repo_root, reg, first_only=True).repairable)
 
 
 def inspection_failures(
@@ -476,12 +479,13 @@ def inspection_failures(
     """
     reg = registry if registry is not None else MIGRATIONS
     failures: list[FailedAction] = []
-    owned = own_feature(repo_root)
-    for name, kind in _ordered_kinds(reg):
-        # Live paths only: an extra-locator (archived) path never makes the
-        # tree stale, so it can never be why the gate refuses.
-        for path in filter(owned, iter_paths_of(repo_root, kind)):
-            failures.extend(_actions_for(reg, name, kind, path)[1])
+    with one_reader_layout():
+        owned = own_feature(repo_root)
+        for name, kind in _ordered_kinds(reg):
+            # Live paths only: an extra-locator (archived) path never makes the
+            # tree stale, so it can never be why the gate refuses.
+            for path in filter(owned, iter_paths_of(repo_root, kind)):
+                failures.extend(_actions_for(reg, name, kind, path)[1])
     return tuple(failures)
 
 
@@ -734,68 +738,73 @@ def run_migrations(
     planned: list[tuple[str, ArtifactKind, Path, list[PlannedAction]]] = []
     failed: list[FailedAction] = []
     elsewhere: list[Path] = []
-    owned_given = owned
-    # *owned* replaces this checkout's own artifacts with another set: the shared epic
-    # root, which `fr migrate artifacts` migrates through its own writer (spec
-    # 2026-12-09-epics-off-repo R14).
-    owned = owned if owned is not None else own_feature(repo_root)
-    wanted = {p.resolve() for p in only} if only is not None else None
-    found: set[Path] = set()
+    with one_reader_layout() as read_again:
+        owned_given = owned
+        # *owned* replaces this checkout's own artifacts with another set: the shared epic
+        # root, which `fr migrate artifacts` migrates through its own writer (spec
+        # 2026-12-09-epics-off-repo R14).
+        owned = owned if owned is not None else own_feature(repo_root)
+        wanted = {p.resolve() for p in only} if only is not None else None
+        found: set[Path] = set()
 
-    # The root rename (spec 2026-12-09-quiet-cutover R48) is a step of the whole tree, run
-    # before the per-kind chains and all or nothing: one refusal holds every move and every
-    # chain, so no chain rewrites a file the rename would then refuse to carry. A `--path`
-    # run (*only*) and the epic root's own run (*owned*) leave it alone.
-    renamed: list[PlannedAction] = []
-    if wanted is None and owned_given is None:
-        rename = root_rename.plan(repo_root, veto)
-        if rename.refusals:
-            return MigrationReport(dry_run=dry_run, failed=_distinct(_rename_failures(rename)))
-        renamed = list(_rename_actions(rename))
-        if not dry_run and rename.moves:
-            root_rename.apply(rename)
+        # The root rename (spec 2026-12-09-quiet-cutover R48) is a step of the whole tree, run
+        # before the per-kind chains and all or nothing: one refusal holds every move and every
+        # chain, so no chain rewrites a file the rename would then refuse to carry. A `--path`
+        # run (*only*) and the epic root's own run (*owned*) leave it alone.
+        renamed: list[PlannedAction] = []
+        if wanted is None and owned_given is None:
+            rename = root_rename.plan(repo_root, veto)
+            if rename.refusals:
+                return MigrationReport(dry_run=dry_run, failed=_distinct(_rename_failures(rename)))
+            renamed = list(_rename_actions(rename))
+            if not dry_run and rename.moves:
+                root_rename.apply(rename)
+                read_again()  # what was read before the files moved names their old places
+                owned = own_feature(repo_root)
 
-    for name, kind in _ordered_kinds(reg):
-        for path in iter_paths_of(repo_root, kind):
-            if wanted is not None:
-                if path.resolve() not in wanted:
+        for name, kind in _ordered_kinds(reg):
+            for path in iter_paths_of(repo_root, kind):
+                if wanted is not None:
+                    if path.resolve() not in wanted:
+                        continue
+                    found.add(path.resolve())
+                if not owned(path):
+                    if _actions_for(reg, name, kind, path)[0]:
+                        elsewhere.append(path)
                     continue
-                found.add(path.resolve())
-            if not owned(path):
-                if _actions_for(reg, name, kind, path)[0]:
-                    elsewhere.append(path)
-                continue
-            actions, planning_failures = _actions_for(reg, name, kind, path)
-            failed.extend(planning_failures)
-            if not actions:
-                continue
-            held = _held(reg, name, path, actions, veto) if veto is not None else None
-            if held is not None:
-                failed.append(FailedAction(name, path, f"{name} migration held back", held))
-                continue
-            planned.append((name, kind, path, actions))
+                actions, planning_failures = _actions_for(reg, name, kind, path)
+                failed.extend(planning_failures)
+                if not actions:
+                    continue
+                held = _held(reg, name, path, actions, veto) if veto is not None else None
+                if held is not None:
+                    failed.append(FailedAction(name, path, f"{name} migration held back", held))
+                    continue
+                planned.append((name, kind, path, actions))
 
-    if wanted is not None:
-        _refuse_a_partial_run(reg, planned, wanted - found)
+        if wanted is not None:
+            _refuse_a_partial_run(reg, planned, wanted - found)
 
-    # Extra-locator paths (the archive): repair-only, held by the veto like any
-    # path, and an unrepairable one reported apart from `failed` (R12). A `--path` run
-    # reads none of it.
-    scan = _scan_extra(repo_root, reg) if wanted is None else _ExtraScan((), ())
-    unrepairable: list[FailedAction] = list(scan.unrepairable)
-    extra: list[_ExtraTarget] = []
-    for target in scan.repairable:
-        held = (
-            _held(reg, target.name, target.path, [target.action], veto)
-            if veto is not None
-            else None
-        )
-        if held is not None:
-            failed.append(
-                FailedAction(target.name, target.path, f"{target.name} migration held back", held)
+        # Extra-locator paths (the archive): repair-only, held by the veto like any
+        # path, and an unrepairable one reported apart from `failed` (R12). A `--path` run
+        # reads none of it.
+        scan = _scan_extra(repo_root, reg) if wanted is None else _ExtraScan((), ())
+        unrepairable: list[FailedAction] = list(scan.unrepairable)
+        extra: list[_ExtraTarget] = []
+        for target in scan.repairable:
+            held = (
+                _held(reg, target.name, target.path, [target.action], veto)
+                if veto is not None
+                else None
             )
-            continue
-        extra.append(target)
+            if held is not None:
+                failed.append(
+                    FailedAction(
+                        target.name, target.path, f"{target.name} migration held back", held
+                    )
+                )
+                continue
+            extra.append(target)
 
     if dry_run:
         return MigrationReport(

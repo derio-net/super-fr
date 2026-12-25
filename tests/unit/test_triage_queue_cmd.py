@@ -299,6 +299,45 @@ def test_a_linked_fork_or_foreign_pr_is_still_refused(
     assert (tmp_path / "judgements.yaml").read_bytes() == before
 
 
+@pytest.mark.parametrize("held", ["judged_prs", "gated_prs"])
+def test_a_pr_only_the_judged_or_gated_list_holds_is_known(
+    monkeypatch: Any, tmp_path: Path, held: str
+) -> None:
+    """super-fr#1894: collect files a PR in one of several lists; `queue add` reads them all."""
+    _state(tmp_path)
+    facts = _facts()
+    typo = next(p for p in facts.prs if p.number == 10)
+    moved = facts.model_copy(
+        update={"prs": [p for p in facts.prs if p is not typo], held: [typo]}
+    )  # fmt: skip
+    (tmp_path / "facts.json").write_text(json.dumps(moved.to_json()), "utf-8")
+
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")
+
+    assert code == 0, out
+
+
+def test_the_adder_is_asked_of_the_repo_the_authority_names(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """super-fr#1913: the authority's client factory builds the client of the repo it is
+    given, not the one the verb happens to hold."""
+    _state(tmp_path)
+    factories: list[Any] = []
+
+    class Authority(triage_queue_cmd.ForgeLoginAuthority):
+        def __init__(self, client_for: Any) -> None:
+            factories.append(client_for)
+            super().__init__(client_for)
+
+    monkeypatch.setattr(triage_queue_cmd, "ForgeLoginAuthority", Authority)
+    assert _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")[0] == 0
+    urls: list[str] = []
+    monkeypatch.setattr(triage_queue_cmd, "make_client", urls.append)
+    factories[0]("o/other")
+    assert urls == ["https://github.com/o/other"]
+
+
 def test_remove_refuses_a_pr_not_added(monkeypatch: Any, tmp_path: Path) -> None:
     _state(tmp_path)
 

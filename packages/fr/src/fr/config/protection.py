@@ -298,6 +298,13 @@ def judge_rules(reply: object) -> str | None:
     return _judge(reply) if _rules_list(reply) else _BAD_RULES
 
 
+def blocks_force_push(reply: object) -> bool:
+    """Whether the effective rules *reply* (`GET repos/<repo>/rules/branches/<b>`, parsed) block
+    force-pushes. A reply that is not a list of rules says nothing, so it does not. Bypass
+    actors are unseen (`BYPASS_LIMIT`), and so is classic branch protection."""
+    return _rules_list(reply) and any(r["type"] == "non_fast_forward" for r in reply)
+
+
 def _counts_an_approval(rule: dict[str, Any]) -> bool:
     """A `pull_request` rule that needs at least one approving review (review p3-r3); a count
     that is not a positive integer is none."""

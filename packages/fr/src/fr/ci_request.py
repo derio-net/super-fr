@@ -175,9 +175,9 @@ def deferral_mismatch(
     )
 
 
-def _rerunnable(check: dict[str, Any]) -> bool:
+def _rerunnable(check: dict[str, Any], event: str = RERUN_EVENT) -> bool:
     path = str(check.get("run_path") or "").split("@", 1)[0]
-    return check.get("run_event") == RERUN_EVENT and path == RERUN_WORKFLOW
+    return check.get("run_event") == event and path == RERUN_WORKFLOW
 
 
 def deferred_runs(checks: Iterable[dict[str, Any]], gates: Sequence[str]) -> list[int]:
