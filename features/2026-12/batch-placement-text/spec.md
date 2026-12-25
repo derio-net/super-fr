@@ -129,10 +129,9 @@ without `GIT_DEPTH`.
 
 A job is a top-level mapping that is none of GitLab's own keywords, so the depth never goes under
 `default:`. A job needs full history when an install line is in its own lines, or an alias or a merge
-key or `!reference` brings one into its scripts (a `!reference` to the shared `before_script:` counts
-as the shared one does, below). A `spec:` header, a YAML document of its own, is
-left out of the reading. An install in a `before_script:` that every job shares asks it of
-`acceptance-report` alone: the text cannot tell which other job runs `fr`, and the reference page says
+key or `!reference` brings one into its scripts that is not a line of the `before_script:` every job
+shares. A `spec:` header, a YAML document of its own, is left out of the reading. An install in a `before_script:` that every job shares asks it of
+`acceptance-report` alone, when that job runs it, also through a template that repeats it: the text cannot tell which other job runs `fr`, and the reference page says
 so.
 
 Before the migration writes, it reads the old and the new text as YAML. It refuses unless both are
