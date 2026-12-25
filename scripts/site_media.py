@@ -94,8 +94,11 @@ def asset_name(sha256: str, name: str) -> str:
 
 
 def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()  # not hashlib.file_digest: uv may pick a Python older than 3.11
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        while chunk := f.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # -- fetch -------------------------------------------------------------------------------
@@ -147,8 +150,9 @@ def fetch(
     One already in *dest* with the right hash is kept; one with a wrong hash is removed first,
     so a refusal never leaves it there. The sizes are summed before the first file is written.
     """
-    if source is not None and source.resolve() == dest.resolve():
-        # a file with the wrong hash is removed from *dest*, and here it may be the only copy
+    # A file with the wrong hash is removed from *dest*, and here it may be the only copy.
+    # `samefile`, since a disk that ignores case has many names for one directory.
+    if source is not None and source.exists() and dest.exists() and source.samefile(dest):
         raise MediaError(f"cannot take the media from {source}: the build writes them there")
 
     def url(entry: Media) -> str:

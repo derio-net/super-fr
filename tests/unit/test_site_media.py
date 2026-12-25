@@ -165,12 +165,29 @@ def test_a_total_over_the_budget_is_refused_before_anything_is_copied(
     assert (dest / "b.mp4").exists()
 
 
-def test_taking_the_files_from_where_they_go_is_refused_and_keeps_them(tmp_path: Path) -> None:
+def test_a_python_without_file_digest_can_hash(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The documented `uv run --no-project` may pick 3.10, which lacks it."""
+    monkeypatch.delattr(hashlib, "file_digest")
+    source, dest = dirs
+    (source / "a.mp4").write_bytes(b"film")
+    entry = media("a.mp4", b"film")
+    sm.fetch([entry], dest, base_url=NOWHERE, source=source)
+    (source / "a.mp4").unlink()
+    sm.fetch([entry], dest, base_url=NOWHERE, source=source)  # kept: its hash is read again
+    assert (dest / "a.mp4").read_bytes() == b"film"
+
+
+def test_taking_the_files_from_where_they_go_is_refused_and_keeps_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (tmp_path / "media").mkdir()
     cut = tmp_path / "media" / "a.mp4"
     cut.write_bytes(b"the only copy of a new cut")
-    source = tmp_path / "x" / ".." / "media"
-    (tmp_path / "x").mkdir()
+    source = tmp_path / "same"  # one directory under two names, as MEDIA is on a Mac's disk
+    source.symlink_to(tmp_path / "media")
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: self)
     with pytest.raises(sm.MediaError, match="the build writes them there"):
         sm.fetch([media("a.mp4", b"film")], tmp_path / "media", base_url=NOWHERE, source=source)
     assert cut.read_bytes() == b"the only copy of a new cut"

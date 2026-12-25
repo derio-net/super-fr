@@ -414,8 +414,8 @@ To add a video:
 2. Put the lines that the command prints into the manifest. For a new cut, replace the old lines.
 3. Commit the captions in `scripts/site/captions/`.
 4. Put the player in the page. If the page has a margin picture near it, put the player above the
-   `<!-- site:illustration ... -->` marker. Below the marker, the player becomes part of the
-   section with the picture.
+   `<!-- site:illustration ... -->` marker. The marker must stay directly above its heading. A
+   player below that heading becomes part of the section with the picture.
 
 ```html
 <figure class="explainer-video">
@@ -430,8 +430,9 @@ To add a video:
 Leave no blank line inside the figure. With `preload="none"`, the browser gets the video only
 when the reader starts it. From a guide or a reference page the path is `../media/<name>`.
 
-Upload the files before you push the manifest, because CI downloads them. To see the page before
-the upload, give the build a directory that holds the files under their manifest names:
+Upload the files before you push the manifest, because CI downloads them. An upload stays in the
+release, so look at the page first. In the directory of the files, `shasum -a 256 <file>...` prints
+the manifest lines and uploads nothing. Then give the build that directory:
 `--media-from <directory>`. The build checks the hashes there too. It keeps a file that is
 already in the output with the correct hash, so a second preview downloads nothing.
 
@@ -449,7 +450,8 @@ The build fails, and writes no page, when:
 ### Write a page that builds
 
 - Use inline Markdown links. A relative image, a reference-style link definition and a raw HTML
-  `href`, `src` or `poster` fail the build. Absolute URLs are fine, and so are the site routes
+  `href`, `src` or `poster` fail the build. Absolute URLs are fine, except in a player, which takes
+  only `media/<name>`. The site routes are fine too:
   `./acceptance/` and `./media/<name>` (`../` from a guide or a reference page).
 - Fence all code at the top level, and name the language. Inside a list item the renderer does
   not read a fence: it shows the code as plain text. Write it there as a code block indented 8

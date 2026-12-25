@@ -254,7 +254,7 @@ def _refuse_unsupported(raw: str, page: str) -> None:
             if _relative(href):
                 raise BuildError(
                     f"{page}: relative {shape} {href!r} is not rewritten by the build; "
-                    "use an inline Markdown link or an absolute URL"
+                    "use an inline Markdown link or an absolute URL (a player: `media/<name>`)"
                 )
 
 
