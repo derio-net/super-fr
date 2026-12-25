@@ -447,3 +447,8 @@ Same test as wc-rev-34.
 ### wc-rev-36-resolved · finding [fixed] · resolves wc-rev-36: fr migrate artifacts --yes returns at a linked epics before it fetches
 
 Test: test_a_linked_epic_root_is_judged_as_the_remote_has_it.
+
+<!-- fr:journal kind=finding scope=debug id=wc-rev-23-resolved-2 created=2026-12-25T09:01:41+00:00 state=fixed resolves=wc-rev-23 answered_by=operator -->
+### wc-rev-23-resolved-2 · finding [fixed] · resolves wc-rev-23: Committed file names are printed with raw control characters above the tester's trust question and in the fr ops not-trusted refusal
+
+The operator chose to count it as fixed in this PR: the code and its tests are in it.
