@@ -117,6 +117,54 @@ steps:
           session: e5c354d7-4d41-4e2e-ab2b-ee5210413bce
           returned: '2026-12-25T15:02:31+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-25T15:26:21+00:00'
+          ticket:
+            id: 13c7f1072adb2740afc2d856b75792f91ed1dc43de547d62aa16fcd274879c07
+            number: 2
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-docs-and-validator
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-docs-and-validator--batch-docs-and-validator
+              followup: followup:2026-12-batch-docs-and-validator
+            effect: agent
+            inputs:
+              debug: 7fd228ed53fd20c8c98c74948b6346136da8d236a82b9f07ee6b613b11c85857
+              followup: 60420028f660e3732bc68dbdce9f5634d03c98508565704fd9cc2d3b2aba646a
+            product_head: 7b5e95ce078df71fda6cf7de91b86fc5219658f4
+            code_tree: c158ada0c4acb8992befd55b101d1e18f028d9f4a61c9d52b0fe613082374b85
+            changes: []
+            predecessor: d9a86afb69530bf62766d861f0bcbc325b063b1fc1cbc61ffc6daaa87dd829fc
+            revision: bb5d0284db988a85c425ffa6f2d8b9d107c1c9306aa57adb24c4854d1105a33a
+            transitions: []
+          harness: omp
   deliver:
     state: pending
 execution:
