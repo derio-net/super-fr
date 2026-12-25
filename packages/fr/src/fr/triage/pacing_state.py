@@ -53,9 +53,11 @@ class PacingState:
     # The repos whose release-only train the last planned pass left unfinished (#2181): read
     # by the next pass whatever its kind, since nothing on the forge need change meanwhile.
     releasing: tuple[str, ...] = ()
-    # The repos whose queue the last planned pass left work to try again (batch-driver-fixes
-    # R14a): read by the next pass whatever its kind.
-    retrying: tuple[str, ...] = ()
+    # {repo: (its queue mark, the passes in a row at that mark that left its queue work to try
+    # again)} (batch-driver-fixes R14a): read by the next pass whatever its kind while the count
+    # is below `pacing.QUEUE_TRIES`. Kept here, not in the driver: the cloud's is a new process
+    # on every pass.
+    retrying: dict[str, tuple[str | None, int]] = field(default_factory=dict)
     # {repo: `probe.queue_marks`' digest} as of the last planned pass that read the repo: a
     # repo whose queue has another one now is read by the next pass (batch-driver-fixes R12).
     queue_marks: dict[str, str] = field(default_factory=dict)
@@ -82,6 +84,15 @@ def _parsed_or_none(value: object) -> datetime | None:
         return None
 
 
+def _is_try(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and (value[0] is None or isinstance(value[0], str))
+        and type(value[1]) is int
+    )
+
+
 def _from_json(data: object) -> PacingState:
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
@@ -99,7 +110,7 @@ def _from_json(data: object) -> PacingState:
     if not isinstance(releasing, list) or not all(isinstance(r, str) for r in releasing):
         raise ValueError("releasing: expected a list of repos")
     retrying = data.get("retrying")  # an unusable one is none: the full pass reads them
-    retrying = retrying if isinstance(retrying, list) else []
+    retrying = retrying if isinstance(retrying, dict) else {}
     marks = data.get("queue_marks")  # an unusable one is no mark: its repo is read once
     marks = marks if isinstance(marks, dict) else {}
     digest = data.get("judgements_digest")
@@ -123,7 +134,7 @@ def _from_json(data: object) -> PacingState:
         held_for_quota=data.get("held_for_quota") is True,
         planned_at=_parsed_or_none(data.get("planned_at")),
         releasing=tuple(releasing),
-        retrying=tuple(r for r in retrying if isinstance(r, str)),
+        retrying={r: (t[0], t[1]) for r, t in retrying.items() if _is_try(t)},
         queue_marks={r: m for r, m in marks.items() if isinstance(m, str)},
     )
 

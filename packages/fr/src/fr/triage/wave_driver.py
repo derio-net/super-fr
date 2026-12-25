@@ -105,8 +105,6 @@ class WaveDriver(
         self._placement_memo: dict[str, str] = {}  # per pass: repo -> its placement (p8-r4)
         self._release_tries: dict[str, int] = {}  # repo -> passes in a row its release waited
         self._queue_again: set[str] = set()  # repos whose queue this pass has work to try again
-        # repo -> its queue mark and the passes in a row, at that mark, that left it work
-        self._queue_tries: dict[str, tuple[str | None, int]] = {}
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)

@@ -150,6 +150,33 @@ def test_a_queue_mark_is_spent_only_by_a_pass_that_read_its_repo(tmp_path: Path)
     assert pacing_state.load(tmp_path)[0].queue_marks == {}, "never read: still owed"
 
 
+def test_the_tries_of_a_queues_work_are_counted_until_its_mark_changes(tmp_path: Path) -> None:
+    """R14a: a pass that only carried the repo (another one changed) neither tries nor forgets,
+    and the count outlives the process, as the cloud driver's every pass is a new one."""
+    from fr.triage.pacing import QUEUE_TRIES
+
+    def passes(n: int, *, again: set[str], mark: str = "a", unread: set[str] = frozenset()) -> bool:  # type: ignore[assignment]
+        """Whether A is read by the pass after *n* such passes, each in a new process."""
+        for _ in range(n):
+            pacer = _pacer(tmp_path, pacing_state.load(tmp_path)[0])
+            pacer.record_summary(SUMMARY, digest="d", held=False, marks={A: mark}, unread=unread,
+                                 again=again)  # fmt: skip
+        state = replace(pacing_state.load(tmp_path)[0], full_at=NOW)
+        plan = _pacer(tmp_path, state).plan(
+            _Probes({}), repos=[A, B], facts=_facts(), judgements=Judgements(), digest="d",
+            essential=False, marks={A: mark},
+        )  # fmt: skip
+        return plan.only is None or A in plan.only
+
+    assert passes(QUEUE_TRIES - 1, again={A})
+    assert not passes(1, again={A}), "it waits for the full pass"
+    assert not passes(3, again=set(), unread={A}), "carried while B is read"
+    assert not passes(1, again={A}), "the full pass's try failed too"
+    assert passes(1, again={A}, mark="moved"), "a change of the queue starts again"
+    assert not passes(1, again=set(), mark="moved"), "it went through"
+    assert passes(1, again={A}, mark="moved")
+
+
 def test_pacing_json_with_no_marks_or_a_bad_one_keeps_the_rest(tmp_path: Path) -> None:
     import json
 
@@ -160,7 +187,12 @@ def test_pacing_json_with_no_marks_or_a_bad_one_keeps_the_rest(tmp_path: Path) -
         path.write_text(json.dumps({**data, "queue_marks": marks}))
         state, problem = pacing_state.load(tmp_path)
         assert (state.queue_marks, state.judgements_digest, problem) == (kept, "d", None)
-    for again, kept_again in (([A, 7], (A,)), ("x", ()), (None, ())):
+    for again, kept_again in (
+        ({A: ["m", 3], B: [None, 1]}, {A: ("m", 3), B: (None, 1)}),
+        ({A: ["m", 3], B: ["m"], "C": 7, "D": [1, 1], "E": ["m", True]}, {A: ("m", 3)}),
+        (["x"], {}),
+        (None, {}),
+    ):
         path.write_text(json.dumps({**data, "retrying": again}))
         state, problem = pacing_state.load(tmp_path)
         assert (state.retrying, state.judgements_digest, problem) == (kept_again, "d", None)

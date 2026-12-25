@@ -80,8 +80,7 @@ from fr.verification.lifecycle import ObligationsUnknownError
 
 RELEASE_TRIES = 10
 """Passes in a row an owed release may go unbuilt before it is the operator's, as many as the
-loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`), or a queue's other work be
-tried again on the next pass (`_record_pass`)."""
+loop lets fail in a row (`triage_drive_loop.MAX_FAILED_PASSES`)."""
 
 _NOT_TRIED_AGAIN: frozenset[str] = REPORT_KINDS | {"queue-release-train"}
 """The queue actions that are no work to try again: a report, and the question whether a release
@@ -174,26 +173,16 @@ class QueueMixin(DriverState):
         self, paced: PassPlan | None, summary: Summary, releasing: set[str], unread: set[str]
     ) -> None:
         """What the next paced pass decides on: this one's *summary* and *releasing* repos, the
-        queue marks it planned on, but for the *unread* repos, and the repos it must read to try
-        a queue's work again. A try that failed moves no check and may record no event, so
-        nothing else would wake a pass. After `RELEASE_TRIES` in a row with no change of the
-        queue the repo waits for the full pass, so what can never succeed costs no more."""
+        queue marks it planned on, but for the *unread* repos, and the repos whose queue it left
+        work to try again."""
         if self.pacer is not None and paced is not None:
-            again = self._queue_again | (unread & set(self.pacer.state.retrying))
-            tries = self._queue_tries  # changed in place: a repo with no work left starts again
-            for repo in tries.keys() - again:
-                del tries[repo]
-            for repo in again:
-                mark = paced.marks.get(repo)
-                last, n = tries.get(repo, (mark, 0))
-                tries[repo] = (mark, n + 1 if last == mark else 1)
             self.pacer.record_summary(
                 asdict(summary),
                 digest=paced.digest,
                 held=paced.dispatch_held is not None,
                 marks=paced.marks,
                 unread=unread,
-                retrying=[r for r, (_, n) in tries.items() if n < RELEASE_TRIES],
+                again=self._queue_again,
                 releasing=releasing,
             )
 
@@ -430,6 +419,7 @@ class QueueMixin(DriverState):
         try:
             rules = self._base_rules(facts, repo)
         except DefaultBranchUnknown as exc:
+            self._queue_again.add(repo)  # a read that may pass, not a refusal of the repo
             return f"cannot tell {repo}'s default branch ({exc.__cause__ or exc}): held"
         if rules.merge_queue:  # first: no setting of fr's queue makes it work (R22)
             return (
@@ -668,7 +658,10 @@ class QueueMixin(DriverState):
             return qplan
         judgements = load_judgements(self.target / "judgements.yaml")
         record = self._queue_record(judgements, qplan.repo)
-        return executor.gate(qplan, record, judgements.batches)
+        gated = executor.gate(qplan, record, judgements.batches)
+        if gated.actions != qplan.actions:  # a `post_merge` or a read-back left unfinished
+            self._queue_again.add(qplan.repo)
+        return gated
 
     def _dispatch_failed(self, batch: Batch, message: str, cause: BaseException | None) -> str:
         """A runner failed to start *batch*'s session (gh#931): as a refused merge

@@ -18,6 +18,11 @@ from fr.triage.model import Facts, Judgements
 from fr.triage.pacing_state import PacingState
 from fr.triage.quota import Budget, Pace, RateLimitSource
 
+QUEUE_TRIES = 10
+"""Passes in a row that try a queue's work again on the next pass. A try that failed moves no
+check and may record no event, so nothing else would wake a pass; after this many with no change
+of the queue the repo waits for the full pass, so work that can never succeed costs no more."""
+
 
 class Pacer:
     def __init__(
@@ -137,7 +142,8 @@ class Pacer:
         always = probe.closing_repos(facts, judgements)
         if not board:  # the board starts no close-out and runs no train (review p1-r1)
             always |= probe.deadline_repos(facts, judgements, self.state.planned_at, now)
-            always |= {*releasing, *self.state.releasing, *self.state.retrying}
+            always |= {*releasing, *self.state.releasing}
+            always |= {r for r, (_, n) in self.state.retrying.items() if n < QUEUE_TRIES}
         plan = probe.plan_pass(
             state if facts is not None else replace(state, full_at=None),
             now,
@@ -183,21 +189,27 @@ class Pacer:
         marks: Mapping[str, str],
         unread: Collection[str],
         releasing: Iterable[str] = (),
-        retrying: Iterable[str] = (),
+        again: Collection[str] = (),
     ) -> None:
         """The planned pass's summary, which a quiet pass reports as its own (R9), the
         judgements it planned on, whether it held its dispatches for the quota (a pass back
         above the floor after a held one is never quiet, p2-r3), and the repos whose release
-        it left unfinished (*releasing*) or whose queue it left work to try again (*retrying*),
+        it left unfinished (*releasing*) or whose queue it left work to try again (*again*),
         which the next pass reads. It stores the queue *marks*
         of the repos it read; an *unread* one keeps its old mark, so its change stays owed."""
+        old = self.state.retrying
+        retrying = {}
+        for repo in {*again, *(old.keys() & unread)}:  # an unread one's work is still to do
+            mark = marks.get(repo)
+            last, tries = old.get(repo, (mark, 0))
+            retrying[repo] = (mark, min(tries + 1, QUEUE_TRIES) if last == mark else 1)
         kept = {r: m for r, m in self.state.queue_marks.items() if r in unread}
         kept |= {r: m for r, m in marks.items() if r not in unread}
         self._save(
             replace(
                 self.state, summary=dict(summary), judgements_digest=digest, held_for_quota=held,
                 planned_at=self._planning_at or self._now(), releasing=tuple(sorted(releasing)),
-                retrying=tuple(sorted(retrying)), queue_marks=kept,
+                retrying=retrying, queue_marks=kept,
             )
         )  # fmt: skip
 

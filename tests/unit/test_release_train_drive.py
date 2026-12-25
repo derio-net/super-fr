@@ -22,6 +22,7 @@ from fr.triage.model import (
     Scope,
     load_judgements,
 )
+from fr.triage.pacing import QUEUE_TRIES
 from fr.triage.probe import checks_probes, issues_probe, queue_marks
 from fr.triage.queue_exec import LandResult
 from fr.triage.scope_config import scope_id
@@ -610,7 +611,7 @@ def test_the_first_pass_after_a_trains_result_lands_it_or_hands_it_back(
 
 AGAIN = [
     "transient", "lease", "wait", "not built", "not pushed", "paused", "not authorized",
-    "not authorized, no record",
+    "not authorized, no record", "default branch unread", "read-back",
 ]  # fmt: skip
 
 
@@ -621,8 +622,12 @@ def _must_try_again(
     over the real executor. Returns the tries as they are made."""
     from fr.triage.errors import TriageError
     from fr.triage.gitseam import GitError
+    from fr.triage.wave_driver import WaveDriver
+    from fr.triage.wave_driver_reach import DefaultBranchUnknown
+    from fr.triage.wave_queue import QueueAction
 
-    queue = {"not built": PR_TRAIN.replace(BUILT, ""), "not authorized, no record": ""}
+    queue = {"not built": PR_TRAIN.replace(BUILT, ""), "not authorized, no record": "",
+             "read-back": TRAIN + ENDED}  # fmt: skip
     _open_pr_train(tmp_path, world, queue.get(why, PR_TRAIN))
     tries: list[str] = []
     real = queue_exec.QueueExecutor
@@ -643,6 +648,16 @@ def _must_try_again(
         tries.append(why)
         return queue_exec.pause_landings(plan, "#100 was not read; read again next pass")
 
+    def unread(self: Any, plan: Any, record: Any, batches: Any) -> Any:
+        tries.append(why)
+        assert not plan.actions, "nothing else is planned"
+        need = QueueAction("queue-need", REPO, "#100 was not read; read again next pass")
+        return replace(plan, actions=(need,))
+
+    def no_branch(self: Any, facts: Any, repo: str) -> Any:
+        tries.append(why)
+        raise DefaultBranchUnknown(repo, "origin/HEAD is unset")
+
     monkeypatch.setattr(wave_driver_queue, "QueueExecutor", real)
     if why == "not pushed":  # recorded as built, never on the remote: `resume` pushes it
         monkeypatch.setattr(real, "main_now", lambda self: MAIN)
@@ -651,7 +666,12 @@ def _must_try_again(
             monkeypatch.setattr(checkout, name, stub, raising=False)
     else:
         monkeypatch.setattr(real, "resume", lambda self, *a: [])
-    monkeypatch.setattr(real, "gate", paused if why == "paused" else lambda self, plan, *a: plan)
+    gates = {"paused": paused, "read-back": unread}
+    monkeypatch.setattr(real, "gate", gates.get(why, lambda self, plan, *a: plan))
+    if why == "read-back":
+        world.pr(101, "feat/batch-b1", [1], draft=True, labels=[])  # not ready: no work planned
+    if why == "default branch unread":
+        monkeypatch.setattr(WaveDriver, "_base_rules", no_branch)
     monkeypatch.setattr(real, "_trees_unproven", lambda self, a, r: "")
     monkeypatch.setattr(real, "_release_changed", lambda self, a, r: "")
     if why.startswith("not authorized"):
@@ -677,7 +697,7 @@ def test_queue_work_that_did_not_go_through_is_tried_again_on_the_next_pass(
     rig = _rig(monkeypatch, world, tmp_path, passes=4)
     rig.forge.probe_etags |= dict.fromkeys(checks_probes(REPO, TIP), "E-same")
     _, out = rig.drive(tmp_path)
-    assert len(tries) == len(rig.naps) == 4, (tries, out)
+    assert tries and rig.collects == [None] * 4, (tries, out)
     assert "quiet:" not in out
 
 
@@ -690,16 +710,16 @@ def test_queue_work_that_never_goes_through_ends_in_the_full_passes(
     queue starts the count again."""
     tries = _must_try_again(tmp_path, world, checkout, monkeypatch, "not built")
     world.pr(7, "fix/x", [])
-    rig = _rig(monkeypatch, world, tmp_path, passes=RELEASE_TRIES + 4)
+    rig = _rig(monkeypatch, world, tmp_path, passes=QUEUE_TRIES + 4)
     done = [0]
 
     def reshape(facts: Any) -> Any:
         done[0] += 1
-        if moved and done[0] == RELEASE_TRIES - 1:
+        if moved and done[0] == QUEUE_TRIES - 1:
             _write_add(tmp_path)
         return facts
 
     rig.reshape = reshape
     _, out = rig.drive(tmp_path)
-    assert len(tries) == (RELEASE_TRIES + 4 if moved else RELEASE_TRIES), out
+    assert len(tries) == (QUEUE_TRIES + 4 if moved else QUEUE_TRIES), out
     assert ("quiet:" in out) is not moved
