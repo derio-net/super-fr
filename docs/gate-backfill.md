@@ -178,7 +178,11 @@ Comments carry these markers:
 - `<!-- fr-gate-link:<key> tracker:<ref> -->`, on a closed issue that points at its tracker.
 
 A second `--yes` uses them to know what is already done, so it makes no forge write. Only the
-comments of this account count.
+trackers and comments of this account, or of a login in the repo's `pr_authors`
+(`.fr/triage.yaml`, read as triage reads it), count. So a second host that runs as another
+listed account files no second tracker and posts no second comment. The closing of trackers at
+a gate pass trusts the same logins. When fr cannot read `pr_authors`, it says so in one line
+and trusts this account alone.
 
 ## Trust
 

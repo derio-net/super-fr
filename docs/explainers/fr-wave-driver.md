@@ -420,6 +420,11 @@ is true now, not from what it remembers. In order, a pass:
     queue add` refuse it the same way, before they write anything. A placement that fr cannot
     read is refused as unread, never taken for `repo`.
 
+    `fr triage batch adopt` asks one question before its first write when `git.push` or
+    `git.pr` is `ask`. The question names the publish and the new PR, the closing of the old
+    PR (a PR write) and the deletion of the old remote branch (a push). A refusal, or no
+    terminal, writes nothing.
+
     When a batch pull request's checks fail, the driver hands it back to the batch's session
     if that session is idle or done, at most twice per dispatch. This holds for a draft as well as
     for a ready pull request, approved or not. A red pull request is handed back only once its

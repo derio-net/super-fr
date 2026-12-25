@@ -319,6 +319,11 @@ reconstructs durable state, never the source transcript or initial goal.
 Scope ownership comes before shared server/pane ownership. On contention, the command
 stops without input. Both OS locks are independently verified. Use reliable local
 `FR_TRIAGE_LOCK_DIR` and `FR_HERDR_CACHE_DIR` when shared storage cannot enforce locks.
+An empty `FR_TRIAGE_LOCK_DIR` means the default, `~/.cache/fr/triage-locks/`. fr creates that
+directory with mode 0700. A directory you own loses group and other write permission. A
+directory another user owns is refused before fr creates anything in it. Each lock file must be
+your own regular file with one link, and fr makes it mode 0600. A link, a FIFO, a directory or
+another user's file at a lock's path is refused, never waited on: remove it.
 Judgements writers stamp schema 18 (read 1–18); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 
