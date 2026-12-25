@@ -15,3 +15,8 @@ hc_session.shell_line builds the line run by an interactive shell, so alias and 
 ### root-cause-2069 · root-cause · The isolation mode can only come from the process environment
 
 isolation_cmd._target and ops.placement._creation_mode read the external marker, FR_ISOLATION_TARGET, then the cloud default. No host file is read, so a session started by hc, which does not inherit the driver's environment, cannot learn the choice.
+
+<!-- fr:journal kind=decision scope=debug id=scope-both-causes created=2026-12-25T06:21:32+00:00 decided_by=operator -->
+### scope-both-causes · decision · Fix both causes in one PR
+
+Two causes were found; the operator chose to fix both here.
