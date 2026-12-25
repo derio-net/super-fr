@@ -3,6 +3,7 @@ session that inherits no `FR_ISOLATION_TARGET`; it never answers a named access 
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -135,12 +136,16 @@ def test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is(
     """The refusal never blames a host file that did not choose the mode, and its advice works:
     after `down` the profile is entered."""
     repo = _repo(tmp_path, "ops")
-    save_state(carried_state(repo, "fix/a", tmp_path / "gone", "host", "worktree"))
+    _host("isolation: worktree")
+    assert _up(repo).exit_code == 0
+    made = load_state(repo, "fix/a")
+    assert made is not None
+    shutil.rmtree(made.worktree)  # git still has it registered
     _host(host)
     res = _up(repo, "--profile", "ops")
     said = res.output.replace("\n", " ")
     assert res.exit_code == 2 and "hosts.yaml" not in said and "None" not in said
-    assert "fr isolation down --branch fix/a" in said
+    assert "fr isolation down --branch fix/a" in said and "Omit" not in said
     down = ["down", "--repo", str(repo), "--branch", "fix/a"]
     assert CliRunner().invoke(isolation_cmd.isolation_app, down).exit_code == 0
     monkeypatch.setenv("FR_ISOLATION_TARGET", "devcontainer")

@@ -99,11 +99,12 @@ class HostWorktreeTarget(LocalWorktreeDevcontainerTarget):
             return
         if profile is not None:
             if ours:  # its directory may be gone: the record still brings `up` here
+                go_on = "Omit --profile to go on in it, or remove" if resumed else "Remove"
                 raise IsolationError(
                     f"profile `{profile}` was asked for, and the workspace of {branch} is a host "
-                    "worktree, which has no profile's access. Nothing was changed. Omit "
-                    f"--profile to go on in it; or remove it with `fr isolation down --branch "
-                    f"{branch}`, then run this again with {ENV}=devcontainer"
+                    f"worktree, which has no profile's access. Nothing was changed. {go_on} it "
+                    f"with `fr isolation down --branch {branch}`, then run this again with "
+                    f"{ENV}=devcontainer"
                 )
             raise IsolationError(
                 f"profile `{profile}` was asked for, and {chosen.host_file} says `isolation: "

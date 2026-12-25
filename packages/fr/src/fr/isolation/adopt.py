@@ -24,7 +24,7 @@ from .types import (
 
 
 def _select_target(repo_root: Path) -> Any:
-    """`fr isolation up`'s backend selection (honours `FR_ISOLATION_TARGET`), imported
+    """`fr isolation up`'s backend selection (`fr.isolation.mode`), imported
     lazily as `fr.run.workspace._select_target` does: `fr.commands.isolation_cmd` is a
     CLI module. Tests monkeypatch this name."""
     from fr.commands.isolation_cmd import _target

@@ -67,7 +67,7 @@ def ensure_run_workspace(
        worktree still on disk) — use it, without re-entering. `up` starts
        containers; "ensure" must not mean "restart".
     3. **Otherwise** — enter isolation for `branch` (`fr isolation up
-       --branch <b>`, whichever backend `FR_ISOLATION_TARGET` selects) and use
+       --branch <b>`, whichever backend `fr.isolation.mode` selects) and use
        the worktree it returns.
 
     With *stealth* (a `fr.placement.stealth.StealthRef`, R24 "chosen per run"), an
