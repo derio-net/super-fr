@@ -527,6 +527,8 @@ steps:
             transitions: []
           harness: omp
           session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
+          returned: '2026-12-25T12:01:55+00:00'
+          outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
