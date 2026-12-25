@@ -206,3 +206,8 @@ The operator approved this fourth attempt. An entry is trimmed and its double qu
 
 <!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-25T11:21:44+00:00 state=open review_scope=in -->
 ### d-r15 · finding [open] (reviewer: in scope) · a bare lower-case `mv a b` body row in a hashline edit is read as an MV move (the regex has /i), so a workspace edit origin/main allowed is refused; omp's MV is upper case only and it accepts rows without `+`
+
+<!-- fr:journal kind=finding scope=debug id=d-r16 created=2026-12-25T11:22:06+00:00 state=open review_scope=out -->
+### d-r16 · finding [open] (reviewer: out of scope) · the `rename` target of a patch-mode edit is not a judged path key, so a relative or `@/base` rename passes the gate; origin/main has the same gap
+
+Observed: an edit of a workspace file with rename src/b.ts from the base checkout, or @<base>/b.ts from the workspace, is allowed. Read, not performed: that omp then puts the file in the base checkout.
