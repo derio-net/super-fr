@@ -275,3 +275,8 @@ Suggested text: The extension blocks a write to a base clone, whether or not a p
 ### d-r20-resolved · finding [out-of-scope] · resolves d-r20: docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
 
 There before this branch. The operator said to file any later gap of that kind and deliver this PR.
+
+<!-- fr:journal kind=finding scope=debug id=d-r20-resolved-2 created=2026-12-25T12:48:14+00:00 state=open resolves=d-r20 tracked_by=https://github.com/derio-net/super-fr/issues/2249 -->
+### d-r20-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2249] · resolves d-r20: docs/omp.md line 92 says the edit gate blocks a base-clone write "while a pipeline is live", but writeGate reads no pipeline state and blocks it always; same sentence on origin/main
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2249.
