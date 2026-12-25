@@ -70,3 +70,6 @@ Docstring only, as the operator chose (limit-2229). Each of the five was reprodu
 ### d-r4 · finding [open] (reviewer: out of scope) · omp's "@/abs/path" shorthand is judged relative to the workspace, so a write to a base-clone file passes the edit gate from a workspace
 
 omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive letter) and then a leading @ (before / or ~/). fr's omp extractor hands the string on as written, so the gate joins it to the session directory. Observed: from a workspace a plain absolute base-clone path is refused and the same path with @ in front is allowed. Read in omp's source, not performed: that the write then lands in the base clone. It was there before this branch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-25T09:54:51+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · _NAMED misses names printed without quotes (GitLab's "merge request for <branch>", ssh "To <url>", a bare host), so a dead connection can still read as a refusal
