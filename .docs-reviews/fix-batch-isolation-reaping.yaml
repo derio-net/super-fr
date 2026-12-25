@@ -1,5 +1,4 @@
 reviewed: 2026-12-25
 pages:
-  docs/explainers/fr-progress.md: "fr archive passes the branch name to the landing check; its commands and refusals are as described"
   docs/explainers/index.md: "the fr-isolation skill says gc keeps a reopened workspace; the index only names the skill"
   docs/reference/cli.md: "isolation gc and down keep their options; only the printed rows and the sentinel lookup changed"

@@ -188,9 +188,7 @@ def _require_landed(repo_root: Path, branch: str, refs: list[str], base_ref: str
     start = recorded_start(repo_root, branch)
     for ref in refs:
         with _refuse_on_isolation_error():
-            verdict = branch_changes_present(
-                subprocess_runner, repo_root, ref, base_ref, start, made_on=branch
-            )
+            verdict = branch_changes_present(subprocess_runner, repo_root, ref, base_ref, start)
         missing.extend(p for p in verdict.missing if p not in missing)
     if missing:
         err_console.print(
