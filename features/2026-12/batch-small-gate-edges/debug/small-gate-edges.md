@@ -252,3 +252,8 @@ The test now pushes to a remote whose hook prints a URL with a token in it, so g
 ### review-9 · review · Ninth independent review, of the merged head c57d28417c: none
 
 SmallGateReview9 read the commit after the merge and the merged diff and raised nothing. SmallGateReview8 read the merge of main and raised d-r18, fixed. The whole branch before the merge was read clean by SmallGateReview7 (review-7).
+
+<!-- fr:journal kind=decision scope=debug id=ci-docs-fragment created=2026-12-25T12:42:34+00:00 -->
+### ci-docs-fragment · decision · First CI run: docs/omp.md in shorter sentences, and the change fragment on the fr branch
+
+The writing check allows 25 words a sentence. Under quiet a fragment in .changes/ is refused; fr change add wrote it to the feature. No code changed. Follow-up unchanged: none.
