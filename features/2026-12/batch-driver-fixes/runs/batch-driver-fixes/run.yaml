@@ -2702,6 +2702,58 @@ steps:
           session: 331c795e-266e-4ec6-9b41-5081443494a4
           returned: '2026-12-25T18:31:05+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-25T18:31:20+00:00'
+          ticket:
+            id: 0e06504ef2e182cff6877ee0ed15d1927656f70124bb5c839d90087b6c2310ac
+            number: 5
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-fixes
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-driver-fixes
+              plan: plan:2026-12-batch-driver-fixes--driver-fixes
+            effect: agent
+            inputs:
+              spec: 41e356d0ae57bcc906863c7d8638b1dd45a7f104fd1305b715d8bf195d9e5687
+              plan: adec7f1a80ebc1dd27e6e45b388fb8ce6800197b4068420606f5f63ec49fae95
+            product_head: 73bc7905da73f4ff3b3bd7c5c116eea6dba758a9
+            code_tree: d9f005ff482041d2276f5fc06ebf022e69c51c50a52f18f67015ecb34cc9444f
+            changes: []
+            predecessor: ca8382a13ca999b5b990f8624f59d9f495b22a883095ad123240c4b8266814fe
+            revision: cd82fe602b4c8cb8b74e2f7a67aec97ad0cd674c99406f589f813a6c7fad0995
+            transitions: []
+          harness: omp
+          session: 331c795e-266e-4ec6-9b41-5081443494a4
 execution:
   workflow: f4687133148582a94c861174b8f6199c18ae29b3aa71cee9988ff5a61c8e413a
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
