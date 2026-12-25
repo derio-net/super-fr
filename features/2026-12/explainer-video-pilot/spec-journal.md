@@ -410,3 +410,6 @@ run_kind: candidate
 ### phase-split-2026-12-explainer-video-pilot--explainer-video-pilot-p2 · decision · ask: the film and its page are an ask of their own, on top of a site build that carries media
 
 Phase 1 is code that fails closed and is reviewed as code. Phase 2 is a film, reviewed by watching it.
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-explainer-video-pilot--explainer-video-pilot-p2 created=2026-12-25T20:19:03+00:00 -->
+### tier-2026-12-explainer-video-pilot--explainer-video-pilot-p2 · decision · the motion of twelve shots is design judgement that the storyboard leaves open
