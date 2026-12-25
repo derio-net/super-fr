@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-triage-board-fixes
+captures:
+- host: h-d51b77ae
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-25T06:30:55+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+    unavailable: reader failed

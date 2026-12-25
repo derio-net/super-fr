@@ -1,0 +1,84 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-triage-board-fixes
+repo: derio-net/super-fr
+rows:
+  - id: board-agrees-with-the-driver
+    capability: Triage board
+    acceptance: 'The Batches page, the Backlog''s Needs you now and `fr triage queue
+      list` show a PR as the driver would treat it: a label from an account that may
+      not approve is not an approval, CI that failed only on cancelled jobs is not the
+      operator''s to fix, and a repo whose git settings ask is held with the reason'
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R1
+    - spec:2026-12-batch-triage-board-fixes#R2
+    - spec:2026-12-batch-triage-board-fixes#R3
+    - spec:2026-12-batch-triage-board-fixes#R4
+    - spec:2026-12-batch-triage-board-fixes#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-board-truth.sh
+  - id: queue-report-fits-phone
+    capability: Triage board
+    acceptance: On a phone the merge-queue report scrolls inside its own box and the
+      page does not scroll sideways, on the Batches and the History page
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+    visual:
+      states:
+      - batches-report-390
+      - history-report-390
+      interactions:
+      - report-table-scroll
+  - id: watch-yields-to-a-driver
+    capability: Triage board
+    acceptance: A watch that was collecting when a driver started leaves the facts and
+      the pages to the driver
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: issue-reference-refused
+    capability: Triage issue commands
+    acceptance: '`fr triage admit` and `fr triage issue show` refuse a malformed repo
+      or host before any forge read, and print a forge''s error with secrets masked
+      and control characters visible'
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R6
+    - spec:2026-12-batch-triage-board-fixes#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/triage-issue-ref.sh
+  - id: triage-commands-import-alone
+    capability: fr as a library
+    acceptance: Every command module of fr can be imported on its own
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: shared-files-same-answer
+    capability: Triage batches
+    acceptance: Two batches with thousands of files each are compared at once, with
+      the same shared files named as before
+    origin:
+    - spec:2026-12-batch-triage-board-fixes#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
