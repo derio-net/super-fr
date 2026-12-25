@@ -692,3 +692,88 @@ def test_a_comment_now_known_to_be_the_listed_bot_voids_its_admission() -> None:
         content_digest=after, admit_digest=before, admit_read=True,
     )  # fmt: skip
     assert reason is not None and "edited after admission" in reason
+
+
+# ------------------------------- issue references and forge errors (triage-board-fixes R6, R7)
+
+SECRET = "ghp_" + "a" * 36
+HOSTILE = f"HTTP 502: bad gateway\nsecond line {SECRET} \x1b[31mred \u202eevil"
+
+
+def _says_hostile_text_safely(output: str) -> None:
+    assert SECRET not in output and "\x1b" not in output and "\u202e" not in output
+    assert "***" in output and "\\x1b" in output and "\\u202e" in output
+    assert "\nsecond line" in output  # the line break stays
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["../..#5"],
+        ["./x#5"],
+        ["derio-net/..#5"],
+        ["https://h/../../issues/5"],
+        ["https://github.com/derio-net/../issues/5"],
+        ["dério-net/x#5"],
+        ["https://-h.com/derio-net/x/issues/5"],
+        ["derio-net/x#5", "--host", "h/x"],
+        ["derio-net/x#5", "--host", "h x"],
+        ["derio-net/x#5", "--host", ".."],
+        ["derio-net/x#5", "--host", "h:port"],
+    ],
+)
+def test_admit_refuses_a_malformed_reference_before_any_client(
+    monkeypatch: Any, args: list[str]
+) -> None:
+    out, urls = _admit_recording(monkeypatch, FakeClient(), *args)
+    assert out.exit_code == 2, out.output
+    assert urls == []
+
+
+def test_admit_prints_a_forge_error_masked_and_visible(monkeypatch: Any) -> None:
+    from fr.triage.errors import TriageError
+
+    class Raising(FakeClient):
+        def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+            raise TriageError(HOSTILE)
+
+    out = _admit(monkeypatch, Raising(), "derio-net/x#5")
+    assert out.exit_code == 2, out.output
+    _says_hostile_text_safely(out.output)
+    assert "derio-net/x#5" in out.output
+
+
+def test_admit_keeps_the_typed_reference_unmasked(monkeypatch: Any) -> None:
+    """Only the forge's text is masked: an owner named `home` is no home path."""
+    from fr.triage.errors import TriageError
+
+    class Raising(FakeClient):
+        def view_issue_record(self, repo: str, number: int) -> dict[str, Any]:
+            raise TriageError("HTTP 502")
+
+    out = _admit(monkeypatch, Raising(), "https://github.com/home/x/issues/5")
+    assert out.exit_code == 2, out.output
+    assert "home/x#5" in out.output
+
+
+def test_admit_half_written_error_is_masked_and_still_exits_1(monkeypatch: Any) -> None:
+    class NoComment(FakeClient):
+        def comment_issue(self, repo: str, number: int, body: str) -> None:
+            raise RuntimeError(HOSTILE)
+
+    digest = content_digest(TITLE, BODY, comments=(), pinned_authors=())
+    out = _admit(monkeypatch, NoComment(), "derio-net/x#5", "--yes", "--digest", digest)
+    assert out.exit_code == 1, out.output
+    _says_hostile_text_safely(out.output)
+    assert f"fr triage admit derio-net/x#5 --yes --digest {digest}" in " ".join(out.output.split())
+
+
+def test_admit_label_write_error_is_masked(monkeypatch: Any) -> None:
+    class NoLabel(FakeClient):
+        def ensure_labels(self, repo: str, labels: list[Any]) -> None:
+            raise RuntimeError(HOSTILE)
+
+    digest = content_digest(TITLE, BODY, comments=(), pinned_authors=())
+    out = _admit(monkeypatch, NoLabel(), "derio-net/x#5", "--yes", "--digest", digest)
+    assert out.exit_code == 2, out.output
+    _says_hostile_text_safely(out.output)

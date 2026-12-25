@@ -39,6 +39,7 @@ from rich.markup import escape
 from fr import forgeapi
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.trigger import is_interactive
+from fr.debt.render import redact
 from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
@@ -51,6 +52,7 @@ from fr.triage.batch import (
     last_dispatch,
     lifecycle_events,
 )
+from fr.triage.batch_dispatch import visible
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.check import CLEARING_RULE, ClaimSets, classify, clean_label_targets
 from fr.triage.collect import (
@@ -122,6 +124,15 @@ def fail(message: str, code: int = 2) -> NoReturn:
     its code: the wave driver's boundary records the text, and does not print it again."""
     err_console.print(f"[red]error:[/red] {escape(message)}", soft_wrap=True)
     raise fail_exit(message, code)
+
+
+def fail_forge(message: str, exc: BaseException, code: int = 2) -> NoReturn:
+    """`fail` for an error that carries a forge's text (triage-board-fixes R7): *message*,
+    then *exc*'s text with its secrets masked. Only the exception's text is masked, because
+    `redact` also shortens home paths and would change a URL the operator typed; the whole
+    line is then made `visible`, so no control, bidi or zero-width character reaches the
+    terminal. Line breaks and tabs stay."""
+    fail(visible(f"{message}: {redact(str(exc))}"), code)
 
 
 _NAV_WARNED: set[str] = set()
