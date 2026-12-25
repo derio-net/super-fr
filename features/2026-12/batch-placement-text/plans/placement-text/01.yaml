@@ -1,0 +1,204 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Messages, briefs and checks name the right place (R1-R21)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - switch-is-named-where-it-is
+  - help-names-the-placements-own-place
+  - quiet-brief-hands-over-to-closeout-feature
+  - planless-gate-refusals-name-working-commands
+  - reowed-step-is-one-debt
+  - unreadable-spec-is-refused
+  - hand-written-pipelines-are-pinned
+  - conversion-check-sees-lost-provenance
+  - scaffold-leaves-nothing-half-made
+  - profile-names-print-clean
+  tier: standard
+  files:
+  - packages/fr/src/fr/placement/quiet.py
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/placement/convert_check.py
+  - packages/fr/src/fr/debt/engine.py
+  - packages/fr/src/fr/run/closeout.py
+  - packages/fr/src/fr/run/followup.py
+  - packages/fr/src/fr/run/deliver.py
+  - packages/fr/src/fr/verification/labels.py
+  - packages/fr/src/fr/tester/post.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/commands/status_cmd.py
+  - packages/fr/src/fr/commands/acceptance_cmd.py
+  - packages/fr/src/fr/cli.py
+  - packages/fr/src/fr/journal/model.py
+  - packages/fr/src/fr/journal/file.py
+  - packages/fr/src/fr/ops/prose.py
+  - packages/fr/src/fr/shape.py
+  - packages/fr/src/fr/acceptance/pin.py
+  - packages/fr/src/fr/artifacts/pipeline_text.py
+  - packages/fr/src/fr/artifacts/consumer_pipeline.py
+  - packages/fr/src/fr/isolation/scaffold.py
+  - packages/fr/src/fr/isolation/types.py
+  - packages/fr/src/fr/isolation/hostworktree.py
+  - tests/unit/*.py
+  - docs/**
+  - .docs-reviews/*
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: The switch and the help texts (R1-R4)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: in test_placement_move.py the output of a finished move to quiet and back to repo holds `switched: origin/fr-config:.fr/settings.yaml says placement: …` and no `origin/fr says`. In test_placement_quiet_up.py the refusal of `fr isolation up` and of `fr run start` with an unreachable origin names `origin/fr-config:.fr/settings.yaml`, and its `--no-fetch` remedy names `origin/fr-config` and `origin/fr`. In test_status_cmd.py `fr status --help` shows `merged but not archived` and no `docs/fr/`; its first line is unchanged. In test_acceptance_cmd.py the help of `report --out` and `add --feature` names `repo` before each `docs/acceptance/` path, and names the feature's directory for quiet and stealth.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `SWITCH_SOURCE` in quiet.py (the name without `refs/remotes/`), used by `unreachable` and by move.py's two lines; the module and `read_switch` docstrings. Drop `help=` from the `status` registration in cli.py, reword the docstrings in status_cmd.py, and the two option helps in acceptance_cmd.py. `uv run --no-project python scripts/sync-readme.py --check` passes. Same tests green. Commit.
+- number: 2
+  title: The quiet and stealth close-out brief (R5, R6)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: brief tests under quiet and stealth (the sandboxes of test_closeout_quiet.py): the brief holds `fr closeout feature --feature <branch>`, no `fr archive`, and no line that asks the reader to file. With findings it lists each one above the command. With no tracker it says they stay recorded. Each test then runs the printed command through the CLI: quiet with findings files them and records the close-out; with a step that has no outcome it exits 1, and once the printed outcome command ran, the same command closes; with no tracker it files nothing and closes; stealth closes. `fr pickup --branch` prints the same command. The brief under `repo` equals its text before the change.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: the external block of `branch_closeout_brief`, and the services warning. Correct docs/explainers/01-fr-goal.md where it describes the brief. Same tests and test_run_closeout.py green. Commit.
+- number: 3
+  title: Refusals of a fix with no plan (R7, R8)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      If super-fr#2248 has landed, merge `origin/main` first. RED: in test_gate_pass_order.py a planless run whose PR still holds `gate:ops-post@staging` is refused the tester pass with the `fr ops apply` and `fr gate pass` route and without `fr ops gate`; a planned run keeps its text. In test_printed_commands_run.py a planless tester pass that is blocked names `fr tester gate --run <id> --yes`, and after that walk recorded its steps the same pass is not blocked; a planned run keeps its text.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: one function in run/followup.py for the ops-post route of a planless run, used by tester/post.py and by `labels.order_refusal`; `planless` on `order_refusal` and `pass_gate`; `gate_cmd` passes it and picks the way out in `_refuse_on_blockers`. Same tests, test_gate_cmd.py and test_closeout_planless_post.py green. Commit.
+- number: 4
+  title: Owed entries of one step, and an unreadable spec (R9-R12)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: in test_journal_owed.py: owed twice, only the later is open; discharged, none is; the later one takes the earlier one's `filed_as` unless it has its own; three in a row; two entries with the same `issue:` or `row:` key stay two; an owed entry after a `ran` one is open. Through the CLI in test_closeout_owed.py: owe, file, owe again, then `--ran --supersede`: `fr debt` shows nothing, and the filed issue is closed or its `Closes` line printed. `fr journal file` of the earlier id says which entry superseded it.
+  - id: P1.T4.S2
+    text: |-
+      RED: in test_ops_prose.py and test_spec_post_merge_prose_gate.py: a spec that is not UTF-8 or cannot be opened is refused by `spec_prose_refusal`, by `spec_shape_problem`, at the brainstorm and spec-review resolves and by `deliver_prose_gate`, each with the reason; a missing file passes `deliver_prose_gate`.
+  - id: P1.T4.S3
+    text: |-
+      GREEN: the superseded map in journal/model.py read by `open_owed_ids` and `owed_filed_as`; `plan_filing`'s message; the two readers in ops/prose.py and shape.py. Same tests, test_debt_owed.py, test_archive_owed.py and test_journal_file.py green. Commit.
+- number: 5
+  title: Hand-written consumer pipelines (R13-R16)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: in test_consumer_pipeline_migration.py: `--force`, `--python 3.12`, a trailing `&& fr --version`, both, and a trailing comment are pinned with every other byte kept, and the result reads as version 2 and passes the validator; `stale_pin_warning` reads its tag. A line ending in a backslash, a `#` after the URL that is not the comment, and an open quote are refused byte-identically. A line in single YAML quotes around the whole command keeps them.
+  - id: P1.T5.S2
+    text: |-
+      RED: GitLab: `GIT_DEPTH: "0"` through `extends:` (one parent, a list, a chain, a cycle, a missing parent), through `variables: *anchor`, through `<<: *base`, and through a merge key inside `variables:` is version 2 and unchanged. A child's own depth wins over its parent's. A nonzero depth under `extends:` gets the job's own key; under a job-level `<<:` that brings `variables:` it is refused. `!reference` and text that is not YAML fall back to the lines.
+  - id: P1.T5.S3
+    text: |-
+      GREEN: `UNPINNED_INSTALL` with named groups, the rebuild in consumer_pipeline.py, `PIN_RE`; the inherited depth in pipeline_text.py. Every consumer-pipeline test and test_acceptance_pin.py green. Commit.
+- number: 6
+  title: The conversion check (R17, R18)
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      RED: in test_placement_convert_check.py: the conversion loses, gains or changes the branch of the open plan while both sides list it as stale, and while neither does: one difference each, naming the plan and both branches. Another last activity on both sides is a difference; the same with a last commit that only moved the files is under `expected` with its reason; a move and a later edit is a difference. A changed debt list is still reported beside it.
+  - id: P1.T6.S2
+    text: |-
+      GREEN: the branch mapping out of `debt.engine.compute`, and the comparison in `_debts`. Same tests, test_debt_engine.py, test_debt_quiet_features.py and test_placement_convert_refuses.py green. Commit.
+- number: 7
+  title: Scaffold and printed names (R19-R21)
+  steps:
+  - id: P1.T7.S1
+    text: |-
+      RED: in test_init_scaffold.py an empty `profiles:` is scaffolded, other keys and comments kept; a list or a string under `profiles:` is refused with an IsolationError, also with `--ops` and `--no-ops`, and no file exists or changed. In test_scaffold_config_target.py an empty key on the configuration branch gives the proposal. In test_isolation_hostworktree.py a profile directory whose name holds an escape sequence, a carriage return and a bidi override prints without them in the notice and in `resolve_profile`'s two refusals.
+  - id: P1.T7.S2
+    text: |-
+      GREEN: the one reader in scaffold.py, called before the first write; the name helper in isolation/types.py. Same tests green. Commit.
+- number: 8
+  title: REFACTOR and quality gate
+  steps:
+  - id: P1.T8.S1
+    text: |-
+      Read the whole diff once: no wording twice, no helper with one caller that hides nothing. `rg "origin/fr\b"` over quiet.py and move.py leaves only lines about the artifact branch. Correct docs/reference/acceptance-matrix.md for the pipeline forms. `uv run fr docs check --base origin/main`: edit each named page, or stamp it in .docs-reviews/feat-batch-placement-text.yaml.
+  - id: P1.T8.S2
+    text: |-
+      `uv run ruff format`, `uv run ruff check packages/ tests/`, the mypy line of AGENTS.md, test_tripwire_module_budget.py, test_import_direction.py, test_run_writes_layering.py and test_tripwire_artifact_paths.py. Then the fast tier with `-n 2`, one run at a time. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T7.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T8.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T8.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

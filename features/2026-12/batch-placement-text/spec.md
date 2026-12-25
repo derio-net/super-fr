@@ -186,3 +186,4 @@ Nothing here needs a step after the merge, so there is no Test Plan.
 
 | Plan | Repo | File | Depends on |
 |------|------|------|------------|
+| 2026-12-batch-placement-text--placement-text | `derio-net/super-fr` | `2026-12-batch-placement-text--placement-text` | — |
