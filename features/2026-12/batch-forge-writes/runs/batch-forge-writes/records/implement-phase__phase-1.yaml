@@ -7,8 +7,35 @@ step: implement-phase
 item: phase/1
 ticket: 5750fd4fbc4b4a35a76f466fa07d2f1670d9c4af509a58dabc9c9fd63b11cc98
 outcome: done            # done | failed | blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
-refactor: {}
-journal: []
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T6.S1, P1.T6.S2, P1.T6.S3, P1.T6.S4, P1.T6.S5, P1.T7.S1, P1.T7.S2, P1.T7.S3]
+refactor:
+  P1.T1: "a one-alternative regex change and its comment; nothing beside it to clean"
+  P1.T2: "each reader now calls logins.matches; acceptance_cmd._login was removed in the green step"
+  P1.T3: "open_lock_file is the one opener; _move_lock and replacement_scope_lock were restructured in the green step so only the take is judged"
+  P1.T4: "the policy choice lives once in claim_sync.checkout_policy and ClaimEnv.policy; callers only pass it"
+  P1.T5: "two RemoteWrite kinds and one mode lookup by setting; no duplication left"
+  P1.T7: "pages, stamps, fragment and the quality gate only; the formatter's changes are committed"
+journal:
+  - kind: discovery
+    id: fw-fake-read-file-at-ref
+    phase: 1
+    title: "FakeGhClient gained read_file_at_ref so commands can read a repo's .fr/triage.yaml"
+    body: "trusted_accounts reads pr_authors through reviewed_config, which calls read_file_at_ref on any client that does not declare it unsupported. The fake lacked it, so every gate CLI test would crash. It now serves remote_tree at HEAD (404 for any other ref, so no fr-config switch is ever found) and does not log the call."
+  - kind: discovery
+    id: fw-move-lock-body-errors
+    phase: 1
+    title: "_move_lock and replacement_scope_lock judged their body's errors as the take's"
+    body: "Both wrapped the yield in the try that turns lock errors into TriageError, so an OSError (now caught for R3) from the move or the replacement would read as a lock failure. Both now take the lock in an ExitStack first and yield outside the judging try."
+  - kind: discovery
+    id: fw-tests-updated
+    phase: 1
+    title: "Existing tests updated where the behaviour is new"
+    body: "test_debt_render: `mytoken=3` is now masked (R9). test_triage_login_sites: a bare `GitHub-Actions` is no longer the debt bot (R10). test_acceptance_scaffold_publish: the bot's comment counts only by account type. test_triage_exit_gates_drive p3_r2: an unreadable driver policy now refuses the claim too (R1). test_gatebackfill_trackers / closes: owned_owed_key and holders_by_key take a set of logins, so ME became frozenset({ME})."
+  - kind: finding
+    id: fw-fragment-needs-origin-fr
+    phase: 1
+    review_scope: in
+    title: "check-change-fragment.py reads origin/fr, so it fails until the fr branch is pushed"
+    body: "change.yaml is written and committed on the local fr worktree (bump: patch). The check reads refs/remotes/origin/fr and still reports it missing; this executor may not push, so delivery must push fr before the check can pass."
 resolves: []
 evidence: {}
