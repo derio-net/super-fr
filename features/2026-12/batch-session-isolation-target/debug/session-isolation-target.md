@@ -151,3 +151,6 @@ True on main too: this change does not touch gc, reaping or the worktree add.
 ### d-r13-resolved · finding [fixed] · resolves d-r13: docs/explainers/fr-isolation.md:40-42 and docs/stations.md:184-185 say a host worktree always refuses a named profile, but with FR_ISOLATION_TARGET=worktree (or the cloud default) it is accepted; state the exception
 
 Both pages state the exceptions.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-25T07:35:52+00:00 state=open review_scope=in -->
+### d-r14 · finding [open] (reviewer: in scope) · the vanished-worktree test claims the profile is entered after `down` but only checks _up_target's type, so it would pass if `down` left git's registration behind; assert the registration is gone
