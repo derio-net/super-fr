@@ -288,7 +288,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
     `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
     snapshot,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
-    close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
+    read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks it
     alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
     and the structural protocols the moved code types against (`RunnerLike` and the session

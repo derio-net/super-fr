@@ -384,7 +384,7 @@ the others (fr-wave-driver says how, and how a trial merge hands it back early).
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
 label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A block of changes moved
-unchanged to another place in the same file counts as the same diff. The driver never writes
+to another place in the same file ends the approval too. The driver never writes
 to a pull request's branch and never approves its own work.
 
 A `debug` batch can deliver a fix without a plan. The driver checks the run against the

@@ -31,6 +31,7 @@ from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView, ViewUnreachable
+from fr.git import GitUnavailableError
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -168,7 +169,7 @@ def read_cursor(
                         pin = cutover() if callable(cutover) else cutover
                         if not pin or (pin != commit and _at_cutover(view, pin, pr) != proof):
                             proof = None
-    except (TriageError, SettingsError) as exc:
+    except (TriageError, SettingsError, GitUnavailableError) as exc:
         return CursorAnswer(None, "unread", f"reading {RUNS_DIR} at {at} failed: {exc}")
     folded = fold_positions(found)
     if folded is not None:  # gates-and-queue R29b (p1-r4): what an old `gate:devops` means
@@ -353,7 +354,6 @@ def _planless_debug(
     ):
         return None
     if is_debug(state):
-        from fr.git import GitUnavailableError
         from fr.run.code_tree import code_tree
         from fr.run.followup import delivered
         from fr.run.ticket_inputs import digest
