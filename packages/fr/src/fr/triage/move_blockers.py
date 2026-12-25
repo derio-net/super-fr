@@ -9,9 +9,10 @@ marker has not ended (`batch_drive.collected_under_way`). It reads this host's t
 (`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17), but only the scopes that cover *repo*
 or that may (`covers`, #2179): each one's `judgements.yaml`, and every durable state branch
 `fr-triage/<scope-id>` on the product's origin and on each state repo such a scope or the
-product's own settings name (review p4-r3: another host's driver). It never syncs and never writes to the cache. What
-cannot be read is a line of its own, since fr cannot tell that nothing of the repo is in
-flight there: a state repo that answers 404 too. Its line says what to do when it is gone for good.
+product's own settings name (review p4-r3: another host's driver). It never syncs and never
+writes to the cache. What cannot be read is a line of its own, since fr cannot tell that
+nothing of the repo is in flight there: a state repo that answers 404 too. Its line says what
+to do when it is gone for good.
 """
 
 from __future__ import annotations
