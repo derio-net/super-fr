@@ -5,3 +5,4 @@ pages:
   docs/explainers/fr-exit-gates.md: "#1829: a plan path outside the checkout now holds both ops gates, as any plan fr cannot read already did; the gates the page describes are unchanged"
   docs/explainers/index.md: "#1829: only how a plan path outside the checkout is refused changed; the index describes no such path"
   docs/verification-strategies.md: "#1829: strategies and their gates are unchanged; a plan path outside the checkout holds the ops gates like an unreadable plan"
+  docs/epics.md: "#2027: a write to the epic root now refuses when epics/ is a link on the placement branch; how epics are written and landed is unchanged"
