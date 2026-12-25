@@ -240,6 +240,21 @@ def require_current(space: ConfigSpace, grant: Grant | None) -> None:
 # --- a command with no collected facts reads the repo's triage configuration ---------------
 
 
+def _failed_read(exc: BaseException) -> BaseException | None:
+    """The failed read *exc* stands for, itself or in the chain of its causes: a forge call,
+    a read of the configuration branch's rules or the fetch of its tip. Their texts carry the
+    forge's or git's words, never the configuration's. None for a file fr read and refused."""
+    from fr.config.protection import ProtectionReadError, UncheckedTipError
+    from fr.triage.errors import ForgeError
+
+    at: BaseException | None = exc
+    while at is not None:
+        if isinstance(at, (ForgeError, ProtectionReadError, UncheckedTipError)):
+            return at
+        at = at.__cause__
+    return None
+
+
 def reviewed_config(
     client: GhClient, repo: str, root: Path | None, *, purpose: str
 ) -> TriageConfig | None:
@@ -247,9 +262,10 @@ def reviewed_config(
     forge at its reviewed default ref when the forge serves one (`read_config_lenient`, the
     rule `fr triage collect` uses), else, on a plain forge, the reviewed tip of *root*'s
     configuration space (None without a checkout). None: no file, the defaults. A file that
-    cannot be decoded, read or validated is a `ConfigError` naming *purpose*; the forge's own
-    errors (`FORGE_ERRORS`, or the `ForgeError` `ClientForge` makes of them) pass through, so
-    an outage is never told as a configuration to fix."""
+    cannot be decoded or validated is a `ConfigError` naming *purpose*. A read that failed is
+    told as itself, never as a configuration to fix: the forge's own errors (`FORGE_ERRORS`)
+    pass through, and one behind a refusal (`_failed_read`: a file, the branch's rules, the
+    fetch of its tip) is a `ForgeError` with its text."""
     from fr.config.protection import read_checked
     from fr.config.space import config_space, rel
     from fr.ghclient import declares_unsupported
@@ -269,11 +285,11 @@ def reviewed_config(
             raise ConfigError("unknown default ref")
         text = read_checked(space, client, "triage", f"read the triage configuration ({purpose})")
         return parse_triage_config(yaml.safe_load(text) or {})[0] if text is not None else None
-    except ForgeError:
-        raise
     except (
         SettingsError, TriageError, UnicodeDecodeError, yaml.YAMLError, ValidationError,
     ) as exc:  # fmt: skip
+        if (failed := _failed_read(exc)) is not None:
+            raise ForgeError(str(failed)) from exc
         # YAML and validation errors can quote the configuration itself.
         raise ConfigError(
             f"cannot read or validate {rel('triage')} for {purpose}; "

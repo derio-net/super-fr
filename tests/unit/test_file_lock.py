@@ -169,6 +169,33 @@ def test_a_fifo_at_the_lock_path_is_refused_without_blocking(native_herdr_cache)
             pytest.fail("a FIFO was locked")
 
 
+def test_a_socket_at_the_lock_path_is_refused_naming_it(native_herdr_cache, monkeypatch):
+    """p1-r10: Linux fails the open with ENXIO, macOS with EOPNOTSUPP."""
+    import socket
+
+    monkeypatch.chdir(native_herdr_cache)  # a socket's path is short; bind it by name
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind("s.lock")
+        with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+            file_lock.open_lock_file(native_herdr_cache / "s.lock")
+
+
+@pytest.mark.parametrize("code", sorted(file_lock._UNSAFE_ERRNOS))
+def test_every_errno_of_a_planted_entry_is_unsafe(native_herdr_cache, monkeypatch, code):
+    """The errno each system gives, on whichever system this runs."""
+    path = native_herdr_cache / "shared.lock"
+    real = os.open
+
+    def refuse(name, *args, **kwargs):
+        if name == path.name:
+            raise OSError(code, os.strerror(code), name)
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", refuse)
+    with pytest.raises(file_lock.FileLockUnsafe, match="remove it"):
+        file_lock.open_lock_file(path)
+
+
 def test_a_second_hard_link_is_refused_and_its_file_untouched(native_herdr_cache):
     victim = native_herdr_cache / "victim"
     victim.write_text("keep")

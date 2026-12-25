@@ -187,7 +187,9 @@ and trusts this account alone.
 ## Trust
 
 fr reuses, rewrites and closes only trackers that `owned_owed_key` accepts. The account
-that fr acts as wrote such a tracker. It is labelled `fr:owed`, and its last line is an owed marker.
+that fr acts as, or a login in the repo's `pr_authors`, wrote such a tracker. It is labelled
+`fr:owed`, and its last line is an owed marker. So a login you add to `pr_authors` is one whose
+trackers fr may rewrite and close.
 
 fr touches any other issue only through an explicit `adopt`. Even then it touches only
 the comments and labels (`fr:owed`, plus `fr:awaiting-live` when only a walk remains). It never
@@ -280,9 +282,9 @@ read from the placement branch, and the check of those two product directories s
 Otherwise, or when no default ref resolves, a note says so and nothing closes. Under `tracking:
 none` nothing closes. A second `--yes` writes nothing.
 
-An adopted issue is still never closed by fr. It can carry this account's `fr-gate-adopt-passed:`
-comment (an issue that this account wrote by hand counts as adopted too), with its key
-discharged. Then `--yes` posts one comment that names the evidence, and prints a `gh issue close`
+An adopted issue is still never closed by fr. It can carry an `fr-gate-adopt-passed:` comment by
+this account or a `pr_authors` login (an issue that one of them wrote by hand counts as adopted
+too), with its key discharged. Then `--yes` posts one comment that names the evidence, and prints a `gh issue close`
 line for you to run. A re-run prints the line again and writes nothing.
 
 Older `fr` versions do not accept a plan file that has `closes:`, on the dry run and on `--yes`.

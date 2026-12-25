@@ -496,6 +496,28 @@ def test_the_line_for_unread_pr_authors_names_the_cause(
     assert "abc123" not in line and "\n" not in line
 
 
+def test_an_outage_of_the_rules_of_fr_config_is_told_as_one() -> None:
+    """p1-r8: under quiet, `pr_authors` counts only while `fr-config` is protected; when that
+    read fails, the operator is told of the failure, not sent to check the configuration."""
+    from fr.triage.config_trust import trusted_accounts
+
+    class _Quiet:
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if ref == "fr-config":
+                if path.endswith("settings.yaml"):
+                    return "schema: 1\nplacement: quiet\n"
+                return "pr_authors: [fr-two]\n"
+            raise FakeGhError("HTTP 404: Not Found")
+
+        def branch_rules(self, repo: str, branch: str) -> object:
+            raise FakeGhError("HTTP 502: bad gateway")
+
+    accounts, line = trusted_accounts(_Quiet(), "o/outage", None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "HTTP 502: bad gateway" in line
+    assert "check the default ref" not in line
+
+
 def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
     env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:

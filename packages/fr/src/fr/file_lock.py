@@ -40,8 +40,9 @@ class FileLockUnsafe(FileLockError):  # noqa: N818 - reads as the state it names
 
 _OPEN_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
 """No link is followed, and a FIFO planted at the path fails the open (ENXIO), never hangs it."""
-_UNSAFE_ERRNOS = frozenset({errno.ELOOP, errno.ENXIO, errno.EISDIR})
-"""What an open of a link, a FIFO or a directory at the path fails with."""
+_UNSAFE_ERRNOS = frozenset({errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.EOPNOTSUPP})
+"""What an open of a link, a FIFO, a directory or a socket (macOS) at the path fails with."""
+_NO_FILE = "a link, a FIFO, a socket or a directory"
 
 
 def _refuse_file(path: Path, why: str) -> FileLockUnsafe:
@@ -101,7 +102,7 @@ def open_lock_file(path: Path) -> int:
             fd = os.open(path.name, _OPEN_FLAGS | os.O_CREAT, 0o600, dir_fd=dir_fd)
         except OSError as exc:
             if exc.errno in _UNSAFE_ERRNOS:
-                raise _refuse_file(path, "a link, a FIFO or a directory") from exc
+                raise _refuse_file(path, _NO_FILE) from exc
             if isinstance(exc, PermissionError) and _stands_in(dir_fd, path.name):
                 # another user's private file fails the open before it can be judged
                 raise _refuse_file(path, "a file this user cannot write") from exc
@@ -131,7 +132,7 @@ def read_own_file(path: Path) -> bytes:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except OSError as exc:
         if exc.errno in _UNSAFE_ERRNOS:
-            raise _refuse_file(path, "a link, a FIFO or a directory") from exc
+            raise _refuse_file(path, _NO_FILE) from exc
         raise
     try:  # judged before `fdopen`, which raises on a directory and leaves the descriptor open
         st = os.fstat(fd)
