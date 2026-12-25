@@ -20,3 +20,8 @@ Throwaway probe on synthetic repos, run in the container. #2197: fresh quiet clo
 ### fix-all-three · decision · Fix all three causes in this one PR
 
 Asked because the batch was grouped as one root cause and has three. The operator chose: fix all three causes in this one PR, each with its own failing tests.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-absence created=2026-12-25T06:23:54+00:00 -->
+### cause-absence · root-cause · An absent file or worktree is taken as no configuration
+
+Readers looked only at the working copy. With no fr-config checkout, no stealth clone, or a clone that lacks the fr-config ref, they answered the defaults (#2197, #2202, #2203). Fix: ConfigSpace.checked_out decides; without a checkout the fetched tip is read, and a repo clone that may be a quiet one refuses with the fetch to run. Pinned by tests/unit/test_config_never_reads_as_absent.py.
