@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
   review:
-    state: pending
+    state: running
+    at: '2026-12-25T12:04:14+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-25T12:04:14+00:00'
+          ticket:
+            id: f64bdd6b331b73a05ece775710a18cbe542ee601ae4739c4c7d989844885fcdd
+            number: 8
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-small-gate-edges
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-small-gate-edges--small-gate-edges
+              followup: followup:2026-12-batch-small-gate-edges
+            effect: agent
+            inputs:
+              debug: 50155e4f3f521f32898d02d34b55a52f1d114c24306af993c78126baaa392fdf
+              followup: c2a3a0a4849abeae73f9c231afa622d0dd5614d654dac20b26cd4109e48b1c64
+            product_head: a4549bd96a433f8005b3f375d0c9302a3dcab602
+            code_tree: dc9deb76a9251d1cd4fd3683ebb9b28974ee5ce5c2ebbd66341d85e8eceb7613
+            changes: []
+            predecessor: 9b179a03797c67ae801c40543279f38b82d95555f9986bed11ce316724ed23dd
+            revision: 038511f3b0d85ce3f7cad4ae06091830069671056bd8dbe1c914661ac49a8ff4
+            transitions: []
+          harness: omp
+          session: 79c2258c-6782-4565-96c4-d6a45c7e1e89
   deliver:
     state: pending
 reshape_history:
