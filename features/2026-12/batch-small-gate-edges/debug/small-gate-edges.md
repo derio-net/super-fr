@@ -149,3 +149,6 @@ unauthorized_client (a real OAuth error code) is a denial again, and GitLab's hi
 ### d-r10-resolved · finding [fixed] · resolves d-r10: ast_edit refuses an absolute workspace path holding a space, comma or semicolon from a base-clone cwd or an unknown base; origin/main allowed it and omp does not split it
 
 1
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-25T10:54:39+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · ast_edit list splitting cuts on every separator at once, so w.ts;/root/My Proj/a.ts still passes the gate into a base clone whose path has a space
