@@ -1171,7 +1171,7 @@ steps:
           lenses: docs-accuracy=20:none;errors=28:none;security=20:none;tests=36:l-tests-r21
   deliver:
     state: running
-    at: '2026-12-25T12:09:46+00:00'
+    at: '2026-12-25T12:10:07+00:00'
     units:
       step/deliver:
         attempts:
@@ -1224,6 +1224,60 @@ steps:
             changes: []
             predecessor: d18499a573fdccf917d95cf5b789f0e219a9edbd02ab55dc98ec52e42899e2b0
             revision: 65f242cfcaa6ff702e8e96d785f6bd6257fabe7f0c5234b922b95c7dc1f519c4
+            transitions: []
+          harness: omp
+          session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
+          returned: '2026-12-25T12:10:07+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-25T12:10:07+00:00'
+          ticket:
+            id: 46263ef16c264cdd8d565492cbc1a7a33ae52cc868c2404579c868939fca9ee2
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-triage-board-fixes
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-triage-board-fixes
+              plan: plan:2026-12-batch-triage-board-fixes--triage-board-fixes
+            effect: agent
+            inputs:
+              spec: 32cd8f375205db18b411edd197438800c295b3f3318f4f60184a9c5c21d36090
+              plan: 6f9f850d88a36e74769f9acf921c0cdac99552bb59f89a84ebe73ae60d7e8270
+            product_head: 60abf13cfe6470c26f7d34a1ac9f60fe40931934
+            code_tree: c8f44ca43eb2c0edece74a446a5bce5cc7235064cc664a668afb3b89f9495bd6
+            changes: []
+            predecessor: fa68e51c43c7f44b27a70c0884919ce51dd7a9ca4a995bd9c9f5eec35ffb46fb
+            revision: cb512cb133d0a484ff95466639f68219ea5a103991049eb241a85652972654e5
             transitions: []
           harness: omp
           session: bfa68d57-70d7-45c3-8fb8-3edfe70bcd1b
