@@ -76,3 +76,6 @@ omp 19.8.14's expandPath strips a leading : (before /, ~, ./, ../ or a drive let
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-25T09:55:14+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · Push errors are built without output=, so .output holds the echoed command again; refusal_reason still matches GH006/GH013 in a branch name, and GitError's docstring is false
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-25T09:56:38+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · newest_code_mtime's staged-only limit says "unstaged and removed", but a plain rm of a staged file still in the index is missed too, and plain git diff names it
