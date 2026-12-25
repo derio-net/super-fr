@@ -188,3 +188,8 @@ listEntries ports omp's own rule: an entry that is there is never split; else on
 ### d-r11-resolved-2 · finding [fixed] · resolves d-r11: ast_edit list splitting cuts on every separator at once, so w.ts;/root/My Proj/a.ts still passes the gate into a base clone whose path has a space
 
 One separator at a time, as omp does, so a ; part keeps its spaces. Pinned with a clone at a path holding a space, plain, quoted and as a glob.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved-2 created=2026-12-25T11:06:14+00:00 state=fixed resolves=d-r12 -->
+### d-r12-resolved-2 · finding [fixed] · resolves d-r12: single-quoted hashline paths (MV '/base/x', ['/base/x'#TAG]) pass the gate from a workspace, while omp's parser strips the quotes
+
+The quote rewrite takes either kind of quote; both forms are pinned.
