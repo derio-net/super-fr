@@ -76,9 +76,11 @@ rows:
     acceptance: Every command module of fr can be imported on its own
     origin:
     - spec:2026-12-batch-triage-board-fixes#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_commands_import_alone.py
+    status: ci
+    notes: tests land in this batch's PR (triage-board-fixes phase 1)
     verify: none
   - id: shared-files-same-answer
     capability: Triage batches
