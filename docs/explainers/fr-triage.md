@@ -386,6 +386,31 @@ drive status`, `fr triage drive log` and `fr triage drive failures` show what it
 and failed at. The driver also hands failing checks and real merge conflicts back to a
 batch's session while the pull request is still a draft.
 
+The board is drawn from the collected facts, but three of the driver's decisions need a live
+read, so the Batches page, the Backlog's **Needs you now** and `fr triage queue list` make it
+when they render, and only where it can change what they show:
+
+- an `approved-fr` label with no recorded approval counts only when the account that added
+  it has write permission and is not a bot. Otherwise the card, its lane and the Need say
+  `label not counted` and why;
+- a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
+  `re-run CI`, or that the re-run is under way, and it is no Failing CI row;
+- a repo whose settings say `git.push: ask` or `git.pr: ask`, or whose settings cannot be
+  read, shows its queue as held with the driver's reason. None of its PRs is ready or merging
+  next. The settings are read from the clone you run the command in, so another repo of the
+  scope is named in a note as one whose settings were not read.
+
+A read that fails never makes the board more optimistic: an unread label does not count and
+unread checks stay red. Each cause is one note at the top of the page, or one `note:` line on
+stderr for `fr triage queue list`, with any secret masked. The pages the driver writes take
+these answers from the pass it just made and read nothing again.
+
+`fr triage batches --watch` collects and renders again every `--interval` seconds while no
+driver runs. A driver keeps the board fresh itself, so the watch looks for one again after
+its probes, once the collect has read the forge, before it renders and before it publishes.
+When a driver has started, the watch drops that iteration: it writes no facts, no page and
+no pacing state, publishes nothing, and says once that a driver holds the lock.
+
 `fr triage batches` draws `batches.html`, a Kanban of every batch by lifecycle column. It has
 four "Needs you" lanes (developer, reviewer, tester, devops), which the board decides from
 the run's cursor and the merged PR's gate labels, never from a session's status. Below the

@@ -226,7 +226,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `ARGUMENT_VOCABULARY`) over skill, agent and rule prose.
   - **`fr/triage`** (2026-09-21 spec, `fr-triage`) — backlog triage, split
     into a deterministic **engine** (`fr triage {collect,check,render}`,
-    `commands/triage_cmd.py`) and a thin **skill**
+    `commands/triage_cmd.py`, the names its sibling command modules share; `commands/triage.py`
+    imports every sibling so each registers its commands, and `fr.cli` takes `triage_app` from
+    there, so every `fr.commands` module imports on its own) and a thin **skill**
     (`plugins/super-fr/skills/fr-triage/`) that holds only the judgement
     discipline. The split is forced: the OpenCode/Hermes mirrors copy only
     `SKILL.md`, so a script bundled beside a skill never reaches them — only
@@ -307,8 +309,13 @@ uv workspace monorepo, version lockstepped across every manifest (see
     and the rest its other callers and tests reach by name) that pass `command_ports()`;
     replace and recovery stay there, behind their own `find_spec` guard.
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
-    `preselected_wave` over a driver `Snapshot` built from facts alone, so the board and `drive_pass` read the same
-    inputs), `snapshot.py` stores/diffs the per-render snapshots (`render.py` reads no clock; the command passes it),
+    `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
+    `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
+    those answers at render (a label's adder, a cancelled-only red PR's re-run verdict, a repo held under
+    `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; the driver's pages take
+    its pass's answers (`SnapshotMixin.board_reads`). `issue_ref.parse_issue_ref` is the one parser of an issue
+    reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render
+    snapshots (`render.py` reads no clock; the command passes it),
     `components.py` holds the colour tokens, the phone gutter and the one `tabs()` component. `Judgement.kind` and
     `Judgements.features` load on any schema; `check` has an `unplaced` set.
     **Timestamps:** `timestamps.py`'s `parse_aware` is the one reader of a forge or fact timestamp
