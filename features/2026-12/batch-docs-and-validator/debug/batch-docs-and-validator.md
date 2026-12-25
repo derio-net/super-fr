@@ -115,3 +115,8 @@ The operator chose to fix it here. Both helps name exit 2 for missing or unreada
 ### d-r7 · finding [open] (reviewer: in scope) · The adopt text promises to supersede an open PR, which no served placement can reach
 
 triage_batch_cmd.py:15 and the fr-triage skill with its mirrors. old_open is filled only for a rename, which is refused under quiet and stealth. The batch adopt help also leaves out the default-branch case.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-25T15:35:15+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · The fr-origins skill still says origins check always exits 0
+
+fr-origins SKILL.md:30 and its mirrors: the claim d-r6 corrected in the help.
