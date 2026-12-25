@@ -41,6 +41,7 @@ journal:
   - {kind: finding, id: fw-lens-e5, global: true, review_scope: in, title: "fr debt issue cuts the pr_authors-not-read line at 300 characters, so the remedy and the consequence are lost"}
   - {kind: finding, id: fw-lens-e6, global: true, review_scope: in, title: "On GitHub a refusal of the quiet switch (a grant to renew, a malformed settings file) loses its text"}
   - {kind: finding, id: fw-lens-d9, global: true, review_scope: out, title: "The fr-triage skill still says that batch adopt renames the branch and supersedes an open PR"}
+  - {kind: decision, id: fw-later-out-findings, global: true, title: "A later lens finding outside this change goes to a follow-up issue without a question", body: "The operator's answer, given with the one on fw-lens-d9."}
 resolves:
   - {id: fw-lens-e1, state: fixed, body: "Held, unconfirmed and unusable are three messages; only the last names FR_TRIAGE_LOCK_DIR. Tested for both locks."}
   - {id: fw-lens-e2, state: fixed, body: "The refusal names the lock's full path; tested."}
@@ -79,4 +80,5 @@ resolves:
   - {id: fw-lens-s2, state: fixed, body: "Any punctuation or colour code before the scheme is masked with it, and the Gitea word is masked first; tested for six forms."}
   - {id: fw-lens-e5, state: fixed, body: "The line is printed whole; tested through the command with the real refusal text."}
   - {id: fw-lens-e6, state: fixed, body: "SwitchError keeps its text through reviewed_config; tested for both cases."}
+  - {id: fw-lens-d9, state: fixed, body: "The operator asked for it here; the skill and fr-isolation.md name the two sessions adopt takes."}
 evidence: {}
