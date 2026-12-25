@@ -48,6 +48,7 @@ from fr.isolation.reap import (
     _forge_refused,
     _hazard_detail,
 )
+from fr.isolation.registrations import forget_stale_entry, release_absent_holder
 from fr.isolation.runner import (
     GcSpawner,
     Runner,
@@ -1304,6 +1305,9 @@ class LocalWorktreeDevcontainerTarget:
             if start_point is not None:
                 argv.append(start_point)
         self._ensure_validator_wrapper_in_ref(checkout)
+        # gc retires fr's record of a deleted folder, never git's (gh#2237)
+        forget_stale_entry(self.repo_root, worktree)
+        release_absent_holder(self.repo_root, worktree, branch, because="its folder is gone")
         result = self.run(argv, cwd=self.repo_root)
         if result.returncode != 0:
             raise IsolationError(f"git worktree add failed: {result.stderr}")

@@ -49,7 +49,7 @@ def test_with_fr_config_it_proposes_a_pull_request(
 ) -> None:
     opened: list[tuple[str, str]] = []
 
-    def fake(remote: str, head: str, base: str, title: str, body: str) -> str:
+    def fake(product: object, remote: str, head: str, base: str, title: str, body: str) -> str:
         opened.append((head, base))
         return "https://example.com/pr/3"
 

@@ -87,7 +87,7 @@ class Env:
         self.fake = FakeGhClient()
         self.fake.comment_author = ME
         self.fake.add_pr(REPO, 41, state="MERGED", head_ref="feat/x", labels=["gate:tester-passed"])
-        monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: self.fake)
+        monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: self.fake)
         monkeypatch.setenv("HOME", str(tmp_path / "home"))
         apply_hermetic_git(monkeypatch)
         monkeypatch.chdir(root)

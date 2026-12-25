@@ -126,7 +126,7 @@ class World:
         self.root = _fixture_repo(tmp_path)
         self.fake = FakeGhClient()
         self.fake.comment_author = ME
-        monkeypatch.setattr(gate_cmd, "client_for_url", lambda url: self.fake)
+        monkeypatch.setattr(gate_cmd, "client_for_target", lambda *a: self.fake)
         monkeypatch.setattr("fr.hostclient.client_for", lambda _: self.fake)
         monkeypatch.setenv("HOME", str(tmp_path / "home"))
         monkeypatch.chdir(self.root)

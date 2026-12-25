@@ -530,13 +530,13 @@ def _v3(text: str) -> str:
 def proposed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     heads: list[str] = []
 
-    def opened(remote: str, head: str, base: str, title: str, body: str) -> str:
+    def opened(product: object, remote: str, head: str, base: str, title: str, body: str) -> str:
         assert base == "fr-config"
         heads.append(head)
         return "https://example.com/pr/1"
 
     monkeypatch.setattr(change, "open_pr", opened)
-    monkeypatch.setattr(change, "prs_for_head", lambda remote, head: [])
+    monkeypatch.setattr(change, "prs_for_head", lambda product, remote, head: [])
     return heads
 
 

@@ -107,3 +107,21 @@ def test_a_leftover_recorded_with_a_relative_path_is_found(repo: Path) -> None:
     _git(repo, "config", "worktree.useRelativePaths", "true")
     _reaped(repo)
     assert HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree.is_dir()
+
+
+def test_in_a_container_a_relative_record_may_be_the_hosts(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(repo, "config", "worktree.useRelativePaths", "true")
+    _reaped(repo)
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
+    with pytest.raises(IsolationError, match="already registered"):
+        HostWorktreeTarget(repo).up(profile=None, branch=BRANCH)
+
+
+def test_in_a_container_its_own_leftover_is_cleared(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
+    _reaped(repo)
+    assert HostWorktreeTarget(repo).up(profile=None, branch=BRANCH).worktree.is_dir()

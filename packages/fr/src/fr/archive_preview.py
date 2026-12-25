@@ -263,7 +263,7 @@ def _remove(repo_root: Path, path: Path) -> None:
     Never a global `git worktree prune` (review p3-r2, pr1431-n1): in a devcontainer the
     host's other worktrees are not mounted, so a prune would deregister every one of
     them. The registration is cleared by its own path, as the quiet `fr` worktree's is."""
-    from fr.placement.quiet import _forget_own_stale_entry
+    from fr.isolation.registrations import forget_stale_entry
 
     subprocess.run(
         ["git", *SCRATCH_GIT_CONFIG, "-C", str(repo_root), "worktree", "remove", "--force"]
@@ -273,7 +273,7 @@ def _remove(repo_root: Path, path: Path) -> None:
         env=_env(),
     )
     shutil.rmtree(path, ignore_errors=True)
-    _forget_own_stale_entry(repo_root, path)
+    forget_stale_entry(repo_root, path)
 
 
 def prune_stale(repo_root: Path) -> None:

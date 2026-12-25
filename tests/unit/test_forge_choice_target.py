@@ -56,10 +56,9 @@ PASS = ["gate", "pass", "--pr", "5", "--gate", "tester", "--notes", "n"]
     [
         PASS,
         [*PASS, "--repo", SLUG, "--host", HOST],
-        ["gate", "backfill"],
         ["release", "status"],
     ],
-    ids=["pass", "pass-named", "backfill", "release"],
+    ids=["pass", "pass-named", "release"],
 )
 def test_the_command_asks_the_forge_the_checkout_declares(
     asked: list[str], args: list[str]
@@ -101,3 +100,75 @@ def test_the_definition_of_done_asks_the_forge_the_checkout_declares(asked: list
     with pytest.raises(DodError):
         _landing(Path.cwd(), state)
     assert asked == [f"glab {HOST}"]
+
+
+def test_the_backfill_asks_the_forge_the_checkout_declares(
+    asked: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This checkout owes nothing, so the backfill reads no forge: its client is what tells."""
+    from fr.gatebackfill import forge as port
+    from fr.real_glabclient import RealGlabClient
+
+    made: list[object] = []
+    real = port.ClientBackfillForge
+
+    def seen(client: object, **kw: object) -> object:
+        made.append(client)
+        return real(client, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(port, "ClientBackfillForge", seen)
+    CliRunner().invoke(app, ["gate", "backfill"])
+    (client,) = made
+    assert isinstance(client, RealGlabClient) and client._host == HOST
+
+
+# ------------------------------------------------------------- a remote URL and its checkout
+
+
+@pytest.mark.parametrize("url", [f"git@{HOST}:{SLUG}.git", f"https://{HOST}/{SLUG}.git"])
+def test_a_configuration_change_and_a_move_ask_the_declared_forge(
+    asked: list[str], url: str
+) -> None:
+    from fr.config import change
+    from fr.placement.move import _forge_open_heads
+    from fr.settings import SettingsError
+
+    root = Path.cwd()
+    _git(root, "remote", "set-url", "origin", url)
+    with pytest.raises(SettingsError, match="HTTP 502"):
+        change._forge_open_pr(root, url, "h", "fr-config", "t", "b")
+    assert asked == [f"glab {HOST}"]
+    with pytest.raises(Exception, match="gitlab"):
+        _forge_open_heads(root, SLUG)
+    found = change._forge_for(root, url)
+    assert found is not None and getattr(found[0], "backend", "") == "gitlab"
+
+
+def test_a_forge_that_cannot_open_the_change_is_named(asked: list[str]) -> None:
+    from fr.config import change
+    from fr.settings import SettingsError
+
+    root = Path.cwd()
+    file = profiles_file(root)
+    file.write_text(file.read_text().replace("gitlab", "gitea"))
+    with pytest.raises(SettingsError, match="open it yourself"):
+        change._forge_open_pr(root, f"git@{HOST}:{SLUG}.git", "h", "fr-config", "t", "b")
+
+
+def test_a_remote_that_is_not_the_checkouts_origin_keeps_its_own_forge(asked: list[str]) -> None:
+    """A stealth target's tracking repo: the checkout declares nothing about it."""
+    from fr.hostclient import client_for_remote
+    from fr.real_ghclient import RealGhClient
+
+    client = client_for_remote(f"https://github.com/{SLUG}.git", Path.cwd())
+    assert isinstance(client, RealGhClient) and client._host is None
+
+
+def test_an_ssh_alias_of_github_is_not_taken_for_an_instance(tmp_path: Path) -> None:
+    from fr.hostclient import client_for_remote
+    from fr.real_ghclient import RealGhClient
+
+    root = _repo(tmp_path / "r")
+    _git(root, "remote", "add", "origin", "git@work:o/r.git")
+    client = client_for_remote("git@work:o/r.git", root)
+    assert isinstance(client, RealGhClient) and client._host is None
