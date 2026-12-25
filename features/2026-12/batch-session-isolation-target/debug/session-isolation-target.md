@@ -25,3 +25,8 @@ Two causes were found; the operator chose to fix both here.
 ### setting-in-hosts-yaml · decision · The setting is isolation: in hosts.yaml
 
 Chosen by the operator in the same form as scope-both-causes (fr counts one entry per answered form). isolation: worktree | devcontainer in the host file. FR_ISOLATION_TARGET wins over it. S4-D (#2188) reads the same key.
+
+<!-- fr:journal kind=decision scope=debug id=named-profile-refused created=2026-12-25T06:22:29+00:00 -->
+### named-profile-refused · decision · A host worktree default never answers a named profile
+
+Chosen in the same form. With isolation: worktree on the host, fr isolation up --profile <p> is refused; with no profile named and profiles in the repo, the host worktree is used and stderr says no profile's access applies.
