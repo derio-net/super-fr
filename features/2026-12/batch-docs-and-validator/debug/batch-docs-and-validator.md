@@ -145,3 +145,8 @@ The skill and its mirrors name exit 2.
 ### d-r9-resolved-2 · finding [fixed] · resolves d-r9: The cli.md sync tests fail when they run without the rest of the suite
 
 The operator chose to fix it here. The fixture imports the whole triage tree first; both test files pass on their own (21 passed).
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-25T16:24:05+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · The page says adopt asks before it pushes or opens a PR, which no served placement can reach
+
+docs/explainers/fr-triage.md:366. Past the rename gate adopt has nothing to push and no PR to open.
