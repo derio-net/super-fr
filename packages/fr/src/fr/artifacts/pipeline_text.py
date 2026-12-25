@@ -46,14 +46,12 @@ _INSTALL_URL = re.compile(
 
 @dataclass(frozen=True)
 class InstallParts:
-    """A super-fr install line taken apart, so the migration moves the URL and the comment
-    alone. `before` ends in `uv tool install`, its flags and the URL's opening quote; `rest`
-    runs from the closing quote to the comment, which starts at its `#` (empty: none)."""
+    """What the migration keeps of a super-fr install line, whose URL and comment it replaces.
+    `before` ends in `uv tool install`, its flags and the URL's opening quote; `rest` runs
+    from the closing quote to the comment, or to the end of the line."""
 
     before: str
-    url: str
     rest: str
-    comment: str
 
 
 def _comment_at(line: str) -> int | None:
@@ -89,7 +87,7 @@ def install_parts(line: str) -> InstallParts | None:
     rest = line[m.end("url") : end]
     if end < m.end("url") or "#" in rest or rest.rstrip().endswith("\\"):
         return None
-    return InstallParts(line[: m.start("url")], m["url"], rest, line[end:])
+    return InstallParts(line[: m.start("url")], rest)
 
 
 DEPTH_COMMENT = " # check judges merged rows against the default branch's history"

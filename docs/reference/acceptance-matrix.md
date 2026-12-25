@@ -333,6 +333,14 @@ every quote, or a line with a quote that does not close. It also refuses a GitLa
 gets its whole `variables:` through a merge key and whose depth is not `0`: a `variables:`
 of the job's own would replace that whole mapping.
 
+Before it writes, the migration reads the new text beside the old one. It refuses, and
+writes nothing, when the new text is not version 2, or when the old text is YAML and the
+new text is not YAML or changes more than the pin and the depth. Examples are:
+
+- an install line inside a folded (`>`), plain or quoted string of more than one line,
+  where the comment would become part of the command. A literal block (`|`) is accepted.
+- a quoted key such as `"GIT_DEPTH": "5"`, which would be written a second time.
+
 To move an older pin to the current `fr`, run `fr acceptance repin`. `fr run start` does
 the same move before it writes the run, as a separate commit. Neither command moves a pin
 to an older release. Only the commit and the tag of the line change.

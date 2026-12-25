@@ -15,18 +15,24 @@ changes only what the kind's version reads (`fr.artifacts.pipeline_text`):
 The pin is resolved once, and only when a line is unpinned. Every refusal fires before a
 byte moves: a tag that cannot be read, or an edit the line model cannot place (a `with:`
 or `variables:` in flow style), leaves the file byte-identical and fails the hop, which
-holds the CLI-entry gate like any failed migration. The new text is written once.
+holds the CLI-entry gate like any failed migration.
+
+The lines do not show all that YAML reads in them: a comment is text inside a multi-line
+string, and a quoted key is the same key. So the new text is read as YAML beside the old one
+before it is written (`_checked`), and an edit that changes anything else is refused too.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.acceptance.pin import FrPin
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.pipeline_text import (
     DEPTH_COMMENT,
+    SUPER_FR_LINE,
     CheckoutStep,
     GitlabJob,
     PipelineFacts,
@@ -35,6 +41,9 @@ from fr.artifacts.pipeline_text import (
 )
 from fr.artifacts.registry import read_verbatim, split_lines
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
+
+if TYPE_CHECKING:
+    import yaml
 
 KIND = "consumer-pipeline"
 
@@ -60,7 +69,10 @@ def _set_value(line: str, value: str, rel: str, what: str) -> str:
     rest = line[m.end("value") :]
     if rest.strip() and not rest.lstrip().startswith("#"):
         raise ValueError(_ways_out(rel, f"{what} (a depth value that is not a plain number)"))
-    return line[: m.end("lead")] + value + rest
+    if m["value"]:
+        return line[: m.end("lead")] + value + rest
+    key = m["lead"].rstrip()  # an empty value: the blanks after the key are a comment's
+    return f"{key} {value}{m['lead'][len(key) :]}{rest}".rstrip()
 
 
 def _checkout_edit(step: CheckoutStep, rel: str, lines: list[str]) -> dict[int, list[str]]:
@@ -157,13 +169,13 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
     else:
         for step in facts.checkouts:
             inserts.update(_checkout_edit(step, rel, lines))
-    if facts.unpinned:
-        pin = _resolve_pin()
+    pin = _resolve_pin() if facts.unpinned else None
+    if pin is not None:
         for inst in facts.installs:
             if inst.pinned:
                 continue
-            parts = install_parts(lines[inst.index])
-            if parts is None:
+            pinned = _pinned_line(lines[inst.index], pin)
+            if pinned is None:
                 raise ValueError(
                     _ways_out(
                         rel,
@@ -172,7 +184,7 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
                         "a `#`)",
                     )
                 )
-            lines[inst.index] = f"{parts.before}{pin.url()}{parts.rest.rstrip()}  # {pin.tag}"
+            lines[inst.index] = pinned
     out: list[str] = []
     for i, line in enumerate(lines):
         out.append(line + endings[i])
@@ -182,7 +194,134 @@ def migrated_text(path: Path, text: str, rel: str) -> str | None:
                 endings[i] = newline
             out.append(extra + newline)
     new = "".join(out)
-    return None if new == text else new
+    if new == text:
+        return None
+    _checked(path, text, new, rel, pin)
+    return new
+
+
+def _pinned_line(line: str, pin: FrPin) -> str | None:
+    parts = install_parts(line)
+    if parts is None:
+        return None
+    return f"{parts.before}{pin.url()}{parts.rest.rstrip()}  # {pin.tag}"
+
+
+def _checked(path: Path, text: str, new: str, rel: str, pin: FrPin | None) -> None:
+    """Refuse the edited text *new* unless it reads as version 2 and, when *text* is YAML, is
+    YAML that says the same but for the edit. The nodes are compared, not their values: a date
+    no calendar has or an unknown tag hides nothing."""
+    import yaml
+
+    from fr.yamlio import compose_foreign
+
+    try:
+        old = compose_foreign(text)
+    except yaml.YAMLError:
+        old = None
+    if old is not None:
+        try:
+            now = compose_foreign(new)
+        except yaml.YAMLError as e:
+            said = " ".join(str(e).split())[:200]
+            raise ValueError(
+                _ways_out(rel, f"the pipeline (the result would be no YAML: {said})")
+            ) from e
+        other = old if now is None else _other(old, now, pin)
+        if other is not None:
+            raise ValueError(
+                _ways_out(
+                    rel,
+                    f"what starts at line {other.start_mark.line + 1} (the edit would change "
+                    "more than the pin and the depth: a comment inside a multi-line string, or "
+                    "a key written twice)",
+                )
+            )
+    facts = facts_of_file(path, new)
+    if facts is None or facts.version != 2:
+        raise ValueError(
+            _ways_out(rel, "the pipeline (the result would still lack a pin or full history)")
+        )
+
+
+_DEPTH_KEYS = {"fetch-depth": "with", "GIT_DEPTH": "variables"}
+"""Each depth key -> the mapping it is a key of."""
+
+
+def _other(old: yaml.Node, new: yaml.Node, pin: FrPin | None) -> yaml.Node | None:
+    """The first node of *old* that *new* differs from by more than the edit, or None."""
+    import yaml
+
+    if type(old) is not type(new) or old.tag != new.tag:
+        return old
+    if isinstance(old, yaml.ScalarNode):
+        return None if _same_text(old, new.value, pin) else old
+    if isinstance(old, yaml.SequenceNode):
+        if len(old.value) != len(new.value):
+            return old
+        found = (_other(a, b, pin) for a, b in zip(old.value, new.value))
+        return next((node for node in found if node is not None), None)
+    left = list(reversed(old.value))
+    for key, value in new.value:
+        if left and _other(left[-1][0], key, pin) is None:
+            before = left.pop()[1]
+            empty = isinstance(before, yaml.ScalarNode) and not before.value
+            if _is_depth(key, value) and isinstance(before, yaml.ScalarNode):
+                continue
+            if empty and _holds_depth_alone(key, value):
+                continue
+            if (node := _other(before, value, pin)) is not None:
+                return node
+        elif not (
+            (_is_depth(key, value) and not _has(old, key.value, merged=False))
+            or (_holds_depth_alone(key, value) and not _has(old, key.value, merged=True))
+        ):
+            return old
+    return old if left else None
+
+
+def _same_text(old: yaml.ScalarNode, new: str, pin: FrPin | None) -> bool:
+    """Whether *new* is the string *old*, or that with its fr install pinned. Only the lines of
+    a literal block are the file's own, so only there is the comment part of the string."""
+    if old.value == new:
+        return True
+    if pin is None:
+        return False
+    if old.style != "|":
+        return SUPER_FR_LINE.sub(pin.url(), old.value) == new
+    was, now = old.value.split("\n"), new.split("\n")
+    return len(was) == len(now) and all(
+        a == b or b == _pinned_line(a, pin) for a, b in zip(was, now)
+    )
+
+
+def _is_depth(key: yaml.Node, value: yaml.Node) -> bool:
+    import yaml
+
+    return isinstance(key, yaml.ScalarNode) and key.value in _DEPTH_KEYS and value.value == "0"
+
+
+def _holds_depth_alone(key: yaml.Node, value: yaml.Node) -> bool:
+    import yaml
+
+    if not isinstance(value, yaml.MappingNode) or len(value.value) != 1:
+        return False
+    ((inner, depth),) = value.value
+    return _is_depth(inner, depth) and _DEPTH_KEYS[inner.value] == key.value
+
+
+def _has(mapping: yaml.Node, name: str, *, merged: bool) -> bool:
+    """Whether *mapping* has the key *name*, with *merged* also one that a merge key brings."""
+    import yaml
+
+    for key, value in mapping.value:
+        if key.value == name:
+            return True
+        if merged and key.value == "<<":
+            brought = value.value if isinstance(value, yaml.SequenceNode) else [value]
+            if any(isinstance(m, yaml.MappingNode) and _has(m, name, merged=True) for m in brought):
+                return True
+    return False
 
 
 def _resolve_pin() -> FrPin:

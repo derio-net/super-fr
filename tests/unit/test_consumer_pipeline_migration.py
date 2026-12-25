@@ -536,6 +536,146 @@ def test_text_that_is_not_yaml_is_read_by_its_lines(tmp_path: Path) -> None:
     assert _kind().read_version(path) == 2
 
 
+# --- the edit is checked before it is written -----------------------------------------
+
+_FORCE = f'uv tool install --force "{MAIN_URL}"'
+
+
+def _steps(step: str, checkout: str = "        with:\n          fetch-depth: 0\n") -> str:
+    """A GitHub pipeline of one checkout and the step *step*, given from its `- ` on."""
+    return (
+        "name: acceptance-report\non: push\njobs:\n  a:\n    steps:\n"
+        f"      - uses: actions/checkout@v4\n{checkout}      - {step}\n"
+    )
+
+
+def _refused(root: Path, ci_type: str, text: str) -> str:
+    """What the migration says when it refuses the pipeline *text*, which it leaves alone."""
+    path = _seed(root, ci_type, "")
+    path.write_bytes(text.encode())
+    report = _migrate(root)
+    assert not report.ok, path.read_text()
+    assert path.read_bytes() == text.encode()
+    said = str(report.failed[0].error)
+    assert "cannot place the edit" in said and "--refresh-ci" in said, said
+    return said
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        f"run: >\n          {_FORCE}\n          && fr --version",
+        f"run: {_FORCE}\n          && fr --version",
+        f"run: 'cd x &&\n          {_FORCE}\n          && fr --version'",
+        f"run: !sh >\n          {_FORCE}\n          && fr --version",
+    ],
+    ids=["folded", "plain", "quoted", "folded-under-an-unknown-tag"],
+)
+def test_a_comment_that_would_fall_inside_a_multi_line_scalar_refuses(
+    tmp_path: Path, step: str
+) -> None:
+    """There the comment is text of the command, or ends the scalar: what follows is lost."""
+    _refused(tmp_path, "github-actions", _steps(step))
+
+
+def test_an_install_line_of_a_literal_block_is_pinned_between_its_neighbours(
+    tmp_path: Path,
+) -> None:
+    text = _steps(
+        f"run: |\n          cd x\n          {_FORCE} && fr --help\n          fr --version"
+    )
+    text += "env:\n  ? [a, b]\n  : c\n"  # a key that is no string stops nothing
+    path = _seed(tmp_path, "github-actions", text)
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    want = f'uv tool install --force "{_pinned_url()}" && fr --help  # {_pin().tag}'
+    assert path.read_text() == text.replace(f"{_FORCE} && fr --help", want)
+
+
+def test_a_crlf_line_with_a_command_after_the_url_is_pinned_and_keeps_its_ending(
+    tmp_path: Path,
+) -> None:
+    text = _steps(f"run: |\n          {_FORCE} && fr --help\n          fr --version")
+    path = _seed(tmp_path, "github-actions", "")
+    path.write_bytes(text.replace("\n", "\r\n").encode())
+    assert _migrate(tmp_path).ok
+    want = f'uv tool install --force "{_pinned_url()}" && fr --help  # {_pin().tag}'
+    after = text.replace(f"{_FORCE} && fr --help", want).replace("\n", "\r\n")
+    assert path.read_bytes() == after.encode()
+
+
+def test_two_fr_urls_on_one_line_refuse(tmp_path: Path) -> None:
+    """One comment cannot name the tag of both."""
+    _refused(tmp_path, "github-actions", _steps(f"run: {_FORCE} && {_FORCE}"))
+
+
+@pytest.mark.parametrize(
+    ("ci_type", "text"),
+    [
+        ("gitlab-ci", _gl("", '  variables:\n    "GIT_DEPTH": "5"\n')),
+        ("gitlab-ci", _gl("", '  "variables":\n    FOO: bar\n')),
+        ("gitlab-ci", _gl("", '  variables:\n    GIT_DEPTH:\n      value: "5"\n')),
+        ("github-actions", _steps(f"run: {_FORCE}", '        with:\n          "fetch-depth": 1\n')),
+        ("github-actions", _steps(f"run: {_FORCE}", '        "with":\n          path: x\n')),
+    ],
+    ids=["quoted-depth", "quoted-variables", "depth-mapping", "quoted-fetch-depth", "quoted-with"],
+)
+def test_a_key_the_lines_do_not_see_refuses_rather_than_being_written_twice(
+    tmp_path: Path, ci_type: str, text: str
+) -> None:
+    _refused(tmp_path, ci_type, text)
+
+
+def test_a_merged_variables_block_is_not_replaced_when_its_dates_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    """A date no calendar has stops the reading of the values, not of the structure."""
+    text = _gl(
+        ".base: &base\n  variables:\n    FOO: bar\n\n.when:\n  day: 2026-13-45\n\n", "  <<: *base\n"
+    )
+    _refused(tmp_path, "gitlab-ci", text)
+
+
+def test_an_edit_that_leaves_a_text_that_was_no_yaml_at_version_1_refuses(tmp_path: Path) -> None:
+    """The line sees one depth; with the alias gone the text is YAML, where the last key wins."""
+    text = _gl("", '  variables:\n    GIT_DEPTH: *nowhere\n    "GIT_DEPTH": "5"\n')
+    assert "full history" in _refused(tmp_path, "gitlab-ci", text)
+
+
+@pytest.mark.parametrize(
+    ("empty", "filled"),
+    [
+        ("GIT_DEPTH:", 'GIT_DEPTH: "0"'),
+        ("GIT_DEPTH: ", 'GIT_DEPTH: "0"'),
+        ("GIT_DEPTH:  # all of it", 'GIT_DEPTH: "0"  # all of it'),
+    ],
+    ids=["bare", "blank", "comment"],
+)
+def test_an_empty_git_depth_gets_its_value(tmp_path: Path, empty: str, filled: str) -> None:
+    text = _gl("", f"  variables:\n    {empty}\n    FOO: bar\n")
+    path = _seed(tmp_path, "gitlab-ci", text)
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    assert f"  variables:\n    {filled}\n    FOO: bar\n" in path.read_text()
+    assert _kind().read_version(path) == 2
+
+
+@pytest.mark.parametrize(
+    ("checkout", "after"),
+    [
+        ("        with:\n          fetch-depth:\n", "        with:\n          fetch-depth: 0\n"),
+        ("        with:\n", f"        with:\n          fetch-depth: 0{COMMENT}\n"),
+    ],
+    ids=["fetch-depth", "with"],
+)
+def test_an_empty_checkout_key_gets_its_value(tmp_path: Path, checkout: str, after: str) -> None:
+    path = _seed(tmp_path, "github-actions", _steps(f"run: {_FORCE}", checkout))
+    report = _migrate(tmp_path)
+    assert report.ok, report.failed
+    assert after in path.read_text()
+    assert _kind().read_version(path) == 2
+
+
 # --- `extends:` over many jobs ---------------------------------------------------------
 
 
