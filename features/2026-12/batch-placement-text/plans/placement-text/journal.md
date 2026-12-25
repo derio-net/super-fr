@@ -626,3 +626,43 @@ The reviewer judged that this change did not cause it: the text or the behaviour
 ### l-errors-r10-resolved · finding [out-of-scope] · resolves l-errors-r10: The migration refusal recommends `fr acceptance init --refresh-ci`, which the same refusal blocks unless FR_SKIP_MIGRATION=1 is set; the base commit does the same
 
 The reviewer judged that this change did not cause it: the text or the behaviour is older.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r14 · finding [open] (reviewer: in scope) · pipeline_text.py:635-642: acceptance-report that extends a template adding to the shared install with !reference stays shallow while the pipeline is migrated to and reads as version 2 (regression of 419a1753d7)
+
+Raised by PlacementTextLensDocs3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r15 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r15 · finding [open] (reviewer: in scope) · docs/reference/acceptance-matrix.md:323-328 says a !reference to the shared before_script does not count in a report job with its own before_script; pipeline_text.py:637-639 counts it and gives the depth
+
+Raised by PlacementTextLensDocs3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r16 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r16 · finding [open] (reviewer: in scope) · a YAML alias to the shared before_script still makes an unrelated job count: its GIT_DEPTH is overwritten or the migration refused (pipeline_text.py:556-581), against acceptance-matrix.md:330-332
+
+Raised by PlacementTextLensDocs3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r17 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r17 · finding [open] (reviewer: in scope) · docs/tester-gate.md:4-6,79-95,116-118,139-145 leave a planless walk with a close-out, an artifact pin and a git.push question that it does not have (tester/post.py:405-406,489-495; tester_cmd.py:65-66)
+
+Raised by PlacementTextLensDocs3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-errors-r11 · finding [open] (reviewer: in scope) · A report job that extends a template whose before_script adds to the shared install by !reference gets no GIT_DEPTH, and the migration reports success at version 2 (regression of the l-errors-r8 fix)
+
+Raised by PlacementTextLensErrors3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-errors-r12 · finding [open] (reviewer: in scope) · A job that repeats the shared before_script through a YAML alias still counts as installing fr: its own GIT_DEPTH is overwritten, or the migration is refused and blocks fr commands (l-errors-r8 through an alias)
+
+Raised by PlacementTextLensErrors3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13 created=2026-12-25T18:33:22+00:00 state=open review_scope=in -->
+### l-errors-r13 · finding [open] (reviewer: in scope) · Two tests of this feature fail at HEAD: test_gate_pass_order.py:281 and test_printed_commands_run.py:401 patch gate_cmd.client_for_url, which the merged main replaced with client_for_target
+
+Raised by PlacementTextLensErrors3, which reproduced it or names the lines.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-3 created=2026-12-25T18:33:22+00:00 -->
+### lens-review-3 · review · Third lens review: docs-accuracy and errors, 7 findings in scope
+
+PlacementTextLensDocs3 raised l-docs-accuracy-r14 to r17, PlacementTextLensErrors3 l-errors-r11 to r13. The other fixes of the second round hold. The review fails until the seven are fixed.
