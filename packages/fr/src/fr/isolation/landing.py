@@ -751,13 +751,13 @@ def _landing_fork(run: Runner, repo_root: Path, merge_base: str, branch: str, ba
 def _undone_earlier_landing(
     run: Runner,
     repo_root: Path,
+    branch: str,
     base_ref: str,
     fork: str,
     start: str | None,
     made_on: str,
 ) -> list[str]:
-    """The paths the branch `made_on` landed before `fork` and that the base has since undone
-    (#1818).
+    """The paths where the base reverted what `branch` landed before `fork` (#1818).
 
     The landing walk ends where the branch left the base before the landings it can see.
     When the branch landed, took the base in again (or simply went on) and landed once
@@ -766,55 +766,108 @@ def _undone_earlier_landing(
 
     The graph cannot tell that shape from a branch that was fast-forwarded or rebased onto
     a newer base before its first commit; `made_on`'s reflog can: a commit made on the
-    branch, after `start` and already in `fork`, had landed. Each path is judged between
-    the first and the last such commit that touched it, never by the tip, whose content
-    also holds what the base did since. Merge commits are left out: what they bring in is
-    not the branch's.
+    branch, after `start` and already in `fork`, had landed.
 
-    This only ever adds a missing path. No recorded `start`, one this repo no longer has,
-    or no reflog is no evidence, and adds nothing."""
+    Only positive evidence counts: a later commit on the base's line whose patch takes a
+    landed change back (`_reverted`), while the tip still holds that change. A change that
+    is merely not recognisable any more (a conflict resolved in a merge, a line a release
+    rewrote) is not undone. So this only ever adds a missing path, and no recorded `start`,
+    one this repo no longer has, or no reflog adds nothing."""
     if not start:
         return []
     older = run(["git", "merge-base", "--is-ancestor", start, fork], cwd=repo_root)
     if older.returncode != 0:
         return []
-    held = set(
-        _git_out(
-            run,
-            repo_root,
-            ["rev-list", "--no-merges", f"{start}..{fork}"],
-            f"git rev-list {start[:12]}..{fork[:12]}",
-        ).split()
-    )
-    if not held:
+    held = _rev_list(run, repo_root, ["--no-merges", f"{start}..{fork}"])
+    made = {sha for sha, _at in _made_on_branch(run, repo_root, made_on)}
+    own = [sha for sha in reversed(held) if sha in made]
+    if not own:
         return []
-    spans: dict[str, tuple[str, str]] = {}  # path: (before its first commit, its last commit)
-    for sha, _at in reversed(_made_on_branch(run, repo_root, made_on)):
-        if sha in held:
-            for path in _diff_names(run, repo_root, [f"{sha}^", sha]):
-                spans[path] = (spans[path][0] if path in spans else f"{sha}^", sha)
-    return [
-        path
-        for path, (before, last) in spans.items()
-        if _undone(run, repo_root, before, last, base_ref, path)
-    ]
+    differing = set(_diff_names(run, repo_root, [branch, base_ref]))
+    undone: dict[str, None] = {}
+    for before, after, landing in _landed_changes(run, repo_root, own, start, base_ref):
+        for path in _diff_names(run, repo_root, [before, after]):
+            if path not in differing or path in undone:
+                continue
+            try:
+                if _reverted(run, repo_root, before, after, landing, branch, base_ref, path):
+                    undone[path] = None
+            except UnicodeDecodeError:
+                continue  # not text: no lines to compare, so no evidence
+    return list(undone)
 
 
-def _undone(run: Runner, root: Path, before: str, last: str, base_ref: str, path: str) -> bool:
-    """Is the landed change `before..last` of `path` gone from `base_ref`?"""
+def _rev_list(run: Runner, repo_root: Path, args: list[str]) -> list[str]:
+    return _git_out(run, repo_root, ["rev-list", *args], f"git rev-list {' '.join(args)}").split()
 
-    def blob(rev: str) -> str | None:
-        found = run(["git", "rev-parse", "--verify", "--quiet", f"{rev}:{path}"], cwd=root)
-        return found.stdout.strip() if found.returncode == 0 else None
 
-    was, landed, now = blob(before), blob(last), blob(base_ref)
-    if landed in (was, now):  # no net change, or still there
+def _landed_changes(
+    run: Runner, repo_root: Path, own: list[str], start: str, base_ref: str
+) -> list[tuple[str, str, str]]:
+    """(before, after, landing) for each change a revert may take back whole: every commit
+    of `own` (oldest first) by itself, and each landing's net change as the base saw it.
+
+    A landing is the first commit of the base's line that holds the commit: a merge, whose
+    first-parent diff leaves out what the base did meanwhile, or, after a fast-forward,
+    the commit itself, where commits next to each other on the line are one landing."""
+    line = _rev_list(run, repo_root, ["--first-parent", "--reverse", f"{start}..{base_ref}"])
+    at = {sha: i for i, sha in enumerate(line)}
+    changes: list[tuple[str, str, str]] = []
+    pending = list(own)
+    while pending:
+        first = pending[0]
+        if first in at:
+            last = first
+            while at[last] + 1 < len(line) and line[at[last] + 1] in pending:
+                last = line[at[last] + 1]
+            landing, landed = last, set(line[at[first] : at[last] + 1])
+        else:
+            # Without `--first-parent`, which would drop a merge that reaches the commit
+            # through its second parent only. The base's tip holds it, so one is found.
+            above = set(_rev_list(run, repo_root, ["--ancestry-path", f"{first}..{base_ref}"]))
+            landing = next(sha for sha in line if sha in above)
+            first = landing
+            landed = {
+                pending[0],
+                *_rev_list(run, repo_root, ["--no-merges", f"{landing}^1..{landing}"]),
+            }
+        changes.append((f"{first}^1", landing, landing))
+        changes += [(f"{sha}^", sha, landing) for sha in pending if sha in landed]
+        pending = [sha for sha in pending if sha not in landed]
+    return changes
+
+
+def _reverted(
+    run: Runner,
+    root: Path,
+    before: str,
+    after: str,
+    landing: str,
+    branch: str,
+    base_ref: str,
+    path: str,
+) -> bool:
+    """Did the base take the change `before..after` of `path` back after `landing`, and does
+    `branch` still hold it? A deletion of the file is no revert (`_branch_blob_was_on_base`:
+    the consumed `.changes` fragment), and putting the change back undoes the revert."""
+    added, removed = _branch_patch_lines(run, root, before, after, path)
+    if not added and not removed:
         return False
-    if landed is None:  # a deletion is undone by the old file, not by a new one of its name
-        return now == was
-    return (
-        _branch_change_present_in_file(run, root, before, last, base_ref, path, None) == "missing"
-    )
+    show = run(["git", "show", f"{branch}:{path}"], cwd=root)
+    tip = set(show.stdout.splitlines()) if show.returncode == 0 else set()
+    if (set(added) - tip) if added else (set(removed) & tip):
+        return False  # the branch itself moved on from it, or took the base's revert in
+    reverted = False
+    for commit in _path_history(run, root, landing, base_ref, path):
+        if any(len(raw) > 3 and not raw[3].strip("0") for raw in commit.raw):
+            continue
+        if _is_inverse_patch(commit, added, removed):
+            reverted = True
+        elif not (Counter(added) - Counter(commit.added)) and not (
+            Counter(removed) - Counter(commit.removed)
+        ):
+            reverted = False
+    return reverted
 
 
 def _branch_fork_and_changes(
@@ -886,16 +939,14 @@ def branch_changes_present(
     merge_base, changed = _branch_fork_and_changes(run, repo_root, branch, base_ref, start)
     result = _changes_since_fork(run, repo_root, branch, base_ref, merge_base, changed, landing)
     log_of = made_on or (landing.branch if landing else branch)
-    # A path the branch changed again since the fork is judged above, by its newer content.
-    undone = [
-        p
-        for p in _undone_earlier_landing(run, repo_root, base_ref, merge_base, start, log_of)
-        if p not in changed
-    ]
+    undone = _undone_earlier_landing(run, repo_root, branch, base_ref, merge_base, start, log_of)
     if not undone:
         return result
     return MergeVerification(
-        result.changed + undone, result.missing + undone, False, result.superseded
+        list(dict.fromkeys(result.changed + undone)),
+        list(dict.fromkeys(result.missing + undone)),
+        False,
+        [p for p in result.superseded if p not in undone],
     )
 
 

@@ -570,3 +570,135 @@ def test_a_start_this_repo_does_not_have_is_no_evidence(tmp_path: Path) -> None:
     _git(repo, "checkout", "-q", "main")
     _commit(repo, "squash", {"a.txt": "mine\n"})
     assert _verdict(repo, "feature", "1" * 40) == []
+
+
+def _on(repo: Path, branch: str, msg: str, files: dict[str, str]) -> str:
+    _git(repo, "checkout", "-q", branch)
+    return _commit(repo, msg, files)
+
+
+def _take_main_and_reland(repo: Path) -> None:
+    """The base moves, the branch merges it, changes another file and lands again."""
+    _on(repo, "main", "the base moves", {"other.txt": "other\n"})
+    _merge(repo, "feature", "main", "take main in")
+    _commit(repo, "C: more of the branch", {"b.txt": "more\n"})
+    _merge(repo, "main", "feature", "L2: the second landing")
+
+
+@pytest.mark.parametrize("resolution", ["mine\ntheirs\n", "theirs\n"], ids=["both", "theirs"])
+def test_a_conflict_the_branch_resolved_is_not_an_undone_landing(
+    tmp_path: Path, resolution: str
+) -> None:
+    """d-r9: A's own line never reached the base alone; nothing took it back."""
+    repo, s = _init(tmp_path)
+    _git(repo, "branch", "feature")
+    _on(repo, "main", "theirs", {"a.txt": "theirs\n"})
+    _on(repo, "feature", "A", {"a.txt": "mine\n"})
+    _git(repo, "merge", "-q", "-s", "ours", "--no-commit", "main")
+    _commit(repo, "M1: resolved", {"a.txt": resolution})
+    _merge(repo, "main", "feature", "L1")
+    landed = _git(repo, "rev-parse", "HEAD")
+    _take_main_and_reland(repo)
+    assert _verdict(repo, "feature", s) == []
+    if "mine" in resolution:  # else L1 brought nothing in, and there is nothing to revert
+        _git(repo, "revert", "--no-edit", "-m", "1", landed)
+        assert _verdict(repo, "feature", s) == ["a.txt"]
+
+
+@pytest.mark.parametrize("base_edit", [False, True], ids=["alone", "beside-a-base-edit"])
+def test_a_base_line_between_two_own_edits_stays_the_bases(tmp_path: Path, base_edit: bool) -> None:
+    """d-r10: a release rewriting the base's version line is not the branch's work undone."""
+    repo, s = _init(tmp_path)
+
+    def text(version: str, one: str, two: str, tail: str = "t") -> dict[str, str]:
+        gap = "".join(f"filler {n}\n" for n in range(4))
+        return {"p.txt": gap.join(f"{x}\n" for x in (version, one, two, tail))}
+
+    _commit(repo, "p", text("v1", "one", "two"))
+    s = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "feature")
+    _on(repo, "feature", "A1", text("v1", "ONE", "two"))
+    _on(repo, "main", "B1", text("v2", "one", "two"))
+    _merge(repo, "feature", "main", "M1")
+    _commit(repo, "A2", text("v2", "ONE", "TWO"))
+    tail = "T" if base_edit else "t"
+    if base_edit:
+        _on(repo, "main", "B2", text("v2", "one", "two", tail))
+    _merge(repo, "main", "feature", "L1")
+    landed = _git(repo, "rev-parse", "HEAD")
+    _take_main_and_reland(repo)
+    _commit(repo, "R: release", text("v3", "ONE", "TWO", tail))
+    assert _verdict(repo, "feature", s) == []
+    _git(repo, "revert", "--no-edit", "-m", "1", landed)
+    assert _verdict(repo, "feature", s) == ["p.txt"]
+
+
+def test_a_landed_removal_is_undone_only_when_the_line_is_back(tmp_path: Path) -> None:
+    """d-r11."""
+    repo, s = _init(tmp_path)
+    fill = "".join(f"filler {n}\n" for n in range(6))
+    s = _commit(repo, "p", {"p.txt": f"gone\n{fill}tail\n"})
+    _git(repo, "branch", "feature")
+    _on(repo, "feature", "A: remove a line", {"p.txt": f"{fill}tail\n"})
+    _on(repo, "main", "B1", {"p.txt": f"gone\n{fill}TAIL\n"})
+    _merge(repo, "main", "feature", "L1")
+    _take_main_and_reland(repo)
+    assert _verdict(repo, "feature", s) == []
+    _commit(repo, "put it back", {"p.txt": f"gone\n{fill}TAIL\n"})
+    assert _verdict(repo, "feature", s) == ["p.txt"]
+    _commit(repo, "and remove it again", {"p.txt": f"{fill}TAIL\n"})
+    assert _verdict(repo, "feature", s) == []
+
+
+@pytest.mark.parametrize("first", ["--ff-only", "--no-ff"])
+def test_a_revert_shows_in_a_file_both_landings_edited(tmp_path: Path, first: str) -> None:
+    """d-r12: `fork..branch` holds C's line of the file, never A's."""
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    own = _commit(repo, "A", _project("rc7", "new"))
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", first, "-m", "L1", "feature")
+    _on(repo, "main", "B", {"other.txt": "other\n"})
+    _merge(repo, "feature", "main", "M1")
+    _commit(repo, "C", _project("mine", "new"))
+    _merge(repo, "main", "feature", "L2")
+    assert _verdict(repo, "feature", s) == []
+    _git(repo, "revert", "--no-edit", own)
+    assert _verdict(repo, "feature", s) == ["project.txt"]
+
+
+def test_one_revert_of_several_fast_forwarded_commits_is_seen(tmp_path: Path) -> None:
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A1", {"a.txt": "first\n"})
+    _commit(repo, "A2", {"a.txt": "second\n"})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _take_main_and_reland(repo)
+    assert _verdict(repo, "feature", s) == []
+    _commit(repo, "revert both", {"a.txt": "orig\n"})
+    assert _verdict(repo, "feature", s) == ["a.txt"]
+
+
+def test_a_fragment_the_release_consumed_is_not_undone(tmp_path: Path) -> None:
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    _commit(repo, "A", {"change.yaml": "bump: patch\n"})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _take_main_and_reland(repo)
+    (repo / "change.yaml").unlink()
+    _commit(repo, "release", {})
+    assert _verdict(repo, "feature", s) == []
+
+
+def test_a_file_that_is_not_utf8_is_no_evidence(tmp_path: Path) -> None:
+    repo, s = _init(tmp_path)
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "latin.txt").write_bytes(b"caf\xe9\n")
+    _commit(repo, "A", {})
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "feature")
+    _take_main_and_reland(repo)
+    _commit(repo, "rewrite it", {"latin.txt": "tea\n"})
+    assert _verdict(repo, "feature", s) == []
