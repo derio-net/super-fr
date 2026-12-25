@@ -761,3 +761,228 @@ Raised by PlacementTextLensDocs6, which reproduced it or names the lines.
 ### lens-review-6 · review · Sixth lens review: errors clean, docs-accuracy with 2 wording findings
 
 PlacementTextLensDocs6 raised l-docs-accuracy-r27 and r28, PlacementTextLensErrors6 nothing. The fixes of the fifth round hold. What is left is two sentences in docs/tester-gate.md.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-7 created=2026-12-25T20:21:07+00:00 -->
+### lens-review-7 · review · Seventh lens review: docs-accuracy and errors, no findings
+
+PlacementTextLensDocs7 and PlacementTextLensErrors7 checked the last fixes on the merged head and raised nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/tester-gate.md:46-49 says fr gate pass names the ops-post route when ops-post comes first; open tester steps are refused first (gate_cmd.py:694) and unscoped gates get no order check (labels.py:449)
+
+The page credits the walk, not fr gate pass, with naming the ops-post route.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/tester-gate.md:142,170-172 tell every reader to record with fr closeout outcome, which exits 2 for a planless fix and contradicts lines 39-49
+
+The page says how a planless walk records and is rerun.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: docs/reference/acceptance-matrix.md:349-356 omits that an unquoted or single-quoted fr URL and uvx --from are refused by the migration
+
+The page names the quoting and the command an install line must have.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/reference/acceptance-matrix.md:368-369 says a GitLab file with unreadable job variables is refused; it is accepted when no job lacks full history
+
+The page says the refusal needs a job that lacks full history.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r10-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r10 -->
+### l-docs-accuracy-r10-resolved · finding [fixed] · resolves l-docs-accuracy-r10: consumer_pipeline.py:63-72 refusals advise `fr acceptance init --refresh-ci`, which the CLI-entry migration gate refuses with the same failure unless FR_SKIP_MIGRATION=1 is set
+
+The refusal prints FR_SKIP_MIGRATION=1 before the command.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r14-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r14 -->
+### l-docs-accuracy-r14-resolved · finding [fixed] · resolves l-docs-accuracy-r14: pipeline_text.py:635-642: acceptance-report that extends a template adding to the shared install with !reference stays shallow while the pipeline is migrated to and reads as version 2 (regression of 419a1753d7)
+
+The report job counts for every install it runs, a template's included; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r15-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r15 -->
+### l-docs-accuracy-r15-resolved · finding [fixed] · resolves l-docs-accuracy-r15: docs/reference/acceptance-matrix.md:323-328 says a !reference to the shared before_script does not count in a report job with its own before_script; pipeline_text.py:637-639 counts it and gives the depth
+
+The page says which before_script runs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r16-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r16 -->
+### l-docs-accuracy-r16-resolved · finding [fixed] · resolves l-docs-accuracy-r16: a YAML alias to the shared before_script still makes an unrelated job count: its GIT_DEPTH is overwritten or the migration refused (pipeline_text.py:556-581), against acceptance-matrix.md:330-332
+
+A line of the shared before_script that an alias brings does not count for another job; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r17-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r17 -->
+### l-docs-accuracy-r17-resolved · finding [fixed] · resolves l-docs-accuracy-r17: docs/tester-gate.md:4-6,79-95,116-118,139-145 leave a planless walk with a close-out, an artifact pin and a git.push question that it does not have (tester/post.py:405-406,489-495; tester_cmd.py:65-66)
+
+The page says that a planless walk keeps no pin, asks no push question and closes nothing out.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r18-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r18 -->
+### l-docs-accuracy-r18-resolved · finding [fixed] · resolves l-docs-accuracy-r18: pipeline_text.py:448 still counts a job that writes the shared install line out by hand: its GIT_DEPTH is overwritten or the migration refused, against the settled rule "however it repeats it"; acceptance-matrix.md:322 documents the code, not the rule
+
+Decided and written on the page: a job that writes the line out in its own block counts, as before this change.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r19-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r19 -->
+### l-docs-accuracy-r19-resolved · finding [fixed] · resolves l-docs-accuracy-r19: docs/tester-gate.md:121 tells every planless reader to close out with `fr closeout feature`, which exits 2 under the repo placement (closeout.py:1680-1684)
+
+The page names the close-out per placement.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r20-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r20 -->
+### l-docs-accuracy-r20-resolved · finding [fixed] · resolves l-docs-accuracy-r20: docs/tester-gate.md:74,117-121 sends a stealth planless reader to a paragraph on repo and quiet only and never says that nothing can pass there (tester/post.py:346-351, docs/ops.md:122)
+
+The page says no post-merge instance of a planless fix can pass under stealth.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r21-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r21 -->
+### l-docs-accuracy-r21-resolved · finding [fixed] · resolves l-docs-accuracy-r21: docs/reference/acceptance-matrix.md:325-327 says the report job does not run the shared install under `inherit: default: false` or when a template has another before_script; a job that repeats it itself does and gets the depth (pipeline_text.py:632-637)
+
+The page says the nearest before_script runs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r22-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r22 -->
+### l-docs-accuracy-r22-resolved · finding [fixed] · resolves l-docs-accuracy-r22: docs/reference/acceptance-matrix.md:333-334 says a job that extends an installing template gets its depth; acceptance-report with its own GIT_DEPTH stays shallow while the file reads as version 2 (pipeline_text.py:631-642)
+
+The report job is given the depth when its own hides the template's; tested. The page says so for other jobs.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r24-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r24 -->
+### l-docs-accuracy-r24-resolved · finding [fixed] · resolves l-docs-accuracy-r24: docs/tester-gate.md:120-121 says `fr pickup --run <id>` prints how to close out a planless fix under repo; for a fix that also has ops it prints the DevOps brief with no close-out step (pickup_cmd.py:151-152, run/closeout.py:880-881), while `fr pickup --branch <branch>` prints it
+
+The page names fr pickup --branch.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r25-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r25 -->
+### l-docs-accuracy-r25-resolved · finding [fixed] · resolves l-docs-accuracy-r25: docs/tester-gate.md:122-123 says no tester step of a planless fix can pass under stealth; its pre-merge steps (lines 30-37) can, because they are checked against the local receipt and not the PR (tester/pre.py:114-136, run/followup.py:363-368)
+
+The sentence is about post-merge instances only.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r27-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r27 -->
+### l-docs-accuracy-r27-resolved · finding [fixed] · resolves l-docs-accuracy-r27: docs/tester-gate.md:166-167 says a planless walk takes `stop` and (179-180) asks again on a wrong answer; the pre-merge walk of lines 30-37 does neither: `stop` exits 2 with a validation error and the answers already confirmed are lost (tester/pre.py:47,210-234)
+
+The page says what ends the pre-merge walk and that nothing is recorded then.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r28-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r28 -->
+### l-docs-accuracy-r28-resolved · finding [fixed] · resolves l-docs-accuracy-r28: docs/tester-gate.md:358-376 tells every reader to run `fr ops gate` first, that the last walker archives, and to use --reset-step; a planless fix is refused both commands and archives nothing (ops_gate_cmd.py:642-649, tester_cmd.py:65-66), against lines 48-50 and 119-126
+
+The page says which sections are not about a planless fix.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: The migration's new check is skipped without a word for a GitLab file with a `spec:`/`---` header: it reports "migrated" while the pin comment swallows `&& fr acceptance check` or GIT_DEPTH is written twice
+
+A spec: header is split off and the pipeline after it is checked as YAML; a text that is no YAML is refused; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: migrated_text returns "nothing to do" for a job that is still shallow (two `variables:` blocks), so the migration fails with only "reads as consumer-pipeline 1, not 2" and the check sends the reader back to it
+
+Nothing-to-do needs version 2; else the job is named; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: Two migration refusals drop the cause they hold: "would still lack a pin or full history" names no job, and "variables cannot be read" gives no YAML error or line
+
+The refusals name the job, the line or the YAML error; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r4-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r4 -->
+### l-errors-r4-resolved · finding [fixed] · resolves l-errors-r4: With three owed entries of a step, the superseded refusal calls the middle entry "the latest" and says to resolve it, which is then refused too
+
+Both refusals follow the chain to the latest entry; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r5-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r5 -->
+### l-errors-r5-resolved · finding [fixed] · resolves l-errors-r5: When an earlier owed entry of a step was filed as its own issue, a discharge closes only the later issue and nothing says the earlier one is still open
+
+A discharge closes, or names, every issue the step was filed as; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r6-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r6 -->
+### l-errors-r6-resolved · finding [fixed] · resolves l-errors-r6: A report job that takes its install through `!reference` stays shallow while the migrated pipeline reads as version 2
+
+!reference is resolved; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r8-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r8 -->
+### l-errors-r8-resolved · finding [fixed] · resolves l-errors-r8: A job that extends the shared install with `!reference [default, before_script]` now counts as installing fr: its explicit GIT_DEPTH is overwritten, or the migration is refused and blocks fr commands (p1-r14 again, through the fix of l-errors-r6)
+
+A !reference to the shared before_script does not count for another job; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r9-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r9 -->
+### l-errors-r9-resolved · finding [fixed] · resolves l-errors-r9: The refusal for a job with two `variables:` blocks names the job but not the repeated key, and advises block form for a job already in block form
+
+The refusal names the key that is written twice and its line; tested.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r11-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r11 -->
+### l-errors-r11-resolved · finding [fixed] · resolves l-errors-r11: A report job that extends a template whose before_script adds to the shared install by !reference gets no GIT_DEPTH, and the migration reports success at version 2 (regression of the l-errors-r8 fix)
+
+As l-docs-accuracy-r14.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r12-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r12 -->
+### l-errors-r12-resolved · finding [fixed] · resolves l-errors-r12: A job that repeats the shared before_script through a YAML alias still counts as installing fr: its own GIT_DEPTH is overwritten, or the migration is refused and blocks fr commands (l-errors-r8 through an alias)
+
+As l-docs-accuracy-r16.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r13-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r13 -->
+### l-errors-r13-resolved · finding [fixed] · resolves l-errors-r13: Two tests of this feature fail at HEAD: test_gate_pass_order.py:281 and test_printed_commands_run.py:401 patch gate_cmd.client_for_url, which the merged main replaced with client_for_target
+
+Both tests patch client_for_target.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r14-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r14 -->
+### l-errors-r14-resolved · finding [fixed] · resolves l-errors-r14: acceptance-report that extends a template with its own fr install stays shallow when its own GIT_DEPTH (or a later template's) wins, while the migration reports success at version 2 and acceptance-matrix.md:333-334 says it gets the template's depth
+
+As l-docs-accuracy-r22.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r15-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r15 -->
+### l-errors-r15-resolved · finding [fixed] · resolves l-errors-r15: docs/tester-gate.md:121 tells every planless reader to close out with `fr closeout feature`, which refuses under the repo placement the same paragraph covers
+
+As l-docs-accuracy-r19.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r16-resolved created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r16 -->
+### l-errors-r16-resolved · finding [fixed] · resolves l-errors-r16: docs/tester-gate.md says `fr pickup --run <id>` prints how to close out a planless fix under repo after the last gate; with an ops-post gate it prints the DevOps brief again and no close-out command (pickup_cmd.py devops_gated, run/closeout.py:880-881), while `fr pickup --branch <branch>` does print it
+
+As l-docs-accuracy-r24.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r5-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r5 answered_by=operator -->
+### l-docs-accuracy-r5-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r5: docs/explainers/01-fr-goal.md:1402 says fr ops gate stage 2 merges the pull request; it never merges (ops/gate.py:1820) and docs/ops.md:387 says so
+
+The page says the stage passes gate:ops-pre and never merges. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r6-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r6 answered_by=operator -->
+### l-docs-accuracy-r6-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r6: docs/ops.md:739-742 says a superseding outcome resolves the owed entry and closes its issue; under quiet and stealth after the merge it does neither (closeout_cmd.py:191-206)
+
+The page says what happens after the merge under quiet and stealth. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r7-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r7 answered_by=operator -->
+### l-docs-accuracy-r7-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r7: docs/gate-backfill.md:265-266 says --ran --supersede leaves the step owed until someone resolves it; that command resolves the entry itself (closeout_cmd.py:191-195,247-250)
+
+The page says the command resolves the entry, and when it does not. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r8-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r8 answered_by=operator -->
+### l-docs-accuracy-r8-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r8: docs/reference/acceptance-matrix.md:312-315 defines version 1 as naming a branch; a commit pin with no version comment is also version 1 and gets replaced
+
+The page says a commit without a release comment is version 1 and is replaced. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r9-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r9 answered_by=operator -->
+### l-docs-accuracy-r9-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r9: consumer_pipeline.py:58-63 refusals advise init --refresh-ci to rewrite the pipeline, which never rewrites .gitlab-ci.yml and is refused under quiet and stealth
+
+The refusal says what the command does on each forge, and under which placement. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r11-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r11 answered_by=operator -->
+### l-docs-accuracy-r11-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r11: acceptance/check.py:302 crashes `fr acceptance check` with an AttributeError when acceptance-report.yml has `on: push` or `on: [push, pull_request]`
+
+A trigger without a path filter is read; tested. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r12-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r12 answered_by=operator -->
+### l-docs-accuracy-r12-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r12: docs/tester-gate.md:114-128,152-168 describe seven stages, a housekeeping PR and the answers `dev` and `retry` for every walk; a planless fix's walk has none of them (tester/post.py:45,410-500)
+
+Both sections say what holds for a planless fix. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r13-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r13 answered_by=operator -->
+### l-docs-accuracy-r13-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r13: docs/ops.md:118 gives a planless `fr gate pass` without the required --notes (and without --yes), so it fails as written
+
+The command has --notes and --yes. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r23-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r23 answered_by=operator -->
+### l-docs-accuracy-r23-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r23: tester/post.py:347-351 tells a stealth planless walk to "deliver it again", which publishes nothing under stealth; fr gate pass says so (gate_cmd.py:838-839)
+
+The walk says that nothing is published under stealth; tested. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r26-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-docs-accuracy-r26 answered_by=operator -->
+### l-docs-accuracy-r26-resolved-2 · finding [fixed] · resolves l-docs-accuracy-r26: docs/tester-gate.md:60-61 says the preview lists the gate instances on the PR; a planless preview shows only its one tester instance, or exits 2 when an ops-post instance is owed first (tester/post.py:363-370,445-467); text and behaviour are older than this change
+
+The page says what the preview of a planless fix shows. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r7-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r7 answered_by=operator -->
+### l-errors-r7-resolved-2 · finding [fixed] · resolves l-errors-r7: Malformed YAML in .fr/profiles.yaml escapes `fr init scaffold` as a raw parser error that never names the file (the call was unguarded before this change)
+
+The refusal names the file and the cause, and nothing is written; tested. The operator chose to fix it in this pull request.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r10-resolved-2 created=2026-12-25T20:21:07+00:00 state=fixed resolves=l-errors-r10 answered_by=operator -->
+### l-errors-r10-resolved-2 · finding [fixed] · resolves l-errors-r10: The migration refusal recommends `fr acceptance init --refresh-ci`, which the same refusal blocks unless FR_SKIP_MIGRATION=1 is set; the base commit does the same
+
+As l-docs-accuracy-r10. The operator chose to fix it in this pull request.

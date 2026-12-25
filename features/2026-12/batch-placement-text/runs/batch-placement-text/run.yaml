@@ -3,7 +3,7 @@ run: 2026-12-batch-placement-text
 workflow: fr-goal-light@2
 branch: feat/batch-placement-text
 started: '2026-12-25T13:27:08+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -681,8 +681,8 @@ steps:
           returned: '2026-12-25T17:23:34+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-25T20:15:43+00:00'
+    state: done
+    at: '2026-12-25T20:21:15+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1064,8 +1064,17 @@ steps:
             predecessor: c34afcb69bb11719387786509fc1d6fd4be8acabd88de2835afd4004980eddd1
             revision: a6dfaf7372f0a4fefd1a0403b0578e27e467a7565b345350d28c249a23e69db1
             transitions: []
+            receipt: b325a19a87875003c3c1bf2826c16f28b52d4a64bb6f24327606cac6ffef8d92
+            results: {}
           harness: omp
           session: c5bcf80e-baa3-408d-ab74-a0d58f300b5a
+          returned: '2026-12-25T20:21:14+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-7
+          reviewer: docs-accuracy=PlacementTextLensDocs7,errors=PlacementTextLensErrors7
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-errors-r1,l-errors-r2,l-errors-r3,l-errors-r4,l-errors-r5,l-errors-r6,l-errors-r7,l-docs-accuracy-r10,l-docs-accuracy-r11,l-docs-accuracy-r12,l-docs-accuracy-r13,l-errors-r8,l-errors-r9,l-errors-r10,l-docs-accuracy-r14,l-docs-accuracy-r15,l-docs-accuracy-r16,l-docs-accuracy-r17,l-errors-r11,l-errors-r12,l-errors-r13,l-docs-accuracy-r18,l-docs-accuracy-r19,l-docs-accuracy-r20,l-docs-accuracy-r21,l-docs-accuracy-r22,l-docs-accuracy-r23,l-errors-r14,l-errors-r15,l-docs-accuracy-r24,l-docs-accuracy-r25,l-docs-accuracy-r26,l-errors-r16,l-docs-accuracy-r27,l-docs-accuracy-r28
+          lenses: docs-accuracy=34:none;errors=35:none
   deliver:
     state: pending
 execution:
