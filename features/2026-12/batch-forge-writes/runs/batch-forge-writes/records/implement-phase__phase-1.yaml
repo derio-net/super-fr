@@ -1,0 +1,14 @@
+# Step record. Fill it as you work and commit it with your work; then
+#   fr run resolve 2026-12-batch-forge-writes --step implement-phase --item phase/1 --record /Users/idermitzakis/.cache/fr/worktrees/super-fr/fr/features/2026-12/batch-forge-writes/runs/batch-forge-writes/records/implement-phase__phase-1.yaml
+# applies all of it in one commit (spec 2026-09-25 §5.C).
+schema_version: 14
+run: 2026-12-batch-forge-writes
+step: implement-phase
+item: phase/1
+ticket: 5750fd4fbc4b4a35a76f466fa07d2f1670d9c4af509a58dabc9c9fd63b11cc98
+outcome: done            # done | failed | blocked
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
+refactor: {}
+journal: []
+resolves: []
+evidence: {}
