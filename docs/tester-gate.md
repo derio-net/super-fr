@@ -113,7 +113,11 @@ preview of a run that has a plan works.
 
 ## What are the stages?
 
-The walker takes the next held tester instance and runs seven stages:
+For a planless fix the walk has fewer: it asks each open step, records the answers, and asks
+you to confirm `fr gate pass`. It opens no housekeeping PR. Under `repo` its records are
+commits in your checkout, and landing them is up to you.
+
+For a run that has a plan, the walker takes the next held tester instance and runs seven stages:
 
 | Stage | What happens |
 |---|---|
@@ -151,7 +155,8 @@ one.
 
 ## What can you answer?
 
-For each step, the walker shows the step and asks for one answer:
+For each step, the walker shows the step and asks for one answer. The walk of a planless fix
+takes `ran`, `na`, `owed`, `fail` and `stop` only:
 
 | Answer | What it records |
 |---|---|

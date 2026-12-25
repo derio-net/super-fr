@@ -115,7 +115,8 @@ names `fr run reshape <id> --reopen-debug`. Any other unit, and a run with no `-
 After the merge, do its post-merge work one environment at a time, in the declared order.
 If the environment has post-merge ops, run `fr ops apply <op> --run <id> --yes` in an ops
 workspace for each one. Then, on the host, go to the worktree of that workspace, which holds
-the evidence, and pass the instance with `fr gate pass --pr <n> --gate ops-post[@<env>] --run <id>`. If
+the evidence, and pass the instance with
+`fr gate pass --pr <n> --gate ops-post[@<env>] --run <id> --notes "<evidence>" --yes`. If
 the environment has tester steps, walk them with `fr tester gate --run <id> --yes` before
 you start the next one. `fr ops apply --phase post-merge` runs the ops of every environment,
 so use it only when there is one. Under stealth nothing can pass these gates. Before a
