@@ -3,8 +3,8 @@ What each write asks before it happens, after this change:
 ```diff
   packages/fr/src/fr/
     file_lock.py
-+     open_lock_file              # own private directory, no links, own regular file, one link
-+     read_own_file               # the holder note, judged the same way
++     open_lock_file              # own directory, not shared; own regular file, one link
++     read_own_file               # the holder note: own regular file, no link followed
 +     FileLockUnsafe              # refused, never waited on
     git_policy/writer.py          # RemoteWrite kinds: push, pr
 +                                 #   delete (git.push), close (git.pr)
