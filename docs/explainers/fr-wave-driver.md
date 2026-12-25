@@ -276,8 +276,9 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     rather than putting its archive in the queue. When the checks of a combination fail twice, or the
     pull request conflicts, it leaves the queue and the driver hands it back to the batch's
     session if that session is idle or done, at most twice per dispatch. A done session has
-    finished a turn and still takes a message. If the session is gone, or
-    after those two hand-backs, the pull request shows under **Needs you now**. A cancelled
+    finished a turn and still takes a message. If the session is gone, a
+    conflict goes to a fresh session on the batch's branch, and failed checks show under **Needs
+    you now**. So does either one after those two hand-backs. A cancelled
     check does not count as failed. CI cancels a run when a newer run replaces it, so the
     driver waits for the new run. If no new run comes within `queue.check_wait_minutes`, the
     check shows under **Needs you now**, the same as a check that never reported. When the
