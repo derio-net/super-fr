@@ -195,3 +195,8 @@ No format on that branch now means the default one. The new test failed before t
 ### d-r14 · finding [open] (reviewer: in scope) · A plan is judged by the product's format file when fr names a path with an apostrophe
 
 scripts/validate-plans.sh:_fr_answer dropped a path that shlex writes with an escaped apostrophe, so the product's format file filled in and the plans directories were not read. Older than this change, but it breaks the rule this fix sets.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-25T16:36:42+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: A plan is judged by the product's format file when fr names a path with an apostrophe
+
+_fr_answer decodes the one escape shlex writes. The new test failed before the fix in both copies; also run with bash 3.2.
