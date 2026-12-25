@@ -8,9 +8,16 @@ from pathlib import Path
 
 import pytest
 from fr.commands import isolation_cmd
+from fr.isolation import adopt
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
-from fr.isolation.types import IsolationError
+from fr.isolation.types import (
+    IsolationError,
+    IsolationState,
+    carried_state,
+    load_state,
+    save_state,
+)
 from fr.ops import placement as ops_placement
 from fr.run import workspace
 from fr.stations.resolve import default_host_path
@@ -104,6 +111,40 @@ def test_a_named_profile_is_refused_on_a_workspace_the_host_default_made(tmp_pat
     repo = _repo(tmp_path, "dev", "ops")
     assert _up(repo).exit_code == 0
     assert _up(repo, "--profile", "ops").exit_code == 2
+
+
+def test_asking_for_a_devcontainer_never_resumes_a_host_worktree_as_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refusal's own advice, followed on a workspace that is already a host worktree."""
+    _host("isolation: worktree")
+    repo = _repo(tmp_path, "dev", "ops")
+    assert _up(repo).exit_code == 0
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "devcontainer")
+    res = _up(repo, "--profile", "ops")
+    assert res.exit_code == 2 and "fr isolation down --branch fix/a" in res.output.replace(
+        "\n", " "
+    )
+    assert _up(repo).exit_code == 0  # no profile named: a resume of what is there
+
+
+def test_adopt_resumes_a_workspace_in_the_mode_it_was_made_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, worktree = _repo(tmp_path, "dev"), tmp_path / "wt"
+    worktree.mkdir()
+    save_state(carried_state(repo, "fix/a", worktree, "dev", "devcontainer"))
+    _host("isolation: worktree")
+    resumed: list[str] = []
+
+    def up(self: LocalWorktreeDevcontainerTarget, **_: object) -> IsolationState | None:
+        resumed.append(type(self).__name__)
+        return load_state(repo, "fix/a")
+
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "up", up)
+    monkeypatch.setattr(HostWorktreeTarget, "up", up)
+    assert adopt.enter_workspace(repo, "fix/a") == worktree
+    assert resumed == ["LocalWorktreeDevcontainerTarget"]
 
 
 def test_the_variable_is_an_explicit_choice_and_keeps_its_meaning(

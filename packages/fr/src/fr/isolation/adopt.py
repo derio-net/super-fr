@@ -14,7 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from .sessions import attach, read_session_index
-from .types import IsolationError, default_worktree_path, list_states, load_state
+from .types import (
+    IsolationError,
+    IsolationState,
+    default_worktree_path,
+    list_states,
+    load_state,
+)
 
 
 def _select_target(repo_root: Path) -> Any:
@@ -26,6 +32,14 @@ def _select_target(repo_root: Path) -> Any:
     return _target(repo_root)
 
 
+def _recorded_target(repo_root: Path, state: IsolationState) -> Any:
+    """The backend that owns a recorded workspace, as `fr isolation up` resumes it: the mode
+    it was made in, never the one a new workspace would get now (gh#569)."""
+    from fr.commands.isolation_cmd import _target_for
+
+    return _target_for(repo_root, state)
+
+
 def enter_workspace(repo_root: Path, branch: str) -> Path:
     """The worktree of *branch*'s fr workspace, entered as `fr isolation up --branch`
     would: a new branch cut from freshly fetched `origin/<default>`, or a resume.
@@ -34,12 +48,13 @@ def enter_workspace(repo_root: Path, branch: str) -> Path:
     resume, so a container whose first start failed after its state was recorded
     (gh#578) is started now (R9). A workspace already recorded is resumed at its
     recorded worktree, which `--path` may have put anywhere. Raises `IsolationError`."""
-    target = _select_target(repo_root)
     recorded = load_state(repo_root, branch)
     if recorded is None:
-        state = target.up(profile=None, branch=branch)
+        state = _select_target(repo_root).up(profile=None, branch=branch)
     else:
-        state = target.up(profile=None, branch=branch, path=Path(recorded.worktree))
+        state = _recorded_target(repo_root, recorded).up(
+            profile=None, branch=branch, path=Path(recorded.worktree)
+        )
     return Path(state.worktree)
 
 

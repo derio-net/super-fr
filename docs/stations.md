@@ -181,8 +181,12 @@ driver, so a variable you export never reaches the session. This file does.
   --profile <name>` is refused on such a host. The message names the two values of
   `FR_ISOLATION_TARGET` that settle it. With no profile named, fr uses the host worktree and says on
   stderr which profiles of the repo do not apply.
-- A workspace that exists keeps the mode it was made in.
-- When fr cannot read or use the file, `fr isolation up` and `fr run start` stop and name it.
+- A workspace that exists keeps the mode it was made in. When it is a host worktree, a named
+  profile is refused, also with `FR_ISOLATION_TARGET=devcontainer`: remove the workspace first.
+- When fr cannot read or use the file, each command that must pick a mode stops and names it:
+  `fr isolation up` and `fr run start` for a new workspace, `fr isolation gc`, and `fr
+  isolation verify-merge` for a workspace that is gone. With `FR_ISOLATION_TARGET` set, fr
+  does not read the file for this.
 - An fr older than this key refuses a host file that has it. Upgrade fr on the host first.
 
 ## fr hosts check
