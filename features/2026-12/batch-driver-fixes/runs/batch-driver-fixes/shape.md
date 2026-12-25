@@ -23,7 +23,7 @@ Where it lives:
 ~   wave_driver_reads.py      # probes the fresh conflict sessions on their runners; an unread patch-id
 ~   wave_driver_snapshot.py   # an approval fr refused to record is none for the queue either
 ~   operator_entries.py       # an unread lineage or write policy is tried again
-~   cursor.py                 # a failed read of a plan or a planless review is told apart, never kept
+~   cursor.py                 # a failed read of a plan or a planless fix is told apart, never kept
 ~   label_trust.py, wave_driver_reach.py  # a failed read of who labelled is told to the driver
 ~   queue_exec.py             # a failed read behind a merge-ref proof is told apart from a rule; a
                               # landed PR that could not be read is not taken as merged
