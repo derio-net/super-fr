@@ -577,3 +577,100 @@ def test_op_evidence_recorded_only_before_the_merge_is_named_so(
         "op k [post-merge]: closed only by evidence recorded before the PR merged, which "
         "counts for nothing",
     ), read.blockers
+
+
+# --- review p2-r5 to p2-r7 ------------------------------------------------------------------
+
+
+def _renamed(repo: Path, moves: list[tuple[str, str]], texts: list[tuple[str, str]]) -> None:
+    """`git mv` each of *moves*, then each text of *texts* replaced in every artifact file."""
+    for old, new in moves:
+        git(repo, "mv", old, new)
+    for f in (repo / "docs").rglob("*"):
+        if f.is_file():
+            text = f.read_text()
+            for old, new in texts:
+                text = text.replace(old, new)
+            f.write_text(text)
+    _repo_commit(repo, "chore: renamed since the landing")
+
+
+@ROUTES
+def test_an_outcome_from_before_the_landing_counts_nothing_once_the_spec_is_renamed(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r5: the journal is the one the cursor named at the merge commit."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=RAN)
+    repo = landed.root
+    moves = [(f"{KIND_DIRS[k]}/s.md", f"{KIND_DIRS[k]}/snew.md") for k in ("spec", "journal-specs")]
+    _renamed(repo, moves, [("specs/s.md", "specs/snew.md")])
+    landed.walk(LATER)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    assert "Test Plan step 1" in " ".join(read.blockers["tester"]), read.blockers
+
+
+@ROUTES
+def test_op_evidence_from_before_the_landing_counts_nothing_once_the_plan_is_renamed(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r5: the plan journal too."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=None, extra=_with_op)
+    plans, journals = KIND_DIRS["plan"], KIND_DIRS["journal-plans"]
+    moves = [(f"{plans}/p", f"{plans}/pnew"), (f"{journals}/p.md", f"{journals}/pnew.md")]
+    _renamed(landed.root, moves, [("plans/p\n", "plans/pnew\n")])
+
+    read, _ = _held(route, landed, tmp_path)
+
+    assert read.blockers["ops-post"] == (
+        "op k [post-merge]: closed only by evidence recorded before the PR merged, which "
+        "counts for nothing",
+    ), read.blockers
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+def test_an_unreadable_journal_is_said_so_not_recorded_before_the_merge(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r6: a later outcome is there; the journal is what needs repair."""
+    landed = _landed(how, quiet, tmp_path, walk=True, outcome=RAN)
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1-2"))
+    root = _after(quiet) if how == "quiet" else landed.root
+    path = journal_path(root, "spec", "s")
+    path.write_text(path.read_text() + "\n<!-- fr:journal kind=nonsense -->\n### x\n")
+    if how == "quiet":
+        quiet.wt_commit(root, "chore(fr): a broken entry")
+        _fetch(quiet)
+    else:
+        _repo_commit(root, "chore: a broken entry")
+
+    read, _ = _held(route, landed, tmp_path)
+
+    (line,) = read.blockers["tester"]
+    assert "journal unreadable" in line and "before the PR merged" not in line, line
+
+
+@ROUTES
+def test_a_row_walked_on_one_of_two_harnesses_after_the_merge_is_not_walked_before(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r7: the landing held no walk; the other harness is simply still owed."""
+
+    def two_harnesses() -> None:
+        (frag,) = (quiet.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+        doc = yaml.safe_load(frag.read_text())
+        doc["rows"][0]["harnesses"] = [WALK["harness"], "opencode"]
+        frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=two_harnesses)
+    landed.outcome(RAN)
+    landed.walk({**LATER, "harness": "opencode"})
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)], read.rows
+    assert actions == []

@@ -636,7 +636,8 @@ def _gated_row(row: Row, gate: str, evidence: Evidence | None) -> GatedRow:
     if evidence is None:
         return GatedRow(row.id, gate, walked, tuple(row.issues))
     after = walked and row_walked(row, evidence.every_walk)
-    return GatedRow(row.id, gate, after, tuple(row.issues), walked_before=walked and not after)
+    before = walked and not after and row_walked(row, frozenset())  # the exclusion decides it
+    return GatedRow(row.id, gate, after, tuple(row.issues), walked_before=before)
 
 
 def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
@@ -722,7 +723,7 @@ def _landed_blockers(
     """`gate_blockers` with what *evidence* holds left out, every walk there from every row
     (review p2-r3), and an item open only because of that said so: a step whose outcome, or an
     op whose evidence, was recorded only before the PR merged (review p2-r4)."""
-    from fr.ops.holds import EXCLUDED_OP, _gated_steps, gate_items
+    from fr.ops.holds import EXCLUDED_OP, NO_OUTCOME, gate_items
 
     every = evidence.every_walk
     ops = evidence.op_entries
@@ -731,20 +732,14 @@ def _landed_blockers(
         exclude_walks={r.id: every for r in exit_.gated_rows},
         exclude_outcomes=evidence.outcomes, exclude_op_entries=lambda _op: ops,
     )  # fmt: skip
-    unrecorded = {
-        step.n: step.text
-        for step, kind in _gated_steps(
-            root, state, instance, exit_.gates, evidence.outcomes, exit_.envs
-        )
-        if kind is None and step.n in evidence.steps
-    }
     lines: list[str] = []
     for item in items:
         if item.discharged:
             continue
-        if item.step in unrecorded:
+        unrecorded = item.why == f"{NO_OUTCOME} — {item.text}"
+        if unrecorded and item.step in evidence.steps:
             lines.append(f"{item.what}: its outcome was recorded only before the PR merged, "
-                         f"which counts for nothing — {unrecorded[item.step]}")  # fmt: skip
+                         f"which counts for nothing — {item.text}")  # fmt: skip
         elif item.why == EXCLUDED_OP:
             lines.append(f"{item.what}: closed only by evidence recorded before the PR merged, "
                          "which counts for nothing")  # fmt: skip

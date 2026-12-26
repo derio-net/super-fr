@@ -359,10 +359,11 @@ def landed_evidence(
                 f"the acceptance fragments at {commit[:12]} cannot be read ({exc}); a walk "
                 "there cannot be told apart from one recorded after the landing"
             ) from exc
-        told = _journal_at(
-            view, baseline, branch, "spec", spec_slug_of(Path(spec)) if spec else None
-        )
-        ops = _journal_at(view, baseline, branch, "plan", Path(plan).name if plan else None)
+        landed_spec, landed_plan = _names_at(checkout, view, baseline, branch)
+        specs = {spec_slug_of(Path(s)) for s in (landed_spec, spec) if s}
+        plans = {Path(p).name for p in (landed_plan, plan) if p}
+        told = [e for s in sorted(specs) for e in _journal_at(view, baseline, branch, "spec", s)]
+        ops = [e for p in sorted(plans) for e in _journal_at(view, baseline, branch, "plan", p)]
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
     owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
@@ -372,6 +373,31 @@ def landed_evidence(
         frozenset(e.id for e in ops),
         frozenset(n for n, e in latest.items() if e.id not in owed),
     )
+
+
+def _names_at(
+    checkout: Checkout, view: ArtifactView, baseline: Baseline, branch: str
+) -> tuple[str | None, str | None]:
+    """`(spec, plan directory)` the baseline's run names in its cursor at the baseline's commit:
+    the journals of the landing are those, whatever the run names at the tip (review p2-r5)."""
+    from fr.placement.view import PlacementView
+    from fr.requirements import run_spec
+    from fr.run.model import RunStateError, parse_run_state
+    from fr.triage.errors import TriageError
+    from fr.triage.ledger import _plan_paths, read_cursors
+
+    commit, run = baseline.commit, baseline.record.run
+    if isinstance(view, PlacementView) and baseline.feature:
+        view = view.of_feature(baseline.feature)
+    for text, doc in read_cursors(checkout, commit, branch=branch, view=view, landed=commit):
+        if isinstance(doc, dict) and doc.get("run") == run and doc.get("branch") == branch:
+            try:
+                state = parse_run_state(text)
+            except RunStateError as exc:
+                raise TriageError(f"the cursor of run {run} at {commit[:12]}: {exc}") from exc
+            plans = _plan_paths(state)
+            return run_spec(state), plans[0] if plans else None
+    raise TriageError(f"the cursor of run {run} is not at {commit[:12]}, where it landed")
 
 
 def _repo_fragments(checkout: Checkout, commit: str) -> list[tuple[str, str]]:

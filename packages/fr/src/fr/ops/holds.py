@@ -149,6 +149,7 @@ class GateItem:
     discharged: bool
     why: str
     step: int | None = None  # the Test Plan step number, for a step item (R17's owed group)
+    text: str = ""  # the Test Plan step's own text, for a step item
 
     @property
     def line(self) -> str:
@@ -157,6 +158,9 @@ class GateItem:
 
 EXCLUDED_OP = "closed only by evidence the PR head carries, or from before a refresh"
 """Why an op whose latest evidence `exclude_op_entries` names stays open (`_op_items`)."""
+
+NO_OUTCOME = "no recorded outcome"
+"""Why a Test Plan step with no outcome that counts stays open (`gate_items`)."""
 
 
 def _row_reason(row: Row, exclude: Collection[Walk] | None) -> str:
@@ -231,13 +235,14 @@ def gate_items(
         elif kind is None and spec_problem:  # #1886: unreadable, never "no recorded outcome"
             why = _unreadable(spec_problem)
         else:
-            why = "recorded owed, which does not close it" if kind else "no recorded outcome"
+            why = "recorded owed, which does not close it" if kind else NO_OUTCOME
         out.append(
             GateItem(
                 f"Test Plan step {step.n} ({gate})",
                 kind == "discovery",
                 f"{why} — {step.text}",
                 step=step.n,
+                text=step.text,
             )  # fmt: skip
         )
     for row, _ in gated_rows(repo_root, exit_, gate):
