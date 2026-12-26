@@ -10,20 +10,18 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
 
 from rich.markup import escape
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import REPO
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
 from fr.triage import ci_rerun
 from fr.triage.approval import settle_approvals
 from fr.triage.approval_labels import ensure_approval_label, facts_without_label
-from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
-from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
+from fr.triage.batch import batch_item_id, batch_repo, last_dispatch, pr_open_queue
+from fr.triage.batch_dispatch import TRIAGE_CONFIG_PATH, dispatch_batch
 from fr.triage.batch_drive import (
     Snapshot,
     Summary,
@@ -847,124 +845,6 @@ class ExecuteMixin(DriverState):
         # Never `acted`: a claim write moves no batch, so it must not make a pass that
         # does nothing else read as progress (exit 3, "nothing to do", still holds).
         return ("" if done == "none" else done), False
-
-    def _drift(self, facts: Facts, snap: Snapshot) -> None:
-        """R17, §G: read each live batch's run cursor from its PR head and ask its runner
-        to re-home a run recorded under another fr major, once per (run, major) and once
-        the session is idle or done; a run with no recorded version is reported once. Only runners
-        this driver carries that can re-home are asked; anything that cannot be read is
-        skipped this pass, never guessed."""
-        from fr.triage import drift
-
-        release = self.fr_release
-        if release is None:
-            return
-        try:
-            ledger = drift.load_ledger(self.target)
-        except TriageError as exc:
-            self._report_once(f"drift\0{exc}", f"version drift not checked: {exc}")
-            return
-        runs: list[drift.RunVersion] = []
-        runners: dict[str, Any] = {}
-        for batch in snap.batches:
-            repo, last = snap.repos.get(batch.id), last_dispatch(batch)
-            if not repo or last is None or snap.stages.get(batch.id) not in LIVE_STAGES:
-                continue
-            if facts.release_refusal(repo):
-                continue
-            runner = self._try_runner(last.runner, "its runs are not checked for version drift")
-            if runner is None or not callable(getattr(runner, "rehome", None)):
-                continue
-            pr = batch_pr(batch, facts)
-            if pr is None or pr.state != "OPEN":
-                continue  # no PR to read the run of yet
-            # The batch's own launch values only: a re-home keeps the recorded session's
-            # repo and branch, and drift must not refuse a batch whose launch defaults
-            # the repo no longer resolves (the dispatch already happened).
-            item = self.ports.probe(repo, batch, batch.launch)
-            try:
-                view = self.view_of_repo(repo)
-            except TriageError as exc:
-                self._report_once(
-                    f"drift\0{batch.id}\0view\0{exc}",
-                    f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again later",
-                )
-                continue
-            if view is None:
-                self._report_once(
-                    f"drift\0{batch.id}\0clone",
-                    f"batch {batch.id}: no clone of {repo} to read its run cursor from; "
-                    "version drift is not checked for it",
-                )
-                continue
-            try:  # the feature's own cursor, by the PR's head branch (R4)
-                commit = (pr.head_oid or pr.head_ref) if view.placement == REPO else None
-                files = view.files("run", branch=last.branch, commit=commit)  # one read
-                found = len(drift.branch_cursors(view, last.branch, commit, files))
-                got = drift.cursor_for(view, last.branch, commit, files)
-                status = (
-                    runner.session_statuses([item]).get(item.id, "unknown")
-                    if got is not None and self.ports.session_supports(runner, "inspector")
-                    else "unknown"
-                )
-            except Exception as exc:  # noqa: BLE001 - retried later, never the drive's end
-                self._report_once(
-                    f"drift\0{batch.id}\0{exc}",
-                    f"batch {batch.id}: its run cursor could not be read ({exc}); version "
-                    "drift is checked again later",
-                )
-                continue
-            if got is None:
-                total = len(files)
-                if not total:
-                    continue  # no cursor on the branch yet
-                self._report_once(
-                    f"drift\0{batch.id}\0cursor\0{found}",
-                    f"batch {batch.id}: its PR carries "
-                    + ("no run cursor" if not found else f"{found} run cursors")
-                    + f" of branch {last.branch} among {total}; version drift is not "
-                    "checked for it",
-                )
-                continue
-            run, version = got
-            runs.append(
-                drift.RunVersion(
-                    batch=batch.id, item=item.id, branch=last.branch,
-                    run=run, fr_version=version, status=status,
-                )
-            )  # fmt: skip
-            runners[item.id] = (runner, item)
-        plan = drift.plan_drift(runs, release, ledger)
-        asked: list[drift.Rehome] = []
-        for rehome in plan.rehomes:
-            runner, item = runners[rehome.item]
-            try:
-                handle = runner.rehome(item, rehome.brief)
-            except Exception as exc:  # noqa: BLE001 - asked again later
-                self._report_once(
-                    f"rehome\0{rehome.item}\0{exc}",
-                    f"re-homing run {rehome.run} failed ({exc}); asked again later",
-                )
-                continue
-            asked.append(rehome)
-            self.ports.say(
-                f"rehome {rehome.batch}: run {rehome.run} started on fr {rehome.recorded}, the "
-                f"latest release is {release}: asked to re-home its session ({handle})"
-            )
-        for unknown in plan.unknown:
-            self.ports.say(
-                f"drift {unknown.batch}: run {unknown.run} has no recorded fr version; "
-                "reported, never re-homed"
-            )
-        if asked or plan.unknown:
-            ledger = ledger.with_rehomes(asked, at=self.ports.now().isoformat()).with_reported(
-                plan.unknown
-            )
-            try:
-                drift.save_ledger(self.target, ledger)
-            except OSError as exc:
-                self._report_once(f"ledger\0{exc}", f"{drift.REHOMES_FILE} not written: {exc}")
 
     def _record_released(self, facts: Facts) -> None:
         """One `claims_released` event per batch released this pass, after its releases,
