@@ -210,3 +210,8 @@ An unreadable feature drops the note only. Tested with a linked plans folder.
 ### review-note-15-resolved · finding [fixed] · resolves review-note-15: fr-brainstorming says a wrong name is always refused
 
 The skill states both cases and says to check the name when the resolve prints `origin not checked`.
+
+<!-- fr:journal kind=review scope=debug id=review-goal-guidance-head created=2026-12-26T22:39:59+00:00 -->
+### review-goal-guidance-head · review · Independent review of head 7858e613de: no finding
+
+A fresh reviewer compared the reworded acceptance-matrix page with the code, confirmed that nothing else changed since the sixth round, and agreed that the followup declaration `none` still holds.

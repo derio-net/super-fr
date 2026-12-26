@@ -3,7 +3,7 @@ run: 2026-12-batch-goal-guidance
 workflow: fr-debugging@2
 branch: fix/batch-goal-guidance
 started: '2026-12-26T11:51:28+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
   review:
-    state: running
-    at: '2026-12-26T22:37:38+00:00'
+    state: done
+    at: '2026-12-26T22:40:03+00:00'
     units:
       step/review:
         attempts:
@@ -113,8 +113,17 @@ steps:
             predecessor: ebe78567b7b42950682959fdda1e66f5320913a3ab508038ce2257e2ca2a5815
             revision: 2445289f7f07ed66823a199c1972954aa18e61583520aebe7693942f9b224d4a
             transitions: []
+            receipt: d60bde4ceb19a4a5a75928180a54f13977b487a910f8458c8683473af56a2673
+            results:
+              debug: 74cdd19c3c28081bc40f6345bf886444c93782a9ab51c484f15e6ed991eaac11
           harness: omp
           session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+          returned: '2026-12-26T22:40:03+00:00'
+          outcome: done
+        evidence:
+          review: review-goal-guidance-head
+          reviewer: GoalGuidanceReview7
+          findings: fix-2263,fix-2264,fix-2265,fix-2266,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14,review-note-15
   deliver:
     state: pending
 reshape_history:
