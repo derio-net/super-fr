@@ -1,0 +1,79 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-review-convergence
+repo: derio-net/super-fr
+rows:
+  - id: review-fix-check-resolves
+    capability: Review convergence
+    acceptance: A review whose recorded finding was fixed resolves after an independent
+      check of that fix alone, in the phase review, the lens review and the debugging
+      review, and keeps its first reviewers and evidence.
+    origin:
+    - spec:2026-12-batch-review-convergence#R1
+    - spec:2026-12-batch-review-convergence#R2
+    - spec:2026-12-batch-review-convergence#R5
+    - spec:2026-12-batch-review-convergence#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-fix-check.sh
+  - id: review-unrelated-change-voids
+    capability: Review convergence
+    acceptance: A change that belongs to no recorded finding, a check of another commit,
+      and a journal claim without a checker's return never let a review resolve.
+    origin:
+    - spec:2026-12-batch-review-convergence#R3
+    - spec:2026-12-batch-review-convergence#R4
+    - spec:2026-12-batch-review-convergence#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-fix-check-refused.sh
+  - id: review-rounds-end-with-the-operator
+    capability: Review convergence
+    acceptance: After three rounds fr asks the operator once what to do with the findings
+      still open; the ones he lets stand are shown in the PR body and filed at close-out,
+      and reissuing the review does not reset the count.
+    origin:
+    - spec:2026-12-batch-review-convergence#R6
+    - spec:2026-12-batch-review-convergence#R7
+    - spec:2026-12-batch-review-convergence#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-rounds-limit.sh
+  - id: review-reissue-keeps-findings
+    capability: Review convergence
+    acceptance: A review that is abandoned with one open and one fixed finding and then
+      issued again keeps both, uses no id twice, counts a finding that comes back once,
+      and does not resolve while an earlier open one is unanswered.
+    origin:
+    - spec:2026-12-batch-review-convergence#R14
+    - spec:2026-12-batch-review-convergence#R15
+    - spec:2026-12-batch-review-convergence#R16
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-reissue-lineage.sh
+  - id: review-who-counts-before-dispatch
+    capability: Review convergence
+    acceptance: Every review brief says before the dispatch whether a resumed reviewer
+      counts, and a refusal tells a resumed, a stale and a never dispatched reviewer
+      apart.
+    origin:
+    - spec:2026-12-batch-review-convergence#R11
+    - spec:2026-12-batch-review-convergence#R12
+    - spec:2026-12-batch-review-convergence#R13
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-resumed-reviewer.sh
