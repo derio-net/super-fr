@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fr.artifacts import trigger
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
@@ -453,6 +454,43 @@ def test_yes_under_forge_labels_off_refuses_before_any_write(
     assert result.exit_code == 2, result.output
     assert "forge.labels: off" in result.output and "nothing was written" in result.output
     assert fake.attempted_mutations == before and not fake.issues
+
+
+def _comments_policy(root: Path, value: str) -> None:
+    import subprocess
+
+    (root / ".fr").mkdir(exist_ok=True)
+    (root / ".fr" / "settings.yaml").write_text(f"forge:\n  comments: '{value}'\n")
+    for args in (
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", value],
+        ["update-ref", "refs/remotes/origin/main", "HEAD"],
+    ):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("comments", ["on", "off"])
+def test_yes_writes_a_comment_only_while_forge_comments_are_on(
+    backfill_env: Any, tmp_path: Path, comments: str
+) -> None:
+    """super-fr#2258: through the command, an adopted issue is commented on under `on`; under
+    `off` it is labelled, no comment is written and the report says so."""
+    root, fake, manifest = _applied_env(backfill_env, tmp_path)
+    fake.add_issue(BACKFILL_REPO, 8, body="by hand")
+    plan = tmp_path / "home" / ".cache/fr/gate-backfill/example-org--widgets/plan.yaml"
+    doc = yaml.safe_load(plan.read_text())
+    (item,) = doc["entries"]
+    item["decision"] = f"adopt {BACKFILL_REPO}#8"
+    plan.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _comments_policy(root, comments)
+
+    result = CliRunner().invoke(app, ["gate", "backfill", "--from", str(manifest), "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert "fr:owed" in fake.issues[(BACKFILL_REPO, 8)].labels
+    wrote = [name for name, _ in fake.calls if "comment" in name and not name.startswith("list")]
+    assert bool(wrote) is (comments == "on"), fake.calls
+    assert ("adopted without a comment (forge.comments: off)" in result.output) is not wrote
 
 
 def test_yes_refuses_an_unreadable_services_declaration_before_any_write(

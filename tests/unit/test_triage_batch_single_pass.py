@@ -220,6 +220,7 @@ def test_once_yes_whose_plan_holds_no_dispatch_acts_without_the_notice(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
     _pr_open(world, tmp_path)
+    checkout.patch_ids = {"sha-101": "patch"}  # else a warning says that git could not judge it
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
     assert _opened(world)
