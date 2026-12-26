@@ -69,7 +69,7 @@ scope's state directory (`~/.cache/fr/triage/example-org--example-repo/`; `colle
 the path), and you create it on the first run:
 
 ```yaml
-schema: 18
+schema: 19
 ranked_at: 2026-11-11
 tiers:
   - {n: 1, title: "Data loss", description: "Work destroyed with no prompt or salvage."}
@@ -85,6 +85,9 @@ issues:
 
 `tier` is the priority group, `severity` is `low`, `med` or `high` (`check` lists a judged
 issue that has none), and `cx` is your size estimate of the fix: `XS`, `S`, `S-M`, `M` or `L`.
+Some lists in the file are the engine's alone, and you never write them: the batches' events,
+the merge queues, and `baselines:`, where the driver keeps the commit each merged gated PR
+landed with (schema 19), so it judges the PR's gates by what that commit held.
 
 Then draw the pages:
 

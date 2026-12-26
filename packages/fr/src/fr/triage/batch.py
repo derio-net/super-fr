@@ -28,6 +28,7 @@ from fr.triage.logins import matches
 from fr.triage.model import (
     JUDGEMENTS_SCHEMA,
     NO_PLAN_EMITTED,
+    BaselineRecord,
     Batch,
     CancelEvent,
     CollectedCloseout,
@@ -792,6 +793,18 @@ def _dump_queues(queues: Iterable[QueueRecord]) -> str:
     """The `queues:` block, storing only what was set."""
     docs = [q.model_dump(mode="json", exclude_defaults=True) for q in queues]
     return yaml.safe_dump({"queues": docs}, sort_keys=False, allow_unicode=True, width=100)
+
+
+def save_baselines(
+    path: Path, baselines: Sequence[BaselineRecord], *, read: Sequence[BaselineRecord]
+) -> Judgements:
+    """Write *baselines* as `path`'s `baselines:` section (spec 2026-12-batch-landing-evidence
+    R5): the sibling of `save_queues`, under the same refuse-or-write discipline."""
+    docs = [b.model_dump(mode="json", exclude_defaults=True) for b in baselines]
+    block = yaml.safe_dump({"baselines": docs}, sort_keys=False, allow_unicode=True, width=100)
+    return _rewrite(
+        path, "baselines", block, unchanged=lambda now: list(now.baselines) == list(read)
+    )
 
 
 def save_queue_requests(

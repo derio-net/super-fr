@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -136,6 +137,8 @@ from fr.triage.stage import Stage, derive_stage
 # 26 adds native parent evidence and trusted epic indexes; earlier facts have neither.
 FACTS_SCHEMA: Final[int] = 26
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
+# 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence R5), the commit each merged
+# gated PR landed with, or why none can be told.
 # 18 allows a ranked feature to name an epic instead of a list of members.
 # 17 (2026-12-09-gates-and-queue R29: a
 # queue entry is a batch or an operator's PR; the close-out, archive, export and housekeeping
@@ -157,7 +160,7 @@ FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 2026-10-05-triage-pages-goal §G: `exports:`; 3 was 2026-10-02-wave-driver §A: `wave`,
 # `after`; 2 was 2026-09-25-triage-batches §3.A); the loader reads every version in
 # JUDGEMENTS_READS.
-JUDGEMENTS_SCHEMA: Literal[18] = 18
+JUDGEMENTS_SCHEMA: Literal[19] = 19
 JUDGEMENTS_READS: tuple[int, ...] = tuple(range(1, JUDGEMENTS_SCHEMA + 1))
 
 ScopeKind = Literal["repo", "org", "group"]
@@ -1951,6 +1954,33 @@ def _time_ordered(events: list[Any], what: str) -> list[Any]:
     return events
 
 
+class BaselineRecord(_Strict):
+    """The commit a merged gated PR landed with, as the driver found it (spec
+    2026-12-batch-landing-evidence R5): what was read and where. *head* is the PR's merged
+    head, *merge_commit* the commit its merge made on the base, *merged_at* the forge's own
+    merge time. *commit* is the placement branch's commit at that time under quiet and
+    stealth, the merge commit under `repo`; *feature* and *run* are what was read there.
+    A record whose commit can never be told holds the *reason* instead. Needs judgements
+    schema 19. Engine-written."""
+
+    repo: str = Field(min_length=1)  # OWNER/REPO
+    pr: int
+    head: str = Field(min_length=1)
+    merge_commit: str = Field(min_length=1)
+    merged_at: str = Field(min_length=1)
+    placement: Literal["repo", "quiet", "stealth"]
+    commit: str | None = None
+    feature: str | None = None
+    run: str | None = None
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _a_commit_or_a_reason(self) -> BaselineRecord:
+        if (self.commit is None) == (self.reason is None):
+            raise ValueError("a baseline record holds either a commit or a reason")
+        return self
+
+
 class QueueRecord(_Strict):
     """One merge queue (spec 2026-11-19-wave-merge-queue R24): *repo*'s queue in *scope*,
     started from *base*, and its events in order. A restarted driver resumes from these and
@@ -2170,7 +2200,7 @@ class Export(_Strict):
 class Judgements(_Strict):
     """`judgements.yaml`. Schema 1 files load as zero batches (spec §3.A)."""
 
-    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] = Field(
+    schema_: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] = Field(
         1, alias="schema"
     )
     ranked_at: date | None = None
@@ -2183,6 +2213,7 @@ class Judgements(_Strict):
     closeouts: list[CollectedCloseout] = []  # collected close-out start markers; schema 10
     queues: list[QueueRecord] = []  # the wave merge queues (wave-merge-queue R24); schema 13
     queue_requests: list[QueueRequest] = []  # operator entries (wave-queue-gaps R11); 14
+    baselines: list[BaselineRecord] = []  # each merged PR's landing (batch-landing-evidence); 19
 
     @model_validator(mode="before")
     @classmethod
@@ -2267,6 +2298,18 @@ class Judgements(_Strict):
             unjudged = [k for k in batch.ids if k not in self.issues]
             if unjudged:
                 raise ValueError(f"batch {batch.id!r}: members {unjudged} are not judged")
+        return self
+
+    @model_validator(mode="after")
+    def _one_baseline_per_pr(self) -> Judgements:
+        if self.baselines and self.schema_ < 19:
+            raise ValueError(
+                f"`baselines:` needs schema 19, but this file is stamped schema {self.schema_}"
+            )
+        twice = [k for k, n in Counter((b.repo, b.pr) for b in self.baselines).items() if n > 1]
+        if twice:
+            named = ", ".join(f"{repo}#{pr}" for repo, pr in twice)
+            raise ValueError(f"`baselines:` holds more than one record for {named}")
         return self
 
     @model_validator(mode="after")

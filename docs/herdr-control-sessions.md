@@ -331,7 +331,7 @@ must be your own regular file with one link, and fr makes it mode 0600. A link, 
 directory or another user's file at a triage lock's path is refused, never waited on: remove it.
 The pane locks under `FR_HERDR_CACHE_DIR` are not checked this way, so point it only at a
 directory that nobody else can write in.
-Judgements writers stamp schema 18 (read 1–18); engine-owned replacement
+Judgements writers stamp schema 19 (read 1–19); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 
 A hand-back goes to the pane of the one agent in the batch's labelled tab
