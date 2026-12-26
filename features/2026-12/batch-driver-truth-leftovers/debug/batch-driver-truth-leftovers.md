@@ -185,3 +185,8 @@ git fetch exits 1 on the broken file every time, so the user stayed locked out.
 ### d-r13-resolved · finding [fixed] · resolves d-r13: The refusal for a broken tracking ref names a fetch that cannot repair it
 
 a6fc6f52aa: the refusal names the file to delete first; the tests run its commands and read the hold again.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14 created=2026-12-26T18:59:30+00:00 state=open review_scope=in -->
+### d-r14 · finding [open] (reviewer: in scope) · A directory below a healthy linked worktree under a git ceiling is refused
+
+Its .git is a file, so listing it failed and it counted as damaged.
