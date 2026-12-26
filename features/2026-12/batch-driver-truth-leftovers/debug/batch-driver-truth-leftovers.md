@@ -60,3 +60,8 @@ quiet.py _has_origin read every failing exit as no origin, and _read kept the wr
 ### d-r2 · finding [open] (reviewer: in scope) · A version-1 profiles.yaml on an unprotected fr-config lifts the checks
 
 ci_none.py: such a file has no ci to lose, and its legacy detection discounts fr's own acceptance workflow, so ci_none_at was True where origin/main answers False.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-26T11:55:24+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · An OSError on the fr-config ref reads as no quiet switch
+
+quiet.py _ref_sha turned it into None, so the settings fell back to placement repo and the defaults.
