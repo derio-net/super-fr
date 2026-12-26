@@ -200,3 +200,8 @@ a6fc6f52aa: git is asked at that folder for a file too.
 ### d-r15 · finding [open] (reviewer: in scope) · A clone git failed to name leaves the board silent about ci none
 
 local_ci_none dropped every failure of Checkout.at and origin_repo.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-26T19:00:13+00:00 state=fixed resolves=d-r15 -->
+### d-r15-resolved · finding [fixed] · resolves d-r15: A clone git failed to name leaves the board silent about ci none
+
+a6fc6f52aa: only no clone and no origin remote are silent; any other failure is a note.
