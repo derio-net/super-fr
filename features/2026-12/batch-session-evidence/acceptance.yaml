@@ -48,9 +48,14 @@ rows:
       run of any test runner that records its status
     origin:
     - spec:2026-12-batch-session-evidence#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_killed_suite.py#test_a_finished_log_that_shows_no_pass_is_refused
+      - super-fr:tests/unit/test_killed_suite.py#test_a_finished_log_that_shows_a_pass_is_read
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_session_evidence
+    status: ci
+    notes: Built in phase 1 and reviewed, over captured pytest and unittest logs
     scenario: tests/scenarios/session-evidence.sh
   - id: omp-reviewers-started-together
     capability: On omp several reviewers started in one call each count
