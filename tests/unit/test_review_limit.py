@@ -132,6 +132,7 @@ def _what_follows(flow: Flow, monkeypatch, marked: list[str]) -> None:
             "run", "resolve", "r", "--step", "deliver", "--ticket", ticket.id, "--state", "done"
         )
         assert out.exit_code == 0, out.output
+        _the_ops_gate_reads_the_checked_commit(flow)
     state = load_run_state(flow.repo, flow.run)
     assert [x for x in unaccounted(flow.repo, state, None) if x.kind == "finding"] == []
     deliver.deliver_run_leftovers_gate(flow.repo, state)
@@ -148,6 +149,21 @@ def _what_follows(flow: Flow, monkeypatch, marked: list[str]) -> None:
         write_back(one)
     states = effective_finding_states(flow.journal())
     assert {states[fid] for fid in marked} == {"deferred"}
+
+
+def _the_ops_gate_reads_the_checked_commit(flow: Flow) -> None:
+    from fr.commands.ops_gate_cmd import HostCheckout
+    from fr.run.followup import reviewed_product
+
+    from tests.unit.lens_review_support import with_remote
+
+    with_remote(flow.repo)
+    head = git(flow.repo, "rev-parse", "HEAD").strip()
+    reviewed = reviewed_product(load_run_state(flow.repo, flow.run))
+    assert HostCheckout(flow.repo).review_covers(*reviewed, head)
+    ticket = units.last_attempt(load_run_state(flow.repo, flow.run), flow.key).ticket
+    issued = (ticket.product_head, ticket.code_tree)
+    assert reviewed != issued and not HostCheckout(flow.repo).review_covers(*issued, head)
 
 
 # --- the answers that do not count ------------------------------------------------------
