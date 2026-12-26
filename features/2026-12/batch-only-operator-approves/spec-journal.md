@@ -360,3 +360,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-only-operator-approves--only-operator-approves-p3 created=2026-12-26T11:32:18+00:00 -->
 ### phase-split-2026-12-batch-only-operator-approves--only-operator-approves-p3 · decision · ask: the shell guard and the check over fr's text (R9, R10) are their own ask, on other files and another tier
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-only-operator-approves--only-operator-approves-p1 created=2026-12-26T11:32:54+00:00 -->
+### tier-2026-12-batch-only-operator-approves--only-operator-approves-p1 · decision · The approval verdict is a gate every merge relies on; a mistake lets a session approve or blocks every merge
