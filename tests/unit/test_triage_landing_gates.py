@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, OLD_ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.run.model import RunState, StepRecord, dump_run_state
 from fr.triage.batch_drive_types import GateLedger
@@ -457,17 +457,17 @@ def test_a_row_taken_back_after_its_later_walk_holds_the_gate(
 
 
 def _old_root_land(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The PR's artifacts land below the old root, `docs/superpowers/`."""
+    """The PR's artifacts land below the old artifact root (`OLD_ARTIFACT_ROOT`)."""
     import tests.unit.test_triage_baseline as tb
 
     real = tb._land
 
     def land(repo: Path, how: str) -> str:
         git(repo, "checkout", "-q", BRANCH)
-        git(repo, "mv", "docs/fr", "docs/superpowers")
+        git(repo, "mv", ARTIFACT_ROOT, OLD_ARTIFACT_ROOT)
         for p in (repo / "docs").rglob("*"):
             if p.is_file():
-                p.write_text(p.read_text().replace("docs/fr/", "docs/superpowers/"))
+                p.write_text(p.read_text().replace(f"{ARTIFACT_ROOT}/", f"{OLD_ARTIFACT_ROOT}/"))
         (frag,) = (repo / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
         doc = yaml.safe_load(frag.read_text())
         doc["rows"][0]["origin"] = ["spec:s"]  # its spec by name, wherever the root is
@@ -489,14 +489,14 @@ def test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename(
     route: str, quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review p2-r2: the merge commit keeps the cursor, the fragment and the journals below
-    `docs/superpowers/`; `main` renamed the root since."""
+    old artifact root; `main` renamed the root since."""
     from fr.artifacts import root_rename
 
     _old_root_land(monkeypatch)
     landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=RAN)
     rename = root_rename.plan_at([landed.root])
     root_rename.apply(rename)
-    _repo_commit(landed.root, "chore: the artifacts move to docs/fr")
+    _repo_commit(landed.root, "chore: the artifacts move to the new root")
 
     read, actions = _held(route, landed, tmp_path)
 
