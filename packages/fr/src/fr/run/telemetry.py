@@ -86,18 +86,26 @@ class MovedStoreError(Exception):
 
     def __init__(self, variables: tuple[str, ...]) -> None:
         self.variables = variables
-        names = " and ".join(variables)
         super().__init__(
             f"{moves_the_store(variables)}, and fr reads an operator's answer only "
             "from the harness's own store: any process can set "
-            f"{'it' if len(variables) == 1 else 'them'}. Unset {names} "
-            f"(`unset {' '.join(variables)}`) and run this again."
+            f"{'it' if len(variables) == 1 else 'them'}. "
+            f"{unset_with(variables, '<this command>')}"
         )
 
 
 def moves_the_store(variables: tuple[str, ...]) -> str:
     verb = "moves" if len(variables) == 1 else "move"
     return f"{' and '.join(variables)} {verb} the session store"
+
+
+def unset_with(variables: tuple[str, ...], command: str) -> str:
+    """How to run `command` without `variables`: in ONE shell command, because Claude Code
+    and OpenCode start a new shell for each, where an earlier `unset` is gone."""
+    return (
+        f"Run it as `unset {' '.join(variables)}; {command}`, in one shell command: your "
+        "harness may start a new shell for the next one."
+    )
 
 
 def moved_store(env: Mapping[str, str]) -> tuple[str, ...]:

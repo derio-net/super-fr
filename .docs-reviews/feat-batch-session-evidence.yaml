@@ -1,5 +1,6 @@
 reviewed: 2026-12-26
 pages:
+  docs/explainers/fr-brainstorming-and-plan.md: "still true after the fr-wayfinding skill says that the entry itself notes an unverified operator answer; the page does not describe that note"
   docs/explainers/index.md: "still true after the fr-goal skill says an unread session refuses a closing operator claim; the index lists pages, not that rule"
   docs/explainers/why-fr.md: "still true after the fr-goal skill says an unread session refuses a closing operator claim; the page does not describe that claim"
   docs/reference/cli.md: "still true after the --answered-by help text names the refusal on an unread session; the page carries no help text for it"

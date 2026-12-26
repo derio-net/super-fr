@@ -378,9 +378,9 @@ def test_a_hand_written_exit_record_is_refused(
 
     root = _repo(tmp_path, monkeypatch)
     body = "```yaml\nanswered_by: operator\nlowered: [run:kind]\n```"
-    with pytest.raises(engine.RecordRefusedError, match=f"reserved.*{writer}.*Use another id"):
-        _apply(root, JournalItem(kind="decision", id=entry_id, title="t", body=body))
-    _apply(root, JournalItem(kind="discovery", id=entry_id, title="no decision", body="b"))
+    for kind in ("decision", "discovery"):  # any entry of that id keeps fr from writing its own
+        with pytest.raises(engine.RecordRefusedError, match=f"reserved.*{writer}.*Use another id"):
+            _apply(root, JournalItem(kind=kind, id=entry_id, title="t", body=body))
 
 
 @pytest.mark.parametrize("answered_by", ["operator", None])

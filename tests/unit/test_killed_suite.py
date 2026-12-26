@@ -326,8 +326,12 @@ NO_PASS = {
     "passed-then-no-tests-ran": PASSING_RUN + "\nno tests ran in 0.00s\n",
     "an-error": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n",
     "an-error-then-passed": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n" + PASSING_RUN,
-    "errors-section-then-passed": (
-        f"{HEADER}\ntest_a.py E [100%]\n==== ERRORS ====\n____ ERROR at setup ____\n" + PASSING_RUN
+    # cut off inside the report, then a run with no header: only the heading tells
+    "errors-heading-then-passed": (
+        f"{HEADER}\ntest_a.py E [100%]\n==== ERRORS ====\n. [100%]\n1 passed in 0.01s\n"
+    ),
+    "failures-heading-then-passed": (
+        f"{HEADER}\ntest_a.py F [100%]\n==== FAILURES ====\n. [100%]\n1 passed in 0.01s\n"
     ),
     "ra-passed-then-q-failed": (PASSING_RUN_RA + f"F{DOTS} [100%]\n1 failed, 72 passed in 0.02s\n"),
     "failed-then-passed": FAILING_RUN + PASSING_RUN,

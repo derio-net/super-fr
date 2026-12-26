@@ -59,7 +59,7 @@ def test_a_set_variable_refuses_the_read_whichever_harness_runs(
         with pytest.raises(MovedStoreError) as refused:
             read(env, SINCE)
         assert refused.value.variables == (var,)
-        assert var in str(refused.value) and f"unset {var}" in str(refused.value)
+        assert f"`unset {var}; <this command>`, in one shell command" in str(refused.value)
 
 
 def test_every_set_variable_is_named(tmp_path: Path) -> None:
@@ -252,7 +252,9 @@ def test_the_degradation_notice_says_the_resolve_will_refuse(
     assert "FR_OMP_SESSIONS_DIR moves" in flat and "will refuse" in flat
     assert "--no-questions" in flat
     monkeypatch.setenv("FR_OPENCODE_DB", str(tmp_path / "db"))
-    assert "FR_OPENCODE_DB and FR_OMP_SESSIONS_DIR move " in (gate_degradation_notice() or "")
+    notice = gate_degradation_notice() or ""
+    assert "FR_OPENCODE_DB and FR_OMP_SESSIONS_DIR move " in notice
+    assert "`unset FR_OPENCODE_DB FR_OMP_SESSIONS_DIR; fr run resolve …`" in notice
 
 
 # --- journal claims ----------------------------------------------------------

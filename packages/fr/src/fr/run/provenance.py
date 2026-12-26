@@ -229,7 +229,12 @@ def gate_degradation_notice() -> str | None:
     so the caller surfaces it as a command error rather than guessing.
     """
     from fr.run.observed import why_unobservable
-    from fr.run.telemetry import moved_store, moves_the_store, operator_answered_since
+    from fr.run.telemetry import (
+        moved_store,
+        moves_the_store,
+        operator_answered_since,
+        unset_with,
+    )
 
     harness = detect_harness(os.environ)
     matrix = load_matrix()
@@ -238,9 +243,8 @@ def gate_degradation_notice() -> str | None:
         return (
             f"gate: {moves_the_store(moved)}, so the resolve of this gate will refuse "
             "an operator's answer: fr reads one only from the harness's own store. "
-            f"`unset {' '.join(moved)}` before you resolve; "
-            '`--no-questions --reason "…"` clears it without '
-            "an answer."
+            f"{unset_with(moved, 'fr run resolve …')} "
+            '`--no-questions --reason "…"` clears the gate without an answer.'
         )
     if harness is not None:
         hstate = surface.harnesses[harness]

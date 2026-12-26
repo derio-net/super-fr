@@ -489,16 +489,15 @@ def _journal_writes(
                 f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
                 "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
             )
-        if entry.kind == "decision" and exit_record_id(entry.id) and not ctx.writes_exit_change:
+        if exit_record_id(entry.id) and not ctx.writes_exit_change:
             writer = (
                 "fr writes the run's exit under it when the spec review resolves"
                 if entry.id == "exit-baseline"
-                else "`deliver` reads such a decision as a checked change of the exit, which only "
+                else "`deliver` reads it as a checked change of the exit, which only "
                 "`fr verification set` writes"
             )
             raise RecordRefusedError(
-                f"journal id {entry.id!r} is reserved: {writer}. Use another id for a decision "
-                "of your own"
+                f"journal id {entry.id!r} is reserved: {writer}. Use another id"
             )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)

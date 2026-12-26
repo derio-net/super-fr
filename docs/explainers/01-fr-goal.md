@@ -353,7 +353,7 @@ store. `FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB` and `FR_OMP_SESSIONS_DIR` move
 the store, and any process can set them. While one of them is set, fr refuses
 to check your answer: the brainstorm gate, a claim in the journal, a push or
 pull request approval, the grow-or-hand-off choice and a lowered exit all stop
-with exit code 2. The message names the variable and says to unset it. Nothing
+with exit code 2. The message names the variable and how to unset it. Nothing
 changes. `--no-questions --reason` still clears a gate, since it reads no
 answer. Usage, dispatches and test logs still follow the three variables.
 
@@ -369,10 +369,11 @@ Where fr cannot read the session at all (always on Hermes, with no harness,
 or with no readable session), it refuses a claim in your name that closes or
 loosens something. That is a resolution of a finding, a decision that narrows
 an issue, and a lowered exit. The message says what works without your claim.
-For a finding this run owes, reopen it, then fix it. For another change's
-finding, leave it out of scope and file the fix as its own finding. Record the
-narrowing without the claim. Keep the exit as it is. Or run the command from a
-session fr can read.
+For a finding this run owes, fix it and resolve it without the claim. If it was
+already filed out of scope, reopen it first. For another change's finding, leave
+it out of scope and file the fix as its own finding. Record the narrowing
+without the claim. Keep the exit as it is. Or run the command from a session fr
+can read.
 
 Any other decision is still recorded as yours, with a note that fr could not
 verify it. A brainstorm gate is still cleared as claimed, and marked unverified.

@@ -70,7 +70,7 @@ def test_an_answered_round_since_the_out_of_scope_record_is_accepted(
     res = _fix(opencode_env(db, at_home=True), path)
 
     assert res.exit_code == 0, res.output
-    assert "advisory" not in res.output
+    assert "unverified" not in res.output
     assert "answered_by=operator" in _journal_file(root, "S").read_text()
     assert _Guard()._check().exit_code == 0
 
