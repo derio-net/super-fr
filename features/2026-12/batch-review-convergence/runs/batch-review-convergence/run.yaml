@@ -3,7 +3,7 @@ run: 2026-12-batch-review-convergence
 workflow: fr-goal@2
 branch: feat/batch-review-convergence
 started: '2026-12-26T16:31:57+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -231,8 +231,12 @@ steps:
           returned: '2026-12-26T18:21:47+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-26T18:22:57+00:00'
+    state: done
+    at: '2026-12-26T18:26:05+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-review-convergence--review-convergence'\
+      \ is\n57 chars (>50); it will be truncated + hashed for GitHub. Consider a shorter\
+      \ \nslug (rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -277,6 +281,10 @@ steps:
             predecessor: 960cc078b52bfab6570f3471c016771b1321193c359542759c151a647f150649
             revision: 5bc35531ba400aa37bb56ddfe730f9f720751f5e4f314a7fe7b210c3e6086113
             transitions: []
+            receipt: af6f83cba00dab7b8b3352ea980b21c9affb1009fe2ebc8e8e054d9f27476e99
+            results: {}
+          returned: '2026-12-26T18:26:05+00:00'
+          outcome: done
   implement:
     state: pending
     members:
