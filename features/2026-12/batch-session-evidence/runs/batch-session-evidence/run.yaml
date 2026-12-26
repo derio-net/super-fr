@@ -3,7 +3,7 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: SpecReviewEvidence
           findings: se-unread-operator-claim,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11
   plan:
-    state: running
-    at: '2026-12-26T09:40:17+00:00'
+    state: done
+    at: '2026-12-26T09:42:49+00:00'
+    emitted:
+      plan: plans/session-evidence
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: a4aa66f7dc6a3609c939baddaa426bb40dce85bdc429855f4f04a6b599f380a2
+            receipt: c222dc91616660b2f4071ae4cfe937ae09c3535956a74ad221032ea4a2c79417
+            results:
+              spec: a4aa66f7dc6a3609c939baddaa426bb40dce85bdc429855f4f04a6b599f380a2
           harness: omp
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
+          returned: '2026-12-26T09:42:49+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
