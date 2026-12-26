@@ -139,6 +139,7 @@ def test_the_wave_driver_composes_the_mixins_in_order() -> None:
     from fr.triage.wave_driver import WaveDriver
     from fr.triage.wave_driver_archive import ArchiveConflictMixin
     from fr.triage.wave_driver_execute import ExecuteMixin
+    from fr.triage.wave_driver_landing import LandingMixin
     from fr.triage.wave_driver_queue import QueueMixin
     from fr.triage.wave_driver_reach import ReachMixin
     from fr.triage.wave_driver_reads import ReadsMixin
@@ -148,6 +149,7 @@ def test_the_wave_driver_composes_the_mixins_in_order() -> None:
     assert WaveDriver.__bases__ == (
         ReachMixin,
         SnapshotMixin,
+        LandingMixin,
         ReadsMixin,
         ExecuteMixin,
         RecoveryMixin,

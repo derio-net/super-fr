@@ -23,6 +23,7 @@ from fr.triage.approval import (
     judge_approval,
     view_waits,
 )
+from fr.triage.baseline import Unknown
 from fr.triage.batch import (
     batch_pr,
     batch_repo,
@@ -67,7 +68,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
 from fr.triage.ledger import LedgerRead, gated_rows_at
-from fr.triage.model import Batch, CancelEvent, Facts, Judgements
+from fr.triage.model import Batch, CancelEvent, Facts, Judgements, PullRequest
 from fr.triage.operator_entries import lineage_reads, operator_reads
 from fr.triage.queue_requests import reader_repos
 from fr.triage.readiness import fact_cursor_details, fact_cursors
@@ -126,6 +127,7 @@ class SnapshotMixin(DriverState):
         is not unread: its batches count and dispatch as usual. But no live read is made
         for them (PR view, required checks, merge commit, hand close-out, archive PRs,
         claim and export reads), so none is merged, closed out or archived this pass."""
+        self._push_logs, self._found_baselines = {}, {}  # per pass (batch-landing-evidence R5)
         repos = {b.id: r for b in judgements.batches if (r := batch_repo(b, facts)) is not None}
         # A repo collect skipped (org or group scope: its lists or config failed) still
         # resolves its batches, but with no PRs, so a pr-open or merged one would read
@@ -465,8 +467,12 @@ class SnapshotMixin(DriverState):
                 or not gate_held(ledger.labels)
             ):
                 continue
-            read = self._gated_rows(repo, recorded_branch(batch), batch.id)
-            if read is not None:
+            pr = batch_pr(batch, facts)
+            assert pr is not None  # `fact_ledgers` gave it a ledger
+            read = self._gated_rows(facts, judgements, pr, recorded_branch(batch), batch.id)
+            if isinstance(read, Unknown):
+                ledgers[batch.id] = replace(ledger, unknown=read.why)
+            elif read is not None:
                 ledgers[batch.id] = replace(
                     ledger,
                     rows=read.rows,
@@ -482,14 +488,25 @@ class SnapshotMixin(DriverState):
                 )
         return ledgers
 
-    def _gated_rows(self, repo: str, branch: str, label: str) -> LedgerRead | None:
-        """*branch*'s gated rows at `origin/<default>` (R14); *label* names it in a report."""
+    def _gated_rows(
+        self, facts: Facts, judgements: Judgements, pr: PullRequest, branch: str, label: str
+    ) -> LedgerRead | Unknown | None:
+        """*branch*'s gated rows at `origin/<default>` (R14), read as *pr* landed them
+        (batch-landing-evidence R1); why that commit cannot be told, or None when they cannot
+        be read. *label* names it in a report."""
+        repo = pr.repo
         try:
             checkout = self._fetched_reader(repo)
+            landing = self._landing(facts, judgements, checkout, pr)
+            if isinstance(landing, Unknown):
+                return landing
             tip = f"origin/{checkout.default_branch()}"
-            key = (repo, f"{checkout.rev_parse(tip)} {placement_tip(checkout)}", branch)
+            at = f"{checkout.rev_parse(tip)} {placement_tip(checkout)} {landing.commit}"
+            key = (repo, at, branch)
             if key not in self._ledger_rows:
-                self._ledger_rows[key] = gated_rows_at(checkout, tip, branch, blockers=True)
+                self._ledger_rows[key] = gated_rows_at(
+                    checkout, tip, branch, blockers=True, baseline=landing
+                )
             return self._ledger_rows[key]
         except TriageError as exc:
             self._report_once(

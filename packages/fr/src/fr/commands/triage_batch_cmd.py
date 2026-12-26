@@ -139,6 +139,7 @@ from fr.triage.batch import (
     pr_open_queue,
     resolve_launch,
     resolve_ref,
+    save_baselines,  # noqa: F401  (a driver port)
     save_batches,
     session_state,
     suggest,
@@ -2230,6 +2231,7 @@ def command_ports() -> DriverPorts:
         push_now=_late("push_now"),
         release_now=_late("triage_cmd", "release_now"),
         queue_writer=_late("queue_writer"),
+        save_baselines=_late("save_baselines"),
         event_writer=_late("event_writer"),
         recollect=_late("recollect"),
         installed_code=_late("installed_identity"),

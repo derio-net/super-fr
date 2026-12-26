@@ -30,8 +30,10 @@ if TYPE_CHECKING:
     from fr.artifacts.view import ArtifactView
     from fr.ghclient import BaseRules, GhClient
     from fr.git_policy.writer import RemoteWriteGate
+    from fr.placement.pushlog import PushLog
     from fr.settings.remote import RepoPolicy
     from fr.triage.approval import EventWriter, PatchIdOf
+    from fr.triage.baseline import Baseline, Unknown
     from fr.triage.batch import BatchStage
     from fr.triage.batch_drive import IdleSession, Pass, Snapshot, Summary
     from fr.triage.batch_drive_types import Action, Admitted, LivePr, LooseLedger
@@ -45,6 +47,7 @@ if TYPE_CHECKING:
     from fr.triage.label_trust import TrustReader
     from fr.triage.ledger import LedgerRead
     from fr.triage.model import (
+        BaselineRecord,
         Batch,
         CloseoutEvent,
         CursorAnswer,
@@ -177,6 +180,8 @@ class DriverState(Protocol):
     _cursors: dict[tuple[str, str], CursorAnswer]
     _views: dict[str, ArtifactView]
     _ledger_rows: dict[tuple[str, str, str], LedgerRead]
+    _push_logs: dict[tuple[str, str], PushLog]  # per pass: (repo, branch) -> its push log
+    _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _patch_ids: dict[str, PatchIdOf]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]
@@ -257,6 +262,12 @@ class DriverState(Protocol):
     def trust(self, facts: Facts, repo: str) -> TrustReader: ...
 
     def pr_lifecycle(self, facts: Facts, repo: str, number: int) -> Lifecycle: ...
+
+    def _landing(
+        self, facts: Facts, judgements: Judgements, checkout: Checkout, pr: PullRequest
+    ) -> Baseline | Unknown: ...
+
+    def _keep_baselines(self, facts: Facts, judgements: Judgements) -> None: ...
 
     def _marker_ignored(self, repo: str, number: int) -> Callable[[str], None]: ...
 
@@ -491,6 +502,7 @@ class DriverPorts:
     push_now: Callable[..., str | None]
     release_now: Callable[..., tuple[str, str]]
     queue_writer: Callable[[Path, str, str], QueueWriter]
+    save_baselines: Callable[..., Any]  # `fr.triage.batch.save_baselines`
     event_writer: Callable[..., EventWriter]
     recollect: Callable[..., Mapping[str, tuple[str, ...]]]
     installed_code: Callable[[], CodeIdentity | IdentityUnread | None]

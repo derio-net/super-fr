@@ -16,6 +16,7 @@ from typing import Any
 
 from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
+from fr.placement.pushlog import PushLog
 from fr.settings.remote import RepoPolicy
 from fr.triage.approval import PatchIdOf
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
@@ -27,12 +28,13 @@ from fr.triage.code_identity import CodeIdentity
 from fr.triage.driver import HOST, Driver
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.ledger import LedgerRead
-from fr.triage.model import Batch, CursorAnswer, Facts, Judgements, Scope
+from fr.triage.model import BaselineRecord, Batch, CursorAnswer, Facts, Judgements, Scope
 from fr.triage.pacing import Pacer
 from fr.triage.queue_comment import CommentBook
 from fr.triage.quota import Pace
 from fr.triage.wave_driver_archive import ArchiveConflictMixin
 from fr.triage.wave_driver_execute import ExecuteMixin
+from fr.triage.wave_driver_landing import LandingMixin
 from fr.triage.wave_driver_ports import DriverPorts, RestartCause, RunnerLike
 from fr.triage.wave_driver_queue import QueueMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, ReachMixin, SinglePass
@@ -45,6 +47,7 @@ from fr.triage.wave_queue import QueuePlan
 class WaveDriver(
     ReachMixin,
     SnapshotMixin,
+    LandingMixin,
     ReadsMixin,
     ExecuteMixin,
     RecoveryMixin,
@@ -183,6 +186,9 @@ class WaveDriver(
         # (repo, the tips its artifacts and code are read at, batch branch) -> its gated rows
         # there (R13, R14): they move only when one of those does
         self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
+        # per pass: each repository's push log, and the landing baselines found
+        self._push_logs: dict[tuple[str, str], PushLog] = {}
+        self._found_baselines: dict[tuple[str, int], BaselineRecord] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader

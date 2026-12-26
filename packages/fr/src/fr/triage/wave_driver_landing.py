@@ -1,0 +1,105 @@
+"""The wave driver's landing baselines (spec 2026-12-batch-landing-evidence R5, R6, R8): the
+commit each merged gated PR landed with, found once per pass for both routes (a batch's PR and
+one outside every batch) and kept in `judgements.yaml` with `--yes`.
+
+A repository's push log is read once in a pass, for all its PRs that have no kept record, and
+only as far back as the oldest of them asks.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from typing import Any
+
+from fr.artifacts.view import ArtifactView
+from fr.hostclient import FORGE_ERRORS
+from fr.labels import gate_held
+from fr.placement.pushlog import PushLog, PushLogReadError
+from fr.triage.baseline import (
+    Baseline,
+    LandedPr,
+    Unknown,
+    find_baseline,
+    forge_url,
+    log_source,
+    push_log,
+)
+from fr.triage.errors import TriageError
+from fr.triage.gitseam import Checkout
+from fr.triage.model import Facts, Judgements, PullRequest
+from fr.triage.runview import view_of
+from fr.triage.wave_driver_ports import DriverState
+from fr.triage.wave_driver_reach import ForgeReadError
+
+
+class LandingMixin(DriverState):
+    """Where the driver reads a merged PR's gates: its landing baseline."""
+
+    def _landing(
+        self, facts: Facts, judgements: Judgements, checkout: Checkout, pr: PullRequest
+    ) -> Baseline | Unknown:
+        """*pr*'s landing baseline (R5): the record kept for it when it still holds, else
+        found and remembered for `_keep_baselines`. A forge that cannot say what was merged is
+        a reason that may pass."""
+        kept = next((b for b in judgements.baselines if (b.repo, b.pr) == (pr.repo, pr.number)),
+                    None)  # fmt: skip
+        try:
+            view = view_of(checkout)
+            live = self.client(facts, pr.repo).pr_view(pr.repo, pr.number)
+        except TriageError as exc:
+            return Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
+        except FORGE_ERRORS as exc:
+            return Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
+        landed = LandedPr(
+            pr.repo, pr.number, pr.head_ref, str(live.get("head_oid") or ""),
+            str(live.get("merge_commit") or ""), pr.merged_at,
+        )  # fmt: skip
+        got = find_baseline(
+            checkout, view, landed, kept=kept, log=lambda: self._push_log(facts, pr.repo, view)
+        )
+        found = got.record if kept is None else None
+        if found is not None:
+            self._found_baselines[pr.repo, pr.number] = found
+        return got
+
+    def _push_log(self, facts: Facts, repo: str, view: ArtifactView) -> PushLog:
+        """The push log of *view*'s placement branch, one per repository and branch in a pass:
+        the product's own `fr` under quiet, the tracking repository's branch under stealth."""
+        remote, branch = log_source(view)
+        url = forge_url(remote) if remote is not None else None
+        slug = url.split("/", 3)[3] if url is not None else repo
+        if (slug, branch) not in self._push_logs:
+            read: Callable[[], Iterator[Any]]
+            if remote is not None and url is None:
+                read = _no_forge(remote)
+            else:
+                client = self.client(facts, repo) if url is None else self.ports.make_client(url)
+                read = lambda: client.branch_moves(slug, branch)  # noqa: E731
+            self._push_logs[slug, branch] = push_log(read)
+        return self._push_logs[slug, branch]
+
+    def _keep_baselines(self, facts: Facts, judgements: Judgements) -> None:
+        """Write the records this pass found, and drop those of PRs that hold no post-merge
+        gate any more, of a repository whose gated PRs this pass read whole (R5). A lost race
+        with another writer skips the pass."""
+        unread = {s.repo for s in facts.skipped} | {u.repo for u in facts.gated_unread}
+        unread |= {w.target for w in facts.warnings if w.source == "gated-prs"}
+        unread |= set(self._unread)
+        held = {(p.repo, p.number) for p in facts.gated_prs if gate_held(p.labels)}
+        kept = [b for b in judgements.baselines if (b.repo, b.pr) in held or b.repo in unread]
+        new = [r for k, r in sorted(self._found_baselines.items()) if k in held]
+        if kept + new == list(judgements.baselines):
+            return
+        try:
+            self.ports.save_baselines(
+                self.target / "judgements.yaml", kept + new, read=judgements.baselines
+            )
+        except TriageError as exc:
+            raise ForgeReadError(str(exc), code=2) from exc
+
+
+def _no_forge(remote: str) -> Callable[[], Iterator[Any]]:
+    def read() -> Iterator[Any]:
+        raise PushLogReadError(f"the tracking repository {remote} is on no forge")
+
+    return read

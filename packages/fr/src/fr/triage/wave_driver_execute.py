@@ -227,6 +227,8 @@ class ExecuteMixin(DriverState):
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
             _, facts, judgements = self.ports.load_state(self.scope, self.target, None)
         snap = self.snapshot(facts, judgements, self.ports.now(), carried)
+        if self.yes:  # batch-landing-evidence R5: kept before the pass acts
+            self._keep_baselines(facts, judgements)
         if paced is not None and paced.dispatch_held is not None:
             snap = replace(snap, dispatch_held=paced.dispatch_held)
         for repo, why in sorted(self._unread.items()):

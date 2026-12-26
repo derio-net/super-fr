@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -98,7 +99,6 @@ def _loose(
         )
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
-    monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])
     return seen
 
 
@@ -216,24 +216,6 @@ def test_a_failed_gate_pass_for_a_loose_pr_is_planned_again_on_the_next_pass(
     assert out.count("gate pass failed, retried later") == 2, out
 
 
-def test_two_loose_prs_of_one_repo_read_its_cursors_once_per_pass(
-    tmp_path: Path, lworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen = _loose(lworld, tmp_path, monkeypatch, WALKED)
-    lworld.pr(LOOSE + 1, "feat/solo-2", [], state="MERGED", labels=["gate:tester"],
-              merged_at=(NOW - timedelta(hours=1)).isoformat())  # fmt: skip
-    reads: list[str] = []
-    monkeypatch.setattr(
-        triage_drive_loose, "read_cursors", lambda checkout, ref: reads.append(ref) or []
-    )
-
-    code, out = _drive(tmp_path, "--once", "--yes")
-
-    assert code == 0, out
-    assert sorted(p for _, _, p in seen) == [LOOSE, LOOSE + 1]
-    assert reads == ["origin/main"]
-
-
 class _NoCloneWorld(LooseWorld):
     """A gated PR in a repo the driver has no clone of, beside the clone's own."""
 
@@ -278,6 +260,11 @@ class _LooseDriver:
         self.reported.append(message)
         return True
 
+    def _landing(self, facts: Any, judgements: Any, checkout: Any, pr: Any) -> Any:
+        from tests.unit.test_triage_exit_gates_drive import landed_at
+
+        return landed_at(checkout.rev_parse("origin/main"))
+
 
 def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any:
     from fr.triage.batch_drive_types import GateLedger, LooseLedger
@@ -293,7 +280,10 @@ def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any
     )
     monkeypatch.setattr(triage_drive_loose.pr_gates, "loose_prs", lambda facts, batches: [loose])
     driver = _LooseDriver(checkout)
-    got = triage_drive_loose.loose_ledgers(driver, None, _Judgements(), ())  # type: ignore[arg-type]
+    merged = PullRequest(repo=REPO, number=9, title="t", state="MERGED", is_draft=False, url="u",
+                         head_ref="feat/batch-b1", merged_at=NOW.isoformat())  # fmt: skip
+    facts = SimpleNamespace(gated_prs=[merged])
+    got = triage_drive_loose.loose_ledgers(driver, facts, _Judgements(), ())  # type: ignore[arg-type]
     (only,) = got
     return only.ledger.rows, driver.reported
 
@@ -376,7 +366,6 @@ def _batch_gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPa
         return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)
-    monkeypatch.setattr(triage_drive_loose, "read_cursors", lambda checkout, ref: [])
     return seen
 
 
@@ -455,7 +444,7 @@ def test_a_repo_failure_is_reported_once_per_repo_and_a_pr_failure_names_its_rep
     reads: dict[str, Any] = {"a/one": TriageError("no fetch"), "b/two": TriageError("no fetch")}
     for repo in ("a/one", "a/one", "b/two"):
         loose = LooseLedger(repo, 5, "x", GateLedger(pr=5, labels=frozenset({"gate:tester"})))
-        assert triage_drive_loose._read(driver, loose, reads) is None  # type: ignore[arg-type]
+        assert triage_drive_loose._read(driver, loose, reads, None, None) is None  # type: ignore[arg-type]
     assert sorted(set(keys)) == ["ledger\0a/one\0no fetch", "ledger\0b/two\0no fetch"]
 
 

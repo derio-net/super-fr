@@ -34,11 +34,22 @@ def gate_actions(
     else still holds plan a `gate-held` report naming each blocker and the walker. A gate
     with no row (a run-level gate) passes only explicitly, through `fr gate pass`; rows never
     read plan nothing. *owner* is the batch id, or "" for a PR outside every batch, whose
-    actions then carry *repo*."""
+    actions then carry *repo*. A PR whose landing baseline is unknown (spec
+    2026-12-batch-landing-evidence R6) labels nothing and passes nothing: each held gate is
+    a `gate-held` report naming the reason, the walker and the pass by hand."""
+    where = repo if not owner else ""
+    if ledger.unknown is not None:
+        return [
+            Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: the commit "
+                   f"the PR landed with cannot be told ({ledger.unknown}), so its rows are not "
+                   f"read; walk it with `{walker_command(gate, ledger.run)}` and pass it with "
+                   f"`fr gate pass --pr {ledger.pr} --gate {gate}`", pr=ledger.pr, gate=gate,
+                   repo=where, run=ledger.run)
+            for gate in ordered_instances(held_gates(ledger.labels), ())
+        ]  # fmt: skip
     if ledger.rows is None:
         return []
     unlabelled = frozenset(awaiting_unlabelled)
-    where = repo if not owner else ""
     out: list[Action] = []
     held = held_gates(ledger.labels)
     rows = [r for r in ledger.rows if r.gate in held]

@@ -178,6 +178,9 @@ class GateLedger:
     # for, why. A pass is planned only from a known, empty entry.
     blockers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     blockers_unknown: Mapping[str, str] = field(default_factory=dict)
+    # Why the commit the PR landed with cannot be told (spec 2026-12-batch-landing-evidence
+    # R6): its gates then stay with their walkers, and `rows` is None.
+    unknown: str | None = None
 
 
 @dataclass(frozen=True)

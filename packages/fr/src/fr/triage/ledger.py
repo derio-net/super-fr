@@ -497,19 +497,17 @@ def gated_rows_at(
     *,
     pr: int | None = None,
     repo: str | None = None,
-    texts: Cursors | None = None,
     blockers: bool = False,
     offline: bool = False,
     baseline: Baseline | None = None,
 ) -> LedgerRead:
-    """The ledger read for the run on *branch* at *ref* (the default branch's tip). No
-    cursor naming the branch (a debug batch, a run that left none) is no row and no run
-    gate: such a gate passes only explicitly. An exit that cannot be read raises
-    `TriageError`. *pr* narrows the read to the cursor of that merged PR, and *texts* reuses
-    a `read_cursors` read (`_run_text`). *blockers* adds, per post-merge gate instance of the
-    exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the
-    same exit. A row reads walked with a walk that waits only for its own gate's passed label,
-    as that gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*: ask no forge for
+    """The ledger read for the run on *branch* at *ref* (the default branch's tip). No cursor naming
+    the branch (a debug batch, a run that left none) is no row and no run gate: such a gate passes
+    only explicitly. An exit that cannot be read raises `TriageError`. *pr* narrows the read to the
+    cursor of that merged PR (`_run_text`). *blockers* adds, per post-merge gate instance of the
+    exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the same
+    exit. A row reads walked with a walk that waits only for its own gate's passed label, as that
+    gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*: ask no forge for
     a label.
 
     *baseline*: the commit the merged PR landed with (spec 2026-12-batch-landing-evidence R1,
@@ -536,7 +534,7 @@ def gated_rows_at(
             own = view.feature_at_tip(baseline.feature, baseline.commit)
         else:
             own = _feature(view, branch)
-    found = _run_text(checkout, ref, branch, pr=pr, repo=repo, texts=texts, view=at, landed=landed)
+    found = _run_text(checkout, ref, branch, pr=pr, repo=repo, view=at, landed=landed)
     if found is None:
         return NO_RUN
     run, text = found

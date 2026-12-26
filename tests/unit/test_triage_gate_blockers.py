@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.errors import TriageError
 
-from tests.unit.test_triage_exit_gates_drive import _git, _ledger_repo
+from tests.unit.test_triage_exit_gates_drive import _git, _ledger_repo, landed_at
 
 
 def test_the_modules_under_test_import() -> None:
@@ -70,20 +71,26 @@ def test_r4_the_batch_read_reports_it_once_and_plans_nothing(tmp_path: Path) -> 
             said.append(key)
             return True
 
+        def _landing(self, *a: Any) -> Any:
+            return landed_at(checkout.rev_parse("origin/main"))
+
     stub: Any = Stub()
+    pr = SimpleNamespace(repo="example-org/alpha", number=1)
     for _ in range(2):
-        assert WaveDriver._gated_rows(stub, "example-org/alpha", "feat/batch-b1", "b1") is None
+        assert WaveDriver._gated_rows(stub, None, None, pr, "feat/batch-b1", "b1") is None
     assert len(said) == 1 and "bad.yaml" in said[0]
 
 
-def test_r4_the_loose_read_returns_the_error_once_per_repo(
+def test_r4_the_loose_read_reports_the_error_once_per_pr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_batch_cmd, triage_drive_loose
+    from fr.triage.batch_drive_types import GateLedger, LooseLedger
 
     checkout = _ledger_repo(tmp_path, walked=True)
     _corrupt(checkout, "- a\n")
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
+    said: list[str] = []
 
     class Stub:
         def path_of(self, repo: str) -> Path:
@@ -92,8 +99,18 @@ def test_r4_the_loose_read_returns_the_error_once_per_repo(
         def _fetched_reader(self, repo: str) -> Any:
             return checkout
 
-    got = triage_drive_loose._repo_read(Stub(), "example-org/alpha")  # type: ignore[arg-type]
-    assert isinstance(got, TriageError) and "bad.yaml" in str(got)
+        def _landing(self, *a: Any) -> Any:
+            return landed_at(checkout.rev_parse("origin/main"))
+
+        def _report_once(self, key: str, message: str) -> bool:
+            said.append(message)
+            return True
+
+    loose = LooseLedger("example-org/alpha", 9, "feat/batch-b1", GateLedger(9, frozenset()))
+    facts = SimpleNamespace(gated_prs=[SimpleNamespace(repo="example-org/alpha", number=9)])
+    got = triage_drive_loose._read(Stub(), loose, {}, facts, None)  # type: ignore[arg-type]
+    assert got is None
+    assert len(said) == 1 and "example-org/alpha#9" in said[0] and "bad.yaml" in said[0]
 
 
 def test_r4_a_clean_ref_still_reads(tmp_path: Path) -> None:
@@ -319,7 +336,7 @@ def test_the_loose_route_copies_the_blockers_onto_its_ledger(
     read = LedgerRead(
         (), "none", False, blockers={"tester": ("x",)}, blockers_unknown={"ops-post": "y"}
     )
-    monkeypatch.setattr(triage_drive_loose, "_read", lambda driver, loose, reads: read)
+    monkeypatch.setattr(triage_drive_loose, "_read", lambda *a: read)
     monkeypatch.setattr(
         triage_drive_loose.pr_gates,
         "loose_prs",
@@ -368,14 +385,20 @@ def test_the_batch_route_reads_with_blockers_and_copies_them(
 
     monkeypatch.setattr(wave_driver_snapshot, "gated_rows_at", fake)
 
+    landing = landed_at()
+
     class Stub:
         _ledger_rows: dict[Any, Any] = {}
 
         def _fetched_reader(self, repo: str) -> Any:
             return Checkout()
 
-    got = WaveDriver._gated_rows(Stub(), "o/r", "feat/x", "b1")  # type: ignore[arg-type]
-    assert asked == [{"blockers": True}] and got is read
+        def _landing(self, *a: Any) -> Any:
+            return landing
+
+    pr = SimpleNamespace(repo="o/r", number=1)
+    got = WaveDriver._gated_rows(Stub(), None, None, pr, "feat/x", "b1")  # type: ignore[arg-type]
+    assert asked == [{"blockers": True, "baseline": landing}] and got is read
     assert replace(GateLedger(1, frozenset()), blockers=got.blockers).blockers == {"tester": ()}
 
 
