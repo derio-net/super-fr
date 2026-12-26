@@ -44,7 +44,7 @@ permission; a recorded one stays under the patch-id rules above. In a repo with 
 pass asks, in this order:
 
 - `preapproved-fr` counts (an approver added it last) and a live record exists: the record decides,
-  whoever added `approved-fr`;
+  whoever added `approved-fr`, but a listed login's label at the live diff comes before a void;
 - a listed login, at the live diff: it counts, by the record or as a first approval;
 - a listed login, at another diff than the live one a record approves: the record is ended;
 - any other login: a live record is ended;
@@ -358,6 +358,11 @@ def judge_label(
     live = live_approval(events, pr) is not None
     leave = preapproval(trust, pr, labels) if listed and live else None
     if isinstance(leave, Trusted):
+        by = approval_adder(trust, pr, APPROVED_FR.name) if isinstance(verdict, Void) else None
+        if isinstance(by, Trusted):
+            again = labelled_first(trust, pr, head, patch_id, patch_id_of)
+            if isinstance(again, Labelled):
+                return Judged(First(head), patch_id, again)
         return Judged(verdict, patch_id)
 
     def refuse(
@@ -373,9 +378,9 @@ def judge_label(
             why = f"{why} ({leave.why})"
         return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread)
 
-    by = approval_adder(trust, pr, APPROVED_FR.name)
-    if isinstance(by, Uncounted):
-        return refuse(by.why, ends=True, unread=by.unread)
+    adder = approval_adder(trust, pr, APPROVED_FR.name)
+    if isinstance(adder, Uncounted):
+        return refuse(adder.why, ends=True, unread=adder.unread)
     at = labelled_first(trust, pr, head, patch_id, patch_id_of)
     if isinstance(at, Refused):
         if at.moved and isinstance(verdict, Void):

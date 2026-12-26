@@ -297,6 +297,19 @@ def test_under_a_preapproval_the_record_decides_whoever_added_the_label(
     moved = [_push("10:00", "", A), _push("11:30", A, B)]
     void = settle(World(dict(pre), moved, B, ids={A: "p1", B: "p2"}), [_record(A)])
     assert void.judged == Void(A) and ("labels", [], [LABEL]) in void.world.writes
+    # added again at the live diff: an approver's is a first approval, any other proves nothing
+    again = {**pre, LABEL: (who, "11:45")}
+    got = settle(World(dict(again), moved, B, ids={A: "p1", B: "p2"}), [_record(A)])
+    if who == "op":
+        assert got.judged == First(B) and got.verdict == Approved(B)
+        assert [(e.head, e.voided_at) for e in got.written] == [(B, None)]
+        assert got.world.writes == []
+    else:
+        assert got.judged == Void(A) and ("labels", [], [LABEL]) in got.world.writes
+    # what cannot be read or told keeps the void
+    for pushes in (RuntimeError("HTTP 503"), None):
+        got = settle(World(dict(again), pushes, B, ids={A: "p1", B: "p2"}), [_record(A)])
+        assert got.judged == Void(A) and got.written[-1].voided_at == B
 
 
 def test_a_preapproval_without_a_record_or_an_approver_proves_nothing(settle: Settle) -> None:
