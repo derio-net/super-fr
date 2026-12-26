@@ -180,3 +180,8 @@ f111915ffe: that hold now says the fix's run names a plan since it was collected
 ### d-r13 · finding [open] (reviewer: in scope) · The refusal for a broken tracking ref names a fetch that cannot repair it
 
 git fetch exits 1 on the broken file every time, so the user stayed locked out.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-26T18:59:16+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: The refusal for a broken tracking ref names a fetch that cannot repair it
+
+a6fc6f52aa: the refusal names the file to delete first; the tests run its commands and read the hold again.
