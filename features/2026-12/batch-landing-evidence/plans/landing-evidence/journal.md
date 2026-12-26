@@ -430,3 +430,205 @@ Read view_walks, _pin_walks and landed_evidence after green: the DevOps pin and 
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 Docs, AGENTS.md and the change fragment only, no code: each page says the new rule once, in the paragraph that already says what the driver reads at the landing.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-1 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-1 · finding [open] (reviewer: in scope) · A row set back to failing or walk-owed after a later walk still reads walked, so the gate passes by itself (phase 2)
+
+The exclusion ignored the row's status altogether.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-2 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-2 · finding [open] (reviewer: in scope) · Under repo, journals below the old artifact root at the merge commit are not read, so their evidence is not excluded (phase 2)
+
+Only the present root was looked up.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-3 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-3 · finding [open] (reviewer: in scope) · Under repo, a walk from before the landing counts again when its row was renamed since (phase 2)
+
+Exclusions were looked up by the row's present id.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-4 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-4 · finding [open] (reviewer: in scope) · The report says no recorded outcome for a step whose outcome was left out because it predates the merge (phase 2)
+
+The operator was not told why.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-5 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-5 · finding [open] (reviewer: in scope) · Under repo, journals are looked up at the merge commit by the tip's spec and plan names, so a rename lets old evidence count (phase 2)
+
+The names must come from the landing's own cursor.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-6 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-6 · finding [open] (reviewer: in scope) · The report replaces the journal unreadable reason with recorded only before the PR merged (phase 2)
+
+Every step with an outcome at the landing was reworded.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-7 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-7 · finding [open] (reviewer: in scope) · A row walked on some of its harnesses after the merge is reported as walked only before it (phase 2)
+
+The flag did not ask whether leaving walks out changed the answer.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-8 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-8 · finding [open] (reviewer: in scope) · Such a row then held the gate with no report (phase 2)
+
+The fix of le-rev2-7 dropped the report and its test pinned the silence.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-9 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-9 · finding [open] (reviewer: in scope) · The same silence when the landing holds one of the row's walks (phase 2)
+
+The fix of le-rev2-8 covered only rows with no walk from the landing.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-10 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-10 · finding [open] (reviewer: in scope) · The report says walked only before the PR merged when one harness was walked after it (phase 2)
+
+The wording was not true in every case.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-11 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-11 · finding [open] (reviewer: in scope) · A pre-merge op's evidence is excluded, so an ops-post gate passed by rows is held for good (phase 2)
+
+That evidence belongs before the merge.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-12 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-12 · finding [open] (reviewer: in scope) · The n/a that deliver records for a Nothing to walk step is excluded, so the driver asks for a walk nobody owes (phase 2)
+
+The delivered spec itself declares the step empty.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-13 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-13 · finding [open] (reviewer: in scope) · Under repo that n/a closes whatever step has its number at the tip (phase 2)
+
+A step changed into a real check passed unwalked.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-14 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-14 · finding [open] (reviewer: in scope) · Ops unreadable at the landing stop every gate of the PR, with a random temporary path in the warning (phase 2)
+
+One instance's failure must not stop another's, and the once-only report is keyed on its text.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-15 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-15 · finding [open] (reviewer: in scope) · The delivered spec and plan are not looked up below the old artifact root (phase 2)
+
+Both exceptions of R7 were lost for such a landing.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-16 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-16 · finding [open] (reviewer: in scope) · The same-step check ignores the gate tag and the pointers (phase 2)
+
+Under repo an n/a closed a step that a gate now owns.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-17 created=2026-12-26T17:33:43+00:00 phase=2 state=open review_scope=in -->
+### le-rev2-17 · finding [open] (reviewer: in scope) · A journal below the old root is dropped when the merge commit also has one at the present root (phase 2)
+
+Both must be read.
+
+<!-- fr:journal kind=decision scope=plan id=p2-what-counts-although-recorded-before created=2026-12-26T17:33:43+00:00 phase=2 -->
+### p2-what-counts-although-recorded-before · decision · Two things recorded before the merge still count: a pre-merge op's evidence and the n/a of a declared Nothing to walk (phase 2)
+
+The operator's rule leaves out evidence already present at the landing. Review showed two records that are
+no evidence a post-merge gate asks for: an op of phase pre-merge must be closed before the merge, and
+`deliver` records the n/a of a step that the delivered spec declares empty. Leaving them out held gates for
+good, with nothing for the operator to walk. R7 of the spec now names both.
+
+<!-- fr:journal kind=decision scope=plan id=p2-renumbered-steps-wording created=2026-12-26T17:33:43+00:00 phase=2 -->
+### p2-renumbered-steps-wording · decision · Under repo, renumbering Test Plan steps after the merge can name the wrong step in a held report (phase 2)
+
+The decision is by entry id and stays right; only the wording can be off. The driver serves quiet and
+stealth repositories, where the spec is read as it landed, so this is left as it is.
+
+<!-- fr:journal kind=review scope=plan id=phase-2-review created=2026-12-26T17:33:43+00:00 phase=2 -->
+### phase-2-review · review · Independent review of phase 2: eight reviewers, 17 findings, all in scope, all fixed; the last raised none (phase 2)
+
+The ids are those of the reviewers with le-rev2- for p2-r. A fresh reviewer read each fixed state. Each finding
+was reproduced over sandbox repositories and fixed test first; a table of 15 cases in
+test_what_a_row_of_two_harnesses_gives_the_gate says for a row what passes, what is held and what is silent.
+le-rev-26 and le-rev-27, filed by phase 1's review, are fixed here.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-26-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev-26 -->
+### le-rev-26-resolved · finding [fixed] · resolves le-rev-26: fr-exit-gates.md still says a PR outside a batch needs exactly one run on its branch (phase 2)
+
+docs/explainers/fr-exit-gates.md names the run whose cursor records the PR, else the branch's only run.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-27-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev-27 -->
+### le-rev-27-resolved · finding [fixed] · resolves le-rev-27: The pr/repo run selection in gated_rows_at and _run_text is unreachable, its docstring is false, and the #2052 regression test guards only that dead branch (phase 2)
+
+pr and repo are gone from gated_rows_at and _run_text; the #2052 test guards landed_run and read_cursors.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-1-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-1 -->
+### le-rev2-1-resolved · finding [fixed] · resolves le-rev2-1: A row set back to failing or walk-owed after a later walk still reads walked, so the gate passes by itself (phase 2)
+
+test_a_row_taken_back_after_its_later_walk_holds_the_gate
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-2-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-2 -->
+### le-rev2-2-resolved · finding [fixed] · resolves le-rev2-2: Under repo, journals below the old artifact root at the merge commit are not read, so their evidence is not excluded (phase 2)
+
+test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-3-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-3 -->
+### le-rev2-3-resolved · finding [fixed] · resolves le-rev2-3: Under repo, a walk from before the landing counts again when its row was renamed since (phase 2)
+
+test_a_walk_from_before_the_landing_counts_nothing_on_a_renamed_row
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-4-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-4 -->
+### le-rev2-4-resolved · finding [fixed] · resolves le-rev2-4: The report says no recorded outcome for a step whose outcome was left out because it predates the merge (phase 2)
+
+test_an_outcome_recorded_only_before_the_merge_is_named_so
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-5-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-5 -->
+### le-rev2-5-resolved · finding [fixed] · resolves le-rev2-5: Under repo, journals are looked up at the merge commit by the tip's spec and plan names, so a rename lets old evidence count (phase 2)
+
+test_an_outcome_from_before_the_landing_counts_nothing_once_the_spec_is_renamed, and the plan's twin
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-6-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-6 -->
+### le-rev2-6-resolved · finding [fixed] · resolves le-rev2-6: The report replaces the journal unreadable reason with recorded only before the PR merged (phase 2)
+
+test_an_unreadable_journal_is_said_so_not_recorded_before_the_merge
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-7-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-7 -->
+### le-rev2-7-resolved · finding [fixed] · resolves le-rev2-7: A row walked on some of its harnesses after the merge is reported as walked only before it (phase 2)
+
+test_left_out_on_a_row_of_two_harnesses
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-8-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-8 -->
+### le-rev2-8-resolved · finding [fixed] · resolves le-rev2-8: Such a row then held the gate with no report (phase 2)
+
+test_a_row_walked_after_the_merge_on_one_of_two_harnesses_is_reported_held
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-9-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-9 -->
+### le-rev2-9-resolved · finding [fixed] · resolves le-rev2-9: The same silence when the landing holds one of the row's walks (phase 2)
+
+test_left_out_on_a_row_of_two_harnesses, the two added cases
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-10-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-10 -->
+### le-rev2-10-resolved · finding [fixed] · resolves le-rev2-10: The report says walked only before the PR merged when one harness was walked after it (phase 2)
+
+One wording that is true in every case, asserted in the table test.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-11-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-11 -->
+### le-rev2-11-resolved · finding [fixed] · resolves le-rev2-11: A pre-merge op's evidence is excluded, so an ops-post gate passed by rows is held for good (phase 2)
+
+test_a_pre_merge_ops_evidence_from_before_the_landing_counts
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-12-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-12 -->
+### le-rev2-12-resolved · finding [fixed] · resolves le-rev2-12: The n/a that deliver records for a Nothing to walk step is excluded, so the driver asks for a walk nobody owes (phase 2)
+
+test_the_na_of_a_step_that_declares_nothing_to_walk_counts_from_before_the_landing
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-13-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-13 -->
+### le-rev2-13-resolved · finding [fixed] · resolves le-rev2-13: Under repo that n/a closes whatever step has its number at the tip (phase 2)
+
+test_the_na_counts_only_for_the_same_step_judged_now
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-14-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-14 -->
+### le-rev2-14-resolved · finding [fixed] · resolves le-rev2-14: Ops unreadable at the landing stop every gate of the PR, with a random temporary path in the warning (phase 2)
+
+test_ops_unreadable_at_the_landing_stop_only_the_ops_gate_and_say_so_alike
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-15-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-15 -->
+### le-rev2-15-resolved · finding [fixed] · resolves le-rev2-15: The delivered spec and plan are not looked up below the old artifact root (phase 2)
+
+The landing is copied once under the present root's names; the old-root test covers every kind.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-16-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-16 -->
+### le-rev2-16-resolved · finding [fixed] · resolves le-rev2-16: The same-step check ignores the gate tag and the pointers (phase 2)
+
+Steps are compared whole. The tagged case of test_the_na_counts_only_for_the_same_step_judged_now
+
+<!-- fr:journal kind=finding scope=plan id=le-rev2-17-resolved created=2026-12-26T17:33:43+00:00 phase=2 state=fixed resolves=le-rev2-17 -->
+### le-rev2-17-resolved · finding [fixed] · resolves le-rev2-17: A journal below the old root is dropped when the merge commit also has one at the present root (phase 2)
+
+test_a_journal_below_the_old_root_beside_one_at_the_present_root_is_read_too

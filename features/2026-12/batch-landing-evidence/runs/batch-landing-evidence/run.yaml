@@ -3,7 +3,7 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -244,8 +244,8 @@ steps:
           returned: '2026-12-26T09:33:34+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-26T15:12:33+00:00'
+    state: done
+    at: '2026-12-26T17:34:03+00:00'
     members:
     - implement-phase
     - review-phase
@@ -792,7 +792,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-26T15:12:33+00:00'
           ticket:
@@ -1261,9 +1261,20 @@ steps:
             - predecessor: f61da02f7c2f4b75fc7136c769088e914d26f10ef5fbd613810d9d307a7c5ec1
               event: claim
               results: {}
+            receipt: 1b44b9e3a8b7300ed4da4c26b8599c01e39f563608f9248a9e9d06a34256e6d9
+            results:
+              journal:plan: 42b4d120236b02e3d8aa4ab27be2e0ef4a38011034f41cd0b22e886fb9c1ccfb
           agent: Phase2Reviewer8
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-26T17:34:02+00:00'
+          outcome: done
+        evidence:
+          review: phase-2-review
+          reviewer: Phase2Reviewer8
+          visual: none
+          findings: le-rev-26,le-rev-27,p2-rows-unwalked-by-the-exclusion-plan-no-gate-held,le-rev2-1,le-rev2-2,le-rev2-3,le-rev2-4,le-rev2-5,le-rev2-6,le-rev2-7,le-rev2-8,le-rev2-9,le-rev2-10,le-rev2-11,le-rev2-12,le-rev2-13,le-rev2-14,le-rev2-15,le-rev2-16,le-rev2-17
   journal-check:
     state: pending
   lens-review:
