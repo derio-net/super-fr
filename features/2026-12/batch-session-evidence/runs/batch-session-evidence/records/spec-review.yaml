@@ -172,5 +172,6 @@ resolves:
   - {id: s9, state: fixed, body: "The row takes strategy none with its reason, and the Test Plan names the three rows the walk runs."}
   - {id: s10, state: fixed, body: "The Design shape lists the missing files and marks answered_rounds_since as changed, not added."}
   - {id: s11, state: fixed, body: "R3a and Design: the three messages and the refusal name a way forward that needs no readable session."}
+  - {id: se-unread-operator-claim, state: fixed, body: "Settled by the operator (se-unread-choice) and written as R3 and R3a; phase 1 builds it, with its tests."}
 evidence: {review: spec-review, reviewer: SpecReviewEvidence}
 edits: {spec: {before: 4febf0ca802803cd5a63f763c44c9a84eff1b38429d925b8ec62411c6555e814, after: 5ac80663fca6eda5e47527f64afdd7064ebe479dad4b877bc9fc6348ab1a7096}}
