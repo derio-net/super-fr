@@ -663,3 +663,8 @@ Also fails at the merge base on this Mac; the film touches no OpenCode code. The
 ### renderer-script-missing-semicolon-resolved-2 · finding [out-of-scope] · resolves renderer-script-missing-semicolon: The pinned renderer's page script throws a TypeError on pages with a diagram (phase 3)
 
 A blog-craft fault with no visible effect on this site: no page has an .rv element. The operator chose to leave it out of this pull request and list it.
+
+<!-- fr:journal kind=finding scope=plan id=operator-recut-resolved created=2026-12-26T11:28:43+00:00 phase=3 state=fixed resolves=operator-recut -->
+### operator-recut-resolved · finding [fixed] · resolves operator-recut: The first cut is too slow and its voice has no emotion (phase 3)
+
+Re-cut to 63.3 s (it was 91) on the narration the operator approved by ear. The new line is in shot 11, with 1.2 s of silence before it. Every beat, effect and caption is timed again. make.py voice makes the approved WAV files byte for byte with Qwen3-TTS. Loudness is -17.4 LUFS and true peak -1.3 dBTP. What holds it: tests/unit/test_site_videos.py (clips inside their shots, captions made from the committed timings), the hashes in scripts/site/media.sha256, and REVIEW.md, which lists what was measured.
