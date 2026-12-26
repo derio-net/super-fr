@@ -119,6 +119,8 @@ class Ask:
             f"  Offer exactly these two options: {self.options[0]!r} and {self.options[1]!r}.",
             "  Record the answer as the decision's title, then run this command again:",
             f"    {self.record_line}",
+            f"  fr checks the answer in the session. Where it cannot read one, only {GROW!r} is "
+            "taken.",
         ]
         return RunRefusal(tuple(_say(line) for line in lines), 2)
 
@@ -228,7 +230,7 @@ def decide(
     if request is None:
         request = _new_request(journals, state, head, digest)
         ask.save(git_dir, request, _request_key(state, kind))
-    return _ask(request, carried, over)
+    return _ask(request, carried, over, journals.get((request.scope, request.slug), []))
 
 
 def carried_digest(carried: Sequence[Carried]) -> str:
@@ -325,7 +327,26 @@ def _new_request(journals: Journals, state: RunState, head: str, digest: str) ->
     return RemoteWriteRequest("leftovers", rid, state.branch, head, journal_now(), "spec", slug)
 
 
-def _ask(request: RemoteWriteRequest, carried: tuple[Carried, ...], why: str) -> Ask:
+def _record_line(request: RemoteWriteRequest, entries: Sequence[JournalEntry], title: str) -> str:
+    """The command that records the choice, under an id the journal does not hold yet: the
+    request's own, or `<id>-<k>` once a choice was recorded (`_recorded_choice` reads both)."""
+    taken = {e.id for e in entries}
+    free = request.id
+    k = 2
+    while free in taken:
+        free, k = f"{request.id}-{k}", k + 1
+    return (
+        f"fr journal add --scope {request.scope} --slug {request.slug} --kind decision "
+        f'--id {free} --answered-by operator --title "{title}"'
+    )
+
+
+def _ask(
+    request: RemoteWriteRequest,
+    carried: tuple[Carried, ...],
+    why: str,
+    entries: Sequence[JournalEntry],
+) -> Ask:
     rid = request.id
     return Ask(
         request_id=rid,
@@ -336,10 +357,7 @@ def _ask(request: RemoteWriteRequest, carried: tuple[Carried, ...], why: str) ->
             "them off as one follow-up issue?"
         ),
         options=(f"{GROW} {rid}", f"{HAND_OFF} {rid}"),
-        record_line=(
-            f"fr journal add --scope {request.scope} --slug {request.slug} --kind decision "
-            f'--id {rid} --answered-by operator --title "<{GROW} or {HAND_OFF}>"'
-        ),
+        record_line=_record_line(request, entries, f"<{GROW} or {HAND_OFF}>"),
         why=why,
     )
 
@@ -371,15 +389,21 @@ def _recorded_choice(
     if not recorded or max(recorded)[1] not in (GROW, HAND_OFF):
         return None  # only a choice made after the request counts; the newest wins
     title = max(recorded)[1]
+    from fr.run.telemetry import MovedStoreError
+
     env = os.environ if env is None else env
-    rounds = ask.answered_rounds_since(env, since)
+    try:
+        rounds = ask.answered_rounds_since(env, since)
+    except MovedStoreError as e:
+        raise _refused(f"refused: request {request.id} is recorded {title!r}, but {e}") from e
     if rounds is None:
         if title == HAND_OFF:
             raise _refused(
                 f"refused: request {request.id} is recorded {HAND_OFF!r}, but fr cannot read "
                 "the operator's answer here, so the operator's choice could not be verified. "
                 "A hand-off closes the leftovers as the operator's, so it needs a harness fr "
-                f"can read; {GROW!r} needs none."
+                f"can read; {GROW!r} needs none. If the operator agrees to grow the plan, "
+                "record that and run this command again: " + _record_line(request, entries, GROW)
             )
         return title, (
             _say(
@@ -404,7 +428,8 @@ def _recorded_choice(
     raise _refused(
         f"refused: request {request.id} is recorded {title!r}, but {why}. Only the "
         "operator's exact choice decides; ask again with the request id in the question, "
-        "and record the title it names."
+        "and record the title it names: "
+        + _record_line(request, entries, f"<{GROW} or {HAND_OFF}>")
     )
 
 

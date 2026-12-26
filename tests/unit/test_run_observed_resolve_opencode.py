@@ -279,7 +279,7 @@ def _phase_log_in(tmp_path: Path, writer: str | None):
     repo, shipped, opened = _at_code(tmp_path)
     db = _shifted_to(tmp_path, opened)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     start = parse_timestamp(opened)
     assert start is not None
     if writer is not None:

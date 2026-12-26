@@ -278,7 +278,7 @@ def test_deliver_gates_pass_with_tests_docs_and_settle_only(tmp_path: Path) -> N
     )
     assert _resolve(root, _record(root, "review", **fields), "review").exit_code == 0
     _fr(root, ["run", "advance", RUN])
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     out = _fr(
         root,
         [
@@ -316,7 +316,7 @@ def _refused_over_an_open_leftover(tmp_path: Path) -> tuple[Path, str]:
     )
     assert _resolve(root, _record(root, "review", **fields), "review").exit_code == 0
     _fr(root, ["run", "advance", RUN])
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     out = _fr(
         root,
         [
@@ -378,7 +378,7 @@ def test_a_plain_deliver_resolve_is_refused_over_a_leftover_in_a_shape_with_no_l
     )
     assert _resolve(root, _record(root, "review", **fields), "review").exit_code == 0
     _fr(root, ["run", "advance", RUN])
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     out = _fr(
         root,
         [

@@ -96,7 +96,7 @@ def test_no_session_file_is_no_view(tmp_path: Path) -> None:
 
 
 def test_an_operator_message_after_the_gate_opened_is_an_answered_round(tmp_path: Path) -> None:
-    layout = lay_out(tmp_path)
+    layout = lay_out(tmp_path, at_home=True)
 
     rounds = answered_rounds_since(layout.env(), BEFORE)
 
@@ -106,7 +106,7 @@ def test_an_operator_message_after_the_gate_opened_is_an_answered_round(tmp_path
 
 
 def test_an_operator_message_before_the_gate_opened_is_not_an_answer(tmp_path: Path) -> None:
-    layout = lay_out(tmp_path)
+    layout = lay_out(tmp_path, at_home=True)
 
     assert operator_answered_since(layout.env(), AFTER_OPENING) is False
     assert answered_rounds_since(layout.env(), AFTER_OPENING) == []
@@ -299,7 +299,7 @@ def test_a_script_run_in_a_shell_is_found(tmp_path: Path) -> None:
 
 
 def test_an_unreadable_session_file_is_unobserved_everywhere(tmp_path: Path) -> None:
-    layout = lay_out(tmp_path)
+    layout = lay_out(tmp_path, at_home=True)
     layout.main.write_text("not json at all\n")
 
     assert operator_answered_since(layout.env(), BEFORE) is None
@@ -310,15 +310,14 @@ def test_an_unreadable_session_file_is_unobserved_everywhere(tmp_path: Path) -> 
 
 
 def test_a_missing_store_says_why(tmp_path: Path) -> None:
-    env = {
-        "FR_HARNESS": "omp",
-        "PI_SESSION_ID": MAIN_ID,
-        "FR_OMP_SESSIONS_DIR": str(tmp_path / "n"),
-    }
+    env = {"FR_HARNESS": "omp", "PI_SESSION_ID": MAIN_ID}
 
     assert operator_answered_since(env, BEFORE) is None
     why = observed.why_unobservable("omp", env, "questions")
     assert "no omp session file" in why and MAIN_ID in why
+    assert "omp's own sessions directory" in why and "FR_OMP_SESSIONS_DIR" not in why
+    moved = {**env, "FR_OMP_SESSIONS_DIR": str(tmp_path / "n")}
+    assert "FR_OMP_SESSIONS_DIR" in observed.why_unobservable("omp", moved, "commands")
 
     assert "exported no session id" in observed.why_unobservable(
         "omp", {"FR_HARNESS": "omp"}, "questions"

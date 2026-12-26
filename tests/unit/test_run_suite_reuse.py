@@ -356,7 +356,7 @@ def test_newest_code_mtime_skips_ignored_paths(tmp_path: Path) -> None:
     """The log itself may sit in the worktree; it is not code it tested."""
     repo = _plain_repo(tmp_path)
     base = _git(repo, "rev-parse", "HEAD").strip()
-    (repo / "suite.log").write_text("ok\n")
+    (repo / "suite.log").write_text("1 passed in 0.01s\n")
     _commit_all(repo, "a tracked log")
     _settle(repo, 1_000)
     _set_mtime(repo / "suite.log", 9_000)
@@ -388,7 +388,7 @@ def _cache_repo(tmp_path: Path) -> tuple[Path, str]:
 
 def _write_log(repo: Path) -> Path:
     log = repo.parent / "suite.log"
-    log.write_text("1132 passed\n")
+    log.write_text("1132 passed in 1.00s\n")
     return log
 
 
@@ -736,7 +736,7 @@ def test_a_log_the_executor_wrote_is_recorded_with_its_tree(tmp_path: Path) -> N
     root = tmp_path / "projects"
     repo, shipped, opened = _at_code(tmp_path, root=root)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     _executor_ran(root, "s-c", opened, log)
 
     result = _invoke_measurable(
@@ -755,7 +755,7 @@ def test_an_inline_unit_is_witnessed_by_the_main_thread(tmp_path: Path) -> None:
     root = tmp_path / "projects"
     repo, shipped, opened = _at_code(tmp_path, root=root)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     ran_at(root, _later(opened), session_id="s-c", until=_soon(), log=log)
 
     result = _invoke_measurable(repo, shipped, [*_CODE, "--evidence", f"tests={log}"], root, "s-c")
@@ -768,7 +768,7 @@ def test_a_log_no_command_of_the_executor_wrote_is_refused(tmp_path: Path) -> No
     root = tmp_path / "projects"
     repo, shipped, opened = _at_code(tmp_path, root=root)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     _executor_ran(root, "s-c", opened, None)
 
     result = _invoke_measurable(
@@ -784,7 +784,7 @@ def test_an_executor_this_session_never_dispatched_is_refused(tmp_path: Path) ->
     root = tmp_path / "projects"
     repo, shipped, opened = _at_code(tmp_path, root=root)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     _executor_ran(root, "s-c", opened, log)
 
     result = _invoke_measurable(
@@ -798,7 +798,7 @@ def test_an_executor_this_session_never_dispatched_is_refused(tmp_path: Path) ->
 def test_a_log_older_than_a_changed_code_file_is_refused(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     stamp = log.stat().st_mtime
     code = repo / "src" / "late.py"
     code.parent.mkdir(exist_ok=True)
@@ -816,7 +816,7 @@ def test_a_log_older_than_a_changed_code_file_is_refused(tmp_path: Path) -> None
 def test_an_opencode_phase_log_is_recorded_unobserved(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
 
     result = _invoke_as_harness(
         repo,
@@ -835,7 +835,7 @@ def test_a_phase_log_inside_the_records_dir_is_refused(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     records_dir = repo / ARTIFACT_ROOT / "runs" / "r1.records"
     records_dir.mkdir(parents=True, exist_ok=True)
-    (records_dir / "suite.log").write_text("4051 passed\n")
+    (records_dir / "suite.log").write_text("4051 passed in 1.00s\n")
 
     result = _invoke(
         repo,
@@ -856,7 +856,7 @@ def test_a_phase_log_inside_the_records_dir_is_refused(tmp_path: Path) -> None:
 def test_a_phase_record_may_name_its_suite_log(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     record = repo / ARTIFACT_ROOT / "runs" / "r1.records" / "code__phase-1.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(
@@ -916,7 +916,7 @@ def test_tests_on_a_flat_step_that_does_not_declare_it_is_refused(tmp_path: Path
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     (repo / ARTIFACT_ROOT / "plans" / "x").mkdir(parents=True)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
 
     result = _invoke(
         repo,
@@ -939,7 +939,7 @@ def test_a_dirty_tree_at_phase_resolve_is_refused(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     (repo / "seed.md").write_text("edited, not committed\n")
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
 
     result = _invoke(repo, shipped, [*_CODE, "--agent", "impl-1", "--evidence", f"tests={log}"])
 
@@ -979,7 +979,7 @@ def test_a_rename_committed_after_the_log_is_refused(tmp_path: Path) -> None:
     """Review r2-2: a rename keeps the file's mtime; the directory shows it."""
     repo, shipped, _ = _at_code(tmp_path)
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
     stamp = log.stat().st_mtime
     _git(repo, "mv", "seed.md", "moved.md")
     _git(repo, "commit", "-qm", "rename")
@@ -1087,7 +1087,7 @@ def _at_deliver_after(
     code = [*_CODE, "--agent", "impl-1"]
     if phase_log:
         log = (repo if log_in_repo else tmp_path) / "phase.log"
-        log.write_text("4051 passed\n")
+        log.write_text("4051 passed in 1.00s\n")
         code += ["--evidence", f"tests={log}"]
     resolved = (
         _invoke(repo, shipped, code)

@@ -130,7 +130,7 @@ def _commit(root: Path, message: str, *, again: bool = True) -> None:
     commit_all(root, message)
     if again:
         reissue(root)
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
 
 
 def test_deliver_refuses_a_missing_shape_file(tmp_path: Path, live: dict[str, str]) -> None:

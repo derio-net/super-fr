@@ -46,7 +46,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import emitted_path, outside_repo, plan_id
 from fr.git import git_argv, git_env
-from fr.journal.leftovers import reserved_marker_id
+from fr.journal.leftovers import exit_record_id, reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -99,6 +99,9 @@ class RecordTarget:
     phase: int | None = None
     message: str | None = None
     """The commit subject a verb record commits under."""
+    writes_exit_change: bool = False
+    """Only `fr verification set`, which checked the operator's answer, writes an
+    `exit-change-<n>` decision."""
     discharges_owed: bool = False
     """`fr journal resolve`'s and `fr closeout outcome`'s target: a `fixed` resolution
     may name an `owed` entry (review p3-r6; closeout-across-release R7). Every other
@@ -205,6 +208,7 @@ class _Context:
     phase: int | None
     completes_phase: bool
     emits_ticks: bool
+    writes_exit_change: bool = False
     discharges_owed: bool = False
     """Only `fr journal resolve` and `fr closeout outcome` (R7) discharge an owed entry:
     they close the issue the entry was filed as, which a step record's `resolves:`
@@ -289,15 +293,22 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
     )
     phase = item_phase(record.item) if record.item else None
     emits_ticks = "plan:ticks" in owner_emits
+    from fr.run.telemetry import MovedStoreError
+
     current = state.steps.get(record.step)
-    gate_answer = (
-        derive_gate_answer(
-            current, no_questions=record.no_questions, claimed=record.evidence.get("answered_by")
+    try:
+        gate_answer = (
+            derive_gate_answer(
+                current,
+                no_questions=record.no_questions,
+                claimed=record.evidence.get("answered_by"),
+            )
+            if current is not None
+            and clears_gate(step, current, "done" if record.outcome == "done" else "failed")
+            else None
         )
-        if current is not None
-        and clears_gate(step, current, "done" if record.outcome == "done" else "failed")
-        else None
-    )
+    except MovedStoreError as e:
+        raise RecordRefusedError(f"{record.step}: {e}") from e
     from fr.run.evidence.target import review_target
     from fr.run.review_return import owned_id_grammars
 
@@ -357,6 +368,16 @@ def _repo_identity(repo_root: Path) -> tuple[str, str] | None:
 _UNVERIFIED_NOTE = (
     "_`decided_by=operator` recorded unverified: the gate could not read who answered it._"
 )
+_UNREAD_CLAIM_NOTE = (
+    "_`decided_by=operator` recorded unverified: fr could not read the session to verify it._"
+)
+"""Added to the body of a plain decision claimed as the operator's where fr cannot read
+the session (R3): the claim stands, and the journal says it was not checked."""
+
+
+def _with_note(entry: JournalEntry, note: str) -> JournalEntry:
+    # only newlines: `JournalEntry` may have indented the first line, and a copy is not validated
+    return entry.model_copy(update={"body": f"{entry.body.rstrip()}\n\n{note}".lstrip("\n")})
 
 
 def _round_names_every_ref(
@@ -469,25 +490,42 @@ def _journal_writes(
                 f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
                 "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
             )
+        if exit_record_id(entry.id) and not ctx.writes_exit_change:
+            writer = (
+                "fr writes the run's exit under it when the spec review resolves"
+                if entry.id == "exit-baseline"
+                else "`deliver` reads it as a checked change of the exit, which only "
+                "`fr verification set` writes"
+            )
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: {writer}. Use another id"
+            )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
-            if there is not None and _same_entry(there, entry, ignore=_STAMP):
+            if there is not None and (
+                _same_entry(there, entry, ignore=_STAMP)
+                or _same_entry(there, _with_note(entry, _UNREAD_CLAIM_NOTE), ignore=_STAMP)
+            ):
                 return  # already applied by an earlier, interrupted apply
             raise RecordRefusedError(
                 f"journal entry {entry.id!r} already exists; a finding changes by a "
                 "`resolves` entry, never by re-adding it"
             )
-        _verify(entry)
+        if _verify(entry):
+            entry = _with_note(entry, _UNREAD_CLAIM_NOTE)
         taken.add(entry.id)
         new.append(entry)
 
-    def _verify(entry: JournalEntry) -> None:
+    def _verify(entry: JournalEntry) -> bool:
+        """Check an operator claim; True when it is recorded unverified (a plain
+        decision where fr cannot read the session). A resolution or a narrowing
+        binds, and is refused there (R3)."""
         # p3-r1: every path that writes an operator claim checks it here, the
         # verbs and a whole step's record alike.
         if entry.answered_by != "operator" and entry.decided_by != "operator":
-            return
+            return False
         if entry.resolves is None and (entry.kind != "decision" or entry.id in stamped):
-            return  # the brainstorm gate attributed it from its own rounds (R12)
+            return False  # the brainstorm gate attributed it from its own rounds (R12)
         from fr.journal.operator import (
             OperatorClaimRefusedError,
             verify_operator_answer,
@@ -496,7 +534,7 @@ def _journal_writes(
 
         try:
             if entry.resolves is not None:
-                advisory = verify_operator_claim([*existing, *new], entry.resolves)
+                advisory = verify_operator_claim(slug, [*existing, *new], entry)
             else:
                 # A decision answers what was asked since the journal last moved ON
                 # DISK; an empty journal opens the window at the session's start. Never
@@ -511,12 +549,19 @@ def _journal_writes(
                 since = existing[-1].created if existing else None
                 since_utc = journal_stamp_as_utc(since) if since else _SESSION_START
                 advisory = verify_operator_answer(
-                    f"decision {entry.id}", since or "the session's start", since_utc
+                    f"decision {entry.id}",
+                    since or "the session's start",
+                    since_utc,
+                    binding=bool(entry.narrows),
+                    instead="record it with its `narrows` and without the operator's claim "
+                    "(`answered_by: operator`), and `deliver` keeps the issue open",
                 )
         except OperatorClaimRefusedError as e:
             raise RecordRefusedError(str(e)) from e
-        if advisory is not None:
-            notices.append(advisory)
+        if advisory is None:
+            return False
+        notices.append(advisory)
+        return entry.resolves is None
 
     def finding(fid: str, *, discharge: bool = False, files: bool = False) -> JournalEntry:
         hit = next((e for e in [*existing, *new] if e.id == fid), None)
@@ -1946,6 +1991,7 @@ def _apply_record(
             phase=target.phase,
             completes_phase=False,
             emits_ticks=target.plan_dir is not None,
+            writes_exit_change=target.writes_exit_change,
             discharges_owed=target.discharges_owed,
             feature=target.feature,
             review_grammars=target.review_grammars,

@@ -107,6 +107,9 @@ class RemoteWriteRequest:
                 "  answer to that question approves.",
                 "  When the operator approves, record it, then run this command again:",
                 f"    {self.journal_command()}",
+                "  fr checks that answer in the session, so this needs a session fr can read;",
+                f"  without one, the operator makes the {'push' if self.kind == 'push' else 'PR'}"
+                " themselves.",
             ]
         )
 
@@ -285,9 +288,13 @@ def consume_run_approval(git_dir: Path, branch: str, run: str) -> None:
 
 def _verify_answer(request: RemoteWriteRequest, env: Mapping[str, str]) -> RemoteWriteRequest:
     from fr.journal.model import journal_stamp_as_utc
+    from fr.run.telemetry import MovedStoreError
 
     kind = request.kind
-    rounds = answered_rounds_since(env, journal_stamp_as_utc(request.at))
+    try:
+        rounds = answered_rounds_since(env, journal_stamp_as_utc(request.at))
+    except MovedStoreError as e:
+        raise AskRefusedError(f"request {request.id}: {e}") from e
     if rounds is not None:
         asked = [r for r in rounds if any(request.id in q for q in r.question_texts)]
         if not asked:

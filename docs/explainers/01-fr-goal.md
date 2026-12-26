@@ -186,21 +186,25 @@ feature at the point where it joins the whole.
 ### Why is the pipeline a manifest and not a script?
 
 Here are two steps from the shape that runs when you ask for `fr-goal` with no
-argument (`plugins/super-fr/defaults/workflows/fr-goal.yaml`):
+argument (`plugins/super-fr/defaults/workflows/fr-goal.yaml`), shortened: the
+shipped file also gives each step a `station`, the role that does it, and more:
 
 ```yaml
 workflow: fr-goal
+schema: 2
 unit: run
 requires: [git, tests, scm]
 
 steps:
   - id: brainstorm
+    station: product-owner
     kind: agent
     skill: super-fr:fr-brainstorming
     gate: operator
     emits: [spec, journal:spec, acceptance]
 
   - id: plan-review
+    station: engine
     kind: cli
     run: fr plan self-review {{ artifacts.plan }}
 ```
@@ -251,6 +255,12 @@ It cannot confirm that the command was a real test suite. That check aims at a
 relayed "all green", not at deliberate forgery. It does refuse a log that says it
 is only part of the suite: a repository's test setup can print a fixed advisory
 line when a run is narrowed, and the tool refuses any log that holds that line.
+The log must also show a finished run that passed. A pytest or unittest summary
+must count at least one passed test, and no run in the log may have failed. A
+log of a run that only collected tests, or in which nothing passed, is refused.
+A log with no such summary counts only when its last line is the suite's own
+`exit=0`. [What a session can prove](#what-a-session-can-prove) says how far
+these checks reach.
 
 The suite may be too slow to run where the agent is (a small cloud container,
 say). Then a phase or delivery may name the forge's CI instead, and the tool
@@ -329,6 +339,51 @@ step. The light `plan` step then refuses a plan with more than one
 agentic phase and names them. So fr checks "this goal is small" when the agent
 writes the plan; it is not a hope carried through the run
 (the spec `2026-09-29-fr-goal-light-path`, section A).
+
+### What a session can prove
+
+fr reads the agent's session to check what the agent says it did. Did you
+answer the question? Did a separate reviewer run? Who ran the tests and the
+walk, and who opened the screenshots? This catches a careless agent. It does
+not stop a hostile one. The agent runs as your user, so it can write the session
+store itself.
+
+So fr limits what it trusts. It reads your answer only from the harness's own
+store. `FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB` and `FR_OMP_SESSIONS_DIR` move
+the store, and any process can set them. While one of them is set, fr refuses
+to check your answer: the brainstorm gate, a claim in the journal, a push or
+pull request approval, the grow-or-hand-off choice and a lowered exit all stop
+with exit code 2. The message names the variable and how to unset it. Nothing
+changes. `--no-questions --reason` still clears a gate, since it reads no
+answer. Usage, dispatches and test logs still follow the three variables.
+
+Some variables of the harness itself still move its store. `HOME` moves every
+store, and `XDG_DATA_HOME` moves OpenCode's. fr follows these two, because they
+move the harness and fr together. It does not follow these:
+
+- Claude Code: `CLAUDE_CONFIG_DIR`.
+- OpenCode: `OPENCODE_DB`.
+- omp: `OMP_PROFILE` or `PI_PROFILE` (also `--profile`),
+  `PI_CODING_AGENT_SESSION_DIR` (also `--session-dir`), `PI_CODING_AGENT_DIR`,
+  `PI_CONFIG_DIR`, and `XDG_DATA_HOME`, which moves omp's sessions too once omp
+  is set up for it.
+
+Each would be one more variable that can supply an answer. If you use one, make
+the harness's usual place a link to the moved one: `~/.claude/projects`,
+`~/.local/share/opencode/opencode.db` or `~/.omp/agent/sessions`.
+
+Where fr cannot read the session at all (always on Hermes, with no harness,
+or with no readable session), it refuses a claim in your name that closes or
+loosens something. That is a resolution of a finding, a decision that narrows
+an issue, and a lowered exit. The message says what works without your claim.
+For a finding this run owes, fix it and resolve it without the claim. If it was
+already filed out of scope, reopen it first. For another change's finding, leave
+it out of scope and file the fix as its own finding. Record the narrowing
+without the claim. Keep the exit as it is. Or run the command from a session fr
+can read.
+
+Any other decision is still recorded as yours, with a note that fr could not
+verify it. A brainstorm gate is still cleared as claimed, and marked unverified.
 
 ### How does the run keep its place?
 

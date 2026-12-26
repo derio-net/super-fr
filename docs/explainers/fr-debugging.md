@@ -140,7 +140,9 @@ Under stealth no code reaches the target until you say so. Stealth sets `git.pus
 again. This has two costs. Until that first push the fix exists only on the host that
 wrote it, so resuming on another host before `deliver` does not bring it along. And fr
 can only check your approval where it can read the session's transcript. On a harness
-where it cannot, a stealth session stops at `deliver` and tells you.
+where it cannot, a stealth session stops at `deliver` and tells you. It also refuses while
+a variable moves the session store
+([What a session can prove](01-fr-goal.md#what-a-session-can-prove)).
 
 The same settings also stop commands that write outside a session. `fr placement move`
 and `migrate-branch`, `fr debt archive-pr`,

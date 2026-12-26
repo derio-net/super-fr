@@ -27,6 +27,7 @@ from fr.journal.model import (
     spec_journal_slug,
     unauthorized_fixes,
 )
+from fr.journal.operator import cure_without_operator
 from fr.run.debug_journal import require_debug_slug
 from fr.run.evidence import refusal
 from fr.run.evidence.target import EvidenceTarget
@@ -252,19 +253,25 @@ def closed_findings_witness(
             Say(
                 f"[red]{key}: refused — {len(unauthorized)} unauthorized fix(es) against "
                 f"{subject}: {', '.join(unauthorized)} — moved from out-of-scope to fixed without "
-                "`answered_by=operator`. Ask the operator, then:[/red]",
+                "`answered_by=operator`. Ask the operator, then run the line below from a "
+                "session fr can read, or settle it without the operator as it says:[/red]",
                 soft_wrap=True,
             )
         ]
-        lines.extend(
-            Say(
-                f"  fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
-                '--answered-by operator --note "<what the operator decided>"',
-                markup=False,
-                soft_wrap=True,
-            )
-            for fid in unauthorized
-        )
+        for fid in unauthorized:
+            lines += [
+                Say(
+                    f"  fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
+                    '--answered-by operator --note "<what the operator decided>"',
+                    markup=False,
+                    soft_wrap=True,
+                ),
+                Say(
+                    f"    or {cure_without_operator(scope, slug, entries, fid)}",
+                    markup=False,
+                    soft_wrap=True,
+                ),
+            ]
         return Verdict(None, refusal=tuple(lines))
     if not still_open:
         return Verdict(findings_witness({**states, **{c.qid: c.state for c in others}}))

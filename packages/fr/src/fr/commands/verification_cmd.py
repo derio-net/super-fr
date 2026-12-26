@@ -179,7 +179,8 @@ def set_cmd(
         None,
         "--answered-by",
         help="operator | agent. After spec-review, a change that makes the exit wait less "
-        "needs `operator`; on Claude Code the claim is verified against the session transcript.",
+        "needs `operator`, which fr checks against the session; where it cannot read the "
+        "session, the change is refused.",
     ),
 ) -> None:
     """Insert or rewrite one `strategy:`, row bullet or `gate:` line of the spec's

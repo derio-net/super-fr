@@ -39,7 +39,7 @@ def test_a_session_is_probed_as_v2_v1_only_absent_or_unreadable(tmp_path: Path) 
 def test_a_1x_only_session_is_refused_naming_1x_and_the_upgrade() -> None:
     env = _env("ses_v1only")
     assert observed.observed_session(env) is None
-    why = observed.why_unobservable("opencode", env, "questions")
+    why = observed.why_unobservable("opencode", env, "commands")
     assert "OpenCode 1.x" in why
     assert "upgrade opencode; super-fr supports 2.0 only" in why
     assert "FR_OPENCODE_DB" not in why
@@ -48,9 +48,13 @@ def test_a_1x_only_session_is_refused_naming_1x_and_the_upgrade() -> None:
 def test_an_absent_session_keeps_the_wrong_database_wording() -> None:
     env = _env("ses_nowhere")
     assert observed.observed_session(env) is None
-    why = observed.why_unobservable("opencode", env, "questions")
+    why = observed.why_unobservable("opencode", env, "commands")
     assert "not in the OpenCode database" in why
     assert "1.x" not in why
+    # R3a: for an operator's answer the hint is OpenCode's own place, never the
+    # variable that moves it, which the answer check refuses.
+    answer = observed.why_unobservable("opencode", env, "questions")
+    assert "OpenCode's own database" in answer and "FR_OPENCODE_DB" not in answer
 
 
 def test_an_unreadable_store_says_it_could_not_be_read(tmp_path: Path) -> None:
@@ -63,15 +67,15 @@ def test_an_unreadable_store_says_it_could_not_be_read(tmp_path: Path) -> None:
 def test_each_of_the_four_answers_words_itself(tmp_path: Path) -> None:
     """p4-r1: a healthy 2.x session is never described with the absent
     answer's 'wrong database' voice — each answer has its own sentence."""
-    v2 = observed.why_unobservable("opencode", _env("ses_v2demo"), "questions")
-    assert "was read, and it holds no questions yet" in v2
+    v2 = observed.why_unobservable("opencode", _env("ses_v2demo"), "commands")
+    assert "was read, and it holds no commands yet" in v2
     assert "FR_OPENCODE_DB" not in v2 and "not in the OpenCode database" not in v2
     assert "1.x" not in v2
-    v1 = observed.why_unobservable("opencode", _env("ses_v1only"), "questions")
+    v1 = observed.why_unobservable("opencode", _env("ses_v1only"), "commands")
     assert "OpenCode 1.x" in v1 and "FR_OPENCODE_DB" not in v1
-    absent = observed.why_unobservable("opencode", _env("ses_nowhere"), "questions")
+    absent = observed.why_unobservable("opencode", _env("ses_nowhere"), "commands")
     assert "not in the OpenCode database" in absent and "FR_OPENCODE_DB" in absent
-    bad = observed.why_unobservable("opencode", _env("ses_v2demo", tmp_path / "x.db"), "questions")
+    bad = observed.why_unobservable("opencode", _env("ses_v2demo", tmp_path / "x.db"), "commands")
     assert "could not be read" in bad and "not in the OpenCode database" not in bad
     assert len({v2, v1, absent, bad}) == 4
 
@@ -90,20 +94,20 @@ def test_a_v2_store_fr_could_not_decode_is_never_described_as_read_and_empty(
     shutil.copyfile(FIXTURE, corrupt)
     with sqlite3.connect(corrupt) as con:
         con.execute("UPDATE session_message SET data = '{not json' WHERE id = 'msg_a1'")
-    part = observed.why_unobservable("opencode", _env("ses_v2demo", corrupt), "questions")
+    part = observed.why_unobservable("opencode", _env("ses_v2demo", corrupt), "commands")
     assert "could not be decoded" in part
-    assert "holds no questions" not in part
+    assert "holds no commands" not in part
     assert "FR_OPENCODE_DB" not in part
 
     dropped = tmp_path / "dropped.db"
     shutil.copyfile(FIXTURE, dropped)
     with sqlite3.connect(dropped) as con:
         con.execute("DROP TABLE session_message")
-    blind = observed.why_unobservable("opencode", _env("ses_v2demo", dropped), "questions")
+    blind = observed.why_unobservable("opencode", _env("ses_v2demo", dropped), "commands")
     assert "message rows could not be read" in blind
-    assert "holds no questions" not in blind
+    assert "holds no commands" not in blind
     assert "FR_OPENCODE_DB" not in blind
-    healthy = observed.why_unobservable("opencode", _env("ses_v2demo"), "questions")
+    healthy = observed.why_unobservable("opencode", _env("ses_v2demo"), "commands")
     assert len({healthy, part, blind}) == 3
 
 
