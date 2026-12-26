@@ -238,3 +238,9 @@ and a run in progress from before this change.
 ## Test Plan
 
 Nothing to walk: the candidate scenarios exercise every requirement on the installed build, and the operator chose no gate after the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-review-convergence--review-convergence | `derio-net/super-fr` | `2026-12-batch-review-convergence--review-convergence` | — |

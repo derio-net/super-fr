@@ -1,0 +1,90 @@
+schema_version: 2
+phase:
+  number: 2
+  title: A finding keeps its identity when a review is issued again (R14 to R17)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - review-reissue-keeps-findings
+  - review-one-procedure-everywhere
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/*.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/lenses/*.py
+  - packages/fr/src/fr/journal/*.py
+  - packages/fr/src/fr/record/*.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/commands/*.py
+  - plugins/super-fr/skills/*
+  - .opencode/*
+  - .hermes/*
+  - docs/*
+  - .docs-reviews/*
+  - AGENTS.md
+  - README.md
+  - tests/*
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: Findings are kept when a review is abandoned, and ids never repeat (R14,
+    R15)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED, in tests/unit/test_review_lineage.py, for `claim --abandoned` and `advance --redispatch` on the three reviews. A review with one open and one checked fixed finding is abandoned: the journal gains both, one open and one fixed, in the same commit as the cursor, and no earlier entry changes. A fix that only the driver's draft claims is kept as open. An unreadable return falls back to the draft, all open, and fr says so. A crash between the writes leaves either all or nothing. Doing it twice adds nothing twice. The next brief gives the next free number per grammar and per lens, counting returns that are in no journal yet.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: the rule texts in run/review_return.py and lenses/review.py take the number; the abandon writes through the record engine's own atomic path. Commit.
+- number: 2
+  title: A finding that comes back is one finding (R16)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED. A return with `(same as p1-r2)` and a journal entry with `same-as=p1-r2`: `effective_finding_states` gives the old one the new one's state, through a chain of links too; `ends_of`, `unaccounted`, close-out and the PR body show and file one. Refused: a link the reviewer did not return, one that the journal leaves out, one to a missing or later finding, to itself or in a ring, or into another journal, and any link where the return cannot be read. A reissued review does not resolve while an earlier open finding has neither a link nor a `prior-findings` line; that line closes it as fixed, and only the reviewer's own return can do so. The reissued brief lists the earlier findings with their states.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: journal kind at 7 and record kind at 15 with their migrations and frozen shapes, the fold, the readers. Refactor: one function says which findings are superseded, and every reader asks it. Commit.
+- number: 3
+  title: One procedure in the skills, the briefs and the docs (R17)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      plugins/super-fr/skills/fr-goal/SKILL.md, only in sections 6 and 7a, and fr-debugging's review step: the fix check, the three rounds, the question at the limit, who counts, what a reissue keeps. "Fixes are not re-reviewed" goes. Mind the skill's line limit. Then scripts/sync-opencode.py and scripts/sync-hermes.py. The same in docs/explainers/01-fr-goal.md, docs/explainers/fr-debugging.md, docs/review-lenses.md and docs/reference/workflow-shapes.md, and the comments in the shipped workflow manifests that describe a review, with scripts/sync-defaults-data.py. AGENTS.md gets the new module and versions in a few lines. Run `fr docs check` and stamp only pages that are still true. Commit.
+  - id: P2.T3.S2
+    text: |-
+      tests/scenarios/review-reissue-lineage.sh and review-one-procedure.sh with their tests in tests/integration/test_scenarios.py; run those. The second compares what the installed skills say with what the brief and the refusal print: the command, the number of rounds and who counts. Set the levels of the two rows. Add the change fragment where this repo's placement keeps it (change.yaml, bump: minor). ruff format, ruff check, mypy, then the fast tier. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

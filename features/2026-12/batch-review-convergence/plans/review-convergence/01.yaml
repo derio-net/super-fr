@@ -1,0 +1,152 @@
+schema_version: 2
+phase:
+  number: 1
+  title: A checked fix keeps the review open, for three rounds (R1 to R13, R18)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - review-fix-check-resolves
+  - review-unrelated-change-voids
+  - review-rounds-end-with-the-operator
+  - review-who-counts-before-dispatch
+  - review-upgrade-keeps-runs
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/run/*.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/lenses/*.py
+  - packages/fr/src/fr/git_policy/ask.py
+  - packages/fr/src/fr/journal/*.py
+  - packages/fr/src/fr/record/*.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/commands/*.py
+  - tests/*
+  - docs/reference/cli.md
+  - README.md
+  estimate_lines: 2600
+tasks:
+- number: 1
+  title: Real resumed agents in the fixtures, and what fr reads from them (R11, R12)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Smoke first: run tests/unit/test_run_evidence.py and tests/unit/test_solo_stops.py green, unchanged. Then capture, never construct. omp: the driver's own session file is `$PI_SESSION_FILE`; its child `SpecReview1` was sent back to work with a message and answered twice, so its file and the parent's records of the spawn and of the message are the real thing. Claude Code: transcripts under ~/.claude/projects hold `SendMessage` calls to a subagent; pick one where the subagent answered again. Cut each to the records that matter, redact per .claude/rules/third-party-privacy.md (home paths, user names, hosts, other repos), keep the shape, and write beside each a note saying where it came from, the harness version and what was cut. If one harness has no usable resume, add no fixture for it: that harness then offers fresh agents only.
+  - id: P1.T1.S2
+    text: |-
+      RED, in a new tests/unit/test_agent_answers.py over those fixtures and the OpenCode ones: the new question of `ObservedSession` gives each answer of one agent since a moment with its time, the second answer apart from the first; an unreadable session gives None, never an empty list; an agent still at work gives no answer; `ChildDispatch.first_started` is the first dispatch also when OpenCode records a resume as another dispatch of the same child.
+  - id: P1.T1.S3
+    text: |-
+      GREEN in run/observed.py, run/omp_store.py and run/telemetry.py. One table says for which harness a resume can be read, and a test ties each entry in it to a fixture file, so that support cannot be claimed without one. Refactor: the three backends share the reading of "text after a moment" where their stores allow it. Commit.
+- number: 2
+  title: The checked commit, and who reads it (R1, R2, R18)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_fix_check.py. `Ticket.checked_head` and `checked_tree` are the ticket's own without rounds, stay so while a round is pending, and move when it is answered. `product_changed`, `followup.reviewed_product` and `followup.pinned` follow them, with a debug run that went through a fix check and then passes `deliver` and the ops gate's `review_covers`. A version 14 cursor held in a review loads, migrates by its stamp alone and resolves; the frozen earlier shapes still parse.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: the events `fix-check` and `fix-checked` in run/model.py, the two properties, the run kind at 15 with its migration per .claude/rules/artifact-versioning.md. grep every reader of `code_tree` and `product_head` of a ticket and decide each one; list them in the step record. Commit.
+- number: 3
+  title: Opening a round and reading its return (R1 to R5, R9, R10)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED for `fr run fix-check`, each case on the phase review, the lens review and the debugging review. It opens a round for a returned finding and prints the brief; it refuses uncommitted code, an id nobody returned, a stale ticket or revision, a moved input, a changed contract, no code change at all, and a review with no ticket. Run again for the same commits it prints the same round; with newer commits and no answer it replaces the round and does not count it.
+  - id: P1.T3.S2
+    text: |-
+      RED for the return. It resolves when the named findings are fixed and the files given are exactly the changed ones. Each of these is refused by name and writes nothing: a missing or doubled finding line, a file given to nobody, a file that did not change, a deleted, a renamed (both names) and a mode-only change left out, `unrelated` naming a file, a merge from main, a commit after the last round, a block for other commits, a malformed block, two checkers that differ, no block at all while the record claims a fix, a finding recorded as fixed that the checker left open, a new `in` finding left open. Uncommitted files at the resolve are refused as today and never enter the comparison of two commits. A refused command leaves the cursor byte for byte as it was. A lens that the fix makes necessary is still owed.
+  - id: P1.T3.S3
+    text: |-
+      GREEN: run/fix_check.py (the writer, the block's parser, the check of a return, the brief), `changed_code_paths` with an end commit in run/code_tree.py, `authorize` in run/returns.py settling a pending round before its refusal, whose text names both ways on, the derived `fix_checks` witness beside `unobserved`, and the thin command in commands/run_cmd.py. fr/run imports no typer and no console. Watch the line budget of run_cmd.py: new logic goes to fix_check.py. Refactor what review.py and lenses.py then hold twice. Commit.
+- number: 4
+  title: Who may review and who may check (R10 to R13)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED. A whole review refuses a resumed agent on every harness, OpenCode included. A fix check accepts a fresh agent dispatched after the round opened, and a resumed first reviewer or earlier checker of the same review with a new answer. It refuses the phase's implementer, any phase executor, an agent that was sent to write the fix, resumed or not, an old answer, a resumed reviewer whose transcript shows any activity between its last answer and the opening of the round, and a resumed agent where the harness has no fixture. The four refusals of R13 differ and each names its next step. Each review brief and the fix-check brief says who counts on the harness at hand, before anything is dispatched.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: one function builds the refusals for run/evidence/review.py and run/fix_check.py; the briefs in run/brief.py and lenses/review.py carry the sentence. Commit.
+- number: 5
+  title: The limit and the operator's answer (R6 to R8)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED. Three rounds pass and a fourth is asked for: refused, nothing written, the open findings, a request id and the two exact options printed. The same when `advance` or `advance --redispatch` would issue a review over changed code after three rounds, also after abandoning. A reviewer lost over unchanged code costs nothing, and a completed review starts the count anew. `One more round` allows exactly one, after which what is open is marked without a second question. `Mark follow-ups` marks, and is refused while the code is not the checked commit's. An answer to another request, before the request, or with other findings does not count. With no readable session one more round goes ahead once with a warning, a second is refused, and marking is refused.
+  - id: P1.T5.S2
+    text: |-
+      RED for what follows the marking: the review resolves, its own journal holds the decision and the out-of-scope records, for the debug journal too; `journal-check` and `deliver` pass without filing; the PR body lists the findings first as known open defects; close-out files one issue for each and defers it.
+  - id: P1.T5.S3
+    text: |-
+      GREEN: `rounds_used` and `MAX_ROUNDS` in run/fix_check.py, the check in run/tickets.py before a review is issued, one more kind in git_policy/ask.py, `unaccounted` and the PR body in record/pr_body.py. Refactor: what run/leftovers.py and this share of asking lives once. Commit.
+- number: 6
+  title: The installed walk of the first half
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      tests/scenarios/review-fix-check.sh, review-fix-check-refused.sh, review-rounds-limit.sh, review-resumed-reviewer.sh and review-upgrade-in-flight.sh for the installed fr, with sessions laid out under the scenario's HOME by one shared helper. Each has its test in tests/integration/test_scenarios.py; run those. Set the levels of the five acceptance rows. Regenerate the CLI reference and README tables with scripts/sync-readme.py. ruff format, ruff check, mypy, then the fast tier. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
