@@ -125,8 +125,10 @@ steps:
           reviewer: DriverTruthRenewedReview
           findings: fix-settings,fix-ci-none,fix-leftovers,fix-backfill-test,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,fix-ci-tests
   deliver:
-    state: running
-    at: '2026-12-26T20:58:40+00:00'
+    state: done
+    at: '2026-12-26T21:02:28+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2268
     units:
       step/deliver:
         attempts:
@@ -176,8 +178,17 @@ steps:
             predecessor: f3c6707c7081cd36f166e7f3c37b48b63ed9099bca11360bad039847ccb7bfaf
             revision: 989e65bb767687997829faa00eca32cf22abc5baed90c9112e68d625ae0d1ad4
             transitions: []
+            receipt: 51ffbfb820eb1095b5be0952174d9846d3e3f47c259007205bb88d499d79af96
+            results: {}
           harness: omp
           session: 3e2f350b-3112-4e44-8146-85750899ff8b
+          returned: '2026-12-26T21:00:47+00:00'
+          outcome: done
+        evidence:
+          tests: ci:144472e0b2130fab4027b09c02f708b7e815da48+c7cc3dd6709d58474369a8737086fbefc87b45fe;proof=c5fe97f7ac739f2d0447dd846f037e58889d0c81.daf67a97af5c08acb93c8be58f1a623a5eb5a488872eedbd14d85808bfe9f923;tree=ffa5d240c15e23c77d2fe5d54be5c5053b0ae255f12e28f250b7f70e20539b13
+          docs: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb:4b65b171951e12dbe83bb17d7877be9ac4862e4b0228cd4eaadeec1307f1d56f
+          tester-pre: none:72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+          settle: managed
 reshape_history:
 - workflow: fr-debugging@2
   cursor: deliver
