@@ -205,3 +205,8 @@ local_ci_none dropped every failure of Checkout.at and origin_repo.
 ### d-r15-resolved · finding [fixed] · resolves d-r15: A clone git failed to name leaves the board silent about ci none
 
 a6fc6f52aa: only no clone and no origin remote are silent; any other failure is a note.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16 created=2026-12-26T19:35:50+00:00 state=open review_scope=in -->
+### d-r16 · finding [open] (reviewer: in scope) · Following the broken-ref refusal can drop the ask hold
+
+It named only the first broken ref. With a second one the fetch still failed after main was deleted, and origin/develop became the default.
