@@ -60,7 +60,60 @@ steps:
           returned: '2026-12-26T11:12:28+00:00'
           outcome: done
   spec-review:
-    state: pending
+    state: running
+    at: '2026-12-26T11:13:32+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-26T11:13:32+00:00'
+          ticket:
+            id: 643bf1f3db58e961c967acf38e9f9f92a9dcb531c670d2407a1e8280f1cb51a1
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-only-operator-approves
+            station: reviewer
+            terms:
+              step: spec-review
+              kind: agent
+              agent: super-fr:fr-spec-reviewer
+              tier: hard
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - journal:spec
+              - acceptance
+              - spec:edit
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-only-operator-approves
+            effect: agent
+            inputs:
+              spec: 49eca5411afed9fddb6379c62ca434befa946ca0f22ec275963baabd01616549
+            product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
+            code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
+            changes: []
+            predecessor: 1207cf3fa5de0fd8225f14ff27906dae05b44f1ce511d2e829346908eb02ac8f
+            revision: 5af825d92a42303ce5606d0e4e1fa29ce4924a39cabcbd2d510a5ca27219340e
+            transitions: []
+          agent_type: super-fr:fr-spec-reviewer
+          harness: omp
+          tier: hard
+          bound: anthropic/claude-opus-5-5
+          session: 57e5a845-1af2-4e24-aabe-305f339d7c15
   plan:
     state: pending
   plan-review:
