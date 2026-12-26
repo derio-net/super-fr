@@ -3,7 +3,7 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2026-12-26T09:32:20+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-26T09:32:31+00:00'
+    state: done
+    at: '2026-12-26T09:33:34+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-landing-evidence--landing-evidence'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 6fc4ea9ee32634c3a4f856d720b7fd4bc17a965d1a409ab55e11066152f6b5db
             revision: 4aee9d7675e6e256fa4624b70b8daa87fb4f41d5a37c6a81a03e843e52611159
             transitions: []
+            receipt: 524b52cf5db7dc50a09f2d00b3082adca600fa556e8389a32fa346d0acc9b19b
+            results: {}
+          returned: '2026-12-26T09:33:34+00:00'
+          outcome: done
   implement:
     state: pending
     members:
