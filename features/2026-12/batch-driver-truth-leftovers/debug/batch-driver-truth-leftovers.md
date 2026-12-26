@@ -150,3 +150,8 @@ f111915ffe: a branch git passed over is looked for on disk before another is tak
 ### d-r10 · finding [open] (reviewer: in scope) · A damaged or unreadable .git reads as no repository
 
 git says not a git repository of an unreadable HEAD, refs, objects or .git too, so the settings fell back to the defaults, and quiet.py remembered that no switch was there.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-26T18:38:28+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: A damaged or unreadable .git reads as no repository
+
+f111915ffe: a .git that holds a repository's parts, or that cannot be listed, refuses; one above a ceiling still counts for nothing.
