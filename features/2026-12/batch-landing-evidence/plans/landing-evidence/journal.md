@@ -366,3 +366,67 @@ BaselineRecord.runs. test_two_passes_over_a_two_run_branch_say_the_same_gate_hel
 ### p1-fork-landing-resolved · finding [fixed] · resolves p1-fork-landing: Under the REST client a merged PR from a fork reaches the landing path by its branch name (phase 1)
 
 test_a_pr_from_another_repository_is_a_reason_that_may_pass
+
+<!-- fr:journal kind=decision scope=plan id=p2-evidence-reader-in-baseline created=2026-12-26T15:11:26+00:00 phase=2 -->
+### p2-evidence-reader-in-baseline · decision · What a landing holds is read by baseline.landed_evidence; the walk part is acceptance.walks.view_walks, shared with the DevOps pin (phase 2)
+
+`landed_evidence(checkout, view, baseline, branch=, spec=, plan=)` answers `Evidence(walks,
+outcomes, op_entries)`. Under quiet and stealth the walks come from `view_walks` over the view
+moved to the baseline commit (`replace(view, ref=commit)`, so an old-layout commit is read
+through its conversion), every feature's fragments with `after-merge/` included and an
+unreadable `after-merge/` fragment skipped; `ops/placement._pin_walks` now calls the same
+function and keeps its own refusal. Under `repo` the fragments and journals are read at the
+merge commit. Journals: the run's own spec and plan journals at the commit (live and archived,
+by `view.snapshot`), then its feature's `after-merge/` ones (`view.ledger`). Every failure is a
+`TriageError`, so the ledger is unreadable and the gate held with the reason.
+
+<!-- fr:journal kind=decision scope=plan id=p2-owed-is-the-latest-entry-still-owed created=2026-12-26T15:11:26+00:00 phase=2 -->
+### p2-owed-is-the-latest-entry-still-owed · decision · An outcome still owed at the landing is the latest entry of a step whose effective kind there is not discovery (phase 2)
+
+The spec-journal ids are excluded except, for each Test Plan step, the latest outcome entry
+when `fold_step_outcomes` at the baseline reads it owed (`effective_step_entries`). So a later
+resolution record of that entry, or a later `test-plan-step-<n>-<k>`, counts; an owed entry
+settled before the landing is excluded with its settlement. Op evidence has no owed case: a
+later op record is always a new entry, so every plan-journal id at the baseline is excluded.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-awaiting-row-covered-by-the-quiet-pass-case created=2026-12-26T15:11:26+00:00 phase=2 -->
+### p2-awaiting-row-covered-by-the-quiet-pass-case · discovery · The quiet pass case goes through Exit.awaiting, so a walk after the landing that waits for its own gate's label still passes (phase 2)
+
+A walk recorded in the run's own `after-merge/` waits for `gate:tester-passed`; with the ledger
+reading `exit_.gated_rows` instead of `exit_.awaiting.get(...)` the quiet cases of
+`test_the_same_person_recording_both_after_the_landing_passes_it` and
+`test_an_outcome_owed_at_the_landing_and_settled_after_it_passes` fail (checked by mutation),
+so they cover that path with the exclusion in place.
+
+<!-- fr:journal kind=finding scope=plan id=p2-rows-unwalked-by-the-exclusion-plan-no-gate-held created=2026-12-26T15:11:26+00:00 phase=2 state=open review_scope=in -->
+### p2-rows-unwalked-by-the-exclusion-plan-no-gate-held · finding [open] (reviewer: in scope) · A gate whose rows read walked only before the merge now plans no gate-held line, only awaiting-live labels (phase 2)
+
+With the exclusion such rows read not walked, and `pr_gates.gate_actions` plans nothing for a
+gate with an unwalked row (as for any gate still waiting for its walk): the blockers that name
+the rows and steps are in `LedgerRead.blockers`, and the open issues get `fr:awaiting-live`,
+but no `gate-held` line is printed. The spec's "What the operator sees" says such a gate "is
+reported as held, with the rows and steps it still needs"; the plan's steps change no
+`pr_gates` code, so this phase left it. Reporting it would need `gate_actions` to tell a row
+walked before the landing from one never walked (a flag on `GatedRow`).
+
+<!-- fr:journal kind=finding scope=plan id=p2-rows-unwalked-by-the-exclusion-plan-no-gate-held-resolved created=2026-12-26T15:11:26+00:00 phase=2 state=fixed resolves=p2-rows-unwalked-by-the-exclusion-plan-no-gate-held -->
+### p2-rows-unwalked-by-the-exclusion-plan-no-gate-held-resolved · finding [fixed] · resolves p2-rows-unwalked-by-the-exclusion-plan-no-gate-held: A gate whose rows read walked only before the merge now plans no gate-held line, only awaiting-live labels (phase 2)
+
+`GatedRow.walked_before` (set only by a read with a landing baseline) marks a row that would
+read walked but for what the landing held; `pr_gates.gate_actions` plans one `gate-held`
+naming those rows, the blockers and the walker when every row of the gate is walked or
+walked only before, and stays silent when one was never walked. Tests:
+test_triage_pr_gates.py::test_rows_walked_only_before_the_landing_plan_one_gate_held_naming_them,
+::test_a_row_never_walked_keeps_a_gate_with_rows_walked_before_silent, and on both routes
+and every landing test_triage_landing_gates.py::test_a_walk_and_an_outcome_the_pr_brought_hold_the_gate
+and ::test_a_row_never_walked_plans_nothing (commit e8e57a5b17).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-26T15:11:26+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+Read view_walks, _pin_walks and landed_evidence after green: the DevOps pin and the ledger now share one walk reader with its one after-merge exception, and each caller only turns AcceptanceError into its own refusal; the journal reads share _journal_at. The one later change, branching on PlacementView instead of the placement name, came from mypy and is in the T2 refactor commit.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-26T15:11:26+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+Docs, AGENTS.md and the change fragment only, no code: each page says the new rule once, in the paragraph that already says what the driver reads at the landing.
