@@ -234,6 +234,55 @@ def test_opencode_an_unreadable_store_gives_none(tmp_path: Path) -> None:
     assert view.answers("ses_gen1", _oc(-1)) is None
 
 
+def test_opencode_children_carry_their_answers_and_calls(tmp_path: Path) -> None:
+    by_id = {c.agent_id: c for c in _opencode(_resumed_db(tmp_path)).children() or []}
+    child = by_id["ses_gen1"]
+    assert child.first_started == _oc(130_000)
+    assert [a.text.splitlines()[0] for a in child.answers or []] == ["Reviewed phase 2."]
+    assert child.calls is not None
+
+
+# --- every child, read once ----------------------------------------------------------
+
+
+def test_a_view_reads_the_session_and_each_child_once(tmp_path: Path, monkeypatch) -> None:
+    from fr.run import telemetry
+
+    read: list[str] = []
+    real = telemetry._read_records
+    monkeypatch.setattr(telemetry, "_read_records", lambda p: (read.append(p.name), real(p))[1])
+    for home, lay_out, agent in (
+        (tmp_path / "omp", lay_out_omp, "SpecReview1"),
+        (tmp_path / "claude", lay_out_claude, CLAUDE_AGENT),
+    ):
+        read.clear()
+        view = lay_out(home)
+        for _ in range(3):
+            (child,) = view.children() or []
+            assert child.answers == view.answers(agent, EPOCH) and len(child.answers or []) == 2
+            assert [child.dispatch] == view.dispatches(EPOCH)
+        assert len(read) == 2, read
+
+
+def test_the_calls_of_a_child_are_its_own_tool_calls(tmp_path: Path) -> None:
+    (omp,) = lay_out_omp(tmp_path / "omp").children() or []
+    assert {c.tool for c in omp.calls or []} == {"read"}
+    (claude,) = lay_out_claude(tmp_path / "claude").children() or []
+    calls = [c for c in claude.calls or [] if c.tool == "Bash"]
+    assert len(calls) == 2 and "command" in calls[0].input and calls[0].at is not None
+
+
+def test_a_child_whose_transcript_is_gone_is_listed_unreadable(tmp_path: Path) -> None:
+    omp = lay_out_omp(tmp_path / "omp")
+    (tmp_path / "omp" / OMP_STEM / "SpecReview1.jsonl").unlink()
+    claude = lay_out_claude(tmp_path / "claude")
+    observed_child(claude.transcript).unlink()
+    for view, agent in ((omp, "SpecReview1"), (claude, CLAUDE_AGENT)):
+        (child,) = view.children() or []
+        assert (child.agent_id, child.answers, child.calls) == (agent, None, None)
+        assert child.first_started is not None
+
+
 # --- the table of harnesses whose resume fr reads ----------------------------------
 
 LAID_OUT = {

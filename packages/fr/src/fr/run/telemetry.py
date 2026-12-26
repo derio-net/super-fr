@@ -385,6 +385,30 @@ def attribute_dispatches(
     return dispatches
 
 
+def launched_agents(
+    records: list[dict[str, Any]],
+) -> dict[str, tuple[str | None, _dt.datetime | None, str]]:
+    """`agent id -> (agent type, when, tool_use id)` of every subagent the orchestrator stream
+    itself says it launched (`toolUseResult.agentId` of the launch's result): what still names
+    a child whose own transcript is gone, which `attribute_dispatches` cannot list."""
+    calls = {str(block.get("id")): (stamp, block) for stamp, block in _tool_uses(records)}
+    found: dict[str, tuple[str | None, _dt.datetime | None, str]] = {}
+    for record in records:
+        result, message = record.get("toolUseResult"), record.get("message")
+        agent = result.get("agentId") if isinstance(result, Mapping) else None
+        content = message.get("content") if isinstance(message, Mapping) else None
+        if not isinstance(agent, str) or not agent or not isinstance(content, list):
+            continue
+        for block in content:
+            call = calls.get(str(block.get("tool_use_id"))) if isinstance(block, Mapping) else None
+            if call is not None:
+                given = call[1].get("input")
+                kind = given.get("subagent_type") if isinstance(given, Mapping) else None
+                kind = kind if isinstance(kind, str) else None
+                found.setdefault(agent, (kind, call[0], str(block.get("tool_use_id"))))
+    return found
+
+
 def dispatch_results(records: list[dict[str, Any]]) -> dict[str, str]:
     """`tool_use id -> text` of every main-thread `tool_result` in an
     orchestrator stream: what the orchestrator RECEIVED for each call, its text
