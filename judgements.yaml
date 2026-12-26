@@ -35539,6 +35539,13 @@ batches:
     run: 2026-11-18-feat-batch-consumer-delivery
     archive: chore/closeout-2026-11-25-2
     archived: 0
+  - kind: closeout
+    at: '2026-12-26T16:28:54.447757Z'
+    runner: herdr
+    handle: w3N:p3
+    run: 2026-11-18-feat-batch-consumer-delivery
+    archive: chore/closeout-2026-11-25-2
+    archived: 0
 - id: docs-wording
   title: Docs, help and skill wording sweep
   ids:
@@ -48917,6 +48924,13 @@ batches:
     run: 2026-11-30-feat-batch-opencode-child-guard
     archive: chore/closeout-2026-12-02-4
     archived: 0
+  - kind: closeout
+    at: '2026-12-26T16:29:00.423639Z'
+    runner: herdr
+    handle: w45:pD
+    run: 2026-11-30-feat-batch-opencode-child-guard
+    archive: chore/closeout-2026-12-02-4
+    archived: 0
 - id: forge-text-redaction
   title: 'Forge text stays private: Gitea tokens and auth headers redacted, hidden characters stripped,
     origins and export respect visibility'
@@ -51572,6 +51586,19 @@ batches:
     pr: 2260
     head: 447ce53c85a3a96ed270768b41e8f62bded52038
     patch_id: 9c4a67e057aace54cbe2daf88c5cfcf2d27b1a61
+  - kind: closeout
+    at: '2026-12-26T16:29:26.849420Z'
+    runner: hand
+    handle: fr closeout feature 2026-12-batch-session-evidence
+    archived: 0
+  - kind: claims_released
+    at: '2026-12-26T16:30:14.370821Z'
+    keys:
+    - super-fr#1574
+    - super-fr#1768
+    - super-fr#1908
+    - super-fr#2040
+    - super-fr#2259
 - id: landing-evidence
   title: A gate is judged by the evidence of the commit that landed
   ids:
@@ -51737,6 +51764,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-26T16:29:37.272686Z'
+    runner: herdr-core
+    handle: t1n4
+    branch: feat/batch-review-convergence
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
@@ -56574,6 +56607,9 @@ queues:
   - kind: train_end
     at: '2026-12-26T16:22:54.125028Z'
     detail: 'the train ends: landed session-evidence'
+  - kind: queue_merged
+    at: '2026-12-26T16:28:21.478946Z'
+    main: c7cc3dd6709d58474369a8737086fbefc87b45fe
 queue_requests:
 - kind: queue_add
   at: '2026-11-27T15:25:05.595235Z'
