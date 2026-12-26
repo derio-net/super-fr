@@ -756,3 +756,8 @@ Same on main, and no part of this change; found when this step was refused. To a
 ### p2-r1-resolved-3 · finding [fixed] · resolves p2-r1: The lock file is opened write-only, so on Linux NFSv4 the shared move lock always fails with EBADF and triage commands refuse on a filesystem that can lock
 
 The operator asked for the fix in this PR: the lock file is opened for reading and writing.
+
+<!-- fr:journal kind=finding scope=plan id=fw-omp-batch-dispatch-resolved-2 created=2026-12-26T06:51:00+00:00 state=open resolves=fw-omp-batch-dispatch out_of_scope=true answered_by=operator -->
+### fw-omp-batch-dispatch-resolved-2 · finding [out-of-scope] · resolves fw-omp-batch-dispatch: On omp fr sees only a reviewer dispatched alone: a task call with several tasks prints another line than _SPAWNED in run/omp_store.py reads, so their review is refused as never dispatched
+
+The operator: file a follow-up issue, leave this PR as it is.
