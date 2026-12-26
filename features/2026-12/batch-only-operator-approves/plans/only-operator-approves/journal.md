@@ -990,3 +990,78 @@ fr-acceptance.md is edited and links to the rule.
 ### phase2-round-27-resolved · finding [fixed] · resolves phase2-round-27: fr-writer-trust.md dropped the open-risk note and neither it nor fr-exit-gates.md says a login with write access can also write the gate-pass comment by hand (phase 2)
 
 Both pages say that this stops a careless swap, not a login with write access that also writes the comment.
+
+<!-- fr:journal kind=decision scope=plan id=ooa3-matcher-is-a-lexer created=2026-12-26T18:28:13+00:00 phase=3 -->
+### ooa3-matcher-is-a-lexer · decision · The matcher is a small shell lexer, POSIX awk on the bash side and TypeScript in the core, held equal by tests/fixtures/approval-commands.json (phase 3)
+
+Words after quote removal, split into simple commands at separators, brackets, `$(` and
+backticks; redirection targets dropped; a comment ends at its line. A heredoc's body is
+judged only when a shell in its pipeline reads it (`bash <<EOF`, `cat <<EOF | sh`), so a body
+written to a file passes. The command word is found past assignments, reserved words,
+wrappers (env, command, xargs, sudo, timeout, nohup, ...) and `uv run`; `command -v` is a
+lookup. `sh -c STR` and `fr isolation exec -- STR` are judged again on STR (depth 4), and a
+`--` puts the next word at command position. A command that holds none of merge, ready,
+label, enqueue, approved, passed or fr-queue costs no awk. The awk program runs on macOS's
+awk under bash 3.2 and on gawk (tested here); mawk, CI's Linux awk, was not run locally.
+
+<!-- fr:journal kind=decision scope=plan id=ooa3-who-is-on-a-run created=2026-12-26T18:28:13+00:00 phase=3 -->
+### ooa3-who-is-on-a-run · decision · A session works on a run when it, or an ancestor (OpenCode, omp), is bound to a workspace that exists or holds a sentinel with a repo; unreadable state allows (phase 3)
+
+The binding names the workspace; a sentinel names the first workspace it lists that exists,
+else its repo. Claude Code's subagent carries its session's id. The Hermes guard refuses
+inside a valid marker's workspace (after a leading cd too) and, like the other Hermes hooks,
+refuses when the hook itself is broken (no library, no parser, a payload that is not JSON);
+no git allows. omp's `user_bash` is never judged by it.
+
+<!-- fr:journal kind=discovery scope=plan id=ooa3-shared-reads created=2026-12-26T18:28:13+00:00 phase=3 -->
+### ooa3-shared-reads · discovery · fr_sentinel_of, fr_bound_worktree and fr_effective_dir moved into the decision library; the Hermes shell guard now resolves a relative leading cd against the payload's cwd and reads only the first line (phase 3)
+
+The Claude isolation guard, the push guard and the idle guard read the sentinel and the
+binding through the library now. hermes/fr-isolation-guard.sh used the hook process's own
+directory for a relative `cd x && ...` and glued every line's `cd` target together; it now
+does what the Claude guard does. fr_effective_dir uses sed's line address, not head: the
+Hermes no-jq PATH test has no head.
+
+<!-- fr:journal kind=decision scope=plan id=ooa3-text-check-scope created=2026-12-26T18:28:13+00:00 phase=3 -->
+### ooa3-text-check-scope · decision · The text check also covers removing a gate's hold, skips one-token literals and bare command templates, and lists four operator board actions (phase 3)
+
+R10 names merge, ready and adding the labels; the design's pass_spelling fix is about a hold
+removed by hand, so removal is checked too. A literal that is one token (a route, a mutation
+name) or starts with gh/glab/tea (hostclient's command tables, approval.ts's matched names)
+tells nobody to run it. readiness.py's three next actions and views.py's need label are the
+operator's board lanes; each is listed by exact text, and the test fails if one goes stale.
+Messages reworded to name the operator: ops/gate.py (five), ci_request.py, labels.pass_spelling,
+the --preapproved help, and fr-devops-gate's "you merge the PR by hand".
+
+<!-- fr:journal kind=discovery scope=plan id=ooa3-omp-gate-timeout created=2026-12-26T18:28:13+00:00 phase=3 -->
+### ooa3-omp-gate-timeout · discovery · fr-omp-extension's gate.test 'spaced, listed-looking and quoted names' timed out once at 5 s under the host's load and passes alone (phase 3)
+
+Seen once in a full `bun test` of the extension while the host was loaded; rerun alone it
+passed in 2 s. Unrelated to this phase's code.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-26T18:28:13+00:00 phase=3 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: The landing order now needs `git fetch --tags origin`, so in an ops container without git credentials (an SSH origin) `fr ops apply --run` refuses every planless post-merge op, though the earlier passes count (phase 3)
+
+ops/order.py `order_window` reads `release_facts.final_since_held`: `final_since`, else, when
+`git fetch --tags origin` fails, the last final tag the clone holds, with why the fetch
+failed (`OrderWindow.unfetched`). `earlier_open` refuses only when there is no final at all
+after a failed fetch and a pass-label list came back at `PASS_LIMIT` for an instance whose
+environment holds a final. Tests in test_gate_pass_readers.py: an unreachable origin with no
+tag and then a local v1.0.0 (and an rc) gives the local final's commit time; with no final
+and no fetch a short list is judged, a cut one refuses naming the fetch error, and one at an
+environment that holds no final is judged.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-26T18:28:13+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the lexer is one function per engine and the shared table holds them equal; the prefilter and the refusal text were factored while going green, so nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-26T18:28:13+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+the message fixes are one-sentence rewordings and the check's helpers (literal extraction, sentence split) are each used once; nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t4 created=2026-12-26T18:28:13+00:00 phase=3 -->
+### no-refactor-p3-t4 · discovery · no-refactor-because P3.T4 (phase 3)
+
+the scenario reuses drive.ts for omp and adds one small OpenCode driver; the docs point to one section in merge-protection.md instead of repeating it; nothing was left to clean
