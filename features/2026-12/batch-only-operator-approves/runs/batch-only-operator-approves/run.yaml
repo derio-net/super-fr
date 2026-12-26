@@ -3,7 +3,7 @@ run: 2026-12-batch-only-operator-approves
 workflow: fr-goal@2
 branch: feat/batch-only-operator-approves
 started: '2026-12-26T09:10:44+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -186,8 +186,12 @@ steps:
           returned: '2026-12-26T11:38:19+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-26T11:38:51+00:00'
+    state: done
+    at: '2026-12-26T11:41:15+00:00'
+    exit: 0
+    stdout: "[warn] plan label \n'plan:2026-12-batch-only-operator-approves--only-operator-approves'\
+      \ is 65 chars \n(>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug (rework\nsuffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -232,6 +236,10 @@ steps:
             predecessor: 216b433bb247a8b8a67dda0bcebeb321aedf6368356a6e2cf0b017bfcbe2f042
             revision: 0e07c8e2db567c1de9eb536ed9eb61e7f1ac20fc5f74acea43bb693d60b0f5d5
             transitions: []
+            receipt: 9c7d73cc5aa4f86247f8ee1df38eb4048d51c4da19d58ce258fb36720158a226
+            results: {}
+          returned: '2026-12-26T11:41:15+00:00'
+          outcome: done
   implement:
     state: pending
     members:
