@@ -24,7 +24,7 @@ from fr.issue_relations import (
     QualifiedIssue,
     child_close_verdict,
 )
-from fr.placement.pushlog import PushLogCutError
+from fr.placement.pushlog import PushLogCutError, PushLogReadError
 from fr.triage.timestamps import parse_aware
 
 FORGE_PARITY_ISSUE = "gh#611"
@@ -147,8 +147,8 @@ def _activity_entries(
     """The entries of a repository activity log, newest first, ending after the branch's
     creation. *fetch(cursor)* answers one page and the cursor of the next, None on the
     last; a page is read only when the caller goes past the one before. Raises
-    `PushLogCutError` on a page or a cursor seen twice, an entry that is no object, an end
-    with no creation, or more than `ACTIVITY_PAGE_CAP` pages."""
+    `PushLogCutError` on a page or a cursor seen twice, an end with no creation, or more than
+    `ACTIVITY_PAGE_CAP` pages; `PushLogReadError` on a page that is no list of entries."""
     cursors: set[str | None] = set()
     firsts: set[Any] = set()
     cursor: str | None = None
@@ -157,13 +157,13 @@ def _activity_entries(
             raise PushLogCutError("the log hands out a cursor twice")
         cursors.add(cursor)
         items, following = fetch(cursor)
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise PushLogReadError("a page of the log is no list of entries")
         first_id = items[0].get("id") if items and isinstance(items[0], dict) else None
         if first_id is not None and first_id in firsts:
             raise PushLogCutError("the log hands out a page twice")
         firsts.add(first_id)
         for item in items:
-            if not isinstance(item, dict):
-                raise PushLogCutError("an entry of the log is no object")
             yield item
             if item.get("activity_type") == "branch_creation":
                 return
@@ -202,7 +202,7 @@ def head_changes_of(
                 seen.append(HeadChange(stamp, before, after, _ACTIVITY_KINDS[kind]))
             if at <= created or kind == "branch_creation":
                 return seen[::-1]
-    except PushLogCutError:
+    except PushLogCutError, PushLogReadError:
         return None
     return None
 

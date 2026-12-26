@@ -111,3 +111,19 @@ def test_an_older_time_reads_further_and_a_newer_one_reads_nothing() -> None:
     assert pulled == LOG[:2]  # a newer time reads nothing
     assert log.at("2026-12-20T10:30:00Z", C) == At(A)
     assert pulled == LOG  # one more move, nothing read twice
+
+
+def test_a_cut_is_final_only_when_the_log_holds_the_fetched_tip() -> None:
+    """p1-r7: an empty log, or one that lags behind the fetched tip, may yet be read whole."""
+    _untold(PushLog(_cut([], PushLogCutError("no creation"))).at("2026-12-20T10:30:00Z", C), False)
+    _untold(PushLog([]).at("2026-12-20T10:30:00Z", C), False)
+    lagging = PushLog(_cut(LOG[1:2], PushLogCutError("cut")))
+    _untold(lagging.at("2026-12-20T10:30:00Z", C), False)
+    _untold(PushLog(_cut(LOG[:2], PushLogCutError("cut"))).at("2026-12-20T10:30:00Z", C), True)
+
+
+def test_the_lagging_reason_names_no_sha_that_moves() -> None:
+    """p1-r12: the once-only report is keyed on the reason, so it must not change as fr moves."""
+    one = _untold(PushLog(LOG).at("2026-12-20T11:30:00Z", D), False)
+    two = _untold(PushLog(LOG).at("2026-12-20T11:30:00Z", "e" * 40), False)
+    assert one == two and D[:12] not in one

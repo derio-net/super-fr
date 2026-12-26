@@ -21,8 +21,9 @@ _ZERO = "0" * 40
 
 class PushLogCutError(Exception):
     """The log cannot be followed further back: it ends with no creation of the branch,
-    hands out a page or a cursor twice, or runs past the page cap. No later read reaches
-    further, so what it cuts off can never be told."""
+    hands out a page or a cursor twice, or runs past the page cap. Once the log read so far
+    holds the fetched tip, no later read reaches further, so what it cuts off can never be
+    told; before that, the log may only lag."""
 
 
 class PushLogReadError(Exception):
@@ -58,7 +59,8 @@ class PushLog:
     def __init__(self, moves: Iterable[Move]) -> None:
         self._moves: Iterator[Move] = iter(moves)
         self._seen: list[tuple[datetime | None, Move]] = []
-        self._end: Untold | None = None  # why there are no more moves, once known
+        self._end: str | None = None  # why there are no more moves, once known
+        self._failed = False  # the read failed, rather than the log being cut
         self._created = False
 
     def _next(self) -> tuple[datetime | None, Move] | None:
@@ -68,13 +70,13 @@ class PushLog:
         try:
             move = next(self._moves)
         except StopIteration:
-            self._end = Untold("the push log ends with no creation of the branch", True)
+            self._end = "the push log ends with no creation of the branch"
             return None
         except PushLogCutError as exc:
-            self._end = Untold(f"the push log does not reach back to the merge ({exc})", True)
+            self._end = f"the push log does not reach back to the merge ({exc})"
             return None
         except PushLogReadError as exc:
-            self._end = Untold(f"the push log could not be read ({exc})", False)
+            self._end, self._failed = f"the push log could not be read ({exc})", True
             return None
         entry = (parse_aware(move.at), move)
         self._seen.append(entry)
@@ -96,7 +98,8 @@ class PushLog:
                 if self._created:
                     return Untold("the branch did not exist when the PR merged", True)
                 assert self._end is not None
-                return self._end
+                held = any(m.after == tip for _, m in self._seen)  # else the log may lag
+                return Untold(self._end, held and not self._failed)
             stamp, move = entry
             if stamp is None:
                 return Untold(f"the push log holds a time that cannot be read ({move.at!r})", False)
@@ -121,5 +124,5 @@ class PushLog:
                     False,
                 )
         if all(move.after != tip for move in moves):
-            return Untold(f"the push log does not yet hold the fetched tip {tip[:12]}", False)
+            return Untold("the push log does not yet hold the fetched tip", False)
         return At(moves[-1].after)

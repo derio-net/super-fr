@@ -1762,6 +1762,17 @@ def test_a_push_log_that_cannot_be_followed_is_cut() -> None:
         list(branch_moves_of(_pager([push])))
 
 
+@pytest.mark.parametrize("body", [{"message": "x"}, ["not an entry"]], ids=["object", "entry"])
+def test_a_malformed_push_log_is_a_read_that_may_pass(body: Any) -> None:
+    """p1-r7: a body that is no list of entries is a failed read, never a cut of the log."""
+    from fr.ghclient import branch_moves_of, head_changes_of
+    from fr.placement.pushlog import PushLogReadError
+
+    with pytest.raises(PushLogReadError):
+        list(branch_moves_of(lambda cursor: (body, None)))
+    assert head_changes_of(load(f"{R}/pulls/2078"), lambda cursor: (body, None)) is None
+
+
 @pytest.mark.parametrize("backend", ["glab", "tea"])
 def test_glab_and_tea_keep_no_branch_moves(backend: str) -> None:
     from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
