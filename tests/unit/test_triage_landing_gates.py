@@ -492,16 +492,37 @@ def _repo_commit_branch(repo: Path) -> None:
     git(repo, "checkout", "-q", "main")
 
 
+def _two_ops(repo: Path) -> None:
+    """A plan with a pre-merge op `k` and a post-merge op `m`, both closed on the PR's branch."""
+    from fr.ops.evidence import record_op
+
+    _with_op(repo)
+    (repo / KIND_DIRS["plan"] / "p" / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: pre-merge\n"
+        "  - id: m\n    summary: s\n    phase: post-merge\n"
+    )
+    journal_path(repo, "plan", "p").unlink()  # drop _with_op's record
+    for op, phase in (("k", "pre-merge"), ("m", "post-merge")):
+        record_op(repo, "p", op=op, result="attested", phase=phase, attested_by="operator")
+
+
 @ROUTES
 def test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename(
     route: str, quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Review p2-r2: the merge commit keeps the cursor, the fragment and the journals below
-    old artifact root; `main` renamed the root since."""
+    """Reviews p2-r2, p2-r15: the merge commit keeps the cursor, the fragment, the spec, the
+    plan and both journals below the old artifact root; `main` renamed the root since. Every
+    kind of evidence there is left out, and both of what belongs before the merge counts."""
     from fr.artifacts import root_rename
 
     _old_root_land(monkeypatch)
-    landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=RAN)
+
+    def extra(repo: Path) -> None:
+        _two_ops(repo)
+        append_journal_entry(journal_path(repo, "spec", "s"), "s", _step_2("n/a"))
+
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=RAN, extra=extra,
+                          test_plan=NOTHING)  # fmt: skip
     rename = root_rename.plan_at([landed.root])
     root_rename.apply(rename)
     _repo_commit(landed.root, "chore: the artifacts move to the new root")
@@ -509,8 +530,14 @@ def test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename(
     read, actions = _held(route, landed, tmp_path)
 
     assert read.run == "r1", read
-    assert [(r.walked, r.left_out) for r in read.rows] == [(False, True)], read
-    assert "Test Plan step 1" in " ".join(read.blockers["tester"]), read.blockers
+    assert [(r.walked, r.left_out) for r in read.rows] == [(False, True)], read  # the walk
+    tester = " ".join(read.blockers["tester"])
+    assert "Test Plan step 1 (tester): its outcome was recorded only" in tester, tester
+    assert "Test Plan step 2" not in tester, tester  # its n/a belongs before the merge
+    assert read.blockers["ops-post"] == (  # k is pre-merge: its evidence counts
+        "op m [post-merge]: closed only by evidence recorded before the PR merged, which "
+        "counts for nothing",
+    ), read.blockers
     assert _passes(actions) == []
 
 
@@ -939,3 +966,83 @@ def test_the_spec_at_the_landing_says_whether_a_step_declares_nothing_to_walk(
 
     assert _passes(actions) == []
     assert "Test Plan step 2" in " ".join(read.blockers["tester"]), read.blockers
+
+
+@ROUTES
+def test_the_na_counts_only_for_the_same_step_judged_now(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r13: the delivered step declared nothing to walk; the tip's step 2 is a real
+    check now, which its n/a from before the landing does not close."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=_step_2("n/a"),
+                          test_plan=NOTHING)  # fmt: skip
+    spec = landed.root / SPEC
+    spec.write_text(spec.read_text().replace(NOTHING, BY_HAND))
+    _repo_commit(landed.root, "chore: the step is a real check now")
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1"))
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    (line,) = read.blockers["tester"]
+    assert line.startswith("Test Plan step 2 (tester)") and "Check it by hand" in line, line
+
+
+TESTER_AND_OPS = frozenset({"gate:tester", "gate:ops-post"})
+BROKEN_OPS = "schema_version: 1\nops:\n  - id: k\n    phase: pre-merge\n"  # no summary
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+def test_ops_unreadable_at_the_landing_stop_only_the_ops_gate_and_say_so_alike(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r14: the tester gate still passes; the ops gate's reason names no temporary
+    directory, so two passes say the same."""
+    if how == "quiet":
+        root = quiet.feature_root("a")
+        landed = _quiet_landed(
+            quiet,
+            walk=False,
+            outcome=None,
+            before=lambda: (root / PLAN / "ops.yaml").write_text(BROKEN_OPS),
+        )
+    else:
+
+        def extra(repo: Path) -> None:
+            _with_op(repo)
+            (repo / KIND_DIRS["plan"] / "p" / "ops.yaml").write_text(BROKEN_OPS)
+
+        landed = _repo_landed(tmp_path / "repo", how, walk=False, outcome=None, extra=extra)
+    landed.walk(LATER)
+    landed.outcome(RAN)
+
+    read, actions = _held(route, landed, tmp_path, TESTER_AND_OPS)
+    again, _ = _held(route, landed, tmp_path, TESTER_AND_OPS)
+
+    assert _passes(actions) == ["tester"], (actions, read)
+    assert "ops-post" in read.blockers_unknown, read
+    assert read == again and "fr-landed-" not in str(read) and "fr-ledger-" not in str(read)
+
+
+@ROUTES
+def test_an_exit_unreadable_at_the_tip_is_reported_with_no_temporary_path(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r14's sibling: `_report_once` is keyed on the text, so it must not change."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=None)
+    (frag,) = (landed.root / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    frag.write_text("rows: [ {id: r-live\n")
+    _repo_commit(landed.root, "chore: a broken fragment after the landing")
+    pr = merged_pr(9, BRANCH, landed.merged_at)
+    reports = []
+    for _ in range(2):
+        driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
+        assert (
+            _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr) is None
+        )
+        reports += driver.reported
+
+    assert len(reports) == 2 and reports[0] == reports[1], reports
+    assert "fr-ledger-" not in reports[0] and "fr-landed-" not in reports[0], reports[0]

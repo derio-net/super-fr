@@ -13,14 +13,15 @@ Pure of the CLI: no `typer`, no `fr.commands`.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 from fr.artifacts import paths
 from fr.artifacts.layout import repo_rel
-from fr.artifacts.view import ArtifactView
+from fr.artifacts.view import ArtifactView, write_below
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.placement.pushlog import At, PushLog, PushLogReadError
 from fr.settings import SettingsError
@@ -223,12 +224,12 @@ def _checked(
     checkout: Checkout, view: ArtifactView, pr: LandedPr, kept: BaselineRecord
 ) -> Baseline | Unknown:
     """*kept* when it is this PR's and still holds; else why not (the record stays)."""
-    for field, mine in (("merged head", kept.head == pr.head),
+    for named, mine in (("merged head", kept.head == pr.head),
                         ("merge time", _same_time(kept.merged_at, pr.merged_at)),
                         ("merge commit", kept.merge_commit == pr.merge_commit),
                         ("placement", kept.placement == view.placement)):  # fmt: skip
         if not mine:
-            return Unknown(f"the kept baseline of {pr.repo}#{pr.number} names another {field}")
+            return Unknown(f"the kept baseline of {pr.repo}#{pr.number} names another {named}")
     if kept.commit is None:
         assert kept.reason is not None
         return Unknown(kept.reason, runs=tuple(kept.runs))
@@ -309,7 +310,8 @@ class Evidence:
     2026-12-batch-landing-evidence R7): each row's walks, from every acceptance fragment; the ids
     of the run's spec-journal entries, but not the latest entry of a Test Plan step that is still
     owed there, so a later record that settles it counts; and the ids of its plan-journal
-    entries, which hold the ops' evidence."""
+    entries, which hold the ops' evidence. What belongs before the merge counts: the evidence of
+    a pre-merge op, and the n/a of a step that declares nothing to walk (`judged`)."""
 
     walks: Mapping[str, frozenset[Walk]]
     outcomes: frozenset[str]
@@ -317,17 +319,45 @@ class Evidence:
     steps: frozenset[int] = frozenset()
     """The Test Plan steps whose outcome there is left out (recorded, and not still owed)."""
     pre_merge_ops: frozenset[str] = frozenset()
-    """The ops the delivered plan gives `phase: pre-merge`: their evidence belongs before the
-    merge, so none of it is left out."""
-
-    def op_entries_of(self, op: str) -> frozenset[str]:
-        """The entries left out for *op*: none for a pre-merge op."""
-        return frozenset() if op in self.pre_merge_ops else self.op_entries
+    """The ops the delivered plan gives `phase: pre-merge`: none of their evidence is left out."""
+    nothing_to_walk: Mapping[int, tuple[str, frozenset[str]]] = field(default_factory=dict)
+    """Step -> (its text in the delivered spec, which declares nothing to walk, and the ids of
+    its n/a there)."""
 
     @property
     def every_walk(self) -> frozenset[Walk]:
         """Every walk there, whichever row it was on: a row may have another id since."""
         return frozenset(w for each in self.walks.values() for w in each)
+
+    def op_entries_of(self, op: str) -> frozenset[str]:
+        """The entries left out for *op*: none for a pre-merge op."""
+        return frozenset() if op in self.pre_merge_ops else self.op_entries
+
+    def judged(self, steps: Mapping[int, str]) -> Evidence:
+        """This, for the Test Plan *steps* being judged (number -> text): the n/a of a step that
+        declared nothing to walk at the landing counts when the same step, by number and
+        text, is judged now (reviews p2-r12, p2-r13)."""
+        same = {
+            n for n, (text, ids) in self.nothing_to_walk.items() if ids and steps.get(n) == text
+        }
+        ids = {i for n in same for i in self.nothing_to_walk[n][1]}
+        return replace(self, outcomes=self.outcomes - ids, steps=self.steps - same)
+
+
+@dataclass(frozen=True)
+class _Landed:
+    """What a baseline's commit holds of the run, copied once into *root*, laid out as a `repo`
+    checkout below the present artifact root; what its feature recorded after its merge is
+    below `root / AFTER` (none under `repo`)."""
+
+    root: Path
+    spec: str | None
+    plan: str | None
+    spec_slugs: frozenset[str]
+    plan_names: frozenset[str]
+
+
+AFTER = "after-merge"
 
 
 def landed_evidence(
@@ -339,119 +369,176 @@ def landed_evidence(
     spec: str | None,
     plan: str | None,
 ) -> Evidence:
-    """What *baseline*'s commit holds already for the run on *branch*, whose spec is *spec* and
-    whose plan directory is *plan* (repo-relative, None when it has none). Under quiet and
-    stealth: the walks of every feature's fragments at that commit, `after-merge/` included,
-    and the run's journals in its feature's own root and its `after-merge/`. Under `repo`: the
-    same at the merge commit. A fragment or journal that cannot be read there is a
-    `TriageError`, never an empty set; the one exception is a fragment in an `after-merge/`,
-    which the fold skips too (`fr.acceptance.walks.view_walks`)."""
-    from fr.acceptance.model import AcceptanceError
-    from fr.acceptance.walks import fragment_walks, view_walks
-    from fr.archive import spec_slug_of
+    """What *baseline*'s commit holds already for the run on *branch*, whose spec and plan
+    directory are *spec* and *plan* at the tip (`_landed`). A fragment or journal that cannot
+    be read there is a `TriageError`, never an empty set; the one exception is a fragment in an
+    `after-merge/`, which the fold skips too (`fr.acceptance.walks.view_walks`)."""
     from fr.ops.holds import effective_step_entries, fold_step_outcomes
-    from fr.placement.view import PlacementView
-    from fr.triage.errors import TriageError
-    from fr.triage.runview import triage_errors
 
-    commit = baseline.commit
-    with triage_errors():
-        try:
-            if isinstance(view, PlacementView):
-                walks = view_walks(replace(view, ref=commit))
-            else:
-                walks = fragment_walks(_repo_fragments(checkout, commit))
-        except AcceptanceError as exc:
-            raise TriageError(
-                f"the acceptance fragments at {commit[:12]} cannot be read ({exc}); a walk "
-                "there cannot be told apart from one recorded after the landing"
-            ) from exc
-        landed_spec, landed_plans = _names_at(checkout, view, baseline, branch)
-        specs = {spec_slug_of(Path(s)) for s in (landed_spec, spec) if s}
-        plans = {Path(p).name for p in (*landed_plans[:1], plan) if p}
-        told = [e for s in sorted(specs) for e in _journal_at(view, baseline, branch, "spec", s)]
-        ops = [e for p in sorted(plans) for e in _journal_at(view, baseline, branch, "plan", p)]
-        nothing, pre_merge = _delivered(view, baseline, branch, landed_spec, landed_plans)
+    with _landed(checkout, view, baseline, branch, spec, plan) as landed:
+        walks = _walks(view, baseline, landed)
+        told = _entries(landed, "spec", landed.spec_slugs)
+        ops = _entries(landed, "plan", landed.plan_names)
+        steps = _nothing_to_walk(landed)
+        pre_merge = _pre_merge_ops(landed)
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
-    kept = {e.id for n, e in latest.items() if kinds[n] != "discovery"}  # still owed there
-    kept |= {e.id for e in told if _na_of(e, nothing)}  # what deliver records (review p2-r12)
+    owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
+    nas = {n: (text, frozenset(e.id for e in told if _na_of(e, n))) for n, text in steps.items()}
     return Evidence(
         {r: frozenset(w) for r, w in walks.items()},
-        frozenset(e.id for e in told if e.id not in kept),
+        frozenset(e.id for e in told if e.id not in owed),
         frozenset(e.id for e in ops),
-        frozenset(n for n, e in latest.items() if e.id not in kept),
+        frozenset(n for n, e in latest.items() if e.id not in owed),
         pre_merge,
+        nas,
     )
 
 
-def _na_of(entry: JournalEntry, steps: frozenset[int]) -> bool:
-    """Whether *entry* records the outcome n/a of one of *steps*, as `fr closeout outcome --na`
-    and `deliver` title it."""
-    from fr.journal.model import STEP_OUTCOME_RE
-
-    found = STEP_OUTCOME_RE.match(entry.id)
-    if found is None or int(found.group(1)) not in steps or entry.kind != "discovery":
-        return False
-    return entry.resolves is None and entry.title == f"Test Plan step {found.group(1)}: n/a"
-
-
-def _delivered(
+@contextmanager
+def _landed(
+    checkout: Checkout,
     view: ArtifactView,
     baseline: Baseline,
     branch: str,
     spec: str | None,
-    plans: tuple[str, ...],
-) -> tuple[frozenset[int], frozenset[str]]:
-    """What the delivered spec and plan, as *baseline*'s commit holds them, say belongs before
-    the merge (spec 2026-12-batch-landing-evidence R7): the Test Plan steps that declare nothing
-    to walk (`fr.spec.declares_nothing_to_walk`), whose n/a `deliver` records then, and the ops
-    of `phase: pre-merge` (reviews p2-r11, p2-r12). A spec with no Test Plan there declares
-    none; a plan whose ops cannot be read is a `TriageError`."""
+    plan: str | None,
+) -> Iterator[_Landed]:
+    """Everything of the run that *baseline*'s commit holds, copied once: the spec and the plan
+    its cursor there names, live or archived; the journals of those and of the tip's *spec* and
+    *plan* (a spec or plan renamed since keeps its journal, review p2-r5); under `repo` every
+    acceptance fragment. A merge commit below the old artifact root is copied to the present
+    root's names (reviews p2-r2, p2-r15)."""
     import tempfile
 
     from fr.acceptance.model import archive_twin
-    from fr.ops.load import OpsLoadError, load_ops
+    from fr.archive import spec_slug_of
+    from fr.journal.model import journal_kinds, journal_read_rels
     from fr.placement.view import PlacementView
-    from fr.spec import TestPlanHeadingError, declares_nothing_to_walk, test_plan_steps
+    from fr.triage.runview import triage_errors
+
+    commit = baseline.commit
+    landed_spec, landed_plans = _names_at(checkout, view, baseline, branch)
+    slugs = frozenset(spec_slug_of(Path(s)) for s in (landed_spec, spec) if s)
+    names = frozenset(Path(p).name for p in (*landed_plans[:1], plan) if p)
+    rels = [s for s in (landed_spec, archive_twin(landed_spec) if landed_spec else None) if s]
+    rels += landed_plans
+    for scope, each in (("spec", slugs), ("plan", names)):
+        rels += [r.as_posix() for n in each for r in journal_read_rels(scope, n)]  # type: ignore[arg-type]
+    with tempfile.TemporaryDirectory(prefix="fr-landed-") as tmp, triage_errors():
+        root = Path(tmp)
+        if isinstance(view, PlacementView) and baseline.feature:
+            view.of_feature(baseline.feature).snapshot(rels, root, branch=branch, commit=commit)
+            for scope in ("spec", "plan"):
+                kind = journal_kinds(scope)[0]
+                found = view.ledger(kind, feature=baseline.feature, commit=commit)
+                write_below(root / AFTER / repo_rel(kind), found)
+        else:
+            rels.append(repo_rel("acceptance-fragment"))
+            olds = [o for r in rels if (o := paths.to_old_root(r)) is not None]
+            view.snapshot([*rels, *olds], root, branch=branch, commit=commit)
+            old = root / paths.OLD_ARTIFACT_ROOT
+            for f in sorted(old.rglob("*")) if old.is_dir() else ():
+                dest = root / paths.ARTIFACT_ROOT / f.relative_to(old)
+                if f.is_file() and not dest.exists():  # the present root's file is the one read
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    f.rename(dest)
+        plan_dir = next((p for p in landed_plans if (root / p).is_dir()), None)
+        yield _Landed(root, landed_spec, plan_dir, slugs, names)
+
+
+def _walks(view: ArtifactView, baseline: Baseline, landed: _Landed) -> dict[str, set[Walk]]:
+    """Row id -> the walks at the commit: under quiet and stealth from every feature's
+    fragments there (`view_walks`), under `repo` from the fragments copied."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.acceptance.walks import fragment_walks, view_walks
+    from fr.placement.view import PlacementView
+    from fr.triage.errors import TriageError
+    from fr.triage.runview import triage_errors
+
+    folder = repo_rel("acceptance-fragment")
+    try:
+        if isinstance(view, PlacementView):
+            with triage_errors():
+                return view_walks(replace(view, ref=baseline.commit))
+        files = sorted((landed.root / folder).glob("*.yaml"))
+        return fragment_walks((f"{folder}/{f.name}", f.read_text()) for f in files)
+    except AcceptanceError as exc:
+        raise TriageError(
+            f"the acceptance fragments at {baseline.commit[:12]} cannot be read ({exc}); a walk "
+            "there cannot be told apart from one recorded after the landing"
+        ) from exc
+
+
+def _entries(landed: _Landed, scope: str, names: Iterable[str]) -> list[JournalEntry]:
+    """The entries of the run's *scope* journals named *names*, live and archived, then what
+    its feature recorded after its merge."""
+    from fr.journal.model import JournalParseError, journal_kinds, journal_read_rels, parse_journal
     from fr.triage.errors import TriageError
 
-    own = (
-        view.of_feature(baseline.feature)
-        if isinstance(view, PlacementView) and baseline.feature
-        else view
-    )
-    specs = [s for s in (spec, archive_twin(spec) if spec else None) if s]
-    with tempfile.TemporaryDirectory(prefix="fr-delivered-") as tmp:
-        root = Path(tmp)
-        own.snapshot([*specs, *plans], root, branch=branch, commit=baseline.commit)
-        nothing: frozenset[int] = frozenset()
-        text = next(((root / s).read_text() for s in specs if (root / s).is_file()), None)
-        if text is not None:
+    after = repo_rel(journal_kinds(scope)[0])
+    rels = [r.as_posix() for n in sorted(names) for r in journal_read_rels(scope, n)]  # type: ignore[arg-type]
+    rels += sorted(f"{AFTER}/{after}/{f.name}" for f in (landed.root / AFTER / after).glob("*"))
+    entries: list[JournalEntry] = []
+    for rel in rels:
+        if (landed.root / rel).is_file():
             try:
-                steps = test_plan_steps(text)
-            except TestPlanHeadingError:
-                steps = []
-            nothing = frozenset(s.n for s in steps if declares_nothing_to_walk(s))
-        found = next((root / p for p in plans if (root / p).is_dir()), None)
-        if found is None:
-            return nothing, frozenset()
-        try:
-            ops = load_ops(found, root).ops
-        except OpsLoadError as exc:
-            raise TriageError(
-                f"the plan's ops at {baseline.commit[:12]} cannot be read ({exc}); which of "
-                "them belong before the merge cannot be told"
-            ) from exc
-    return nothing, frozenset(lo.op.id for lo in ops if lo.op.phase == "pre-merge")
+                entries += parse_journal((landed.root / rel).read_text())
+            except JournalParseError as exc:
+                raise TriageError(
+                    f"the {scope} journal {rel} at the landing cannot be read ({exc}); what it "
+                    "held cannot be told apart from what came after"
+                ) from exc
+    return entries
+
+
+def _nothing_to_walk(landed: _Landed) -> dict[int, str]:
+    """Step number -> text of each Test Plan step the delivered spec declares as nothing to
+    walk (`fr.spec.declares_nothing_to_walk`), whose n/a `deliver` records before the merge."""
+    from fr.acceptance.model import archive_twin
+    from fr.spec import TestPlanHeadingError, declares_nothing_to_walk, test_plan_steps
+
+    places = [s for s in (landed.spec, archive_twin(landed.spec) if landed.spec else None) if s]
+    found = next((landed.root / s for s in places if (landed.root / s).is_file()), None)
+    try:
+        steps = test_plan_steps(found.read_text()) if found is not None else []
+    except TestPlanHeadingError:
+        return {}
+    return {s.n: s.text for s in steps if declares_nothing_to_walk(s)}
+
+
+def _pre_merge_ops(landed: _Landed) -> frozenset[str]:
+    """The ops the delivered plan gives `phase: pre-merge`. Ops that cannot be read there
+    exempt none: their gate's own check then says it cannot read them (review p2-r14)."""
+    from fr.ops.load import OpsLoadError, load_ops
+
+    if landed.plan is None:
+        return frozenset()
+    try:
+        ops = load_ops(landed.root / landed.plan, landed.root).ops
+    except OpsLoadError:
+        return frozenset()
+    return frozenset(lo.op.id for lo in ops if lo.op.phase == "pre-merge")
+
+
+def _na_of(entry: JournalEntry, step: int) -> bool:
+    """Whether *entry* records the outcome n/a of *step*, as `fr closeout outcome --na` and
+    `deliver` title it."""
+    from fr.journal.model import STEP_OUTCOME_RE
+
+    found = STEP_OUTCOME_RE.match(entry.id)
+    return (
+        found is not None and int(found.group(1)) == step and entry.kind == "discovery"
+        and entry.resolves is None and entry.title == f"Test Plan step {step}: n/a"
+    )  # fmt: skip
 
 
 def _names_at(
     checkout: Checkout, view: ArtifactView, baseline: Baseline, branch: str
 ) -> tuple[str | None, tuple[str, ...]]:
     """`(spec, plan directories)` the baseline's run names in its cursor at the baseline's
-    commit, the plan's live place then its archived one: the journals of the landing are those,
-    whatever the run names at the tip (review p2-r5)."""
+    commit, the plan's live place then its archived one: what landed is those, whatever the
+    run names at the tip (review p2-r5)."""
     from fr.placement.view import PlacementView
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -469,55 +556,3 @@ def _names_at(
                 raise TriageError(f"the cursor of run {run} at {commit[:12]}: {exc}") from exc
             return run_spec(state), _plan_paths(state)
     raise TriageError(f"the cursor of run {run} is not at {commit[:12]}, where it landed")
-
-
-def _repo_fragments(checkout: Checkout, commit: str) -> list[tuple[str, str]]:
-    """`(path, text)` of every acceptance fragment of a `repo` checkout at *commit*."""
-    from fr.artifacts.layout import repo_rels
-
-    out: list[tuple[str, str]] = []
-    for folder in repo_rels("acceptance-fragment"):
-        for name in checkout.list_dir(commit, folder):
-            if name.endswith(".yaml") and (text := checkout.show(commit, f"{folder}/{name}")):
-                out.append((f"{folder}/{name}", text))
-    return out
-
-
-def _journal_at(
-    view: ArtifactView, baseline: Baseline, branch: str, scope: str, slug: str | None
-) -> list[JournalEntry]:
-    """The entries of the run's *scope* journal at *baseline*'s commit, live and archived, then
-    what its feature recorded after its merge (none under `repo`)."""
-    import tempfile
-
-    from fr.journal.model import JournalParseError, journal_kinds, journal_read_rels, parse_journal
-    from fr.placement.view import PlacementView
-    from fr.triage.errors import TriageError
-
-    if slug is None:
-        return []
-    commit = baseline.commit
-    rels = [r.as_posix() for r in journal_read_rels(scope, slug)]  # type: ignore[arg-type]
-    if not isinstance(view, PlacementView):  # a merge commit may hold them below the old root
-        rels += [old for r in rels if (old := paths.to_old_root(r)) is not None]
-    own = (
-        view.of_feature(baseline.feature)
-        if isinstance(view, PlacementView) and baseline.feature
-        else view
-    )
-    with tempfile.TemporaryDirectory(prefix="fr-landed-") as tmp:
-        own.snapshot(rels, Path(tmp), branch=branch, commit=commit)
-        texts = [(r, (Path(tmp) / r).read_text()) for r in rels if (Path(tmp) / r).is_file()]
-    if baseline.feature:
-        kind = journal_kinds(scope)[0]
-        texts += view.ledger(kind, feature=baseline.feature, commit=commit).items()
-    entries: list[JournalEntry] = []
-    for where, text in texts:
-        try:
-            entries += parse_journal(text)
-        except JournalParseError as exc:
-            raise TriageError(
-                f"the {scope} journal {where} at {commit[:12]} cannot be read ({exc}); what it "
-                "held at the landing cannot be told apart from what came after"
-            ) from exc
-    return entries

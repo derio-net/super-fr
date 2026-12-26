@@ -179,7 +179,8 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   walker. Walk the gate after the merge, and record the outcomes then, even when you recorded
   them before; an outcome recorded as owed before the merge counts once you settle it after.
   Two things recorded before the merge belong there and count: the evidence of a `pre-merge`
-  operation, and the n/a of a step that the merged spec declares as nothing to walk.
+  operation, and the n/a of a step that the merged spec declares as nothing to walk, while
+  the spec judged now still has that step, word for word.
   When that commit cannot be told (the log is cut short or cannot be read,
   the branch did not exist yet, the merge time is unknown), the driver passes none of the pull
   request's gates and says `gate-held`, once, with the reason; walk the gate and pass it with

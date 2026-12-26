@@ -409,7 +409,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`after-merge/` too, through `acceptance.walks.view_walks`, which the DevOps stage's
     artifact pin shares) and the run's spec- and plan-journal entry ids (under `repo` at the
     merge commit, below either artifact root), less a Test Plan step's outcome still owed
-    there, the n/a of a step the spec there declares as nothing to walk, and the evidence of
+    there, the n/a of a step the spec there declares as nothing to walk while the spec judged has the
+    same step (`Evidence.judged`), and the evidence of
     an op the plan there gives `phase: pre-merge` (`Evidence.op_entries_of`), which belong
     before the merge; `gated_rows_at` reads a row walked only when it reads walked as it stands and by a
     walk that remains once every walk of the landing is left out, whichever row it was on

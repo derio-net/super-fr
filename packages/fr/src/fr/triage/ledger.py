@@ -725,6 +725,7 @@ def _landed_blockers(
     op whose evidence, was recorded only before the PR merged (review p2-r4)."""
     from fr.ops.holds import EXCLUDED_OP, NO_OUTCOME, gate_items
 
+    evidence = evidence.judged(_test_plan(root, state))
     every = evidence.every_walk
     items = gate_items(
         root, state, instance, exit_=exit_,
@@ -745,6 +746,23 @@ def _landed_blockers(
         else:
             lines.append(item.line)
     return lines
+
+
+def _test_plan(root: Path, state: RunState) -> dict[int, str]:
+    """Step number -> text of the Test Plan of the run's spec in the copy *root*: the steps
+    judged now. Empty when the spec or its Test Plan is not there: the gate's own check says
+    so."""
+    from fr.acceptance.model import archive_twin
+    from fr.requirements import run_spec
+    from fr.spec import TestPlanHeadingError, test_plan_steps
+
+    spec = run_spec(state)
+    found = next((root / s for s in (spec, archive_twin(spec) if spec else None)
+                  if s and (root / s).is_file()), None)  # fmt: skip
+    try:
+        return {s.n: s.text for s in test_plan_steps(found.read_text())} if found else {}
+    except TestPlanHeadingError:
+        return {}
 
 
 def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:
