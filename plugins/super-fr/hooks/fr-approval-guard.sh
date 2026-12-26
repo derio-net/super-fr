@@ -4,8 +4,9 @@
 # pass label, or remove a gate's label through `gh`. Those are the operator's, or a session's
 # outside the run: any other session runs them, so an orchestrator merges when the operator asks.
 #
-# A session works on a run while it is bound to an fr workspace that still exists or holds a
-# pipeline sentinel. A subagent carries its session's id, so it counts as that session. What the
+# A session works on a run while it is bound to an fr workspace that still exists, holds a live
+# pipeline sentinel, or sits in a valid fr workspace (a worker resumed under a new id is bound only
+# after its next `fr` command). A subagent carries its session's id, so it counts as that session. What the
 # command runs is lib/fr-approval-command.sh's answer; fr's own commands, reading a PR, removing
 # `approved-fr` and `gh pr ready --undo` are never refused.
 #
@@ -32,8 +33,9 @@ command=$(printf '%s' "$input" | fr_jq -r '.tool_input.command // empty' 2>/dev/
 matched=$(fr_approval_match "$command") || exit 0
 
 session_id=$(printf '%s' "$input" | fr_jq -r '.session_id // empty' 2>/dev/null) || exit 0
-where=$(fr_approval_run_workspace "$session_id") || exit 0
+cwd=$(printf '%s' "$input" | fr_jq -r '.cwd // empty' 2>/dev/null) || cwd=""
+why=$(fr_approval_run_workspace "$session_id" "$cwd") || exit 0
 
-fr_jq -n --arg reason "$(fr_approval_refusal "$matched" "$where")" \
+fr_jq -n --arg reason "$(fr_approval_refusal "$matched" "$why")" \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
 exit 0

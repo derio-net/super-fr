@@ -64,5 +64,5 @@ here=$(fr_effective_dir "$command" "$cwd")
 fr_isolation_marker_valid "$here" || exit 0
 top=$(_fr_toplevel_of "$here") || exit 0
 
-emit_block "$(fr_approval_refusal "$matched" "workspace $top")"
+emit_block "$(fr_approval_refusal "$matched" "the command runs in workspace $top")"
 exit 0

@@ -294,8 +294,9 @@ const plugin: Plugin.Plugin = {
         if (refusal) throw new Error(refusal);
         const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal) throw new Error(pushRefusal);
-        // A child works on its root's run: its own and its ancestors' bindings and sentinels.
-        const approvalRefusal = await decideApproval(command, async () => [
+        // A child works on its root's run: its own and its ancestors' bindings and sentinels. The
+        // session's own directory counts too, not the call's `workdir`.
+        const approvalRefusal = await decideApproval(command, here, async () => [
           event.sessionID,
           ...(await ancestry(event.sessionID)).ancestors,
         ]);

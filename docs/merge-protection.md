@@ -569,42 +569,58 @@ pass compared. If that pass did not read the repo, they do not show it as counte
 A session that works on an fr run may not merge or approve its own work. On Claude Code,
 OpenCode, omp and Hermes, a guard refuses it these `gh` commands:
 
-- `gh pr merge`, and `gh pr ready` without `--undo`;
-- `--add-label` or `--label` with `approved-fr`, `preapproved-fr`, a gate's pass label
-  (`gate:<gate>-passed`) or the old `fr-queue:release`; `--remove-label` with a gate's hold
-  (`gate:<gate>`, not a pass); `gh label delete` and `gh label edit` of any of these labels;
+- `gh pr merge` (`--disable-auto` passes), and `gh pr ready` without `--undo`;
+- `--add-label`, or `--label` on a new PR or issue, with `approved-fr`, `preapproved-fr`, a gate's
+  pass label (`gate:<gate>-passed`) or the old `fr-queue:release`;
+- `--remove-label` with a gate's hold (`gate:<gate>`, not a pass);
+- `gh label delete`, `gh label edit` and `gh label create --force` of any of these labels;
 - through `gh api`: a write to a pull request's merge route; a write to an issue's `labels` route
-  that names one of these labels, replaces or clears the whole set, or deletes a gate's hold; a
-  change of a label's definition; and the GraphQL mutations that merge, queue, mark ready or
-  change labels.
+  that names one of these labels, replaces or clears the whole set, or deletes a gate's hold; and
+  the GraphQL mutations that merge, queue, mark ready or change labels. The guard looks for the
+  label or the mutation in the whole command, so it also sees one passed by stdin or a variable.
 
-The guard looks for a `gh`, also by its full path, where a command starts: at the start of a line,
-after a separator such as `;`, `&&` or `|`, after an opening bracket, behind `env`, `command`,
-`xargs` or variable assignments, after `--`, and inside a command given to `sh -c` or
-`fr isolation exec --`. Text inside quotes is one word, so a search for `gh pr merge` or a commit
-message that names it passes. So does a heredoc written to a file. Reading a pull request,
-removing `approved-fr`, `gh pr ready --undo` and fr's own commands (`fr gate pass`,
+The guard looks for `gh`, also by its full path, where a command starts: on a line of its own,
+after `;`, `&&` or `|`, in `$(…)` or backticks, behind variable assignments, and behind `env`,
+`command`, `exec`, `nohup`, `time`, `timeout`, `sudo`, `xargs` or `uv run`. It reads the command
+given to `sh -c`, `bash -c`, `zsh -c`, `eval` or `fr isolation exec` too, and a heredoc that one of
+these shells reads. Other quoted text is no command, so a search for `gh pr merge` or a commit
+message or PR body that names it passes. So does a heredoc written to a file. Reading a pull
+request, removing `approved-fr`, `gh pr ready --undo` and fr's own commands (`fr gate pass`,
 `fr triage batch merge`) always pass.
 
 Which sessions work on a run:
 
-- **Claude Code, OpenCode and omp:** a session whose pipeline is live (fr-goal, fr-brainstorming
-  or fr-execute armed it), or that is bound to an fr workspace that still exists. A subagent counts
-  as the session that started it. When fr cannot read either, the command passes.
-- **Hermes:** Hermes records neither, so the guard refuses the command while it runs inside an fr
-  workspace, also after a leading `cd` into one.
+- **Claude Code, OpenCode and omp:** a session is on a run in three cases. A subagent counts as the
+  session that started it. When fr cannot read any of the three, the command passes.
+  - Its pipeline is live: it loaded fr-goal, fr-brainstorming or fr-execute. This ends when every
+    workspace the pipeline made is gone.
+  - It is bound to an fr workspace that still exists. `fr isolation up`, `fr isolation exec`,
+    `fr isolation attach` and `fr run start` bind the session that runs them, even when `exec`
+    runs a single read. A subagent's `fr isolation up` on Claude Code binds the session that
+    started it. `fr isolation status` binds nothing.
+  - Its own directory is inside an fr workspace.
+- **Hermes:** Hermes records no pipeline and no binding, so the guard refuses the command while it
+  runs inside an fr workspace, also after a `cd` into one at the start of a line.
 
-The refusal names the workspace and says that the step is yours, or a session's outside the run.
+The refusal says which case it is, and that the step is yours, or a session's outside the run.
+`fr isolation detach --session <id>` unbinds a session whose work in the workspace is over; the
+refusal of a bound session names the command with its id. It does not end a live pipeline.
 
-When you ask an orchestrator to merge, run it in a session that works on no run: one that loaded
-no pipeline skill and is bound to no workspace. On Hermes, run the command from outside any
-checkout. Hermes' isolation guard already refuses a `gh pr merge` in a base clone. omp never
-refuses a command that you type yourself with `!`.
+When you ask an orchestrator to merge, run it in a session that works on no run. On Hermes, run
+the command from outside any checkout: in a base clone, Hermes' isolation guard refuses a plain
+`gh pr merge` or `gh pr ready`. omp never refuses a command that you type yourself with `!`.
 
-The guard catches a habit. It is no boundary. It does not see a script file or another program that
-calls the forge, a command spelled so that the guard cannot read it, or a heredoc fed to a
-program other than a shell. A session that works on no run may still remove a gate's hold, and
-that opens the gate of a run that published no obligations.
+The guard catches a habit. It is no boundary. It does not see:
+
+- a script file, a shell function or alias, or another program that calls the forge;
+- a command sent elsewhere or through another program: `ssh`, `docker exec`, `find -exec`,
+  `echo … | bash`, `bash <<< …`, or a heredoc for a program other than `sh`, `bash` and `zsh`;
+- a `$(…)` in a heredoc that no shell reads;
+- through `gh api`: a change of a label's definition, or of the labels as a field of the issue
+  itself (`PATCH …/issues/5`), or a body that comes from a file.
+
+A session that works on no run may still remove a gate's hold, and that opens the gate of a run
+that published no obligations.
 
 ### What the list does not stop
 

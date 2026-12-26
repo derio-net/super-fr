@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:74a00a19f9d0bb95e900192bf7eaf2d91af8e123f86c6191213365564107e96a body:f5e809cfc122b7f02c07b975f6b70b7282c8e526c824991948bfc1f707c8c4e2
+// fr-opencode-plugin sha256:28c22948bb3851351dc17fa85c63458c63d58887f852f223771d0a3cacf84b12 body:1beb75852bb3f0aa72fe35a9063af23d4a42469ef5f272429977d149107c3472
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
@@ -1214,7 +1214,7 @@ function decideUnresolvableTarget(directory) {
 }
 
 // packages/fr-harness-core/src/approval.ts
-import { existsSync as existsSync4, statSync as statSync7 } from "fs";
+import { statSync as statSync7 } from "fs";
 import { join as join8 } from "path";
 
 // packages/fr-harness-core/src/binding.ts
@@ -1250,439 +1250,148 @@ function boundWorktree(sessionID, env = process.env) {
 }
 
 // packages/fr-harness-core/src/approval.ts
-var SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
-var RESERVED = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{"]);
-var WRAPPERS = {
-  env: new Set(["-u", "-C", "-S", "-P"]),
-  command: new Set,
-  builtin: new Set,
-  exec: new Set(["-a"]),
-  nohup: new Set,
-  time: new Set,
-  xargs: new Set(["-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "-J", "-R", "-S"]),
-  sudo: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-U", "-r", "-t"]),
-  doas: new Set(["-u", "-C"]),
-  nice: new Set(["-n"]),
-  timeout: new Set(["-s", "-k", "--signal", "--kill-after"]),
-  stdbuf: new Set(["-i", "-o", "-e"]),
-  caffeinate: new Set(["-t", "-w"])
-};
-var UV_RUN_VALUES = new Set(["--with", "--project", "--directory", "--python", "--package", "--extra", "--group", "--env-file", "-p"]);
-var API_VALUES = new Set(["-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"]);
-var API_FIELDS = new Set(["-f", "-F", "--field", "--raw-field"]);
-var ALWAYS_MUTATIONS = [
-  "mergePullRequest",
-  "enqueuePullRequest",
-  "enablePullRequestAutoMerge",
-  "markPullRequestReadyForReview",
-  "addLabelsToLabelable",
-  "removeLabelsFromLabelable",
-  "clearLabelsFromLabelable"
-];
-var LABEL_MUTATIONS = ["updatePullRequest", "updateIssue"];
-var APPROVAL_LABELS = new Set(["approved-fr", "preapproved-fr", "fr-queue:release"]);
-var MAX_DEPTH = 4;
-function addProtected(label) {
-  return APPROVAL_LABELS.has(label) || label.startsWith("gate:") && label.endsWith("-passed");
-}
-function removeProtected(label) {
-  return label.startsWith("gate:") && !label.endsWith("-passed");
-}
-function defProtected(label) {
-  return APPROVAL_LABELS.has(label) || label.startsWith("gate:");
-}
-function namesProtected(text) {
-  return text.includes("approved-fr") || text.includes("fr-queue:release") || /gate:[a-z0-9@._-]*-passed/.test(text);
-}
-function lex(s) {
-  const cmds = [{ words: [], sep: "", bodies: [] }];
-  const pending = [];
-  let w = "";
-  let inWord = false;
-  let redirect = false;
-  let heredoc = 0;
-  const n = s.length;
-  const endWord = () => {
-    if (inWord) {
-      if (heredoc)
-        pending.push({ cmd: cmds.length - 1, delim: w, strip: heredoc === 2 });
-      else if (!redirect)
-        cmds[cmds.length - 1].words.push(w);
-      heredoc = 0;
-      redirect = false;
-    }
-    w = "";
-    inWord = false;
-  };
-  const endCmd = (sep) => {
-    endWord();
-    cmds[cmds.length - 1].sep = sep;
-    cmds.push({ words: [], sep: "", bodies: [] });
-  };
-  let i = 0;
-  while (i < n) {
-    const c = s[i];
-    if (c === " " || c === "\t") {
-      endWord();
-      i += 1;
-    } else if (c === `
-`) {
-      endCmd(`
+var ADDED = "((pre)?approved-fr|fr-queue:release|gate:[^ ,]*-passed)";
+var MUTATION = /(merge|enqueue)PullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|(add|remove|clear)Labels(To|From)Labelable/;
+var STDIN = /(^|[ /;&|(])(sh|bash|zsh)( +-[^ ]+| +pipefail)*( +-s .*)? *<</;
+var PIPED = /[|] *([^ ]*\/)?(sh|bash|zsh)( +-[^ ]+)* *($|[;&|)])/;
+var HIDDEN = { " ": "\x01", "\t": "\x02" };
+var hide = (c) => HIDDEN[c] ?? c;
+var show = (w) => w.replaceAll("\x01", " ").replaceAll("\x02", "\t");
+function script(s) {
+  const lines = s.split(`
 `);
-      i += 1;
-      for (const doc of pending.splice(0)) {
-        let body = "";
-        while (i < n) {
-          let end = s.indexOf(`
-`, i);
-          if (end < 0)
-            end = n;
-          let line = s.slice(i, end);
-          i = end + 1;
-          if (doc.strip)
-            line = line.replace(/^\t+/, "");
-          if (line === doc.delim)
-            break;
-          body += `${line}
+  let out = "";
+  for (let i = 0;i < lines.length; i += 1) {
+    out += `${lines[i]}
 `;
-        }
-        cmds[doc.cmd].bodies.push(body);
-      }
-    } else if (c === "\\") {
-      if (s[i + 1] === `
-`) {
-        i += 2;
-      } else {
-        if (i + 1 < n)
-          w += s[i + 1];
-        inWord = true;
-        i += 2;
-      }
-    } else if (c === "'") {
-      let end = s.indexOf("'", i + 1);
-      if (end < 0)
-        end = n;
-      w += s.slice(i + 1, end);
-      inWord = true;
-      i = end + 1;
-    } else if (c === '"') {
+    const doc = /<<-? *["'\\]?([A-Za-z_][A-Za-z0-9_-]*)/.exec(lines[i]);
+    if (!doc || STDIN.test(lines[i]) || PIPED.test(lines[i].slice(doc.index)))
+      continue;
+    const end = lines.findIndex((line, j) => j > i && line.replace(/^\t+/, "") === doc[1]);
+    if (end > 0)
+      i = end;
+  }
+  return out.replaceAll("\\\n", "");
+}
+function scan(s) {
+  const commands = [];
+  const open = [{ text: "", quote: "", by: "" }];
+  let before = "";
+  for (let i = 0;i < s.length; i += 1) {
+    let c = s[i];
+    const at = open[open.length - 1];
+    if (at.quote === "'")
+      c === "'" ? at.quote = "" : at.text += hide(c);
+    else if (c === "\\") {
       i += 1;
-      while (i < n && s[i] !== '"') {
-        if (s[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(s[i + 1])) {
-          if (s[i + 1] !== `
-`)
-            w += s[i + 1];
-          i += 2;
-        } else {
-          w += s[i];
-          i += 1;
-        }
-      }
-      inWord = true;
-      i += 1;
-    } else if (c === "$" && s[i + 1] === "'") {
-      i += 2;
-      while (i < n && s[i] !== "'") {
-        if (s[i] === "\\" && i + 1 < n) {
-          w += s[i + 1];
-          i += 2;
-        } else {
-          w += s[i];
-          i += 1;
-        }
-      }
-      inWord = true;
-      i += 1;
-    } else if (c === "$" && s[i + 1] === "(") {
-      endCmd("$(");
-      i += 2;
-    } else if (c === "#" && !inWord) {
-      while (i < n && s[i] !== `
+      at.text += hide(s[i] ?? "");
+      c = "";
+    } else if (c === "`" ? at.by !== "`" : c === "(" && (at.quote === "" || before === "$"))
+      open.push({ text: "", quote: "", by: c });
+    else if (at.quote === '"')
+      c === '"' ? at.quote = "" : at.text += hide(c);
+    else if (open.length > 1 && c === (at.by === "(" ? ")" : "`")) {
+      commands.push(at.text);
+      open.pop();
+      open[open.length - 1].text += "\x01";
+    } else if (c === '"' || c === "'")
+      at.quote = c;
+    else if (c === "#" && /(^|[ \t])$/.test(at.text))
+      while (i + 1 < s.length && s[i + 1] !== `
 `)
         i += 1;
-    } else if (c === ";") {
-      endCmd(";");
-      i += s[i + 1] === ";" || s[i + 1] === "&" ? 2 : 1;
-    } else if (c === "&") {
-      if (s[i + 1] === "&") {
-        endCmd("&&");
-        i += 2;
-      } else if (s[i + 1] === ">") {
-        endWord();
-        redirect = true;
-        i += 2;
-        if (s[i] === ">")
-          i += 1;
-      } else {
-        endCmd("&");
-        i += 1;
-      }
-    } else if (c === "|") {
-      if (s[i + 1] === "|") {
-        endCmd("||");
-        i += 2;
-      } else {
-        endCmd("|");
-        i += s[i + 1] === "&" ? 2 : 1;
-      }
-    } else if (c === "(" || c === ")" || c === "`") {
-      endCmd(c);
-      i += 1;
-    } else if (c === "<" || c === ">") {
-      if (inWord && /^[0-9]+$/.test(w)) {
-        w = "";
-        inWord = false;
-      } else {
-        endWord();
-      }
-      if (s[i + 1] === "(") {
-        endCmd("(");
-        i += 2;
-      } else if (s.startsWith("<<<", i)) {
-        redirect = true;
-        i += 3;
-      } else if (s.startsWith("<<-", i)) {
-        heredoc = 2;
-        i += 3;
-      } else if (s.startsWith("<<", i)) {
-        heredoc = 1;
-        i += 2;
-      } else {
-        i += 1;
-        while (i < n && "<>&|".includes(s[i]))
-          i += 1;
-        redirect = true;
-      }
-    } else {
-      w += c;
-      inWord = true;
-      i += 1;
-    }
+    else if (/[\n;&|)]/.test(c)) {
+      commands.push(at.text);
+      at.text = "";
+    } else
+      at.text += c;
+    before = c;
   }
-  endCmd("");
-  return cmds;
+  return commands.concat(open.reverse().map((at) => at.text));
 }
-function basename2(word) {
-  return word.slice(word.lastIndexOf("/") + 1);
-}
-var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
-function head(words, from) {
-  let i = from;
-  const n = words.length;
-  for (;; ) {
-    while (i < n && (ASSIGNMENT.test(words[i]) || RESERVED.has(words[i])))
-      i += 1;
-    if (i >= n)
-      return -1;
-    const b = basename2(words[i]);
-    if (Object.hasOwn(WRAPPERS, b)) {
-      if (b === "command" && i + 1 < n && /^-[vV]/.test(words[i + 1]))
-        return -1;
-      const values = WRAPPERS[b];
-      i += 1;
-      while (i < n && words[i].startsWith("-") && words[i] !== "-") {
-        if (words[i] === "--") {
-          i += 1;
-          break;
-        }
-        i += values.has(words[i]) ? 2 : 1;
-      }
-      if (b === "timeout" && i < n && /^[0-9.]+[smhd]?$/.test(words[i]))
-        i += 1;
+function judge(cmd, queue) {
+  const words = cmd.split(/[ \t]+/).filter(Boolean);
+  let [word, wrapped, alone, i] = ["", false, false, 0];
+  for (;i < words.length; i += 1) {
+    const w = words[i];
+    word = w.replace(/^.*\//, "");
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /^(if|then|elif|else|do|while|until|!|[{])$/.test(word))
       continue;
-    }
-    if (b === "uv" && words[i + 1] === "run") {
-      i += 2;
-      while (i < n && words[i].startsWith("-"))
-        i += UV_RUN_VALUES.has(words[i]) ? 2 : 1;
-      continue;
-    }
-    return i;
+    if (/^(env|command|exec|nohup|time|timeout|sudo|xargs)$/.test(word))
+      wrapped = true;
+    else if (word === "uv" && words[i + 1] === "run")
+      [wrapped, i] = [true, i + 1];
+    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec")
+      [wrapped, alone, i] = [true, true, i + 2];
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w))
+      i += 1;
+    else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w))
+      break;
   }
-}
-function shellReader(words) {
-  const i = head(words, 0);
-  if (i < 0 || !SHELLS.has(basename2(words[i])))
-    return false;
-  return words.slice(i + 1).every((x) => x.startsWith("-") && !/^-[A-Za-z]*c[A-Za-z]*$/.test(x));
-}
-function flagValues(args, names) {
-  const out = [];
-  for (let j = 0;j < args.length; j += 1) {
-    for (const name of names) {
-      if (args[j] === name && j + 1 < args.length)
-        out.push(args[j + 1]);
-      else if (args[j].startsWith(`${name}=`))
-        out.push(args[j].slice(name.length + 1));
-    }
+  const rest = words.slice(i + 1);
+  if (alone && i === words.length - 1)
+    queue.push(show(words[i]));
+  else if (word === "eval")
+    queue.push(rest.map(show).join(" "));
+  else if (/^(sh|bash|zsh)$/.test(word)) {
+    const c = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
+    if (c >= 0 && c < rest.findIndex((w) => !/^([-+]|pipefail$)/.test(w)))
+      queue.push(show(rest[c + 1]));
+  } else if (word === "gh") {
+    const t = ` ${rest.join(" ")} `.replace(/[\x01\x02]/g, "").replace(/ (-R|--repo)[ =][^ ]+/g, "");
+    if (!/ (--help|-h) /.test(t))
+      return gh(t.toLowerCase(), queue[0]);
   }
-  return out;
-}
-function labelsOf(values) {
-  return values.flatMap((v) => v.split(",")).map((l) => l.trim().toLowerCase());
-}
-function judgeApi(args) {
-  let method = "";
-  let route = "";
-  let input = false;
-  const fields = [];
-  for (let j = 0;j < args.length; ) {
-    const a = args[j];
-    if (a === "-X" || a === "--method") {
-      method = args[j + 1] ?? "";
-      j += 2;
-    } else if (a.startsWith("--method=")) {
-      method = a.slice(9);
-      j += 1;
-    } else if (a.startsWith("-X")) {
-      method = a.slice(2);
-      j += 1;
-    } else if (API_FIELDS.has(a)) {
-      fields.push(args[j + 1] ?? "");
-      j += 2;
-    } else if (a.startsWith("--field=") || a.startsWith("--raw-field=")) {
-      fields.push(a.slice(a.indexOf("=") + 1));
-      j += 1;
-    } else if (/^-[fF]./.test(a)) {
-      fields.push(a.slice(2));
-      j += 1;
-    } else if (a === "--input") {
-      input = true;
-      j += 2;
-    } else if (API_VALUES.has(a)) {
-      j += 2;
-    } else {
-      if (!a.startsWith("-") && route === "")
-        route = a;
-      j += 1;
-    }
-  }
-  method = method.toUpperCase() || (fields.length > 0 || input ? "POST" : "GET");
-  route = route.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/^\/+/, "").replace(/\?.*$/, "").toLowerCase().replace(/%3a/g, ":");
-  if (route === "graphql") {
-    const text = args.join(" ");
-    const hit = ALWAYS_MUTATIONS.find((m) => text.includes(m)) ?? (text.includes("labelIds") ? LABEL_MUTATIONS.find((m) => text.includes(m)) : undefined);
-    return hit ? `gh api graphql ${hit}` : undefined;
-  }
-  if (method === "GET" || method === "HEAD")
-    return;
-  const matched = `gh api ${method} ${route}`;
-  if (/(^|\/)pulls\/[^/]+\/merge$/.test(route))
-    return matched;
-  const issueLabels = /(^|\/)issues\/[^/]+\/labels(\/(.*))?$/.exec(route);
-  if (issueLabels) {
-    const name = issueLabels[3];
-    if (name)
-      return method === "DELETE" && removeProtected(name) ? matched : undefined;
-    if (method === "PUT" || method === "DELETE")
-      return matched;
-    return fields.some((f) => namesProtected(f.toLowerCase())) ? matched : undefined;
-  }
-  const definition = /(^|\/)repos\/[^/]+\/[^/]+\/labels\/(.+)$/.exec(route);
-  if (definition)
-    return (method === "PATCH" || method === "DELETE") && defProtected(definition[2]) ? matched : undefined;
-  if (/(^|\/)(issues|pulls)\/[^/]+$/.test(route) && fields.some((f) => f.startsWith("labels")))
-    return matched;
   return;
 }
-function judgeGh(args) {
-  if (args.includes("--help") || args.includes("-h"))
-    return;
-  const pos = [];
-  for (let j = 0;j < args.length && pos.length < 2; ) {
-    if (args[j] === "-R" || args[j] === "--repo")
-      j += 2;
-    else {
-      if (!args[j].startsWith("-"))
-        pos.push(args[j]);
-      j += 1;
-    }
-  }
-  const [sub, verb] = pos;
-  if (sub === "pr" && verb === "merge")
+function gh(t, all) {
+  const [sub, verb] = t.trim().split(" ");
+  const label = (what, re, text = t) => {
+    const word = new RegExp(re).exec(text)?.[0].slice(0, -1).replace(/.*[ =,]/, "").replace(/^-l/, "");
+    return word && `gh ${sub} ${what} ${word}`;
+  };
+  if (/^ pr merge /.test(t) && !t.includes(" --disable-auto "))
     return "gh pr merge";
-  if (sub === "pr" && verb === "ready")
-    return args.some((a) => a === "--undo" || a.startsWith("--undo=")) ? undefined : "gh pr ready";
-  if ((sub === "pr" || sub === "issue") && verb === "edit") {
-    const added = labelsOf(flagValues(args, ["--add-label"])).find(addProtected);
-    if (added !== undefined)
-      return `gh ${sub} edit --add-label ${added}`;
-    const removed = labelsOf(flagValues(args, ["--remove-label"])).find(removeProtected);
-    if (removed !== undefined)
-      return `gh ${sub} edit --remove-label ${removed}`;
+  if (/^ pr ready /.test(t) && !t.includes(" --undo "))
+    return "gh pr ready";
+  if (/^ (pr|issue) edit /.test(t)) {
+    const passless = t.replace(/gate:[^ ,]*-passed/g, "");
+    return label("edit --add-label", ` --add-label[ =]([^ ]*,)?${ADDED}[ ,]`) ?? label("edit --remove-label", " --remove-label[ =]([^ ]*,)?gate:[^ ,]+[ ,]", passless);
+  }
+  if (/^ (pr|issue) (create|new) /.test(t))
+    return label("create --label", ` (--label[ =]|-l[ =]?)([^ ]*,)?${ADDED}[ ,]`);
+  if (/^ label (delete|edit) /.test(t) || /^ label create /.test(t) && / (--force|-f) /.test(t))
+    return label(verb, ` (${ADDED}|gate:[^ ]+) `);
+  if (sub !== "api")
     return;
+  if (/ \/?graphql /.test(t)) {
+    const mutation = MUTATION.exec(all) ?? (all.includes("labelIds") ? /update(PullRequest|Issue)/.exec(all) : null);
+    return mutation ? `gh api graphql ${mutation[0]}` : undefined;
   }
-  if ((sub === "pr" || sub === "issue") && verb === "create") {
-    const added = labelsOf(flagValues(args, ["--label", "-l"])).find(addProtected);
-    return added === undefined ? undefined : `gh ${sub} create --label ${added}`;
-  }
-  if (sub === "label" && (verb === "delete" || verb === "edit")) {
-    const at = args.indexOf(verb);
-    const named = args.slice(at + 1).map((a) => a.toLowerCase()).find(defProtected);
-    return named === undefined ? undefined : `gh label ${verb} ${named}`;
-  }
-  if (sub === "api")
-    return judgeApi(args.slice(args.indexOf("api") + 1));
-  return;
-}
-function judgeWords(words, from, depth) {
-  const i = head(words, from);
-  if (i < 0)
+  const method = / (-x ?|--method[ =])([a-z]+) /.exec(t)?.[2] ?? (/ (-f|--field|--raw-field|--input)/.test(t) ? "post" : "get");
+  if (method === "get")
     return;
-  const b = basename2(words[i]);
-  if (b === "gh")
-    return judgeGh(words.slice(i + 1));
-  if (SHELLS.has(b)) {
-    for (let j = i + 1;j < words.length && words[j].startsWith("-") && words[j] !== "--"; j += 1) {
-      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(words[j]))
-        return j + 1 < words.length ? judge(words[j + 1], depth + 1) : undefined;
-    }
-    return;
-  }
-  if (b === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec") {
-    const k2 = words.indexOf("--", i + 3);
-    if (k2 < 0)
-      return;
-    return words.length - k2 - 1 === 1 ? judge(words[k2 + 1], depth + 1) : judgeWords(words, k2 + 1, depth);
-  }
-  const k = words.indexOf("--", i + 1);
-  return k < 0 ? undefined : judgeWords(words, k + 1, depth);
-}
-function judge(s, depth) {
-  if (depth > MAX_DEPTH)
-    return;
-  const cmds = lex(s);
-  const pipeline = [];
-  let id = 0;
-  cmds.forEach((cmd, k) => {
-    pipeline[k] = id;
-    if (cmd.sep !== "|")
-      id += 1;
-  });
-  for (let k = 0;k < cmds.length; k += 1) {
-    const matched = judgeWords(cmds[k].words, 0, depth);
-    if (matched)
-      return matched;
-    if (cmds[k].bodies.length === 0)
-      continue;
-    if (!cmds.some((other, m) => pipeline[m] === pipeline[k] && shellReader(other.words)))
-      continue;
-    for (const body of cmds[k].bodies) {
-      const inBody = judge(body, depth + 1);
-      if (inBody)
-        return inBody;
-    }
-  }
-  return;
+  const route = t.replaceAll("%3a", ":");
+  const labels = / [^ =]*\/issues\/[^ /]*\/labels(\/[^ ]*)? /.exec(route);
+  const name = labels?.[1]?.slice(1);
+  const refused = name ? method === "delete" && name.startsWith("gate:") && !name.endsWith("-passed") : method !== "post" || new RegExp(ADDED).test(all.toLowerCase());
+  const hit = / [^ =]*\/pulls\/[^ /]*\/merge /.exec(route) ?? (refused ? labels : null);
+  return hit ? `gh api ${method.toUpperCase()}${hit[0].slice(0, -1)}` : undefined;
 }
 function matchApprovalCommand(command) {
   try {
-    if (!command.includes("gh") || !/merge|ready|label|enqueue|approved|passed|fr-queue/i.test(command))
+    if (!command.includes("gh"))
       return;
-    return judge(command, 0);
-  } catch {
-    return;
-  }
+    const queue = [command];
+    for (let next = 0;next < queue.length; next += 1) {
+      for (const cmd of scan(script(queue[next]))) {
+        const matched = judge(cmd, queue);
+        if (matched)
+          return matched;
+      }
+    }
+  } catch {}
+  return;
 }
 function isDir3(path) {
   try {
@@ -1691,38 +1400,37 @@ function isDir3(path) {
     return false;
   }
 }
-function runWorkspace(sessionIDs) {
-  try {
-    for (const id of sessionIDs) {
-      const bound = boundWorktree(id);
-      if (bound)
-        return `workspace ${bound}`;
-    }
-    for (const id of sessionIDs) {
-      if (!id || id.includes("/"))
-        continue;
-      const sentinel = sentinelPath(id);
-      if (!existsSync4(sentinel))
-        continue;
-      const repoRoot = readRepoRoot(sentinel);
-      if (!repoRoot)
-        continue;
-      const ws = readWorkspaces(sentinel).map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
-      return ws ? `workspace ${ws}` : `its fr pipeline in ${repoRoot}`;
-    }
-  } catch {}
-  return;
+function livePipeline(id) {
+  if (!id || id.includes("/"))
+    return;
+  const sentinel = sentinelPath(id);
+  const repoRoot = readRepoRoot(sentinel);
+  const listed = readWorkspaces(sentinel);
+  if (!repoRoot || listed.length === 0)
+    return repoRoot || undefined;
+  return listed.map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
 }
-function approvalRefusal(matched, where) {
-  return `fr-approval-guard: this session works on an fr run (${where}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+function runWorkspace(sessionIDs, directory) {
+  for (const id of sessionIDs) {
+    const bound = boundWorktree(id);
+    if (bound)
+      return `bound to workspace ${bound}; once that work is over, \`fr isolation detach --session ${id}\` unbinds it`;
+  }
+  for (const id of sessionIDs) {
+    const live = livePipeline(id);
+    if (live)
+      return `its fr pipeline is live in ${live}`;
+  }
+  return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
 }
-async function decideApproval(command, sessionIDs) {
+function approvalRefusal(matched, why) {
+  return `fr-approval-guard: this session works on an fr run (${why}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+}
+async function decideApproval(command, directory, sessionIDs) {
   try {
     const matched = matchApprovalCommand(command);
-    if (!matched)
-      return;
-    const where = runWorkspace(await sessionIDs());
-    return where ? approvalRefusal(matched, where) : undefined;
+    const why = matched && runWorkspace(await sessionIDs(), directory);
+    return matched && why ? approvalRefusal(matched, why) : undefined;
   } catch {
     return;
   }
@@ -1735,10 +1443,10 @@ var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
 var GH_TIMEOUT_MS = 20000;
 function readPrState(cwd, resolve4 = () => resolveTool("gh"), runner = run) {
-  const gh = resolve4();
-  if (gh === null)
+  const gh2 = resolve4();
+  if (gh2 === null)
     return Promise.resolve({ code: null, stdout: "" });
-  return runner(gh, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
+  return runner(gh2, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
 }
 var defaultReader = (cwd) => readPrState(cwd);
 function isGitPush(command) {
@@ -2089,7 +1797,7 @@ async function runIdleLoop(events, handle, signal) {
 }
 
 // packages/fr-harness-core/src/nag.ts
-import { existsSync as existsSync5, readdirSync as readdirSync4 } from "fs";
+import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
 import { dirname as dirname3, join as join9, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
@@ -2100,15 +1808,15 @@ function checkoutAcceptanceDir(root) {
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync5(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync4(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
     const features = join9(dir, "features");
-    if (existsSync5(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
+    if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync5(join9(dir, "matrix.yaml"));
+    return existsSync4(join9(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -2116,7 +1824,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve6(directory);
   for (;; ) {
-    if (existsSync5(join9(dir, ".git")))
+    if (existsSync4(join9(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -2564,7 +2272,7 @@ var plugin = {
         const pushRefusal = await decidePush(command, cwd, gateID);
         if (pushRefusal)
           throw new Error(pushRefusal);
-        const approvalRefusal2 = await decideApproval(command, async () => [
+        const approvalRefusal2 = await decideApproval(command, here, async () => [
           event.sessionID,
           ...(await ancestry(event.sessionID)).ancestors
         ]);

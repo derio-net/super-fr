@@ -1231,11 +1231,12 @@ exists and how it's checked, not a restatement:
 - **only the operator approves** (spec `2026-12-batch-only-operator-approves` R9, R10) — a
   session never merges a PR, marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's
   pass label, or removes a gate's hold. Two checks: `tests/unit/test_tripwire_approval_label_prose.py`
-  fails on a skill, agent, rule, rendered brief or string literal in `packages/*/src` that asks for
-  one of these with `gh`/`glab`/`tea` or by hand (`NO_APPROVAL_LINE` closes every batch brief);
-  and the approval guard refuses the `gh` forms in a session that works on a run (a live pipeline
-  sentinel or a binding to a workspace that exists; on Hermes, a command inside an fr workspace):
-  `plugins/super-fr/hooks/fr-approval-guard.sh` and its Hermes sibling over the awk lexer in
+  fails on a skill, agent, rule, shipped YAML, rendered brief or string literal in `packages/*/src`
+  or a hook that asks for one of these with `gh`/`glab`/`tea` or by hand (`NO_APPROVAL_LINE`
+  closes every batch brief); and the approval guard refuses the `gh` forms in a session that works on a run (a live pipeline
+  sentinel, a binding to a workspace that exists, or a workspace as its directory; on Hermes, a
+  command inside an fr workspace):
+  `plugins/super-fr/hooks/fr-approval-guard.sh` and its Hermes sibling over the awk matcher in
   `hooks/lib/fr-approval-command.sh`, and `fr-harness-core/src/approval.ts` for OpenCode and omp.
   `tests/fixtures/approval-commands.json` holds both matchers to the same answers. Any other
   session may run them, so an orchestrator merges when the operator asks.

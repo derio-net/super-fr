@@ -56,7 +56,7 @@ surfaces:
     script: fr-approval-guard.sh
     summary: >-
       Refuses a session that works on an fr run (bound to a workspace that
-      exists, or holding a pipeline sentinel) a `gh` command that merges a PR,
+      exists, holding a live pipeline sentinel, or sitting in a workspace) a `gh` command that merges a PR,
       marks one ready, adds approved-fr, preapproved-fr or a gate's pass label,
       or removes a gate's label (spec 2026-12-batch-only-operator-approves R9).
       Any other session may run them. One matcher, in
@@ -76,9 +76,11 @@ surfaces:
         scope_note: >-
           Hermes records no pipeline or binding per session, so
           hermes/fr-approval-guard.sh refuses while the command runs inside an
-          fr workspace (a valid marker, also after a leading `cd`). An
-          orchestrator runs these commands from outside a checkout, since
-          hermes/fr-isolation-guard.sh refuses them in a base clone.
+          fr workspace (a valid marker, also after a `cd` that leads a line). An
+          orchestrator runs these commands from outside a checkout, since in
+          a base clone hermes/fr-isolation-guard.sh refuses the plain
+          `gh pr merge`, `gh pr ready` and `gh pr edit` (not `gh api`,
+          `gh label` or a `gh` with an option before `pr`).
       omp:
         state: enforced
         scope_note: >-

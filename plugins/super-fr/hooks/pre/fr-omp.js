@@ -1,8 +1,8 @@
-// fr-omp-extension sha256:0a3ebbafa1607adff8196b22850cc5e576a361fbf61e2a39f1421ac79dedc4f6 body:287576953f133594ec5248598c57bfebbda01218e33820cc86d6b72a84f678e6
+// fr-omp-extension sha256:9905842f827eb46652e43c698d811ae60c740f80c47f58523eaa280d8a6f1688 body:a0995ed76ebcb5341303a31539018b553c57a961771f55aec5c340746c461664
 // @bun
 // packages/fr-harness-core/src/approval.ts
-import { existsSync as existsSync2, statSync as statSync4 } from "fs";
-import { join as join4 } from "path";
+import { statSync as statSync7 } from "fs";
+import { join as join7 } from "path";
 
 // packages/fr-harness-core/src/binding.ts
 import { readFileSync, statSync } from "fs";
@@ -35,6 +35,10 @@ function boundWorktree(sessionID, env = process.env) {
     return;
   }
 }
+
+// packages/fr-harness-core/src/guard.ts
+import { existsSync as existsSync3, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync2, statSync as statSync6, utimesSync } from "fs";
+import { isAbsolute as isAbsolute5, join as join6, resolve as resolve2 } from "path";
 
 // packages/fr-harness-core/src/sentinel.ts
 import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync as readFileSync2, renameSync, rmSync, statSync as statSync3, writeFileSync } from "fs";
@@ -411,504 +415,17 @@ function writePipelineSentinel(sessionID, skill, cwd, key) {
   } catch {}
 }
 
-// packages/fr-harness-core/src/approval.ts
-var SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
-var RESERVED = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{"]);
-var WRAPPERS = {
-  env: new Set(["-u", "-C", "-S", "-P"]),
-  command: new Set,
-  builtin: new Set,
-  exec: new Set(["-a"]),
-  nohup: new Set,
-  time: new Set,
-  xargs: new Set(["-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "-J", "-R", "-S"]),
-  sudo: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-U", "-r", "-t"]),
-  doas: new Set(["-u", "-C"]),
-  nice: new Set(["-n"]),
-  timeout: new Set(["-s", "-k", "--signal", "--kill-after"]),
-  stdbuf: new Set(["-i", "-o", "-e"]),
-  caffeinate: new Set(["-t", "-w"])
-};
-var UV_RUN_VALUES = new Set(["--with", "--project", "--directory", "--python", "--package", "--extra", "--group", "--env-file", "-p"]);
-var API_VALUES = new Set(["-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"]);
-var API_FIELDS = new Set(["-f", "-F", "--field", "--raw-field"]);
-var ALWAYS_MUTATIONS = [
-  "mergePullRequest",
-  "enqueuePullRequest",
-  "enablePullRequestAutoMerge",
-  "markPullRequestReadyForReview",
-  "addLabelsToLabelable",
-  "removeLabelsFromLabelable",
-  "clearLabelsFromLabelable"
-];
-var LABEL_MUTATIONS = ["updatePullRequest", "updateIssue"];
-var APPROVAL_LABELS = new Set(["approved-fr", "preapproved-fr", "fr-queue:release"]);
-var MAX_DEPTH = 4;
-function addProtected(label) {
-  return APPROVAL_LABELS.has(label) || label.startsWith("gate:") && label.endsWith("-passed");
-}
-function removeProtected(label) {
-  return label.startsWith("gate:") && !label.endsWith("-passed");
-}
-function defProtected(label) {
-  return APPROVAL_LABELS.has(label) || label.startsWith("gate:");
-}
-function namesProtected(text) {
-  return text.includes("approved-fr") || text.includes("fr-queue:release") || /gate:[a-z0-9@._-]*-passed/.test(text);
-}
-function lex(s) {
-  const cmds = [{ words: [], sep: "", bodies: [] }];
-  const pending = [];
-  let w = "";
-  let inWord = false;
-  let redirect = false;
-  let heredoc = 0;
-  const n = s.length;
-  const endWord = () => {
-    if (inWord) {
-      if (heredoc)
-        pending.push({ cmd: cmds.length - 1, delim: w, strip: heredoc === 2 });
-      else if (!redirect)
-        cmds[cmds.length - 1].words.push(w);
-      heredoc = 0;
-      redirect = false;
-    }
-    w = "";
-    inWord = false;
-  };
-  const endCmd = (sep) => {
-    endWord();
-    cmds[cmds.length - 1].sep = sep;
-    cmds.push({ words: [], sep: "", bodies: [] });
-  };
-  let i = 0;
-  while (i < n) {
-    const c = s[i];
-    if (c === " " || c === "\t") {
-      endWord();
-      i += 1;
-    } else if (c === `
-`) {
-      endCmd(`
-`);
-      i += 1;
-      for (const doc of pending.splice(0)) {
-        let body = "";
-        while (i < n) {
-          let end = s.indexOf(`
-`, i);
-          if (end < 0)
-            end = n;
-          let line = s.slice(i, end);
-          i = end + 1;
-          if (doc.strip)
-            line = line.replace(/^\t+/, "");
-          if (line === doc.delim)
-            break;
-          body += `${line}
-`;
-        }
-        cmds[doc.cmd].bodies.push(body);
-      }
-    } else if (c === "\\") {
-      if (s[i + 1] === `
-`) {
-        i += 2;
-      } else {
-        if (i + 1 < n)
-          w += s[i + 1];
-        inWord = true;
-        i += 2;
-      }
-    } else if (c === "'") {
-      let end = s.indexOf("'", i + 1);
-      if (end < 0)
-        end = n;
-      w += s.slice(i + 1, end);
-      inWord = true;
-      i = end + 1;
-    } else if (c === '"') {
-      i += 1;
-      while (i < n && s[i] !== '"') {
-        if (s[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(s[i + 1])) {
-          if (s[i + 1] !== `
-`)
-            w += s[i + 1];
-          i += 2;
-        } else {
-          w += s[i];
-          i += 1;
-        }
-      }
-      inWord = true;
-      i += 1;
-    } else if (c === "$" && s[i + 1] === "'") {
-      i += 2;
-      while (i < n && s[i] !== "'") {
-        if (s[i] === "\\" && i + 1 < n) {
-          w += s[i + 1];
-          i += 2;
-        } else {
-          w += s[i];
-          i += 1;
-        }
-      }
-      inWord = true;
-      i += 1;
-    } else if (c === "$" && s[i + 1] === "(") {
-      endCmd("$(");
-      i += 2;
-    } else if (c === "#" && !inWord) {
-      while (i < n && s[i] !== `
-`)
-        i += 1;
-    } else if (c === ";") {
-      endCmd(";");
-      i += s[i + 1] === ";" || s[i + 1] === "&" ? 2 : 1;
-    } else if (c === "&") {
-      if (s[i + 1] === "&") {
-        endCmd("&&");
-        i += 2;
-      } else if (s[i + 1] === ">") {
-        endWord();
-        redirect = true;
-        i += 2;
-        if (s[i] === ">")
-          i += 1;
-      } else {
-        endCmd("&");
-        i += 1;
-      }
-    } else if (c === "|") {
-      if (s[i + 1] === "|") {
-        endCmd("||");
-        i += 2;
-      } else {
-        endCmd("|");
-        i += s[i + 1] === "&" ? 2 : 1;
-      }
-    } else if (c === "(" || c === ")" || c === "`") {
-      endCmd(c);
-      i += 1;
-    } else if (c === "<" || c === ">") {
-      if (inWord && /^[0-9]+$/.test(w)) {
-        w = "";
-        inWord = false;
-      } else {
-        endWord();
-      }
-      if (s[i + 1] === "(") {
-        endCmd("(");
-        i += 2;
-      } else if (s.startsWith("<<<", i)) {
-        redirect = true;
-        i += 3;
-      } else if (s.startsWith("<<-", i)) {
-        heredoc = 2;
-        i += 3;
-      } else if (s.startsWith("<<", i)) {
-        heredoc = 1;
-        i += 2;
-      } else {
-        i += 1;
-        while (i < n && "<>&|".includes(s[i]))
-          i += 1;
-        redirect = true;
-      }
-    } else {
-      w += c;
-      inWord = true;
-      i += 1;
-    }
-  }
-  endCmd("");
-  return cmds;
-}
-function basename(word) {
-  return word.slice(word.lastIndexOf("/") + 1);
-}
-var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
-function head(words, from) {
-  let i = from;
-  const n = words.length;
-  for (;; ) {
-    while (i < n && (ASSIGNMENT.test(words[i]) || RESERVED.has(words[i])))
-      i += 1;
-    if (i >= n)
-      return -1;
-    const b = basename(words[i]);
-    if (Object.hasOwn(WRAPPERS, b)) {
-      if (b === "command" && i + 1 < n && /^-[vV]/.test(words[i + 1]))
-        return -1;
-      const values = WRAPPERS[b];
-      i += 1;
-      while (i < n && words[i].startsWith("-") && words[i] !== "-") {
-        if (words[i] === "--") {
-          i += 1;
-          break;
-        }
-        i += values.has(words[i]) ? 2 : 1;
-      }
-      if (b === "timeout" && i < n && /^[0-9.]+[smhd]?$/.test(words[i]))
-        i += 1;
-      continue;
-    }
-    if (b === "uv" && words[i + 1] === "run") {
-      i += 2;
-      while (i < n && words[i].startsWith("-"))
-        i += UV_RUN_VALUES.has(words[i]) ? 2 : 1;
-      continue;
-    }
-    return i;
-  }
-}
-function shellReader(words) {
-  const i = head(words, 0);
-  if (i < 0 || !SHELLS.has(basename(words[i])))
-    return false;
-  return words.slice(i + 1).every((x) => x.startsWith("-") && !/^-[A-Za-z]*c[A-Za-z]*$/.test(x));
-}
-function flagValues(args, names) {
-  const out = [];
-  for (let j = 0;j < args.length; j += 1) {
-    for (const name of names) {
-      if (args[j] === name && j + 1 < args.length)
-        out.push(args[j + 1]);
-      else if (args[j].startsWith(`${name}=`))
-        out.push(args[j].slice(name.length + 1));
-    }
-  }
-  return out;
-}
-function labelsOf(values) {
-  return values.flatMap((v) => v.split(",")).map((l) => l.trim().toLowerCase());
-}
-function judgeApi(args) {
-  let method = "";
-  let route = "";
-  let input = false;
-  const fields = [];
-  for (let j = 0;j < args.length; ) {
-    const a = args[j];
-    if (a === "-X" || a === "--method") {
-      method = args[j + 1] ?? "";
-      j += 2;
-    } else if (a.startsWith("--method=")) {
-      method = a.slice(9);
-      j += 1;
-    } else if (a.startsWith("-X")) {
-      method = a.slice(2);
-      j += 1;
-    } else if (API_FIELDS.has(a)) {
-      fields.push(args[j + 1] ?? "");
-      j += 2;
-    } else if (a.startsWith("--field=") || a.startsWith("--raw-field=")) {
-      fields.push(a.slice(a.indexOf("=") + 1));
-      j += 1;
-    } else if (/^-[fF]./.test(a)) {
-      fields.push(a.slice(2));
-      j += 1;
-    } else if (a === "--input") {
-      input = true;
-      j += 2;
-    } else if (API_VALUES.has(a)) {
-      j += 2;
-    } else {
-      if (!a.startsWith("-") && route === "")
-        route = a;
-      j += 1;
-    }
-  }
-  method = method.toUpperCase() || (fields.length > 0 || input ? "POST" : "GET");
-  route = route.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/^\/+/, "").replace(/\?.*$/, "").toLowerCase().replace(/%3a/g, ":");
-  if (route === "graphql") {
-    const text = args.join(" ");
-    const hit = ALWAYS_MUTATIONS.find((m) => text.includes(m)) ?? (text.includes("labelIds") ? LABEL_MUTATIONS.find((m) => text.includes(m)) : undefined);
-    return hit ? `gh api graphql ${hit}` : undefined;
-  }
-  if (method === "GET" || method === "HEAD")
-    return;
-  const matched = `gh api ${method} ${route}`;
-  if (/(^|\/)pulls\/[^/]+\/merge$/.test(route))
-    return matched;
-  const issueLabels = /(^|\/)issues\/[^/]+\/labels(\/(.*))?$/.exec(route);
-  if (issueLabels) {
-    const name = issueLabels[3];
-    if (name)
-      return method === "DELETE" && removeProtected(name) ? matched : undefined;
-    if (method === "PUT" || method === "DELETE")
-      return matched;
-    return fields.some((f) => namesProtected(f.toLowerCase())) ? matched : undefined;
-  }
-  const definition = /(^|\/)repos\/[^/]+\/[^/]+\/labels\/(.+)$/.exec(route);
-  if (definition)
-    return (method === "PATCH" || method === "DELETE") && defProtected(definition[2]) ? matched : undefined;
-  if (/(^|\/)(issues|pulls)\/[^/]+$/.test(route) && fields.some((f) => f.startsWith("labels")))
-    return matched;
-  return;
-}
-function judgeGh(args) {
-  if (args.includes("--help") || args.includes("-h"))
-    return;
-  const pos = [];
-  for (let j = 0;j < args.length && pos.length < 2; ) {
-    if (args[j] === "-R" || args[j] === "--repo")
-      j += 2;
-    else {
-      if (!args[j].startsWith("-"))
-        pos.push(args[j]);
-      j += 1;
-    }
-  }
-  const [sub, verb] = pos;
-  if (sub === "pr" && verb === "merge")
-    return "gh pr merge";
-  if (sub === "pr" && verb === "ready")
-    return args.some((a) => a === "--undo" || a.startsWith("--undo=")) ? undefined : "gh pr ready";
-  if ((sub === "pr" || sub === "issue") && verb === "edit") {
-    const added = labelsOf(flagValues(args, ["--add-label"])).find(addProtected);
-    if (added !== undefined)
-      return `gh ${sub} edit --add-label ${added}`;
-    const removed = labelsOf(flagValues(args, ["--remove-label"])).find(removeProtected);
-    if (removed !== undefined)
-      return `gh ${sub} edit --remove-label ${removed}`;
-    return;
-  }
-  if ((sub === "pr" || sub === "issue") && verb === "create") {
-    const added = labelsOf(flagValues(args, ["--label", "-l"])).find(addProtected);
-    return added === undefined ? undefined : `gh ${sub} create --label ${added}`;
-  }
-  if (sub === "label" && (verb === "delete" || verb === "edit")) {
-    const at = args.indexOf(verb);
-    const named = args.slice(at + 1).map((a) => a.toLowerCase()).find(defProtected);
-    return named === undefined ? undefined : `gh label ${verb} ${named}`;
-  }
-  if (sub === "api")
-    return judgeApi(args.slice(args.indexOf("api") + 1));
-  return;
-}
-function judgeWords(words, from, depth) {
-  const i = head(words, from);
-  if (i < 0)
-    return;
-  const b = basename(words[i]);
-  if (b === "gh")
-    return judgeGh(words.slice(i + 1));
-  if (SHELLS.has(b)) {
-    for (let j = i + 1;j < words.length && words[j].startsWith("-") && words[j] !== "--"; j += 1) {
-      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(words[j]))
-        return j + 1 < words.length ? judge(words[j + 1], depth + 1) : undefined;
-    }
-    return;
-  }
-  if (b === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec") {
-    const k2 = words.indexOf("--", i + 3);
-    if (k2 < 0)
-      return;
-    return words.length - k2 - 1 === 1 ? judge(words[k2 + 1], depth + 1) : judgeWords(words, k2 + 1, depth);
-  }
-  const k = words.indexOf("--", i + 1);
-  return k < 0 ? undefined : judgeWords(words, k + 1, depth);
-}
-function judge(s, depth) {
-  if (depth > MAX_DEPTH)
-    return;
-  const cmds = lex(s);
-  const pipeline = [];
-  let id = 0;
-  cmds.forEach((cmd, k) => {
-    pipeline[k] = id;
-    if (cmd.sep !== "|")
-      id += 1;
-  });
-  for (let k = 0;k < cmds.length; k += 1) {
-    const matched = judgeWords(cmds[k].words, 0, depth);
-    if (matched)
-      return matched;
-    if (cmds[k].bodies.length === 0)
-      continue;
-    if (!cmds.some((other, m) => pipeline[m] === pipeline[k] && shellReader(other.words)))
-      continue;
-    for (const body of cmds[k].bodies) {
-      const inBody = judge(body, depth + 1);
-      if (inBody)
-        return inBody;
-    }
-  }
-  return;
-}
-function matchApprovalCommand(command) {
-  try {
-    if (!command.includes("gh") || !/merge|ready|label|enqueue|approved|passed|fr-queue/i.test(command))
-      return;
-    return judge(command, 0);
-  } catch {
-    return;
-  }
-}
-function isDir2(path) {
-  try {
-    return statSync4(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-function runWorkspace(sessionIDs) {
-  try {
-    for (const id of sessionIDs) {
-      const bound = boundWorktree(id);
-      if (bound)
-        return `workspace ${bound}`;
-    }
-    for (const id of sessionIDs) {
-      if (!id || id.includes("/"))
-        continue;
-      const sentinel = sentinelPath(id);
-      if (!existsSync2(sentinel))
-        continue;
-      const repoRoot = readRepoRoot(sentinel);
-      if (!repoRoot)
-        continue;
-      const ws = readWorkspaces(sentinel).map((entry) => join4(frHome(), ".cache", "fr", entry)).find(isDir2);
-      return ws ? `workspace ${ws}` : `its fr pipeline in ${repoRoot}`;
-    }
-  } catch {}
-  return;
-}
-function approvalRefusal(matched, where) {
-  return `fr-approval-guard: this session works on an fr run (${where}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
-}
-async function decideApproval(command, sessionIDs) {
-  try {
-    const matched = matchApprovalCommand(command);
-    if (!matched)
-      return;
-    const where = runWorkspace(await sessionIDs());
-    return where ? approvalRefusal(matched, where) : undefined;
-  } catch {
-    return;
-  }
-}
-
-// packages/fr-harness-core/src/bind.ts
-import { realpathSync as realpathSync4, statSync as statSync8 } from "fs";
-import { isAbsolute as isAbsolute6, resolve as resolve3 } from "path";
-
-// packages/fr-harness-core/src/guard.ts
-import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync3, rmSync as rmSync2, statSync as statSync7, utimesSync } from "fs";
-import { isAbsolute as isAbsolute5, join as join7, resolve as resolve2 } from "path";
-
 // packages/fr-harness-core/src/marker.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync2, realpathSync as realpathSync2, statSync as statSync6 } from "fs";
+import { existsSync as existsSync2, readFileSync as readFileSync3, readdirSync as readdirSync2, realpathSync as realpathSync2, statSync as statSync5 } from "fs";
 import { homedir as homedir2 } from "os";
-import { basename as basename2, dirname, isAbsolute as isAbsolute4, join as join6, relative, resolve } from "path";
+import { basename, dirname, isAbsolute as isAbsolute4, join as join5, relative, resolve } from "path";
 
 // packages/fr-harness-core/src/fr.ts
-import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync5 } from "fs";
-import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join5 } from "path";
+import { accessSync as accessSync2, constants as constants2, realpathSync, statSync as statSync4 } from "fs";
+import { delimiter as delimiter2, isAbsolute as isAbsolute3, join as join4 } from "path";
 function executableFile(path) {
   try {
-    if (!statSync5(path).isFile())
+    if (!statSync4(path).isFile())
       return null;
     accessSync2(path, constants2.X_OK);
     return realpathSync(path);
@@ -926,7 +443,7 @@ function resolveFr(env = process.env) {
   for (const dir of (env.PATH ?? "").split(delimiter2)) {
     if (!dir || !isAbsolute3(dir))
       continue;
-    const found = executableFile(join5(dir, "fr"));
+    const found = executableFile(join4(dir, "fr"));
     if (found !== null)
       return found;
   }
@@ -948,10 +465,10 @@ function realpath(path) {
 }
 function nearestExistingAncestor(path) {
   let dir = dirname(path);
-  while (!existsSync3(dir) && dir !== "/" && dir !== ".") {
+  while (!existsSync2(dir) && dir !== "/" && dir !== ".") {
     dir = dirname(dir);
   }
-  return existsSync3(dir) ? dir : null;
+  return existsSync2(dir) ? dir : null;
 }
 function gitToplevel(dir) {
   const out = git(dir, "rev-parse", "--show-toplevel");
@@ -990,25 +507,25 @@ function frPaths(toplevel) {
   pathsCache.set(toplevel, result);
   return result;
 }
-function isDir3(path) {
+function isDir2(path) {
   try {
-    return statSync6(path).isDirectory();
+    return statSync5(path).isDirectory();
   } catch {
     return false;
   }
 }
 function isFile2(path) {
   try {
-    return statSync6(path).isFile();
+    return statSync5(path).isFile();
   } catch {
     return false;
   }
 }
 function commonDirOf(toplevel) {
-  const dot = join6(toplevel, ".git");
+  const dot = join5(toplevel, ".git");
   let gitDir;
   try {
-    if (statSync6(dot).isDirectory()) {
+    if (statSync5(dot).isDirectory()) {
       gitDir = dot;
     } else {
       const line = readFileSync3(dot, "utf-8").split(`
@@ -1021,7 +538,7 @@ function commonDirOf(toplevel) {
     return null;
   }
   try {
-    return resolve(gitDir, readFileSync3(join6(gitDir, "commondir"), "utf-8").split(`
+    return resolve(gitDir, readFileSync3(join5(gitDir, "commondir"), "utf-8").split(`
 `)[0]?.trim() ?? "");
   } catch {
     return gitDir;
@@ -1081,16 +598,16 @@ function readSwitch(toplevel) {
 }
 function switchRefMaybe(toplevel) {
   const common = commonDirOf(toplevel);
-  if (common === null || !isDir3(common))
+  if (common === null || !isDir2(common))
     return true;
-  if (existsSync3(join6(common, "refs", "remotes", "origin", "fr")))
+  if (existsSync2(join5(common, "refs", "remotes", "origin", "fr")))
     return true;
-  if (existsSync3(join6(common, "refs", "remotes", "origin", "fr-config")))
+  if (existsSync2(join5(common, "refs", "remotes", "origin", "fr-config")))
     return true;
-  if (isDir3(join6(common, "reftable")))
+  if (isDir2(join5(common, "reftable")))
     return true;
   try {
-    return readFileSync3(join6(common, "packed-refs"), "utf-8").split(`
+    return readFileSync3(join5(common, "packed-refs"), "utf-8").split(`
 `).map((line) => line.replace(/\r$/, "")).some((line) => line.endsWith(" refs/remotes/origin/fr") || line.endsWith(" refs/remotes/origin/fr-config"));
   } catch {
     return false;
@@ -1128,21 +645,21 @@ function placementEnabled(toplevel) {
 function frEnabled(toplevel) {
   try {
     for (const entry of readdirSync2(`${toplevel}/.devcontainer`)) {
-      if (existsSync3(`${toplevel}/.devcontainer/${entry}/devcontainer.json`))
+      if (existsSync2(`${toplevel}/.devcontainer/${entry}/devcontainer.json`))
         return true;
     }
   } catch {}
-  if (isDir3(`${toplevel}/docs/fr/plans`))
+  if (isDir2(`${toplevel}/docs/fr/plans`))
     return true;
-  if (isDir3(`${toplevel}/docs/fr/implemented/plans`))
+  if (isDir2(`${toplevel}/docs/fr/implemented/plans`))
     return true;
-  if (isDir3(`${toplevel}/docs/fr/archived-plans`))
+  if (isDir2(`${toplevel}/docs/fr/archived-plans`))
     return true;
-  if (isDir3(`${toplevel}/docs/superpowers/plans`))
+  if (isDir2(`${toplevel}/docs/superpowers/plans`))
     return true;
-  if (isDir3(`${toplevel}/docs/superpowers/implemented/plans`))
+  if (isDir2(`${toplevel}/docs/superpowers/implemented/plans`))
     return true;
-  if (isDir3(`${toplevel}/docs/superpowers/archived-plans`))
+  if (isDir2(`${toplevel}/docs/superpowers/archived-plans`))
     return true;
   if (placementEnabled(toplevel))
     return true;
@@ -1153,7 +670,7 @@ function frEnabled(toplevel) {
     return false;
   if (paths.placement === "quiet" || paths.placement === "stealth")
     return true;
-  return paths.plansDir !== undefined && isAbsolute4(paths.plansDir) && isDir3(paths.plansDir);
+  return paths.plansDir !== undefined && isAbsolute4(paths.plansDir) && isDir2(paths.plansDir);
 }
 function gitDirsDiffer(toplevel) {
   const common = git(toplevel, "rev-parse", "--git-common-dir");
@@ -1165,15 +682,15 @@ function gitDirsDiffer(toplevel) {
   return rcommon !== rgitdir;
 }
 function hasContainerEvidence() {
-  return existsSync3("/.dockerenv") || existsSync3("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
+  return existsSync2("/.dockerenv") || existsSync2("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
 }
 function branchDrift(toplevel, markerBranch) {
   if (!markerBranch)
     return;
-  const head2 = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
-  if (head2 === undefined)
+  const head = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
+  if (head === undefined)
     return;
-  return head2 !== markerBranch ? { marker: markerBranch, head: head2 } : undefined;
+  return head !== markerBranch ? { marker: markerBranch, head } : undefined;
 }
 function readMarker(toplevel) {
   try {
@@ -1184,7 +701,7 @@ function readMarker(toplevel) {
 }
 function hasValidIsolationMarker(toplevel) {
   const markerPath = `${toplevel}/.fr-isolation`;
-  if (!existsSync3(markerPath))
+  if (!existsSync2(markerPath))
     return false;
   try {
     const marker = JSON.parse(readFileSync3(markerPath, "utf-8"));
@@ -1211,8 +728,8 @@ function globMatch(pattern, value) {
 var PROTECTED_FILES = [".fr/isolation-allow", ".fr-isolation-allow", ".fr-isolation"];
 function sameFile(a, b) {
   try {
-    const sa = statSync6(a);
-    const sb = statSync6(b);
+    const sa = statSync5(a);
+    const sb = statSync5(b);
     return sa.dev === sb.dev && sa.ino === sb.ino;
   } catch {
     return false;
@@ -1224,7 +741,7 @@ function allowlistProtected(toplevel, file, rel) {
     return true;
   if (PROTECTED_FILES.includes(lc))
     return true;
-  if (existsSync3(file) && PROTECTED_FILES.some((p) => sameFile(file, join6(toplevel, p))))
+  if (existsSync2(file) && PROTECTED_FILES.some((p) => sameFile(file, join5(toplevel, p))))
     return true;
   const name = lc.slice(lc.lastIndexOf("/") + 1);
   if (!/[^\x20-\x7e]/.test(name))
@@ -1233,7 +750,7 @@ function allowlistProtected(toplevel, file, rel) {
   if (segments.length === 1 || segments.length === 2 && segments[0] === ".fr")
     return true;
   const parent = dirname(file);
-  return sameFile(parent, toplevel) || sameFile(parent, join6(toplevel, ".fr"));
+  return sameFile(parent, toplevel) || sameFile(parent, join5(toplevel, ".fr"));
 }
 function matchesAllowlist(toplevel, file) {
   const fresh = `${toplevel}/.fr/isolation-allow`;
@@ -1261,15 +778,15 @@ function matchesAllowlist(toplevel, file) {
   return false;
 }
 function resolvedDir(path) {
-  return isDir3(path) ? realpath(path) : null;
+  return isDir2(path) ? realpath(path) : null;
 }
 function quietWorktreePath(common) {
-  if (basename2(common) !== ".git")
+  if (basename(common) !== ".git")
     return null;
   const home = process.env.HOME || homedir2();
   if (!home)
     return null;
-  return join6(home, ".cache", "fr", "worktrees", basename2(dirname(common)), "fr");
+  return join5(home, ".cache", "fr", "worktrees", basename(dirname(common)), "fr");
 }
 function configTreeOk(depth, names) {
   return names.filter((n) => n !== "").every((n) => {
@@ -1286,7 +803,7 @@ function configCheckoutOk(toplevel, depth) {
 }
 function isQuietFrWorktree(toplevel) {
   try {
-    if (!statSync6(join6(toplevel, ".git")).isFile())
+    if (!statSync5(join5(toplevel, ".git")).isFile())
       return false;
   } catch {
     return false;
@@ -1298,7 +815,7 @@ function isQuietFrWorktree(toplevel) {
   const rawWant = quietWorktreePath(common);
   if (rawWant === null)
     return false;
-  const branch = ["fr", "fr-config"].find((name) => resolvedDir(join6(dirname(rawWant), name)) === toplevel);
+  const branch = ["fr", "fr-config"].find((name) => resolvedDir(join5(dirname(rawWant), name)) === toplevel);
   if (branch === undefined)
     return false;
   if (git(toplevel, "symbolic-ref", "--quiet", "HEAD") !== `refs/heads/${branch}`)
@@ -1323,7 +840,7 @@ function localRepo(repo) {
 function repoDir(repo) {
   let p = repo.startsWith("file://") ? repo.slice("file://".length) : repo;
   if (p.startsWith("~/"))
-    p = join6(process.env.HOME || homedir2(), p.slice(2));
+    p = join5(process.env.HOME || homedir2(), p.slice(2));
   return isAbsolute4(p) ? resolvedDir(p) : null;
 }
 function sameRepo(a, b) {
@@ -1333,21 +850,21 @@ function sameRepo(a, b) {
   }
   return a.replace(/\/$/, "") === b.replace(/\/$/, "");
 }
-function stealthHeadMatches(name, branch, head2) {
+function stealthHeadMatches(name, branch, head) {
   if (!/^stealth--./.test(name))
     return false;
-  if (branch === head2)
+  if (branch === head)
     return true;
-  return head2 === `${branch}-config` && /^stealth--.+-config$/.test(name);
+  return head === `${branch}-config` && /^stealth--.+-config$/.test(name);
 }
 function isStealthClone(toplevel) {
-  if (!isDir3(join6(toplevel, ".git")))
+  if (!isDir2(join5(toplevel, ".git")))
     return false;
-  if (!/^stealth--./.test(basename2(toplevel)))
+  if (!/^stealth--./.test(basename(toplevel)))
     return false;
   const url = git(toplevel, "config", "--get", "remote.origin.url");
-  const head2 = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
-  if (url === undefined || head2 === undefined)
+  const head = git(toplevel, "symbolic-ref", "--quiet", "--short", "HEAD");
+  if (url === undefined || head === undefined)
     return false;
   const parent = dirname(toplevel);
   let entries;
@@ -1357,8 +874,8 @@ function isStealthClone(toplevel) {
     return false;
   }
   for (const entry of entries.sort()) {
-    const ws = join6(parent, entry);
-    if (!existsSync3(join6(ws, ".fr-isolation")))
+    const ws = join5(parent, entry);
+    if (!existsSync2(join5(ws, ".fr-isolation")))
       continue;
     const marker = readMarker(ws);
     if (!marker || marker.placement !== "stealth")
@@ -1372,9 +889,9 @@ function isStealthClone(toplevel) {
     const branch = ref.slice(at + 1);
     if (branch.includes(":") || branch.startsWith("-"))
       continue;
-    if (!stealthHeadMatches(basename2(toplevel), branch, head2))
+    if (!stealthHeadMatches(basename(toplevel), branch, head))
       continue;
-    if (branch !== head2 && !configCheckoutOk(toplevel, 1))
+    if (branch !== head && !configCheckoutOk(toplevel, 1))
       continue;
     if (!sameRepo(ref.slice(0, at), url))
       continue;
@@ -1402,7 +919,7 @@ function resolveMarker(file) {
     return { toplevel, frEnabled: true, hasValidMarker };
   if (placementWriteTarget(toplevel))
     return { toplevel, frEnabled: true, hasValidMarker, placementTarget: true };
-  const marker = existsSync3(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
+  const marker = existsSync2(`${toplevel}/.fr-isolation`) ? readMarker(toplevel) : null;
   const drift = marker && (marker.mode ?? "worktree") === "worktree" ? branchDrift(toplevel, marker.branch) : undefined;
   return { toplevel, frEnabled: true, hasValidMarker, drift };
 }
@@ -1451,7 +968,7 @@ var FR_RUN_START = new RegExp(`^${S}*fr${S}+run${S}+start(${S}|$)`);
 var FR_ISOLATION = new RegExp(`^${S}*fr${S}+isolation(${S}|$)`);
 function realDir(path) {
   try {
-    if (!statSync7(path).isDirectory())
+    if (!statSync6(path).isDirectory())
       return;
     return realpathSync3(path);
   } catch {
@@ -1466,7 +983,7 @@ function toplevelOf(dir) {
   return top === undefined ? undefined : realDir(top);
 }
 function resolveFrom(base, path) {
-  return realDir(isAbsolute5(path) ? path : join7(base, path)) ?? path;
+  return realDir(isAbsolute5(path) ? path : join6(base, path)) ?? path;
 }
 function markerValid(dir) {
   if (realDir(dir) === undefined)
@@ -1474,8 +991,8 @@ function markerValid(dir) {
   const top = toplevelOf(dir);
   if (!top)
     return false;
-  const markerPath = join7(top, ".fr-isolation");
-  if (!existsSync4(markerPath))
+  const markerPath = join6(top, ".fr-isolation");
+  if (!existsSync3(markerPath))
     return false;
   let marker;
   try {
@@ -1497,7 +1014,7 @@ function markerValid(dir) {
     return resolveFrom(top, common) !== resolveFrom(top, gitdir);
   }
   if (mode === "external") {
-    return existsSync4("/.dockerenv") || existsSync4("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
+    return existsSync3("/.dockerenv") || existsSync3("/run/.containerenv") || !!process.env.KUBERNETES_SERVICE_HOST;
   }
   return false;
 }
@@ -1533,7 +1050,7 @@ function healOrphaned(sentinel, rroot) {
       }
       live = false;
       for (const ws of workspaces) {
-        const real = realDir(join7(process.env.HOME ?? "", ".cache", "fr", ws));
+        const real = realDir(join6(process.env.HOME ?? "", ".cache", "fr", ws));
         if (real && listed.has(real)) {
           live = true;
           break;
@@ -1574,7 +1091,7 @@ function decide(command, cwd, sessionID, options) {
     return;
   const sentinel = sentinelPath(sessionID);
   try {
-    if (!statSync7(sentinel).isFile())
+    if (!statSync6(sentinel).isFile())
       return;
   } catch {
     return;
@@ -1664,7 +1181,196 @@ function decide(command, cwd, sessionID, options) {
   return STANDARD;
 }
 
+// packages/fr-harness-core/src/approval.ts
+var ADDED = "((pre)?approved-fr|fr-queue:release|gate:[^ ,]*-passed)";
+var MUTATION = /(merge|enqueue)PullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|(add|remove|clear)Labels(To|From)Labelable/;
+var STDIN = /(^|[ /;&|(])(sh|bash|zsh)( +-[^ ]+| +pipefail)*( +-s .*)? *<</;
+var PIPED = /[|] *([^ ]*\/)?(sh|bash|zsh)( +-[^ ]+)* *($|[;&|)])/;
+var HIDDEN = { " ": "\x01", "\t": "\x02" };
+var hide = (c) => HIDDEN[c] ?? c;
+var show = (w) => w.replaceAll("\x01", " ").replaceAll("\x02", "\t");
+function script(s) {
+  const lines = s.split(`
+`);
+  let out = "";
+  for (let i = 0;i < lines.length; i += 1) {
+    out += `${lines[i]}
+`;
+    const doc = /<<-? *["'\\]?([A-Za-z_][A-Za-z0-9_-]*)/.exec(lines[i]);
+    if (!doc || STDIN.test(lines[i]) || PIPED.test(lines[i].slice(doc.index)))
+      continue;
+    const end = lines.findIndex((line, j) => j > i && line.replace(/^\t+/, "") === doc[1]);
+    if (end > 0)
+      i = end;
+  }
+  return out.replaceAll("\\\n", "");
+}
+function scan(s) {
+  const commands = [];
+  const open = [{ text: "", quote: "", by: "" }];
+  let before = "";
+  for (let i = 0;i < s.length; i += 1) {
+    let c = s[i];
+    const at = open[open.length - 1];
+    if (at.quote === "'")
+      c === "'" ? at.quote = "" : at.text += hide(c);
+    else if (c === "\\") {
+      i += 1;
+      at.text += hide(s[i] ?? "");
+      c = "";
+    } else if (c === "`" ? at.by !== "`" : c === "(" && (at.quote === "" || before === "$"))
+      open.push({ text: "", quote: "", by: c });
+    else if (at.quote === '"')
+      c === '"' ? at.quote = "" : at.text += hide(c);
+    else if (open.length > 1 && c === (at.by === "(" ? ")" : "`")) {
+      commands.push(at.text);
+      open.pop();
+      open[open.length - 1].text += "\x01";
+    } else if (c === '"' || c === "'")
+      at.quote = c;
+    else if (c === "#" && /(^|[ \t])$/.test(at.text))
+      while (i + 1 < s.length && s[i + 1] !== `
+`)
+        i += 1;
+    else if (/[\n;&|)]/.test(c)) {
+      commands.push(at.text);
+      at.text = "";
+    } else
+      at.text += c;
+    before = c;
+  }
+  return commands.concat(open.reverse().map((at) => at.text));
+}
+function judge(cmd, queue) {
+  const words = cmd.split(/[ \t]+/).filter(Boolean);
+  let [word, wrapped, alone, i] = ["", false, false, 0];
+  for (;i < words.length; i += 1) {
+    const w = words[i];
+    word = w.replace(/^.*\//, "");
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /^(if|then|elif|else|do|while|until|!|[{])$/.test(word))
+      continue;
+    if (/^(env|command|exec|nohup|time|timeout|sudo|xargs)$/.test(word))
+      wrapped = true;
+    else if (word === "uv" && words[i + 1] === "run")
+      [wrapped, i] = [true, i + 1];
+    else if (word === "fr" && words[i + 1] === "isolation" && words[i + 2] === "exec")
+      [wrapped, alone, i] = [true, true, i + 2];
+    else if (wrapped && /^(-[Iu]|--project|--repo|--branch)$/.test(w))
+      i += 1;
+    else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w))
+      break;
+  }
+  const rest = words.slice(i + 1);
+  if (alone && i === words.length - 1)
+    queue.push(show(words[i]));
+  else if (word === "eval")
+    queue.push(rest.map(show).join(" "));
+  else if (/^(sh|bash|zsh)$/.test(word)) {
+    const c = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
+    if (c >= 0 && c < rest.findIndex((w) => !/^([-+]|pipefail$)/.test(w)))
+      queue.push(show(rest[c + 1]));
+  } else if (word === "gh") {
+    const t = ` ${rest.join(" ")} `.replace(/[\x01\x02]/g, "").replace(/ (-R|--repo)[ =][^ ]+/g, "");
+    if (!/ (--help|-h) /.test(t))
+      return gh(t.toLowerCase(), queue[0]);
+  }
+  return;
+}
+function gh(t, all) {
+  const [sub, verb] = t.trim().split(" ");
+  const label = (what, re, text = t) => {
+    const word = new RegExp(re).exec(text)?.[0].slice(0, -1).replace(/.*[ =,]/, "").replace(/^-l/, "");
+    return word && `gh ${sub} ${what} ${word}`;
+  };
+  if (/^ pr merge /.test(t) && !t.includes(" --disable-auto "))
+    return "gh pr merge";
+  if (/^ pr ready /.test(t) && !t.includes(" --undo "))
+    return "gh pr ready";
+  if (/^ (pr|issue) edit /.test(t)) {
+    const passless = t.replace(/gate:[^ ,]*-passed/g, "");
+    return label("edit --add-label", ` --add-label[ =]([^ ]*,)?${ADDED}[ ,]`) ?? label("edit --remove-label", " --remove-label[ =]([^ ]*,)?gate:[^ ,]+[ ,]", passless);
+  }
+  if (/^ (pr|issue) (create|new) /.test(t))
+    return label("create --label", ` (--label[ =]|-l[ =]?)([^ ]*,)?${ADDED}[ ,]`);
+  if (/^ label (delete|edit) /.test(t) || /^ label create /.test(t) && / (--force|-f) /.test(t))
+    return label(verb, ` (${ADDED}|gate:[^ ]+) `);
+  if (sub !== "api")
+    return;
+  if (/ \/?graphql /.test(t)) {
+    const mutation = MUTATION.exec(all) ?? (all.includes("labelIds") ? /update(PullRequest|Issue)/.exec(all) : null);
+    return mutation ? `gh api graphql ${mutation[0]}` : undefined;
+  }
+  const method = / (-x ?|--method[ =])([a-z]+) /.exec(t)?.[2] ?? (/ (-f|--field|--raw-field|--input)/.test(t) ? "post" : "get");
+  if (method === "get")
+    return;
+  const route = t.replaceAll("%3a", ":");
+  const labels = / [^ =]*\/issues\/[^ /]*\/labels(\/[^ ]*)? /.exec(route);
+  const name = labels?.[1]?.slice(1);
+  const refused = name ? method === "delete" && name.startsWith("gate:") && !name.endsWith("-passed") : method !== "post" || new RegExp(ADDED).test(all.toLowerCase());
+  const hit = / [^ =]*\/pulls\/[^ /]*\/merge /.exec(route) ?? (refused ? labels : null);
+  return hit ? `gh api ${method.toUpperCase()}${hit[0].slice(0, -1)}` : undefined;
+}
+function matchApprovalCommand(command) {
+  try {
+    if (!command.includes("gh"))
+      return;
+    const queue = [command];
+    for (let next = 0;next < queue.length; next += 1) {
+      for (const cmd of scan(script(queue[next]))) {
+        const matched = judge(cmd, queue);
+        if (matched)
+          return matched;
+      }
+    }
+  } catch {}
+  return;
+}
+function isDir3(path) {
+  try {
+    return statSync7(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function livePipeline(id) {
+  if (!id || id.includes("/"))
+    return;
+  const sentinel = sentinelPath(id);
+  const repoRoot = readRepoRoot(sentinel);
+  const listed = readWorkspaces(sentinel);
+  if (!repoRoot || listed.length === 0)
+    return repoRoot || undefined;
+  return listed.map((entry) => join7(frHome(), ".cache", "fr", entry)).find(isDir3);
+}
+function runWorkspace(sessionIDs, directory) {
+  for (const id of sessionIDs) {
+    const bound = boundWorktree(id);
+    if (bound)
+      return `bound to workspace ${bound}; once that work is over, \`fr isolation detach --session ${id}\` unbinds it`;
+  }
+  for (const id of sessionIDs) {
+    const live = livePipeline(id);
+    if (live)
+      return `its fr pipeline is live in ${live}`;
+  }
+  return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
+}
+function approvalRefusal(matched, why) {
+  return `fr-approval-guard: this session works on an fr run (${why}), so it may not run \`${matched}\`. ` + "Merging a PR, marking one ready, adding approved-fr, preapproved-fr or a gate's pass label, and " + "removing a gate's label are the operator's, or a session's outside the run: ask the operator.";
+}
+async function decideApproval(command, directory, sessionIDs) {
+  try {
+    const matched = matchApprovalCommand(command);
+    const why = matched && runWorkspace(await sessionIDs(), directory);
+    return matched && why ? approvalRefusal(matched, why) : undefined;
+  } catch {
+    return;
+  }
+}
+
 // packages/fr-harness-core/src/bind.ts
+import { realpathSync as realpathSync4, statSync as statSync8 } from "fs";
+import { isAbsolute as isAbsolute6, resolve as resolve3 } from "path";
 var DEFAULT_BIND_TIMEOUT_MS = 20000;
 var S2 = "[ \\t\\n\\v\\f\\r]";
 var CD = new RegExp(`^${S2}*cd${S2}+("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r;&|]+))${S2}*(&&|;)${S2}*(.*)$`);
@@ -1765,8 +1471,8 @@ function decideEditPath(directory, target, resolve5 = resolveMarker) {
   if (matchesAllowlist(resolution.toplevel, file))
     return;
   if (resolution.drift) {
-    const { marker, head: head2 } = resolution.drift;
-    return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head2} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head2}, then give ` + `it its own workspace with \`fr isolation up --branch ${head2}\` (#553).`;
+    const { marker, head } = resolution.drift;
+    return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` + `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`;
   }
   return `fr-isolation: edit to \`${target}\` blocked \u2014 not inside an fr-isolation ` + "workspace." + switchDifferNote(resolution.toplevel) + " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " + "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " + "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
 }
@@ -1823,7 +1529,7 @@ async function idleNudgeFor(check, cwd, actedOn, sessionID, nameDirectory = fals
 }
 
 // packages/fr-harness-core/src/nag.ts
-import { existsSync as existsSync5, readdirSync as readdirSync4 } from "fs";
+import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
 import { dirname as dirname3, join as join9, resolve as resolve5 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
@@ -1834,15 +1540,15 @@ function checkoutAcceptanceDir(root) {
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync5(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync4(join9(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
     const features = join9(dir, "features");
-    if (existsSync5(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
+    if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync5(join9(dir, "matrix.yaml"));
+    return existsSync4(join9(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1850,7 +1556,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve5(directory);
   for (;; ) {
-    if (existsSync5(join9(dir, ".git")))
+    if (existsSync4(join9(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1905,10 +1611,10 @@ var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
 var GH_TIMEOUT_MS = 20000;
 function readPrState(cwd, resolve6 = () => resolveTool("gh"), runner = run) {
-  const gh = resolve6();
-  if (gh === null)
+  const gh2 = resolve6();
+  if (gh2 === null)
     return Promise.resolve({ code: null, stdout: "" });
-  return runner(gh, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
+  return runner(gh2, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
 }
 var defaultReader = (cwd) => readPrState(cwd);
 function isGitPush(command) {
@@ -1995,11 +1701,11 @@ function missingRules(rules, system) {
 }
 
 // packages/fr-harness-core/src/segment.ts
-import { existsSync as existsSync6 } from "fs";
+import { existsSync as existsSync5 } from "fs";
 import { dirname as dirname4, join as join11, resolve as resolve6 } from "path";
 var MISSING = "\u2014";
 var SEGMENT_TIMEOUT_MS = 2000;
-function inGitRepo(cwd, exists = existsSync6) {
+function inGitRepo(cwd, exists = existsSync5) {
   if (!cwd)
     return false;
   let dir = resolve6(cwd);
@@ -2022,13 +1728,13 @@ function formatSegment(plain) {
     return `${branch} \xB7 no fr-isolation`;
   return `${MISSING} \xB7 ${MISSING}`;
 }
-async function readSegment(cwd, script, deps = {}) {
+async function readSegment(cwd, script2, deps = {}) {
   if (!inGitRepo(cwd, deps.exists))
     return "";
   const bash = (deps.resolve ?? (() => resolveTool("bash")))();
   if (bash === null)
     return `${MISSING} \xB7 ${MISSING}`;
-  const answer = await (deps.run ?? run)(bash, [script, "--format", "plain", "--cwd", cwd], {
+  const answer = await (deps.run ?? run)(bash, [script2, "--format", "plain", "--cwd", cwd], {
     cwd,
     timeoutMs: SEGMENT_TIMEOUT_MS
   });
@@ -2069,7 +1775,7 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
-import { existsSync as existsSync7 } from "fs";
+import { existsSync as existsSync6 } from "fs";
 import { homedir as homedir4 } from "os";
 import { isAbsolute as isAbsolute7, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
@@ -2271,7 +1977,7 @@ function isThere(path, base) {
     const segments = name.split("/");
     const glob = segments.findIndex((segment) => /[*?[{]/.test(segment));
     const fixed = expandHome(glob < 0 ? name : segments.slice(0, glob).join("/") || (name.startsWith("/") ? "/" : "."));
-    return isAbsolute7(fixed) ? existsSync7(fixed) : base === undefined || existsSync7(resolve7(base, fixed));
+    return isAbsolute7(fixed) ? existsSync6(fixed) : base === undefined || existsSync6(resolve7(base, fixed));
   }));
 }
 var bare = (text) => text.trim().replace(/^"(.*)"$/, "$1");
@@ -2820,7 +2526,7 @@ function createExtension(options = {}) {
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal)
             return block(pushRefusal);
-          const approvalRefusal2 = await decideApproval(command, async () => sid ? [sid, ...(await ancestry(sid)).ancestors] : []);
+          const approvalRefusal2 = await decideApproval(command, here, async () => sid ? [sid, ...(await ancestry(sid)).ancestors] : []);
           if (approvalRefusal2)
             return block(approvalRefusal2);
           const written = stripPinPrefix(command);

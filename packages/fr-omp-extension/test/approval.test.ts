@@ -35,7 +35,7 @@ describe("the approval guard on omp", () => {
     bindSession(repos, "sid-main");
     const answer = (await load().answer("tool_call", bash("gh pr merge 5"), ctxFor(repos.workspace))) as Answer;
     expect(answer?.block).toBe(true);
-    expect(answer?.reason).toMatch(new RegExp(`^fr-approval-guard: .*\\(workspace ${repos.workspace}\\).*operator`));
+    expect(answer?.reason).toMatch(new RegExp(`^fr-approval-guard: .*\\(bound to workspace ${repos.workspace};.*operator`));
   });
 
   test("a session with a live sentinel is refused from its workspace", async () => {
@@ -81,7 +81,12 @@ describe("the approval guard on omp", () => {
 
   test("a binding to a workspace that is gone is no run", async () => {
     bindSession(repos, "sid-main", join(repos.root, "gone"));
-    const answer = (await load().answer("tool_call", bash("gh pr merge 5"), ctxFor(repos.workspace))) as Answer;
+    const answer = (await load().answer("tool_call", bash("gh pr merge 5"), ctxFor(repos.root))) as Answer;
     expect(answer?.block).toBeUndefined();
+  });
+
+  test("an unbound session that sits in a workspace is refused", async () => {
+    const answer = (await load().answer("tool_call", bash("gh pr merge 5"), ctxFor(repos.workspace))) as Answer;
+    expect(answer?.reason).toContain(`(it sits in workspace ${repos.workspace})`);
   });
 });

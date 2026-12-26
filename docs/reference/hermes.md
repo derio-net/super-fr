@@ -62,10 +62,12 @@ learn whether fr 9.2 has ended the old forms (the old allowlist and the old swit
 
 The approval guard (`hermes/fr-approval-guard.sh`) refuses a `gh` command that merges a PR,
 marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes a gate's
-hold, while the command runs inside an fr workspace, also after a leading `cd` into one. Hermes
+hold, while the command runs inside an fr workspace, also after a `cd` into one that leads a line. Hermes
 records no pipeline or binding per session, so where a command runs is how the guard tells a
 session on a run. These steps are the operator's. To have an orchestrator run one when you ask,
-run it from outside any checkout: the shell guard already refuses it in a base clone.
+run it from outside any checkout. In a base clone the shell guard refuses the plain forms
+`gh pr merge`, `gh pr ready` and `gh pr edit`; it does not know `gh api`, `gh label` or a `gh` with
+an option before `pr`.
 [Merge protection](../merge-protection.md#what-a-session-on-a-run-may-not-type) lists every
 refused form.
 

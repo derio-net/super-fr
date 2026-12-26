@@ -1,11 +1,12 @@
 """The approval guard's bash hooks (spec 2026-12-batch-only-operator-approves R9).
 
 fr-approval-guard.sh refuses a Claude Code session that works on an fr run (a live pipeline
-sentinel, or a binding to a workspace that still exists) a `gh` merge, ready or approval-label
-command, and allows every other session. hermes/fr-approval-guard.sh refuses such a command while
-it runs inside an fr workspace. Both use lib/fr-approval-command.sh, whose answers are the shared
-table tests/fixtures/approval-commands.json, driven here through every bash on the host (macOS's
-bash 3.2 included) and in packages/fr-harness-core/test/approval.test.ts against approval.ts.
+sentinel, a binding to a workspace that still exists, or a valid workspace as its directory) a
+`gh` merge, ready or approval-label command, and allows every other session.
+hermes/fr-approval-guard.sh refuses such a command while it runs inside an fr workspace. Both use
+lib/fr-approval-command.sh, whose answers are the shared table
+tests/fixtures/approval-commands.json, driven here through every bash on the host (macOS's bash
+3.2 included) and in packages/fr-harness-core/test/approval.test.ts against approval.ts.
 """
 
 from __future__ import annotations
@@ -66,10 +67,12 @@ def world(tmp_path: Path) -> dict[str, Path]:
     return {"home": home, "ws": ws, "tmp": tmp_path}
 
 
-def _claude(world: dict[str, Path], command: str, **env: str) -> str | None:
+def _claude(
+    world: dict[str, Path], command: str, cwd: Path | None = None, **env: str
+) -> str | None:
     payload = {
         "session_id": "s1",
-        "cwd": str(world["tmp"]),
+        "cwd": str(cwd or world["tmp"]),
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": {"command": command},
@@ -109,16 +112,33 @@ def test_a_bound_session_is_refused_naming_its_workspace_and_the_operator(world:
     reason = _claude(world, "cd x && gh pr merge 5")
     assert reason is not None
     assert reason.startswith(
-        f"fr-approval-guard: this session works on an fr run (workspace {world['ws']})"
+        f"fr-approval-guard: this session works on an fr run (bound to workspace {world['ws']};"
     )
+    assert "`fr isolation detach --session s1`" in reason
     assert "`gh pr merge`" in reason and "operator" in reason
 
 
 def test_a_session_with_a_live_sentinel_is_refused(world: dict) -> None:
     _arm(world, {"repo_root": "/r/repo", "skill": "fr-goal"})
-    assert "(its fr pipeline in /r/repo)" in (_claude(world, "gh pr ready 5") or "")
+    assert "(its fr pipeline is live in /r/repo)" in (_claude(world, "gh pr ready 5") or "")
     _arm(world, {"repo_root": "/r/repo", "workspaces": ["worktrees/gone", "worktrees/repo/feat"]})
-    assert f"(workspace {world['ws']})" in (_claude(world, "gh pr ready 5") or "")
+    assert f"(its fr pipeline is live in {world['ws']})" in (_claude(world, "gh pr ready 5") or "")
+
+
+def test_a_pipeline_whose_workspaces_are_all_gone_is_no_run(world: dict) -> None:
+    _arm(world, {"repo_root": "/r/repo", "workspaces": ["worktrees/gone", "worktrees/gone2"]})
+    assert _claude(world, "gh pr merge 5") is None
+    _arm(world, {"repo_root": "/r/repo", "workspaces": []})
+    assert "(its fr pipeline is live in /r/repo)" in (_claude(world, "gh pr merge 5") or "")
+
+
+def test_an_unbound_session_that_sits_in_a_workspace_is_refused(
+    world: dict, workspace: Path
+) -> None:
+    reason = _claude(world, "gh pr merge 5", cwd=workspace)
+    assert f"(it sits in workspace {workspace})" in (reason or "")
+    (workspace / ".fr-isolation").unlink()
+    assert _claude(world, "gh pr merge 5", cwd=workspace) is None
 
 
 def test_a_session_on_no_run_may_merge(world: dict) -> None:
@@ -190,12 +210,15 @@ def _hermes(command: str, cwd: Path) -> str | None:
 
 def test_hermes_refuses_inside_an_fr_workspace(workspace: Path) -> None:
     reason = _hermes("gh pr merge 5", workspace)
-    assert reason is not None and f"(workspace {workspace})" in reason and "operator" in reason
+    assert reason is not None and "operator" in reason
+    assert f"(the command runs in workspace {workspace})" in reason
 
 
 def test_hermes_refuses_after_a_leading_cd_into_one(workspace: Path, tmp_path: Path) -> None:
     assert _hermes(f"cd {workspace} && gh pr edit 5 --add-label approved-fr", tmp_path) is not None
     assert _hermes("cd wt && gh pr ready 5", tmp_path) is not None
+    assert _hermes(f"\ncd {workspace} && gh pr merge 5", tmp_path) is not None
+    assert _hermes(f"set -e\ncd {workspace}\ngh pr merge 5", tmp_path) is not None
 
 
 def test_hermes_allows_outside_any_checkout_and_reads_inside(

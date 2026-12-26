@@ -1,6 +1,7 @@
 // The approval guard on OpenCode's `shell` tool (spec 2026-12-batch-only-operator-approves R9): a
 // session that works on a run, or a child of one, is refused; any other session is not.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +58,7 @@ describe("the approval guard", () => {
     bind("ses_p");
     const { executeBefore } = await load({ directory: root, session: family() });
     await expect(executeBefore(shell("ses_p", "gh pr merge 5"))).rejects.toThrow(
-      new RegExp(`^fr-approval-guard: this session works on an fr run \\(workspace ${workspace}\\).*operator`)
+      new RegExp(`^fr-approval-guard: this session works on an fr run \\(bound to workspace ${workspace};.*operator`)
     );
   });
 
@@ -78,6 +79,19 @@ describe("the approval guard", () => {
     await expect(executeBefore(shell("ses_x", "gh pr merge 5"))).resolves.toBeUndefined();
     writeFileSync(join(root, "sessions", "ses_x.json"), JSON.stringify({ worktree: join(root, "gone") }));
     await expect(executeBefore(shell("ses_x", "gh pr merge 5"))).resolves.toBeUndefined();
+  });
+
+  test("an unbound session whose own directory is a workspace is refused", async () => {
+    const git = (...args: string[]) =>
+      spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-C", join(root, "repo"), ...args]);
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "init");
+    const wt = join(root, "wt");
+    git("worktree", "add", "-q", wt, "-b", "feat");
+    writeFileSync(join(wt, ".fr-isolation"), JSON.stringify({ toplevel: wt, mode: "worktree", branch: "feat" }));
+    const session = { get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, location: { directory: wt } }) };
+    const { executeBefore } = await load({ directory: root, session });
+    await expect(executeBefore(shell("ses_x", "gh pr merge 5"))).rejects.toThrow(`(it sits in workspace ${wt})`);
   });
 
   test("reads and fr's own commands pass in a session on a run", async () => {

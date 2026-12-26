@@ -51,7 +51,7 @@ claude() { # <session> <command>
 }
 out="$(claude s-bound 'gh pr merge 5')"
 expect_grep '"permissionDecision": *"deny"' "$out" "Claude Code: a bound session is refused a merge"
-expect_grep "this session works on an fr run \\(workspace $ws\\)" "$out" "the refusal names the workspace"
+expect_grep "this session works on an fr run \\(bound to workspace $ws;" "$out" "the refusal names the workspace"
 expect_grep 'the operator' "$out" "and whose step it is"
 out="$(claude s-armed 'gh pr edit 5 --add-label approved-fr')"
 expect_grep '"deny"' "$out" "Claude Code: a session with a live pipeline is refused an approval label"
