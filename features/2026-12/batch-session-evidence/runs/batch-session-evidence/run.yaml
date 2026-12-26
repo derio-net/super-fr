@@ -3,11 +3,14 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-26T09:10:23+00:00'
+    state: done
+    at: '2026-12-26T09:29:33+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 038f6ab5304fa66b5d84e5ac815f3213e5c72be8cc2056c0724857d92d83ca99
             revision: 53eb33fc6f10b85f63a3d525192bb2d6c19083bc9f9e2c917182f764b6f3fad5
             transitions: []
+            receipt: 217a854147e5529934739e0c8e1f249c2a889303c39671756ab134969a177b60
+            results: {}
           harness: omp
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
+          returned: '2026-12-26T09:29:33+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:

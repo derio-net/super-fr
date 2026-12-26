@@ -1,0 +1,63 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-session-evidence
+repo: derio-net/super-fr
+rows:
+  - id: operator-answer-moved-store
+    capability: fr reads an operator answer only from the harness's own session store
+    acceptance: With FR_TRANSCRIPT_ROOT, FR_OPENCODE_DB or FR_OMP_SESSIONS_DIR set,
+      fr refuses to check an operator answer for a gate, a journal claim, a push or
+      PR approval, a grow-or-hand-off choice or a lowered exit, names the variable and
+      changes nothing
+    origin:
+    - spec:2026-12-batch-session-evidence#R1
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/session-evidence.sh
+  - id: operator-claim-unread-session
+    capability: An operator claim that closes something needs a session fr can read
+    acceptance: Where fr cannot read the session, closing a finding, narrowing an issue
+      or lowering the exit as the operator is refused, and any other operator decision
+      is recorded with a note that fr could not verify it
+    origin:
+    - spec:2026-12-batch-session-evidence#R3
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/session-evidence.sh
+  - id: tests-log-shows-a-pass
+    capability: A test log counts only when it shows a finished, passing run
+    acceptance: fr refuses a test log that only collected tests, in which nothing passed,
+      or that shows neither a passing summary nor a final exit=0, and accepts a passing
+      run of any test runner that records its status
+    origin:
+    - spec:2026-12-batch-session-evidence#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/session-evidence.sh
+  - id: omp-reviewers-started-together
+    capability: On omp several reviewers started in one call each count
+    acceptance: Reviewers started together by one omp task call are each recognised
+      by their own id and return, so their review is accepted
+    origin:
+    - spec:2026-12-batch-session-evidence#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    scenario: tests/scenarios/session-evidence.sh
+amendments:
+  - row: omp-session-store-evidence
+    op: reword
+    base: 0
+    acceptance: fr reads an omp run's top-level session for operator answers, out-of-scope
+      decisions, review independence, visual evidence, the delivered test log and the
+      dispatch holder. When it cannot read the store it refuses an operator claim that
+      closes something, and records the other evidence as unverified with a warning
+    why: 'R3: an operator claim that closes something is refused, not recorded, where
+      the store cannot be read'
