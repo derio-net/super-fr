@@ -38,15 +38,15 @@ def gate_actions(
     2026-12-batch-landing-evidence R6) labels nothing and passes nothing: each held gate is
     a `gate-held` report naming the reason, the walker and the pass by hand."""
     where = repo if not owner else ""
+    mistyped = malformed_holds(ledger.labels)
     if ledger.unknown is not None:
         return [
             Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: the commit "
                    f"the PR landed with cannot be told ({ledger.unknown}), so its rows are not "
-                   f"read; walk it with `{walker_command(gate, ledger.run)}` and pass it with "
-                   f"`fr gate pass --pr {ledger.pr} --gate {gate}`", pr=ledger.pr, gate=gate,
-                   repo=where, run=ledger.run)
+                   f"read; {_by_hand(ledger, gate)}", pr=ledger.pr, gate=gate, repo=where,
+                   run=ledger.run)
             for gate in ordered_instances(held_gates(ledger.labels), ())
-        ]  # fmt: skip
+        ] + _mistyped(owner, where, ledger, mistyped)  # fmt: skip
     if ledger.rows is None:
         return []
     unlabelled = frozenset(awaiting_unlabelled)
@@ -60,7 +60,6 @@ def gate_actions(
                               pr=ledger.pr, key=ref, repo=where))  # fmt: skip
     # R3's order (review p2-r3): an earlier instance is tried first, so a pass the order
     # check would refuse is not planned ahead of the one that unblocks it.
-    mistyped = malformed_holds(ledger.labels)
     for gate in ordered_instances(held, ledger.envs or ()) if not mistyped else ():
         # a mistyped hold refuses every pass's order check (super-fr#1833): plan none
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
@@ -88,15 +87,35 @@ def gate_actions(
                 Action("gate-pass", owner, f"PR #{ledger.pr}: {why}", pr=ledger.pr, gate=gate,
                        repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
-    for label, base in mistyped.items():
-        # super-fr#1833: a mistyped hold is no instance, so nothing passes it; it is reported
-        # (once per cause) until it is relabelled, and the PR stays held meanwhile
-        out.append(
-            Action("gate-held", owner, f"PR #{ledger.pr}: {label} is not a gate instance and "
-                   f"holds the {base} gate until it is relabelled `gate:{base}` or "
-                   f"`gate:{base}@<env>`", pr=ledger.pr, gate=base, repo=where, run=ledger.run)
-        )  # fmt: skip
-    return out
+    return out + _mistyped(owner, where, ledger, mistyped)
+
+
+def _mistyped(owner: str, where: str, ledger: GateLedger, mistyped: dict[str, str]) -> list[Action]:
+    """super-fr#1833: a mistyped hold is no instance, so nothing passes it; it is reported (once
+    per cause) until it is relabelled, and the PR stays held meanwhile."""
+    return [
+        Action("gate-held", owner, f"PR #{ledger.pr}: {label} is not a gate instance and "
+               f"holds the {base} gate until it is relabelled `gate:{base}` or "
+               f"`gate:{base}@<env>`", pr=ledger.pr, gate=base, repo=where, run=ledger.run)
+        for label, base in mistyped.items()
+    ]  # fmt: skip
+
+
+def _by_hand(ledger: GateLedger, gate: str) -> str:
+    """How to settle *gate* while its PR's landing is unknown, as commands that run as printed
+    once the placeholders are filled: its walker, then `fr gate pass` with the notes it needs
+    and the run when the branch has more than one (none under stealth, whose forge takes no
+    pass: the walker passes it there)."""
+    runs = ledger.unknown_runs
+    run = ledger.run or (f"<{' or '.join(runs)}>" if len(runs) > 1 else None)
+    walker = walker_command(gate, run)
+    if not ledger.by_hand:
+        return f"walk and pass it with `{walker}`"
+    choose = f" --run {run}" if len(runs) > 1 and run else ""
+    return (
+        f"walk it with `{walker}` and pass it with `fr gate pass --pr {ledger.pr} --gate {gate}"
+        f'{choose} --notes "<what you walked>" --yes`'
+    )
 
 
 def _held_by(ledger: GateLedger, gate: str) -> str | None:

@@ -189,6 +189,8 @@ class WaveDriver(
         # per pass: each repository's push log, and the landing baselines found
         self._push_logs: dict[tuple[str, str], PushLog] = {}
         self._found_baselines: dict[tuple[str, int], BaselineRecord] = {}
+        # (repo, PR) -> its merged head and merge commit: neither changes after the merge
+        self._merged_prs: dict[tuple[str, int], tuple[str, str]] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader

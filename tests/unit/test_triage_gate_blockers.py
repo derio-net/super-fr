@@ -81,16 +81,14 @@ def test_r4_the_batch_read_reports_it_once_and_plans_nothing(tmp_path: Path) -> 
     assert len(said) == 1 and "bad.yaml" in said[0]
 
 
-def test_r4_the_loose_read_reports_the_error_once_per_pr(
+def test_r4_the_loose_read_returns_the_error_once_per_repo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_batch_cmd, triage_drive_loose
-    from fr.triage.batch_drive_types import GateLedger, LooseLedger
 
     checkout = _ledger_repo(tmp_path, walked=True)
     _corrupt(checkout, "- a\n")
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
-    said: list[str] = []
 
     class Stub:
         def path_of(self, repo: str) -> Path:
@@ -99,18 +97,8 @@ def test_r4_the_loose_read_reports_the_error_once_per_pr(
         def _fetched_reader(self, repo: str) -> Any:
             return checkout
 
-        def _landing(self, *a: Any) -> Any:
-            return landed_at(checkout.rev_parse("origin/main"))
-
-        def _report_once(self, key: str, message: str) -> bool:
-            said.append(message)
-            return True
-
-    loose = LooseLedger("example-org/alpha", 9, "feat/batch-b1", GateLedger(9, frozenset()))
-    facts = SimpleNamespace(gated_prs=[SimpleNamespace(repo="example-org/alpha", number=9)])
-    got = triage_drive_loose._read(Stub(), loose, {}, facts, None)  # type: ignore[arg-type]
-    assert got is None
-    assert len(said) == 1 and "example-org/alpha#9" in said[0] and "bad.yaml" in said[0]
+    got = triage_drive_loose._repo_read(Stub(), "example-org/alpha")  # type: ignore[arg-type]
+    assert isinstance(got, TriageError) and "bad.yaml" in str(got)
 
 
 def test_r4_a_clean_ref_still_reads(tmp_path: Path) -> None:

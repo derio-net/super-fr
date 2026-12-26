@@ -400,8 +400,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `wave_driver_landing.LandingMixin` asks it on both routes, reads each repository's push log
     once a pass and keeps what it found in `judgements.yaml` with `--yes`. `ledger.gated_rows_at(
     baseline=...)` reads the cursor, spec, plan, journals and rows at that commit, and the
-    feature's `after-merge/` and what other features say of its rows at the tip, for the same
-    feature (`PlacementView.feature_at_tip`). An unknown baseline is `GateLedger.unknown`: the
+    feature (`PlacementView.feature_at_tip`); the fold reads the run's own fragments at that commit
+    too (`fold_of_space(pins=...)`), never where commit dates freeze them. The run is the one whose
+    cursor records the PR, else the branch's only run (`baseline.landed_run`). An unknown baseline is `GateLedger.unknown`: the
     driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
     `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held

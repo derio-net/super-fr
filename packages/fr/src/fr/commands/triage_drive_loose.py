@@ -10,23 +10,27 @@ from collections.abc import Container
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from fr.artifacts import paths
 from fr.triage import pr_gates
 from fr.triage.baseline import Unknown
 from fr.triage.batch_drive_types import Action, LooseLedger
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.ledger import LedgerRead, gated_rows_at, read_into
+from fr.triage.ledger import Cursors, LedgerRead, gated_rows_at, read_cursors, read_into
 from fr.triage.model import Facts, Judgements
+from fr.triage.runview import view_of
 
 if TYPE_CHECKING:
     from fr.triage.wave_driver import WaveDriver
 
-RepoRead = tuple[Checkout, str] | TriageError
-"""One repo's clone and its default branch's tip; or why not."""
+RepoRead = tuple[Checkout, str, Cursors | None] | TriageError
+"""One repo's clone, its default branch's tip and, under `repo`, every cursor there (under quiet
+and stealth each PR's cursor is read at its own landing); or why not."""
 
 
 def _repo_read(driver: WaveDriver, repo: str) -> RepoRead:
-    """*repo*'s fetched clone and `origin/<default>`, once per pass for all its loose PRs. A
+    """*repo*'s fetched clone, `origin/<default>` and, under `repo`, its cursors there, once
+    per pass for all its loose PRs. A
     repo with no clone of its own (no `--checkout` for it, or one whose origin is another
     repo) is a reason, never a read of another clone and never the pass's end."""
     from fr.commands.triage_batch_cmd import _checkout_refusal
@@ -37,7 +41,8 @@ def _repo_read(driver: WaveDriver, repo: str) -> RepoRead:
     try:
         checkout = driver._fetched_reader(repo)
         tip = f"origin/{checkout.default_branch()}"
-        return checkout, tip
+        shared = view_of(checkout).placement == paths.REPO
+        return checkout, tip, read_cursors(checkout, tip) if shared else None
     except TriageError as exc:
         return exc
 
@@ -66,15 +71,15 @@ def _read(
             "planned for them",
         )
         return None
-    checkout, tip = got
+    checkout, tip, texts = got
     pr = next(p for p in facts.gated_prs if (p.repo, p.number) == (repo, loose.number))
-    landing = driver._landing(facts, judgements, checkout, pr)
-    if isinstance(landing, Unknown):
-        return landing
     try:
+        landing = driver._landing(facts, judgements, checkout, pr)
+        if isinstance(landing, Unknown):
+            return landing
         return gated_rows_at(
-            checkout, tip, loose.head_ref, pr=loose.number, repo=repo, blockers=True,
-            baseline=landing,
+            checkout, tip, loose.head_ref, pr=loose.number, repo=repo, texts=texts,
+            blockers=True, baseline=landing,
         )  # fmt: skip
     except TriageError as exc:
         label = f"{repo}#{loose.number}"

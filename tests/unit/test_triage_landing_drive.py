@@ -196,3 +196,52 @@ def test_the_boards_phrase_for_a_held_gate_holds_for_both_causes() -> None:
 
     phrase = _ACTION_PHRASES["gate-held"]
     assert "walked" not in phrase and "fr gate pass" in phrase
+
+
+# --- review p1-r11, p1-r13: what the held report says ---------------------------------------
+
+
+def _held(**over: Any) -> list[str]:
+    from fr.triage.batch_drive_types import GateLedger
+    from fr.triage.pr_gates import gate_actions
+
+    over = {"labels": frozenset({"gate:tester"}), **over}
+    ledger = GateLedger(pr=9, unknown=WHY, **over)
+    return [a.detail for a in gate_actions("", REPO, ledger, (), set())]
+
+
+def _commands(line: str) -> list[str]:
+    import re
+
+    return re.findall(r"`(fr [^`]*)`", line)
+
+
+def test_the_held_reports_pass_command_takes_only_options_fr_gate_pass_has() -> None:
+    import re
+
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    (line,) = _held()
+    walker, passing = _commands(line)
+    assert walker == "fr tester gate --run <id>"
+    assert '--notes "<what you walked>"' in passing and "--run" not in passing
+    helped = CliRunner().invoke(app, ["gate", "pass", "--help"], env={"COLUMNS": "200"}).output
+    assert set(re.findall(r"--[a-z][a-z-]*", passing)) <= set(re.findall(r"--[a-z][a-z-]*", helped))
+
+
+def test_with_several_runs_the_commands_name_the_run_to_choose() -> None:
+    (line,) = _held(unknown_runs=("r1", "r2"))
+    walker, passing = _commands(line)
+    assert walker == "fr tester gate --run <r1 or r2>"
+    assert "--run <r1 or r2>" in passing
+
+
+def test_under_stealth_the_walker_alone_is_named() -> None:
+    (line,) = _held(by_hand=False)
+    assert _commands(line) == ["fr tester gate --run <id>"] and "gate pass" not in line
+
+
+def test_a_mistyped_gate_label_is_reported_while_the_landing_is_unknown() -> None:
+    lines = _held(labels=frozenset({"gate:Devops"}))
+    assert any("gate:Devops is not a gate instance" in x for x in lines), lines

@@ -9,12 +9,15 @@ only as far back as the oldest of them asks.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from typing import Any
 
+from fr.artifacts import paths
 from fr.artifacts.view import ArtifactView
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import gate_held
 from fr.placement.pushlog import PushLog, PushLogReadError
+from fr.settings import SettingsError
 from fr.triage.baseline import (
     Baseline,
     LandedPr,
@@ -39,28 +42,39 @@ class LandingMixin(DriverState):
         self, facts: Facts, judgements: Judgements, checkout: Checkout, pr: PullRequest
     ) -> Baseline | Unknown:
         """*pr*'s landing baseline (R5): the record kept for it when it still holds, else
-        found and remembered for `_keep_baselines`. A forge that cannot say what was merged is
-        a reason that may pass."""
+        found and remembered for `_keep_baselines`. A forge, a clone or a view that cannot say
+        what was merged is a reason that may pass."""
         kept = next((b for b in judgements.baselines if (b.repo, b.pr) == (pr.repo, pr.number)),
                     None)  # fmt: skip
         try:
             view = view_of(checkout)
-            live = self.client(facts, pr.repo).pr_view(pr.repo, pr.number)
-        except TriageError as exc:
-            return Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
+            head, merge = self._merged_of(facts, pr)
+            landed = LandedPr(pr.repo, pr.number, pr.head_ref, head, merge, pr.merged_at)
+            got = find_baseline(
+                checkout, view, landed, kept=kept, log=lambda: self._push_log(facts, pr.repo, view)
+            )
+        except (TriageError, SettingsError) as exc:  # a `GitError` is a `TriageError`
+            return Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
         except FORGE_ERRORS as exc:
             return Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
-        landed = LandedPr(
-            pr.repo, pr.number, pr.head_ref, str(live.get("head_oid") or ""),
-            str(live.get("merge_commit") or ""), pr.merged_at,
-        )  # fmt: skip
-        got = find_baseline(
-            checkout, view, landed, kept=kept, log=lambda: self._push_log(facts, pr.repo, view)
-        )
         found = got.record if kept is None else None
         if found is not None:
             self._found_baselines[pr.repo, pr.number] = found
+        if isinstance(got, Unknown) and view.placement == paths.STEALTH:
+            got = replace(got, by_hand=False)  # a stealth target's forge takes no pass
         return got
+
+    def _merged_of(self, facts: Facts, pr: PullRequest) -> tuple[str, str]:
+        """`(merged head, merge commit)` of merged *pr*, read once in the process: neither
+        changes after the merge."""
+        key = (pr.repo, pr.number)
+        if key not in self._merged_prs:
+            live = self.client(facts, pr.repo).pr_view(pr.repo, pr.number)
+            got = str(live.get("head_oid") or ""), str(live.get("merge_commit") or "")
+            if not all(got):
+                return got  # not remembered: the forge may name them on a later read
+            self._merged_prs[key] = got
+        return self._merged_prs[key]
 
     def _push_log(self, facts: Facts, repo: str, view: ArtifactView) -> PushLog:
         """The push log of *view*'s placement branch, one per repository and branch in a pass:
@@ -87,7 +101,7 @@ class LandingMixin(DriverState):
         unread |= set(self._unread)
         held = {(p.repo, p.number) for p in facts.gated_prs if gate_held(p.labels)}
         kept = [b for b in judgements.baselines if (b.repo, b.pr) in held or b.repo in unread]
-        new = [r for k, r in sorted(self._found_baselines.items()) if k in held]
+        new = [r for k, r in sorted(self._found_baselines.items()) if k in held or k[0] in unread]
         if kept + new == list(judgements.baselines):
             return
         try:
