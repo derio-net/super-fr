@@ -237,8 +237,11 @@ def test_a_narrowing_decision_as_the_operator_is_refused_where_the_session_is_un
 
     out = _add_decision(UNREAD[harness], "--narrows", "#1", "--answered-by", "operator")
 
-    _refused_unread(out, "without `--narrows`")
-    assert not (root / f"{ARTIFACT_ROOT}/journals/specs/s.md").exists()
+    _refused_unread(out, "record it with its `narrows` and without the operator's claim")
+    journal = root / f"{ARTIFACT_ROOT}/journals/specs/s.md"
+    assert not journal.exists()
+    assert _add_decision(UNREAD[harness], "--narrows", "#1").exit_code == 0
+    assert "narrows=#1" in journal.read_text() and "decided_by" not in journal.read_text()
 
 
 @pytest.mark.parametrize("harness", sorted(UNREAD))

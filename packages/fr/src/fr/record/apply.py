@@ -547,7 +547,8 @@ def _journal_writes(
                     since or "the session's start",
                     since_utc,
                     binding=bool(entry.narrows),
-                    instead="record the decision as the agent's, without `--narrows`",
+                    instead="record it with its `narrows` and without the operator's claim "
+                    "(`answered_by: operator`), and `deliver` keeps the issue open",
                 )
         except OperatorClaimRefusedError as e:
             raise RecordRefusedError(str(e)) from e
