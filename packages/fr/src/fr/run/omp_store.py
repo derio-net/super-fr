@@ -52,8 +52,9 @@ SESSION_FILE_ENV: Final = "PI_SESSION_FILE"
 (a subagent's own file inside the subagent)."""
 
 SESSIONS_DIR_ENV: Final = "FR_OMP_SESSIONS_DIR"
-"""Where omp keeps its sessions, when not `~/.omp/agent/sessions` — what keeps the
-suite off the operator's own sessions, as `FR_OPENCODE_DB` does for OpenCode."""
+"""Where omp keeps its sessions, when not `~/.omp/agent/sessions`. Usage, dispatches
+and test logs follow it; an operator's answer is never read through it
+(`fr.run.telemetry.MovedStoreError`)."""
 
 SESSIONS_DIR: Final = Path(".omp") / "agent" / "sessions"
 
@@ -92,7 +93,10 @@ def strip_pin(command: str) -> str:
     return _PIN_PREFIX.sub("", command, count=1)
 
 
-def sessions_dir(env: Mapping[str, str]) -> Path:
+def sessions_dir(env: Mapping[str, str], store: Path | None = None) -> Path:
+    """`store` when given, else `FR_OMP_SESSIONS_DIR`, else `~/.omp/agent/sessions`."""
+    if store is not None:
+        return store
     override = env.get(SESSIONS_DIR_ENV)
     return Path(override) if override else Path.home() / SESSIONS_DIR
 
@@ -165,14 +169,17 @@ def _inside(path: Path, root: Path) -> bool:
         return False
 
 
-def find_session_file(env: Mapping[str, str], session: str) -> Path | None:
+def find_session_file(
+    env: Mapping[str, str], session: str, store: Path | None = None
+) -> Path | None:
     """The file of session `session`, or `None`. `PI_SESSION_FILE` counts only when its
     header `id` is `session` (a file naming another session is never this one's); else
     the file is found by id under the sessions directory (a main file by its name, a
-    subagent's by its header) and its header `id` must equal `session` too."""
+    subagent's by its header) and its header `id` must equal `session` too. `store` is
+    the sessions directory to search instead of `sessions_dir(env)`."""
     if not _SESSION_ID.fullmatch(session or ""):
         return None
-    root = sessions_dir(env)
+    root = sessions_dir(env, store)
     named = env.get(SESSION_FILE_ENV)
     # Confined to the sessions directory, as a `parentSession` is (sec-13, l-security-r2):
     # a file elsewhere with a matching header id is a planted one, never omp's.

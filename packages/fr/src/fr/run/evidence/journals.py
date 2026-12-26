@@ -252,7 +252,9 @@ def closed_findings_witness(
             Say(
                 f"[red]{key}: refused — {len(unauthorized)} unauthorized fix(es) against "
                 f"{subject}: {', '.join(unauthorized)} — moved from out-of-scope to fixed without "
-                "`answered_by=operator`. Ask the operator, then:[/red]",
+                "`answered_by=operator`. Ask the operator, then run the line below from a "
+                "session fr can read; without one, record the fix as its own finding and move "
+                "this one back off `fixed`:[/red]",
                 soft_wrap=True,
             )
         ]

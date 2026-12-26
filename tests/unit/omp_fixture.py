@@ -7,6 +7,11 @@ omp's layout (plan journal omp-h4): a main session is
 The capture redacted every host path, so the layout re-points `parentSession` at the
 copy; a test that needs another command, tool or agent edits the COPY through
 `edit`, naming what it replaced.
+
+`lay_out(tmp_path)` lays the store out in `tmp_path` and points `FR_OMP_SESSIONS_DIR`
+at it, which is enough for usage, dispatches and logs. An operator's answer is never
+read from a moved store, so a test that needs one passes `at_home=True`: the store is
+then omp's own place under the test's `HOME`, and the env names no variable.
 """
 
 from __future__ import annotations
@@ -16,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from tests.unit.session_store import omp_sessions
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "omp" / "sessions"
 
@@ -34,12 +41,8 @@ class Layout:
     sub: Path
 
     def env(self, session: str = MAIN_ID, **more: str) -> dict[str, str]:
-        return {
-            "FR_HARNESS": "omp",
-            "PI_SESSION_ID": session,
-            "FR_OMP_SESSIONS_DIR": str(self.root),
-            **more,
-        }
+        moved = {} if self.root == omp_sessions() else {"FR_OMP_SESSIONS_DIR": str(self.root)}
+        return {"FR_HARNESS": "omp", "PI_SESSION_ID": session, **moved, **more}
 
 
 def _read(name: str) -> list[dict[str, Any]]:
@@ -52,9 +55,13 @@ def _write(path: Path, records: list[dict[str, Any]]) -> None:
 
 
 def lay_out(
-    tmp_path: Path, *, edit_main: Edit | None = None, edit_sub: Edit | None = None
+    tmp_path: Path,
+    *,
+    edit_main: Edit | None = None,
+    edit_sub: Edit | None = None,
+    at_home: bool = False,
 ) -> Layout:
-    root = tmp_path / "sessions"
+    root = omp_sessions() if at_home else tmp_path / "sessions"
     main = root / "--work-fixture-repo--" / f"{MAIN_STEM}.jsonl"
     sub = main.with_suffix("") / f"{AGENT}.jsonl"
     main_records, sub_records = _read("main.jsonl"), _read("subagent.jsonl")

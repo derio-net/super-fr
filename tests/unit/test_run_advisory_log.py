@@ -55,7 +55,9 @@ def test_deliver_accepts_a_log_that_only_quotes_the_line(tmp_path: Path) -> None
     root = tmp_path / "projects"
     write_session(root, session_id="s-d")
     repo, shipped, opened = _at_deliver(tmp_path, root=root)
-    (repo / "c1.log").write_text(f"PASSED test_x - asserted {ADVISORY_LINE!r}\n291 passed\n")
+    (repo / "c1.log").write_text(
+        f"PASSED test_x - asserted {ADVISORY_LINE!r}\n291 passed in 45.99s\n"
+    )
     ran_at(root, _later(opened), session_id="s-d", until=_soon(), log=repo / "c1.log")
 
     result = _deliver(repo, shipped, root, "s-d", "tests=c1.log")

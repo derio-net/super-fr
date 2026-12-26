@@ -37,6 +37,7 @@ from tests.unit.record_support import (
     write_record,
 )
 from tests.unit.requirements_support import seed_requirements
+from tests.unit.session_store import claude_projects
 from tests.unit.transcript_sessions import (
     bash_rows,
     conversation_at,
@@ -81,15 +82,15 @@ def _copy_blocked(
         f"question_rounds:{driver}", lambda directory: _build_blocked(directory, driver), tmp_path
     )
     monkeypatch.setenv("FR_HARNESS", "claude-code")
-    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SESSION)
     return tmp_path / "workspace", stamp
 
 
 def _blocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
     """An fr-goal run blocked on its brainstorm operator gate, in a Claude Code
-    session whose transcript lives under `tmp_path/projects`. Returns the
-    workspace and a transcript stamp at/after the moment the gate blocked."""
+    session whose transcript lives at Claude Code's own place under the test's
+    `HOME`. Returns the workspace and a transcript stamp at/after the moment the
+    gate blocked."""
     return _copy_blocked(tmp_path, monkeypatch, None)
 
 
@@ -102,7 +103,7 @@ def _transcript(tmp_path: Path, at: str, rounds: list[str | None]) -> None:
         rows.append(text_row(at))
         rows += question_rows(at, tool_use_id=f"toolu_q{n}b")
         rows += bash_rows(at, tool_use_id=f"toolu_b{n}")
-    conversation_at(tmp_path / "projects", rows, session_id=SESSION)
+    conversation_at(claude_projects(), rows, session_id=SESSION)
 
 
 def _flags(questions: dict[str, Any] | None) -> list[str]:
@@ -368,7 +369,7 @@ def test_zero_answered_rounds_keeps_the_existing_refusal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
     root, _ = _blocked(tmp_path, monkeypatch)
-    conversation_at(tmp_path / "projects", [], session_id=SESSION)
+    conversation_at(claude_projects(), [], session_id=SESSION)
 
     _refused(root, _resolve_brainstorm(root, path, ROUND_TWO), "no answered question")
 
@@ -735,7 +736,7 @@ def test_the_second_calls_questions_number_on_from_the_first_call(tmp_path: Path
     second = _second_call(question_rows(at, tool_use_id="toolu_r1b"), "neither, a new store")
     n_first = len(first[0]["message"]["content"][0]["input"]["questions"])
     session = conversation_at(
-        tmp_path / "projects", [*first, text_row(at), *second, *bash_rows(at, tool_use_id="b")],
+        claude_projects(), [*first, text_row(at), *second, *bash_rows(at, tool_use_id="b")],
         session_id=SESSION,
     )  # fmt: skip
     start = parse_timestamp(at)
@@ -837,7 +838,7 @@ def _reopened_transcript(tmp_path: Path, at: str, *, readable: bool) -> None:
             del q["options"]
     rows = [*first, *bash_rows(at, tool_use_id="toolu_b1")]
     rows += [*question_rows(at, tool_use_id="toolu_r2"), *bash_rows(at, tool_use_id="toolu_b2")]
-    conversation_at(tmp_path / "projects", rows, session_id=SESSION)
+    conversation_at(claude_projects(), rows, session_id=SESSION)
 
 
 def _round_two_entry(root: Path) -> Any:

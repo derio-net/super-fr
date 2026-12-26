@@ -149,8 +149,8 @@ _ANSWERED_BY = get_args(AnsweredBy)
 _ANSWERED_BY_HELP = (
     "who authorized this resolution: operator | agent. Moving an out-of-scope "
     "finding to fixed needs `operator` (else `fr journal check` reports an "
-    "unauthorized fix); on Claude Code the claim is verified against the "
-    "session transcript."
+    "unauthorized fix). fr checks the claim against the session; where it cannot "
+    "read the session, a resolution claimed as the operator's is refused."
 )
 
 
@@ -258,7 +258,9 @@ def add(
         "--answered-by",
         help="--resolves or --kind decision: "
         + _ANSWERED_BY_HELP
-        + " On a decision, `operator` says the operator answered it (verified the same way).",
+        + " On a decision, `operator` says the operator answered it (verified the same way;"
+        " where fr cannot read the session, a decision with --narrows is refused and any"
+        " other is recorded with a note that it is unverified).",
     ),
     is_input: bool = typer.Option(
         False,

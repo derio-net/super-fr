@@ -32,6 +32,7 @@ from tests.unit.record_support import (
     write_record,
 )
 from tests.unit.requirements_support import seed_requirements
+from tests.unit.session_store import claude_projects
 from tests.unit.test_deliver_pr_body import PR, _at_deliver, _body
 from tests.unit.test_record_apply import _implemented, _resolve, _review_record
 
@@ -90,9 +91,8 @@ def test_a_record_fixing_an_out_of_scope_finding_as_operator_is_verified(
     record = write_record(root, _review_record(resolves=[fix]))
     # A question answered long BEFORE the finding went out of scope answered
     # something else: the claim is observable here, and does not hold.
-    asked_at(tmp_path / "projects", "2000-01-01T00:00:00.000Z", session_id="s-q")
+    asked_at(claude_projects(), "2000-01-01T00:00:00.000Z", session_id="s-q")
     monkeypatch.setenv("FR_HARNESS", "claude-code")
-    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-q")
     files, before = snapshot(root), head(root)
 
@@ -224,7 +224,7 @@ def test_a_raise_after_a_commit_landed_leaves_the_tree_equal_to_head(
     }  # fmt: skip
     rec = write_record(root, data)
     commit_all(root, "deliver record")
-    (root / "suite.log").write_text("n passed\n")  # newer than the unit
+    (root / "suite.log").write_text("1 passed in 0.01s\n")  # newer than the unit
 
     def boom(*_a: object, **_k: object) -> list[str]:
         raise RuntimeError("after the commit")
@@ -268,7 +268,7 @@ def test_the_flag_form_deliver_is_refused_without_the_out_of_scope_section(
     assert _body(root).exists()
 
     live["body"] = _body(root).read_text()
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     out = _flag_deliver(root)
     assert out.exit_code == 0, out.output
     assert load_run_state(root, RUN).steps["deliver"].state == "done"

@@ -371,8 +371,13 @@ def _recorded_choice(
     if not recorded or max(recorded)[1] not in (GROW, HAND_OFF):
         return None  # only a choice made after the request counts; the newest wins
     title = max(recorded)[1]
+    from fr.run.telemetry import MovedStoreError
+
     env = os.environ if env is None else env
-    rounds = ask.answered_rounds_since(env, since)
+    try:
+        rounds = ask.answered_rounds_since(env, since)
+    except MovedStoreError as e:
+        raise _refused(f"refused: request {request.id} is recorded {title!r}, but {e}") from e
     if rounds is None:
         if title == HAND_OFF:
             raise _refused(

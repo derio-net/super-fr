@@ -69,8 +69,38 @@ CLAUDE_CODE_PROJECTS = Path(".claude") / "projects"
 """Where Claude Code writes transcripts, under `$HOME`."""
 
 TRANSCRIPT_ROOT_ENV = "FR_TRANSCRIPT_ROOT"
-"""Override for that root — the whole of this module's configuration surface,
-and what keeps the test suite off the operator's own transcripts."""
+"""Override for that root. Usage, dispatches and test logs follow it; an
+operator's answer is never read through it (`MovedStoreError`)."""
+
+MOVED_STORE_ENVS = ("FR_TRANSCRIPT_ROOT", "FR_OPENCODE_DB", "FR_OMP_SESSIONS_DIR")
+"""The variables that move a harness's session store away from the harness's own
+place: Claude Code's transcripts, OpenCode's database, omp's sessions directory.
+Any process can set them, so none may supply an operator's answer (super-fr#1768)."""
+
+
+class MovedStoreError(Exception):
+    """An operator's answer was to be read while a `MOVED_STORE_ENVS` variable is set.
+
+    The message names the variable and says to unset it. Every caller turns it into
+    its own refusal, which changes nothing."""
+
+    def __init__(self, variables: tuple[str, ...]) -> None:
+        self.variables = variables
+        names = " and ".join(variables)
+        verb = "moves" if len(variables) == 1 else "move"
+        super().__init__(
+            f"{names} {verb} the session store, and fr reads an operator's answer only "
+            "from the harness's own store: any process can set "
+            f"{'it' if len(variables) == 1 else 'them'}. Unset {names} "
+            f"(`unset {' '.join(variables)}`) and run this again."
+        )
+
+
+def moved_store(env: Mapping[str, str]) -> tuple[str, ...]:
+    """The `MOVED_STORE_ENVS` variables `env` sets to a non-empty value, whichever
+    harness runs: the harness is itself detected from the environment."""
+    return tuple(key for key in MOVED_STORE_ENVS if env.get(key))
+
 
 UNOBSERVED = "unobserved"
 """The evidence key a resolve records when a transcript gate could not
@@ -413,7 +443,9 @@ def handback_message(records: list[dict[str, Any]]) -> str | None:
 # --- 3. harness scoping --------------------------------------------------
 
 
-def transcript_root(env: Mapping[str, str]) -> Path:
+def transcript_root(env: Mapping[str, str], store: Path | None = None) -> Path:
+    if store is not None:
+        return store
     override = env.get(TRANSCRIPT_ROOT_ENV)
     if override:
         return Path(override)
@@ -502,7 +534,9 @@ def dispatched_from_this_session(env: Mapping[str, str], session: str | None) ->
     return session is not None and current is not None and session == current
 
 
-def claude_code_session(env: Mapping[str, str], session: str | None = None) -> Path | None:
+def claude_code_session(
+    env: Mapping[str, str], session: str | None = None, store: Path | None = None
+) -> Path | None:
     """`<root>/<cwd-slug>/<session-id>.jsonl`, found by session id.
 
     `session` names the session a run cursor RECORDED, which is the one whose
@@ -517,12 +551,13 @@ def claude_code_session(env: Mapping[str, str], session: str | None = None) -> P
     is not derivable from fr's own working directory (fr runs inside the
     worktree; the harness was launched in the base clone), so the id is
     matched across every project directory instead of guessing the slug.
-    More than one match is ambiguous and yields nothing.
+    More than one match is ambiguous and yields nothing. `store` is the root
+    to read instead of `transcript_root(env)`.
     """
     session_id = session or current_session(env)
     if not session_id:
         return None
-    root = transcript_root(env)
+    root = transcript_root(env, store)
     try:
         hits = sorted(root.glob(f"*/{session_id}.jsonl"))
     except OSError:  # pragma: no cover — an unreadable transcript root
@@ -641,7 +676,9 @@ QUESTION_TOOL = "AskUserQuestion"
 looks for. Named once, here, beside the only reader that knows its records."""
 
 
-def operator_answered_since(env: Mapping[str, str], since: str) -> bool | None:
+def operator_answered_since(
+    env: Mapping[str, str], since: str, store: Path | None = None
+) -> bool | None:
     """Did the operator ANSWER a question in this session at or after `since`?
 
     `True`/`False` when the transcript was read; `None` when it could not be
@@ -657,9 +694,10 @@ def operator_answered_since(env: Mapping[str, str], since: str) -> bool | None:
     (captured, `tests/fixtures/transcripts/`), and asking is not answering.
 
     Exactly "at least one answered round": a round counts when any of its calls
-    was answered, so the two readings cannot drift apart.
+    was answered, so the two readings cannot drift apart. Raises
+    `MovedStoreError` as `answered_rounds_since` does.
     """
-    rounds = answered_rounds_since(env, since)
+    rounds = answered_rounds_since(env, since, store)
     return None if rounds is None else bool(rounds)
 
 
@@ -699,7 +737,9 @@ class Round:
     readable `questions` list (spec 2026-11-29-batch-ci-evidence-truth Design E)."""
 
 
-def answered_rounds_since(env: Mapping[str, str], since: str) -> list[Round] | None:
+def answered_rounds_since(
+    env: Mapping[str, str], since: str, store: Path | None = None
+) -> list[Round] | None:
     """The ANSWERED question rounds of this session at or after `since`, in
     order; `None` exactly where `operator_answered_since` is `None` (a harness
     with no backend, no session id, no readable transcript). Read through
@@ -713,11 +753,19 @@ def answered_rounds_since(env: Mapping[str, str], since: str) -> list[Round] | N
     round; any other tool_use closes it. A round is answered when any of its
     calls has a `tool_result` whose `toolUseResult` carries a non-empty
     `answers` map; a round that was only declined is not returned.
+
+    The rounds are read from the harness's own store, or from `store` (the
+    transcript root, the OpenCode database or the omp sessions directory) when
+    the caller passes one. Without one, a set `MOVED_STORE_ENVS` variable raises
+    `MovedStoreError` (super-fr#1768): an answer is never read from a store any
+    process can point fr at.
     """
     from fr.run.observed import observed_session
 
+    if store is None and (moved := moved_store(env)):
+        raise MovedStoreError(moved)
     start = parse_timestamp(since)
-    view = observed_session(env) if start is not None else None
+    view = observed_session(env, store=store) if start is not None else None
     return None if start is None or view is None else view.answered_rounds(start)
 
 
@@ -1806,12 +1854,15 @@ class OpenCodeReader:
 
     harness = "opencode"
 
-    def database(self, env: Mapping[str, str]) -> Path:
-        """`FR_OPENCODE_DB`, else `$XDG_DATA_HOME/opencode/opencode.db`, else
+    def database(self, env: Mapping[str, str], store: Path | None = None) -> Path:
+        """`store` when given, else `FR_OPENCODE_DB`, else
+        `$XDG_DATA_HOME/opencode/opencode.db`, else
         `~/.local/share/opencode/opencode.db` — OpenCode's own order (its
         xdg-basedir takes `XDG_DATA_HOME` when set and non-empty). OpenCode's
         bash tool passes its environment through, so fr sees the same value.
         Ignoring it read the operator's global database instead (gh#740)."""
+        if store is not None:
+            return store
         override = env.get(OPENCODE_DB_ENV)
         if override:
             return Path(override)
@@ -1870,13 +1921,16 @@ def _seen_exit(launch: _BashCall, calls: list[_BashCall], log: Path) -> _dt.date
 
 
 __all__ = [
+    "MOVED_STORE_ENVS",
     "ClaudeCodeReader",
     "Dispatch",
+    "MovedStoreError",
     "OpenCodeReader",
     "attribute_dispatches",
     "claude_code_session",
     "current_session",
     "dispatched_from_this_session",
+    "moved_store",
     "parse_timestamp",
     "session_dir",
     "tool_use_ids",

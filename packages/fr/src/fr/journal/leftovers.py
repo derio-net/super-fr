@@ -225,6 +225,7 @@ def leftover_lines(
         lines.append(
             "    or let it stand: ask the operator, then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state out-of-scope "
-            '--answered-by operator --note "<the operator\'s answer>"'
+            '--answered-by operator --note "<the operator\'s answer>" '
+            "(it needs a session fr can read; without one, fix it)"
         )
     return lines

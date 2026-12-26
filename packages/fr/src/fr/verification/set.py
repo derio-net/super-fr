@@ -137,7 +137,6 @@ def exit_change(
         notices: list[str] = []
         entries = spec_entries(repo_root, spec_rel)
         review = review_record(repo_root, state)
-        advisory: str | None = None
         if review is not None:
             lowered = weakened(before, after, repo_root)
             if lowered and answered_by != "operator":
@@ -145,16 +144,22 @@ def exit_change(
                     "spec-review is done and this makes the exit wait less ("
                     + "; ".join(x.text for x in lowered)
                     + "): only the operator may lower it — ask them, then pass "
-                    "`--answered-by operator`"
+                    "`--answered-by operator` (it needs a session fr can read); or keep the "
+                    "exit as it is"
                 )
             if lowered:
                 since = _window_start(entries, review.at)
                 try:
-                    advisory = verify_operator_answer("exit-change", since, since)
+                    # A lowered exit binds (R3): refused, never recorded unverified.
+                    verify_operator_answer(
+                        "exit-change",
+                        since,
+                        since,
+                        binding=True,
+                        instead="keep the exit as it is",
+                    )
                 except OperatorClaimRefusedError as e:
                     raise SetRefusedError(str(e)) from e
-                if advisory:
-                    notices.append(advisory)
         slug = spec_journal_slug(Path(spec_rel).stem)
         decision_id = f"exit-change-{_decision_number(entries)}"
         target = f"row {row}" if row else "the run"
@@ -166,8 +171,6 @@ def exit_change(
         body = f"{reason}\n\nbefore: {_describe(before)}\nafter: {_describe(after)}"
         if lowered:
             body += "\nlowered with an operator answer: " + "; ".join(x.text for x in lowered)
-        if advisory:
-            body += f"\nUNVERIFIED: {advisory}"
         body += "\n\n" + change_block(answered_by=answered_by, lowered=lowered)
         try:
             engine.apply_record(

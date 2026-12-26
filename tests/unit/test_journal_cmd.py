@@ -16,6 +16,8 @@ from fr.cli import app
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
 
+from tests.unit.session_store import claude_projects
+
 runner = CliRunner()
 
 
@@ -2190,16 +2192,32 @@ class TestOperatorGuard:
 
     @pytest.mark.parametrize("path", ["resolve", "add"])
     def test_with_the_operator_it_passes(self, tmp_path: Path, monkeypatch, path: str) -> None:
+        from tests.unit.transcript_sessions import asked_at
+
         root = _init_repo(tmp_path)
         self._out_of_scope(root, monkeypatch)
+        asked_at(claude_projects(), "2099-01-01T00:00:00.000Z", session_id="s-q")
         fix = self._fix_by_resolve if path == "resolve" else self._fix_by_add
-        res = fix({"FR_HARNESS": "opencode"}, "--answered-by", "operator")
+        res = fix(self._claude(tmp_path, "s-q"), "--answered-by", "operator")
         assert res.exit_code == 0, res.output
         assert "answered_by=operator" in _journal_file(root, "S").read_text()
-        # Recorded as stated on OpenCode, and it says the claim is advisory there.
-        assert "advisory" in res.output
         check = self._check()
         assert check.exit_code == 0, check.output
+
+    @pytest.mark.parametrize("path", ["resolve", "add"])
+    def test_with_the_operator_on_an_unread_session_it_is_refused(
+        self, tmp_path: Path, monkeypatch, path: str
+    ) -> None:
+        """R3: on OpenCode with no session fr can read, the claim closes a finding,
+        so it is refused instead of recorded as stated."""
+        root = _init_repo(tmp_path)
+        self._out_of_scope(root, monkeypatch)
+        before = _journal_file(root, "S").read_text()
+        fix = self._fix_by_resolve if path == "resolve" else self._fix_by_add
+        res = fix({"FR_HARNESS": "opencode"}, "--answered-by", "operator")
+        assert res.exit_code == 2, res.output
+        assert "cannot read the operator's answer" in " ".join(res.output.split())
+        assert _journal_file(root, "S").read_text() == before
 
     def test_answered_by_needs_a_resolution_record_on_add(
         self, tmp_path: Path, monkeypatch
@@ -2214,11 +2232,7 @@ class TestOperatorGuard:
         assert res.exit_code == 2, res.output
 
     def _claude(self, tmp_path: Path, session: str) -> dict[str, str]:
-        return {
-            "FR_HARNESS": "claude-code",
-            "FR_TRANSCRIPT_ROOT": str(tmp_path / "projects"),
-            "CLAUDE_CODE_SESSION_ID": session,
-        }
+        return {"FR_HARNESS": "claude-code", "CLAUDE_CODE_SESSION_ID": session}
 
     @pytest.mark.parametrize("path", ["resolve", "add"])
     def test_on_claude_code_no_answered_question_since_refuses(
@@ -2230,7 +2244,7 @@ class TestOperatorGuard:
         root = _init_repo(tmp_path / "repo")
         self._out_of_scope(root, monkeypatch)
         # Answered long BEFORE the out-of-scope record: it answered something else.
-        asked_at(tmp_path / "projects", "2000-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2000-01-01T00:00:00.000Z", session_id="s-q")
         before = _journal_file(root, "S").read_text()
         fix = self._fix_by_resolve if path == "resolve" else self._fix_by_add
         res = fix(self._claude(tmp_path, "s-q"), "--answered-by", "operator")
@@ -2247,32 +2261,33 @@ class TestOperatorGuard:
         (tmp_path / "repo").mkdir()
         root = _init_repo(tmp_path / "repo")
         self._out_of_scope(root, monkeypatch)
-        asked_at(tmp_path / "projects", "2099-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2099-01-01T00:00:00.000Z", session_id="s-q")
         fix = self._fix_by_resolve if path == "resolve" else self._fix_by_add
         res = fix(self._claude(tmp_path, "s-q"), "--answered-by", "operator")
         assert res.exit_code == 0, res.output
         assert self._check().exit_code == 0
 
-    def test_on_claude_code_an_unreadable_transcript_records_with_a_warning(
+    def test_on_claude_code_an_unreadable_transcript_is_refused(
         self, tmp_path: Path, monkeypatch
     ) -> None:
         (tmp_path / "repo").mkdir()
         root = _init_repo(tmp_path / "repo")
         self._out_of_scope(root, monkeypatch)
+        before = _journal_file(root, "S").read_text()
         res = self._fix_by_resolve(
             self._claude(tmp_path, "no-such-session"), "--answered-by", "operator"
         )
-        assert res.exit_code == 0, res.output
-        assert "could not verify" in res.output
-        assert "answered_by=operator" in _journal_file(root, "S").read_text()
+        assert res.exit_code == 2, res.output
+        assert "transcript is not readable" in " ".join(res.output.split())
+        assert _journal_file(root, "S").read_text() == before
 
 
 def test_the_operator_guard_owns_a_parity_row_and_its_notice_quotes_it(
     tmp_path: Path, monkeypatch
 ) -> None:
-    """Where the `--answered-by operator` claim is only advisory, the notice is
-    built from the row's own `scope_note`, so it cannot drift from what
-    `fr harness parity` declares."""
+    """Where fr cannot read the operator's answer, the refusal says why with the
+    row's own `scope_note`, so it cannot drift from what `fr harness parity`
+    declares."""
     from fr.harness import load_matrix
 
     (row,) = [s for s in load_matrix().surfaces if s.id == "out-of-scope-operator-guard"]
@@ -2290,7 +2305,7 @@ def test_the_operator_guard_owns_a_parity_row_and_its_notice_quotes_it(
     guard = TestOperatorGuard()
     guard._out_of_scope(root, monkeypatch)
     res = guard._fix_by_resolve({"FR_HARNESS": "hermes"}, "--answered-by", "operator")
-    assert res.exit_code == 0, res.output
+    assert res.exit_code == 2, res.output
     note = row.harnesses["hermes"].scope_note
     assert note and " ".join(note.split()) in " ".join(res.output.split())
 

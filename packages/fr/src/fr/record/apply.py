@@ -289,15 +289,22 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
     )
     phase = item_phase(record.item) if record.item else None
     emits_ticks = "plan:ticks" in owner_emits
+    from fr.run.telemetry import MovedStoreError
+
     current = state.steps.get(record.step)
-    gate_answer = (
-        derive_gate_answer(
-            current, no_questions=record.no_questions, claimed=record.evidence.get("answered_by")
+    try:
+        gate_answer = (
+            derive_gate_answer(
+                current,
+                no_questions=record.no_questions,
+                claimed=record.evidence.get("answered_by"),
+            )
+            if current is not None
+            and clears_gate(step, current, "done" if record.outcome == "done" else "failed")
+            else None
         )
-        if current is not None
-        and clears_gate(step, current, "done" if record.outcome == "done" else "failed")
-        else None
-    )
+    except MovedStoreError as e:
+        raise RecordRefusedError(f"{record.step}: {e}") from e
     from fr.run.evidence.target import review_target
     from fr.run.review_return import owned_id_grammars
 
@@ -357,6 +364,15 @@ def _repo_identity(repo_root: Path) -> tuple[str, str] | None:
 _UNVERIFIED_NOTE = (
     "_`decided_by=operator` recorded unverified: the gate could not read who answered it._"
 )
+_UNREAD_CLAIM_NOTE = (
+    "_`decided_by=operator` recorded unverified: fr could not read the session to verify it._"
+)
+"""Added to the body of a plain decision claimed as the operator's where fr cannot read
+the session (R3): the claim stands, and the journal says it was not checked."""
+
+
+def _with_note(entry: JournalEntry, note: str) -> JournalEntry:
+    return entry.model_copy(update={"body": f"{entry.body.rstrip()}\n\n{note}".lstrip()})
 
 
 def _round_names_every_ref(
@@ -471,23 +487,30 @@ def _journal_writes(
             )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
-            if there is not None and _same_entry(there, entry, ignore=_STAMP):
+            if there is not None and (
+                _same_entry(there, entry, ignore=_STAMP)
+                or _same_entry(there, _with_note(entry, _UNREAD_CLAIM_NOTE), ignore=_STAMP)
+            ):
                 return  # already applied by an earlier, interrupted apply
             raise RecordRefusedError(
                 f"journal entry {entry.id!r} already exists; a finding changes by a "
                 "`resolves` entry, never by re-adding it"
             )
-        _verify(entry)
+        if _verify(entry):
+            entry = _with_note(entry, _UNREAD_CLAIM_NOTE)
         taken.add(entry.id)
         new.append(entry)
 
-    def _verify(entry: JournalEntry) -> None:
+    def _verify(entry: JournalEntry) -> bool:
+        """Check an operator claim; True when it is recorded unverified (a plain
+        decision where fr cannot read the session). A resolution or a narrowing
+        binds, and is refused there (R3)."""
         # p3-r1: every path that writes an operator claim checks it here, the
         # verbs and a whole step's record alike.
         if entry.answered_by != "operator" and entry.decided_by != "operator":
-            return
+            return False
         if entry.resolves is None and (entry.kind != "decision" or entry.id in stamped):
-            return  # the brainstorm gate attributed it from its own rounds (R12)
+            return False  # the brainstorm gate attributed it from its own rounds (R12)
         from fr.journal.operator import (
             OperatorClaimRefusedError,
             verify_operator_answer,
@@ -511,12 +534,18 @@ def _journal_writes(
                 since = existing[-1].created if existing else None
                 since_utc = journal_stamp_as_utc(since) if since else _SESSION_START
                 advisory = verify_operator_answer(
-                    f"decision {entry.id}", since or "the session's start", since_utc
+                    f"decision {entry.id}",
+                    since or "the session's start",
+                    since_utc,
+                    binding=bool(entry.narrows),
+                    instead="record the decision as the agent's, without `--narrows`",
                 )
         except OperatorClaimRefusedError as e:
             raise RecordRefusedError(str(e)) from e
-        if advisory is not None:
-            notices.append(advisory)
+        if advisory is None:
+            return False
+        notices.append(advisory)
+        return entry.resolves is None
 
     def finding(fid: str, *, discharge: bool = False, files: bool = False) -> JournalEntry:
         hit = next((e for e in [*existing, *new] if e.id == fid), None)

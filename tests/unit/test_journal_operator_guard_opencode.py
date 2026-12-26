@@ -53,7 +53,7 @@ def test_no_answered_round_since_the_out_of_scope_record_is_refused(
     db = shifted(tmp_path, _dt.datetime(2000, 1, 1, tzinfo=_dt.UTC))
     before = _journal_file(root, "S").read_text()
 
-    res = _fix(opencode_env(db), path)
+    res = _fix(opencode_env(db, at_home=True), path)
 
     assert res.exit_code == 2, res.output
     assert "no answered question" in " ".join(res.output.split())
@@ -67,7 +67,7 @@ def test_an_answered_round_since_the_out_of_scope_record_is_accepted(
     root = _out_of_scope(tmp_path, monkeypatch)
     db = shifted(tmp_path, _dt.datetime(2099, 1, 1, tzinfo=_dt.UTC))
 
-    res = _fix(opencode_env(db), path)
+    res = _fix(opencode_env(db, at_home=True), path)
 
     assert res.exit_code == 0, res.output
     assert "advisory" not in res.output
@@ -75,27 +75,36 @@ def test_an_answered_round_since_the_out_of_scope_record_is_accepted(
     assert _Guard()._check().exit_code == 0
 
 
-def test_an_unreadable_store_says_why_without_claiming_verification(
+_NO_STORE: dict[str, str | None] = {
+    "FR_HARNESS": "opencode",
+    "FR_OPENCODE_SESSION_ID": "ses_run",
+    "CLAUDE_CODE_SESSION_ID": None,
+}
+"""OpenCode with nothing at its own database place under the test's `HOME`."""
+
+
+def test_an_unreadable_store_refuses_and_says_why_without_claiming_verification(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The advisory names what fr could not read (the `_why_unobservable`
-    wording), never the parity row's scope_note — which describes the
-    verification that just failed to happen."""
+    """The refusal names what fr could not read (the `_why_unobservable` wording,
+    at OpenCode's own place and never a variable that moves it, R3a), never the
+    parity row's scope_note — which describes the verification that just failed
+    to happen."""
     from fr.harness import load_matrix
 
     root = _out_of_scope(tmp_path, monkeypatch)
-    env = opencode_env(tmp_path / "no-such.db")
+    before = _journal_file(root, "S").read_text()
 
-    res = _fix(env, "resolve")
+    res = _fix(_NO_STORE, "resolve")
 
-    assert res.exit_code == 0, res.output
+    assert res.exit_code == 2, res.output
     flat = " ".join(res.output.split())
-    assert "advisory" in flat
-    assert "FR_OPENCODE_DB" in flat
+    assert "OpenCode's own database" in flat
+    assert "FR_OPENCODE_DB" not in flat
     (row,) = [s for s in load_matrix().surfaces if s.id == "out-of-scope-operator-guard"]
     note = row.harnesses["opencode"].scope_note
     assert note and " ".join(note.split()) not in flat
-    assert "answered_by=operator" in _journal_file(root, "S").read_text()
+    assert _journal_file(root, "S").read_text() == before
 
 
 def test_no_exported_session_names_the_missing_export(
@@ -103,7 +112,7 @@ def test_no_exported_session_names_the_missing_export(
 ) -> None:
     _out_of_scope(tmp_path, monkeypatch)
 
-    res = _fix(opencode_env(tmp_path / "no-such.db", session=None), "resolve")
+    res = _fix({**_NO_STORE, "FR_OPENCODE_SESSION_ID": None}, "resolve")
 
-    assert res.exit_code == 0, res.output
+    assert res.exit_code == 2, res.output
     assert "OPENCODE_SESSION_ID is unset" in " ".join(res.output.split())
