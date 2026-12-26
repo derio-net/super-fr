@@ -245,3 +245,10 @@ broken_tracking_refs decoded every tracking ref strictly, in a healthy clone who
 ### d-r19-resolved · finding [fixed] · resolves d-r19: A branch name that is not UTF-8 crashes the scan for broken refs
 
 25ae5ea7b2: both listings of tracking refs decode names with surrogateescape.
+
+<!-- fr:journal kind=review scope=debug id=review-head created=2026-12-26T20:02:23+00:00 -->
+### review-head · review · The head 25ae5ea7b2 is clean; d-r1 to d-r19 are fixed
+
+Reviewed the whole diff against the four issues, last at the head 25ae5ea7b2: no finding.
+The earlier rounds raised d-r1 to d-r19, all recorded in this journal and fixed. Eighteen
+were this change's own; d-r8 was not, and the operator chose to fix it here.

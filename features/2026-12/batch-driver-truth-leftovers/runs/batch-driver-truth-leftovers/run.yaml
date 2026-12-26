@@ -3,7 +3,7 @@ run: 2026-12-batch-driver-truth-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-driver-truth-leftovers
 started: '2026-12-26T09:10:40+00:00'
-cursor: review
+cursor: deliver
 steps:
   debug:
     state: done
@@ -61,8 +61,8 @@ steps:
         evidence:
           followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
   review:
-    state: running
-    at: '2026-12-26T10:24:57+00:00'
+    state: done
+    at: '2026-12-26T20:02:30+00:00'
     units:
       step/review:
         attempts:
@@ -368,8 +368,17 @@ steps:
             predecessor: 10d0405c289687c1c0ef48cf7ce7b0e54e7625300cc27c174e6ced7d3c0fb8bb
             revision: ec78bea564331748456f2f400705c41c53b68d6d9204be5af26dc58c39eff850
             transitions: []
+            receipt: befbec5797802fcf7ccc06cd715723de1e9f5ba0f78bc2d9174e3a35ceef3893
+            results:
+              debug: de5bbfabece6a0c7f697b1d194f26228ee5888c985386cbafb841d34fc76312f
           harness: omp
           session: 3e2f350b-3112-4e44-8146-85750899ff8b
+          returned: '2026-12-26T20:02:30+00:00'
+          outcome: done
+        evidence:
+          review: review-head
+          reviewer: DriverTruthHeadReview
+          findings: fix-settings,fix-ci-none,fix-leftovers,fix-backfill-test,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19
   deliver:
     state: pending
 execution:
