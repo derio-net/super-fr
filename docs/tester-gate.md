@@ -167,6 +167,11 @@ row walk with `fr acceptance set-status`. (For a planless fix it writes the debu
 itself, as described above, and neither command can record its steps.) It never counts an outcome or a walk that the merged PR's head
 carries. The PR controls its own head, so those records prove nothing.
 
+The wave driver, which passes a tester gate by itself, counts nothing recorded before the
+merge either: an outcome or a walk that was there when the PR merged does not pass the gate,
+even one you recorded. Walk the gate after the merge. An outcome recorded `owed` before the
+merge counts once you settle it after.
+
 A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
 again. fr keeps each step's start time in your own state directory. A rerun keeps the first
 one.

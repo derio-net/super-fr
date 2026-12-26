@@ -404,7 +404,14 @@ uv workspace monorepo, version lockstepped across every manifest (see
     that commit too (`CleanLayout.pins`, which `frozen_commits` answers; for an adopted feature
     the pin stands for the adoption), never where commit dates freeze them. The run is the one
     whose cursor records the PR (its `pr` or a step's emitted `pr`), else the branch's only run
-    (`baseline.landed_run`). An unknown baseline is `GateLedger.unknown`: the
+    (`baseline.landed_run`). What the baseline's commit holds already counts for nothing (R7,
+    R9): `baseline.landed_evidence` reads the walks of every feature's fragments there
+    (`after-merge/` too, through `acceptance.walks.view_walks`, which the DevOps stage's
+    artifact pin shares) and the run's spec- and plan-journal entry ids (under `repo` at the
+    merge commit), less a Test Plan step's outcome still owed there; `gated_rows_at` judges
+    each row head-free with them (`row_walked(row, walks)`: a `walked` status with no later
+    walk is not walked) and hands them to `gate_blockers` as its exclusions. A read that fails
+    is a `TriageError`, never an empty set. An unknown baseline is `GateLedger.unknown`: the
     driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
     `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
