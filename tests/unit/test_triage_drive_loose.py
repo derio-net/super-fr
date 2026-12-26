@@ -86,10 +86,8 @@ def _loose(
     _state(tmp_path, world, *([_batch("b9", 9, events=_dispatch_event("b9"))] if batch else []))
     seen: list[Any] = []
 
-    def _rows(
-        checkout: Any, ref: str, branch: str, *, pr: int | None = None, **_: Any
-    ) -> LedgerRead:
-        seen.append((ref, branch, pr))
+    def _rows(checkout: Any, ref: str, branch: str, *, baseline: Any, **_: Any) -> LedgerRead:
+        seen.append((ref, branch, baseline.record.pr))
         if isinstance(rows, Exception):
             raise rows
         return LedgerRead(
@@ -356,7 +354,7 @@ def _batch_gated(world: GatedWorld, tmp_path: Path, monkeypatch: pytest.MonkeyPa
     seen: list[Any] = []
 
     def _rows(checkout: Any, ref: str, branch: str, **kw: Any) -> LedgerRead:
-        seen.append((branch, kw.get("pr")))
+        seen.append((branch, kw["baseline"].record.pr))
         return LedgerRead(WALKED, run_gate="none", run_gate_inherited=False, blockers=NO_BLOCKERS)
 
     monkeypatch.setattr(triage_drive_loose, "gated_rows_at", _rows)

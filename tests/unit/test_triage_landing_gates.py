@@ -1,0 +1,390 @@
+"""Evidence from before the landing passes nothing (spec 2026-12-batch-landing-evidence R7, R9,
+R10): both routes of the driver, through the real landing reads, `gated_rows_at` and
+`pr_gates.gate_actions`, over sandbox repositories under quiet and under `repo`. A walk and an
+outcome the PR brought hold the gate; the same recorded after the landing pass it."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fr.artifacts.paths import KIND_DIRS
+from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+from fr.run.model import RunState, StepRecord, dump_run_state
+from fr.triage.batch_drive_types import GateLedger
+from fr.triage.gitseam import Checkout
+from fr.triage.ledger import LedgerRead, read_into
+from fr.triage.model import load_judgements
+from fr.triage.pr_gates import gate_actions
+
+from tests.unit.acceptance_helpers import write_fragments
+from tests.unit.landing_support import (
+    LandingDriver,
+    SandboxForge,
+    facts_of,
+    merged_after,
+    merged_pr,
+)
+from tests.unit.placement_product import Product, _home, quiet
+from tests.unit.requirements_support import row
+from tests.unit.settings_repo import git
+from tests.unit.test_triage_exit_gates_drive import ISSUE
+from tests.unit.test_triage_landing_routes import MERGED, _judgements, _read
+from tests.unit.test_triage_ledger_baseline import OTHER_WALK, STEP, WALK, _push
+from tests.unit.test_triage_ledger_quiet import BRANCH, SECTION, SPEC, quiet_feature
+
+__all__ = ["_home", "quiet"]
+
+LABELS = frozenset({"gate:tester"})
+LATER = {**WALK, "at": "2026-12-22T10:00:00Z", "evidence": "walked after the landing"}
+LATER_FAIL = {**LATER, "at": "2026-12-22T11:00:00Z", "outcome": "fail", "evidence": "it broke"}
+
+
+@pytest.fixture(autouse=True)
+def _clones(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fr.commands import triage_batch_cmd
+
+    monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
+
+
+def _entry(eid: str, kind: str = "discovery", **kw: object) -> JournalEntry:
+    return JournalEntry.model_validate({
+        "kind": kind, "scope": "spec", "id": eid, "created": "2026-12-20T00:00:00+00:00",
+        "title": eid, "body": "b", **kw,
+    })  # fmt: skip
+
+
+RAN = _entry("test-plan-step-1")
+OWED = _entry("test-plan-step-1", "finding", state="open")
+
+
+@dataclass
+class Landed:
+    """A merged PR #9 on `feat/a` and how to record evidence after its landing."""
+
+    checkout: Checkout
+    forge: SandboxForge
+    merged_at: str
+    walk: Callable[[dict[str, str]], None]
+    outcome: Callable[[JournalEntry], None]
+    root: Path
+
+
+def _held(route: str, landed: Landed, tmp_path: Path) -> tuple[LedgerRead, list[Any]]:
+    """What one pass of *route* reads of PR #9, and the actions it plans from that."""
+    pr = merged_pr(9, BRANCH, landed.merged_at)
+    driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
+    read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
+    assert isinstance(read, LedgerRead), driver.reported
+    owner = "b1" if route == "batch" else ""
+    return read, gate_actions(owner, "t/t", read_into(GateLedger(9, LABELS), read), (), set())
+
+
+# --- quiet ---------------------------------------------------------------------------------
+
+
+def _fetch(product: Product) -> None:
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=product.root, check=True)
+
+
+def _after(product: Product) -> Path:
+    return product.space.root / "ledger" / "feat__a"
+
+
+def _quiet_walk(product: Product, walk: dict[str, str], rid: str = "r-live") -> None:
+    """One more walk of *rid* in a's `after-merge/`, as `fr acceptance set-status` adds it."""
+    path = _after(product) / KIND_DIRS["acceptance-fragment"] / "s.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {
+        "schema_version": 1, "feature": "s", "repo": "t/t", "amendments": []
+    }  # fmt: skip
+    status = "walked" if walk["outcome"] == "pass" else "failing"
+    base = len(doc["amendments"])
+    doc["amendments"].append({"row": rid, "op": "set-status", "base": base, "status": status,
+                              "notes": "n", "why": "w", "walk": walk})  # fmt: skip
+    path.write_text(yaml.safe_dump(doc))
+    product.wt_commit(path.parent, "chore(fr): a walk after the merge")
+    _fetch(product)
+
+
+def _quiet_outcome(product: Product, entry: JournalEntry) -> None:
+    append_journal_entry(journal_path(_after(product), "spec", "s"), "s", entry)
+    product.wt_commit(_after(product), "chore(fr): an outcome after the merge")
+    _fetch(product)
+
+
+def _quiet_landed(
+    product: Product,
+    *,
+    walk: bool,
+    outcome: JournalEntry | None,
+    before: Callable[[], None] = lambda: None,
+) -> Landed:
+    """Feature `a`'s PR lands with a Test Plan step, its row walked when *walk*, and *outcome*
+    recorded for the step; *before* runs before it lands."""
+    checkout = quiet_feature(product)
+    before()
+    root = product.feature_root("a")
+    spec = root / SPEC
+    spec.write_text(spec.read_text() + STEP)
+    if walk:
+        (frag,) = (root / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+        doc = yaml.safe_load(frag.read_text())
+        doc["rows"][0] = {**doc["rows"][0], "status": "walked", "walks": [WALK]}
+        frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+    if outcome is not None:
+        append_journal_entry(journal_path(root, "spec", "s"), "s", outcome)
+    _push(product, "chore(fr): what the PR brought")
+    product.merge("a")
+    _fetch(product)
+    return Landed(
+        checkout, SandboxForge(product.root, "origin/fr", {9: MERGED}),
+        merged_after(product.root, "origin/fr"),
+        lambda w: _quiet_walk(product, w), lambda e: _quiet_outcome(product, e), product.root,
+    )  # fmt: skip
+
+
+# --- repo ----------------------------------------------------------------------------------
+
+
+def _repo_commit(repo: Path, message: str) -> None:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", message)
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "fetch", "-q", "origin")
+
+
+def _repo_walk(repo: Path, walk: dict[str, str]) -> None:
+    (frag,) = (repo / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    doc = yaml.safe_load(frag.read_text())
+    live = doc["rows"][0]
+    live["walks"] = [*(live.get("walks") or ()), walk]
+    live["status"] = "walked" if walk["outcome"] == "pass" else "failing"
+    frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _repo_commit(repo, "chore: a walk after the merge")
+
+
+def _repo_outcome(repo: Path, entry: JournalEntry) -> None:
+    append_journal_entry(journal_path(repo, "spec", "s"), "s", entry)
+    _repo_commit(repo, "chore: an outcome after the merge")
+
+
+def _repo_landed(tmp_path: Path, how: str, *, walk: bool, outcome: JournalEntry | None) -> Landed:
+    """`feat/a` under `repo` brings the run, its spec with a Test Plan step and the row (walked
+    when *walk*) and *outcome*, and lands on `main` by *how*."""
+    from tests.unit.test_triage_baseline import _land, _repo_product
+
+    tmp_path.mkdir()
+    repo = _repo_product(tmp_path)
+    git(repo, "checkout", "-q", BRANCH)
+    (repo / SPEC).parent.mkdir(parents=True, exist_ok=True)
+    (repo / SPEC).write_text(
+        f"# Spec\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{SECTION}{STEP}"
+    )
+    live: dict[str, object] = {**row(SPEC, rid="r-live"), "issues": [ISSUE], "status": "walk-owed"}
+    if walk:
+        live |= {"status": "walked", "walks": [WALK]}
+    write_fragments(repo, [live], repo="t/t", feature="s")
+    steps = {"brainstorm": StepRecord(state="done", emitted={"spec": SPEC})}
+    state = RunState(run="r1", workflow="fr-goal@1", branch=BRANCH,
+                     started="2026-10-01T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
+    (repo / KIND_DIRS["run"] / "r1.yaml").write_text(dump_run_state(state))
+    if outcome is not None:
+        append_journal_entry(journal_path(repo, "spec", "s"), "s", outcome)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "feat(a): what the PR brought")
+    git(repo, "checkout", "-q", "main")
+    merge = _land(repo, how)
+    view = {"head_oid": "h" * 40, "merge_commit": merge, "head_repo": "t/t"}
+    return Landed(
+        Checkout(repo), SandboxForge(repo, "origin/main", {9: view}), "2026-12-20T10:00:00Z",
+        lambda w: _repo_walk(repo, w), lambda e: _repo_outcome(repo, e), repo,
+    )  # fmt: skip
+
+
+# --- the cases, on both routes and every landing ------------------------------------------
+
+ROUTES = pytest.mark.parametrize("route", ["batch", "loose"])
+LANDINGS = pytest.mark.parametrize("how", ["quiet", "squash", "rebase", "merge"])
+
+
+def _landed(how: str, quiet: Product, tmp_path: Path, **kw: Any) -> Landed:
+    if how == "quiet":
+        return _quiet_landed(quiet, **kw)
+    return _repo_landed(tmp_path / "repo", how, **kw)
+
+
+def _passes(actions: list[Any]) -> list[str]:
+    return [a.gate for a in actions if a.kind == "gate-pass"]
+
+
+@ROUTES
+@LANDINGS
+def test_a_walk_and_an_outcome_the_pr_brought_hold_the_gate(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    landed = _landed(how, quiet, tmp_path, walk=True, outcome=RAN)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    assert [(r.id, r.walked) for r in read.rows] == [("r-live", False)]  # status walked, no walk
+    lines = " ".join(read.blockers["tester"])
+    assert "row r-live" in lines and "Test Plan step 1" in lines, lines
+
+
+@ROUTES
+@LANDINGS
+def test_the_same_person_recording_both_after_the_landing_passes_it(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Under quiet the later walk is in a's `after-merge/`, so it waits only for the gate's own
+    passed label (`Exit.awaiting`): it still passes."""
+    landed = _landed(how, quiet, tmp_path, walk=True, outcome=RAN)
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1-2"))
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == ["tester"], (actions, read.blockers)
+
+
+@ROUTES
+@LANDINGS
+def test_an_outcome_owed_at_the_landing_and_settled_after_it_passes(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    landed = _landed(how, quiet, tmp_path, walk=False, outcome=OWED)
+    landed.walk(LATER)
+    landed.outcome(_entry("settled-1", "finding", state="fixed", resolves="test-plan-step-1"))
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == ["tester"], (actions, read.blockers)
+
+
+def _row_only(landed: Landed) -> None:
+    landed.walk(LATER)
+
+
+def _step_only(landed: Landed) -> None:
+    landed.outcome(_entry("test-plan-step-1-2"))
+
+
+def _fails_later(landed: Landed) -> None:
+    landed.walk(LATER)
+    landed.walk(LATER_FAIL)
+    landed.outcome(_entry("test-plan-step-1-2"))
+
+
+def _id_repeated(landed: Landed) -> None:
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1"))  # by hand: fr never gives an id in use
+
+
+@ROUTES
+@LANDINGS
+@pytest.mark.parametrize(
+    ("after", "blocker"),
+    [(_row_only, "Test Plan step 1"), (_step_only, "row r-live"), (_fails_later, "row r-live"),
+     (_id_repeated, "Test Plan step 1")],
+    ids=["row-only", "step-only", "a-later-fail", "an-id-repeated"],
+)  # fmt: skip
+def test_half_of_it_after_the_landing_holds_the_gate(
+    route: str,
+    how: str,
+    after: Callable[[Landed], None],
+    blocker: str,
+    quiet: Product,
+    tmp_path: Path,
+) -> None:
+    landed = _landed(how, quiet, tmp_path, walk=True, outcome=RAN)
+    after(landed)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    assert blocker in " ".join(read.blockers["tester"]), read.blockers
+
+
+@ROUTES
+def test_a_walk_recorded_before_the_landing_in_another_features_fragment_counts_nothing(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    def b_walks_it() -> None:
+        quiet.feature("b")
+        write_fragments(quiet.feature_root("b"), [], repo="t/t", feature="b")
+        quiet.fr_commit("b", "chore(fr): b")
+        quiet.merge("b")
+        walked = {"row": "r-live", "op": "set-status", "base": 0, "status": "walked",
+                  "notes": "n", "why": "w", "walk": OTHER_WALK}  # fmt: skip
+        frag = quiet.after_merge_fragment("b")
+        frag.parent.mkdir(parents=True, exist_ok=True)
+        doc = {"schema_version": 1, "feature": "b", "repo": "t/t", "amendments": [walked]}
+        frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+        quiet.wt_commit(frag.parent, "chore(fr): b walks a's row")
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=b_walks_it)
+    landed.outcome(RAN)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == [] and [r.walked for r in read.rows] == [False], read
+    lines = " ".join(read.blockers["tester"])
+    assert "row r-live" in lines and "Test Plan step 1" not in lines, lines
+
+
+@ROUTES
+def test_a_journal_unreadable_at_the_landing_makes_the_ledger_unreadable(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Never an empty exclusion: the gate is held, and the pass says why."""
+
+    def broken() -> None:
+        path = journal_path(quiet.feature_root("a"), "spec", "s")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# s\n\n<!-- fr:journal kind=nonsense -->\n### x\n")
+
+    landed = _quiet_landed(quiet, walk=True, outcome=None, before=broken)
+    pr = merged_pr(9, BRANCH, landed.merged_at)
+    driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
+
+    read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
+
+    assert read is None
+    assert len(driver.reported) == 1 and "journal" in driver.reported[0], driver.reported
+
+
+# --- `fr gate pass --run` decides as before (R12) ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("walk", "outcome", "refused"),
+    [(True, RAN, False), (True, None, True)],
+    ids=["what-the-pr-brought-passes", "a-step-never-recorded-refuses"],
+)
+def test_gate_pass_with_a_run_decides_on_the_same_repository_as_before(
+    walk: bool,
+    outcome: JournalEntry | None,
+    refused: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import typer
+    from fr.commands import gate_cmd
+    from fr.run.model import parse_run_state
+
+    landed = _repo_landed(tmp_path / "repo", "merge", walk=walk, outcome=outcome)
+    state = parse_run_state((landed.root / KIND_DIRS["run"] / "r1.yaml").read_text())
+    monkeypatch.chdir(landed.root)
+
+    if refused:
+        with pytest.raises((typer.Exit, SystemExit)):
+            gate_cmd._refuse_on_blockers(landed.root, state, "tester")
+    else:
+        gate_cmd._refuse_on_blockers(landed.root, state, "tester")

@@ -191,10 +191,11 @@ def test_the_tester_auto_pass_refuses_two_features_one_branch_one_borrowed_run_i
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#2052 (high), the hopper shape: two features' cursors name ONE branch, and one carries
-    the other's run id. The auto-pass read (`_run_text` with *pr*) deduped them by that raw id
-    into one run and read whichever came last; it must see two runs and refuse."""
+    the other's run id. The auto-pass read (now `landed_run`, over the cursors at the landing)
+    deduped them by that raw id into one run and read whichever came last; it must see two runs
+    and tell neither."""
     from fr.triage import ledger
-    from fr.triage.errors import TriageError
+    from fr.triage.baseline import Cannot, landed_run
     from fr.triage.gitseam import Checkout
 
     repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
@@ -204,8 +205,10 @@ def test_the_tester_auto_pass_refuses_two_features_one_branch_one_borrowed_run_i
         for text, doc in read
     ]
 
-    with pytest.raises(TriageError, match="more than one run cursor names branch feat/x"):
-        ledger._run_text(Checkout(repo), "origin/main", "feat/x", pr=7, texts=one_branch)
+    got = landed_run([doc for _, doc in one_branch], "feat/x", "t/t", 7)
+
+    assert isinstance(got, Cannot) and "more than one run" in got.why, got
+    assert len(got.runs) == 2 and RUN_Y in got.runs, got
 
 
 def test_the_wave_driver_reads_a_misnamed_cursor_under_its_own_name(

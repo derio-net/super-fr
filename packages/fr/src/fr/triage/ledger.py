@@ -28,7 +28,7 @@ import tempfile
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -38,7 +38,7 @@ from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
 from fr.run.cursors import check_cursor_run
-from fr.triage.baseline import Baseline, Unknown
+from fr.triage.baseline import Baseline, Evidence, Unknown, landed_evidence
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow, GateLedger
 from fr.triage.errors import TriageError
@@ -214,48 +214,11 @@ def read_cursors(
 
 
 def _run_text(
-    checkout: Checkout,
-    ref: str,
-    branch: str,
-    *,
-    pr: int | None = None,
-    repo: str | None = None,
-    texts: Cursors | None = None,
-    view: ArtifactView | None = None,
+    checkout: Checkout, ref: str, branch: str, view: ArtifactView
 ) -> tuple[str, str] | None:
-    """`(run id, cursor text)` of the cursor at *ref* naming *branch*; None when none does.
-    *texts*: `read_cursors(checkout, ref)`, when the caller already holds it; *view* is
-    `read_cursors`'. A read with a landing baseline takes the run it names (`_baseline_run`).
-
-    With *pr* (a merged PR outside a batch, spec 2026-11-28-tester-gate-auto-pass R5) the
-    cursor must be the ONE run naming the branch (a run's live and archived copies are one),
-    and its recorded `pr`, when it has one, must be this PR's url (`/<repo>/pull/<pr>`, *repo*
-    when given): more than one run, or a cursor recording another PR (or a `pr` that is not
-    a url), raises `TriageError`, so the read is reported and nothing is planned from it."""
-    if texts is None:
-        texts = read_cursors(checkout, ref, branch=branch, view=view)
-    if pr is not None:
-        named = list({
-            str(doc.get("run")): (str(doc.get("run")), text, doc)
-            for text, doc in texts
-            if isinstance(doc, dict) and doc.get("branch") == branch and doc.get("run")
-        }.values())  # fmt: skip
-        if len(named) > 1:
-            runs = ", ".join(sorted(r for r, _, _ in named))
-            raise TriageError(f"more than one run cursor names branch {branch}: {runs}")
-        if not named:
-            return None
-        run, text, doc = named[0]
-        recorded = doc.get("pr")
-        want = f"/{repo}/pull/{pr}" if repo else f"/{pr}"
-        if recorded is not None and not (
-            isinstance(recorded, str) and recorded.rstrip("/").lower().endswith(want.lower())
-        ):
-            raise TriageError(
-                f"the run cursor {run} on branch {branch} records PR {recorded!r}, "
-                f"not {repo or ''}#{pr}"
-            )
-        return run, text
+    """`(run id, cursor text)` of the cursor at *ref* naming *branch*; None when none does. A
+    read with a landing baseline takes the run it names (`_baseline_run`)."""
+    texts = read_cursors(checkout, ref, branch=branch, view=view)
     found = find_run([doc for _, doc in texts], branch)
     if found is None:
         return None
@@ -527,8 +490,6 @@ def gated_rows_at(
     ref: str,
     branch: str,
     *,
-    pr: int | None = None,
-    repo: str | None = None,
     texts: Cursors | None = None,
     blockers: bool = False,
     offline: bool = False,
@@ -536,19 +497,22 @@ def gated_rows_at(
 ) -> LedgerRead:
     """The ledger read for the run on *branch* at *ref* (the default branch's tip). No cursor naming
     the branch (a debug batch, a run that left none) is no row and no run gate: such a gate passes
-    only explicitly. An exit that cannot be read raises `TriageError`. *pr* narrows the read to the
-    cursor of that merged PR (`_run_text`); *texts* reuses a `read_cursors` read. *blockers* adds,
-    per post-merge gate instance of the exit, what `fr.ops.holds.gate_blockers` says holds it (R1),
-    from the same copy and the same exit. A row reads walked with a walk that waits only for its own
-    gate's passed label, as that gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*:
-    ask no forge for a label.
+    only explicitly. An exit that cannot be read raises `TriageError`. *texts*: a
+    `read_cursors(checkout, ref)` read that a landing's run is taken from (`_baseline_run`).
+    *blockers* adds, per post-merge gate instance of the exit, what `fr.ops.holds.gate_blockers`
+    says holds it (R1), from the same copy and the same exit. A row reads walked with a walk that
+    waits only for its own gate's passed label, as that gate's own check reads it
+    (`fr.ops.holds.gated_rows`). *offline*: ask no forge for a label.
 
     *baseline*: the commit the merged PR landed with (spec 2026-12-batch-landing-evidence R1,
     R2). Under quiet and stealth the cursor, spec, plan, journals and rows are read there, as
     the feature that owned the branch then held them, and what was recorded after the merge
     (its `after-merge/`, what other features say of its rows) at the tip, for that same
     feature. Under `repo` the read is at *ref*, as without one. The cursor read is the run
-    the baseline names, and one absent there is a `TriageError`."""
+    the baseline names, and one absent there is a `TriageError`. What the baseline's commit
+    holds already counts for nothing (R7, `landed_evidence`): each row is walked only by a walk
+    recorded after it, whatever its status says, and the blockers leave out its walks, its
+    Test Plan outcomes but those still owed there, and its op evidence."""
     from fr.acceptance.model import AcceptanceError, archive_twin
     from fr.placement.view import PlacementView
     from fr.requirements import run_spec
@@ -576,7 +540,7 @@ def gated_rows_at(
         else:
             own = _feature(view, branch)
     if baseline is None:
-        found = _run_text(checkout, ref, branch, pr=pr, repo=repo, texts=texts, view=at)
+        found = _run_text(checkout, ref, branch, at)
     else:
         found = _baseline_run(checkout, ref, branch, baseline, texts, at)
     if found is None:
@@ -589,7 +553,14 @@ def gated_rows_at(
         if spec:
             _within(spec, ("spec", "spec-archived"), "spec")
         twin = archive_twin(spec) if spec else None
-        artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
+        plans = _plan_paths(state)
+        artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *plans)
+        evidence = None
+        if baseline is not None:
+            evidence = landed_evidence(
+                checkout, view, baseline, branch=branch, spec=spec,
+                plan=plans[0] if plans else None,
+            )  # fmt: skip
         if blockers:
             artifacts += _journal_paths(state, spec)
         runbook = _runbook_paths(checkout, ref) if blockers else ()
@@ -607,7 +578,7 @@ def gated_rows_at(
             held: dict[str, tuple[str, ...]] = {}
             unknown: dict[str, str] = {}
             if blockers:
-                held, unknown = _blockers(root, state, exit_)
+                held, unknown = _blockers(root, state, exit_, evidence)
     except (
         RunStateError,
         SectionError,
@@ -627,7 +598,7 @@ def gated_rows_at(
         for r in exit_.rows
     )
     rows = tuple(
-        GatedRow(r.id, exit_.row_gates[r.id], row_walked(r), tuple(r.issues))
+        GatedRow(r.id, exit_.row_gates[r.id], _walked(r, evidence), tuple(r.issues))
         for r in (exit_.awaiting.get(g.id, g) for g in exit_.gated_rows)
     )
     return LedgerRead(
@@ -642,6 +613,13 @@ def gated_rows_at(
         blockers=held,
         blockers_unknown=unknown,
     )
+
+
+def _walked(row: Row, evidence: Evidence | None) -> bool:
+    """`row_walked`; with *evidence*, judged only by the walks recorded after the landing."""
+    if evidence is None:
+        return row_walked(row)
+    return row_walked(row, evidence.walks.get(row.id, frozenset()))
 
 
 def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
@@ -685,11 +663,11 @@ def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
 
 
 def _blockers(
-    root: Path, state: RunState, exit_: Exit
+    root: Path, state: RunState, exit_: Exit, evidence: Evidence | None
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
     """Per post-merge gate instance of *exit_*, `gate_blockers` over the copy *root* (the check
-    `fr gate pass --run` makes, R1); an instance whose check cannot be made is in the second
-    map with the reason, and never stops another's."""
+    `fr gate pass --run` makes, R1), with what *evidence* holds left out; an instance whose
+    check cannot be made is in the second map with the reason, and never stops another's."""
     from fr.acceptance.model import AcceptanceError
     from fr.gates import POST_MERGE_GATES, gate_of
     from fr.ops.holds import gate_blockers
@@ -701,9 +679,14 @@ def _blockers(
 
     held: dict[str, tuple[str, ...]] = {}
     unknown: dict[str, str] = {}
+    excluded: dict[str, Any] = {}
+    if evidence is not None:
+        ops = evidence.op_entries
+        excluded = {"exclude_walks": evidence.walks, "exclude_outcomes": evidence.outcomes,
+                    "exclude_op_entries": lambda _op: ops}  # fmt: skip
     for instance in sorted(i for i in exit_.gates if gate_of(i) in POST_MERGE_GATES):
         try:
-            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_))
+            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_, **excluded))
         except (
             OpsLoadError,
             TestPlanHeadingError,

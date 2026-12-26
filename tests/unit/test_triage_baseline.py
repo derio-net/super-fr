@@ -431,6 +431,32 @@ def test_the_only_run_on_the_branch_is_the_prs_unless_it_records_another(
     assert landed_run([], BRANCH, "t/t", 9).final  # type: ignore[union-attr]
 
 
+@pytest.mark.parametrize(
+    ("recorded", "run"),
+    [(f"{OURS}/", "r1"), (OURS.upper().replace("HTTPS", "https"), "r1"),
+     ("https://github.com/acme/fork/pull/9", None), (9, None)],
+    ids=["trailing-slash", "any-case", "same-number-another-repo", "not-a-url"],
+)  # fmt: skip
+def test_only_this_repositorys_url_of_the_pr_names_it(recorded: object, run: str | None) -> None:
+    """Moved from the old loose read (`_run_text` with *pr*), which the landing replaced."""
+    from fr.triage.baseline import Cannot, landed_run
+
+    got = landed_run([{"run": "r1", "branch": BRANCH, "pr": recorded}], BRANCH, "t/t", 9)
+
+    if run is None:
+        assert isinstance(got, Cannot) and got.final, got
+    else:
+        assert got == run
+
+
+def test_a_runs_live_and_archived_cursors_are_one_run() -> None:
+    from fr.triage.baseline import landed_run
+
+    one = {"run": "r1", "branch": BRANCH}
+    assert landed_run([one, dict(one)], BRANCH, "t/t", 9) == "r1"
+    assert landed_run([{**one, "pr": OURS}, one], BRANCH, "t/t", 9) == "r1"
+
+
 def test_a_pr_a_step_emitted_is_the_runs_too() -> None:
     """Review p1-r19: the deliver step records the PR in `steps.<step>.emitted.pr`."""
     from fr.triage.baseline import Cannot, landed_run
