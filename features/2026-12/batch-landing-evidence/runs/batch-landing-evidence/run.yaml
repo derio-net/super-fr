@@ -315,7 +315,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-26T10:33:05+00:00'
           ticket:
@@ -713,9 +713,20 @@ steps:
             - predecessor: ebe67536c9bc8d79777765cb55d82ed3d2249603e486a607048a203558438ccb
               event: claim
               results: {}
+            receipt: 4492036f251ce6cf9fa36504bdd26dc623aa46069d8d51f04a1e50146ba6fca3
+            results:
+              journal:plan: 3855637e555c19f181740538ffe642d9acb60afdc881aadff1eac6e1664669ef
           agent: Phase1Reviewer8
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-26T13:52:30+00:00'
+          outcome: done
+        evidence:
+          review: phase-1-review
+          reviewer: Phase1Reviewer8
+          visual: none
+          findings: p1-fragment-check-needs-origin-fr,le-rev-1,le-rev-2,le-rev-3,le-rev-4,le-rev-5,le-rev-6,le-rev-7,le-rev-8,le-rev-9,le-rev-10,le-rev-11,le-rev-12,le-rev-13,le-rev-14,le-rev-15,le-rev-16,le-rev-17,le-rev-18,le-rev-19,le-rev-20,le-rev-21,le-rev-22,le-rev-23,le-rev-24,le-rev-25,p1-fork-landing
   journal-check:
     state: pending
   lens-review:

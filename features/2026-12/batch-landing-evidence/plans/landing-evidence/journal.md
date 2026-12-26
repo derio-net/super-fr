@@ -72,3 +72,297 @@ Read gated_rows_at, read_cursors, _snapshot, _append_outcomes and _recorded_rows
 ### no-refactor-p1-t5 · discovery · no-refactor-because P1.T5 (phase 1)
 
 Docs and the change fragment only, no code: the four pages each say the new behaviour once in the section the plan names, and AGENTS.md says it in the one ledger paragraph and the schema list.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-1 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-1 · finding [open] (reviewer: in scope) · A back-dated later amendment in the run's own fragment marks another feature's gated row walked despite the baseline (phase 1)
+
+ledger._recorded_rows folded the run's own feature frozen by commit date.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-2 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-2 · finding [open] (reviewer: in scope) · A temporary git or view read failure at the landing commit is kept as a final reason and holds the gate for ever (phase 1)
+
+baseline._read_at turned every SettingsError into a kept reason.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-3 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-3 · finding [open] (reviewer: in scope) · An empty merge commit or head raises an uncaught ValidationError, and the loose route calls _landing outside its try (phase 1)
+
+BaselineRecord needs a non-empty head and merge commit.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-4 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-4 · finding [open] (reviewer: in scope) · test_triage_ledger_quiet.py still calls _read with three arguments and fails with a TypeError (phase 1)
+
+A caller of a changed signature that the fast tier did not reach.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-5 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-5 · finding [open] (reviewer: in scope) · Two runs on one branch become a final unknown, so a batch PR that was judged before is now held for ever (phase 1)
+
+baseline._read_at asked for exactly one run on the branch.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-6 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-6 · finding [open] (reviewer: in scope) · gated_rows_at ignores the baseline's run, so under repo a reused branch is judged by another run's rows (phase 1)
+
+The run was kept in the record and never used.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-7 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-7 · finding [open] (reviewer: in scope) · An empty or malformed push log counts as final, and an object body raises an uncaught KeyError (phase 1)
+
+A log that lags was kept as one that never reaches back.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-8 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-8 · finding [open] (reviewer: in scope) · A baseline found for a batch PR is not kept when its repository's gated list was unread or cut (phase 1)
+
+_keep_baselines kept only PRs in facts.gated_prs.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-9 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-9 · finding [open] (reviewer: in scope) · Later own-feature rows still leak into the answer or make the ledger unreadable, because the filter reads only the tip (phase 1)
+
+_own_rows looked at the tip's fragments alone.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-10 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-10 · finding [open] (reviewer: in scope) · No test runs the real _landing, and the stealth, repo, kept-record and two-match cases are missing (phase 1)
+
+Every driver test replaced the function that joins the parts.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-11 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-11 · finding [open] (reviewer: in scope) · The held message omits --notes and --run, and names a command that stealth always refuses (phase 1)
+
+The printed command did not run as printed.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-12 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-12 · finding [open] (reviewer: in scope) · The lagging-log reason contains the tip's sha, so the once-only report repeats as fr moves (phase 1)
+
+The once-only key is the whole message.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-13 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-13 · finding [open] (reviewer: in scope) · An unknown baseline hides the report of a mistyped gate label (phase 1)
+
+gate_actions returned before it.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-14 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-14 · finding [open] (reviewer: in scope) · Every held PR costs an extra pr_view on every pass, even with a kept record (phase 1)
+
+The merged head and merge commit never change after the merge.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-15 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-15 · finding [open] (reviewer: in scope) · Under repo the loose route no longer shares one cursor read, and its test was deleted (phase 1)
+
+The spec drops the sharing only under quiet and stealth.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-16 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-16 · finding [open] (reviewer: in scope) · The fr-triage skill's schema sentence lost a comma between the queues and queue_requests lists (phase 1)
+
+A slip of this change.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-17 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-17 · finding [open] (reviewer: in scope) · The fold pins only the fragments, so a back-dated edit of the run's own spec still changes which gate holds a row (phase 1)
+
+Admission read the run's own spec and cursors at a commit chosen by dates.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-18 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-18 · finding [open] (reviewer: in scope) · Pins replace the first freeze of an adopted feature instead of its adoption commit, and are ignored for a feature whose merge cannot be told (phase 1)
+
+The order of amendments was wrong and later rows leaked in.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-19 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-19 · finding [open] (reviewer: in scope) · landed_run ignores the PR recorded in a step's emitted.pr (phase 1)
+
+Two such runs were held for good and a run that delivered another PR was accepted.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-20 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-20 · finding [open] (reviewer: in scope) · Under stealth a failed read names a fr gate pass command that stealth always refuses (phase 1)
+
+by_hand was not set on the failed reads.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-21 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-21 · finding [open] (reviewer: in scope) · Records of still gated PRs are dropped or never kept when the PR is also filed under an issue (phase 1)
+
+_keep_baselines read labels from the first collected copy, which often has none. Caused by the fix of a tripwire in the round before.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-22 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-22 · finding [open] (reviewer: in scope) · The test for le-rev-17's unsafe direction passes on the unfixed commit (phase 1)
+
+Its other feature had no spec and the edit named an unknown strategy.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-23 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-23 · finding [open] (reviewer: in scope) · The fold-pins test for a merge that cannot be told never reaches that case (phase 1)
+
+It passed with the fix removed.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-24 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-24 · finding [open] (reviewer: in scope) · Under the REST client the gated copy has no head branch, so the landing is saved as never knowable and the gate is held for good (phase 1)
+
+RealGhRestClient.list_merged_prs_by_label gives an empty headRefName.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-25 created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### le-rev-25 · finding [open] (reviewer: in scope) · A kept reason drops the run names, so from the second pass the printed fr gate pass lacks --run and is refused (phase 1)
+
+BaselineRecord kept only the reason.
+
+<!-- fr:journal kind=finding scope=plan id=p1-fork-landing created=2026-12-26T13:52:08+00:00 phase=1 state=open review_scope=in -->
+### p1-fork-landing · finding [open] (reviewer: in scope) · Under the REST client a merged PR from a fork reaches the landing path by its branch name (phase 1)
+
+Its list gives isCrossRepository false for every PR, and the landing path trusted the branch name. Found by the driver of this run while le-rev-24 was fixed.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-26 created=2026-12-26T13:52:08+00:00 phase=2 state=open review_scope=in -->
+### le-rev-26 · finding [open] (reviewer: in scope) · fr-exit-gates.md still says a PR outside a batch needs exactly one run on its branch (phase 2)
+
+The driver takes the run whose cursor records the PR, else the branch's only run. Phase 2 edits the same section, so it is fixed there.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-27 created=2026-12-26T13:52:08+00:00 phase=2 state=open review_scope=in -->
+### le-rev-27 · finding [open] (reviewer: in scope) · The pr/repo run selection in gated_rows_at and _run_text is unreachable, its docstring is false, and the #2052 regression test guards only that dead branch (phase 2)
+
+Phase 2 changes gated_rows_at again, so the branch goes there and the test moves to landed_run.
+
+<!-- fr:journal kind=lens scope=plan id=lens-tests-1 created=2026-12-26T13:52:08+00:00 phase=1 lens=tests step=review-phase -->
+### lens-tests-1 · lens · The regression suite is the only verification of this change, and phase 1's driver tests first stubbed the function that joins the parts (phase 1)
+
+<!-- fr:journal kind=decision scope=plan id=p1-another-id-holds created=2026-12-26T13:52:08+00:00 phase=1 -->
+### p1-another-id-holds · decision · A landing from the old layout whose feature has another id at the tip is held (phase 1)
+
+The spec matches a feature of an old-layout landing through `formerly`. The ledger does that, and reads on
+when the id is the same at both, which is what the branch's conversion gives. When the match has another
+id, the fold cannot read that feature's fragments at the landing under its present name, so the ledger is
+unreadable and the gate is held with that reason. This repository has no gated PR from before the
+conversion of `fr` that a push log can still place, so building the second path would serve nobody.
+
+<!-- fr:journal kind=review scope=plan id=phase-1-review created=2026-12-26T13:52:08+00:00 phase=1 -->
+### phase-1-review · review · Independent review of phase 1: eight reviewers, 27 findings, all in scope; 25 fixed, two small ones go to phase 2 (phase 1)
+
+The ids are those of the reviewers with le-rev- for p1-r. A fresh reviewer read each fixed state: le-rev-1 to le-rev-25, all fixed, then le-rev-26 and le-rev-27 (a page, dead code), which phase 2 fixes, then none. Each was checked against the code and reproduced or read there before it was fixed,
+with a test each. After the first round the 248 test files of triage, the fold, the gates, the ops and the GitHub clients passed
+together (7416 passed); each later fix was followed by the files around it.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-1-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-1 -->
+### le-rev-1-resolved · finding [fixed] · resolves le-rev-1: A back-dated later amendment in the run's own fragment marks another feature's gated row walked despite the baseline (phase 1)
+
+The fold takes the run's own feature at the landing commit (pins). test_a_back_dated_amendment_of_another_features_row_in_the_own_fragment_counts_nothing
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-2-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-2 -->
+### le-rev-2-resolved · finding [fixed] · resolves le-rev-2: A temporary git or view read failure at the landing commit is kept as a final reason and holds the gate for ever (phase 1)
+
+Only a fact read successfully from the commit is final. test_a_failed_read_at_the_landing_commit_may_pass_and_is_not_kept
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-3-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-3 -->
+### le-rev-3-resolved · finding [fixed] · resolves le-rev-3: An empty merge commit or head raises an uncaught ValidationError, and the loose route calls _landing outside its try (phase 1)
+
+An empty head or merge commit is a reason that may pass; the loose call is inside the try. test_a_pr_view_that_fails_or_names_nothing_is_a_reason_that_may_pass
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-4-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-4 -->
+### le-rev-4-resolved · finding [fixed] · resolves le-rev-4: test_triage_ledger_quiet.py still calls _read with three arguments and fails with a TypeError (phase 1)
+
+The test runs through the real _landing. test_the_drivers_loose_ledger_reads_the_quiet_row_and_holds_without_origin_fr
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-5-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-5 -->
+### le-rev-5-resolved · finding [fixed] · resolves le-rev-5: Two runs on one branch become a final unknown, so a batch PR that was judged before is now held for ever (phase 1)
+
+baseline.landed_run picks the run that records the PR, else the only one. test_the_run_of_a_branch_with_two_is_the_one_that_records_the_pr
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-6-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-6 -->
+### le-rev-6-resolved · finding [fixed] · resolves le-rev-6: gated_rows_at ignores the baseline's run, so under repo a reused branch is judged by another run's rows (phase 1)
+
+The cursor read is the baseline's run. test_under_repo_a_branch_used_again_reads_the_run_that_landed
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-7-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-7 -->
+### le-rev-7-resolved · finding [fixed] · resolves le-rev-7: An empty or malformed push log counts as final, and an object body raises an uncaught KeyError (phase 1)
+
+A cut is final only once the log holds the fetched tip; a malformed page is a failed read. test_a_cut_is_final_only_when_the_log_holds_the_fetched_tip
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-8-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-8 -->
+### le-rev-8-resolved · finding [fixed] · resolves le-rev-8: A baseline found for a batch PR is not kept when its repository's gated list was unread or cut (phase 1)
+
+test_a_landing_found_while_the_gated_list_was_unread_is_kept
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-9-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-9 -->
+### le-rev-9-resolved · finding [fixed] · resolves le-rev-9: Later own-feature rows still leak into the answer or make the ledger unreadable, because the filter reads only the tip (phase 1)
+
+The filter is gone with the pin of le-rev-1. test_a_back_dated_own_row_that_a_later_commit_drops_is_not_read
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-10-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-10 -->
+### le-rev-10-resolved · finding [fixed] · resolves le-rev-10: No test runs the real _landing, and the stealth, repo, kept-record and two-match cases are missing (phase 1)
+
+tests/unit/test_triage_landing_routes.py runs both routes through the real mixin under quiet, stealth and repo.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-11-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-11 -->
+### le-rev-11-resolved · finding [fixed] · resolves le-rev-11: The held message omits --notes and --run, and names a command that stealth always refuses (phase 1)
+
+test_the_held_reports_pass_command_takes_only_options_fr_gate_pass_has
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-12-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-12 -->
+### le-rev-12-resolved · finding [fixed] · resolves le-rev-12: The lagging-log reason contains the tip's sha, so the once-only report repeats as fr moves (phase 1)
+
+test_the_lagging_reason_names_no_sha_that_moves
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-13-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-13 -->
+### le-rev-13-resolved · finding [fixed] · resolves le-rev-13: An unknown baseline hides the report of a mistyped gate label (phase 1)
+
+test_a_mistyped_gate_label_is_reported_while_the_landing_is_unknown
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-14-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-14 -->
+### le-rev-14-resolved · finding [fixed] · resolves le-rev-14: Every held PR costs an extra pr_view on every pass, even with a kept record (phase 1)
+
+Remembered for the life of the process. test_a_merged_head_is_asked_of_the_forge_once_in_a_process
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-15-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-15 -->
+### le-rev-15-resolved · finding [fixed] · resolves le-rev-15: Under repo the loose route no longer shares one cursor read, and its test was deleted (phase 1)
+
+Shared again under repo. test_two_loose_prs_of_a_repo_placement_read_its_cursors_once_per_pass
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-16-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-16 -->
+### le-rev-16-resolved · finding [fixed] · resolves le-rev-16: The fr-triage skill's schema sentence lost a comma between the queues and queue_requests lists (phase 1)
+
+The comma is back and both mirrors are synced.
+
+<!-- fr:journal kind=finding scope=plan id=p1-fragment-check-needs-origin-fr-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=p1-fragment-check-needs-origin-fr -->
+### p1-fragment-check-needs-origin-fr-resolved · finding [fixed] · resolves p1-fragment-check-needs-origin-fr: The change fragment is committed in the fr worktree but not pushed, so check-change-fragment still fails here (phase 1)
+
+fr is pushed; check-change-fragment passes.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-17-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-17 -->
+### le-rev-17-resolved · finding [fixed] · resolves le-rev-17: The fold pins only the fragments, so a back-dated edit of the run's own spec still changes which gate holds a row (phase 1)
+
+The pin lives where the layout answers frozen_commits, so rows, spec and cursors follow it. test_a_back_dated_spec_edit_cannot_make_a_row_only_its_gate_holds_read_walked
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-18-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-18 -->
+### le-rev-18-resolved · finding [fixed] · resolves le-rev-18: Pins replace the first freeze of an adopted feature instead of its adoption commit, and are ignored for a feature whose merge cannot be told (phase 1)
+
+tests/unit/test_fold_pins.py, both cases.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-19-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-19 -->
+### le-rev-19-resolved · finding [fixed] · resolves le-rev-19: landed_run ignores the PR recorded in a step's emitted.pr (phase 1)
+
+test_a_pr_a_step_emitted_is_the_runs_too
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-20-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-20 -->
+### le-rev-20-resolved · finding [fixed] · resolves le-rev-20: Under stealth a failed read names a fr gate pass command that stealth always refuses (phase 1)
+
+test_under_stealth_a_failed_read_names_the_walker_alone
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-21-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-21 -->
+### le-rev-21-resolved · finding [fixed] · resolves le-rev-21: Records of still gated PRs are dropped or never kept when the PR is also filed under an issue (phase 1)
+
+test_a_gated_pr_also_filed_under_an_issue_keeps_its_landing, over real Facts with two copies.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-22-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-22 -->
+### le-rev-22-resolved · finding [fixed] · resolves le-rev-22: The test for le-rev-17's unsafe direction passes on the unfixed commit (phase 1)
+
+The scenario is corrected and shown to fail with the pin removed.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-23-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-23 -->
+### le-rev-23-resolved · finding [fixed] · resolves le-rev-23: The fold-pins test for a merge that cannot be told never reaches that case (phase 1)
+
+The test asserts the notice of that case and fails with the condition removed.
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-24-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-24 -->
+### le-rev-24-resolved · finding [fixed] · resolves le-rev-24: Under the REST client the gated copy has no head branch, so the landing is saved as never knowable and the gate is held for good (phase 1)
+
+The branch comes from pr_view; an empty one is a reason that may pass. test_a_gated_copy_with_no_head_branch_still_finds_the_landing
+
+<!-- fr:journal kind=finding scope=plan id=le-rev-25-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=le-rev-25 -->
+### le-rev-25-resolved · finding [fixed] · resolves le-rev-25: A kept reason drops the run names, so from the second pass the printed fr gate pass lacks --run and is refused (phase 1)
+
+BaselineRecord.runs. test_two_passes_over_a_two_run_branch_say_the_same_gate_held_line
+
+<!-- fr:journal kind=finding scope=plan id=p1-fork-landing-resolved created=2026-12-26T13:52:08+00:00 phase=1 state=fixed resolves=p1-fork-landing -->
+### p1-fork-landing-resolved · finding [fixed] · resolves p1-fork-landing: Under the REST client a merged PR from a fork reaches the landing path by its branch name (phase 1)
+
+test_a_pr_from_another_repository_is_a_reason_that_may_pass
