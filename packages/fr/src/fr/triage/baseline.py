@@ -126,8 +126,17 @@ def forge_url(remote: str) -> str | None:
     return f"https://{host}/{slug}" if host else None
 
 
+def forge_cause(exc: BaseException) -> str:
+    """A forge failure in words that do not change from read to read: its type and its kind
+    (`fr.hostclient.forge_error_kind`), never its message (review l-errors-r6)."""
+    from fr.hostclient import forge_error_kind
+
+    return f"{type(exc).__name__}, {forge_error_kind(exc)}"
+
+
 def push_log(read: Callable[[], Iterator[HeadChange]]) -> PushLog:
-    """The push log *read* answers, every failure of the forge a reason that may pass."""
+    """The push log *read* answers, every failure of the forge a reason that may pass, named by
+    its kind (`forge_cause`) beside its words."""
     from fr.hostclient import FORGE_ERRORS
 
     def moves() -> Iterator[HeadChange]:
@@ -136,7 +145,7 @@ def push_log(read: Callable[[], Iterator[HeadChange]]) -> PushLog:
         except UnsupportedForgeOperation as exc:
             raise PushLogReadError(f"the forge keeps no push log: {exc}") from exc
         except FORGE_ERRORS as exc:
-            raise PushLogReadError(str(exc)) from exc
+            raise PushLogReadError(str(exc), cause=forge_cause(exc)) from exc
         except (OSError, ValueError) as exc:
             raise PushLogReadError(str(exc)) from exc
 
@@ -409,7 +418,7 @@ def landed_evidence(
             pre_merge = _pre_merge_ops(landed)
     except LandingReadError:
         raise
-    except TriageError as exc:
+    except (TriageError, OSError, ValueError) as exc:  # a text that is not UTF-8 among them
         raise LandingReadError(str(exc)) from exc
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
@@ -477,9 +486,20 @@ def _landed(
         yield _Landed(root, landed_spec, plan_dir, slugs, names)
 
 
-def _walks(view: ArtifactView, baseline: Baseline, landed: _Landed) -> dict[str, set[Walk]]:
+_LANDED_WALKS: dict[tuple[str, str, str], Mapping[str, frozenset[Walk]]] = {}
+"""The walks of a placement commit, by (repository, prefix, commit): what a commit holds never
+changes, so each is read once in a process (review l-security-r4). Kept to `_LANDED_KEEP`."""
+
+_LANDED_KEEP = 64
+
+
+def _walks(
+    view: ArtifactView, baseline: Baseline, landed: _Landed
+) -> Mapping[str, frozenset[Walk]]:
     """Row id -> the walks at the commit: under quiet and stealth from every feature's
-    fragments there (`view_walks`), under `repo` from the fragments copied."""
+    fragments there (`view_walks`) and every version of them the commit reaches, which is what
+    the fold reads of a feature as it merged (review l-security-r1); under `repo` from the
+    fragments copied."""
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks, view_walks
     from fr.placement.view import PlacementView
@@ -489,16 +509,22 @@ def _walks(view: ArtifactView, baseline: Baseline, landed: _Landed) -> dict[str,
     folder = repo_rel("acceptance-fragment")
     try:
         if isinstance(view, PlacementView):
-            at = replace(view, ref=baseline.commit)
-            with triage_errors():
-                walks, versions = view_walks(at), at.fragment_versions()
-            for v in versions:  # what the fold reads of a feature as it merged (l-security-r1)
-                with contextlib.suppress(AcceptanceError):  # no walk of it counts then
-                    for row, each in fragment_walks([(v.path, v.text)]).items():
-                        walks.setdefault(row, set()).update(each)
-            return walks
+            key = (str(view.repo), view.prefix, baseline.commit)
+            if key not in _LANDED_WALKS:
+                at = replace(view, ref=baseline.commit)
+                with triage_errors():
+                    walks, versions = view_walks(at), at.fragment_versions()
+                for v in versions:
+                    with contextlib.suppress(AcceptanceError):  # no walk of it counts then
+                        for row, each in fragment_walks([(v.path, v.text)]).items():
+                            walks.setdefault(row, set()).update(each)
+                if len(_LANDED_WALKS) >= _LANDED_KEEP:
+                    del _LANDED_WALKS[next(iter(_LANDED_WALKS))]
+                _LANDED_WALKS[key] = {r: frozenset(w) for r, w in walks.items()}
+            return _LANDED_WALKS[key]
         files = sorted((landed.root / folder).glob("*.yaml"))
-        return fragment_walks((f"{folder}/{f.name}", f.read_text()) for f in files)
+        walks = fragment_walks((f"{folder}/{f.name}", f.read_text()) for f in files)
+        return {r: frozenset(w) for r, w in walks.items()}
     except AcceptanceError as exc:
         raise TriageError(
             f"the acceptance fragments at {baseline.commit[:12]} cannot be read ({exc}); a walk "

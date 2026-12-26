@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance, ordered_instances
-from fr.labels import held_gates, malformed_holds
+from fr.labels import held_gates, malformed_holds, pass_spelling
 from fr.triage.batch import batch_pr
 from fr.triage.batch_drive_types import Action, GateLedger, LooseLedger
 from fr.triage.model import Batch, CloseoutEvent, Facts
@@ -128,8 +128,16 @@ def _by_hand(ledger: GateLedger, gate: str) -> str:
     runs = ledger.unknown_runs
     run = ledger.run or (f"<{' or '.join(runs)}>" if len(runs) > 1 else None)
     walker = walker_command(gate, run)
-    if not ledger.by_hand:
-        return f"walk and pass it with `{walker}`"
+    if not ledger.by_hand:  # fr writes no label to a stealth target (R24), nor does its walker
+        try:
+            held, passed = pass_spelling(gate, ledger.labels)
+            swap = f"changes `{held}` to `{passed}` there"
+        except ValueError:
+            swap = "passes it there by hand"
+        return (
+            f"walk it with `{walker}`; fr cannot pass a gate on a stealth target, so a person "
+            f"with write access to the target {swap}"
+        )
     choose = f" --run {run}" if len(runs) > 1 and run else ""
     return (
         f"walk it with `{walker}` and pass it with `fr gate pass --pr {ledger.pr} --gate {gate}"

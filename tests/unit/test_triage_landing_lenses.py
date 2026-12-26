@@ -173,22 +173,69 @@ def test_under_stealth_an_unreadable_origin_reads_no_log_and_keeps_nothing(
 # --- l-errors-r2: unreadable at the landing is held with the way out ---------------------------
 
 
-@ROUTES
-def test_a_journal_unreadable_at_the_landing_holds_each_gate_with_the_way_out(
-    route: str, quiet: Product, tmp_path: Path
-) -> None:
+def _cursor(product: Product, **steps: str) -> Path:
+    """a's run cursor with the given steps' emitted paths (`spec`, `plan`) replaced."""
+    path = product.feature_root("a") / KIND_DIRS["run"] / "r1.yaml"
+    doc = yaml.safe_load(path.read_text())
+    for step, rel in steps.items():
+        doc["steps"]["brainstorm" if step == "spec" else "plan"]["emitted"][step] = rel
+    path.write_text(yaml.safe_dump(doc))
+    return path
+
+
+def _drop_workflow(product: Product) -> None:
+    path = _cursor(product)
+    doc = yaml.safe_load(path.read_text())
+    del doc["workflow"]
+    path.write_text(yaml.safe_dump(doc))
+
+
+def _journal(product: Product, data: bytes) -> None:
     from fr.journal.model import journal_path
 
-    def broken() -> None:
-        path = journal_path(quiet.feature_root("a"), "spec", "s")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# s\n\n<!-- fr:journal kind=nonsense -->\n### x\n")
+    path = journal_path(product.feature_root("a"), "spec", "s")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
-    landed = _quiet_landed(quiet, walk=True, outcome=None, before=broken)
+
+def _spec_gate(product: Product) -> None:
+    spec = product.feature_root("a") / SPEC
+    spec.write_text(spec.read_text() + "gate: nonsense\n")
+
+
+def _fragment(product: Product) -> None:
+    (frag,) = (product.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    frag.write_text("rows: [ {id: r-live\n")
+
+
+LANDED_UNREADABLE = {
+    "cursor-malformed": _drop_workflow,
+    "cursor-spec-outside": lambda p: _cursor(p, spec="/etc/hosts"),
+    "plan-outside": lambda p: _cursor(p, plan="/etc"),
+    "spec-malformed": _spec_gate,
+    "journal-malformed": lambda p: _journal(
+        p, b"# s\n\n<!-- fr:journal kind=nonsense -->\n### x\n"
+    ),
+    "journal-not-utf8": lambda p: _journal(p, b"# s\n\n\xff\xfe not text\n"),
+    "fragment-malformed": _fragment,
+}
+
+
+@ROUTES
+@pytest.mark.parametrize("kind", sorted(LANDED_UNREADABLE))
+def test_whatever_the_landing_holds_that_cannot_be_read_holds_each_gate_with_the_way_out(
+    route: str, kind: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-errors-r2, l-errors-r5: the landing commit never changes, so a file it holds that
+    cannot be read is reported per gate, as the PR landed it, with the walker and the pass by
+    hand; never as the default branch's rows. (Ops that cannot be read there stop only the ops
+    gate: `test_ops_unreadable_at_the_landing_stop_only_the_ops_gate_and_say_so_alike`.)"""
+    landed = _quiet_landed(quiet, walk=False, outcome=None,
+                           before=lambda: LANDED_UNREADABLE[kind](quiet))  # fmt: skip
 
     read, actions = _plan(route, landed, tmp_path)
 
-    assert isinstance(read, Unknown) and "journal" in read.why, read
+    assert isinstance(read, Unknown), read
     (held,) = actions
     assert held.kind == "gate-held" and "as PR #9 landed them" in held.detail, held
     assert "default branch" not in held.detail
@@ -262,7 +309,8 @@ class _FailingLog(SandboxForge):
         self.text = text
 
     def branch_moves(self, repo: str, branch: str) -> Any:
-        raise GhError(f"HTTP 502: bad gateway (request {self.text})")
+        text = self.text if self.text.startswith("HTTP") else f"HTTP 502: bad gateway ({self.text})"
+        raise GhError(text)
 
 
 def test_a_push_log_failure_whose_text_changes_has_one_cause(
@@ -281,6 +329,33 @@ def test_a_push_log_failure_whose_text_changes_has_one_cause(
 
     assert all(isinstance(u, Unknown) and u.record is None for u in got), got
     assert got[0].why != got[1].why and got[0].cause == got[1].cause != "", got
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [("HTTP 403: rate limit exceeded (request A1)", "HTTP 403: rate limit exceeded (request B2)",
+      True),
+     ("HTTP 502: bad gateway", "HTTP 403: Resource not accessible by personal access token",
+      False)],
+    ids=["same-kind", "another-kind"],
+)  # fmt: skip
+def test_a_forge_failure_keys_on_its_kind_never_its_words(
+    first: str, second: str, same: bool, quiet: Product, tmp_path: Path
+) -> None:
+    """l-errors-r6: a lasting failure after a passing one is a new cause, reported again."""
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    causes = []
+    for text in (first, second):
+        for forge in (SandboxForge(quiet.root, "origin/fr", {9: GhError(text)}),
+                      _FailingLog(quiet.root, "origin/fr", {9: MERGED}, text=text)):  # fmt: skip
+            got = LandingDriver(checkout, forge, tmp_path)._landing(
+                facts_of(pr), load_judgements(_judgements(tmp_path)), checkout, pr
+            )
+            assert isinstance(got, Unknown) and got.cause, got
+            causes.append(got.cause)
+
+    assert (causes[:2] == causes[2:]) is same, causes
 
 
 def test_the_once_only_key_is_the_text_itself_when_no_cause_is_named() -> None:
@@ -413,3 +488,31 @@ def test_under_stealth_a_landing_that_cannot_be_read_names_the_walker_alone(
     assert isinstance(read, Unknown) and read.by_hand is False, read
     (held,) = actions
     assert "as PR #9 landed them" in held.detail and "fr gate pass" not in held.detail, held
+
+
+def test_the_walks_of_a_landing_are_read_once_and_never_changed(
+    quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-security-r4: what a commit holds never changes, so its fragment history is read once
+    in a process, whatever reads it."""
+    from fr.placement.view import PlacementView
+    from fr.triage.baseline import landed_evidence
+
+    from tests.unit.test_triage_ledger_baseline import _landed_now
+
+    checkout = quiet_feature(quiet)
+    baseline = _landed_now(quiet, checkout)
+    real, reads = PlacementView.fragment_versions, []
+
+    def counted(self: Any) -> Any:
+        reads.append(self.ref)
+        return real(self)
+
+    monkeypatch.setattr(PlacementView, "fragment_versions", counted)
+    got = [landed_evidence(checkout, checkout.view(), baseline, branch=BRANCH, spec=SPEC,
+                           plan=None) for _ in range(2)]  # fmt: skip
+
+    assert reads.count(baseline.commit) == 1, reads
+    assert got[0].walks == got[1].walks and all(
+        isinstance(w, frozenset) for w in got[1].walks.values()
+    )

@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import contextlib
 import tempfile
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,6 +34,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from fr.acceptance.walks import latest_walk, row_walked
+from fr.artifacts import paths
 from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
@@ -260,26 +262,39 @@ def _baseline_run(
     )
 
 
-def _snapshot(
-    checkout: Checkout,
-    ref: str,
-    view: ArtifactView,
-    branch: str,
-    artifacts: tuple[str, ...],
-    runbook: tuple[str, ...],
-    root: Path,
-    landed: str | None = None,
-) -> None:
-    """One directory laid out as under `repo`: the run's *artifacts* from the view (at
-    *landed*, as `commit_for` says), the
-    repo's configuration from where its placement keeps it (the product *ref* under `repo`,
-    the configuration branch's tip under quiet and stealth, review p2-r1), and the *runbook*
-    files from the product *ref*; the snapshot's own git repository is made last, so it holds
-    all of them. A view or space that cannot be read is a `TriageError`."""
+@contextmanager
+def _landing_reads(run: str, commit: str | None) -> Iterator[None]:
+    """What is read inside is what a merged PR's landing *commit* holds (None: no landing, or
+    `repo`, whose run is read at the tip): any failure there is a `LandingReadError`, so the
+    gate is held with the way out by hand, since no repair at the tip reaches that commit
+    (reviews l-errors-r2, l-errors-r5). What a tip holds stays a `TriageError`."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.run.model import RunStateError
+    from fr.settings import SettingsError
+    from fr.verification.spec_section import SectionError
+
+    if commit is None:
+        yield
+        return
+    try:
+        yield
+    except LandingReadError:
+        raise
+    except (TriageError, RunStateError, SectionError, AcceptanceError, SettingsError, OSError,
+            ValueError) as exc:  # fmt: skip
+        raise LandingReadError(
+            f"run {run} as it landed at {commit[:12]} cannot be read: {exc}"
+        ) from exc
+
+
+def _configuration(checkout: Checkout, ref: str, runbook: tuple[str, ...], root: Path) -> None:
+    """The repo's configuration into *root*, from where its placement keeps it (the product
+    *ref* under `repo`, the configuration branch's tip under quiet and stealth, review p2-r1),
+    and the *runbook* files from the product *ref*; the copy's own git repository is made last,
+    so it holds all of them. A space that cannot be read is a `TriageError`."""
     from fr.config.space import config_space
 
     with triage_errors():
-        view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref, landed))
         space = config_space(checkout.path)
         if space.ref is not None:
             space.snapshot(root)
@@ -478,15 +493,17 @@ def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | Non
         return None
 
 
-def _append_outcomes(view: ArtifactView, fid: str | None, spec: str, root: Path) -> None:
-    """Append the spec journal of feature *fid*'s `after-merge/` directory to the copy's own:
-    the Test Plan outcomes recorded after the merge, the last entry of a step being the one that
-    counts."""
-    from fr.archive import spec_slug_of
-    from fr.journal.model import journal_read_rels
+def _append_after_merge(
+    view: ArtifactView, fid: str | None, scope: str, slug: str, root: Path
+) -> None:
+    """Append the *scope* journal of feature *fid*'s `after-merge/` directory, at the tip, to the
+    copy's own journal *slug*: the Test Plan outcomes (spec) and the ops' evidence (plan,
+    review l-tests-r13) recorded after the merge, the last entry being the one that counts."""
+    from fr.journal.model import journal_kinds, journal_read_rels
 
-    rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
-    text = next(iter(view.ledger("journal-specs", feature=fid).values()), None) if fid else None
+    rels = journal_read_rels(scope, slug)  # type: ignore[arg-type]
+    kind = journal_kinds(scope)[0]
+    text = next(iter(view.ledger(kind, feature=fid).values()), None) if fid else None
     if text is None:
         return
     path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
@@ -524,6 +541,7 @@ def gated_rows_at(
     recorded after it, whatever its status says, and the blockers leave out its walks, its
     Test Plan outcomes but those still owed there, and its op evidence."""
     from fr.acceptance.model import AcceptanceError, archive_twin
+    from fr.archive import spec_slug_of
     from fr.placement.view import PlacementView
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -549,13 +567,15 @@ def gated_rows_at(
         return NO_RUN
     run, text = found
     tip = view.of_feature(own) if isinstance(view, PlacementView) and own else view
+    at_landing = landed if view.placement != paths.REPO else None  # else the run is the tip's
     try:
-        state = parse_run_state(text)
-        spec = run_spec(state)
-        if spec:
-            _within(spec, ("spec", "spec-archived"), "spec")
-        twin = archive_twin(spec) if spec else None
-        plans = _plan_paths(state)
+        with _landing_reads(run, at_landing):  # the cursor, as the landing holds it
+            state = parse_run_state(text)
+            spec = run_spec(state)
+            if spec:
+                _within(spec, ("spec", "spec-archived"), "spec")
+            twin = archive_twin(spec) if spec else None
+            plans = _plan_paths(state)
         artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *plans)
         evidence = None
         if baseline is not None:
@@ -568,10 +588,16 @@ def gated_rows_at(
         runbook = _runbook_paths(checkout, ref) if blockers else ()
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
-            _snapshot(checkout, ref, at, branch, artifacts, runbook, root, landed)
+            with _landing_reads(run, at_landing):  # its spec, plan, fragments and journals
+                with triage_errors():
+                    at.snapshot(artifacts, root, branch=branch, commit=commit_for(at, ref, landed))
+                spec_section_at(root, spec)  # read again below, with the configuration
+            _configuration(checkout, ref, runbook, root)  # from here on, what tips hold
             recorded = None
+            if plans:
+                _append_after_merge(tip, own, "plan", Path(plans[0]).name, root)
             if spec:
-                _append_outcomes(tip, own, spec, root)
+                _append_after_merge(tip, own, "spec", spec_slug_of(Path(spec)), root)
                 recorded = _recorded_rows(
                     checkout, ref, tip, own or "", spec, root, offline=offline, pin=pin
                 )  # fmt: skip

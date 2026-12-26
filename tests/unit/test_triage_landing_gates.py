@@ -1063,3 +1063,79 @@ def test_an_exit_unreadable_at_the_tip_is_reported_with_no_temporary_path(
 
     assert len(reports) == 2 and reports[0] == reports[1], reports
     assert "fr-ledger-" not in reports[0] and "fr-landed-" not in reports[0], reports[0]
+
+
+# --- lens l-tests-r12, l-tests-r13 --------------------------------------------------------
+
+
+@ROUTES
+def test_a_cursor_edited_after_the_landing_drops_no_op_the_gate_asks_for(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-tests-r12: the loose route reads the cursor as it landed, never today's."""
+    landed = _landed_with_pre_merge_op("quiet", quiet, tmp_path, closed=False)
+    cursor = quiet.feature_root("a") / KIND_DIRS["run"] / "r1.yaml"
+    doc = yaml.safe_load(cursor.read_text())
+    del doc["steps"]["plan"]
+    cursor.write_text(yaml.safe_dump(doc))
+    _push(quiet)
+
+    read, actions = _held(route, landed, tmp_path, OPS_POST)
+
+    assert _passes(actions) == [], actions
+    assert any("op k" in line for line in read.blockers["ops-post"]), read.blockers
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+def test_an_op_closed_after_the_landing_counts(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-tests-r13: what an op recorded after the merge (`after-merge/` under quiet) is read."""
+    from fr.ops.evidence import record_op
+
+    landed = _landed_with_pre_merge_op(how, quiet, tmp_path, closed=False)
+    if how == "quiet":
+        _, entry = _pre_merge_op(closed=True)
+        assert entry is not None
+        append_journal_entry(journal_path(_after(quiet), "plan", "p"), "p", entry)
+        quiet.wt_commit(_after(quiet), "chore(fr): the op closed after the merge")
+        _fetch(quiet)
+    else:
+        record_op(landed.root, "p", op="k", result="attested", phase="pre-merge",
+                  attested_by="operator")  # fmt: skip
+        _repo_commit(landed.root, "chore: the op closed after the merge")
+
+    read, actions = _held(route, landed, tmp_path, OPS_POST)
+
+    assert read.blockers["ops-post"] == (), read.blockers
+    assert _passes(actions) == ["ops-post"], actions
+
+
+@ROUTES
+def test_op_evidence_in_after_merge_at_the_landing_counts_for_nothing(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-tests-r13: what `after-merge/` already held when the PR landed is left out too."""
+    from fr.ops.evidence import op_body
+
+    root = quiet.feature_root("a")
+    post = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+
+    def before() -> None:
+        (root / PLAN / "ops.yaml").write_text(post)
+        body = op_body(op="k", result="attested", identity=None, reason=None,
+                       phase="post-merge", attested_by="operator")  # fmt: skip
+        entry = JournalEntry(kind="op", scope="plan", id="op-k-1", title="op k: attested",
+                             created="2026-12-20T00:00:00+00:00", body=body)  # fmt: skip
+        append_journal_entry(journal_path(_after(quiet), "plan", "p"), "p", entry)
+        quiet.wt_commit(_after(quiet), "chore(fr): an op closed in after-merge/")
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+
+    read, _ = _held(route, landed, tmp_path, OPS_POST)
+
+    assert read.blockers["ops-post"] == (
+        "op k [post-merge]: closed only by evidence recorded before the PR merged, which "
+        "counts for nothing",
+    ), read.blockers

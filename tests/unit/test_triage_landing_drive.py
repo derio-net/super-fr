@@ -241,6 +241,9 @@ def test_with_several_runs_the_commands_name_the_run_to_choose() -> None:
 def test_under_stealth_the_walker_alone_is_named() -> None:
     (line,) = _held(by_hand=False)
     assert _commands(line) == ["fr tester gate --run <id>"] and "gate pass" not in line
+    # l-docs-accuracy-r8: the walker records the walk; only a person can change the label
+    assert "walk it with" in line and "walk and pass" not in line
+    assert "write access to the target changes `gate:tester` to `gate:tester-passed`" in line
 
 
 def test_a_mistyped_gate_label_is_reported_while_the_landing_is_unknown() -> None:

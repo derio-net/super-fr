@@ -416,11 +416,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     walk that remains once every walk of the landing is left out, whichever row it was on
     (`GatedRow.left_out` marks one that reads walked but not without those, which `pr_gates` reports as
     `gate-held`), and words a step or op open only for that as recorded before the PR merged.
-    A read at the landing that fails is a `LandingReadError`, never an empty set, and
-    both routes turn it into an `Unknown` (`ledger.unread_landing`). An unknown baseline is `GateLedger.unknown`:
+    `gated_rows_at` reads what the landing commit holds inside `_landing_reads` (the cursor,
+    spec, plan, fragments, journals; all of `landed_evidence`): any failure there is a
+    `LandingReadError`, never an empty set, which both routes turn into an `Unknown`
+    (`ledger.unread_landing`); what a tip holds (configuration, runbook, `after-merge/`, the
+    run under `repo`) stays a `TriageError`. `after-merge/`'s spec and plan journals are
+    appended to the copy at the tip (`_append_after_merge`). The walks of a landing are read
+    once in a process (`baseline._LANDED_WALKS`). An unknown baseline is `GateLedger.unknown`:
     the driver passes none of the PR's gates and reports `gate-held` once per stable cause
-    (`Unknown.cause`, else the reason) with the reason, the walker and, under quiet only,
-    `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
+    (`Unknown.cause`, a forge failure by its type and `forge_error_kind`, else the reason)
+    with the reason, the walker and, under quiet only, `fr gate pass`; under stealth fr
+    cannot pass a gate, and the report says a person changes the label on the target. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one

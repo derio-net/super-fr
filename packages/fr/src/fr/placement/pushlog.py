@@ -28,7 +28,12 @@ class PushLogCutError(Exception):
 
 class PushLogReadError(Exception):
     """The log could not be read this time (the forge failed, or keeps no such log). A
-    later read may succeed."""
+    later read may succeed. *cause* names the failure in words that do not change from read to
+    read (a forge's message carries request ids and times); the error's type when none."""
+
+    def __init__(self, message: str, *, cause: str = "") -> None:
+        super().__init__(message)
+        self.cause = cause
 
 
 class Move(Protocol):
@@ -79,7 +84,7 @@ class PushLog:
             self._end = f"the push log does not reach back to the merge ({exc})"
             return None
         except PushLogReadError as exc:
-            kind = type(exc.__cause__ or exc).__name__
+            kind = exc.cause or type(exc.__cause__ or exc).__name__
             self._end = f"the push log could not be read ({exc})"
             self._failed = f"the push log could not be read ({kind})"
             return None

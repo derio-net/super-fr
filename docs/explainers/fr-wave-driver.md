@@ -838,10 +838,11 @@ We built the driver around the few moments that are yours:
   belong before the merge and count. When it cannot tell
   that commit, or cannot read what it holds, it passes none of the pull request's gates and
   reports `gate-held` with the reason. Under quiet the report also names
-  `fr gate pass --pr <n> --gate <gate>`; under stealth it names the walker alone, because
-  `fr gate pass` cannot write to the target's forge. An ops-post
-  gate that the plan's operations hold is never the
-  driver's to pass or to report: `fr ops gate --run <id>` passes it.
+  `fr gate pass --pr <n> --gate <gate>`. Under stealth fr cannot pass a gate, since it writes
+  no label to the target's forge: the report names the walker, which records the walk, and a
+  person with write access to the target changes the gate's label to its `-passed` one.
+  The driver never passes an ops-post gate that the plan's operations hold, and reports one
+  only when it cannot tell or read the landing: `fr ops gate --run <id>` passes it.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.
