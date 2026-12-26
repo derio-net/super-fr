@@ -1,0 +1,64 @@
+schema_version: 14
+run: 2026-12-batch-only-operator-approves
+step: implement-phase
+item: phase/1
+ticket: b3cc3e91419897546b39d33620424d4abd8eb99e09449d33e53d23976bce38f4
+outcome: done            # done | failed | blocked
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T2.S3, P1.T3.S1, P1.T3.S2, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2]
+refactor:
+  P1.T1: "the adder read was split out of label_trusted while going green, so both questions share it; nothing was left to clean"
+  P1.T3: "the preapproval rule is one function in label_trust.py that the driver and the verdict share; nothing was left to clean"
+  P1.T4: "the admission refusal and the entry's events became shared helpers while going green; nothing was left to clean"
+  P1.T5: "the scenario reuses merge-train-label-gate's fake forge, and quiet_clone's second half became quiet_config; nothing was left to clean"
+journal:
+  - kind: decision
+    id: ooa1-own-login-on-the-list
+    title: fr's own login on the approvers list is an approver like any other
+    phase: 1
+    body: |
+      R2 comes before R4 when the login fr acts as is on the list: its label then counts without
+      `preapproved-fr`. fr cannot tell the operator's own label from the driver's when both use one
+      login. The docs tell the operator to give the sessions a login of their own and to keep it
+      off the list.
+  - kind: decision
+    id: ooa1-relabel-is-the-only-remedy
+    title: A force-push or a move that is no clean succession counts as a changed diff
+    phase: 1
+    body: |
+      `Refused.moved` is true for the three refusals whose only remedy is to add the label again:
+      the diff changed, a force-push, and a head that is not a clean succession. All other refusals
+      are "cannot be told" and leave the record.
+  - kind: decision
+    id: ooa1-stale-void
+    title: A label added again at the live diff is a first approval, also when the old record would be voided
+    phase: 1
+    body: |
+      In a repo with the list, a listed login's label at the live diff counts whatever the record
+      says. So a label that was removed and added again between two passes is recorded, not voided.
+      Without the list this stays a void, as before.
+  - kind: discovery
+    id: ooa1-facts-schema
+    title: Facts are schema 27, because a config with `approvers` is a new key on disk
+    phase: 1
+    body: |
+      An older fr refuses a facts file with the new key, so the stamp moves. A file below 27 reads as
+      having no list until the next collect; the driver collects before it decides. Another batch that
+      bumps the facts schema will conflict here.
+  - kind: discovery
+    id: ooa1-page-under-another-login
+    title: A page drawn under another login than the driver's shows the driver's own approval as not counted
+    phase: 1
+    body: |
+      A page knows fr's own login from the facts (the login that ran collect). When someone draws the
+      page after collecting under another login, the driver's preapproved label looks like another
+      login's. The page then shows less than the driver counts, never more, so R6 holds.
+      docs/merge-protection.md says so.
+  - kind: discovery
+    id: ooa1-approval-labels-module
+    title: The label creation moved to triage/approval_labels.py
+    phase: 1
+    body: |
+      approval.py had no room under its 1,000 lines. `ensure_approval_label`, `approval_label_missing`
+      and `facts_without_label` moved with their callers. The new verdict is `approval.judge_label`.
+resolves: []
+evidence: {}
