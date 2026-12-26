@@ -177,16 +177,19 @@ def _ref_sha(common: Path, ref: str) -> str | None:
 
 
 def _has_origin(root: Path) -> bool:
-    """An `origin` remote is configured. Not a git repo (or no such directory) is no:
-    the caller's own repo check names that problem."""
-    from fr.git import GitUnavailableError, git_answer
+    """An `origin` remote is configured. Not a git repo (or no such directory, or no git) is
+    no: the caller's own repo check names that problem. A git that did not answer refuses:
+    read as no origin, it would be no switch, and the repo would lose its placement."""
+    from fr.git import GitMissingError, GitUnavailableError, git_answer
 
     if not Path(root).is_dir():
         return False
     try:
         return git_answer(root, "config", "--get", "remote.origin.url").returncode == 0
-    except GitUnavailableError:
+    except GitMissingError:
         return False
+    except GitUnavailableError as e:
+        raise SettingsError(f"placement: cannot read this repository's origin: {e}") from e
 
 
 def switch_texts(root: Path) -> tuple[tuple[str, str] | None, tuple[str, str] | None]:

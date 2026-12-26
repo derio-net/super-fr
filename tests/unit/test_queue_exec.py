@@ -482,7 +482,7 @@ def test_the_land_line_says_not_yet_marked_merged_never_the_forge_did_not_mark()
         )
     finally:
         queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
-    assert "#7 not yet marked merged (read again next pass)" in said
+    assert "#7 not yet marked merged (read again on a later pass)" in said
     assert "the forge did not mark" not in said
     assert slept == [2.0, 2.0]
 
@@ -547,7 +547,7 @@ def test_the_land_line_says_could_not_read_an_unreadable_pr() -> None:
         )
     finally:
         queue_exec.landings_from, queue_exec.land_merge = orig  # type: ignore[assignment]
-    assert "; could not read #7, #8 (read again next pass)" in said
+    assert "; could not read #7, #8 (read again on a later pass)" in said
     assert "not yet marked merged" not in said and "did not mark" not in said
 
 

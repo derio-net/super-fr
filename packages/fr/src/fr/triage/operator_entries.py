@@ -121,7 +121,12 @@ def lineage_reads(
             if key not in cache:
                 try:
                     cache[key] = read()
-                except GitError:
+                except GitError as exc:
+                    driver._report_once(
+                        f"lineage\0{repo}\0{kind}\0{sha}\0{target}\0{exc}",
+                        f"{repo}: git could not read the lineage of {sha[:12]} against "
+                        f"{target[:12]}, so its PR waits: {exc}",
+                    )
                     driver._queue_again.add(repo)
                     return None  # unreadable this pass: asked again on the next
             return cache[key]
@@ -301,12 +306,14 @@ def _preapprove(
         ("comments", _comments_off(client, repo)),
     ):
         if off is not None:
-            driver._report_once(f"preapprove\0{repo}\0{kind}", f"{repo}#{n} not preapproved: {off}")
+            driver._report_once(
+                f"preapprove\0{repo}\0{n}\0{kind}\0{off}", f"{repo}#{n} not preapproved: {off}"
+            )
             driver._queue_again.add(repo)  # it may be a failed read of the policy
             return view
     # release-app-hardening-2 R1: the label fr adds is fr's login's; it must hold write
     if not isinstance(mine := self_trusted(driver.trust(facts, repo)), Trusted):
-        driver._report_once(f"preapprove\0{repo}\0{n}\0trust",
+        driver._report_once(f"preapprove\0{repo}\0{n}\0trust\0{mine.line()}",
                             f"{repo}#{n} not preapproved: the {APPROVED_FR.name} label fr would "
                             f"add: {mine.line()}")  # fmt: skip
         return view

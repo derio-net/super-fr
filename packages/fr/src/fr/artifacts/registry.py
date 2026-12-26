@@ -988,7 +988,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 12: both agents name the shipped `docs-accuracy` lens
             #     (2026-12-docs-placement-accuracy R13).
             # 13: fr-phase-executor runs a suite in a form that keeps its exit status (#1942).
-            current_version=13,
+            # 14: fr-spec-reviewer sends a driver state import to `ops.yaml` (#2254).
+            current_version=14,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

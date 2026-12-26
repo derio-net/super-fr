@@ -204,8 +204,10 @@ class SessionFocuser(Protocol):
 class SessionMessenger(Protocol):
     """An optional protocol beside `Runner`, never part of it and never a capability:
     send text to a session the runner dispatched (spec 2026-10-06-verification-
-    strategies §G, R23). The wave driver hands a merge conflict back through it, and
-    only to an `idle` session; a runner without it always gets a fresh session."""
+    strategies §G, R23). The wave driver hands a merge conflict or a red PR back through it,
+    and only to a session that is `idle` or `done`; a working one is asked again on a later
+    pass. With no session to take it, a runner without this protocol included, the hand-back is
+    the operator's, and only a conflict the merge queue ejects starts a fresh session."""
 
     def message(self, item: WorkItem, text: str) -> None:
         """Submit *text* to the item's session as a prompt. Raising is a failed send."""

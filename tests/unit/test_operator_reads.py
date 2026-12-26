@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from fr.commands.triage_batch_cmd import command_ports
 from fr.commands.triage_cmd import _scope

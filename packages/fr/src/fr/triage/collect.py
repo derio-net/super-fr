@@ -47,6 +47,8 @@ from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
+    NO_PLAN_EMITTED,
+    PLANLESS_UNREAD,
     CursorReader,
     Facts,
     GatedUnread,
@@ -1305,7 +1307,15 @@ def _ledger_reads(
             # against the placement, not the forge. Never upgrade a carried verdict.
             checked = cursor_at(pr) if cursor_at else None
             if not checked or checked.read != "read" or checked.position != pr.cursor:
-                held = pr.cursor.model_copy(update={"planless_debug": None})
+                # Its doubt is what the recheck met, never "no plan": nobody read that now,
+                # and `fr ops gate`, which that doubt names, passes no planless fix.
+                doubt = pr.cursor.pre_ops_unread
+                if doubt == NO_PLAN_EMITTED:
+                    again = checked.position if checked and checked.read == "read" else None
+                    doubt = again.pre_ops_unread if again else PLANLESS_UNREAD
+                held = pr.cursor.model_copy(
+                    update={"planless_debug": None, "pre_ops_unread": doubt}
+                )
                 out[key] = pr.model_copy(update={"cursor": held})
             continue
         if not any(

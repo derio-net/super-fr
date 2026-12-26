@@ -1175,7 +1175,9 @@ def test_a_refusals_second_cause_at_one_head_is_said_too(
     said: list[str] = []
     seen: set[tuple[str, int, str]] = set()
     for _ in range(4):
-        settle_approvals(forge, lambda b, e: pytest.fail("recorded"), REPO, [(_batch(), 7)],
-                         said.append, now=NOW, said=seen, patch_id_of=lambda *a, **k: "p")  # fmt: skip
+        settle_approvals(
+            forge, lambda b, e: pytest.fail("recorded"), REPO, [(_batch(), 7)], said.append,
+            now=NOW, said=seen, patch_id_of=lambda *a, **k: "p",
+        )  # fmt: skip
     assert said == [f"approval of PR #7 at H not recorded: {w}"
                     for w in ("the forge timed out", "x holds read")]  # fmt: skip

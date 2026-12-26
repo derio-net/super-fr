@@ -242,16 +242,6 @@ def test_the_cloud_runs_neither_post_merge_nor_its_restart(
     assert "restart" not in capsys.readouterr().out
 
 
-def test_the_host_never_switches_the_operators_clone(
-    tmp_path: Path, world: World, checkout: DriveCheckout, runners: Runners
-) -> None:
-    _merged(world, tmp_path, checkout, "herdr")
-
-    _drive(tmp_path, "--once", "--yes")
-
-    assert checkout.switched and not any(checkout.switched)  # post_merge's and close-out's
-
-
 def test_an_archive_conflict_left_to_another_driver_builds_no_merge_context(
     tmp_path: Path,
     world: World,

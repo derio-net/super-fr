@@ -327,14 +327,14 @@ def settle_approvals(
     approval is never read again, even while the forge still reads it open (R12, R35).
 
     A live approval whose label is gone is ended (queue-followups R1); a first label on a
-    head with a real conflict waits (R2), said once per head per *said* (default: a fresh
+    head with a real conflict waits (R2), said once per head and cause per *said* (default: a fresh
     set, so once per call; the driver passes one it keeps across passes); a void's label
     removal is explained on the PR (R3) and its PR number added to *removed*: an ended
     approval is no label fr removed, so it is never in it.
 
     A `First` label is recorded only when *trust* (default: a reader over *client*) reads
     its adder as holding write permission (release-app-hardening-2 R1, R3); otherwise the
-    verdict is `Unlabelled` this pass and the reason is said once per head per *said*."""
+    verdict is `Unlabelled` this pass and each reason is said once per head per *said*."""
     out: dict[str, ApprovalVerdict] = {}
     said = set() if said is None else said
     trust = TrustReader(client, repo) if trust is None else trust
@@ -357,8 +357,8 @@ def settle_approvals(
             waits=view_waits(batch.events, view),
         )  # fmt: skip
         if isinstance(verdict, Waiting):
-            if (repo, number, head) not in said:
-                said.add((repo, number, head))
+            if (repo, number, f"{head}\0{verdict.why}") not in said:
+                said.add((repo, number, f"{head}\0{verdict.why}"))
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {verdict.why}")
         elif isinstance(verdict, Approved) and _unpinned(batch.events, number, patch_id):
             # p1-r8: an approval recorded with no patch-id gains the one its head reads now,
@@ -377,15 +377,15 @@ def settle_approvals(
             isinstance(verdict, First)
             and (why := untrusted_label(trust, number, APPROVED_FR.name)) is not None
         ):
-            if (repo, number, f"trust:{head}") not in said:
-                said.add((repo, number, f"trust:{head}"))
+            if (repo, number, f"trust:{head}\0{why}") not in said:
+                said.add((repo, number, f"trust:{head}\0{why}"))
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {why}")
             verdict = Unlabelled()
         elif isinstance(verdict, First):
             at = labelled_first(trust, number, head, patch_id, patch_id_of)
             if isinstance(at, Refused):
-                if (repo, number, f"labelled:{head}") not in said:
-                    said.add((repo, number, f"labelled:{head}"))
+                if (repo, number, f"labelled:{head}\0{at.why}") not in said:
+                    said.add((repo, number, f"labelled:{head}\0{at.why}"))
                     say(f"approval of PR #{number} at {head[:12]} not recorded: {at.why}")
                 verdict = Unlabelled(at.why)
             elif dry_run:

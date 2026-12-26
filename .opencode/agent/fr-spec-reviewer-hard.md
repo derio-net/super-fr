@@ -59,8 +59,8 @@ expected, never a finding.
    A command someone must run after merge, written in any section but the Test
    Plan and `## Verification` (a `## Rollout`, `## After merge` or `## Deploy`
    section, say), is an in-scope finding: cite the section and say the step
-   belongs in the plan's `ops.yaml` (or in the driver, when it changes only the
-   driver's own state). Nothing tracks such prose. `brainstorm`, spec-review
+   belongs in the plan's `ops.yaml`, an import into the wave driver's own state
+   included (no driver does it). Nothing tracks such prose. `brainstorm`, spec-review
    and `deliver` refuse it only under a heading that names a rollout, after-merge,
    post-merge, deploy or operator step; under any other heading only you catch it.
 4. **Design shape.** The spec's `## Design shape` is a picture of the change

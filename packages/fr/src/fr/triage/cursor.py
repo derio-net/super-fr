@@ -328,10 +328,11 @@ def _planless_debug(
         return None
 
     space = config_space(view.product)
-    if (
-        space.placement != view.placement
-        or space.at_default(file_rel("workflow", "fr-debugging.yaml")) is not None
-    ):
+    try:
+        override = space.at_default(file_rel("workflow", "fr-debugging.yaml"))
+    except UnicodeDecodeError:  # there is one, whatever its bytes mean
+        return None
+    if space.placement != view.placement or override is not None:
         return None
     try:
         shape = recorded_workflow(state.workflow, view.product)

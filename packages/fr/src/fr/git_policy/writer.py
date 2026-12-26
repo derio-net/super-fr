@@ -194,18 +194,20 @@ def refuse_unattended_under_ask(root: Path) -> str | None:
     from fr.settings import SettingsError, load_settings
 
     try:
-        git = load_settings(root).settings.git
+        found = load_settings(root)
     except SettingsError as exc:
         return (
             f"fr cannot read this repo's settings ({exc}), so it cannot tell whether git.push "
             "or git.pr asks: the unattended driver pushes no branch and opens no PR there"
         )
+    git = found.settings.git
     asking = [f"{_SETTING[k]}: ask" for k, mode in (("push", git.push), ("pr", git.pr))
               if mode == "ask"]  # fmt: skip
     if not asking:
         return None
+    # stealth sets both keys to ask itself and refuses any other value (`STEALTH_GIT`)
+    other = "" if found.source == "stealth" else ", or set both settings to auto"
     return (
         f"{', '.join(asking)}: the unattended driver cannot answer, so it pushes no queue slot, "
-        "lands nothing and opens no PR in this repo; land its PRs at a terminal, or set both "
-        "settings to auto"
+        f"lands nothing and opens no PR in this repo; land its PRs at a terminal{other}"
     )

@@ -122,11 +122,11 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
 
 
 class _NotedPatchIds:
-    """*reader*, whose unread answers are *noted*: an approval is held on either of them. It
-    keeps the reader's `clean_since`: without one, an approval is judged with no succession
-    check at all."""
+    """*reader*, whose unread answers are *noted* (PR, head, why): an approval is held on
+    either of them. It keeps the reader's `clean_since`: without one, an approval is judged
+    with no succession check at all."""
 
-    def __init__(self, reader: PatchIdOf, noted: Callable[[], None]) -> None:
+    def __init__(self, reader: PatchIdOf, noted: Callable[[int, str, str], None]) -> None:
         self._reader, self._noted = reader, noted
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
@@ -134,15 +134,18 @@ class _NotedPatchIds:
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
         found = self._reader(pr, head, fresh=fresh)
         if not found:
-            self._noted()
+            self._note(pr, head)
         return found
+
+    def _note(self, pr: int, head: str) -> None:
+        self._noted(pr, head, getattr(self._reader, "unread", {}).get((pr, head), ""))
 
     def _since(
         self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
     ) -> bool | None:
         clean = since(pr, approved, head)
         if clean is None:
-            self._noted()
+            self._note(pr, head)
         return clean
 
 
@@ -219,16 +222,28 @@ class ReadsMixin(DriverState):
     def _patch_id_of(self, facts: Facts, repo: str) -> PatchIdOf:
         """This pass's `patch_id_reader` for *repo* (wave-merge-queue R12), over the clone
         fetched once per pass; one per repo per pass, so each head is read once. An approval may
-        wait on an id that could not be read, so the next pass reads the repo again (R14a)."""
+        wait on an id that could not be read, so the next pass reads the repo again (R14a), and
+        git's reason is said, once per PR, head and cause."""
         if repo not in self._patch_ids:
             reader: PatchIdOf = _no_patch_id
+            unfetched = ""
             try:
                 checkout = self._fetched_reader(repo)
-            except GitError:
-                pass
+            except GitError as exc:
+                unfetched = str(exc)
             else:
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
-            self._patch_ids[repo] = _NotedPatchIds(reader, lambda: self._queue_again.add(repo))
+
+            def noted(pr: int, head: str, why: str) -> None:
+                self._queue_again.add(repo)
+                if cause := unfetched or why:
+                    self._report_once(
+                        f"patch-id\0{repo}\0{pr}\0{head}\0{cause}",
+                        f"{repo}#{pr}: git could not judge its diff at {head[:12]}, so an "
+                        f"approval waits: {cause}",
+                    )
+
+            self._patch_ids[repo] = _NotedPatchIds(reader, noted)
         return self._patch_ids[repo]
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
@@ -243,10 +258,9 @@ class ReadsMixin(DriverState):
         return self.checkout(repo) if self.yes else self.ports.make_checkout(self.path_of(repo))
 
     def _ci_none(self, repo: str) -> bool:
-        """Whether `origin/<default>` declares `ci none` (R4), read from the default
-        branch the way `_fresh_config` reads `.fr/triage.yaml` — never from the
-        clone's working tree, which may be on any branch (review rg-5). Cached for
-        the pass; an unreadable declaration is not `none`."""
+        """Whether the repo declares `ci none` (R4), as last fetched and never as the clone's
+        working tree has it, which may be on any branch (review rg-5). Cached for the pass; an
+        unreadable declaration is not `none`, and `_ci_unread` holds why."""
         if repo not in self._ci:
             try:
                 checkout = self._fetched_reader(repo)

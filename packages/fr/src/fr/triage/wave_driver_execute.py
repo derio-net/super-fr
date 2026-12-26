@@ -74,6 +74,13 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again later, never fatal to the pass."""
 
+_SAYS_NOTHING_TWICE = frozenset({
+    "close", "claim", "refresh", "release", "settle", "conflict-probe",
+    "gate-held", "gate-pass", "eject-handback",
+})  # fmt: skip
+"""The actions whose empty outcome is "nothing new to say", an earlier pass having said it: no
+line then, where any other kind's empty outcome prints the action's detail."""
+
 _LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
 
@@ -326,12 +333,10 @@ class ExecuteMixin(DriverState):
                 self._cap_refused = False
                 if (
                     outcome
-                    or action.kind
-                    not in ("close", "claim", "refresh", "release", "settle", "conflict-probe")
+                    or action.kind not in _SAYS_NOTHING_TWICE
                     and not (action.kind == "warn" and action.red)
                 ):
-                    # a close reported already stays quiet, as does a claim write that wrote
-                    # nothing, and a red PR the recovery has nothing new to say about
+                    # and a red PR the recovery has nothing new to say about stays quiet too
                     self.ports.say(action_line(action, outcome))
                 for extra in self._after_lines:
                     self.ports.say(extra)

@@ -445,7 +445,7 @@ def test_resume_never_repushes_over_a_slot_another_writer_moved(tmp_path: Path) 
 def test_after_the_wave_s_last_landing_an_unmerged_pr_is_read_again_and_its_remedy_shown(
     tmp_path: Path,
 ) -> None:
-    """l-errors-r3: "read again next pass" holds after the wave's last landing too. The
+    """l-errors-r3: "read again on a later pass" holds after the wave's last landing too. The
     queue drained, so no landing waits on the read-back; the gate still reads the landed PRs
     each pass whatever the phase, shows the forge-side remedy as a Need while one is still
     unmerged, and stops reading once all read merged. (The wave does not drain while its
@@ -455,7 +455,7 @@ def test_after_the_wave_s_last_landing_an_unmerged_pr_is_read_again_and_its_reme
     lines: list[str] = []
     for _ in range(5):
         lines += d.one_pass()
-    assert any("#1 not yet marked merged (read again next pass)" in line for line in lines)
+    assert any("#1 not yet marked merged (read again on a later pass)" in line for line in lines)
     plan = plan_queue(d.snapshot())
     assert not any(a.kind == "queue-land" for a in plan.actions)  # nothing left to land
 

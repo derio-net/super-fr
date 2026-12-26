@@ -146,6 +146,11 @@ class GitUnavailableError(Exception):
     """git could not answer — NOT "there is no repository here"."""
 
 
+class GitMissingError(GitUnavailableError):
+    """There is no git to ask, or no such directory: nothing here can hold an answer. Any
+    other `GitUnavailableError` is a git that is there and did not give its answer."""
+
+
 @dataclass(frozen=True)
 class GitRefusal:
     """git state could not be established. Fail CLOSED: never act on this."""
@@ -181,7 +186,7 @@ def git_answer(
         done.stderr = without_url_creds(done.stderr or "")
         return done
     except FileNotFoundError as e:
-        raise GitUnavailableError("git is not installed or not on PATH") from e
+        raise GitMissingError("git is not installed or not on PATH") from e
     except subprocess.TimeoutExpired as e:
         raise GitUnavailableError(
             without_url_creds(f"`git {' '.join(args)}` did not finish within {timeout:g}s ")

@@ -138,8 +138,8 @@ def prose_refusal(spec_rel: str, steps: Sequence[ProseStep]) -> str:
         lines.extend(f"    {cmd}" for cmd in step.commands)
     lines.append(
         "A step a human runs after merge belongs in the plan's ops.yaml (docs/ops.md; "
-        "run and record it with fr ops); one that changes only the wave driver's own state "
-        "belongs in the driver. Move it there, or take the command out of that section."
+        "run and record it with fr ops), an import into the wave driver's own state included. "
+        "Move it there, or take the command out of that section."
     )
     return "\n".join(lines)
 

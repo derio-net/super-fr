@@ -656,9 +656,11 @@ The driver refuses to merge any of these:
 
 - an unapproved draft;
 - a pull request whose checks are pending, failing or absent. A repo with no CI has
-  no checks to wait for, so there this refusal does not apply. The driver decides that from the
-  default branch alone, where it finds no CI configuration. It does not read a `ci` service
-  recorded as `none` on `fr-config`;
+  no checks to wait for, so there this refusal does not apply. A repo has no CI when its
+  `.fr/profiles.yaml` records the `ci` service as `none`. Under quiet the driver reads that file
+  on `fr-config`, and only while that branch is protected. With no `ci` service recorded, the
+  default branch must hold no CI configuration. When the driver cannot read the file, it does
+  not take the repo for one with no CI, and a queue set to `ci: none` is held with the reason;
 - a pull request without your label;
 - a pull request from a fork or a foreign author;
 - a batch another scope holds.
@@ -669,7 +671,9 @@ it again: you approved those changes, not a branch.
 The driver hands a real merge conflict back to the batch's session when that session is
 idle or done. It does not wait for the queue to take a pull request. On each pass that reads the repo it tries every open batch
 pull request that the forge shows as conflicting, draft or ready, approved or not. A pull
-request that the queue holds in a slot is left to the queue, which builds its combination again or ejects it. The try is a trial merge with the default
+request that the queue holds in a slot is left to the queue, which builds its combination again or ejects it.
+A gated one on the waiting list is not tried either: its line in the queue shows the conflict
+while it waits. The try is a trial merge with the default
 branch in a scratch checkout that the driver always removes. It uses the real merge's rules
 for version files and lock files, so one that the driver would resolve is not a conflict. It
 also sorts the conflicts as the queue's build does: a `reviewed:` stamp is not a conflict.

@@ -386,11 +386,13 @@ def patch_id_reader(checkout: Checkout, branches: Mapping[int, str]) -> PatchIdO
     §E): PR *pr*'s patch-id at *head* against `origin/<default>` in *checkout*, as last
     fetched, fetching the PR's branch (*branches*) once when the clone lacks *head*. None
     when git cannot say (no such commit, no default branch), which holds the approval this
-    pass. Its `clean_since` attribute is the succession check (l-security-r1).
+    pass; its `unread` attribute then holds why. `clean_since` is the succession check
+    (l-security-r1).
     *fresh* fetches the default branch first, once per reader, and reads again
     (p1-r3: a PR that merged a newer default branch reads a merge base the stale copy does
     not know). Memoised per reader: build one per pass."""
     seen: dict[tuple[int, str], str | None] = {}
+    unread: dict[tuple[int, str], str] = {}
     refreshed: list[bool] = []
 
     def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
@@ -399,33 +401,37 @@ def patch_id_reader(checkout: Checkout, branches: Mapping[int, str]) -> PatchIdO
             seen.clear()  # every id read so far was against the stale copy
             try:
                 checkout.refresh_remote_branch(checkout.default_branch())
-            except GitError:
-                return None  # cannot refetch: the verdict holds the approval, never voids
+            except GitError as exc:  # the verdict holds the approval, never voids
+                unread[pr, head] = str(exc)
+                return None
         if (pr, head) not in seen:
-            seen[pr, head] = _read_patch_id(checkout, branches.get(pr, ""), head)
+            seen[pr, head] = None
+            branch = branches.get(pr, "")
+            try:
+                why = checkout.reach_failure(head, branch) if branch else "its branch is unknown"
+                if not why:
+                    seen[pr, head] = checkout.patch_id(head, f"origin/{checkout.default_branch()}")
+            except GitError as exc:
+                why = str(exc)
+            if not seen[pr, head]:
+                unread[pr, head] = why or "git gave no patch-id"
         return seen[pr, head]
 
     def clean_since(pr: int, approved: str, head: str) -> bool | None:
         """Whether *head* follows *approved* by diff-neutral moves only
         (`Checkout.clean_succession`); None when git cannot say."""
         try:
-            if not checkout.reach_commit(head, branches.get(pr, "")):
-                return None
-            return checkout.clean_succession(approved, head, base=checkout.default_ref)
-        except GitError:
-            return None
+            why = checkout.reach_failure(head, branches.get(pr, ""))
+            if not why:
+                return checkout.clean_succession(approved, head, base=checkout.default_ref)
+        except GitError as exc:
+            why = str(exc)
+        unread[pr, head] = why
+        return None
 
     of.clean_since = clean_since  # type: ignore[attr-defined]
+    of.unread = unread  # type: ignore[attr-defined]
     return of
-
-
-def _read_patch_id(checkout: Checkout, branch: str, head: str) -> str | None:
-    try:
-        if not branch or not checkout.reach_commit(head, branch):
-            return None
-        return checkout.patch_id(head, f"origin/{checkout.default_branch()}")
-    except GitError:
-        return None
 
 
 def load_runner(name: str) -> Runner:

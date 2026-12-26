@@ -23,7 +23,14 @@ import yaml
 from pydantic import BaseModel
 
 from fr.config.space import rel
-from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref, remote_name
+from fr.git import (
+    GitMissingError,
+    GitRefusal,
+    GitUnavailableError,
+    git_answer,
+    remote_default_ref,
+    remote_name,
+)
 from fr.settings import SettingsError
 from fr.settings.model import PLACEMENTS, Settings, parse_settings
 from fr.yamlio import load_foreign
@@ -84,6 +91,28 @@ def _present(data: object, dotted: str) -> bool:
             return False
         node = node[part]
     return True
+
+
+_NO_REPOSITORY: Final = "not a git repository (or any"
+"""git's words for "no repository here". A `.git` that names a missing directory, and one git
+cannot read, are other words: a repository that did not answer."""
+
+
+def _in_repo(root: Path) -> bool:
+    """Whether *root* is in a git repository. A git that fails for any other reason than
+    finding none raises: its settings were not read, which is not "no settings"."""
+    done = git_answer(root, "rev-parse", "--git-dir")
+    if done.returncode == 0:
+        return True
+    if _NO_REPOSITORY in done.stderr:
+        return False
+    raise SettingsError(f"cannot read the repository at {root}: {done.stderr.strip()}")
+
+
+def _unanswered(exc: GitUnavailableError) -> SettingsError:
+    """git is there and did not answer (a timeout, an OS error): the settings are unread, and
+    never the defaults, which may allow what they forbid (super-fr#2253)."""
+    return SettingsError(f"cannot read the settings: {exc}")
 
 
 def _show(root: Path, sha: str, path: str = SETTINGS_PATH) -> str | None:
@@ -219,11 +248,13 @@ def default_commit(repo_root: Path) -> tuple[str, str] | None:
     default ref). Raises `SettingsError` like it."""
     root = Path(repo_root)
     try:
-        if git_answer(root, "rev-parse", "--git-dir").returncode != 0:
+        if not _in_repo(root):
             return None
         ref, sha, _, _ = _resolve_source(root)
-    except GitUnavailableError:
+    except GitMissingError:
         return None
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
     return None if sha is None or ref is None else (ref, sha)
 
 
@@ -235,12 +266,14 @@ def read_at_default(repo_root: Path, path: str) -> str | None:
     """
     root = Path(repo_root)
     try:
-        if git_answer(root, "rev-parse", "--git-dir").returncode != 0:
+        if not _in_repo(root):
             return None
         _, sha, _, _ = _resolve_source(root)
-    except GitUnavailableError:
+        return None if sha is None else _show(root, sha, path)
+    except GitMissingError:
         return None
-    return None if sha is None else _show(root, sha, path)
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
 
 
 def _pending(root: Path, committed: str | None) -> str | None:
@@ -454,32 +487,34 @@ def parse_settings_text(text: str | None, *, source: str, servable: bool = True)
 def load_settings(repo_root: Path) -> EffectiveSettings:
     """The effective settings of *repo_root*, with per-key provenance.
 
-    Raises `SettingsError` for an unparseable or invalid file and for a placement this
-    fr cannot serve — the refusal is the loader's, so every reader gets it.
+    Raises `SettingsError` for an unparseable or invalid file, for a placement this
+    fr cannot serve and for a git that is there but did not answer — the refusal is the
+    loader's, so every reader gets it. With no git at all the defaults hold.
     """
     root = Path(repo_root)
     try:
-        in_repo = git_answer(root, "rev-parse", "--git-dir").returncode == 0
-        hidden = _stealth(root) if in_repo else None
-        if hidden is not None:
-            return hidden
-        quiet = _quiet(root) if in_repo else None
-        if quiet is not None:
-            return quiet
-        ref, sha, note, source = (
-            _resolve_source(root) if in_repo else (None, None, "not a git repo", "defaults")
-        )
-    except GitUnavailableError:
-        ref, sha, note, source = None, None, "git unavailable: defaults", "defaults"
+        return _load(root)
+    except GitMissingError:
+        return _defaults(root, "git unavailable: defaults")
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
+
+
+def _defaults(root: Path, note: str) -> EffectiveSettings:
+    settings = parse_settings({}, source="defaults")
+    sources = dict.fromkeys(_leaf_keys(settings), "default")
+    return EffectiveSettings(settings, sources, None, note, _pending(root, None))
+
+
+def _load(root: Path) -> EffectiveSettings:
+    if not _in_repo(root):
+        return _defaults(root, "not a git repo")
+    outside = _stealth(root) or _quiet(root)
+    if outside is not None:
+        return outside
+    ref, sha, note, source = _resolve_source(root)
     if ref is None or sha is None:
-        defaults = parse_settings({}, source="defaults")
-        return EffectiveSettings(
-            defaults,
-            dict.fromkeys(_leaf_keys(defaults), "default"),
-            None,
-            note,
-            _pending(root, None),
-        )
+        return _defaults(root, note)
     text = _show(root, sha)
     pending = _pending(root, text)
     key = (str(root), sha)

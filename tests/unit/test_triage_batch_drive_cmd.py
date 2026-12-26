@@ -354,7 +354,6 @@ class DriveCheckout:
         self.commands: list[list[str]] = []
         self.command_fails: str | None = None
         self.forwarded = 0
-        self.switched: list[bool] = []  # each fast-forward's `switch`
         self.files: dict[tuple[str, str], str] = {}
         self.release_probes: list[str] = []
         self.added: dict[str, tuple[str, ...]] = {}  # merge commit -> paths it added
@@ -492,9 +491,8 @@ class DriveCheckout:
     def release_commits(self, base: str, ref: str) -> list[tuple[str, str]]:
         return []
 
-    def fast_forward(self, *, switch: bool = False) -> None:
+    def fast_forward(self) -> None:
         self.forwarded += 1
-        self.switched.append(switch)
 
     def released_after(self, merge_commit: str) -> bool:
         self.release_probes.append(merge_commit)
@@ -1344,6 +1342,7 @@ def test_a_patch_id_git_did_not_give_is_said_with_gits_words(
         monkeypatch.setattr(DriveCheckout, "reach_failure", lambda *a: "fatal: bad object")
     else:
         monkeypatch.setattr(DriveCheckout, name[unread], broken, raising=False)
+    world.issues[1] = "open"
     world.pr(101, "feat/batch-b1", [1])
     driver = make_driver(
         triage_batch_cmd._scope(REPO, None), tmp_path, named=None,

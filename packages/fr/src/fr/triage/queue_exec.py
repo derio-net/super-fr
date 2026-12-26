@@ -2024,7 +2024,7 @@ class QueueExecutor:
                 # l-errors-r8: unread is no "not merged": nothing is recorded on a shorter
                 # prefix; resume stops this pass and reads again
                 return [f"queue-land {p.repo}: could not read whether {key} merged ({exc}); "
-                        "resume waits for the next pass"]  # fmt: skip
+                        "resume waits for a later pass"]  # fmt: skip
             if state != "MERGED":
                 break
             merged.append(key)
@@ -2109,7 +2109,7 @@ class QueueExecutor:
                 return pause_landings(
                     plan,
                     f"post_merge failed after the landing of "
-                    f"{', '.join(owed)}: {failed}; it runs again next pass",
+                    f"{', '.join(owed)}: {failed}; it runs again on a later pass",
                 )
         land = last_landing(record)
         if land is None or read_back_done(record, land):
@@ -2121,7 +2121,7 @@ class QueueExecutor:
         if unread:  # l-errors-r7: a failed read is no verdict on the merge
             why = "; ".join(f"#{n}: {w}" for n, w in sorted(unread.items()))
             reason = (f"cannot read whether the queue's last landing merged ({why}); read "
-                      "again next pass")  # fmt: skip
+                      "again on a later pass")  # fmt: skip
         elif unmerged:
             prs = ", ".join(f"#{n}" for n in unmerged)
             reason = (f"the forge did not mark {prs} merged after the queue landed it; check "
@@ -2398,9 +2398,9 @@ class QueueExecutor:
         names the clock a `wait` runs on (`check_waits`; default: the push of *action*'s sha)."""
         p, wait = self.ports, wait or action.sha
         if result.outcome == "lease":
-            return "a lease failed: nothing landed, the queue is rebuilt next pass"
+            return "a lease failed: nothing landed, a later pass rebuilds the queue"
         if result.outcome == "transient":  # l-errors-r1: no halt, the next pass tries again
-            return f"warning: {result.detail}; nothing recorded, tried again next pass"
+            return f"warning: {result.detail}; nothing recorded, tried again on a later pass"
         if result.outcome == "wait":  # gh#1905: no halt, the next pass tries again
             since = self._waits.get(wait)
             if since is None:  # R34: when it began to wait is the queue's, not this process's
@@ -2408,7 +2408,7 @@ class QueueExecutor:
                 p.record(QueueWaitEvent(kind="queue_wait", at=since, sha=wait))
             limit = p.config.check_wait_minutes
             if p.now() - since < timedelta(minutes=limit):
-                return f"waiting: {result.detail}; tried again next pass"
+                return f"waiting: {result.detail}; tried again on a later pass"
             # review d-r2: a check that never reports on the pushed commit is the operator's
             self._waits.clear()
             detail = f"{result.detail}, after {limit} minutes of tries (`queue.check_wait_minutes`)"
@@ -2435,12 +2435,12 @@ class QueueExecutor:
         if unmerged:
             said += (
                 "; " + ", ".join(f"#{n}" for n in unmerged)
-                + " not yet marked merged (read again next pass)"
+                + " not yet marked merged (read again on a later pass)"
             )  # fmt: skip
         if unread:
             said += (
                 "; could not read " + ", ".join(f"#{n}" for n in sorted(unread)) + " (read "
-                "again next pass)"
+                "again on a later pass)"
             )
         return said
 
