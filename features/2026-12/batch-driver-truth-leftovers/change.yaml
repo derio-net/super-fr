@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'The triage driver holds a repo whose settings git did not give, reads ci: none from the configuration branch, and says why it holds an approval'
