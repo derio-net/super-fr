@@ -1040,6 +1040,10 @@ def test_ops_unreadable_at_the_landing_stop_only_the_ops_gate_and_say_so_alike(
 
     assert _passes(actions) == ["tester"], (actions, read)
     assert "ops-post" in read.blockers_unknown, read
+    # l-errors-r8: the ops gate is reported, with its reason and the way to pass it
+    (held,) = [a for a in actions if a.kind == "gate-held"]
+    assert held.gate == "ops-post" and read.blockers_unknown["ops-post"] in held.detail, held
+    assert "fr ops gate --run r1" in held.detail, held
     assert read == again and "fr-landed-" not in str(read) and "fr-ledger-" not in str(read)
 
 
@@ -1139,3 +1143,84 @@ def test_op_evidence_in_after_merge_at_the_landing_counts_for_nothing(
         "op k [post-merge]: closed only by evidence recorded before the PR merged, which "
         "counts for nothing",
     ), read.blockers
+
+
+# --- lens l-errors-r7, l-security-r5, l-docs-accuracy-r9, l-tests-r14 ----------------------
+
+
+def _attested(eid: str, op: str, phase: str = "pre-merge") -> JournalEntry:
+    from fr.ops.evidence import op_body
+
+    body = op_body(op=op, result="attested", identity=None, reason=None, phase=phase,
+                   attested_by="operator")  # fmt: skip
+    return JournalEntry(kind="op", scope="plan", id=eid, title=f"op {op}: attested",
+                        created="2026-12-20T00:00:00+00:00", body=body)  # fmt: skip
+
+
+def _sibling_plan(root: Path) -> None:
+    """A second plan `a0` of feature a beside the run's plan p, sorted first."""
+    other = root / KIND_DIRS["plan"] / "a0"
+    other.mkdir(parents=True)
+    for n in ("_prose.md", "_meta.yaml", "01.yaml"):
+        (other / n).write_text((root / PLAN / n).read_text())
+
+
+@ROUTES
+@pytest.mark.parametrize("case", ["sibling-closes", "own-beside-sibling", "own-only"])
+def test_only_the_runs_own_plan_journal_closes_its_op(
+    route: str, case: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-errors-r7: `after-merge/` keeps one plan journal per plan; another plan's evidence
+    for the same op id closes nothing of this run's, and never hides this run's own."""
+    root = quiet.feature_root("a")
+    ops, _ = _pre_merge_op(False)
+
+    def before() -> None:
+        _ops_post_row(root / SPEC)
+        (root / PLAN / "ops.yaml").write_text(ops)
+        _sibling_plan(root)
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+    landed.walk(LATER)
+    if case != "own-only":
+        op = "k" if case == "sibling-closes" else "z"
+        append_journal_entry(
+            journal_path(_after(quiet), "plan", "a0"), "a0", _attested("op-z-1", op)
+        )
+    if case != "sibling-closes":
+        append_journal_entry(
+            journal_path(_after(quiet), "plan", "p"), "p", _attested("op-k-1", "k")
+        )
+    quiet.wt_commit(_after(quiet), "chore(fr): ops recorded after the merge")
+    _fetch(quiet)
+
+    _, actions = _held(route, landed, tmp_path, OPS_POST)
+
+    assert _passes(actions) == ([] if case == "sibling-closes" else ["ops-post"]), actions
+
+
+@ROUTES
+def test_a_sibling_plans_entry_at_the_landing_leaves_out_nothing_of_this_runs(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """l-errors-r7's sibling in `Evidence`: op entry ids count per journal (`op-<op>-<n>`), so
+    the id another plan's `after-merge/` journal held at the landing is no id of this run's."""
+    root = quiet.feature_root("a")
+    post = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+
+    def before() -> None:
+        (root / PLAN / "ops.yaml").write_text(post)
+        _sibling_plan(root)
+        append_journal_entry(journal_path(_after(quiet), "plan", "a0"), "a0",
+                             _attested("op-k-1", "k", "post-merge"))  # fmt: skip
+        quiet.wt_commit(_after(quiet), "chore(fr): the sibling plan's op")
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+    append_journal_entry(journal_path(_after(quiet), "plan", "p"), "p",
+                         _attested("op-k-1", "k", "post-merge"))  # fmt: skip
+    quiet.wt_commit(_after(quiet), "chore(fr): this run's op after the merge")
+    _fetch(quiet)
+
+    read, _ = _held(route, landed, tmp_path, OPS_POST)
+
+    assert read.blockers["ops-post"] == (), read.blockers

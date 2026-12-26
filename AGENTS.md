@@ -421,12 +421,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `LandingReadError`, never an empty set, which both routes turn into an `Unknown`
     (`ledger.unread_landing`); what a tip holds (configuration, runbook, `after-merge/`, the
     run under `repo`) stays a `TriageError`. `after-merge/`'s spec and plan journals are
-    appended to the copy at the tip (`_append_after_merge`). The walks of a landing are read
+    appended to the copy at the tip by name (`_append_after_merge`, `ledger_of`: one plan
+    journal per plan), and `landed_evidence` reads them at the landing by name too. The walks of a landing are read
     once in a process (`baseline._LANDED_WALKS`). An unknown baseline is `GateLedger.unknown`:
     the driver passes none of the PR's gates and reports `gate-held` once per stable cause
     (`Unknown.cause`, a forge failure by its type and `forge_error_kind`, else the reason)
-    with the reason, the walker and, under quiet only, `fr gate pass`; under stealth fr
-    cannot pass a gate, and the report says a person changes the label on the target. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
+    with the reason, the walker and, under quiet only, `fr gate pass`; under stealth
+    `fr gate pass` and the walkers' pass are refused in the workspace, so the report says a
+    person changes the label on the target. The driver's own pass refused by the stealth guard
+    (`StealthForgeWriteError`) is reported once and ends nothing. Ops unreadable hold the
+    ops-post gates alone, each reported `gate-held` with the reason. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one

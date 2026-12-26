@@ -19,6 +19,7 @@ from fr.artifacts.paths import REPO
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
+from fr.placement.forge_guard import StealthForgeWriteError
 from fr.triage import ci_rerun
 from fr.triage.approval import ensure_approval_label, facts_without_label, settle_approvals
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
@@ -787,7 +788,8 @@ class ExecuteMixin(DriverState):
                 return "", False
             self.warned.add(key)
             return line, False
-        except ValueError as exc:  # l-errors-r2: no label fr may write; the operator's, once
+        except (ValueError, StealthForgeWriteError) as exc:  # no label fr may write (l-errors-r2,
+            # a stealth workspace's guard: l-docs-accuracy-r11): the operator's, once
             key = f"gate-spelling\0{repo}\0{action.pr}\0{action.gate}"
             if key in self.warned:
                 return "", False

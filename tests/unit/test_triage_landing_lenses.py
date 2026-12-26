@@ -487,7 +487,7 @@ def test_under_stealth_a_landing_that_cannot_be_read_names_the_walker_alone(
 
     assert isinstance(read, Unknown) and read.by_hand is False, read
     (held,) = actions
-    assert "as PR #9 landed them" in held.detail and "fr gate pass" not in held.detail, held
+    assert "as PR #9 landed them" in held.detail and "fr gate pass --pr" not in held.detail, held
 
 
 def test_the_walks_of_a_landing_are_read_once_and_never_changed(
@@ -516,3 +516,47 @@ def test_the_walks_of_a_landing_are_read_once_and_never_changed(
     assert got[0].walks == got[1].walks and all(
         isinstance(w, frozenset) for w in got[1].walks.values()
     )
+
+
+def test_two_landings_of_one_repository_hold_their_own_walks(quiet: Product) -> None:
+    """l-tests-r15: the walks kept per landing are its own; a later PR of the same repository
+    is never judged by an earlier landing's."""
+    from fr.triage.baseline import landed_evidence
+
+    from tests.unit.test_triage_landing_gates import WALK, _fetch, _push
+    from tests.unit.test_triage_ledger_baseline import _landed_now
+
+    checkout = quiet_feature(quiet)
+    first = _landed_now(quiet, checkout)
+    (frag,) = (quiet.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    doc = yaml.safe_load(frag.read_text())
+    doc["rows"][0] |= {"status": "walked", "walks": [WALK]}
+    frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _push(quiet)
+    _fetch(quiet)
+    second = _landed_now(quiet, checkout)
+    assert first.commit != second.commit
+    got = [landed_evidence(checkout, checkout.view(), b, branch=BRANCH, spec=SPEC, plan=None)
+           for b in (first, second)]  # fmt: skip
+
+    assert not got[0].every_walk and len(got[1].every_walk) == 1, got
+
+
+@ROUTES
+def test_under_repo_a_spec_broken_at_the_tip_is_the_default_branchs(
+    route: str, tmp_path: Path
+) -> None:
+    """l-tests-r16: under `repo` the run is read at the tip, where a repair helps: a file
+    broken there is the default branch's, never the landing's."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=None)
+    spec = landed.root / SPEC
+    spec.write_text(
+        spec.read_text().replace("## Verification\n", "## Verification\n\ngate: nonsense\n")
+    )
+    _repo_commit(landed.root, "docs: a broken spec")
+    pr = merged_pr(9, BRANCH, landed.merged_at)
+    driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
+
+    read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
+
+    assert read is None and "default branch" in driver.reported[0], (read, driver.reported)

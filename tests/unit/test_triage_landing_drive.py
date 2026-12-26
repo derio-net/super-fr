@@ -240,7 +240,7 @@ def test_with_several_runs_the_commands_name_the_run_to_choose() -> None:
 
 def test_under_stealth_the_walker_alone_is_named() -> None:
     (line,) = _held(by_hand=False)
-    assert _commands(line) == ["fr tester gate --run <id>"] and "gate pass" not in line
+    assert _commands(line) == ["fr tester gate --run <id>"] and "gate pass --pr" not in line
     # l-docs-accuracy-r8: the walker records the walk; only a person can change the label
     assert "walk it with" in line and "walk and pass" not in line
     assert "write access to the target changes `gate:tester` to `gate:tester-passed`" in line
@@ -343,3 +343,32 @@ def test_two_repositories_read_two_push_logs() -> None:
     two.at("2026-12-20T11:00:00Z", "a" * 40)
 
     assert one is not two and driver.asked == [(REPO, "fr"), ("example-org/other", "fr")]
+
+
+def test_a_pass_the_stealth_guard_refuses_is_reported_once_and_ends_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l-docs-accuracy-r11: inside a stealth workspace the forge refuses the driver's own pass;
+    that is the operator's to settle, said once, and the pass goes on to its next action."""
+    from types import SimpleNamespace
+
+    from fr.placement.forge_guard import StealthForgeWriteError
+    from fr.triage import wave_driver_execute as execute
+    from fr.triage.batch_drive_types import Action
+    from fr.verification.lifecycle import Lifecycle
+
+    def refused(*a: object, **kw: object) -> None:
+        raise StealthForgeWriteError("labels are not available under placement stealth")
+
+    monkeypatch.setattr(execute, "pass_gate", refused)
+    driver = SimpleNamespace(
+        warned=set(), client=lambda *a: None, ledger_off=lambda *a: None,
+        pr_lifecycle=lambda *a: Lifecycle({}, (), ()), failed_write=False,
+    )  # fmt: skip
+    action = Action("gate-pass", "b", "pass: walked", pr=1, gate="tester")
+
+    said = [execute.ExecuteMixin._pass_gate(driver, action, None, "t/t") for _ in range(2)]  # type: ignore[arg-type]
+
+    assert said[0] == ("PR #1: gate:tester not passed: labels are not available under "
+                       "placement stealth", False)  # fmt: skip
+    assert said[1] == ("", False) and not driver.failed_write

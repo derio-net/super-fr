@@ -468,10 +468,11 @@ def _landed(
         root = Path(tmp)
         if isinstance(view, PlacementView) and baseline.feature:
             view.of_feature(baseline.feature).snapshot(rels, root, branch=branch, commit=commit)
-            for scope in ("spec", "plan"):
-                kind = journal_kinds(scope)[0]
-                found = view.ledger(kind, feature=baseline.feature, commit=commit)
-                write_below(root / AFTER / scope, found)  # by scope: no artifact layout
+            for scope, each in (("spec", slugs), ("plan", names)):
+                kind = journal_kinds(scope)[0]  # by name: one plan journal per plan (l-errors-r7)
+                found = (view.ledger_named(kind, n, feature=baseline.feature, commit=commit)
+                         for n in sorted(each))  # fmt: skip
+                write_below(root / AFTER / scope, dict(f for f in found if f is not None))
         else:
             rels.append(repo_rel("acceptance-fragment"))
             olds = [o for r in rels if (o := paths.to_old_root(r)) is not None]

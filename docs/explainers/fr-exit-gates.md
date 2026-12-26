@@ -171,7 +171,8 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   names harnesses also needs a passing latest walk on each of them; until then the line
   names the harness still owed. The driver
   serves only quiet and stealth repos, and it also reads the walks, the Test Plan outcomes
-  and the operations' evidence recorded after the merge, once they are pushed. It reads the run, its spec, its plan
+  and the evidence of the run's own plan's operations recorded after the merge, once they are
+  pushed. It reads the run, its spec, its plan
   and its rows as they stood when the pull request merged: the forge's log of pushes to the
   `fr` branch (under stealth, to the tracking branch) says which commit that was, and the
   driver keeps the answer in its state, so an edit pushed after the merge changes nothing
@@ -188,17 +189,19 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   the branch did not exist yet, the merge time is unknown), the driver passes none of the pull
   request's gates and says `gate-held`, once, with the reason. It does the same when what that
   commit holds cannot be read. Under quiet, walk the gate and pass it with `fr gate pass`.
-  Under stealth fr cannot pass a gate: it writes no label to the target's forge, and the
-  walker passes through `fr gate pass` too. The report names the walker, which records the
-  walk, and a person with write access to the target then changes the label, for example
-  `gate:tester` to `gate:tester-passed`. The driver only adds to the run's own rows: only a
+  Under stealth `fr gate pass` and the walkers' pass are refused in a stealth workspace, so
+  when the driver cannot pass the gate itself, the report names the walker, which records the
+  walk, and a person with write access to the target changes the label, for example
+  `gate:tester` to `gate:tester-passed`. A driver run inside a stealth workspace is refused its
+  own pass too: it says so once and goes on. Operations that cannot be read hold only the ops
+  gate, reported with the reason; the tester gate still passes on its own. The driver only adds to the run's own rows: only a
   retired row is left out. When it cannot judge what a ledger says of a row, that row
   counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo
   itself, not a fork. Its run is the one whose cursor records the pull request; when none
   does, the only run on its branch (the run's live and archived cursors count as one), unless
   that run records another pull request. When no run can be told, the driver says so once,
-  passes nothing, and names the way out as above (under stealth, the walker alone). It never passes a run-level gate
+  passes nothing, and names the way out as above. It never passes a run-level gate
   that no row inherits, nor an ops gate added because the plan has operations: those
   need an explicit pass. Otherwise you walk the steps and rows with `fr tester gate --run <id>`
   ([the tester gate](../tester-gate.md)), walk the rows

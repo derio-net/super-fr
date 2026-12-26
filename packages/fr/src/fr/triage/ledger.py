@@ -496,14 +496,15 @@ def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | Non
 def _append_after_merge(
     view: ArtifactView, fid: str | None, scope: str, slug: str, root: Path
 ) -> None:
-    """Append the *scope* journal of feature *fid*'s `after-merge/` directory, at the tip, to the
-    copy's own journal *slug*: the Test Plan outcomes (spec) and the ops' evidence (plan,
-    review l-tests-r13) recorded after the merge, the last entry being the one that counts."""
+    """Append the *scope* journal *slug* of feature *fid*'s `after-merge/` directory, at the tip,
+    to the copy's own: the Test Plan outcomes (spec) and the ops' evidence (plan, review
+    l-tests-r13) recorded after the merge, the last entry being the one that counts. By name:
+    a feature keeps one plan journal per plan there (review l-errors-r7)."""
     from fr.journal.model import journal_kinds, journal_read_rels
 
     rels = journal_read_rels(scope, slug)  # type: ignore[arg-type]
     kind = journal_kinds(scope)[0]
-    text = next(iter(view.ledger(kind, feature=fid).values()), None) if fid else None
+    text = view.ledger_of(kind, slug, feature=fid) if fid else None
     if text is None:
         return
     path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
@@ -803,27 +804,6 @@ def _test_plan(root: Path, state: RunState) -> dict[int, Step]:
         return {s.n: s for s in test_plan_steps(found.read_text())} if found else {}
     except TestPlanHeadingError:
         return {}
-
-
-def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:
-    """(gate, tracker) for each gate whose LATEST pass in *branch*'s feature's
-    `after-merge/gate-passes.yaml` says its walks are owed. An unreadable or invalid
-    record is a `TriageError`: never read as "every walk ran"."""
-    from fr.verification.gate_passes import FILE_NAME, parse
-
-    if view.placement == "repo":
-        return ()
-    with triage_errors():
-        fid = _feature(view, branch)
-        text = view.ledger_file(FILE_NAME, feature=fid) if fid else None
-    if text is None:
-        return ()
-    try:
-        passes = parse(text).passes
-    except ValueError as exc:
-        raise TriageError(f"{branch}'s {FILE_NAME} cannot be read: {exc}") from exc
-    latest = {p.gate: p for p in passes}
-    return tuple((g, p.tracker) for g, p in latest.items() if p.walks == "owed" and p.tracker)
 
 
 def _feature(view: ArtifactView, branch: str) -> str | None:

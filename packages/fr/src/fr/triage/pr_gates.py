@@ -68,7 +68,13 @@ def gate_actions(
         unknown = ledger.promotion_unknown or (ledger.ops_promoted and not ledger.promoted)
         if gate in ledger.promoted or (devops and unknown):
             # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a); with
-            # the ops unreadable, every ops-post instance may be one (l-errors-r4)
+            # the ops unreadable, every ops-post instance may be one (l-errors-r4), said
+            # with the reason (l-errors-r8)
+            if devops and ledger.promotion_unknown and gate in ledger.blockers_unknown:
+                out.append(Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not "
+                                  f"passed: {ledger.blockers_unknown[gate]}; pass it with "
+                                  f"`{walker_command(gate, ledger.run)}`", pr=ledger.pr,
+                                  gate=gate, repo=where, run=ledger.run))  # fmt: skip
             continue
         mine = [r for r in rows if r.gate == gate]
         left_out = [r.id for r in mine if r.left_out]
@@ -123,20 +129,21 @@ def _mistyped(owner: str, where: str, ledger: GateLedger, mistyped: dict[str, st
 def _by_hand(ledger: GateLedger, gate: str) -> str:
     """How to settle *gate* while its PR's landing is unknown, as commands that run as printed
     once the placeholders are filled: its walker, then `fr gate pass` with the notes it needs
-    and the run when the branch has more than one (none under stealth, whose forge takes no
-    pass: the walker passes it there)."""
+    and the run when the branch has more than one. Under stealth `fr gate pass` and the
+    walkers' pass are refused in the workspace (R24), so the walker records the walk and a
+    person changes the label (review l-errors-r9)."""
     runs = ledger.unknown_runs
     run = ledger.run or (f"<{' or '.join(runs)}>" if len(runs) > 1 else None)
     walker = walker_command(gate, run)
-    if not ledger.by_hand:  # fr writes no label to a stealth target (R24), nor does its walker
+    if not ledger.by_hand:
         try:
             held, passed = pass_spelling(gate, ledger.labels)
             swap = f"changes `{held}` to `{passed}` there"
         except ValueError:
             swap = "passes it there by hand"
         return (
-            f"walk it with `{walker}`; fr cannot pass a gate on a stealth target, so a person "
-            f"with write access to the target {swap}"
+            f"walk it with `{walker}`; fr gate pass and the walker's pass are refused in a "
+            f"stealth workspace, so a person with write access to the target {swap}"
         )
     choose = f" --run {run}" if len(runs) > 1 and run else ""
     return (
