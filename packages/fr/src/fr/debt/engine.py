@@ -31,7 +31,7 @@ from fr.artifacts.emitted import emitted_in
 from fr.artifacts.layout import Layout, first_name, layout_for, repo_rel
 from fr.artifacts.paths import REPO
 from fr.artifacts.view import FileProblem, ViewUnreachable, say_skipped
-from fr.closeout import plan_sweep
+from fr.closeout import PlanSweep, plan_sweep
 from fr.config.space import config_space, rel
 from fr.debt.model import (
     AcceptanceDebt,
@@ -404,6 +404,23 @@ def _safe_branch(repo_root: Path, branch: str) -> bool:
     return done.returncode == 0
 
 
+def open_plan_branches(
+    repo_root: Path, sweep: PlanSweep, *, layout: Layout
+) -> tuple[dict[str, str], SourceStatus]:
+    """The run branch of each open plan of *sweep* (in progress, or complete and not merged),
+    whose activity the debt report dates, and whether the run cursors could be read. A plan
+    with no branch is not in it. The conversion check compares the two sides by this."""
+    owned = {n: b for n, b in sweep.branches.items() if _safe_branch(repo_root, b)}
+    try:
+        runs = _run_branches(repo_root, layout=layout)
+        status = SourceStatus(state="read")
+    except ViewUnreachable as e:  # the cursors are unread, never absent
+        runs, status = {}, SourceStatus(state="unavailable", why=" ".join(str(e).split()))
+    branches = {**owned, **runs}  # quiet/stealth: the feature names it
+    open_plans = [*sweep.in_progress, *sweep.complete_unmerged]
+    return {n: branches[n] for n in open_plans if n in branches}, status
+
+
 def _run_branches(repo_root: Path, *, layout: Layout | None = None) -> dict[str, str]:
     """plan name -> run branch, from every run cursor that emitted the plan; outside `repo`
     the cursors of every feature, read from the view."""
@@ -574,14 +591,7 @@ def compute(
     forge_ok = forge is not None
     forge_why = f"{forge_why or 'offline'}: staleness comes from git alone" if forge is None else ""
     forge_note = ""
-    owned = {n: b for n, b in sweep.branches.items() if _safe_branch(repo_root, b)}
-    try:
-        runs = _run_branches(repo_root, layout=layout)
-        sources["runs"] = SourceStatus(state="read")
-    except ViewUnreachable as e:  # the cursors are unread, never absent
-        runs = {}
-        sources["runs"] = SourceStatus(state="unavailable", why=" ".join(str(e).split()))
-    branches = {**owned, **runs}  # quiet/stealth: the feature names it
+    branches, sources["runs"] = open_plan_branches(repo_root, sweep, layout=layout)
     stale = []
     for name in [*sweep.in_progress, *sweep.complete_unmerged]:
         rel = _plan_rel(name)

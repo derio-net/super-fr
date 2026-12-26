@@ -161,3 +161,22 @@ def test_status_json_mirrors_apply_shape(tmp_path, monkeypatch):
     for key in ("plan", "mutations", "suppressed", "warnings", "phases"):
         assert key in report, f"missing {key}"
     assert report["suppressed"][0]["phase_number"] == 1
+
+
+def test_status_help_shows_the_full_description_and_no_artifact_path() -> None:
+    """#2149: the help names every bucket. The plans live where the placement keeps them, so
+    it names no path under docs/fr/."""
+    result = CliRunner().invoke(app, ["status", "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())
+    for bucket in (
+        "merged but not archived",
+        "merged, manual phases still open",
+        "complete locally, not yet on the default branch",
+        "in progress",
+    ):
+        assert bucket in text
+    assert f"{ARTIFACT_ROOT}/" not in text
+    assert "the repo's plans" in text
+    lines = [ln.strip(" │") for ln in result.output.splitlines() if ln.strip(" │")]
+    assert lines[1] == "Read-only plan report (allowlist-safe; never mutates)."

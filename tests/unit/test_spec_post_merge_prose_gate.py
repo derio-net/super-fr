@@ -128,3 +128,66 @@ def test_deliver_pr_gate_refuses_before_rendering(
         deliver.deliver_pr_gate(tmp_path, STATE, None, lambda _say: None)
     assert raised.value.exit_code == 2
     assert CMD in " ".join(say.text for say in raised.value.lines)
+
+
+# -- an unreadable spec (#1895) -------------------------------------------------------------
+
+UNREADABLE = b"# spec\n\xff\xfe\n"
+
+
+def _assert_unreadable_refused(root: Path, record: Path, step: str) -> None:
+    sha, files = head(root), snapshot(root)
+    out = _resolve(root, record, step)
+    assert out.exit_code == 2, out.output
+    flat = _flat(out.output)
+    assert f"{SPEC_REL} cannot be read" in flat and "0xff" in flat, out.output
+    assert "Design shape" not in flat
+    assert (head(root), snapshot(root)) == (sha, files)
+
+
+def test_brainstorm_refuses_a_spec_that_is_not_utf8_naming_the_read_error(
+    tmp_path: Path,
+) -> None:
+    root = _at_brainstorm(tmp_path, FENCED_SECTION)
+    (root / SPEC_REL).write_bytes(UNREADABLE)
+    commit_all(root, "an unreadable spec")
+    _assert_unreadable_refused(root, _brainstorm_record(root), "brainstorm")
+
+
+def test_spec_review_refuses_a_spec_that_became_unreadable(tmp_path: Path) -> None:
+    from tests.unit.test_record_apply import _spec_review_record
+
+    root = _at_brainstorm(tmp_path, FENCED_SECTION)
+    accepted = _resolve(root, _brainstorm_record(root))
+    assert accepted.exit_code == 0, accepted.output
+    (root / SPEC_REL).write_bytes(UNREADABLE)
+    commit_all(root, "an unreadable spec")
+    issued = fr(root, ["run", "advance", RUN])
+    assert issued.exit_code == 0, issued.output
+    record = write_record(root, _spec_review_record())
+    commit_all(root, "spec-review record")
+    _assert_unreadable_refused(root, record, "spec-review")
+
+
+def test_deliver_prose_gate_refuses_an_unreadable_spec_naming_the_read_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fr.run.deliver import deliver_prose_gate
+
+    _spec_at(monkeypatch, tmp_path, "placeholder")
+    (tmp_path / SPEC_REL).write_bytes(UNREADABLE)
+    with pytest.raises(RunRefusal) as raised:
+        deliver_prose_gate(tmp_path, STATE)
+    assert raised.value.exit_code == 2
+    text = _flat(" ".join(say.text for say in raised.value.lines))
+    assert f"{SPEC_REL} cannot be read" in text and "0xff" in text
+
+
+def test_deliver_prose_gate_passes_a_run_whose_spec_file_is_not_there(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fr.run.deliver import deliver_prose_gate
+
+    _spec_at(monkeypatch, tmp_path, "placeholder")
+    (tmp_path / SPEC_REL).unlink()
+    assert deliver_prose_gate(tmp_path, STATE) is None

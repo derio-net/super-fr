@@ -156,14 +156,13 @@ def test_a_record_whose_worktree_is_gone_is_refused_for_what_it_is(
     assert type(isolation_cmd._up_target(repo, "fix/a")) is LocalWorktreeDevcontainerTarget
 
 
-def test_a_host_that_says_devcontainer_is_not_said_to_leave_profiles_out(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
+def test_a_host_that_says_devcontainer_is_not_said_to_leave_profiles_out(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "ops")
     save_state(carried_state(repo, "fix/a", tmp_path / "gone", "host", "worktree"))
     _host("isolation: devcontainer")
-    assert _up(repo).exit_code == 0
-    assert "no profile applies" not in capfd.readouterr().err
+    result = _up(repo)
+    assert result.exit_code == 0, result.output
+    assert "no profile applies" not in result.output  # the runner takes stderr in
 
 
 def test_adopt_resumes_a_workspace_in_the_mode_it_was_made_in(

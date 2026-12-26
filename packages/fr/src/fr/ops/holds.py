@@ -10,7 +10,6 @@ fresh look at the live system.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +22,7 @@ from fr.artifacts.paths import plan_id
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.gates import GateInstance, read_old_gate
 from fr.journal.model import (
+    STEP_OUTCOME_RE,
     JournalEntry,
     JournalScope,
     entries_at,
@@ -51,9 +51,6 @@ def _spec_file(repo_root: Path, state: RunState, layout: Layout | None = None) -
     return resolve_local_spec(repo_root, spec_rel)
 
 
-_OUTCOME_ID = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
-
-
 def _latest_step_entries(
     entries: Iterable[JournalEntry], exclude: Set[str]
 ) -> dict[int, tuple[JournalEntry, str]]:
@@ -64,13 +61,13 @@ def _latest_step_entries(
         if e.id in exclude:
             continue
         if e.resolves is not None:
-            m = _OUTCOME_ID.match(e.resolves)
+            m = STEP_OUTCOME_RE.match(e.resolves)
             if m and e.state == "fixed":
                 n = int(m.group(1))
                 if n in latest and latest[n][0].id == e.resolves:
                     latest[n] = (latest[n][0], "discovery")
             continue
-        m = _OUTCOME_ID.match(e.id)
+        m = STEP_OUTCOME_RE.match(e.id)
         if m:
             latest[int(m.group(1))] = (e, e.kind)
     return latest

@@ -145,13 +145,19 @@ def prose_refusal(spec_rel: str, steps: Sequence[ProseStep]) -> str:
 
 
 def spec_prose_refusal(spec_rel: str, spec: Path) -> str | None:
-    """`prose_refusal` for the spec at *spec*, or None when it holds no post-merge step.
-    An unreadable spec is None here, as in `fr.shape.spec_shape_problem`: the steps' other
-    validators own that refusal."""
+    """`prose_refusal` for the spec at *spec*, or None when it holds no post-merge step. A
+    spec file that is not there is None, its absence being another check's; one that is
+    there and cannot be read as UTF-8 text is refused naming the read error. This is the
+    refusal for it at every step: `fr.shape.spec_shape_problem` and
+    `spec_test_plan_refusal` read it as None, so it is never taken for a missing section."""
     try:
         text = spec.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except FileNotFoundError:
         return None
+    except UnicodeDecodeError as exc:
+        return f"{spec_rel} cannot be read as UTF-8 text: {exc}"
+    except OSError as exc:
+        return f"{spec_rel} cannot be read: {exc.strerror or exc}"
     steps = post_merge_prose(text)
     return prose_refusal(spec_rel, steps) if steps else None
 

@@ -3,7 +3,7 @@ title: "fr tester gate: walk a merged run's tester steps"
 tldr: |
   After a run merges, its Tester gate holds the release until someone walks the tester steps.
   fr tester gate asks you each step, records your answer, passes the gate and closes the run out
-  (under the repo placement, it archives the run).
+  (under the repo placement, it archives the run). For a fix with no plan it ends at the gate.
   Probes can show you evidence, but you decide every answer.
 standalone_style: broadsheet
 covers:
@@ -23,6 +23,11 @@ no `gate:tester-passed` beside it, the Tester gate is held, and the final releas
 machine, at your terminal, from a checkout that holds the run. It is the counterpart of
 `fr ops gate`, which walks the DevOps stage (see [the DevOps gate](explainers/fr-devops-gate.md)).
 
+Most of this page is about a run that has a plan. A fix with no plan (a **planless fix**) has a
+shorter walk, before and after its merge. "How do you run it?" and "What are the stages?" say
+what is different for it. The sections about probes, trust, hand-offs, records and resets do not
+apply to it.
+
 <!-- site:illustration testtrack -->
 
 ## How do you run it?
@@ -35,6 +40,8 @@ for `na` (not applicable), `fail` or `owed`. Only `ran` and a confirmed
 `na` count. Delivery checks the latest answers against the committed fix,
 reviewed declaration and this host's receipt. Reconfirm on another host.
 Pre-merge checks alone do not create a post-merge tester label.
+The answers are recorded together at the end. An answer in any other form, `stop` included,
+ends the pre-merge walk with exit 2, and none of its answers are recorded.
 
 After a planless fix merges, `fr tester gate --run <id>` walks the post-merge tester steps
 its reviewed `followup` declares, one instance (`tester` or `tester@<env>`) at a time. Each
@@ -43,7 +50,11 @@ run, the instance, the step, the merged head and the digest of the reviewed obli
 human confirms an answer at the terminal, fr also writes a private receipt on this host,
 outside the checkout. `fr gate pass` passes a planless tester instance only when each `ran`
 or `na` answer has its receipt on this host. A journal entry alone passes nothing, and a step
-recorded on another host is walked again here. Under `repo` the record is committed in the
+recorded on another host is walked again here. When a step has no recorded outcome,
+`fr gate pass` names `fr tester gate --run <id> --yes`, the walk that records it. When the
+run still owes an ops-post instance that comes first in the gate order, the walk stops. It
+names `fr ops apply <op> --run <id> --yes` and the `fr gate pass` of that instance, because a
+fix with no plan has no DevOps stage. Under `repo` the record is committed in the
 checkout, so `--yes` refuses on the default branch: run it in a workspace of its own
 (`fr isolation up --branch chore/archive-<id>`).
 
@@ -54,7 +65,9 @@ fr tester gate --run 2026-11-11-add-webhook-limiter
 ```
 
 The preview lists the gate instances on the PR, the next tester instance and each of its
-steps. It also says what `--yes` would do. When that looks right, act:
+steps. It also says what `--yes` would do. For a planless fix it shows only the next tester
+instance and its steps. It refuses while an ops-post instance that comes first is owed. When
+the preview looks right, act:
 
 ```bash
 fr tester gate --run 2026-11-11-add-webhook-limiter --yes
@@ -67,6 +80,7 @@ the feature's artifact space. For a stealth run, name the tracking repo with
 
 ### Under quiet and stealth
 
+This section is about a run that has a plan; for a planless fix, see "What are the stages?".
 The walker records its evidence on the artifact branch, not on a product branch. Its
 workspace can be a devcontainer or a host worktree under quiet. In both, it reads the `fr`
 worktree at its host path, which a devcontainer mounts. Under stealth, it must be a host
@@ -109,7 +123,19 @@ preview of a run that has a plan works.
 
 ## What are the stages?
 
-The walker takes the next held tester instance and runs seven stages:
+For a planless fix the walk has fewer. It asks each open step, records the answers, and asks
+you to confirm `fr gate pass`. It has no probes, no acceptance rows and no artifact pin. It asks
+no `git.push` question, opens no housekeeping PR and does not close the feature out. What comes
+after it depends on the placement:
+
+- **`repo`**: its records are commits in your checkout, and you land them. After the last gate,
+  `fr pickup --branch <branch>` prints how to close out.
+- **quiet**: it pushes each record to the artifact branch at once. After the last gate, close
+  out with `fr closeout feature --feature <branch>`.
+- **stealth**: no post-merge tester instance of a planless fix can pass. Nothing is published
+  on the PR that fr could check it against. The pre-merge steps can pass.
+
+For a run that has a plan, the walker takes the next held tester instance and runs seven stages:
 
 | Stage | What happens |
 |---|---|
@@ -136,8 +162,9 @@ evidence branch. Under quiet and stealth the walker opens no housekeeping PR, so
 `git.pr: ask` alone asks nothing: the last walker closes the feature out instead. A declined
 question stops the walk before that write.
 
-The walker records each answer with `fr closeout outcome`, and each row walk with
-`fr acceptance set-status`. It never counts an outcome or a walk that the merged PR's head
+The walker records each answer of a run that has a plan with `fr closeout outcome`, and each
+row walk with `fr acceptance set-status`. (For a planless fix it writes the debug journal
+itself, as described above, and neither command can record its steps.) It never counts an outcome or a walk that the merged PR's head
 carries. The PR controls its own head, so those records prove nothing.
 
 A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
@@ -146,7 +173,8 @@ one.
 
 ## What can you answer?
 
-For each step, the walker shows the step and asks for one answer:
+For each step, the walker shows the step and asks for one answer. The
+post-merge walk of a planless fix takes `ran`, `na`, `owed`, `fail` and `stop` only:
 
 | Answer | What it records |
 |---|---|
@@ -166,7 +194,7 @@ passing walk on each of those rows, as harness `operator` and model `human`.
 
 The pass happens only when nothing is owed. When a step or row is owed, the walker lists it
 and exits with 1. Record the outcome later with `fr closeout outcome`, then run the walker
-again.
+again. For a planless fix, only run the walker again: it asks for each owed step.
 
 ## What are probes?
 
@@ -336,6 +364,8 @@ You walk it with the two walkers in turn:
 A hand-off is not a failure: both commands exit 0 when they hand off.
 
 ## Where do the records go?
+
+This section is about a run that has a plan; for a planless fix, see "What are the stages?".
 
 Under the `repo` placement, all evidence goes on one **evidence branch** for the run, never on
 the PR head and never on the default branch. (Under quiet and stealth the evidence goes on the

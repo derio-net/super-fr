@@ -1206,3 +1206,208 @@ def test_p4_r4_an_unreadable_artifact_pin_refuses_and_writes_nothing(
     assert res.exit_code == 2, res.output
     assert "--pr-head" in res.output
     assert _commits(root) == before
+
+
+def test_a_step_owed_again_after_its_filing_is_closed_by_one_discharge(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1819: owe, file, owe again, then discharge: the step is one debt, its filed issue is
+    the one the discharge closes, and the earlier entry is never filed again."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.fakes import FakeGhClient
+
+    _owed_step(repo)  # owed, filed as acme/widgets#7
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    again = _outcome("--step", "1", "--owed", "--why", "still needs main", "--supersede")
+
+    assert again.exit_code == 0, again.output
+    owed = [e.id for e in _entries(repo) if e.kind == "owed"]
+    assert len(owed) == 2 and _open_owed(repo) == [owed[1]]
+    gh = FakeGhClient()
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+    for eid, says in ((owed[0], f"superseded by {owed[1]}"), (owed[1], "already filed as")):
+        filed = runner.invoke(
+            app, ["journal", "file", "--scope", "spec", "--slug", SLUG, "--id", eid]
+        )
+        assert says in " ".join(filed.output.split()), filed.output
+    assert gh.attempted_mutations == 0
+
+    ran = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert ran.exit_code == 0, ran.output
+    assert _open_owed(repo) == []
+    assert "Closes acme/widgets#7" in ran.output
+
+
+# --- the owed entry of a step is found by its key, whatever its id ------------------------
+
+
+def _owe_by_key(root: Path) -> None:
+    """An owed entry of step 1 whose id is its own, as a record may write it."""
+    from fr.journal.model import JournalEntry, append_journal_entry, owed_body
+
+    entry = JournalEntry(
+        kind="owed",
+        scope="spec",
+        id="deploy-owed",
+        created="2026-10-11T09:00:00+00:00",
+        title="the deploy is owed",
+        body=owed_body(what="deploy", why="needs main", how="x", key=f"spec:{SLUG}#step1"),
+    )
+    append_journal_entry(journal_path(root, "spec", SLUG), SLUG, entry)
+
+
+def _owed_twice_by_key(repo: Path, latest: str) -> None:
+    """Step 1 owed as `deploy-owed` and as `test-plan-step-1`, *latest* the second; the second
+    one stands for the issue acme/widgets#7. Committed, with HEAD on a feature branch."""
+    if latest == "test-plan-step-1":
+        _owe_by_key(repo)
+        _owed_step(repo)
+    else:
+        _owed_step(repo)
+        _owe_by_key(repo)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+
+_RAN_OR_NA = pytest.mark.parametrize(
+    "flags", [["--ran", "--evidence", "E"], ["--na", "--reason", "R"]], ids=["ran", "na"]
+)
+
+
+@_RAN_OR_NA
+@pytest.mark.parametrize("latest", ["deploy-owed", "test-plan-step-1"])
+def test_an_outcome_discharges_the_steps_latest_owed_entry_whatever_its_id(
+    repo: Path, flags: list[str], latest: str
+) -> None:
+    _owed_twice_by_key(repo, latest)
+    assert _open_owed(repo) == [latest]
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert [e.resolves for e in _entries(repo) if e.state == "fixed"] == [latest]
+    assert _open_owed(repo) == []
+    assert res.output.count("Closes acme/widgets#7") == 1, res.output
+
+
+@pytest.mark.parametrize("latest", ["deploy-owed", "test-plan-step-1"])
+def test_the_issue_of_the_discharged_entry_is_closed_once_where_no_pr_carries_it(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, latest: str
+) -> None:
+    from fr.commands import journal_cmd
+
+    from tests.unit.test_debt_owed import OwnedGh
+
+    _owed_twice_by_key(repo, latest)
+    gh = OwnedGh()
+    gh.add_issue(
+        "acme/widgets", 7, labels={"fr:owed"}, body=f"Owed\n\n<!-- fr-owed:spec:{SLUG}#step1 -->"
+    )
+    monkeypatch.setattr(journal_cmd, "_discharge_travels", lambda root: False)
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    closes = [kw for n, kw in gh.calls if n == "edit_issue_state"]
+    assert [(c["number"], c["state"]) for c in closes] == [(7, "CLOSED")]
+
+
+@_RAN_OR_NA
+def test_an_outcome_of_a_step_with_no_open_owed_entry_discharges_none(
+    repo: Path, flags: list[str]
+) -> None:
+    """The latest entry is discharged already; the one it superseded is not owed."""
+    _owed_twice_by_key(repo, "deploy-owed")
+    argv = ["journal", "resolve", "--scope", "spec", "--slug", SLUG, "--state", "fixed"]
+    done = runner.invoke(app, [*argv, "--note", "deployed", "--id", "deploy-owed"])
+    assert done.exit_code == 0, done.output
+
+    res = _outcome("--step", "1", *flags, "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert [e.resolves for e in _entries(repo) if e.state == "fixed"] == ["deploy-owed"]
+    assert "Closes" not in res.output
+
+
+def test_a_step_owed_only_under_another_id_is_discharged_with_no_supersede(repo: Path) -> None:
+    """No outcome of the step is recorded yet, so there is none to record over."""
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=False)
+    _owe_by_key(repo)
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == []
+
+
+def test_an_owed_outcome_is_its_steps_whatever_name_its_key_holds(repo: Path) -> None:
+    """A spec and its journal renamed by hand: the old key names a spec fr does not know."""
+    _owed_step(repo)
+    path = journal_path(repo, "spec", SLUG)
+    path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=True)
+
+    again = _outcome("--step", "1", "--owed", "--why", "not yet", "--supersede")
+    assert again.exit_code == 0, again.output
+    assert len(_open_owed(repo)) == 1
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == []
+    assert res.output.count("Closes acme/widgets#7") == 1, res.output
+
+
+def test_the_issue_filed_under_a_steps_earlier_key_is_closed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owed and filed, the spec renamed, owed again: the issue's marker holds the earlier key."""
+    from fr.commands import journal_cmd
+
+    from tests.unit.test_debt_owed import OwnedGh
+
+    _owed_step(repo)
+    path = journal_path(repo, "spec", SLUG)
+    path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
+    gh = OwnedGh()
+    marker = "<!-- fr-owed:spec:its-old-name#step1 -->"
+    gh.add_issue("acme/widgets", 7, labels={"fr:owed"}, body=f"Owed\n\n{marker}")
+    monkeypatch.setattr(journal_cmd, "_discharge_travels", lambda root: False)
+    monkeypatch.setattr(journal_cmd, "_make_gh_client", lambda: gh)
+
+    again = _outcome("--step", "1", "--owed", "--why", "not yet", "--supersede")
+    assert again.exit_code == 0, again.output
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    closes = [kw for n, kw in gh.calls if n == "edit_issue_state"]
+    assert [(c["number"], c["state"]) for c in closes] == [(7, "CLOSED")]
+
+
+def test_an_owed_entry_keyed_by_a_name_the_spec_had_is_the_steps(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A conversion renames the spec and leaves the keys its journal holds."""
+    from fr.artifacts.layout import TodayLayout
+
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/widget"], cwd=repo, check=False)
+    _owe_by_key(repo)
+    path = journal_path(repo, "spec", SLUG)
+    path.write_text(path.read_text().replace(f"spec:{SLUG}#step1", "spec:its-old-name#step1"))
+    monkeypatch.setattr(
+        TodayLayout, "known_as", lambda self, kind, name: frozenset({name, "its-old-name"})
+    )
+
+    res = _outcome("--step", "1", "--ran", "--evidence", "E", "--supersede")
+
+    assert res.exit_code == 0, res.output
+    assert _open_owed(repo) == []

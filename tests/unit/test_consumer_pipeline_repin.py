@@ -171,6 +171,26 @@ def test_crlf_endings_survive_the_repin(tmp_path: Path, monkeypatch: pytest.Monk
     assert path.read_bytes() == want.encode()
 
 
+def test_every_fr_url_of_a_line_moves_with_its_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fr, "__version__", "9.1.0")
+    other = "https://example.com/tool@" + "c" * 40
+
+    def line(shas: tuple[str, str], tag: str) -> str:
+        first, last = (FrPin(s, tag).url() for s in shas)
+        first = first.replace("super-fr@", "super-fr.git@")
+        return f'uvx --from "{first}" fr && uv tool install "{last}" && x {other}  # {tag}'
+
+    path = _github_v2(tmp_path, "v9.0.0")
+    before = path.read_text()
+    text = before.replace(_pinned("v9.0.0"), line(("b" * 40, OLD_SHA), "v9.0.0"))
+    path.write_text(text)
+
+    assert repin(tmp_path, ls_remote=_resolver([])) == [SCAFFOLD_PATHS["github-actions"]]
+    assert path.read_text() == before.replace(_pinned("v9.0.0"), line((SHA, SHA), "v9.1.0"))
+
+
 # ── `fr acceptance repin` (R6, R7) ──────────────────────────────────────────
 
 

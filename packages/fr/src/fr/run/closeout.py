@@ -12,6 +12,7 @@ session that inherits none of it.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -185,7 +186,9 @@ def services_invalid_text(exc: Exception) -> str:
     return f"the services declaration in .fr/profiles.yaml is invalid ({exc})"
 
 
-def _tracker_note(repo_root: Path) -> tuple[str | None, str | None]:
+def _tracker_note(
+    repo_root: Path, filer: str = "fr archive --issues"
+) -> tuple[str | None, str | None]:
     """`(off, warning)`: *off* names the setting under which fr files no issue
     (`forge.issues: off`, or `tracking: {type: none}`); *warning* is a line when the
     services declaration cannot be read. Both None otherwise.
@@ -194,15 +197,16 @@ def _tracker_note(repo_root: Path) -> tuple[str | None, str | None]:
     `tracking:` block must not silently read as "has a tracker" and hand the
     reader issue-filing commands. It cannot refuse either — the brief has to
     stay usable after a merge — so it warns loudly and keeps the default lines.
-    An unreadable settings file is no such case: it refuses (`SettingsError`)."""
+    An unreadable settings file is no such case: it refuses (`SettingsError`). *filer* is
+    the command of the brief that files the findings."""
     try:
         require_forge(repo_root, "issues", "labels")  # filing, as `fr archive --issues`
     except ForgeQuietError as exc:
         return str(exc), None
     except ServicesError as exc:
         return None, (
-            f"{services_invalid_text(exc)}; the `fr archive --issues` line below assumes a "
-            "tracker — fix it first"
+            f"{services_invalid_text(exc)}; the `{filer}` line below assumes a tracker — fix "
+            "it first"
         )
     return None, None
 
@@ -285,7 +289,10 @@ def branch_closeout_brief(
     housekeeping block, `fr archive --branch <b>`, the commit/push line, the
     housekeeping PR, `fr isolation down`) is common to both modes and always
     printed, because the branch always has at least its own artifacts (or,
-    in run mode, its run cursor) to consider.
+    in run mode, its run cursor) to consider. Under quiet and stealth the
+    housekeeping block is `fr closeout feature --feature <b>` alone, which files
+    the feature's findings whether or not the brief lists them: with no
+    `run_extras` the brief says so without a list.
     """
     lines = [f"branch: {branch}"]
     if run_extras is not None:
@@ -380,11 +387,13 @@ def branch_closeout_brief(
 
     plan_path = run_extras.plan_path if run_extras is not None else None
     out_of_scope = run_extras.out_of_scope if run_extras is not None else []
-    if out_of_scope:
-        off, warning = _tracker_note(repo_root)
+    unlisted = placement is not None and run_extras is None
+    if out_of_scope or unlisted:
+        filer = "fr archive --issues" if placement is None else "fr closeout feature"
+        off, warning = _tracker_note(repo_root, filer)
         if off is not None:
             # R6/R9: nowhere to file — the findings stay in the journal and PR body.
-            out_of_scope = []
+            out_of_scope, unlisted = [], False
             lines.append(
                 "  out-of-scope findings stay recorded in the journal and PR body; "
                 f"no tracker is configured ({off})"
@@ -395,19 +404,28 @@ def branch_closeout_brief(
     lines.append("  fr status")
 
     if placement is not None:
-        # R25: under quiet and stealth the archive records the merge on the placement's
-        # branch and pushes it; nothing moves, so there is no product commit and no
-        # housekeeping workspace or PR to bring up (debug journal
-        # 2026-11-13-placement-plan-paths).
+        # Under quiet and stealth the close-out is one write to the placement's branch:
+        # nothing moves, so there is no product commit and no housekeeping workspace or PR.
         if out_of_scope:
-            lines.append(
-                f"  out-of-scope findings — file each one yourself (`fr archive --issues` "
-                f"is not available under placement {placement}):"
-            )
+            lines.append("  out-of-scope findings — the next command files each one as an issue:")
             lines.extend(f"  - {qid}: {title}" for qid, title in out_of_scope)
+        elif unlisted:
+            lines.append(
+                "  out-of-scope findings, if any — the next command files each one as an issue"
+            )
+        files = (
+            ", files the findings above" if out_of_scope
+            else ", files the out-of-scope findings" if unlisted
+            else ""
+        )  # fmt: skip
         lines.append(
-            f"  fr archive --branch {branch}   # from the checkout above: records the "
-            f"merge on the {placement} branch and pushes it; nothing moves"
+            f"  fr closeout feature --feature {shlex.quote(branch)}   # from the checkout "
+            f"above: checks every Test Plan step has an outcome{files}, records the merge on "
+            f"the {placement} branch and pushes it; nothing moves"
+        )
+        lines.append(
+            "  if it holds, it names what to record first (each command it prints); record "
+            "that, then run the same command again"
         )
         lines.append(f"  fr isolation down --branch {branch}   # from the base clone")
         return "\n".join(lines)

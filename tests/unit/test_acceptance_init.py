@@ -243,6 +243,19 @@ def test_check_globstar_spans_slash(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert "path filters" not in result.output
 
 
+@pytest.mark.parametrize("on", ["push", "[push, pull_request]", "{pull_request: null}"])
+def test_check_reads_a_trigger_without_path_filters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, on: str
+) -> None:
+    root = make_repo(tmp_path, row(id="a"))
+    wf_dir = root / ".github" / "workflows"
+    wf_dir.mkdir(parents=True, exist_ok=True)
+    wf_dir.joinpath("acceptance-report.yml").write_text(f"on: {on}\n")
+    result = _invoke(root, monkeypatch, "check")
+    assert result.exit_code == 0, result.output
+    assert "path filters" not in result.output
+
+
 def test_check_no_workflow_no_coverage_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

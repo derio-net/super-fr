@@ -107,8 +107,8 @@ fr then reserves nothing and exits 2, so that a broken file never reads as an em
 - **`capacity.json` is broken.** Repair it, or move it aside once the sessions it counts have
   ended. The next reservation starts an empty ledger, so a session that still runs is no longer
   counted and the host can take one too many.
-- **The lock cannot be used**, for example on a network filesystem that does not enforce it, or
-  in a directory that is another user's or shared with other users, such as `/tmp`. Set
-  `FR_HOST_CACHE_DIR` to a local directory you own that is not shared, the same one for every fr
-  you run on the host: two directories are two counts. When the message says that `capacity.lock`
-  is a link or another user's file, remove that file.
+- **The lock cannot be used.** Its network filesystem does not enforce it, or its directory is
+  another user's or shared with other users, such as `/tmp`. Set `FR_HOST_CACHE_DIR` to a local
+  directory you own that is not shared. Use the same one for every fr you run on the host: two
+  directories are two counts. When the message says that `capacity.lock` is a link or another
+  user's file, remove that file.

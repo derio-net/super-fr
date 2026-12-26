@@ -477,13 +477,40 @@ def _with_git_credentials(post_create: str, backend: HostBackend, host: str | No
 OPS_TRUST_MOUNT_TARGET = "/run/fr-ops-trust"
 
 
-def _resolve_ops(declarations: Path, profile: str, ops: bool | None) -> bool | None:
+def declared_profiles(data: object, where: Path | str) -> dict[str, Any]:
+    """The `profiles:` mapping of the declarations *data* read from *where*: empty for no
+    file, an empty file or an empty or missing key. Anything else is refused
+    (`IsolationError`), naming *where*: a profile written into it could not be read back."""
+    profiles = data.get("profiles") if isinstance(data, dict) else data
+    if profiles is None:
+        return {}
+    if not isinstance(data, dict) or not isinstance(profiles, dict):
+        what = "the file" if not isinstance(data, dict) else "`profiles:`"
+        raise IsolationError(
+            f"{where}: {what} is a {type(profiles).__name__}, not a mapping of profile names: "
+            "fix it, then re-run. Nothing was written"
+        )
+    return profiles
+
+
+def _read_profiles(declarations: Path) -> dict[str, Any]:
+    try:
+        text = declarations.read_text(encoding="utf-8") if declarations.is_file() else ""
+        data = yaml.safe_load(text) if text else None
+    except (OSError, ValueError, yaml.YAMLError) as err:
+        raise IsolationError(
+            f"{declarations} cannot be read as YAML ({err}): fix it, then re-run. Nothing was "
+            "written"
+        ) from err
+    return declared_profiles(data, declarations)
+
+
+def _resolve_ops(profiles: dict[str, Any], profile: str, ops: bool | None) -> bool | None:
     """`--ops` / `--no-ops` as given; unset keeps an existing ops profile an ops profile
     (re-scaffolding must not silently drop FR_PROFILE and the trust mount)."""
     if ops is not None:
         return ops
-    data = (yaml.safe_load(declarations.read_text()) if declarations.is_file() else None) or {}
-    entry = (data.get("profiles") or {}).get(profile)
+    entry = profiles.get(profile)
     if isinstance(entry, dict) and entry.get("ops") is True:
         print(
             f"fr init scaffold: profile {profile!r} is an ops profile; keeping it one "
@@ -658,8 +685,10 @@ def _branch_declarations(repo_root: Path, space: ConfigSpace) -> str | None:
         raise IsolationError(f"{err}. Nothing was written") from err
     except (ValueError, yaml.YAMLError) as err:  # not UTF-8, an impossible date, bad YAML
         raise unusable from err
-    if not isinstance(data, dict) or not isinstance(data.get("profiles", {}), dict):
-        raise unusable
+    try:
+        declared_profiles(data, at)
+    except IsolationError as err:
+        raise unusable from err
     if text is not None:
         return text
     branch = str(space.ref).removeprefix("origin/")
@@ -737,8 +766,9 @@ def _compose(
     *declarations* file at version *at*. Every refusal over the inputs is raised here,
     before the caller's first write."""
     feature_backend: HostBackend = backend or "github"
-    # Before ANY write (gh#574): an unknown tool must leave no file behind.
-    ops = _resolve_ops(declarations, profile, ops)
+    # Before ANY write (gh#574): an unknown tool, or declarations whose `profiles:` is no
+    # mapping, must leave no file behind.
+    ops = _resolve_ops(_read_profiles(declarations), profile, ops)
     resolved = resolve_tools(tools, list(features or []))
     tool_names = {parse_tool(t)[0] for t in tools}
 
@@ -1000,7 +1030,7 @@ def _update_profiles_yaml(
     # Verbatim: `read_text` would turn CRLF into LF before the surgery saw it.
     bom, text = read_verbatim(path) if path.is_file() else ("", "")
     data = (yaml.safe_load(text) if text else {}) or {}
-    data.setdefault("profiles", {})
+    data["profiles"] = declared_profiles(data, path)
     # Merge, never replace: keys this scaffold does not own survive a re-scaffold.
     existing = data["profiles"].get(profile)
     entry: dict[str, object] = dict(existing) if isinstance(existing, dict) else {}

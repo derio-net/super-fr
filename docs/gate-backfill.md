@@ -181,13 +181,14 @@ Comments carry these markers:
 - `<!-- fr-gate-link:<key> tracker:<ref> -->`, on a closed issue that points at its tracker.
 
 A second `--yes` uses them to know what is already done, so it makes no forge write. Only the
-trackers and comments of this account, or of a login in the repo's `pr_authors`
-(`.fr/triage.yaml` on the repo's default branch, or under quiet on `fr-config`, where the key
-counts only while that branch requires reviewed pull requests or an owner's grant covers it),
-count. So a second host that runs as another listed account files no second tracker and posts no
-second comment. The closing of trackers at
-a gate pass trusts the same logins. When fr cannot read `pr_authors`, it says so in one line
-and trusts this account alone.
+trackers and comments of this account, or of a login in the repo's `pr_authors`, count. So a
+second host that runs as another listed account files no second tracker and posts no second
+comment.
+
+fr reads `pr_authors` from `.fr/triage.yaml` on the repo's default branch, or under quiet on
+`fr-config`. On `fr-config` the key counts only while that branch requires reviewed pull
+requests, or while an owner's grant covers it. The tracker closes at a gate pass trust the same
+logins. When fr cannot read `pr_authors`, it says so in one line and trusts this account alone.
 
 ## Trust
 
@@ -274,8 +275,9 @@ that claim: the key does not close. A close that the plan had recorded for the k
 Without `--from`, nothing marks a key as a manifest's. So a key that names a real row, phase or step
 closes on that evidence, and the dry run shows this. If the registry says done by mistake, correct
 the registry (`set-status walk-owed`, which the fold then holds). An open `owed` journal entry
-still holds its key. A step recorded `--ran --supersede` over an open owed entry stays owed until
-someone resolves that entry.
+still holds its key. `fr closeout outcome --ran --supersede` resolves the open owed entry of its
+step. The entry stays open when the outcome was recorded with `--no-discharge`, as the DevOps stage
+does, or, under quiet and stealth, after the feature merged.
 
 `--yes` checks each close again against the forge and the checkout. The plan file only names what
 to look at. A key that became discharged after the dry run waits for the next dry run. A key that is no longer
@@ -289,9 +291,9 @@ Otherwise, or when no default ref resolves, a note says so and nothing closes. U
 none` nothing closes. A second `--yes` writes nothing.
 
 An adopted issue is still never closed by fr. It can carry an `fr-gate-adopt-passed:` comment by
-this account or a `pr_authors` login (an issue that one of them wrote by hand counts as adopted
-too), with its key discharged. Then `--yes` posts one comment that names the evidence, and prints a `gh issue close`
-line for you to run. A re-run prints the line again and writes nothing.
+this account or a `pr_authors` login. An issue that one of them wrote by hand counts as adopted
+too. When its key is discharged, `--yes` posts one comment that names the evidence, and prints a
+`gh issue close` line for you to run. A re-run prints the line again and writes nothing.
 
 Older `fr` versions do not accept a plan file that has `closes:`, on the dry run and on `--yes`.
 The plan file is a host-side cache: delete it and do a dry run again.

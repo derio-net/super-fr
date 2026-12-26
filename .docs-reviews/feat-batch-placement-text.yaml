@@ -1,0 +1,14 @@
+reviewed: 2026-12-25
+pages:
+  docs/explainers/fr-acceptance.md: "still true after the help of report --out and add --feature names the placement, and hand-written install lines are pinned"
+  docs/explainers/fr-debugging.md: "still true after only the latest owed entry of a Test Plan step is owed"
+  docs/explainers/fr-devops-gate.md: "still true after fr gate pass names the planless route for an earlier ops-post instance"
+  docs/explainers/fr-exit-gates.md: "still true after fr gate pass names the planless route and fr tester gate --yes"
+  docs/explainers/fr-isolation.md: "still true after scaffold reads an empty profiles key as none and profile names print without control characters"
+  docs/explainers/fr-progress.md: "still true after fr status --help shows its whole description"
+  docs/explainers/index.md: "still true after fr gate pass names the planless route"
+  docs/fr-writer-trust.md: "still true after fr placement move names origin/fr-config:.fr/settings.yaml as the switch"
+  docs/gate-backfill.md: "still true after fr gate pass names the planless route"
+  docs/reference/cli.md: "still true after fr status shows its docstring, whose first line is the text registered before"
+  docs/reference/workflow-shapes.md: "still true after the quiet and stealth close-out brief hands over to fr closeout feature"
+  docs/verification-strategies.md: "still true after order_refusal and pass_gate know a planless run"

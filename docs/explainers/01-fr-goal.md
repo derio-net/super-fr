@@ -1401,7 +1401,8 @@ for you. It works through eight recorded stages:
 
 1. apply the pre-merge operations in a separate workspace, on a profile that
    holds the credentials;
-2. merge the pull request once you confirm its exact head;
+2. pass `gate:ops-pre`, so that the merge queue can land the pull request; the stage
+   never merges;
 3. verify the merge;
 4. apply the post-merge operations;
 5. record the specification's ops-post steps;
@@ -1436,13 +1437,15 @@ branch. You run it from the base clone (under stealth, from the workspace, whose
 marker names the tracking repository). After `verify-merge`, described next, it
 lists the Test Plan steps, each with the `fr closeout outcome` commands that
 record its outcome in the feature's `after-merge/` directory and push it. Then
-comes `fr status`, then each out-of-scope finding for you to file, then
-`fr archive --branch <b>`, which records the merge on the placement branch and
-moves nothing, and last `fr isolation down`. It brings up no housekeeping
-workspace and opens no pull request. `fr closeout feature` does the whole
-close-out in one command and files the findings too (see "What does merged mean
-under quiet and stealth?" below). The rest of this section describes the brief
-under `repo`.
+comes `fr status`, then the out-of-scope findings, then `fr closeout feature
+--feature <b>`, which checks that every step has an outcome, files each listed
+finding as an issue, records the merge on the placement branch and pushes it,
+and last `fr isolation down`. With no tracker configured the brief says instead
+that the findings stay recorded in the journal and the PR body. A step with no
+outcome holds the close-out: the command names what to record, and once that is
+recorded you run the same command again. It brings up no housekeeping workspace
+and opens no pull request (see "What does merged mean under quiet and stealth?"
+below). The rest of this section describes the brief under `repo`.
 
 The brief opens with `fr isolation verify-merge --branch <b>`. That command
 resolves the remote's own default branch itself (no flag needed). It freshly

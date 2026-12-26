@@ -620,8 +620,9 @@ An issue is eligible when at least one of these is true:
   case, and so does intake.
 - Its author is the workflow bot of the debt digest, and its body holds the digest marker. A
   bot-authored issue without the marker is judged like any other. fr knows the bot as
-  `github-actions[bot]`, `app/github-actions`, or `github-actions` on a record that says the
-  account is a bot. A user account named `github-actions` is judged like any other author.
+  `github-actions[bot]` or `app/github-actions`. It also knows it as `github-actions`, but only
+  on a record that says the account is a bot. A user account named `github-actions` is judged
+  like any other author.
 
 `pr_authors` also decides two forge writes outside triage. `fr debt issue` edits or closes a
 debt issue that a listed login wrote. The gate backfill, and the closing of its trackers at a

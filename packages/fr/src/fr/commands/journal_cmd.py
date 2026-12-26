@@ -42,7 +42,9 @@ from fr.journal.model import (
     open_finding_ids,
     open_owed_ids,
     owed_filed_as,
+    owed_issues,
     owed_key,
+    owed_steps,
     parse_journal,
     read_journal,
     resolution_record_id,
@@ -765,19 +767,23 @@ def _resolve_problem(
 def discharge_filed(
     root: Path, entries: list[JournalEntry], entry: JournalEntry, note: str
 ) -> None:
-    """The issue an owed *entry* was filed as, after its discharge was recorded: closed
+    """The issues of an owed *entry* (`owed_issues`), after its discharge was recorded: closed
     through the forge on the default branch, or when the discharge does not travel (R15:
-    under quiet and stealth it never rides a PR), else the `Closes` line its PR body
-    carries is printed. `fr journal resolve` and `fr closeout outcome` both end here
+    under quiet and stealth it never rides a PR), else the `Closes` line the PR body
+    carries for each is printed. `fr journal resolve` and `fr closeout outcome` both end here
     (spec 2026-11-29-closeout-across-release R7). *entries* are the journal's, read
     before the discharge."""
-    filed = owed_filed_as(entries).get(entry.id)
-    if filed is None:
+    issues = owed_issues(entries).get(entry.id, [])
+    if not issues:
         return
-    if head_on_default_branch(root) or not _discharge_travels(root):
-        _close_owed_issue(root, filed, note, owed_key(entry))
-    else:
-        close_guidance(root, filed, at_merge=True)
+    here = head_on_default_branch(root) or not _discharge_travels(root)
+    steps = owed_steps(entries)
+    same = {owed_key(e) for e in entries if e.id in steps and steps[e.id] == steps.get(entry.id)}
+    for ref in issues:
+        if here:
+            _close_owed_issue(root, ref, note, {owed_key(entry), *same})
+        else:
+            close_guidance(root, ref, at_merge=True)
 
 
 @journal_app.command("file")
@@ -922,11 +928,12 @@ def close_guidance(root: Path, ref: str, *, at_merge: bool) -> None:
         typer.echo(f"close {repo}#{number} by hand")
 
 
-def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
+def _close_owed_issue(root: Path, ref: str, note: str, keys: set[str | None]) -> None:
     """R24: close a discharged owed action's issue through the forge, the
     note as its comment — only when it is an open issue in THIS repo (the
     origin remote, review p3-r1) that `owned_owed_key` accepts for this very
-    entry's key (review p3-r4). Never recommend closing an unchecked parent.
+    entry's key (review p3-r4), or for that of another entry of its Test Plan
+    step, whose filing it took over. Never recommend closing an unchecked parent.
     The discharge is already recorded; this never changes the exit code."""
     from fr.archive_followups import owed_identity, owned_owed_key, owners
     from fr.ghclient import require_closable
@@ -957,7 +964,7 @@ def _close_owed_issue(root: Path, ref: str, note: str, key: str | None) -> None:
         return
     is_open = str(issue.get("state") or "").upper() == "OPEN"
     found = owned_owed_key(issue, owners(me)) if is_open else None  # the viewer alone
-    if key is None or found != key:
+    if found is None or found not in keys:
         typer.echo(
             f"warning: not closing {shown} — it is not an open fr:owed issue this account "
             "filed ending in this entry's marker"

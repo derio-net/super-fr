@@ -115,7 +115,8 @@ names `fr run reshape <id> --reopen-debug`. Any other unit, and a run with no `-
 After the merge, do its post-merge work one environment at a time, in the declared order.
 If the environment has post-merge ops, run `fr ops apply <op> --run <id> --yes` in an ops
 workspace for each one. Then, on the host, go to the worktree of that workspace, which holds
-the evidence, and pass the instance with `fr gate pass --pr <n> --gate ops-post[@<env>] --run <id>`. If
+the evidence, and pass the instance with
+`fr gate pass --pr <n> --gate ops-post[@<env>] --run <id> --notes "<evidence>" --yes`. If
 the environment has tester steps, walk them with `fr tester gate --run <id> --yes` before
 you start the next one. `fr ops apply --phase post-merge` runs the ops of every environment,
 so use it only when there is one. Under stealth nothing can pass these gates. Before a
@@ -155,7 +156,9 @@ Do not write a post-merge step as prose. fr refuses it in two places:
   or bold label. The headings that fr writes itself are permitted.
 
 There is no flag that skips these checks. Move the step into `ops.yaml`, or remove the
-command from that section.
+command from that section. The same steps refuse a spec file that is there and cannot be
+read as UTF-8 text, and the refusal names the read error. A run whose spec file is not
+there passes `deliver`'s check.
 
 ## Identities and the probe environment
 
@@ -737,6 +740,10 @@ command above does the same, with `--no-discharge`. Outside the stage, `--ran` o
 with `--supersede` over an owed step also resolves that entry `fixed` in the same commit.
 Then fr closes its `fr:owed` issue, or prints the `Closes` line for it. An owed entry
 names that command as its discharge.
+
+Under quiet and stealth, the journal is frozen once the feature has merged. The outcome then
+goes in the `after-merge/` part, and the owed entry stays as it was. You close its issue by
+hand: fr prints which one.
 
 ### Test Plan probes
 

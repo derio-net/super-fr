@@ -296,6 +296,9 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     assert not [p for p in gone if p.startswith((f"{ARTIFACT_ROOT}/", "docs/acceptance/"))]
     assert "git history still holds" in out
     assert "fr pr create" in out
+    # the switch it moved is on fr-config (#1919)
+    assert "switched: origin/fr-config:.fr/settings.yaml says placement: quiet" in out
+    assert "origin/fr says" not in out
     assert not move.state_path(root).exists()
 
 
@@ -618,8 +621,10 @@ def test_move_back_to_repo_copies_through_a_branch_and_switches_by_a_new_commit(
     git(root, "fetch", "-q", "origin", "+refs/heads/fr-config:refs/remotes/origin/fr-config")
     tip = git(root, "rev-parse", "refs/remotes/origin/fr-config").strip()
     quiet.sync_legacy(root, expect=tip)  # the operator's `fr settings sync --yes --expect`
-    _run(root, "repo")
+    out = "\n".join(_run(root, "repo"))
     assert quiet.read_switch(root) is None
+    assert "switched: origin/fr-config:.fr/settings.yaml says placement: repo" in out
+    assert "origin/fr says" not in out
     new_tip = git(origin, "rev-parse", "fr").strip()
     assert git(origin, "merge-base", "--is-ancestor", fr_tip, new_tip) == ""  # never forced
     assert "placement: repo" in git(origin, "show", "fr:settings.yaml").splitlines()

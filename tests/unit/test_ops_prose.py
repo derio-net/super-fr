@@ -160,8 +160,24 @@ def test_spec_prose_refusal_reads_the_file(tmp_path: Path) -> None:
     assert msg is not None and "docs/dirty.md" in msg and "kubectl apply -f x" in msg
 
 
-def test_an_unreadable_spec_is_left_to_the_other_validators(tmp_path: Path) -> None:
+def test_a_spec_that_is_not_utf8_or_cannot_be_opened_is_refused_naming_why(
+    tmp_path: Path,
+) -> None:
+    """#1895: the refusal names the read error, not a section the spec may well have."""
+    from fr.shape import spec_shape_problem
+
     undecodable = tmp_path / "bad.md"
     undecodable.write_bytes(b"# spec\n\xff\xfe\n")
-    assert spec_prose_refusal("docs/bad.md", undecodable) is None
+    msg = spec_prose_refusal("docs/bad.md", undecodable)
+    assert msg is not None and "docs/bad.md" in msg and "cannot be read" in msg
+    assert "utf-8" in msg and "0xff" in msg
+    directory = tmp_path / "dir.md"
+    directory.mkdir()
+    msg = spec_prose_refusal("docs/dir.md", directory)
+    assert msg is not None and "docs/dir.md cannot be read" in msg and "directory" in msg
+    # the shape check leaves it to this one, so no refusal names a missing section
+    assert spec_shape_problem(undecodable) is None and spec_shape_problem(directory) is None
+
+
+def test_a_missing_spec_is_left_to_the_other_validators(tmp_path: Path) -> None:
     assert spec_prose_refusal("docs/missing.md", tmp_path / "missing.md") is None

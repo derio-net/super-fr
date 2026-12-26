@@ -30,6 +30,8 @@ from fr.journal.model import (
     effective_finding_states,
     open_owed_ids,
     owed_filed_as,
+    owed_latest,
+    owed_superseded,
     resolution_record_id,
 )
 
@@ -104,6 +106,7 @@ def plan_filing(
     states = effective_finding_states(entries)
     owed_open = set(open_owed_ids(entries))
     filed = owed_filed_as(entries)
+    superseded = owed_superseded(entries)
     narrowing_ids = {d.id for d in narrowing_decisions(entries)}
     findings: list[JournalEntry] = []
     narrowings: list[JournalEntry] = []
@@ -131,7 +134,12 @@ def plan_filing(
             else:
                 refusals.append(f"{eid}: the finding is {state}, so there is nothing to file")
         elif entry.kind == "owed":
-            if eid in filed:
+            if eid in superseded:
+                refusals.append(
+                    f"{eid}: superseded by {owed_latest(entries, eid)}, the step's latest owed "
+                    "entry"
+                )
+            elif eid in filed:
                 refusals.append(f"{eid}: already filed as {filed[eid]}")
             elif eid not in owed_open:
                 refusals.append(f"{eid}: the owed action is discharged")

@@ -198,11 +198,11 @@ def test_quiet_never_drops_the_products_own_declarations(
         DECLARED.replace("schema_version: 3", "schema_version: abc"),
         "profiles: {dev: [\n",
         "- dev\n",
-        "schema_version: 3\nprofiles:\n",
+        "schema_version: 3\nprofiles: [dev]\n",
         DECLARED + "x: 2026-13-45\n",
         DECLARED.replace("work", "caf\udce9"),
     ],
-    ids=["newer", "bad-stamp", "malformed", "list", "null-profiles", "bad-date", "latin-1"],
+    ids=["newer", "bad-stamp", "malformed", "list", "list-profiles", "bad-date", "latin-1"],
 )
 def test_quiet_errors_name_the_branch_file(quiet: Path, text: str) -> None:
     _declare_on_fr_config(quiet, text)
@@ -284,3 +284,13 @@ def test_repo_scaffold_never_writes_through_a_link(
     assert held.exists() is exists and (not exists or held.read_text() == DECLARED)
     assert not (repo / ".devcontainer").exists()
     assert _host_state() == []
+
+
+def test_an_empty_profiles_key_on_the_branch_gives_the_proposal(quiet: Path) -> None:
+    """#2166: an empty key is no profiles, not a file to fix first."""
+    _declare_on_fr_config(quiet, "schema_version: 3\n# kept\nprofiles:\n")
+    result = _scaffold(quiet)
+    assert result.exit_code == 2, result.output
+    assert "pull request into fr-config" in " ".join(result.output.split())
+    text, _ = _printed(result.output)
+    assert list(yaml.safe_load(text)["profiles"]) == ["admin"] and "# kept" in text

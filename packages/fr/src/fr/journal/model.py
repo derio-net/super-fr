@@ -82,6 +82,8 @@ OWED_KEY_RE = re.compile(
     r"^(spec:[\w.][\w.-]*#step\d+|plan:[\w.][\w.-]*#p\d+|row:[\w.][\w.-]*"
     r"|issue:[\w.][\w.-]*/[\w.-]+#\d+)$"
 )
+STEP_OUTCOME_RE = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
+"""The id `fr closeout outcome` gives the outcome of Test Plan step <n>."""
 OWED_FIELDS = ("what", "why", "how", "owed_key")
 """The body lines an `owed` entry carries, in this order (spec §E)."""
 
@@ -1012,24 +1014,83 @@ def open_owed_ids(entries: list[JournalEntry]) -> list[str]:
     The sibling of `open_finding_ids`, over the SAME fold: a resolution record
     naming an owed entry speaks about it exactly as one naming a finding does,
     so `fixed` (discharged) closes it and an `open` record carrying `filed_as`
-    leaves it owed. An owed entry no record names is owed.
+    leaves it owed. An owed entry no record names is owed. A Test Plan step owed
+    more than once is owed once, by its latest entry (`owed_superseded`).
     """
     states = effective_finding_states(entries)
+    superseded = owed_superseded(entries)
     return [
         e.id
         for e in entries
-        if e.kind == "owed" and e.resolves is None and states.get(e.id, "open") == "open"
+        if e.kind == "owed"
+        and e.resolves is None
+        and e.id not in superseded
+        and states.get(e.id, "open") == "open"
     ]
 
 
+def owed_steps(entries: list[JournalEntry]) -> dict[str, int | str]:
+    """Owed id -> the Test Plan step it is owed for: the number an outcome's id gives
+    (`test-plan-step-<n>`, whatever name of the spec its key holds, for a spec may be renamed),
+    also for another entry with the key of such an outcome; else its own
+    `spec:<slug>#step<n>` key. An owed row, phase or issue is of no step."""
+    owed = [(e.id, owed_key(e)) for e in entries if e.kind == "owed" and e.resolves is None]
+    numbers = {eid: int(m[1]) for eid, _ in owed if (m := STEP_OUTCOME_RE.match(eid))}
+    keyed = {eid: key for eid, key in owed if key is not None and key.startswith("spec:")}
+    of_key = {keyed[eid]: n for eid, n in numbers.items() if eid in keyed}
+    return {**{eid: of_key.get(key, key) for eid, key in keyed.items()}, **numbers}
+
+
+def owed_superseded(entries: list[JournalEntry]) -> dict[str, str]:
+    """Owed id -> the later owed entry of the same Test Plan step (`owed_steps`) that replaces
+    it: the outcome of a step is recorded again, while two owed rows or issues with one key are
+    two obligations."""
+    steps = owed_steps(entries)
+    latest: dict[int | str, str] = {}
+    superseded: dict[str, str] = {}
+    for e in entries:
+        if e.resolves is not None or e.id not in steps:
+            continue
+        step = steps[e.id]
+        if step in latest:
+            superseded[latest[step]] = e.id
+        latest[step] = e.id
+    return superseded
+
+
+def owed_latest(entries: list[JournalEntry], owed: str) -> str:
+    """The latest owed entry of the Test Plan step that *owed* is for; itself when none
+    replaced it."""
+    superseded = owed_superseded(entries)
+    while owed in superseded:
+        owed = superseded[owed]
+    return owed
+
+
 def owed_filed_as(entries: list[JournalEntry]) -> dict[str, str]:
-    """Owed id -> the issue its LAST `filed_as` record names."""
+    """Owed id -> the issue that tracks it: the first of `owed_issues`."""
+    return {eid: refs[0] for eid, refs in owed_issues(entries).items()}
+
+
+def owed_issues(entries: list[JournalEntry]) -> dict[str, list[str]]:
+    """Owed id -> the issues its discharge closes: the one its LAST `filed_as` record names,
+    then those of the entries of its step it replaced, back to the last discharge. So a step
+    that is owed again is not filed twice, and no issue of it is left open once it is
+    discharged."""
     owed = _owed_ids(entries)
     refs: dict[str, str] = {}
     for e in entries:
         if e.resolves in owed and e.filed_as is not None:
             refs[e.resolves] = e.filed_as
-    return refs
+    replaced = {later: earlier for earlier, later in owed_superseded(entries).items()}
+    issues = {eid: [ref] for eid, ref in refs.items()}
+    for i, e in enumerate(entries):
+        earlier = replaced.get(e.id) if e.kind == "owed" and e.resolves is None else None
+        if earlier is None or earlier not in issues:
+            continue
+        if effective_finding_states(entries[:i]).get(earlier, "open") == "open":
+            issues[e.id] = list(dict.fromkeys([*issues.get(e.id, []), *issues[earlier]]))
+    return issues
 
 
 def owed_body(*, what: str, why: str, how: str, key: str) -> str:

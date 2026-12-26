@@ -189,9 +189,9 @@ def outcome(
 
     selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
     discharged, entries_before = (
-        _owed_to_discharge(journal, numbers)
+        _owed_to_discharge(root, slug, journal, numbers)
         if kind in ("ran", "na") and pr_head is None and not no_discharge and ledger is None
-        else ({}, [])
+        else ([], [])
     )
     if ledger is not None and kind in ("ran", "na") and not no_discharge:
         # its owed entry is in the frozen root, which no write after the merge touches
@@ -246,7 +246,7 @@ def outcome(
                 journal=tuple(items),
                 resolves=tuple(
                     Resolution(id=owed_entry.id, state="fixed", body=text)
-                    for owed_entry in discharged.values()
+                    for owed_entry in discharged
                 ),
                 acceptance=walks.items if walks else (),
             ),
@@ -271,7 +271,7 @@ def outcome(
     if discharged:
         from fr.commands.journal_cmd import discharge_filed
 
-        for owed_entry in discharged.values():
+        for owed_entry in discharged:
             discharge_filed(root, entries_before, owed_entry, text)
     if not applied.committed:
         # Review p3-r3(b): the outcome is written but git does not hold it, and
@@ -660,31 +660,36 @@ def _shape_default(root: Path, run: str | None) -> str | None:
 def _frozen_guidance(root: Path, entries: list[Any], steps: list[int]) -> None:
     """A frozen journal is not discharged here; print only safe manual instructions."""
     from fr.commands.journal_cmd import close_guidance
-    from fr.journal.model import owed_filed_as
+    from fr.journal.model import owed_issues
     from fr.ops.holds import effective_step_entries
 
     if steps:
-        latest, filed = effective_step_entries(entries), owed_filed_as(entries)
+        latest, issues = effective_step_entries(entries), owed_issues(entries)
         for n in steps:
-            if ref := filed.get(latest[n].id):
+            for ref in issues.get(latest[n].id, []):
                 close_guidance(root, ref, at_merge=False)
 
 
-def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any], list[Any]]:
-    """Step -> the owed entry its effective outcome is (R7), for each step of *numbers*
-    that has one: the entry a `--ran`/`--na --supersede` resolves `fixed`; with the
-    journal's entries as read here, before the write (`discharge_filed`'s input). A journal
-    that cannot be read refuses, before anything is written (l-errors-r4): read as empty,
-    an owed step would be recorded over and never discharged."""
-    from fr.journal.model import JournalParseError, parse_journal
-    from fr.ops.holds import effective_step_entries, fold_step_outcomes
+def _owed_to_discharge(
+    root: Path, slug: str, journal: Path, numbers: list[int]
+) -> tuple[list[Any], list[Any]]:
+    """The owed entries of the steps *numbers* that are still open (R7), which a `--ran`/`--na`
+    resolves `fixed`; with the journal's entries as read here, before the write
+    (`discharge_filed`'s input). An entry is a step's as `owed_steps` says, or by a key that
+    holds any name the spec has or had. A journal that cannot be read refuses, before anything
+    is written (l-errors-r4): read as empty, an owed step would be recorded over and never
+    discharged."""
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import JournalParseError, open_owed_ids, owed_steps, parse_journal
 
     try:
         entries = parse_journal(journal.read_text()) if journal.is_file() else []
     except (JournalParseError, OSError) as e:
         raise _refuse(f"the spec journal {journal.name} cannot be read: {e}") from e
-    kinds, latest = fold_step_outcomes(entries), effective_step_entries(entries)
-    return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}, entries
+    names = layout_for(root).known_as("spec", slug)
+    asked = {*numbers, *(f"spec:{name}#step{n}" for name in names for n in numbers)}
+    steps, still = owed_steps(entries), set(open_owed_ids(entries))
+    return [e for e in entries if e.id in still and steps.get(e.id) in asked], entries
 
 
 def _outcome_journal(root: Path, slug: str, *, after: bool) -> Path:

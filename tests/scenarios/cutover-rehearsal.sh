@@ -31,7 +31,7 @@
 # adopt` leaves a cursor at `implement`; one fr-goal-light run on the shipped schema 2
 # (`walk_run`, against the walk's stateful fake forge)
 # lands by merge and is closed out by the close-out its pickup brief names (`walk_closeout`:
-# `fr archive --branch`), and origin holds no `chore/archive-*`, `chore/closeout-*` or
+# `fr closeout feature`), and origin holds no `chore/archive-*`, `chore/closeout-*` or
 # `chore/triage-state-*` branch (R45).
 #
 # Then the change fragment (row change-fragments-on-fr, R54, R55), in that workspace: the gate
