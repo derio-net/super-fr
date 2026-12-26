@@ -1,0 +1,119 @@
+schema_version: 2
+phase:
+  number: 3
+  title: The shell guard, the briefs and the text check (R9, R10)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - approval-shell-guard
+  - approval-prose-check
+  - approver-docs
+  tier: standard
+  files:
+  - plugins/super-fr/hooks/**
+  - plugins/super-fr/skills/**
+  - plugins/super-fr/rules/**
+  - .claude/rules/*.md
+  - .opencode/**
+  - .hermes/**
+  - packages/fr-harness-core/**
+  - packages/fr-omp-extension/**
+  - packages/fr-opencode-plugin/**
+  - packages/fr/src/fr/harness/parity.yaml
+  - packages/fr/src/fr/labels.py
+  - packages/fr/src/fr/hostclient.py
+  - packages/fr/src/fr/ops/gate.py
+  - packages/fr/src/fr/run/*.py
+  - packages/fr/src/fr/triage/*.py
+  - docs/**/*.md
+  - .docs-reviews/*.yaml
+  - README.md
+  - tests/unit/**
+  - tests/fixtures/**
+  - tests/scenarios/**
+  - tests/integration/**
+  estimate_lines: 1200
+tasks:
+- number: 1
+  title: The matcher, once in shell and once in TypeScript (R9)
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: one shared list of commands (a JSON fixture) with the expected answer, run through the bash library and approval.ts: every refused form of the spec's list, at every command position it names, multi-line commands, `cd x && gh …`, a full path to gh, `fr isolation exec -- 'gh pr merge 5'`, `--add-label a,approved-fr` and `--add-label=…`; and every allowed form: gh pr view, gh pr ready --undo, --remove-label approved-fr, a search or commit message holding the text, reads of a labels route, `fr gate pass`, `fr triage batch merge`, `git merge`.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: hooks/lib/fr-approval-command.sh and fr-harness-core/src/approval.ts. The answer names what was matched.
+- number: 2
+  title: Which sessions, on four harnesses (R9)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: Claude Code (tests/unit/test_hooks_approval_guard.py): refused with a live sentinel, refused with a binding to a workspace that exists, allowed with neither, with a binding to a workspace that is gone, and when the state cannot be read; the refusal names the workspace and says the operator or a session outside the run does it. Hermes: refused inside an fr workspace, also after a leading cd, allowed outside any checkout. OpenCode and omp (bun tests): the same for the session and for its subagents; omp's user_bash is never refused by it; omp's nested and rewritten bash calls are judged on the command as written.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: fr-approval-guard.sh and its Hermes sibling, their registrations, the two TypeScript adapters, the parity row, the rebuilt bundles (scripts/build-ts.sh), and the installed-file and fixture lists the existing tripwires check. jq and git only through the shared library's resolvers.
+  - id: P3.T2.S3
+    text: |-
+      REFACTOR: share the sentinel and binding reads with the existing guards instead of copying them.
+- number: 3
+  title: Briefs, messages and the text check (R10)
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: extend tests/unit/test_tripwire_approval_label_prose.py: the gh, glab and tea merge and ready forms and the label names, in skills, agents, rules, mirrors, every rendered brief (dispatch, conflict, carry, red, adopt, close-out, pickup) and the string literals of packages/*/src; the exemption for a sentence that forbids it or names the operator; an instruction to run an fr command passes. Show that it catches a planted sentence of each kind.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: NO_APPROVAL_LINE names all of it; the messages in ops/gate.py, labels.pass_spelling and any other the check finds say to run the stage again or that the step is the operator's.
+- number: 4
+  title: Scenario and docs (R9, R10, R11)
+  steps:
+  - id: P3.T4.S1
+    text: |-
+      tests/scenarios/approval-shell-guard.sh with its test: the candidate's installed hooks, fed the payloads Claude Code and Hermes send, and the installed OpenCode and omp bundles where the scenario host can run them, refuse in a session on a run and allow in one that is not.
+  - id: P3.T4.S2
+    text: |-
+      Docs: fr-isolation.md, omp.md and merge-protection.md say which commands are refused, in which sessions, how an orchestrator merges when asked (on Hermes, from outside a checkout), and what the guard does not see. AGENTS.md says it in its own terms where it describes the approval rule and the hooks. Run both sync scripts after any skill or rule edit, and `uv run fr docs check --base origin/main`.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

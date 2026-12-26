@@ -1,0 +1,138 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Only a listed login approves (R1-R6)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - approver-list-decides
+  - approver-preapproval-label
+  - approver-pages-agree
+  - approver-docs
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/labels.py
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/config/protection.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/commands/init_cmd.py
+  - packages/fr/src/fr/verification/labels.py
+  - docs/**/*.md
+  - README.md
+  - .docs-reviews/*.yaml
+  - .changes/*.yaml
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/*
+  - .hermes/skills/fr/fr-triage/*
+  - tests/unit/**
+  - tests/scenarios/**
+  - tests/integration/test_scenarios.py
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: The list and who may approve (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      Smoke: run `uv run pytest tests/unit/test_label_trust.py -q --no-cov` in the workspace and confirm the draft PR's branch builds, before any change.
+  - id: P1.T1.S2
+    text: |-
+      RED: in the triage config tests, `approvers: [Alice]` parses, absent is None, `[]`, a string, a list holding a non-string or a blank name refuse the file (and collect then skips the repo with the reason); the key survives facts written to disk for a repo read on an owner's grant. In tests/unit/test_label_trust.py: with a list, the last adder must hold write AND be listed, compared without case through fr.triage.logins; a listed login without write, a bot, a removed-then-added label, unread events and an unread permission each give the verdict the spec's table needs; with no list every answer is what it was.
+  - id: P1.T1.S3
+    text: |-
+      GREEN: `TriageConfig.approvers`, a comment in config/protection.py saying why it is not a guarded key, `TrustReader(..., approvers=...)` with fr's own login read once, and the one question about an approval label in label_trust.py. Every place that builds a reader for approvals passes the repo's list: WaveDriver.trust, board_reads and the settle defaults; no reader falls back silently to "no list".
+- number: 2
+  title: One verdict, checked on every pass (R3, R5)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_triage_approval.py and test_merge_train_approval.py, one test per row of the spec's table, for a batch PR through settle_approvals and for an operator entry through settle_entry_approval, and the same rows through the driver's snapshot: a planted record with another login's label is ended, label kept, reason said once per head; a planted record at a head the approver never labelled is ended; an unread event list or push record leaves the record and does not approve; a listed login that removes and re-adds the label after that is a new first approval, not a void; a push that changes the diff is still a void with its comment. Run the existing approval tests unedited for a repo without the list. tests/unit/test_labelled_head.py: Refused says whether the diff changed.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: the function around judge_approval in approval.py, used by settle_approvals, settle_entry_approval and wave_driver_snapshot; `Refused` gains its field; an ended record uses `_end`'s event. The board must not call such an end "label removed" when the label is still on.
+  - id: P1.T2.S3
+    text: |-
+      REFACTOR: one decision table in one place; approval.py under its 1,000-line rule (tests/unit/test_triage_driver_layering.py), moving code to a sibling module if it needs room; module docstring rewritten to say what holds now.
+- number: 3
+  title: Preapproval needs the approver's label (R4)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_operator_reads.py: with a list, no preapproved-fr, one added by an unlisted login, or one that cannot be read approves nothing, writes nothing and says why once per head; with a counting one the driver comments, records and labels as today, renews at the next green head after a void, and counts its own label only with that record; an approved-fr another login added beforehand does not stop the driver's own checks and is replaced; removing preapproved-fr ends the approval on the next pass; without a list nothing changes. ensure_approval_label creates preapproved-fr only for a repo with a list. tests/unit/test_triage_queue_cmd.py: `queue add --preapproved` prints the note.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: labels.PREAPPROVED_FR, `_preapprove`, ensure_approval_label and its callers, the queue command's help and docstring. No fr command ever adds preapproved-fr to a PR.
+- number: 4
+  title: Pages agree with the driver (R6)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_triage_board_reads.py and the readiness and lane tests: in a repo with a list, a recorded approval, a first label and an operator entry each show what the driver's snapshot would decide; a page with no forge read shows them as not counted with NOT_READ; `fr triage batch merge` refuses such a PR by name with the reason; a repo without a list renders byte for byte as before.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: board_reads._approvals over every labelled queue PR, BoardReads.approvals holding any verdict, `counted`, and the lanes and operator_readiness reading it.
+- number: 5
+  title: Scenario and docs (R1-R6, R11)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      tests/scenarios/approver-list.sh with its test in tests/integration/test_scenarios.py, built on merge-train-label-gate's fake forge extended with a second login and per-label adders from captured events: a session's label is refused and said on the board; the operator's is recorded; a planted record with the session's label is ended; preapproval works only with the operator's preapproved-fr; the same steps with the key removed behave as before.
+  - id: P1.T5.S2
+    text: |-
+      Docs: docs/merge-protection.md gets who may approve, how to set up two logins and the list (also `pr_authors` for the sessions' login), that the list is as safe as the review rule on its branch, an orchestrator's own login, the order (every driving host on the new fr first), and what this does not stop. fr-wave-driver.md, fr-triage.md and the fr-triage skill say what --preapproved needs. Plain English, no history. Run scripts/sync-opencode.py and scripts/sync-hermes.py after the skill edit, scripts/sync-readme.py after the help change, and `uv run fr docs check --base origin/main`.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -206,3 +206,9 @@ strategy: candidate
 ## Test Plan
 
 Nothing to walk: the scenarios run the built fr against a fake forge with two logins, and the operator sees the real thing when he switches the logins, which is not part of this change.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-only-operator-approves--only-operator-approves | `derio-net/super-fr` | `2026-12-batch-only-operator-approves--only-operator-approves` | — |

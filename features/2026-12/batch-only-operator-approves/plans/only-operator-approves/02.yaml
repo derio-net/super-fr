@@ -1,0 +1,103 @@
+schema_version: 2
+phase:
+  number: 2
+  title: A pass label needs fr's comment (R7, R8)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - gate-pass-needs-comment
+  - approver-docs
+  tier: hard
+  files:
+  - packages/fr/src/fr/labels.py
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/placement/merged.py
+  - packages/fr/src/fr/acceptance/ledger_fold.py
+  - packages/fr/src/fr/release_status.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/ops/gate.py
+  - packages/fr/src/fr/tester/gate.py
+  - packages/fr/src/fr/verification/labels.py
+  - scripts/release_*.py
+  - docs/**/*.md
+  - .docs-reviews/*.yaml
+  - tests/unit/**
+  - tests/scenarios/**
+  - tests/integration/test_scenarios.py
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: The rule, in fr and in the release checker (R7)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_ops_pre_pass.py: a pass counts with a trusted adder and a trusted fr:gate-pass comment for the same instance (old gate names match, an environment's pass is its own, a pass with walks owed and a qualified one count); not with a comment for another gate, by a login without write access or quoted inside prose; label alone counts under forge.comments off; unread comments, events, permission or settings raise. labels: an uncounted pass becomes its hold again, with and without the hold label on the PR, for tester, ops-post, an environment and gate:devops-passed. tests/unit/test_release_forge.py: the script gives the same answers over one shared table of PRs, reads forge.comments from origin/fr-config when that branch's switch says quiet and from the checkout otherwise, and says unknown when it cannot.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: vouched_passes, counted_labels, without_unvouched_passes, release_forge.gate_passes_vouched. passesVouched keeps its shape. Say in the reason what makes a hand-added pass count.
+- number: 2
+  title: Every reader (R8)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: one test per row of the spec's reader table, each with a PR whose hold label was swapped by hand for the pass label: release status, the train's release facts, the waiting list (and unread when the pass-label read hits its limit before the last final), close-out, `after`, the board's lanes, both walkers, the acceptance fold. Each also with the comment present, where today's answer stays. Count the forge reads: none for a PR without a pass label, none for a closed-out batch.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: collect lists and judges, the helper the facts readers ask, the walkers' labels(), ClientMergedPrs. A failed read is unknown or not read at each reader, never passed and never a crash.
+  - id: P2.T2.S3
+    text: |-
+      RED then GREEN: fr gate pass on an already passed gate accepts a pass by the shared rule and refuses another with the three steps that redo it (tests/unit/test_gate_cmd.py).
+  - id: P2.T2.S4
+    text: |-
+      REFACTOR: no reader keeps its own copy of the rule; stale docstrings that say "write-access adder" alone are corrected.
+- number: 3
+  title: Scenario and docs (R7, R8, R11)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      tests/scenarios/gate-pass-comment.sh with its test: against the fake forge, a hand-swapped pass label leaves `fr release status` waiting and the batch open; `fr gate pass` says how to redo it; following those steps passes it; with comments off the label alone passes.
+  - id: P2.T3.S2
+    text: |-
+      Docs: the exit-gates, tester-gate, wave-driver and merge-protection pages say what a pass label needs and what to do with one that does not count. `uv run fr docs check --base origin/main` is clean.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
