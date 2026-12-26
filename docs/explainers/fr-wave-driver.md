@@ -849,8 +849,10 @@ We built the driver around the few moments that are yours:
   so once. The driver also passes no gate that a run's [obligations marker](fr-exit-gates.md)
   says is owed: its walker passes it, or `fr gate pass --run <id>`.
   An ops-post gate that the plan's operations hold is never the driver's to pass: walk it with
-  `fr ops gate --run <id>`. When the operations cannot be read, the driver reports each ops
-  gate `gate-held`, with the reason and the same way out.
+  `fr ops gate --run <id>`. When those operations cannot be read, the driver reports each ops
+  gate `gate-held`, with the reason and the same way out. Of the gates of a fix with no plan it
+  says nothing while it can read the landing: [the tester gate](../tester-gate.md) says how to
+  walk them.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one
   row per item, each linking the pull request or issue.

@@ -66,7 +66,10 @@ def gate_actions(
         if devops and ledger.promotion_unknown:
             # every ops-post instance may be the ops' (l-errors-r4), the run's own gate too
             # (l-security-r6): each is reported. The reason may name only the unscoped one, which
-            # is all an exit with unreadable ops holds (l-errors-r11)
+            # is all an exit with unreadable ops holds (l-errors-r11). A planless fix's ops were
+            # never looked for: nothing is said of it (l-security-r9)
+            if ledger.planless:
+                continue
             unread = ledger.blockers_unknown
             why = unread.get(gate) or unread.get(OPS) or "the run's operations cannot be read"
             out.append(Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: "
@@ -133,10 +136,18 @@ def _by_hand(ledger: GateLedger, gate: str) -> str:
     as commands that run as printed once the placeholders are filled: its walker, then `fr gate
     pass` with the notes it needs and the run when the branch has more than one. Under stealth
     `fr gate pass` and the walkers' pass are refused in the workspace (R24), so the walker
-    records the walk and a person changes the label (review l-errors-r9)."""
+    records the walk and a person changes the label (review l-errors-r9). An unknown landing
+    does not tell whether the run has a plan, so a walker that refuses a run without one is
+    named for a run with a plan only (review l-security-r9)."""
     runs = ledger.unknown_runs
     run = ledger.run or (f"<{' or '.join(runs)}>" if len(runs) > 1 else None)
     walker = walker_command(gate, run)
+    walk = f"walk it with `{walker}`"
+    if ledger.unknown is not None and not ledger.by_hand:
+        walk += " (a run with a plan only)"  # stealth: no walker serves a run without one
+    elif ledger.unknown is not None and GateInstance.parse(gate).gate == OPS:
+        walk += (f" (a run with a plan) or `fr ops apply <op> --run {run or '<id>'} --yes` in an "
+                 "ops workspace for each of its ops (a fix with no plan)")  # fmt: skip
     if not ledger.by_hand:
         try:
             held, passed = pass_spelling(gate, ledger.labels)
@@ -144,12 +155,12 @@ def _by_hand(ledger: GateLedger, gate: str) -> str:
         except ValueError:
             swap = "passes it there by hand"
         return (
-            f"walk it with `{walker}`; fr gate pass and the walker's pass are refused in a "
+            f"{walk}; fr gate pass and the walker's pass are refused in a "
             f"stealth workspace, so a person with write access to the target {swap}"
         )
     choose = f" --run {run}" if len(runs) > 1 and run else ""
     return (
-        f"walk it with `{walker}` and pass it with `fr gate pass --pr {ledger.pr} --gate {gate}"
+        f"{walk} and pass it with `fr gate pass --pr {ledger.pr} --gate {gate}"
         f'{choose} --notes "<what you walked>" --yes`'
     )
 

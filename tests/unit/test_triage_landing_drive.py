@@ -247,6 +247,20 @@ def test_under_stealth_the_walker_alone_is_named() -> None:
     assert "write access to the target changes `gate:tester` to `gate:tester-passed`" in line
 
 
+@pytest.mark.parametrize("by_hand", [True, False], ids=["quiet", "stealth"])
+def test_an_ops_gate_of_an_unknown_landing_names_a_walker_for_each_kind_of_run(
+    by_hand: bool,
+) -> None:
+    """l-security-r9: `fr ops gate` refuses a run with no plan, and which kind the run is
+    cannot be told here; `fr tester gate` walks both, but under stealth neither walker serves
+    a run with no plan."""
+    ops, tester = _held(labels=frozenset({"gate:ops-post", "gate:tester"}), by_hand=by_hand)
+
+    assert "`fr ops gate --run <id>` (a run with a plan" in ops, ops
+    assert ("`fr ops apply <op> --run <id> --yes`" in ops) == by_hand, ops
+    assert ("`fr tester gate --run <id>` (a run with a plan only)" in tester) != by_hand, tester
+
+
 def test_a_mistyped_gate_label_is_reported_while_the_landing_is_unknown() -> None:
     lines = _held(labels=frozenset({"gate:Devops"}))
     assert any("gate:Devops is not a gate instance" in x for x in lines), lines

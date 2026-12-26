@@ -431,8 +431,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     person changes the label on the target. A label or pass
     the driver may not write (`forge.labels: off`, the stealth guard's `StealthForgeWriteError`,
     the gate order, a gate owed by typed obligations) is said once per reason and is no progress
-    (`ExecuteMixin._refused`). Unreadable ops hold every ops-post instance, each reported
-    `gate-held` with the reason and the same way out. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
+    (`ExecuteMixin._refused`). A plan's unreadable ops hold every ops-post instance, each reported
+    `gate-held` with the reason and the same way out; a planless fix's gates are left to their
+    walkers and nothing is said of them (`GateLedger.planless`: the copy holds no declaration). `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one

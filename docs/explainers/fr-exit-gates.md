@@ -188,7 +188,7 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   When that commit cannot be told (the log is cut short or cannot be read,
   the branch did not exist yet, the merge time is unknown), or what it holds cannot be read, the driver passes none of the
   pull request's gates and says `gate-held`, once, with the reason and the way out. When only
-  the operations cannot be read, it says the same of each ops gate. The way out under quiet:
+  the operations of the run's plan cannot be read, it says the same of each ops gate. The way out under quiet:
   walk the gate and pass it with `fr gate pass`. Under stealth, `fr gate pass` and the walkers'
   pass are refused in a stealth workspace: the walker records the walk, and a person with write
   access to the target changes the label, for example `gate:tester` to `gate:tester-passed`.

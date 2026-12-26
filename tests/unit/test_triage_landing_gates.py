@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,7 @@ import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, OLD_ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.run.model import RunState, StepRecord, dump_run_state
-from fr.triage.batch_drive_types import GateLedger
+from fr.triage.batch_drive_types import GatedRow, GateLedger
 from fr.triage.gitseam import Checkout
 from fr.triage.ledger import LedgerRead, read_into
 from fr.triage.model import load_judgements
@@ -1329,3 +1329,41 @@ def test_a_spec_with_a_dotted_name_is_judged_by_its_own_journal(
     lines = [x for x in read.blockers["tester"] if x.startswith("Test Plan step 1")]
     assert (lines != []) == at_the_landing, read.blockers
     assert all("recorded only before the PR merged" in x for x in lines), lines
+
+
+# --- l-security-r9: a planless fix ----------------------------------------------------------
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+@pytest.mark.parametrize("gate", ["ops-post", "ops-post@prod", "tester"])
+def test_a_planless_fix_is_said_nothing_of_and_no_row_passes_its_gate(
+    route: str, how: str, gate: str, quiet: Product, tmp_path: Path
+) -> None:
+    """The driver copies no declaration of a debug run with no plan, so it cannot say that the
+    run's operations are unreadable: its gates stay with their walkers. `ops-pre` holds the
+    merge, never a merged PR."""
+    from fr.run.followup import DEBUG
+
+    def planless(root: Path) -> None:
+        runs = root / KIND_DIRS["run"]
+        doc = yaml.safe_load((runs / "r1.yaml").read_text())
+        doc |= {"workflow": DEBUG, "steps": {"debug": {"state": "done"}}}
+        (runs / "r1.yaml").write_text(yaml.safe_dump(doc))
+        (runs / "r1.followup.yml").write_text(
+            "schema_version: 1\nops:\n  - {id: k, phase: post-merge, summary: s, check: c}\n"
+        )
+
+    if how == "quiet":
+        landed = _quiet_landed(quiet, walk=False, outcome=None,
+                               before=lambda: planless(quiet.feature_root("a")))  # fmt: skip
+    else:
+        landed = _repo_landed(tmp_path / "repo", how, walk=False, outcome=None, extra=planless)
+    labels = frozenset({f"gate:{gate}", "gate:ops-pre"})
+
+    read, actions = _held(route, landed, tmp_path, labels)
+
+    assert read.run == "r1" and read.promotion_unknown and actions == [], (read, actions)
+    walked = replace(read, rows=(GatedRow("r-live", gate, walked=True),))
+    planned = gate_actions("", "t/t", read_into(GateLedger(9, labels), walked), (), set())
+    assert gate == "tester" or planned == [], planned

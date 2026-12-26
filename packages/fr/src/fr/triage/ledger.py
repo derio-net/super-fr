@@ -101,6 +101,9 @@ class LedgerRead:
     """The instances whose blockers could not be computed, each with the reason."""
     by_hand: bool = True
     """Whether `fr gate pass` may pass its gates here (`Unknown.by_hand`: not under stealth)."""
+    planless: bool = False
+    """A debug run with no plan (`fr.run.followup.is_planless`): the copy holds no declaration of
+    its ops, so `promotion_unknown` says nothing of them (review l-security-r9)."""
 
 
 NO_RUN = LedgerRead((), "none", False, envs=None)
@@ -126,6 +129,7 @@ def read_into(ledger: GateLedger, read: LedgerRead | Unknown) -> GateLedger:
         blockers=read.blockers,
         blockers_unknown=read.blockers_unknown,
         by_hand=read.by_hand,
+        planless=read.planless,
     )
 
 
@@ -548,6 +552,7 @@ def gated_rows_at(
     from fr.archive import spec_slug_of
     from fr.placement.view import PlacementView
     from fr.requirements import run_spec
+    from fr.run.followup import is_planless
     from fr.run.model import RunStateError, parse_run_state
     from fr.settings import SettingsError
     from fr.verification.exit import run_exit
@@ -645,6 +650,7 @@ def gated_rows_at(
         blockers=held,
         blockers_unknown=unknown,
         by_hand=view.placement != paths.STEALTH,
+        planless=is_planless(state),
     )
 
 
