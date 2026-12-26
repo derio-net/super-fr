@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -47,7 +48,38 @@ def test_the_deliver_refusal_names_the_ticket_options_of_a_ticketed_run(
     monkeypatch.setattr(fr.glab, "_run_glab", run_glab)
     out = _deliver(root, MR)
     assert out.exit_code == 2, out.output
-    assert "--ticket <ticket> --revision <revision>" in " ".join(out.output.split())
+    said = " ".join(out.output.split())
+    assert "--ticket <ticket> --revision <revision>" in said
+    assert "fr run status r1 --json" in said and "that same ticket" in said
+
+
+def test_a_moved_revision_opens_the_draft_as_the_skills_say(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A journal resolution inside `deliver` moves the revision, never the ticket: the
+    brief's pair is then stale, and the pair `fr run status` shows for that ticket is not."""
+    from fr.run.model import RunStateError, load_run_state
+    from fr.run.returns import before_pr
+
+    from tests.unit.test_solo_debug import _filing_at_deliver
+
+    root, cli, _forge = _filing_at_deliver(tmp_path, monkeypatch)
+
+    def unit() -> dict[str, str]:
+        out = cli("run", "status", "r", "--json")
+        assert out.exit_code == 0, out.output
+        return json.loads(out.stdout)["unit"]
+
+    held = unit()
+    args = ("--scope", "debug", "--slug", "bug", "--id", "d-r2", "--state", "deferred")
+    out = cli("journal", "resolve", *args, "--tracked-by", "#9", "--note", "later")
+    assert out.exit_code == 0, out.output
+    now = unit()
+    assert now["ticket"] == held["ticket"] and now["revision"] != held["revision"]
+    state = load_run_state(root, "r")
+    with pytest.raises(RunStateError, match="stale"):
+        before_pr(root, state, held["ticket"], held["revision"])
+    before_pr(root, state, held["ticket"], now["revision"])
 
 
 def _phase(n: int) -> dict[str, object]:
@@ -96,6 +128,15 @@ def test_the_printed_plan_id_is_the_one_a_quiet_decision_needs(
     for prefix in ("phase-split", "tier"):
         wrong = f"{prefix}-2026-12-26-pages-p2"
         assert f"{wrong} does not count: this plan's id is {printed[1]}." in said
+    # A sibling plan's decision in the shared journal is that plan's, not a mistake.
+    made = run(
+        "plan", "create", "--slug", "2026-12-27-api", "--target-repo", "o/r",
+        "--spec", str(feature / "spec.md"), "--phases-file", str(phases),
+        "--prose-file", str(prose),
+    )  # fmt: skip
+    assert made.exit_code == 0, (made.exception, made.output)
+    decide("phase-split", f"{fid}--api", "ask: its own")
+    assert f"phase-split-{fid}--api-p2" not in review()
     decide("phase-split", printed[1], "ask: its own")
     decide("tier", printed[1], "a gate every caller relies on")
     said = review()

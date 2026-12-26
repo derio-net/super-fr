@@ -54,11 +54,20 @@ def _split_record_hint(plan: Plan, split_id: str, reasons: str) -> str:
 def _misnamed_note(
     plan: Plan, entries: list[JournalEntry], prefix: Literal["phase-split", "tier"], number: int
 ) -> str:
-    """Says which recorded decision for the phase names another plan id, or nothing."""
+    """Says which recorded decision for the phase names no plan there is, or nothing."""
+    from fr.artifacts.layout import layout_for
     from fr.phase_sizing import misnamed_ids
 
-    names = plan_names(plan.repo_root, plan.meta.plan)
-    if not (ids := misnamed_ids(entries, prefix, names, number)):
+    if plan.repo_root is None:
+        return ""
+    layout = layout_for(plan.repo_root, read_only=True)
+    plans = {plan.meta.plan}
+    if layout.archives:
+        plans |= {*layout.held("plan"), *layout.held("plan-archived")}
+    elif (home := layout.home_of(plan.dir)) is not None:
+        plans |= {*layout.held("plan", feature=home.feature)}
+    known = {name for pid in plans for name in plan_names(plan.repo_root, pid)}
+    if not (ids := misnamed_ids(entries, prefix, known, number)):
         return ""
     return f" The journal's {', '.join(ids)} does not count: this plan's id is {plan.meta.plan}."
 

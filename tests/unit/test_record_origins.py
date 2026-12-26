@@ -4,6 +4,7 @@ said and never refused."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -54,6 +55,9 @@ def test_wrong_origins_keep_brainstorm_open_and_a_corrected_record_passes(tmp_pa
     for origin, why in (
         ("spec:2026-12-01-x#R1", "no spec '2026-12-01-x'"),
         ("spec:2026-12-01-w#R9", "lists no R9 (it lists R1)"),
+        ("spec:2026-12-01-w#r1", "lists no r1"),
+        ("spec:2026-12-01-w#R01", "lists no R01"),
+        ("spec:2026-12-01-w#R1,R2", "lists no R1,R2"),
         ("t:docs/gone.md", "no such path"),
     ):
         out, before = _resolve(root, origin)
@@ -91,6 +95,54 @@ def test_an_origin_fr_cannot_read_is_said_and_never_refused(
     found = origin_problems(["spec:2026-12-01-w#R1"], root, "work")
     assert found.invalid == []
     assert len(found.unread) == 1 and "spec:2026-12-01-w#R1" in found.unread[0]
+
+
+def test_a_file_the_same_record_creates_is_there(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    ref = "work:docs/fr/journals/specs/new.md"
+    assert origin_problems([ref], root, "work").invalid == [f"{ref}: no such path in this repo"]
+    pending = {root / "docs/fr/journals/specs/new.md"}
+    assert origin_problems([ref], root, "work", pending=pending).invalid == []
+
+
+def test_a_directory_fr_may_not_read_is_said_and_never_refused(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    for rel in (SPEC, "docs/hidden/x.md"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("# w\n")
+    shut = [(root / SPEC).parent, root / "docs/hidden"]
+    for d in shut:
+        d.chmod(0)
+    try:
+        if os.access(shut[0], os.R_OK):
+            pytest.skip("this user reads every directory")
+        found = origin_problems(["spec:2026-12-01-w#R1", "work:docs/hidden/x.md"], root, "work")
+    finally:
+        for d in shut:
+            d.chmod(0o755)
+    assert found.invalid == [] and len(found.unread) == 2
+
+
+def test_an_unreachable_placement_view_is_said_and_never_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.artifacts.view as view
+
+    def unreachable(*_: object, **__: object) -> None:
+        raise view.ViewUnreachable("origin/fr cannot be read")
+
+    monkeypatch.setattr(view, "view_for", unreachable)
+    found = origin_problems(["work:docs/fr/audits/x.md"], make_repo(tmp_path), "work")
+    assert found.invalid == [] and "origin/fr cannot be read" in found.unread[0]
+
+
+def test_a_broken_feature_file_hides_a_spec_and_never_refuses(quiet) -> None:
+    fid = quiet.layout().new_feature("feat/other")
+    book = quiet.layout().path("spec", fid, feature=fid).parent / "feature.yaml"
+    book.parent.mkdir(parents=True, exist_ok=True)
+    book.write_text("<<<<<<< ours\n")
+    found = origin_problems(["spec:2026-12-01-old#R1"], quiet.root, "work")
+    assert found.invalid == [] and "feature fr cannot read" in found.unread[0]
 
 
 def test_another_repos_origin_is_not_judged(tmp_path: Path) -> None:

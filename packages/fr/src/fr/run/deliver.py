@@ -220,8 +220,9 @@ def after_merge_carrier(state: RunState) -> str:
 
 def _create_command(state: RunState, title: str, body: str) -> str:
     """The `fr pr create` line a refusal prints. A ticketed delivery needs its ticket and
-    revision too (gh#2263): named as placeholders for the brief the caller holds, never
-    filled in, because the open attempt may be a later one than the caller's."""
+    revision too (gh#2263): placeholders, never filled in, because the open attempt may be a
+    later one than the caller's. The revision moves within one attempt (a tester gate, a
+    journal resolution), so it is read again, for the caller's own ticket only."""
     from fr.run import units
 
     command = f"fr pr create --title {title} --body-file {body}"
@@ -229,7 +230,10 @@ def _create_command(state: RunState, title: str, body: str) -> str:
     keys = units.unit_keys(record) if record is not None else ()
     if record is not None and any(a.ticket for k in keys for a in units.attempts(record, k)):
         command += " --ticket <ticket> --revision <revision>"
-        return f"`{command}` (both from `unit` in your `deliver` brief)"
+        return (
+            f"`{command}` (the ticket of your `deliver` brief, and the revision that "
+            f"`fr run status {state.run} --json` shows in `unit` for that same ticket)"
+        )
     return f"`{command}`"
 
 

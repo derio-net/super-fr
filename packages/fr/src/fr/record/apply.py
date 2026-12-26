@@ -1747,7 +1747,9 @@ def _acceptance_writes(
             lines.append(f"{row.id}: {describe_move(existing, row)}")
             counts["row moved"] = counts.get("row moved", 0) + 1
     if judge_origins and new_origins:
-        lines.extend(_judge_origins(new_origins, repo_root, identity().rpartition("/")[2]))
+        pending = {p for p, t in overlay.writes.items() if t is not None}
+        own_name = identity().rpartition("/")[2]
+        lines.extend(_judge_origins(new_origins, repo_root, own_name, pending))
     try:
         written = {rel(p): t for p, t in texts.items()}
         if ledger is not None:
@@ -1784,7 +1786,9 @@ _COUNT_ORDER = (
 )
 
 
-def _judge_origins(rows: Mapping[str, tuple[str, ...]], repo_root: Path, own: str) -> list[str]:
+def _judge_origins(
+    rows: Mapping[str, tuple[str, ...]], repo_root: Path, own: str, pending: set[Path]
+) -> list[str]:
     """Refuse the record when an origin of a new row is wrong, naming every such row at once;
     return a warning line for each origin that could not be checked (gh#2264)."""
     from fr.acceptance.origin import origin_problems
@@ -1792,7 +1796,7 @@ def _judge_origins(rows: Mapping[str, tuple[str, ...]], repo_root: Path, own: st
     wrong: list[str] = []
     unread: list[str] = []
     for row_id, refs in rows.items():
-        found = origin_problems(refs, repo_root, own)
+        found = origin_problems(refs, repo_root, own, pending=pending)
         wrong += [f"acceptance {row_id}: origin {why}" for why in found.invalid]
         unread += [
             f"warning: acceptance {row_id}: origin not checked: {why}" for why in found.unread

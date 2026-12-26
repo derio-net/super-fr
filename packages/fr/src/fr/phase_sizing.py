@@ -25,7 +25,7 @@ tree for self-review, from HEAD for proportionality).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -133,18 +133,17 @@ def next_split_id(entries: Iterable[JournalEntry], plan: str | Sequence[str], nu
 def misnamed_ids(
     entries: Iterable[JournalEntry],
     prefix: Literal["phase-split", "tier"],
-    plan: str | Sequence[str],
+    known: Collection[str],
     number: int,
 ) -> list[str]:
-    """The *prefix* decisions for phase *number* that name something other than *plan*:
-    what an author who guessed the plan's id wrote (gh#2265)."""
-    tail = rf"-p{number}(?:-[1-9][0-9]*)?$"
-    written = re.compile(rf"^{prefix}-.+{tail}")
-    ours = re.compile(rf"^{prefix}-{_any(plan)}{tail}")
+    """The *prefix* decisions for phase *number* that name none of the *known* plans: what
+    an author who guessed a plan's id wrote (gh#2265). Plans of one spec share its journal,
+    so a decision that names another plan is that plan's, not a mistake."""
+    written = re.compile(rf"^{prefix}-(.+)-p{number}(?:-[1-9][0-9]*)?$")
     return [
         e.id
         for e in entries
-        if e.kind == "decision" and written.match(e.id) and not ours.match(e.id)
+        if e.kind == "decision" and (m := written.match(e.id)) and m.group(1) not in known
     ]
 
 

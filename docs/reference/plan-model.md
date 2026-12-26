@@ -75,8 +75,8 @@ through the commands, not by hand, so that the ticks, the spec's plan table and 
 cursor stay in agreement.
 
 `create` prints the plan's folder and its `plan id:`. Decisions about a phase use that id:
-`phase-split-<plan id>-p<N>` and `tier-<plan id>-p<N>`. When a decision names another id,
-self-review names both and prints the command that records the correct one.
+`phase-split-<plan id>-p<N>` and `tier-<plan id>-p<N>`. When a decision names no plan that
+exists, self-review names it and prints the command that records the correct one.
 
 Under a run on a schema-2 workflow, the spec's plan table belongs to the run's open
 planning ticket. `create --spec` then takes that ticket's identity: both `--ticket` and
