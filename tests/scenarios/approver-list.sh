@@ -117,7 +117,7 @@ forge 'w["pushes"] = [{"at": "2026-11-28T23:00:00Z", "before": "", "after": "'"$
 label approved-fr "$session" 2026-11-30T01:00:00Z
 drive
 expect_grep "created label preapproved-fr on $repo" "$out" "the label an approver needs is created"
-expect_grep "approval of PR #1080 at ${head:0:12} not recorded: .*$session is fr's own login" "$out" \
+expect_grep "approval of PR #1080 at ${head:0:12} not recorded: .*$session is not on this repo's" "$out" \
   "a session's label is not recorded, and the pass says why"
 [ "$(records)" -eq 0 ] || fail "a session's label recorded an approval"
 expect_grep "its label does not count: .*$session" "$(board)" "the board says why it does not count"
@@ -171,7 +171,7 @@ expect_grep "preapproved $repo#1080 at ${head:0:12}" "$out" "the operator's labe
 expect_grep "labels\[\]=approved-fr" "$(log)" "the driver adds its own approved-fr"
 refuse_grep "labels\[\]=preapproved-fr" "$(log)" "fr never adds preapproved-fr to a PR"
 drive
-refuse_grep "ended|not counted" "$out" "the driver's own label counts with its record"
+refuse_grep "ended|not counted" "$out" "the driver's record counts while preapproved-fr does"
 unlabel preapproved-fr
 drive
 expect_grep "ended: .*no preapproved-fr label" "$out" "the approval ends with the operator's label"

@@ -284,28 +284,35 @@ def test_an_unread_patch_id_never_ends_or_voids(settle: Settle) -> None:
     _stays_uncounted(got, "could not be read")
 
 
-# ------------------------------------------------------------- fr's own login
+# ------------------------------------------------------------- a preapproval
 
 
-def test_frs_own_label_counts_only_with_preapproval_and_a_record(settle: Settle) -> None:
+@pytest.mark.parametrize("who", ["robot", "sam", "op"])
+def test_under_a_preapproval_the_record_decides_whoever_added_the_label(
+    settle: Settle, who: str
+) -> None:
+    pre = {LABEL: (who, "11:00"), PRE: ("op", "10:30")}
+    got = settle(World(dict(pre), pushes=RuntimeError("HTTP 503")), [_record(A)])
+    assert got.verdict == got.judged == Approved(A) and got.written == []
+    moved = [_push("10:00", "", A), _push("11:30", A, B)]
+    void = settle(World(dict(pre), moved, B, ids={A: "p1", B: "p2"}), [_record(A)])
+    assert void.judged == Void(A) and ("labels", [], [LABEL]) in void.world.writes
+
+
+def test_a_preapproval_without_a_record_or_an_approver_proves_nothing(settle: Settle) -> None:
     pre = {LABEL: ("robot", "11:00"), PRE: ("op", "10:30")}
-    got = settle(World(dict(pre)), [_record(A)])
-    assert got.verdict == Approved(A) and got.written == []
-    _stays_uncounted(settle(World(dict(pre))), "robot", "recorded")  # nothing the driver approved
+    _stays_uncounted(settle(World(dict(pre))), "robot", "approvers")
     _ends(settle(World({LABEL: ("robot", "11:00")}), [_record(A)]), "robot", PRE)
     _ends(settle(World({**pre, PRE: ("sam", "10:30")}), [_record(A)]), "sam", PRE)
 
 
-def test_a_push_after_frs_own_approval_is_a_void(settle: Settle) -> None:
-    moved = [_push("10:00", "", A), _push("11:30", A, B)]
+def test_an_unread_preapproval_ends_no_record(settle: Settle) -> None:
+    class Unread(World):
+        def repo_permission(self, repo: str, login: str) -> str:
+            raise RuntimeError("HTTP 403")
+
     pre = {LABEL: ("robot", "11:00"), PRE: ("op", "10:30")}
-    got = settle(World(pre, moved, B, ids={A: "p1", B: "p2"}), [_record(A)])
-    assert got.judged == Void(A) and ("labels", [], [LABEL]) in got.world.writes
-
-
-def test_frs_own_login_on_the_list_is_an_approver(settle: Settle) -> None:
-    got = settle(World({LABEL: ("robot", "11:00")}), approvers=["robot"])
-    assert got.verdict == Approved(A)
+    _stays_uncounted(settle(Unread(pre), [_record(A)]), "robot", "HTTP 403")
 
 
 # ------------------------------------------------------------- the rest

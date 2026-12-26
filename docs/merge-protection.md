@@ -506,11 +506,12 @@ pr_authors: [your-login, sessions-login]
 
 In a repo with the list, an `approved-fr` label counts only when the login that added it last is
 on the list and has write access. fr checks this on every pass, also for an approval it recorded
-before. When the label does not count, fr leaves it on the pull request, ends the recorded
-approval, and says why. When fr cannot read who added the label or which commit was labelled, the
-approval does not count on that pass, and fr reads it again on the next one. fr compares logins
-without case. An empty list, or one that is not a list of names, makes the file invalid. fr then
-merges nothing in that repo and says why.
+before. The one exception is an approval that you ask for in advance, below. When the label does
+not count, fr leaves it on the pull request, ends the recorded approval, and says why. When fr
+cannot read who added the label or which commit was labelled, the approval does not count on that
+pass, and fr reads it again on the next one. fr compares logins without case. An empty list, or
+one that is not a list of names, makes the file invalid. fr then merges nothing in that repo and
+says why.
 
 ### Set up two logins
 
@@ -537,22 +538,13 @@ list. Do not put the sessions' login on it.
 fr itself approves a pull request only when you ask for it in advance, with `fr triage queue add
 --preapproved`. In a repo with the list that also needs a `preapproved-fr` label that a login on
 the list added last. fr creates this label in the repo and never adds it to a pull request. While
-the label counts, the driver approves each green head and adds `approved-fr` with its own login.
-When you remove `preapproved-fr`, that approval ends on the next pass, as long as the driver's
-login is not on the list. When another login's `approved-fr` is on the pull request, the driver
-replaces it once per head. If such a label comes back at the same head, the driver leaves it, says
-so and approves nothing there. An approver then removes the label. This also stops two drivers
-with different logins from replacing each other's label again and again.
+the label counts, the driver checks and approves each green head, and adds `approved-fr` when it is
+not on yet. Such a recorded approval counts whoever added `approved-fr`. When you remove
+`preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
 
-On what was last collected, no page shows an approval the driver would not count, but a page can
-show less:
-
-- Only the pages that the driver writes show the driver's own approval as counted. On a page you
-  draw, or in `fr triage queue list`, that label reads as not counted, and the text says that it is
-  the driver's to judge.
-- After a later push, also a clean merge of the default branch, a page you draw shows the label as
-  not counted, because it compares no diff. The driver's pages use the diffs that its last pass
-  compared. If that pass did not read the repo, they show the label as not counted too.
+After a later push, also a clean merge of the default branch, a page you draw does not show the
+approval as counted, because it compares no diff. The driver's pages use the diffs that its last
+pass compared. If that pass did not read the repo, they do not show it as counted either.
 
 ### What the list does not stop
 

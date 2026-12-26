@@ -182,8 +182,7 @@ def read_board(
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
     *driver_ids*, given only by the driver on the pages it writes, are the diffs its pass
-    compared, by repo: only there may a label be the driver's own (`TrustReader.drives`).
-    Never raises."""
+    compared, by repo. Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
              if e.pr.state == "OPEN"]  # fmt: skip
@@ -239,9 +238,7 @@ def _approvals(
     ) -> ApprovalVerdict:
         forge = forge_of(pr.repo)
         approvers = facts.config_for(pr.repo).approvers
-        reader = trust.setdefault(pr.repo, TrustReader(
-            forge, pr.repo, approvers=approvers, drives=driver_ids is not None,
-        ))  # fmt: skip
+        reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo, approvers=approvers))
         ids = (driver_ids or {}).get(pr.repo) if approvers is not None else None
         judged = judge_label(
             events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits

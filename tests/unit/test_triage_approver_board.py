@@ -36,15 +36,12 @@ KEY = "operator#7"
 PRE = "preapproved-fr"
 
 
-class OwnForge(Forge):
-    """`approved-fr` added by *adder*, `preapproved-fr` by the approver; fr acts as `robot`."""
+class PreapprovedForge(Forge):
+    """`approved-fr` added by *adder*, `preapproved-fr` by the approver."""
 
     def label_events(self, repo: str, number: int) -> list[dict[str, str]]:
         (event,) = super().label_events(repo, number)
         return [event, {**event, "label": PRE, "actor": "alice"}]
-
-    def viewer_login(self) -> str:
-        return "robot"
 
 
 def _listed(f: Facts, approvers: list[str] | None = ["alice"]) -> Facts:  # noqa: B006
@@ -181,19 +178,10 @@ def test_without_a_list_nothing_new_is_read_or_shown() -> None:
     assert _card(f, jd, reads).readiness.kind == "merges-next"
 
 
-@pytest.mark.parametrize("adder", ["robot", "operator"], ids=["driver", "who-collected"])
-def test_only_the_drivers_own_page_counts_the_label_the_driver_added(adder: str) -> None:
-    """The facts' viewer (`operator`) ran collect; it need not be the login the driver uses."""
+def test_every_page_counts_a_recorded_preapproval() -> None:
     f, jd = _world(labels=[LABEL, PRE], events=[_APPROVAL])
-    f = _listed(f)
-    page = _read(f, jd, OwnForge(adder=adder))[0].approvals["x"]
-    assert isinstance(page, Unlabelled) and adder in page.why
-    assert "the driver's to judge" in page.why
-    drivers = _read(f, jd, OwnForge(adder=adder), driver_ids={})[0].approvals["x"]
-    if adder == "robot":
-        assert drivers == Approved("sha-20")
-    else:
-        assert isinstance(drivers, Unlabelled) and "is not on this repo's" in drivers.why
+    page = _read(_listed(f), jd, PreapprovedForge(adder="robot"))[0].approvals["x"]
+    assert page == Approved("sha-20")
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["clean-merge", "another-diff"])

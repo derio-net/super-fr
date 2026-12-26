@@ -445,7 +445,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     acts on it while the pull request carries a `preapproved-fr` label that a login on the list
     added last. Until then it approves nothing and says why. When that label goes, the approval
     ends on the next pass. An `approved-fr` label that does not count does not stop the driver: it
-    makes its own checks, then puts its own label in that one's place, once per head. The login the
+    makes its own checks and records its approval, and leaves the label as it is. The login the
     driver runs as must [not be on the list](../merge-protection.md#set-up-two-logins).
     With `--preapproved`, the driver adds `approved-fr` itself at each head whose checks are
     green and that does not conflict, while you are an allowed author, the login fr acts as

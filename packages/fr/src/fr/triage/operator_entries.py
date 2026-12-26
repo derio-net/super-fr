@@ -9,7 +9,6 @@ queue writers are its `ports` (`fr.triage.wave_driver_ports.DriverPorts`, spec
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any, Final
@@ -38,7 +37,6 @@ from fr.triage.batch_drive import (
 )
 from fr.triage.batch_drive_types import EXPORT_PREFIX, Action, LivePr
 from fr.triage.errors import TriageError
-from fr.triage.logins import matches, record_is_bot
 from fr.triage.model import (
     BatchEvent,
     ConflictEvent,
@@ -246,39 +244,27 @@ PREAPPROVAL_MARKER = "<!-- fr-queue:preapproved"
 PR itself (R13), naming the head and patch-id it approved."""
 
 
-_REPLACED = re.compile(re.escape(PREAPPROVAL_MARKER) + r" head=(?P<head>\S+) .*\breplaced -->")
-
-
 def preapproval_comment(
     head: str, patch_id: str, by: str, command: str, *,
-    listed: bool = False, own_listed: bool = False, replaced: bool = False,
+    listed: bool = False, own_listed: bool = False, on: bool = False,
 ) -> str:  # fmt: skip
     """The audit comment of one driver approval of a preapproved PR (R13). *listed*: the repo has
     an `approvers:` list, so the approval also needs their `preapproved-fr` label; *own_listed*:
-    fr's own login is on it, so its label counts without that one too. *replaced*: fr's label took
-    the place of another login's, which the marker records (`_replaced_at`)."""
+    fr's own login is on it, so its label counts without that one too. *on*: `approved-fr` was on
+    the PR already, so fr adds none."""
     stays = "it stays added" + (" and its `preapproved-fr` label counts" if listed else "")
     own = (
         " The login that added it is on this repo's `approvers:` list, so the label counts by "
         "itself: to take this approval back, remove `approved-fr` too."
-        if own_listed else ""
+        if own_listed and not on else ""
     )  # fmt: skip
+    did = "approved this PR" if on else "added `approved-fr`"
     return (
-        f"{PREAPPROVAL_MARKER} head={head} patch-id={patch_id}{' replaced' * replaced} -->\n"
-        f"fr added `approved-fr` at head `{head}` (patch-id `{patch_id}`): {by} added this PR "
+        f"{PREAPPROVAL_MARKER} head={head} patch-id={patch_id} -->\n"
+        f"fr {did} at head `{head}` (patch-id `{patch_id}`): {by} added this PR "
         "to the wave merge queue with `fr triage queue add --preapproved`, its own checks are "
         "green and it does not conflict. Any later green head is approved the same way while "
         f"{stays}; `{command}` ends it.{own}"
-    )
-
-
-def _replaced_at(client: Any, repo: str, n: int, head: str, own: str) -> bool:
-    """Whether *own*, the login fr acts as, already put its label in another login's place on PR
-    *n* at *head*, by the comment it leaves there: it outlives the pass and the driver."""
-    return any(
-        m["head"] == head and matches(str(c.get("author") or ""), record_is_bot(c), [own])
-        for c in client.list_issue_comments(repo, n)
-        if (m := _REPLACED.match(str(c.get("body") or "")))
     )
 
 
@@ -319,17 +305,14 @@ def _preapprove(
     In a repo with an `approvers:` list this needs a `preapproved-fr` label one of them added
     last: without it nothing is written. An `approved-fr` already on the PR that does not count
     by *events*, its approval events, stops nothing there: the driver makes its own checks and
-    puts its own label in its place, once per head: another driver may be doing the same, so a
-    label that comes back is left alone and said. One it cannot judge this pass waits."""
+    records its approval, which counts whoever added the label. It takes no label off."""
     from fr.labels import APPROVED_FR
     from fr.triage.approval import _labels_off
     from fr.triage.approval_labels import ensure_approval_label
     from fr.triage.label_trust import (
-        OwnLabel,
         Trusted,
         Uncounted,
-        approval_adder,
-        own_approves,
+        is_approver,
         preapproval,
         self_trusted,
     )
@@ -352,9 +335,8 @@ def _preapprove(
         return view
     if on:
         now = judge_label(events, n, head, labels, driver._patch_id_of(facts, repo), trust)
-        if not isinstance(now.verdict, Unlabelled) or not now.told:
+        if not isinstance(now.verdict, Unlabelled):
             return view
-    replaces = on and not isinstance(approval_adder(trust, n, APPROVED_FR.name), OwnLabel)
     base, default = str(view.get("base_ref") or ""), driver._fetched_reader(repo).default_branch()
     why = (
         f"its base {base!r} is not the default branch {default!r}" if base != default
@@ -372,24 +354,6 @@ def _preapprove(
             f"{repo}#{n} is preapproved but not approved at {head[:12]}: {why}",
         )
         return view
-    client = driver.client(facts, repo)
-    if replaces and isinstance(own := trust.own_login(), str):
-        try:
-            again = _replaced_at(client, repo, n, head, own)
-        except Exception as exc:  # noqa: BLE001 — unread: it may have, so nothing is written
-            driver._queue_again.add(repo)
-            driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0comments",
-                                f"{repo}#{n} not preapproved this pass: its comments could not "
-                                f"be read: {exc}")  # fmt: skip
-            return view
-        if again:
-            driver._report_once(
-                f"preapprove\0{repo}\0{n}\0{head}\0replaced",
-                f"{repo}#{n} is not approved at {head[:12]}: fr replaced another login's "
-                f"{APPROVED_FR.name} label there once and such a label is back. fr leaves it: "
-                "an approver removes it, or takes the PR out of the other driver's queue",
-            )
-            return view
     patch_id = driver._patch_id_of(facts, repo)(n, head)
     if not patch_id:
         driver._report_once(f"preapprove\0{repo}\0{n}\0{head}\0patch-id",
@@ -400,6 +364,7 @@ def _preapprove(
     if not driver.yes:
         driver.ports.say(f"would preapprove {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]})")
         return view
+    client = driver.client(facts, repo)
     for kind, off in (
         ("labels", _labels_off(client, repo)),
         ("comments", _comments_off(client, repo)),
@@ -418,17 +383,12 @@ def _preapprove(
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
     client.comment_pr(repo, n, preapproval_comment(
-        head, patch_id, by, command, listed=listed, own_listed=own_approves(trust),
-        replaced=replaces,
+        head, patch_id, by, command, listed=listed, own_listed=is_approver(trust, mine.login),
+        on=on,
     ))  # fmt: skip
     record(head, patch_id)
-    label = frozenset({APPROVED_FR.name})
-    if replaces or not on:
-        if on:  # another login's: a label that is on cannot be added again
-            client.edit_issue_labels(repo, n, add=frozenset(), remove=label)
-        client.edit_issue_labels(repo, n, add=label, remove=frozenset())
-        if listed:
-            trust.added_by_fr(n, APPROVED_FR.name, driver.ports.now().isoformat())
+    if not on:
+        client.edit_issue_labels(repo, n, add=frozenset({APPROVED_FR.name}), remove=frozenset())
     driver.ports.say(
         f"preapproved {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]}), added by {by}"
     )
