@@ -260,3 +260,9 @@ CI failed on a scenario that pins the agents version, on a page test that read t
 suite's own clone and forge, and on a warning in a single-pass drive. The warning also
 said that an approval waits where a first approval is recorded; it now says that an
 approval that needs the diff waits. CI is green at 144472e0b2.
+
+<!-- fr:journal kind=review scope=debug id=review-renewed created=2026-12-26T20:58:06+00:00 -->
+### review-renewed · review · The head 144472e0b2 is clean, with the follow-up declaration
+
+Reviewed the commit that fixed the tests CI found, the whole diff once more, and the
+declaration that nothing is to be done by hand: no finding. d-r1 to d-r19 stay fixed.
