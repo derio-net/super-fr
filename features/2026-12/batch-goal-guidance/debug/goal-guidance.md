@@ -5,3 +5,8 @@
 ### repro-members · repro · All four member issues confirmed on main bcf91c3ff8 (11.7.9)
 
 #2264: a scratch run resolved brainstorm with origin spec:no-such-spec#R1 (exit 0, row added, step done), and fr acceptance check then exited 1 on that row; origin <own spec>#R99 also resolved and check stayed silent. #2265: fr plan create --slug 2026-12-26-pages under quiet made folder pages and plan id 2026-12-book--pages; it prints only the folder. self-review then names phase-split-2026-12-book--pages-p2. #2263 and #2266: read from the source, not run.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2263 created=2026-12-26T11:56:46+00:00 -->
+### rc-2263 · root-cause · The printed fr pr create commands omit --ticket and --revision because they predate ticketed delivery
+
+fr.run.returns.before_pr refuses an open ticketed attempt without both. fr-goal section 8 (twice), fr-debugging, and the refusals in fr/run/deliver.py show the command without them; only section 5 mentions the pair, in general terms.
