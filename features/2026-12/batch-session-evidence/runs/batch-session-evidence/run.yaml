@@ -3,7 +3,7 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -189,8 +189,12 @@ steps:
           returned: '2026-12-26T09:42:49+00:00'
           outcome: done
   plan-review:
-    state: running
-    at: '2026-12-26T09:43:02+00:00'
+    state: done
+    at: '2026-12-26T09:44:22+00:00'
+    exit: 0
+    stdout: "[warn] plan label 'plan:2026-12-batch-session-evidence--session-evidence'\
+      \ is 53 \nchars (>50); it will be truncated + hashed for GitHub. Consider a\
+      \ shorter slug \n(rework suffixes push long slugs over).\n"
     units:
       step/plan-review:
         attempts:
@@ -235,6 +239,10 @@ steps:
             predecessor: 2d2ec2cde924cb82af157e47b6acad91c066b634a175639084c29f4d0c378f30
             revision: 4bcd9ec28d8eab8143c0ac3ad7604ab39af22973cecbf419d67342b9bb603897
             transitions: []
+            receipt: 29580af5da68eec42b190824bcf1b3ea7b675771cc81fc472bc8a6dfac4a0f09
+            results: {}
+          returned: '2026-12-26T09:44:22+00:00'
+          outcome: done
   implement:
     state: pending
     members:
