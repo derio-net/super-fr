@@ -119,6 +119,19 @@ class Session:
         handed.update(agentId=agent, timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
         self._append(self._child(agent), handback, handed)
 
+    def call(self, agent: str, tool: str, given: dict, *, at: str | None = None) -> None:
+        """A tool call of `agent` itself, in the turn it is in."""
+        when = at or stamp()
+        call = copy.deepcopy(_HANDBACK)
+        call["message"]["content"][0].update(id=self._id("toolu"), name=tool, input=given)
+        call["message"]["stop_reason"] = "tool_use"
+        call.update(agentId=agent, timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
+        self._append(self._child(agent), call)
+
+    def lose(self, agent: str) -> None:
+        """`agent`'s own transcript is gone; what the orchestrator's stream says of it stays."""
+        self._child(agent).unlink()
+
     def resume(self, agent: str, message: str, *, at: str | None = None) -> None:
         when = at or stamp()
         send = copy.deepcopy(_SEND)

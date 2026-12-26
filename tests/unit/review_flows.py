@@ -197,6 +197,23 @@ class Flow:
         self.session.operator(f"Request {rid}: what now?", f"{option} {rid}", at=at)
         return rid
 
+    def move_to(self, session: str, monkeypatch: Any) -> Any:
+        """The run goes on in another session; the one it was in."""
+        before = self.session
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+        self.session = sessions.Session(Path.home(), session)
+        return before
+
+    def advance(self, *args: str) -> Any:
+        return self.cli("run", "advance", self.run, *args)
+
+    def restart_debug(self) -> None:
+        """`fr run reshape --reopen-debug`, and the debug step returned again."""
+        assert self.kind == "debug"
+        out = self.cli("run", "reshape", "r", "--reopen-debug", "--yes")
+        assert out.exit_code == 0, out.output
+        _debug_done(self.repo, self.cli)
+
     def journal(self) -> list[Any]:
         """The review's own journal."""
         from fr.journal.model import parse_journal
@@ -335,11 +352,10 @@ def _phase(tmp_path: Path, implementer: str | None = None) -> Flow:
 def _debug(tmp_path: Path, monkeypatch: Any, shape: str | None = None) -> Flow:
     from fr.artifacts.layout import repo_rel
     from fr.journal.model import append_journal_entry
-    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
 
     from tests.unit.shipped_env import defaults_root
     from tests.unit.test_fr_debugging_shape import _entry
-    from tests.unit.test_run_cli import _brief_of, _repo, _write_shape
+    from tests.unit.test_run_cli import _repo, _write_shape
     from tests.unit.test_solo_debug import SHAPE
 
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
@@ -347,29 +363,37 @@ def _debug(tmp_path: Path, monkeypatch: Any, shape: str | None = None) -> Flow:
     _write_shape(shipped, "fr-debugging", shape or SHAPE)
     monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
     cli = _cli(root, shipped)
-
-    def ok(*args: str) -> str:
-        out = cli(*args)
-        assert out.exit_code == 0, (out.output, out.exception)
-        return str(out.output)
-
-    ok("run", "start", "fr-debugging", "--branch", "b", "--run-id", "r")
-    ticket = _brief_of(ok("run", "advance", "r"))["unit"]["ticket"]
+    out = cli("run", "start", "fr-debugging", "--branch", "b", "--run-id", "r")
+    assert out.exit_code == 0, (out.output, out.exception)
     journal = repo_rel("journal-debug", "bug")
     append_journal_entry(root / journal, "bug", _entry("root-cause", "cause"))
     commit(root, {"src/app.py": "app = 1\n"}, "the fix")
+    _debug_done(root, cli)
+    out = cli("run", "advance", "r")
+    assert out.exit_code == 0, (out.output, out.exception)
+    return Flow("debug", root, shipped, cli, "review", None, "d-r1")
+
+
+def _debug_done(root: Path, cli: Callable[..., Any]) -> None:
+    """The run's `debug` step issued and returned with its record."""
+    from fr.artifacts.layout import repo_rel
+    from fr.record.model import RECORD_SCHEMA_VERSION, record_path
+
+    from tests.unit.test_run_cli import _brief_of
+
+    out = cli("run", "advance", "r")
+    assert out.exit_code == 0, (out.output, out.exception)
     fields = {
         "schema_version": RECORD_SCHEMA_VERSION,
         "run": "r",
         "step": "debug",
-        "ticket": ticket,
+        "ticket": _brief_of(str(out.output))["unit"]["ticket"],
         "outcome": "done",
-        "emitted": {"debug": journal},
+        "emitted": {"debug": repo_rel("journal-debug", "bug")},
         "followup": {"schema_version": 1, "none": "Nothing to follow up"},
     }
     path = record_path(root, "r", "debug")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(fields))
-    ok("run", "resolve", "r", "--step", "debug", "--record", str(path), "--no-advance")
-    ok("run", "advance", "r")
-    return Flow("debug", root, shipped, cli, "review", None, "d-r1")
+    out = cli("run", "resolve", "r", "--step", "debug", "--record", str(path), "--no-advance")
+    assert out.exit_code == 0, (out.output, out.exception)

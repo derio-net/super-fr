@@ -237,12 +237,17 @@ def implementers(state: RunState, key: str, target: EvidenceTarget) -> set[str]:
     reviewers by construction. One reading, for a reviewer and a checker (R10)."""
     phase = target.phase
     if phase is None:
-        record = state.steps.get("debug") if target.scope == "debug" else None
-        return (
-            {a.agent for a in units.attempts(record, "step/debug") if a.agent}
-            if record is not None
-            else set()
-        )
+        if target.scope != "debug":
+            return set()
+        # A debug restart moves the step that wrote the earlier fix to `reshape_history`.
+        stages = (state.steps, *(h.steps for h in state.reshape_history or ()))
+        return {
+            a.agent
+            for steps in stages
+            if "debug" in steps
+            for a in units.attempts(steps["debug"], "step/debug")
+            if a.agent
+        }
     return {
         a.agent
         for owner, record in state.steps.items()
@@ -263,6 +268,7 @@ WhoCase = Literal[
     "implementer",
     "not-a-reviewer",
     "busy",
+    "wrote",
 ]
 
 
@@ -308,7 +314,13 @@ def who_counts_refusal(case: WhoCase, agent: str, *, check: bool, detail: str = 
         return (
             f"{agent}: it was resumed, and only a first reviewer or an earlier checker of this "
             f"review may be resumed to check a fix (never an agent sent to write it: one "
-            f"first dispatched after the review's first finding came back counts as that). {fresh}"
+            f"first dispatched after the review's first finding came back counts as that). "
+            f"{detail}{fresh}"
+        )
+    if case == "wrote":
+        return (
+            f"{agent}: it was resumed, and between the review and the opening of the round it "
+            f"made {detail}, so it may have written the fix. {fresh}"
         )
     return (
         f"{agent}: it did something between its last answer as reviewer or checker and the "
@@ -332,9 +344,11 @@ def who_counts(harness: str | None, *, check: bool) -> str:
     elif harness in RESUME_READABLE:
         checks = (
             "A fix check counts a fresh agent dispatched after the round opened, or a first "
-            "reviewer or earlier checker of this review resumed after it opened, with nothing "
-            "done since its last answer; never the phase's implementer, a phase executor or "
-            "an agent sent to write the fix."
+            "reviewer or earlier checker of this review resumed after it opened, that did "
+            "nothing since its last answer and only read files and ran read-only commands since "
+            "the review opened (after a test run, a script or an edit it counts no more: "
+            "dispatch a fresh agent); never the phase's implementer, a phase executor or an "
+            "agent sent to write the fix."
         )
     else:
         checks = (
@@ -389,9 +403,12 @@ def check_returned_findings(
     orchestrator's notes take ids outside the reviewer grammars. Where fr cannot
     read the session, or the named reviewer's return, the check is noted
     `unobserved=reviewer-return` and warned, never silently skipped."""
+    from fr.run.check_block import has_check
     from fr.run.review_return import (
+        FENCE,
         ReviewFindingsBlockError,
         id_grammar_for,
+        last_block,
         owned_id_grammars,
         parse_review_findings,
         unreturned_problem,
@@ -412,13 +429,36 @@ def check_returned_findings(
         named = reviewer is not None and d.agent_id == reviewer
         # A reviewer resumed to check a fix answered again (spec
         # 2026-12-batch-review-convergence R12): what it returned before still counts.
-        for text in earlier.get(d.agent_id, ()):
+        before = earlier.get(d.agent_id, [])
+        if before is None:
+            unreadable = True
+        for text in before or ():
             try:
                 kept = parse_review_findings(text, id_re=id_re, id_hint=id_hint) or []
             except ReviewFindingsBlockError:
                 kept = []
             for fid, scope, _summary in kept:
                 returned.setdefault(fid, (scope, d.agent_id))
+        # What an earlier check raised in a block fr cannot parse is not lost.
+        for text in standing_checks([*(before or ()), d.returned or ""]):
+            if text == d.returned:
+                continue  # judged below
+            try:
+                parse_review_findings(text, id_re=id_re, id_hint=id_hint)
+            except ReviewFindingsBlockError as e:
+                problems.append(f"{d.agent_id}: {e}")
+                malformed = True
+        if (
+            named
+            and before is not None
+            and has_check(d.returned or "")
+            and all(has_check(t) or last_block(t, FENCE) is None for t in before)
+        ):
+            problems.append(
+                f"reviewer {d.agent_id} only checked a fix, and a check reads no more than "
+                "that change — name the agent that reviewed the whole, or dispatch a fresh "
+                "reviewer"
+            )
         if d.returned is None:
             unreadable = True
             if named:
@@ -432,7 +472,7 @@ def check_returned_findings(
         except ReviewFindingsBlockError as e:
             # An unnamed child whose block is well-formed in ANOTHER target's grammar
             # reviewed something else (a phase, the fix, the spec): not this review's.
-            if not named and _foreign_block(d.returned, id_re):
+            if not named and not has_check(d.returned) and _foreign_block(d.returned, id_re):
                 warn(
                     Say(
                         f"[yellow]{key}: child {d.agent_id} returned a review-findings "
@@ -588,11 +628,31 @@ def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
     return False
 
 
+def standing_checks(texts: list[str]) -> list[str]:
+    """Of one agent's answers, oldest first, those that check a fix: the newest per round, for
+    a checker sent back to a round answers it again. One whose block fr cannot parse names no
+    round; the next check supersedes it."""
+    from fr.run.check_block import FixCheckBlockError, has_check, parse_fix_check
+
+    standing: dict[tuple[str, str] | None, str] = {}
+    for text in texts:
+        if not has_check(text):
+            continue
+        try:
+            block = parse_fix_check(text)
+        except FixCheckBlockError:
+            block = None
+        standing.pop(None, None)
+        standing[(block.start[:7], block.end[:7]) if block is not None else None] = text
+    return list(standing.values())
+
+
 def earlier_answers(
     since: str | None, dispatched: list[ChildDispatch] | None
-) -> dict[str, list[str]]:
+) -> dict[str, list[str] | None]:
     """Each child's answers since `since` before its last one (`returned`), where the session
-    can be read: a reviewer resumed to check a fix answered more than once."""
+    can be read: a reviewer resumed to check a fix answered more than once. None for a child
+    whose own transcript cannot be read."""
     from fr.run.observed import observed_session
     from fr.run.telemetry import parse_timestamp
 
@@ -600,11 +660,13 @@ def earlier_answers(
     view = observed_session(os.environ) if start is not None and dispatched else None
     if view is None or start is None:
         return {}
-    found: dict[str, list[str]] = {}
+    found: dict[str, list[str] | None] = {}
     for d in dispatched or ():
-        texts = [a.text for a in view.answers(d.agent_id, start) or ()]
-        if len(texts) > 1:
-            found[d.agent_id] = texts[:-1]
+        answers = view.answers(d.agent_id, start)
+        if answers is None:
+            found[d.agent_id] = None
+        elif len(answers) > 1:
+            found[d.agent_id] = [a.text for a in answers[:-1]]
     return found
 
 
