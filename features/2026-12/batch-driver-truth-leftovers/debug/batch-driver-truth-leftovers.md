@@ -235,3 +235,8 @@ local_ci_none and gitseam match git's English words, and gitseam did not ask for
 ### d-r18-resolved · finding [fixed] · resolves d-r18: Under a translated git the board notes a failure where there is no clone
 
 9478d0213d: every git of gitseam runs with LANGUAGE=C, which changes its messages alone.
+
+<!-- fr:journal kind=finding scope=debug id=d-r19 created=2026-12-26T19:54:18+00:00 state=open review_scope=in -->
+### d-r19 · finding [open] (reviewer: in scope) · A branch name that is not UTF-8 crashes the scan for broken refs
+
+broken_tracking_refs decoded every tracking ref strictly, in a healthy clone whose default is not main and which has no origin/HEAD, where main works.
