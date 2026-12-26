@@ -319,6 +319,8 @@ steps:
             transitions: []
           harness: omp
           session: 3e2f350b-3112-4e44-8146-85750899ff8b
+          returned: '2026-12-26T19:53:53+00:00'
+          outcome: abandoned
   deliver:
     state: pending
 execution:
