@@ -86,9 +86,9 @@ state:
       ticked_at: '2026-12-26T11:30:07+00:00'
       note: 'The operator chose to leave this out of the pull request (journal: renderer-script-missing-semicolon-resolved-2).'
     P3.T2.S3:
-      state: ' '
-      ticked_at: null
-      note: null
+      state: '-'
+      ticked_at: '2026-12-26T11:30:22+00:00'
+      note: 'The operator chose to leave this out of the pull request (journal: renderer-script-missing-semicolon-resolved-2).'
   completion:
     at: null
     note: null
