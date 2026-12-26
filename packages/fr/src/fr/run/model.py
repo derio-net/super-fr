@@ -78,11 +78,18 @@ dispatch is never coming back", recorded while the step itself goes back to
 
 
 class Transition(BaseModel):
-    """The predecessor of a change made by the holder, never a new issue."""
+    """The predecessor of a change made by the holder, never a new issue.
+
+    `fix-check` opens a round of a held review over a fix (spec
+    2026-12-batch-review-convergence R1): `round`, `from`, `to` (commits), `tree` (the code
+    tree at `to`), `findings`, `opened`, `session`. `fix-checked` records the answer fr read
+    for it: `round`, `checker`, `answers`. Run version 15 (`fr.artifacts.run_fix_check`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     predecessor: str
-    event: Literal["claim", "evidence", "human", "plan-table", "journal"]
+    event: Literal[
+        "claim", "evidence", "human", "plan-table", "journal", "fix-check", "fix-checked"
+    ]
     results: dict[str, str]
 
 
@@ -125,7 +132,43 @@ class Ticket(BaseModel):
         )
 
     def product_changed(self, tree: str) -> bool:
-        return tree != self.code_tree and self.pins_product
+        return tree != self.checked_tree and self.pins_product
+
+    @property
+    def answered_rounds(self) -> tuple[tuple[Transition, Transition], ...]:
+        """Each answered fix check: the (last) `fix-check` of its round and its `fix-checked`."""
+        opened: dict[str, Transition] = {}
+        answered: list[tuple[Transition, Transition]] = []
+        for change in self.transitions:
+            number = change.results.get("round", "")
+            if change.event == "fix-check":
+                opened[number] = change
+            elif change.event == "fix-checked" and number in opened:
+                answered.append((opened.pop(number), change))
+        return tuple(answered)
+
+    @property
+    def pending_round(self) -> Transition | None:
+        """The round opened and not answered yet, if any (the last `fix-check` of it)."""
+        pending: Transition | None = None
+        for change in self.transitions:
+            if change.event == "fix-check":
+                pending = change
+            elif change.event == "fix-checked":
+                pending = None
+        return pending
+
+    @property
+    def checked_head(self) -> str:
+        """The commit the last answered fix check ended at, else the issued one."""
+        answered = self.answered_rounds
+        return answered[-1][0].results["to"] if answered else self.product_head
+
+    @property
+    def checked_tree(self) -> str:
+        """The code tree of `checked_head`: what the review and its checks covered."""
+        answered = self.answered_rounds
+        return answered[-1][0].results["tree"] if answered else self.code_tree
 
     @property
     def expected_inputs(self) -> dict[str, str]:

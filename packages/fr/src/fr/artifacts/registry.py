@@ -668,7 +668,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `fr.artifacts.run_omp_harness`. The set the field validates against grew, which an
             # older fr reads as a validation error; the stamp makes it say "newer fr; upgrade".
             # 14: solo stops, handoffs and reshape history (`fr.artifacts.run_solo`).
-            current_version=14,
+            # 15: a held review's ticket records fix checks (`fix-check`, `fix-checked`, spec
+            # 2026-12-batch-review-convergence R18), migration `fr.artifacts.run_fix_check`,
+            # stamp only; the seal of a held ticket does not cover the stamp.
+            current_version=15,
             locator=repo_glob("run", "*.yaml"),
             clean=("run",),
             stamp="`schema_version` in the run yaml",

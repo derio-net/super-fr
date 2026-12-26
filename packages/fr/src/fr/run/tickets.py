@@ -106,8 +106,15 @@ def ticket_id(
     return digest((repo, feature, run, owner, key, number, predecessor, contract))
 
 
+SEALED_STAMP = 14
+"""The `schema_version` every seal is computed under, whatever the cursor's own stamp: the
+version tickets first appeared in. A stamp-only migration moves the stamp and nothing a
+held ticket was issued over, so the seal of a review held across it still verifies (spec
+2026-12-batch-review-convergence R18)."""
+
+
 def cursor_digest(state: RunState) -> str:
-    return digest(dump_run_state(state))
+    return digest(dump_run_state(state.model_copy(update={"schema_version": SEALED_STAMP})))
 
 
 def replace(state: RunState, key: str, attempt: Attempt) -> RunState:

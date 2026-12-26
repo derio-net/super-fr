@@ -203,8 +203,9 @@ def _at_cutover(view: ArtifactView, pin: str, pr: PullRequest) -> PlanlessDebug 
 
 
 def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
-    """The product heads a schema-2 debug run was reviewed and delivered at, in that order;
-    none for any other run."""
+    """The product heads a schema-2 debug run was reviewed (its checked commit, spec
+    2026-12-batch-review-convergence R1) and delivered at, in that order; none for any other
+    run."""
     from fr.run.followup import is_debug
     from fr.run.model import RunState
     from fr.run.units import attempts
@@ -217,7 +218,7 @@ def _proven_heads(doc: Mapping[str, Any]) -> list[str]:
         return []
     last = [attempts(state.steps[s], f"step/{s}")[-1:] for s in ("review", DELIVER)
             if s in state.steps]  # fmt: skip
-    return [a.ticket.product_head for found in last for a in found if a.ticket]
+    return [a.ticket.checked_head for found in last for a in found if a.ticket]
 
 
 def _covers(checkout: Checkout, proven: str, head: str) -> bool | None:
