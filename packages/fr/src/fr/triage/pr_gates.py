@@ -71,6 +71,10 @@ def gate_actions(
             # the ops unreadable, every ops-post instance may be one (l-errors-r4)
             continue
         mine = [r for r in rows if r.gate == gate]
+        before = [r.id for r in mine if r.walked_before]
+        if before and all(r.walked or r.walked_before for r in mine):
+            out.append(_walked_before(owner, where, ledger, gate, before))
+            continue
         if mine and all(r.walked for r in mine):
             held_by = _held_by(ledger, gate)
             if held_by is not None:
@@ -88,6 +92,22 @@ def gate_actions(
                        repo=where, envs=ledger.envs, run=ledger.run)
             )  # fmt: skip
     return out + _mistyped(owner, where, ledger, mistyped)
+
+
+def _walked_before(
+    owner: str, where: str, ledger: GateLedger, gate: str, rows: list[str]
+) -> Action:
+    """The `gate-held` report of a gate whose rows read walked only by walks the PR's landing
+    already held (spec 2026-12-batch-landing-evidence R7): those count for nothing."""
+    held_by = _held_by(ledger, gate)
+    why = f" ({held_by})" if held_by else ""
+    walker = walker_command(gate, ledger.run)
+    return Action(
+        "gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: rows {', '.join(rows)} "
+        f"were walked only before the PR merged, which counts for nothing{why}; walk them "
+        f"again with `{walker}`",
+        pr=ledger.pr, gate=gate, repo=where, run=ledger.run,
+    )  # fmt: skip
 
 
 def _mistyped(owner: str, where: str, ledger: GateLedger, mistyped: dict[str, str]) -> list[Action]:

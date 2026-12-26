@@ -172,9 +172,11 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   driver keeps the answer in its state, so an edit pushed after the merge changes nothing
   the gate asks for. What that commit already holds counts for nothing: a walk, a Test Plan
   outcome or an operation's evidence recorded before the merge does not pass the gate by
-  itself, and a row marked `walked` then is not walked. Walk the gate after the merge, and
-  record the outcomes then, even when you recorded them before; an outcome recorded as owed
-  before the merge counts once you settle it after. When that commit cannot be told (the log is cut short or cannot be read,
+  itself, and a row marked `walked` then is not walked. When those rows would otherwise have
+  passed the gate, the driver says `gate-held`, once, naming them, what else is open and the
+  walker. Walk the gate after the merge, and record the outcomes then, even when you recorded
+  them before; an outcome recorded as owed before the merge counts once you settle it after.
+  When that commit cannot be told (the log is cut short or cannot be read,
   the branch did not exist yet, the merge time is unknown), the driver passes none of the pull
   request's gates and says `gate-held`, once, with the reason; walk the gate and pass it with
   `fr gate pass`. The driver only adds to the run's own rows: only a

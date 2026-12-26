@@ -233,9 +233,25 @@ def test_a_walk_and_an_outcome_the_pr_brought_hold_the_gate(
     read, actions = _held(route, landed, tmp_path)
 
     assert _passes(actions) == []
-    assert [(r.id, r.walked) for r in read.rows] == [("r-live", False)]  # status walked, no walk
+    assert [(r.id, r.walked, r.walked_before) for r in read.rows] == [("r-live", False, True)]
     lines = " ".join(read.blockers["tester"])
     assert "row r-live" in lines and "Test Plan step 1" in lines, lines
+    (held,) = actions
+    assert held.kind == "gate-held" and "before the PR merged" in held.detail, held
+    assert "r-live" in held.detail and "Test Plan step 1" in held.detail, held
+
+
+@ROUTES
+@LANDINGS
+def test_a_row_never_walked_plans_nothing(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    landed = _landed(how, quiet, tmp_path, walk=False, outcome=RAN)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)]
+    assert actions == []
 
 
 @ROUTES

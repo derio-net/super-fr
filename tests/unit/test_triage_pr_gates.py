@@ -71,6 +71,32 @@ def test_r2_the_batch_guards_hold_for_a_loose_pr() -> None:
     assert plan(_ledger("gate:devops", rows=())) == []  # a held gate with no rows
 
 
+def _before(rid: str = "row-a") -> GatedRow:
+    """A row that reads walked only by a walk its PR's landing already held."""
+    return GatedRow(rid, "tester", False, walked_before=True)
+
+
+BEFORE = {"tester": ("row row-a (tester): no walk (status walked)",)}
+
+
+def test_rows_walked_only_before_the_landing_plan_one_gate_held_naming_them() -> None:
+    ledger = _ledger("gate:tester", rows=(_before(), _walked(rid="row-b")), blockers=BEFORE)
+    for owner in ("", "b1"):
+        (action,) = pr_gates.gate_actions(owner, REPO, ledger, frozenset(), set())
+        assert (action.kind, action.batch, action.pr, action.gate) == ("gate-held", owner, 50,
+                                                                        "tester")  # fmt: skip
+        assert "row-a" in action.detail and "row-b" not in action.detail
+        assert "before the PR merged" in action.detail
+        assert BEFORE["tester"][0] in action.detail
+        assert "fr tester gate" in action.detail
+
+
+def test_a_row_never_walked_keeps_a_gate_with_rows_walked_before_silent() -> None:
+    rows = (_before(), GatedRow("row-b", "tester", False))
+    ledger = _ledger("gate:tester", rows=rows, blockers=BEFORE)
+    assert pr_gates.gate_actions("", REPO, ledger, frozenset(), set()) == []
+
+
 def test_unread_rows_plan_nothing() -> None:
     ledger = _ledger("gate:tester", rows=None)
     assert pr_gates.gate_actions("", REPO, ledger, frozenset({ISSUE}), set()) == []

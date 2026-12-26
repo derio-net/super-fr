@@ -3,3 +3,4 @@ pages:
   docs/reference/cli.md: "still true after the triage driver reads merged PRs' gates at their landing commit: no command, option or output format changed"
   docs/explainers/fr-acceptance.md: "still true after the fold gained an option the triage driver alone uses, to read a run's own fragments at the commit its PR landed with"
   docs/reference/acceptance-matrix.md: "still true after the fold gained an option the triage driver alone uses, to read a run's own fragments at the commit its PR landed with"
+  docs/ops.md: "still true after the DevOps stage reads the walks at its artifact pin through a reader it now shares with the triage driver: the stage counts the same walks as before"

@@ -590,7 +590,7 @@ def gated_rows_at(
         for r in exit_.rows
     )
     rows = tuple(
-        GatedRow(r.id, exit_.row_gates[r.id], _walked(r, evidence), tuple(r.issues))
+        _gated_row(r, exit_.row_gates[r.id], evidence)
         for r in (exit_.awaiting.get(g.id, g) for g in exit_.gated_rows)
     )
     return LedgerRead(
@@ -628,11 +628,14 @@ def _landed_feature(
         return view.of_feature(own), own, view.clean_commit(baseline.commit)
 
 
-def _walked(row: Row, evidence: Evidence | None) -> bool:
-    """`row_walked`; with *evidence*, judged only by the walks recorded after the landing."""
+def _gated_row(row: Row, gate: str, evidence: Evidence | None) -> GatedRow:
+    """*row* as the gate reads it; with *evidence*, walked only by the walks recorded after
+    the landing, and `walked_before` when what the landing held alone would walk it."""
+    walked = row_walked(row)
     if evidence is None:
-        return row_walked(row)
-    return row_walked(row, evidence.walks.get(row.id, frozenset()))
+        return GatedRow(row.id, gate, walked, tuple(row.issues))
+    after = row_walked(row, evidence.walks.get(row.id, frozenset()))
+    return GatedRow(row.id, gate, after, tuple(row.issues), walked_before=walked and not after)
 
 
 def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:

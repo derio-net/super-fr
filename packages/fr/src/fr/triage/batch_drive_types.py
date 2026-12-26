@@ -148,6 +148,9 @@ class GatedRow:
     gate: str
     walked: bool
     issues: tuple[str, ...] = ()
+    walked_before: bool = False
+    """It would read walked but for what its PR's landing already held (spec
+    2026-12-batch-landing-evidence R7): set only by a read with a landing baseline."""
 
 
 @dataclass(frozen=True)
