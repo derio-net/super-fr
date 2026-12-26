@@ -345,7 +345,7 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     same lines, and `fr triage queue list` prints them at a terminal. It changes nothing. It
     reads the state that `fr triage collect` wrote and, where they can change a line, the live
     answers that [the board reads too](fr-triage.md); what it could not read is a `note:` line
-    on stderr. It does not read the last final release or who added a pass label, so there a gated
+    on stderr. It does not read the last final release, so there a gated
     pull request can still show `waiting` when the page shows it ready. A pull
     request you added that the driver has not yet built is on the list too. Each queued pull
     request also carries one comment that starts with `<!-- fr-queue -->`. The driver edits it
@@ -866,7 +866,8 @@ driver or you) and the next action, with a link. The page and the driver read on
 the page never says "merge ready" for a pull request the driver would hold. The page works
 from the facts it collected and from live answers it reads when it is drawn: whether an approval
 label counts, whether CI failed only on cancelled jobs, whether the repo's git settings ask, and,
-for gated pull requests, the last final release and who added a pass label. It shows when the facts were collected, because the checks, an approval's diff
+for gated pull requests, the last final release. Whether a pass label counts is what `fr triage
+collect` stored. It shows when the facts were collected, because the checks, an approval's diff
 and the base branch can have moved since. A close-out or archive pull request gets the
 same lines, with its trust rule where a batch has "delivered": the rule admitted it, or this is
 why it did not.

@@ -358,6 +358,7 @@ def parse_prs(repo: str, raw: Iterable[dict[str, Any]]) -> list[tuple[PullReques
             is_draft=r["isDraft"],
             created_at=r.get("createdAt"),
             merged_at=r.get("mergedAt"),
+            updated_at=r.get("updatedAt"),
             url=r["url"],
             head_ref=r.get("headRefName") or "",
             head_oid=r.get("headRefOid") or "",
@@ -921,6 +922,9 @@ def collect_facts_counted(
     gated_unread: list[GatedUnread] = []
     passed: list[PullRequest] = []
     passed_cut: dict[str, str] = {}
+    counted_before = {  # only-operator-approves R8: a count carried while the PR is unchanged
+        (p.repo, p.number): p for p in [*previous.gated_prs, *previous.passed_prs]
+    } if previous is not None else {}  # fmt: skip
     for repo in repos:
         if repo in keep:
             continue
@@ -967,7 +971,9 @@ def collect_facts_counted(
         collected.append(repo)
         comment_facts.update(repo_comments)
         closed_hits.extend(_closed_in_progress(forge, repo, scope, trusted, issue_limit, warnings))
-        gated_found, gated_miss, passed_found, cut = _gated_prs(forge, repo, pr_limit, warnings)
+        gated_found, gated_miss, passed_found, cut = _gated_prs(
+            forge, repo, pr_limit, warnings, counted_before
+        )
         gated.extend(gated_found)
         passed.extend(passed_found)
         gated_unread.extend(gated_miss)
@@ -1196,8 +1202,9 @@ def collect_facts_counted(
     in_facts = {(p.repo, p.number) for p in [*linked_prs_all(out), *unlinked, *batch_prs]}
     judged_prs = [p for p in judged_prs if (p.repo, p.number) not in in_facts]
     every = [*linked_prs_all(out), *unlinked, *batch_prs, *judged_prs]
+    counted_now = {(p.repo, p.number): p for p in [*gated, *passed]}
     ledger = _ledger_reads(
-        forge, every, ledger_branches, collected, cursor_at, known_labels or {}, keep
+        forge, every, ledger_branches, collected, cursor_at, known_labels or {}, keep, counted_now
     )
     if ledger:
         out = [i.model_copy(update={"prs": [ledger.get((p.repo, p.number), p) for p in i.prs]})
@@ -1279,7 +1286,11 @@ def _gate_label_names(forge: Forge, repo: str) -> tuple[list[str], list[str]]:
 
 
 def _gated_prs(
-    forge: Forge, repo: str, limit: int, warnings: list[Truncation]
+    forge: Forge,
+    repo: str,
+    limit: int,
+    warnings: list[Truncation],
+    known: Mapping[tuple[str, int], PullRequest],
 ) -> tuple[list[PullRequest], list[GatedUnread], list[PullRequest], str | None]:
     """The merged PRs of *repo* still holding a gate (gate-backfill §I): one read per gate
     label, a PR holding both kept once, only those `release_holds` says hold a final; apart,
@@ -1291,7 +1302,10 @@ def _gated_prs(
     after it, so a cut list holds every such PR exactly when it reached back to that time.
     A hold read that returns its
     limit is a truncation; a failed read (or a backend without it) is recorded as unread,
-    never fatal and never an empty answer."""
+    never fatal and never an empty answer. Each listed PR that carries a pass label has its
+    passes counted (`passes_counted`): carried from *known* (the previous pass's) while the
+    PR's `updated_at` and labels are the same, else read once; a failed read is None, unknown,
+    and is read again on the next pass."""
     found: dict[int, PullRequest] = {}
     passed: dict[int, PullRequest] = {}
     cuts: list[str] = []
@@ -1324,8 +1338,29 @@ def _gated_prs(
         backend = cause.backend if isinstance(cause, UnsupportedForgeOperation) else None
         return [], [GatedUnread(repo=repo, why=str(exc), unsupported_backend=backend)], [], None
     cut = (UNKNOWN_CUT if UNKNOWN_CUT in cuts else max(cuts)) if cuts else None
+    for listed in (found, passed):
+        for number, pr in listed.items():
+            if post_merge_passes(pr.labels):
+                listed[number] = pr.model_copy(
+                    update={"passes_counted": _count(forge, pr, known.get((repo, number)))}
+                )
     ordered = sorted(found.values(), key=lambda p: p.number)
     return ordered, [], sorted(passed.values(), key=lambda p: p.number), cut
+
+
+def _count(forge: Forge, pr: PullRequest, before: PullRequest | None) -> list[str] | None:
+    """*pr*'s pass labels that count: *before*'s answer while the PR is unchanged, else read
+    (`Forge.vouched_passes`); None when that read fails."""
+    if (
+        before is not None and before.passes_counted is not None and pr.updated_at
+        and before.updated_at == pr.updated_at and before.labels == pr.labels
+    ):  # fmt: skip
+        return list(before.passes_counted)
+    try:
+        return forge.vouched_passes(repo=pr.repo, number=pr.number, labels=pr.labels or [])
+    except ForgeError as exc:
+        print(f"fr triage: {pr.repo}#{pr.number}: gate passes not read: {exc}", file=sys.stderr)
+        return None
 
 
 UNKNOWN_CUT = "unknown"
@@ -1340,6 +1375,7 @@ def _ledger_reads(
     cursor_at: CursorReader | None,
     known: Mapping[tuple[str, int], list[str]],
     carried: frozenset[str],
+    judged: Mapping[tuple[str, int], PullRequest] | None = None,
 ) -> dict[tuple[str, int], PullRequest]:
     """(repo, number) -> the PR with its gate-ledger labels (merged) or its cursor
     position (open), for every PR of a *branches* entry this pass read (§D Facts). One
@@ -1375,7 +1411,10 @@ def _ledger_reads(
                 print(f"fr triage: {pr.repo}#{pr.number}: labels not read: {exc}", file=sys.stderr)
                 continue
             counted = None
-            if post_merge_passes(labels):  # R8: a pass label counts by the one rule, read here
+            same = (judged or {}).get(key)  # R8: this pass's count of the same labels, if any
+            if same is not None and same.labels == labels and same.passes_counted is not None:
+                counted = list(same.passes_counted)
+            elif post_merge_passes(labels):  # a pass label counts by the one rule, read here
                 try:
                     counted = forge.vouched_passes(repo=pr.repo, number=pr.number, labels=labels)
                 except ForgeError as exc:

@@ -1027,7 +1027,7 @@ class RealGhRestClient:
                 "author": _author(i.get("user")),
                 "isCrossRepository": False,
                 "labels": [{"name": lb.get("name") or ""} for lb in i.get("labels") or []],
-                **({"updatedAt": i.get("updated_at")} if by_update else {}),
+                "updatedAt": i.get("updated_at"),
             }
             for i in raw
         ]

@@ -222,9 +222,12 @@ comments, who added the label or the repo's settings, whether the gate passed is
 nothing treats it as passed. With `forge.comments: off`, no pass leaves a comment, so the label
 alone counts.
 
-To pass a gate whose label does not count, remove the pass label, put the `gate:<g>` label
-back, and pass the gate again with its walker or `fr gate pass`. Run on such a pull request,
-`fr gate pass` names these steps and passes nothing.
+A gate whose pass label does not count is held, so you pass it as any held gate: with its
+walker or `fr gate pass`. The pass makes its usual checks. It first puts the `gate:<g>` label
+back in place of the pass label, then comments and adds the pass label again. The forge records
+no one for a label that is already on, so only this new add makes the pass count. When a step
+fails after the hold went back, the gate stays held, and you run the pass again. `collect` keeps
+whether each pass label counts and reads it again only when the pull request changed.
 
 After the pull request's last gate, fr reads `queue.release` from the fetched default
 branch of `origin` (under quiet, `origin/fr-config`). With `train`, the driver

@@ -105,6 +105,9 @@ class FakeGhClient(TrustAnswers):
         self.label_checks: list[tuple[str, str]] = []
         # (repo, pr) -> labels `edit_pr_labels` leaves on the PR (exit-gates R7).
         self.pr_labels: dict[tuple[str, int], set[str]] = {}
+        # The label events `edit_pr_labels` made, as GitHub records them: adding a label that is
+        # already on, or removing one that is not, makes no event (only-operator-approves R7).
+        self.label_log: list[dict[str, Any]] = []
         # repo -> the merged PR records `list_merged_prs_by_label` filters by label.
         self.merged_prs: dict[str, list[dict[str, Any]]] = {}
         self.labels_missing: set[str] = set()
@@ -372,8 +375,23 @@ class FakeGhClient(TrustAnswers):
         self.calls.append(
             ("edit_pr_labels", {"repo": repo, "pr": pr, "add": add, "remove": remove})
         )
+        p = self.prs.get((repo, pr))
+        on = set(self.pr_view(repo, pr).get("labels") or []) if p is not None else set()
+        at = f"2026-11-30T00:{len(self.label_log) // 60:02d}:{len(self.label_log) % 60:02d}Z"
+        self.label_log += [{"event": "unlabeled", "label": n, "actor": self.trust_adder,
+                            "created_at": at} for n in sorted(set(remove) & on)]  # fmt: skip
+        self.label_log += [{"event": "labeled", "label": n, "actor": self.trust_adder,
+                            "created_at": at} for n in sorted(set(add) - on)]  # fmt: skip
+        if p is not None:
+            p["labels"] = [n for n in p.get("labels", []) if n not in remove]
         labels = self.pr_labels.setdefault((repo, pr), set())
         self.pr_labels[(repo, pr)] = (labels | set(add)) - set(remove)
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """`TrustAnswers`' events for the labels `label_log` never names, then the log."""
+        logged = {e["label"] for e in self.label_log}
+        base = [e for e in super().label_events(repo, number) if e["label"] not in logged]
+        return [*base, *self.label_log]
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self._gate()

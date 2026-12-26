@@ -199,13 +199,13 @@ class PassClient:
 
     def __init__(self, row: Row) -> None:
         self.events: list[dict[str, Any]] | Exception = [
-            {"event": "labeled", "label": label, "actor": actor,
-             "created_at": "2026-12-01T00:00:00Z"}
-            for label, actor in row.adders.items()
+            {"event": event, "label": label, "actor": actor, "created_at": at}
+            for event, label, actor, at in row.events
+            or [("labeled", n, a, "2026-12-01T00:00:00Z") for n, a in row.adders.items()]
         ]  # fmt: skip
         self.perms: dict[str, str | Exception] = dict(row.perms)
         self.comments: list[dict[str, Any]] | Exception = [
-            {"body": body, "author": author, "association": "MEMBER"}
+            {"body": body, "author": author, "association": row.associations.get(author, "MEMBER")}
             for author, body in row.comments
         ]
         self.settings: str | Exception | None = COMMENTS_OFF if row.comments_off else None
@@ -221,7 +221,7 @@ class PassClient:
         got = self.perms.get(login, "read")
         if isinstance(got, Exception):
             raise got
-        return got
+        return "none" if got == "404" else got  # the clients read a 404 as no permission
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
         self.reads.append("comments")
@@ -275,13 +275,14 @@ def test_a_pass_read_that_fails_is_unknown(broken: str) -> None:
         (["gate:ops-post@prod-passed"], ["gate:ops-post@prod"]),
         (["gate:devops", "gate:devops-passed"], ["gate:devops"]),
         (["gate:devops-passed"], ["gate:devops"]),
+        (["gate:tester", "gate:ops-post@Prod-passed"], ["gate:tester"]),  # malformed: dropped
     ],
 )
 def test_an_uncounted_pass_becomes_its_hold_again(labels: list[str], counted: list[str]) -> None:
     from fr.labels import held_gates, without_unvouched_passes
 
     assert without_unvouched_passes(labels, ()) == counted
-    assert held_gates(counted)
+    assert held_gates(counted) or not counted
     assert without_unvouched_passes(labels, labels) == labels
 
 

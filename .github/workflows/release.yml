@@ -93,7 +93,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FR_RELEASE_STATUS_TOKEN: ${{ github.token }}
-        run: uv run --no-project python scripts/release_check.py check
+        run: uv run --no-project --with pyyaml==6.0.3 python scripts/release_check.py check
       - name: Say when a release has been owed too long
         if: "!cancelled() && github.event_name == 'schedule'"
         env:

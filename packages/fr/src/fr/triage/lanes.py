@@ -204,7 +204,8 @@ def unlisted_gated_prs(
         unread = b.id in fact_ledger_unknown([b], facts, {b.id: stage})
         if unread or lane_of(b, facts, stops.get(b.id)) is not None:
             covered.add((pr.repo, pr.number))
-    return [p for p in facts.gated_prs if (p.repo, p.number) not in covered]
+    # R8: counted labels; a PR whose count was not read is shown held, fail closed
+    return [p for p in facts.gated_counted(unknown_held=True) if (p.repo, p.number) not in covered]
 
 
 def live_stops(

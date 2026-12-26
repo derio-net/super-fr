@@ -47,7 +47,7 @@ from fr.triage.batch_preflight import _with_runner as _with_runner
 from fr.triage.ci_rerun import gates_for, read_verdict
 from fr.triage.drive_errors import DriverRefusal, TransientPassFailure, classify
 from fr.triage.errors import TriageError
-from fr.triage.gated_merged import Typed, Vouch
+from fr.triage.gated_merged import Typed
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.handback_rules import fresh_sessions
 from fr.triage.model import (
@@ -417,19 +417,6 @@ class ReadsMixin(DriverState):
             except (GitError, TriageError) as exc:
                 unread[repo] = exc_reason(exc)
         return read, unread
-
-    def _gate_vouch(self, facts: Facts) -> Vouch:
-        """The waiting list's vouch reader (review t8-a2): a merged PR's post-merge pass labels
-        that count, through the one reader the release reads
-        (`fr.triage.ops_pre_pass.vouched_passes`) on the repo's client. `gated_reads` asks it
-        only for a PR inside the window that carries a pass; a failed read raises, and the
-        repo is then unread with its reason."""
-        from fr.triage import ops_pre_pass
-
-        def vouch(repo: str, number: int, labels: Sequence[str]) -> Sequence[str]:
-            return ops_pre_pass.vouched_passes(self.client(facts, repo), repo, number, labels)
-
-        return vouch
 
     def _gate_typed(self, facts: Facts) -> Typed:
         """The waiting list's typed reader (spec 2026-12-batch-workflow-solo §D): what a merged

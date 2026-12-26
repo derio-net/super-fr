@@ -31,6 +31,7 @@ from fr.ghclient import (
 )
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
+    GATE_LABEL_COLOR,
     GATE_PASSED_LABEL_COLOR,
     GATE_PREFIX,
     PASSED_SUFFIX,
@@ -494,6 +495,7 @@ def pass_gate(
     tracker: str | None = None,
     qualifier: Qualifier | None = None,
     life: Lifecycle | None = None,
+    on_pr: Iterable[str] | None = None,
 ) -> tuple[str, ...]:
     """R14, both routes: swap PR *pr*'s `gate:<gate>` for `gate:<gate>-passed` and comment
     what passed it, and whether its walks ran or are owed (*walks*, *tracker*: R7). The
@@ -512,19 +514,33 @@ def pass_gate(
     gate held, so the pass is retried and its record is never lost; a comment already
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
+    *labels* are the PR's counted labels (`fr.triage.ops_pre_pass.counted_labels`), *on_pr*
+    the ones on the PR; each is read when not given. A pass label on the PR that does not count
+    (spec 2026-12-batch-only-operator-approves R8) is first swapped back for its hold: adding a
+    label that is already on records nobody, so only a new add makes the pass count, and a
+    failure after the swap back leaves the gate held.
     """
     gate = read_old_gate(gate)  # R29b: the old name is written only by `pass_spelling`
     owers: tuple[str, ...] = ()
     if life is not None and life.typed:
         owers = _typed_owers(life, gate, qualifier)
-    if labels is None:
+    if labels is not None and on_pr is None:
+        on_pr = labels  # the caller's labels are the ones on the PR
+    if labels is None or on_pr is None:
         read = client.pr_view(repo, pr).get("labels")
         if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
             raise GateOrderRefused(
                 f"PR #{pr}'s labels could not be read, so the gate order cannot be checked: "
                 "nothing was passed; try again"
             )
-        labels = [str(n) for n in read]
+        on_pr = [str(n) for n in read] if on_pr is None else on_pr
+        if labels is None:
+            from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+            try:
+                labels = counted_labels(client, repo, pr, list(on_pr))
+            except OpsPreUnreadError as exc:
+                raise GateOrderRefused(f"{exc}: nothing was passed; try again") from exc
     refused = order_refusal(labels, envs, gate, run=run, planless=planless, pr=pr)
     if refused is not None:
         raise GateOrderRefused(refused)
@@ -533,6 +549,10 @@ def pass_gate(
     # before any write (p1-r5): an old long-env hold passes in its own spelling, and a new
     # label that would not fit is never written (ValueError)
     held, passed_name = pass_spelling(gate, labels)
+    if passed_name in set(on_pr) and passed_name not in labels:  # R8: an uncounted pass
+        client.ensure_labels(repo, [LabelDef(held, GATE_LABEL_COLOR, f"Held by the {gate} gate")])
+        client.edit_pr_labels(repo, pr, add=frozenset({held}), remove=frozenset({passed_name}))
+        labels = [*labels, held] if held not in labels else labels
     q = qualifier
     want = GatePass(gate, walks, tracker, *((q.run, q.landing, q.obligations) if q else ()))
     posted = not comment or _already_posted(client, repo, pr, want)

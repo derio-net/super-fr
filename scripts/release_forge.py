@@ -246,13 +246,21 @@ def _gh_json(cmds: Commands, args: list[str]) -> object:
 
 
 def _writes(cmds: Commands, slug: str, login: str, seen: dict[str, bool]) -> bool:
-    """Whether *login* is no bot and holds write, maintain or admin on *slug*."""
+    """Whether *login* is no bot and holds write, maintain or admin on *slug*; a login the
+    permission route does not know (404) holds none, as fr's clients read it."""
     if login not in seen:
         if not login or login.endswith("[bot]"):
             seen[login] = False
         else:
-            got = _gh_json(cmds, ["api", f"repos/{slug}/collaborators/{login}/permission"])
-            seen[login] = isinstance(got, dict) and got.get("permission") in _WRITE
+            r = cmds.gh_read(["api", f"repos/{slug}/collaborators/{login}/permission"])
+            text = f"{r.stderr or ''} {r.stdout or ''}"
+            if r.returncode != 0 and ("404" in text or "not found" in text.lower()):
+                seen[login] = False
+            else:
+                if r.returncode != 0:
+                    raise ValueError(text.strip()[:200])
+                got = json.loads(r.stdout or "null")
+                seen[login] = isinstance(got, dict) and got.get("permission") in _WRITE
     return seen[login]
 
 
@@ -522,6 +530,14 @@ def _gate_pass(comment: object) -> str | None:
     return gate
 
 
+def _comments(cmds: Commands, slug: str, number: object) -> list[object]:
+    """PR *number*'s comments, every page; raises `ValueError` (and JSON's) when unread."""
+    pages = _gh_json(
+        cmds, ["api", "--paginate", "--slurp", f"repos/{slug}/issues/{number}/comments"]
+    )
+    return [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+
+
 def gate_passes_vouched(
     cmds: Commands,
     slug: str,
@@ -529,13 +545,15 @@ def gate_passes_vouched(
     seen: dict[str, bool] | None = None,
     *,
     comments_off: bool = False,
+    comments: list[object] | None = None,
 ) -> list[str]:
     """`fr.triage.ops_pre_pass.vouched_passes` (spec 2026-12-batch-only-operator-approves
     R7): merged *pr*'s post-merge pass labels whose newest event added them and was by a
     write-access, non-bot account, and for whose gate instance such an account wrote a
     comment that opens with the `fr:gate-pass` marker; the label alone under *comments_off*
-    (`forge_comments_off`). A read that fails raises `GateStateUnknownError` with its text:
-    unknown, never "passed"."""
+    (`forge_comments_off`). *comments* are the PR's, when the caller read them already. The
+    newest label event by `created_at` decides who added a label. A read that fails raises
+    `GateStateUnknownError` with its text: unknown, never "passed"."""
     passes = _post_merge_passes(pr)
     if not passes:
         return []
@@ -547,9 +565,10 @@ def gate_passes_vouched(
         flat = [e for page in events or [] for e in (page or [])]  # type: ignore[union-attr]
         out: list[str] = []
         for label in passes:
-            mine = [e for e in flat if isinstance(e, dict)
-                    and e.get("event") in ("labeled", "unlabeled")
-                    and (e.get("label") or {}).get("name") == label]  # fmt: skip
+            mine = sorted((e for e in flat if isinstance(e, dict)
+                           and e.get("event") in ("labeled", "unlabeled")
+                           and (e.get("label") or {}).get("name") == label),
+                          key=lambda e: str(e.get("created_at") or ""))  # fmt: skip
             if not mine or mine[-1].get("event") != "labeled":
                 continue
             login = str((mine[-1].get("actor") or {}).get("login") or "")
@@ -557,9 +576,8 @@ def gate_passes_vouched(
                 out.append(label)
         if not out or comments_off:
             return out
-        pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
-                                f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
-        comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+        if comments is None:
+            comments = _comments(cmds, slug, number)
         passed = {
             gate for c in comments
             if (gate := _gate_pass(c)) is not None and _writes(cmds, slug, _login(c), seen)
@@ -740,17 +758,25 @@ def merged_facts(
     # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
     # `fr release status --from-json` reads); none recorded is no pass
     seen: dict[str, bool] = {}
-    with_passes = [p for p in prs if _post_merge_passes(p)]
-    off = forge_comments_off(repo) if with_passes else False
-    for p in with_passes:
-        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen, comments_off=off)
+    off = forge_comments_off(repo) if any(_post_merge_passes(p) for p in prs) else False
     # §D: a schema-2 run's typed obligations hold whatever its labels say; every merged PR's
-    # comments are read once (a removed label must not hide one), a failed read is unknown
+    # comments are read once (a removed label must not hide one), for its obligations and its
+    # pass labels alike. A failed read is unknown: the obligations say so, a pass label raises
     for p in prs:
         try:
-            pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
-                                    f"repos/{slug}/issues/{p['number']}/comments"])  # fmt: skip
-            comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+            comments = _comments(cmds, slug, p["number"])
+        except (ValueError, TypeError, AttributeError) as exc:
+            if _post_merge_passes(p):
+                raise GateStateUnknownError(
+                    f"PR #{p['number']}'s gate passes could not be verified: {exc}"
+                ) from None
+            p["lifecycleUnread"] = _safe_reason(exc)
+            continue
+        if _post_merge_passes(p):
+            p["passesVouched"] = gate_passes_vouched(
+                cmds, slug, p, seen, comments_off=off, comments=comments
+            )
+        try:
             owed, passes, releases = lifecycle_read(cmds, slug, comments, seen)
             merged = str(p.get("headRefOid") or "")
             waits = lifecycle_waits_of(owed, passes, merged)

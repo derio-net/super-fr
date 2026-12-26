@@ -197,7 +197,8 @@ def release_status(
         labels = forge.labels(number)
         # R29a, #1833 (`release_holds`): an unpassed ops-pre, a held instance, a malformed
         # hold; R29c (review p3-r4): an ops-pre pass counts only once verified
-        gates = release_holds(_verified_pass(forge, number, labels))
+        labels = _verified_pass(forge, number, labels)  # one counted list for both reads
+        gates = release_holds(labels)
         typed = _lifecycle_waits(forge, number)  # §D: owed whatever the labels say
         gates = (*gates, *(g for g in typed if g not in gates))
         if not gates:

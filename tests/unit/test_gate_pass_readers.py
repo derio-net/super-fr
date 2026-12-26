@@ -151,6 +151,14 @@ class LabelForge:
     def __init__(self, by_label: dict[str, list[dict[str, Any]]]) -> None:
         self.by_label = by_label
         self.ordered: list[str] = []
+        self.vouched: list[int] = []
+        self.fail = False
+
+    def vouched_passes(self, *, repo: str, number: int, labels: Any) -> list[str]:
+        self.vouched.append(number)
+        if self.fail:
+            raise ForgeError("HTTP 502")
+        return []
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
         return ["gate:tester", "gate:tester-passed", "gate:ops-post@prod-passed", "gate:ops-pre"]
@@ -177,12 +185,48 @@ def test_collect_lists_a_pr_by_its_pass_label_and_says_how_far_back_a_cut_list_r
     swapped = [_record(n, ["gate:tester-passed"], f"2026-10-0{n}T00:00:00Z") for n in (3, 2)]
     forge = LabelForge({"gate:tester-passed": swapped})
     warnings: list[Truncation] = []
-    held, unread, passed, cut = _gated_prs(forge, REPO, 5, warnings)  # type: ignore[arg-type]
+    held, unread, passed, cut = _gated_prs(forge, REPO, 5, warnings, {})  # type: ignore[arg-type]
     assert (held, unread, cut) == ([], [], None)
     assert [p.number for p in passed] == [2, 3]
-    _, _, _, cut = _gated_prs(forge, REPO, 2, warnings)  # type: ignore[arg-type]
+    _, _, _, cut = _gated_prs(forge, REPO, 2, warnings, {})  # type: ignore[arg-type]
     assert cut == "2026-10-02T00:00:00Z" and warnings == []
     assert set(forge.ordered) == {"gate:tester-passed", "gate:ops-post@prod-passed"}
+
+
+# -- the waiting list ---------------------------------------------------------------------------
+
+
+def _waiting_facts(counted: list[str] | None = None, **kw: Any) -> Facts:
+    swapped = pr(5, "feat/x", state="MERGED", merged_at="2026-10-02T00:00:00Z",
+                 labels=["gate:tester-passed"], passes_counted=counted)  # fmt: skip
+    return facts([], schema=27, passed_prs=[swapped], **kw)
+
+
+def test_the_waiting_list_holds_a_swapped_pass_and_releases_a_counted_one() -> None:
+    """p2a-r5: the waiting list reads collect's stored answer; it makes no forge read."""
+    found, unread = gated_reads(_waiting_facts([]), [], since={REPO: WINDOW})
+    assert unread == {} and [(m.pr, m.gates) for m in found[REPO]] == [(5, ("tester",))]
+    found, unread = gated_reads(_waiting_facts(["gate:tester-passed"]), [], since={REPO: WINDOW})
+    assert (found, unread) == ({}, {})
+    _, unread = gated_reads(_waiting_facts(None), [], since={REPO: WINDOW})
+    assert "#5" in unread[REPO] and "not read" in unread[REPO]
+
+
+@pytest.mark.parametrize(
+    ("cut", "since", "is_unread"),
+    [
+        ("2026-09-30T00:00:00Z", WINDOW, False),  # reached back before the last final
+        ("2026-10-01T06:00:00Z", WINDOW, True),  # stopped short of it
+        ("unknown", WINDOW, True),
+        ("2026-10-01T06:00:00Z", None, False),  # no final yet: a cut holds nothing back
+    ],
+)
+def test_a_pass_label_list_cut_before_the_last_final_leaves_the_repo_unread(
+    cut: str, since: str | None, is_unread: bool
+) -> None:
+    facts_ = _waiting_facts(["gate:tester-passed"], passed_cut={REPO: cut})
+    _, unread = gated_reads(facts_, [], since={REPO: since})
+    assert unread == ({REPO: PASSED_CUT} if is_unread else {})
 
 
 def test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed() -> None:
@@ -195,61 +239,147 @@ def test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed()
         _record(3, ["gate:tester-passed"], "2026-09-15T00:00:00Z", "2026-10-03T00:00:00Z"),
     ]
     forge = LabelForge({"gate:tester-passed": swapped})
-    _, _, passed, cut = _gated_prs(forge, REPO, 2, [])  # type: ignore[arg-type]
+    _, _, passed, cut = _gated_prs(forge, REPO, 2, [], {})  # type: ignore[arg-type]
     assert [p.number for p in passed] == [1, 2] and cut == "2026-10-05T00:00:00Z"
-
-    def vouch(repo: str, number: int, labels: Any) -> tuple[str, ...]:
-        return ()
-
     window = {REPO: "2026-10-02T00:00:00+00:00"}  # the last final, before #3 merged
-    _, unread = gated_reads(_waiting_facts(passed_cut={REPO: cut}), [], since=window, vouch=vouch)
+    _, unread = gated_reads(_waiting_facts([], passed_cut={REPO: cut}), [], since=window)
     assert unread == {REPO: PASSED_CUT}
-    _, _, passed, cut = _gated_prs(forge, REPO, 3, [])  # type: ignore[arg-type]
+    _, _, passed, cut = _gated_prs(forge, REPO, 3, [], {})  # type: ignore[arg-type]
     assert 3 in [p.number for p in passed] and cut == "2026-10-03T00:00:00Z"
 
 
-# -- the waiting list ---------------------------------------------------------------------------
+def test_collect_counts_each_listed_pass_once_and_carries_it_while_the_pr_is_unchanged() -> None:
+    """p2a-r5: the first full pass reads each pass label's count once; the second reads none
+    while the PR's `updatedAt` and labels are the same; a changed PR is read again, and an
+    unread count is read again on the next pass."""
+    rec = _record(4, ["gate:tester-passed"], "2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z")
+    forge = LabelForge({"gate:tester-passed": [rec]})
+    _, _, first, _ = _gated_prs(forge, REPO, 50, [], {})  # type: ignore[arg-type]
+    assert forge.vouched == [4] and first[0].passes_counted == []
+    known = {(REPO, 4): first[0]}
+    _, _, second, _ = _gated_prs(forge, REPO, 50, [], known)  # type: ignore[arg-type]
+    assert forge.vouched == [4] and second[0].passes_counted == []
+    rec["updatedAt"] = "2026-10-03T00:00:00Z"
+    _gated_prs(forge, REPO, 50, [], known)  # type: ignore[arg-type]
+    assert forge.vouched == [4, 4]
+    forge.fail = True
+    _, _, failed, _ = _gated_prs(forge, REPO, 50, [], {})  # type: ignore[arg-type]
+    assert failed[0].passes_counted is None
+    forge.fail = False
+    _gated_prs(forge, REPO, 50, [], {(REPO, 4): failed[0]})  # type: ignore[arg-type]
+    assert forge.vouched == [4, 4, 4, 4]
 
 
-def _waiting_facts(**kw: Any) -> Facts:
-    swapped = pr(5, "feat/x", state="MERGED", merged_at="2026-10-02T00:00:00Z",
-                 labels=["gate:tester-passed"])  # fmt: skip
-    return facts([], schema=27, passed_prs=[swapped], **kw)
+# -- `after`, the board, loose PRs: one stored answer ------------------------------------------
 
 
-def test_the_waiting_list_holds_a_swapped_pass_and_releases_a_counted_one() -> None:
-    client = PassClient(ROWS["a hand-swapped label"])
+def test_an_after_on_a_pr_whose_labels_were_not_read_asks_the_listed_count() -> None:
+    """p2a-r2: a merged batch PR with unread labels is told by the gate-labelled lists: a
+    swapped pass there holds, an unread count is unknown, and a cut list is unknown."""
+    p = pr(10, "feat/batch-a", state="MERGED", merged_at="2026-10-01T09:00:00Z", labels=None)
+    listed = pr(10, "feat/batch-a", state="MERGED", labels=["gate:ops-post-passed"],
+                passes_counted=[])  # fmt: skip
+    jd = judgements({"widgets#1": j(1)}, [mk_batch("a", [1], events=[dispatch("a")])])
+    f = facts([issue(1, state="closed", prs=[p])], schema=27, passed_prs=[listed])
+    assert dependency_state("a", jd.batches, f) == "waiting"
+    f = facts([issue(1, state="closed", prs=[p])], schema=27,
+              passed_prs=[{**listed, "passes_counted": None}])  # fmt: skip
+    assert dependency_state("a", jd.batches, f) == "waiting"
+    f = facts([issue(1, state="closed", prs=[p])], schema=27, passed_cut={REPO: "unknown"})
+    assert dependency_state("a", jd.batches, f) == "waiting"
+    f = facts([issue(1, state="closed", prs=[p])], schema=27)
+    assert dependency_state("a", jd.batches, f) == "satisfied"
 
-    def vouch(repo: str, number: int, labels: Any) -> tuple[str, ...]:
-        from fr.triage.ops_pre_pass import vouched_passes
 
-        return vouched_passes(client, repo, number, list(labels))
+def test_a_loose_pr_held_by_an_uncounted_pass_gets_a_card_and_a_driver_ledger() -> None:
+    """p2a-r4: a PR outside every open batch, held only by a swapped pass, is listed."""
+    from fr.triage.lanes import unlisted_gated_prs
+    from fr.triage.pr_gates import loose_prs
 
-    found, unread = gated_reads(_waiting_facts(), [], since={REPO: WINDOW}, vouch=vouch)
-    assert unread == {} and [(m.pr, m.gates) for m in found[REPO]] == [(5, ("tester",))]
-    client.comments = [{"body": marker("tester"), "author": "op", "association": "MEMBER"}]
-    found, unread = gated_reads(_waiting_facts(), [], since={REPO: WINDOW}, vouch=vouch)
-    assert (found, unread) == ({}, {})
+    loose = pr(12, "feat/old", state="MERGED", labels=["gate:tester-passed"], passes_counted=[],
+               cross_repo=False)  # fmt: skip
+    f = facts([], schema=27, passed_prs=[loose])
+    (card,) = unlisted_gated_prs([], f, {})
+    assert card.labels == ["gate:tester"]
+    (led,) = loose_prs(f, [])
+    assert led.ledger.labels == frozenset({"gate:tester"})
+    f = facts([], schema=27, passed_prs=[{**loose, "passes_counted": ["gate:tester-passed"]}])
+    assert unlisted_gated_prs([], f, {}) == [] and loose_prs(f, []) == []
 
 
-@pytest.mark.parametrize(
-    ("cut", "since", "is_unread"),
-    [
-        ("2026-09-30T00:00:00Z", WINDOW, False),  # reached back before the last final
-        ("2026-10-01T06:00:00Z", WINDOW, True),  # stopped short of it
-        ("unknown", WINDOW, True),
-        ("2026-09-30T00:00:00Z", None, True),  # no final: every merged PR counts
-    ],
-)
-def test_a_pass_label_list_cut_before_the_last_final_leaves_the_repo_unread(
-    cut: str, since: str | None, is_unread: bool
-) -> None:
-    def vouch(repo: str, number: int, labels: Any) -> tuple[str, ...]:
-        return tuple(labels)
+# -- the DevOps landing order -------------------------------------------------------------------
 
-    _, unread = gated_reads(_waiting_facts(passed_cut={REPO: cut}), [], since={REPO: since},
-                            vouch=vouch)  # fmt: skip
-    assert unread == ({REPO: PASSED_CUT} if is_unread else {})
+
+class OrderForge(PassClient):
+    def __init__(self, row: Any, labels: list[str]) -> None:
+        super().__init__(row)
+        self.labels_of = labels
+
+    def list_label_names(self, repo: str, prefix: str) -> list[str]:
+        return ["gate:ops-post", "gate:ops-post-passed"]
+
+    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+        return [{"number": 7, "labels": [{"name": n} for n in self.labels_of]}] if (
+            label in self.labels_of) else []  # fmt: skip
+
+
+def test_the_landing_order_holds_an_earlier_pr_whose_ops_post_pass_does_not_count() -> None:
+    """p2a-r3: #7 landed before #8 with a hand-swapped `gate:ops-post-passed`."""
+    from fr.ops.order import OrderReadError, earlier_open
+
+    def git() -> list[str]:
+        return ["feat: b (#8)", "feat: a (#7)"]
+
+    row = {**ROWS["a hand-swapped label"].__dict__}
+    row["adders"] = {"gate:ops-post-passed": "op"}
+    swapped = OrderForge(type(ROWS["label and comment"])(**row), ["gate:ops-post-passed"])
+    assert earlier_open(REPO, 8, "ops-post", forge=swapped, git=git) == [(7, ("ops-post",))]
+    row["comments"] = (("op", marker("ops-post")),)
+    passed = OrderForge(type(ROWS["label and comment"])(**row), ["gate:ops-post-passed"])
+    assert earlier_open(REPO, 8, "ops-post", forge=passed, git=git) == []
+    passed.comments = RuntimeError("HTTP 502")
+    with pytest.raises(OrderReadError, match="502"):
+        earlier_open(REPO, 8, "ops-post", forge=passed, git=git)
+
+
+# -- the release status at an environment that holds no final ----------------------------------
+
+
+def test_an_uncounted_pass_at_an_environment_that_holds_no_final_holds_only_the_close_out() -> None:
+    """p2b-r2: the held gate and its environment are read from the same counted labels."""
+    from fr.release_status import release_status
+
+    class Forge:
+        def merged_prs(self) -> list[dict[str, Any]]:
+            return [{"number": 3, "title": "t", "url": "u", "mergedAt": "2026-10-03T00:00:00Z",
+                     "headRefName": "feat/3"}]  # fmt: skip
+
+        def labels(self, number: int) -> list[str]:
+            return ["gate:tester@stage-passed"]
+
+        def vouched_passes(self, number: int) -> tuple[str, ...]:
+            return ()
+
+    status = release_status(repo=REPO, last_final="v1.0.0", since="2026-10-02T00:00:00+00:00",
+                            forge=Forge(), owed_rows=lambda b: {},
+                            final_envs={"stage": False})  # fmt: skip
+    assert status.waiting == ()
+    assert [w.number for w in status.closeout_only] == [3]
+
+
+# -- the acceptance fold: what the merged PR carries --------------------------------------------
+
+
+def test_a_merged_pr_names_its_uncounted_passes_and_why_a_count_was_not_read() -> None:
+    """p2a-r7."""
+    from fr.placement.merged import ClientMergedPrs
+
+    got = ClientMergedPrs(_MergedClient(ROWS["a hand-swapped label"]), REPO).merged_prs("feat/x")  # type: ignore[arg-type]
+    assert [(m.labels, m.uncounted) for m in got] == [(("gate:tester",), ("gate:tester-passed",))]
+    client = _MergedClient(ROWS["label and comment"])
+    client.events = RuntimeError("HTTP 502")
+    (m,) = ClientMergedPrs(client, REPO).merged_prs("feat/x")  # type: ignore[arg-type]
+    assert m.labels is None and "502" in m.unread
 
 
 # -- the tester and DevOps walkers: `Gate.labels` ---------------------------------------------

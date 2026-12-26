@@ -261,7 +261,6 @@ def drive_snapshot(
         batches,
         since=read.since,
         since_unread=since_unread,
-        vouch=read.vouch,
         typed=read.typed,
     )  # R36a: the board reads the waiting list like the driver
     return Snapshot(

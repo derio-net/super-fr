@@ -268,8 +268,15 @@ def test_a_removed_or_hand_moved_label_does_not_stop_the_typed_pass(
     assert code == 0, said
     comments = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
     assert any(f"run=r landing={LAND}" in b for b in comments), comments
-    (edit,) = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
-    assert edit["add"] == frozenset({"gate:tester-passed"}) and edit["remove"] == frozenset()
+    edits = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
+    if labels:  # the hand-moved pass does not count (R8): the hold goes back first
+        back = edits.pop(0)
+        assert back["add"] == frozenset({"gate:tester"})
+        assert back["remove"] == frozenset({"gate:tester-passed"})
+        assert edits[-1]["remove"] == frozenset({"gate:tester"})
+    else:
+        assert edits[-1]["remove"] == frozenset()
+    assert [e["add"] for e in edits] == [frozenset({"gate:tester-passed"})]
 
 
 def test_a_planless_runs_post_merge_op_does_not_run_before_its_merge(

@@ -79,8 +79,9 @@ stops the driver. A PR can already carry
 already passed on #<pr>; closing its trackers" and does only the close. But it does this only when
 the pass label counts: a login with write access added it, and an `fr:gate-pass <g>` comment by
 such a login is on the PR, whichever login passed it ([what a pass label
-needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). If not, the retry passes nothing
-(exit 2) and names the steps that pass the gate again.
+needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). If not, the gate is held, and
+`fr gate pass` passes it as a first pass would. `fr gate backfill` reads a pass label the same
+way: one that does not count is a held gate, and the note says so.
 
 The retry hint that fr prints is a complete command (`--notes`, `--repo`, `--host`). The driver
 route prints the same adopt `gh issue close` and discharge lines after its `gate-pass` line, when

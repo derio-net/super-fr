@@ -214,11 +214,25 @@ def test_earlier_open_reads_the_forge_and_git_alone() -> None:
             return ["gate:ops-post@prod", "gate:ops-post@prod-passed", "gate:tester"]
 
         def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
-            assert label == "gate:ops-post@prod"
+            assert label in ("gate:ops-post@prod", "gate:ops-post@prod-passed")
             return [
                 {"number": 10, "labels": [{"name": "gate:ops-post@prod"}]},
                 {"number": 9, "labels": ["gate:ops-post@prod", "gate:ops-post@prod-passed"]},
             ]
+
+        # #9's pass counts: fr's login added it and wrote its comment (R7)
+        def label_events(self, repo: str, number: int) -> list[dict]:
+            return [{"event": "labeled", "label": "gate:ops-post@prod-passed", "actor": "op",
+                     "created_at": "2026-12-01T00:00:00Z"}]  # fmt: skip
+
+        def repo_permission(self, repo: str, login: str) -> str:
+            return "write"
+
+        def list_issue_comments(self, repo: str, number: int) -> list[dict]:
+            return [{"body": "<!-- fr:gate-pass ops-post@prod -->", "author": "op"}]
+
+        def read_file(self, repo: str, path: str) -> str:
+            raise RuntimeError("HTTP 404: Not Found")
 
     log = ["x (#11)", "y (#10)", "z (#9)"]
     got = earlier_open("o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: log)

@@ -22,7 +22,8 @@ no `gate:tester-passed` beside it, the Tester gate is held, and the final releas
 A `gate:tester-passed` label counts only with the `fr:gate-pass` comment that `fr tester gate`
 or `fr gate pass` writes beside it, by a login with write access. A label swapped in by hand has
 no such comment, so the gate still holds, also when `gate:tester` is gone. `fr tester gate` then
-walks the steps again, and its pass writes the comment. [What a pass label
+walks the steps again. Its pass puts `gate:tester` back first, then comments and adds
+`gate:tester-passed` again, so the pass counts. [What a pass label
 needs](explainers/fr-exit-gates.md#what-a-pass-label-needs) has the whole rule.
 
 `fr tester gate --run <id>` is the command that walks those steps. It runs on your

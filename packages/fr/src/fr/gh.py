@@ -736,9 +736,9 @@ def list_open_prs(*, repo: str, limit: int) -> list[dict[str, object]]:
 def list_merged_prs_by_label(
     *, repo: str, label: str, limit: int, by_update: bool = False
 ) -> list[dict[str, object]]:
-    """The MERGED PRs of *repo* carrying *label*: `PR_LIST_FIELDS` plus `labels`. With
-    *by_update*, newest update first and with `updatedAt`, so a list cut at *limit* says how
-    far back it reached."""
+    """The MERGED PRs of *repo* carrying *label*: `PR_LIST_FIELDS` plus `labels` and
+    `updatedAt`. With *by_update*, newest update first, so a list cut at *limit* says how far
+    back it reached."""
     import json
 
     if (rest := _rest()) is not None:
@@ -748,7 +748,7 @@ def list_merged_prs_by_label(
         [
             *("pr", "list", "--repo", repo, "--state", "merged"),
             *("--label", label, *order, "--limit", str(limit)),
-            *("--json", PR_LIST_FIELDS + ",labels" + (",updatedAt" if by_update else "")),
+            *("--json", PR_LIST_FIELDS + ",labels,updatedAt"),
         ]
     )
     return json.loads(out) if out else []

@@ -321,7 +321,6 @@ class SnapshotMixin(DriverState):
             judgements.batches,
             since=since,
             since_unread=since_unread,
-            vouch=self._gate_vouch(facts),  # t8-a2: a pass counts only when vouched
             typed=self._gate_typed(facts),  # §D: typed obligations, whatever the labels say
         )  # R36a
         cut = {w.target for w in facts.warnings if w.source == "gated-prs"}  # no failed read

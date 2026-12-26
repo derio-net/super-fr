@@ -49,6 +49,7 @@ class TTree(FakeTree):
         super().__init__(path)
         self.forge = forge
         self.on = OPS_BRANCH
+        self.real_pass = False
 
     def branch(self) -> str:
         return self.on
@@ -60,6 +61,11 @@ class TTree(FakeTree):
             if self.gate_pass_code:
                 return self.gate_pass_code, "fr gate pass: still held"
             instance = args[args.index("--gate") + 1]
+            if self.real_pass:  # the swap `fr gate pass` makes, through its own function
+                from fr.verification.labels import pass_gate
+
+                pass_gate(self.forge, REPO, 5, instance, why="walked")
+                return 0, ""
             labels = [x for x in self.forge.pr["labels"] if x != f"gate:{instance}"]
             self.forge.pr["labels"] = [*labels, f"gate:{instance}-passed"]
             return 0, ""
@@ -995,3 +1001,25 @@ def test_nothing_to_archive_is_no_hold(ops_root: Path) -> None:
     result = tg.run(gate)
     assert result.ok, result.why
     assert forge.open_prs[OPS_BRANCH] == 9 and gate.tester.finished() == {"tester"}
+
+
+def test_the_walker_passes_a_hand_swapped_tester_gate_so_that_it_counts(ops_root: Path) -> None:
+    """only-operator-approves R8: an uncounted `gate:tester-passed` is a held gate; the walker
+    walks it, and the pass puts the hold back first, so the forge records a new `labeled`
+    event by a writer beside fr's comment and the pass counts."""
+    from fr.triage.ops_pre_pass import counted_labels
+
+    _spec(ops_root, "- [tester] click the page\n")
+    gate, _, tree, forge, _, _ = _setup(
+        ops_root, labels=("gate:tester-passed",), answers=["ran ok"], confirms=[True]
+    )
+    forge.label_log.append({"event": "labeled", "label": "gate:tester-passed", "actor": "guest",
+                            "created_at": "2026-11-20T00:00:00Z"})  # fmt: skip
+    tree.real_pass = True
+    assert counted_labels(forge, REPO, 5, forge.pr["labels"]) == ["gate:tester"]
+    assert tg.run(gate).ok
+    assert counted_labels(forge, REPO, 5, forge.pr["labels"]) == ["gate:tester-passed"]
+    assert [c[1] for c in forge.calls if c[0] == "labels"] == [
+        (5, ["gate:tester"], ["gate:tester-passed"]),
+        (5, ["gate:tester-passed"], ["gate:tester"]),
+    ]

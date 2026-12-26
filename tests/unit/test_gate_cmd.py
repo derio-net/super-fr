@@ -625,23 +625,46 @@ def test_the_retry_hint_is_a_valid_invocation(forge: Any) -> None:
     assert "Missing option" not in again.output and again.exit_code != 2, again.output
 
 
-def test_a_hand_labelled_passed_gate_is_not_retried(forge: Any) -> None:
-    """p3-r3, R7: `gate:<g>-passed` with no fr:gate-pass comment counts for nothing; the
-    refusal says how to pass the gate properly (R8)."""
+def test_a_hand_swapped_pass_is_a_held_gate_and_passes_so_that_it_counts(forge: Any) -> None:
+    """R7, R8 (p2a-r1, p2a-r6): `gate:tester-passed` with no fr:gate-pass comment, added last
+    by a login without write access, is a held gate. `fr gate pass` (the walkers' own
+    command) passes it: the hold goes back first, so the forge records a new `labeled` event
+    by fr's login, and the pass counts."""
+    from fr.triage.ops_pre_pass import counted_labels
+
     fake = forge(["gate:tester-passed"])
-    _with_tracker(fake)
+    fake.trust_perms = {"guest": "triage"}
+    fake.label_log = [{"event": "labeled", "label": "gate:tester-passed", "actor": "guest",
+                       "created_at": "2026-11-20T00:00:00Z"}]  # fmt: skip
 
     result = _pass("--gate", "tester", "--yes")
 
-    assert result.exit_code == 2, result.output
-    out = " ".join(result.output.split())
-    assert "gate:tester-passed on #5 does not count, so tester still holds" in out
-    assert "remove gate:tester-passed from the PR, put gate:tester back" in out
-    assert "fr gate pass --pr 5 --gate tester" in out and "fr tester gate" in out
-    assert not [c for c in fake.calls if c[0] == "close_issue"]
+    assert result.exit_code == 0, result.output
+    assert "gate:tester -> gate:tester-passed" in result.output
+    edits = [(sorted(c[1]["add"]), sorted(c[1]["remove"])) for c in fake.calls
+             if c[0] == "edit_pr_labels"]  # fmt: skip
+    assert edits == [(["gate:tester"], ["gate:tester-passed"]),
+                     (["gate:tester-passed"], ["gate:tester"])]  # fmt: skip
+    labels = fake.pr_view(REPO, 5)["labels"]
+    assert counted_labels(fake, REPO, 5, labels) == ["gate:tester-passed"]
+
+
+def test_a_failed_comment_after_the_hold_went_back_leaves_the_gate_held(forge: Any) -> None:
+    from tests.unit.fakes import FakeGhError
+
+    fake = forge(["gate:tester-passed"])
+
+    def boom(*a: Any, **k: Any) -> None:
+        raise FakeGhError("HTTP 502")
+
+    fake.comment_pr = boom  # type: ignore[method-assign]
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code != 0
+    assert fake.pr_view(REPO, 5)["labels"] == ["gate:tester"]
 
 
 def test_a_gate_pass_comment_by_a_login_without_write_access_does_not_count(forge: Any) -> None:
+    """A comment by a triage login is no pass: the gate is held, so the pass runs again."""
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
     fake.trust_perms = {"someone-else": "triage"}
@@ -649,7 +672,10 @@ def test_a_gate_pass_comment_by_a_login_without_write_access_does_not_count(forg
     fake.comment_pr(REPO, 5, gate_pass_comment("tester", "x"))
     fake.comment_author = "fr-bot"
 
-    assert _pass("--gate", "tester", "--yes").exit_code == 2
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "already passed" not in result.output
+    assert "gate:tester -> gate:tester-passed" in result.output
 
 
 def test_a_pass_another_writer_made_is_accepted(forge: Any) -> None:
@@ -674,8 +700,9 @@ def test_a_forge_without_pr_comment_reads_refuses_the_retry(forge: Any) -> None:
 
     fake.list_issue_comments = nope  # type: ignore[method-assign]
     result = _pass("--gate", "tester", "--yes")
-    assert result.exit_code == 2 and "comments could not be read" in result.output
-    assert "whether tester passed is unknown" in result.output
+    out = " ".join(result.output.split())
+    assert result.exit_code == 2 and "comments could not be read" in out
+    assert "whether tester passed is unknown" in out
 
 
 # --- R9 (amended): the PR gate ledger, read from the PR's repo (p3-r1, p3-r2, p3-r5) -------

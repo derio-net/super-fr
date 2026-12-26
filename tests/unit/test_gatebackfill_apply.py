@@ -83,7 +83,13 @@ def test_a_pr_already_holding_the_gate_gets_no_label_write() -> None:
 
 
 def passed(c: FakeGhClient, gate: str, pr: int = 41) -> None:
+    """*gate* passed on *pr* as fr passes it: its label and fr's gate-pass comment (R7)."""
+    from fr.verification.labels import gate_pass_comment
+
     c.prs[(REPO, pr)]["labels"] = [f"gate:{gate}-passed"]
+    c.issue_comments.setdefault((REPO, pr), []).append(
+        {"author": c.trust_adder, "association": "MEMBER", "body": gate_pass_comment(gate, "x")}
+    )
 
 
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
@@ -178,6 +184,7 @@ def test_gh1322_another_gate_passed_still_gates_this_one(other: str, gate: str) 
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_both_labels_present_is_tracked_only_with_no_label_write(gate: str) -> None:
     c = client()
+    passed(c, gate)
     c.prs[(REPO, 41)]["labels"] = [f"gate:{gate}", f"gate:{gate}-passed"]
     rep = run(c, entry(gate=gate))
     assert "edit_pr_labels" not in names(c)

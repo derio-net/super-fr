@@ -411,12 +411,11 @@ def make_client(url: str) -> Any:
 
 
 def board_gated(facts: Facts) -> GatedInputs:
-    """The waiting list's window and vouch reader for the scope repo the clone this command
-    runs in belongs to, read as the driver reads them (review t8 leftovers B1, A2): the commit
-    time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or why it
-    could not be read; and the pass labels that count
-    (`fr.triage.ops_pre_pass.vouched_passes`), read only for a merged PR inside that window
-    that carries one. A repo with no answer here holds every gated PR on the board, which
+    """The waiting list's window and typed-obligations reader for the scope repo the clone this
+    command runs in belongs to, read as the driver reads them (review t8 leftovers B1): the
+    commit time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or
+    why it could not be read. Which pass labels count is collect's stored answer. A repo with
+    no answer here holds every gated PR on the board, which
     says so."""
     from fr.reason_text import exc_reason
     from fr.triage import ops_pre_pass, release_facts
@@ -432,19 +431,15 @@ def board_gated(facts: Facts) -> GatedInputs:
     host = _host_of(facts, repo)
     clients: dict[str, Any] = {}
 
-    def vouch(at: str, number: int, labels: Sequence[str]) -> Sequence[str]:
-        client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
-        return ops_pre_pass.vouched_passes(client, at, number, labels)
-
     def typed(at: str, number: int) -> Sequence[str]:  # spec 2026-12-batch-workflow-solo §D
         client = clients.setdefault(at, make_client(f"https://{host}/{at}"))
         return ops_pre_pass.typed_waits(client, at, number)
 
     try:
         since = {repo: release_facts.final_since(checkout)}
-        return GatedInputs(since=since, vouch=vouch, typed=typed)
+        return GatedInputs(since=since, typed=typed)
     except Exception as exc:  # noqa: BLE001 — unread, with its reason (gated_reads cleans it)
-        return GatedInputs(since_unread={repo: exc_reason(exc)}, vouch=vouch, typed=typed)
+        return GatedInputs(since_unread={repo: exc_reason(exc)}, typed=typed)
 
 
 def _host_of(facts: Facts, repo: str) -> str:

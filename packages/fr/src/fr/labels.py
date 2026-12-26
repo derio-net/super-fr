@@ -278,13 +278,19 @@ def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
 def without_unvouched_passes(labels: Iterable[object], vouched: Iterable[str]) -> list[str]:
     """*labels* with each post-merge pass label not in *vouched* replaced by its hold
     (`gate:<i>-passed` by `gate:<i>`, in the pass label's own spelling): a pass that does not
-    count is no pass, so its gate holds, also when the hold label it replaced is gone."""
+    count is no pass, so its gate holds, also when the hold label it replaced is gone. One that
+    names no gate instance is dropped, as before."""
+    from fr.gates import is_instance, read_old_gate
+
     names = [str(n) for n in labels]
     drop = set(post_merge_passes(names)) - set(vouched)
     out: list[str] = []
     for name in names:
-        kept = name.removesuffix(PASSED_SUFFIX) if name in drop else name
-        if kept not in out:
+        kept: str | None = name
+        if name in drop:  # a pass label that names no gate instance passes and holds nothing
+            hold = name.removesuffix(PASSED_SUFFIX)
+            kept = hold if is_instance(read_old_gate(hold.removeprefix(GATE_PREFIX))) else None
+        if kept is not None and kept not in out:
             out.append(kept)
     return out
 

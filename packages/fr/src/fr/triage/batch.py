@@ -560,10 +560,13 @@ def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
         from fr.triage.batch_drive import settled_labels
 
         return settled_labels(dep, pr)
-    gated = next((g for g in facts.gated_prs if (g.repo, g.number) == (pr.repo, pr.number)), None)
+    listed = [*facts.gated_prs, *facts.passed_prs]  # R8: their counted labels, None unread
+    gated = next((g for g in listed if (g.repo, g.number) == (pr.repo, pr.number)), None)
     if gated is not None:
-        return gated.labels
+        return gated.gate_labels()
     if pr.state != "MERGED" or any(u.repo == pr.repo for u in facts.gated_unread):
+        return None
+    if pr.repo in facts.passed_cut:  # a cut pass-label list may have missed this PR
         return None
     # a list that returned its limit may have cut this PR off (review p3-r3): unknown
     if any(w.source == "gated-prs" and w.target == pr.repo for w in facts.warnings):

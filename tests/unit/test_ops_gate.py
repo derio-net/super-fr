@@ -459,12 +459,14 @@ class FakeForge:
         self, repo: str, pr: int, *, add: frozenset[str], remove: frozenset[str]
     ) -> None:
         self.calls.append(("labels", (pr, sorted(add), sorted(remove))))
-        self.pr["labels"] = [*(x for x in self.pr["labels"] if x not in remove), *sorted(add)]
+        on = set(self.pr["labels"])  # GitHub: a label already on, or not on, makes no event
+        self.pr["labels"] = [*(x for x in self.pr["labels"] if x not in remove),
+                             *sorted(set(add) - on)]  # fmt: skip
         at = f"2026-11-29T00:00:{len(self.label_log):02d}Z"
         self.label_log += [{"event": "unlabeled", "label": x, "actor": "operator",
-                            "created_at": at} for x in sorted(remove)]  # fmt: skip
+                            "created_at": at} for x in sorted(set(remove) & on)]  # fmt: skip
         self.label_log += [{"event": "labeled", "label": x, "actor": "operator",
-                            "created_at": at} for x in sorted(add)]  # fmt: skip
+                            "created_at": at} for x in sorted(set(add) - on)]  # fmt: skip
         if self.queue_lands and "gate:ops-pre-passed" in add:
             self.land()
 

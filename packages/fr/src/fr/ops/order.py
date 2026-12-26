@@ -90,10 +90,13 @@ def earlier_open(
     reaches `MERGED_LIMIT`: an order that cannot be read whole is never "nothing earlier".
     Only `ops-post` instances are read, and a malformed or case-variant `ops-post` hold as
     the unscoped `ops-post` (super-fr#1833, fail closed): an `ops-pre` label is no order
-    matter (the post-merge unit verifies that pass itself), and an `ops-post` `-passed` label
-    is the ledger, trusted as the ledger is."""
+    matter (the post-merge unit verifies that pass itself). An `ops-post` `-passed` label of a
+    PR landed before *pr* counts only by `fr.triage.ops_pre_pass.counted_labels` (spec
+    2026-12-batch-only-operator-approves R8): one that does not count holds; a failed read
+    raises."""
     from fr.gates import read_old_gate
     from fr.labels import held_gates, malformed_holds
+    from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
 
     def ops_post_hold(name: str) -> bool:  # l-errors-r8: a malformed or case variant too
         if malformed_holds([name]).get(name) == POST_MERGE_OPS_GATE:
@@ -102,8 +105,17 @@ def earlier_open(
             gate_of(read_old_gate(name.removeprefix("gate:"))) == POST_MERGE_OPS_GATE
         )
 
-    names = {n for n in forge.list_label_names(repo, "gate:") if ops_post_hold(n)}
-    held: dict[int, frozenset[str]] = {}
+    def ops_post_pass(name: str) -> bool:
+        hold = name.removesuffix("-passed")
+        return (
+            hold != name
+            and not malformed_holds([hold])
+            and (gate_of(read_old_gate(hold.removeprefix("gate:"))) == POST_MERGE_OPS_GATE)
+        )
+
+    every = forge.list_label_names(repo, "gate:")
+    names = {n for n in every if ops_post_hold(n) or ops_post_pass(n)}
+    labels_of: dict[int, list[str]] = {}
     for name in sorted(names):
         listed = forge.list_merged_prs_by_label(repo, name, MERGED_LIMIT)
         if len(listed) >= MERGED_LIMIT:
@@ -112,16 +124,23 @@ def earlier_open(
                 "one past it could still hold this instance"
             )
         for raw in listed:
-            labels = [
+            labels_of[int(raw["number"])] = [
                 str(x.get("name") if isinstance(x, dict) else x) for x in raw.get("labels") or ()
             ]
-            # a hold that is no instance (#1833) is read as the unscoped `ops-post`, which
-            # orders against every instance: fail closed, as `gate_held` reads it
-            bad = POST_MERGE_OPS_GATE in malformed_holds(labels).values()
-            held[int(raw["number"])] = held_gates(labels) | (
-                {POST_MERGE_OPS_GATE} if bad else set()
-            )
     order = landed(git())
+    earlier = order[: order.index(pr)] if pr in order else order
+    held: dict[int, frozenset[str]] = {}
+    for n, labels in labels_of.items():
+        if n not in earlier:
+            continue
+        try:
+            labels = counted_labels(forge, repo, n, labels)
+        except OpsPreUnreadError as exc:
+            raise OrderReadError(str(exc)) from exc
+        # a hold that is no instance (#1833) is read as the unscoped `ops-post`, which
+        # orders against every instance: fail closed, as `gate_held` reads it
+        bad = POST_MERGE_OPS_GATE in malformed_holds(labels).values()
+        held[n] = held_gates(labels) | ({POST_MERGE_OPS_GATE} if bad else set())
     if pr not in order:
         raise OrderReadError(
             f"PR #{pr} is not on the default branch's first-parent log; its place in the "

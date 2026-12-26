@@ -147,15 +147,14 @@ def _passed_instances(
     comments: Sequence[dict[str, Any]], writer: Callable[[str], Trust]
 ) -> set[str]:
     """The instances a `fr:gate-pass` comment passed: its first line the marker, its author a
-    repo owner, member or collaborator (`claims.trusted_author`) whom *writer* trusts, as every
-    marker reader asks (`approval._trusted_markers`). A marker quoted in prose is none."""
-    from fr.triage.claims import trusted_author
+    login *writer* reads as holding write access, whatever the association GitHub shows (the
+    release checker asks the same). A marker quoted in prose is none."""
     from fr.verification.labels import parse_gate_pass
 
     out: set[str] = set()
     for c in comments:
         read = parse_gate_pass(str(c.get("body") or ""))
-        if read is None or read.gate in out or not trusted_author(c, frozenset()):
+        if read is None or read.gate in out:
             continue
         if isinstance(writer(str(c.get("author") or "")), Trusted):
             out.add(read.gate)

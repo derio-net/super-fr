@@ -32,7 +32,7 @@ def test_the_cli_path_asks_for_merged_prs_with_the_label_and_the_list_fields(
         [
             *("pr", "list", "--repo", REPO, "--state", "merged"),
             *("--label", "gate:tester", "--limit", "40"),
-            *("--json", gh.PR_LIST_FIELDS + ",labels"),
+            *("--json", gh.PR_LIST_FIELDS + ",labels,updatedAt"),
         ]
     ]
 

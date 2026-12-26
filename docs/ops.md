@@ -706,7 +706,10 @@ Test Plan steps again.
 
 A `gate:ops-post-passed` (or the old `gate:devops-passed`) label can be on the PR when stage 6 has not recorded it. This can
 occur after a restart, or without one. Such a label counts only when the ops-post blockers on
-the updated workspace are empty. Stage 6 reads them itself. If one
+the updated workspace are empty, and only when it counts at all: a login with write access
+added it and fr's `fr:gate-pass` comment is on the PR
+([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). One that does
+not count is a held gate, and stage 6 passes it again. Stage 6 reads them itself. If one
 remains, stage 6 stops and names it. fr never removes the label.
 
 If the ops branch already holds the pinned commit and the comparison still differs, a merge

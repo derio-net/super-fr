@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.gate_pass_table import COMMENTS_OFF, ROWS, Row
@@ -520,8 +521,10 @@ def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
 
 def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:
     """The checker's forge for one PR of the shared table (`gate_pass_table.ROWS`)."""
-    events = [[{"event": "labeled", "label": {"name": label}, "actor": {"login": actor}}
-               for label, actor in row.adders.items()]]  # fmt: skip
+    listed = row.events or [("labeled", n, a, "2026-12-01T00:00:00Z")
+                            for n, a in row.adders.items()]  # fmt: skip
+    events = [[{"event": e, "label": {"name": n}, "actor": {"login": a}, "created_at": at}
+               for e, n, a, at in listed]]  # fmt: skip
     comments = [[{"body": body, "user": {"login": author}} for author, body in row.comments]]
 
     def read(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -532,6 +535,8 @@ def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[
             got = comments
         else:
             login = url.split("/collaborators/")[1].removesuffix("/permission")
+            if row.perms.get(login) == "404":
+                return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
             got = {"permission": row.perms.get(login, "read")}
         return subprocess.CompletedProcess(args, 0, json.dumps(got), "")
 
@@ -620,3 +625,41 @@ def test_settings_the_checker_cannot_read_leave_the_passes_unknown(
     repo = _settings_repo(tmp_path, config, local)
     with pytest.raises(release_forge.GateStateUnknownError, match=why):
         release_forge.forge_comments_off(repo)
+
+
+def test_the_checker_reads_the_comments_it_is_given_and_none_itself() -> None:
+    """p2b-r6: `merged_facts` reads each PR's comments once and hands them to the pass rule."""
+    row = ROWS["label and comment"]
+    reads = _table_reads(row)
+    asked: list[str] = []
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        asked.extend(a for a in args if a.startswith("repos/"))
+        return reads(args)
+
+    pr = {"number": 9, "labels": [{"name": "gate:tester-passed"}]}
+    comments = [{"body": b, "user": {"login": a}} for a, b in row.comments]
+    got = release_forge.gate_passes_vouched(
+        release_forge.Commands(gh_read=read), "o/r", pr, comments=comments
+    )
+    assert got == ["gate:tester-passed"]
+    assert not [a for a in asked if a.endswith("/comments")]
+
+
+def test_the_check_step_runs_with_what_the_checker_imports() -> None:
+    """p2b-r1: the workflow's check step runs outside the project's environment, so it names
+    every package the checker imports; the step's own command imports them all."""
+    import shutil
+
+    workflow = yaml.safe_load((REPO / ".github/workflows/release.yml").read_text())
+    steps = [s for job in workflow["jobs"].values() for s in job.get("steps", [])]
+    (run,) = [s["run"] for s in steps if "release_check.py check" in str(s.get("run"))]
+    assert "--with pyyaml==6.0.3" in run
+    if shutil.which("uv") is None:
+        pytest.skip("uv is not installed")
+    probe = ("import sys; sys.path.insert(0, 'scripts'); import yaml, tomllib, json, tempfile, "
+             "changes, release_program, release_forge, release_check")  # fmt: skip
+    argv = run.replace("scripts/release_check.py check", "").split() + ["-c", probe]
+    env = {k: v for k, v in __import__("os").environ.items() if k != "VIRTUAL_ENV"}
+    done = subprocess.run(argv, cwd=REPO, capture_output=True, text=True, env=env, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]

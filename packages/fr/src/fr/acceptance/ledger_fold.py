@@ -249,6 +249,7 @@ class Admission:
     layout: Layout
     forge: MergedPrs | None | _Unset = UNSET
     _labels: dict[str, tuple[tuple[str, ...] | None, str]] = field(default_factory=dict)
+    _uncounted: dict[str, tuple[str, ...]] = field(default_factory=dict)
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
     voices: dict[tuple[str, tuple[str, str]], tuple[str, frozenset[str], dict[str, str]]] = field(
@@ -307,9 +308,11 @@ class Admission:
             if pr is None:
                 result = (None, why if not prs and why else "the forge shows no merged PR of it")
             elif pr.labels is None:
-                result = (None, f"PR #{pr.number}'s labels were not read")
+                why = f" ({pr.unread})" if pr.unread else ""
+                result = (None, f"PR #{pr.number}'s labels were not read{why}")
             else:
                 result = (pr.labels, f"PR #{pr.number}")
+                self._uncounted[feature.feature] = pr.uncounted
         self._labels[feature.feature] = result
         return result
 
@@ -459,6 +462,12 @@ class Admission:
             if missing is None:
                 return None
             why = f"{branch}'s merged {what} does not carry {missing}"
+            if missing in self._uncounted.get(feature.feature, ()):
+                why = (
+                    f"{branch}'s merged {what} carries {missing}, but it does not count: no "
+                    f"`fr:gate-pass {instance}` comment by a login with write access is on it. "
+                    f"Pass the gate with its walker or `fr gate pass --gate {instance}`"
+                )
         if feature.branch:
             self.claims.setdefault(before.id, set()).add(needs)
             checks = frozenset(

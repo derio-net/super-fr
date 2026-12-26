@@ -136,7 +136,8 @@ from fr.triage.stage import Stage, derive_stage
 # 26 adds native parent evidence and trusted epic indexes; earlier facts have neither.
 # 27 adds TriageConfig.approvers, dumped as null when a repo has no list; earlier facts read as
 # having none until the next collect. The same unreleased 27 (only-operator-approves R8) adds
-# `PullRequest.passes_counted`, dumped as null when not judged, and `Facts.passed_cut`; a file
+# `PullRequest.passes_counted` and `updated_at`, dumped as null when not read, and
+# `Facts.passed_cut`; a file
 # below 27 reads a merged batch PR's pass label as not judged, so its gate is unknown, and no
 # pass-label list as cut, until the next collect.
 FACTS_SCHEMA: Final[int] = 27
@@ -447,6 +448,9 @@ class PullRequest(_Strict):
     # vouched_passes`, facts schema 27), judged by collect for a batch not closed out; None
     # when not judged or the read failed. Readers ask `gate_labels`, never this field.
     passes_counted: list[str] | None = None
+    # When the forge last changed the PR (a gate-labelled list's `updatedAt`): collect carries
+    # `passes_counted` while it and the labels are the same (only-operator-approves R8).
+    updated_at: str | None = None
     # The run cursor's position at this PR's head (exit-gates R18, facts schema 12): an
     # open batch PR only; None when never read or no cursor names the PR's branch.
     cursor: CursorPosition | None = None
@@ -1034,6 +1038,22 @@ class Facts(_Strict):
     # label reached back to, where one such list returned its limit (only-operator-approves R8,
     # schema 27): the waiting list is unread there unless that is before the last final.
     passed_cut: dict[str, str] = {}
+
+    def gated_counted(self, *, unknown_held: bool) -> list[PullRequest]:
+        """The merged PRs of `gated_prs` and `passed_prs` that a gate holds by their counted
+        labels (`PullRequest.gate_labels`), each with those labels. A PR whose count was not
+        read is held with every pass read as its hold when *unknown_held*, else left out."""
+        from fr.labels import gate_held, without_unvouched_passes
+
+        out: list[PullRequest] = []
+        for p in [*self.gated_prs, *self.passed_prs]:
+            labels = p.gate_labels()
+            if labels is None and p.labels is not None and unknown_held:
+                labels = without_unvouched_passes(p.labels, ())
+            if labels is not None and gate_held(labels):
+                out.append(p.model_copy(update={"labels": labels}))
+        return out
+
     # Claim markers ignored as untrusted, per issue (2026-11-22-triage-hardening R7, schema 17).
     ignored_claims: list[IgnoredClaims] = []
     # OWNER/REPO -> the state repo that repo's `.fr/settings.yaml` names as

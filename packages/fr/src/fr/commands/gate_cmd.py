@@ -55,12 +55,9 @@ from fr.verification.labels import (
     gate_pass_comment,
     order_refusal,
     pass_gate,
-    walker_command,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
     from fr.gatebackfill.close import TrackerRead
     from fr.run.model import RunState
 
@@ -331,35 +328,6 @@ def _repo_root() -> Path | None:
         return repo_root(Path.cwd())
     except Exception:  # noqa: BLE001 — any git failure means "no checkout here"
         return None
-
-
-def _require_counted_pass(
-    client: Any, repo: str, pr: int, gate: str, held: str, labels: Iterable[str]
-) -> None:
-    """Refuse (exit 2) a retry unless the pass of *gate* on PR *pr* counts by the rule every
-    reader of the gates shares (`fr.triage.ops_pre_pass.vouched_passes`, spec
-    2026-12-batch-only-operator-approves R7): who passed it does not matter. A pass that does
-    not count is refused with the steps that redo it; one whose count cannot be read too."""
-    from fr.gates import read_old_gate
-    from fr.labels import post_merge_passes
-    from fr.triage.ops_pre_pass import OpsPreUnreadError, vouched_passes
-
-    try:
-        counted = vouched_passes(client, repo, pr, sorted(labels))
-    except OpsPreUnreadError as exc:
-        _refuse(f"{exc}: whether {gate} passed is unknown, so nothing was done")
-        return
-    mine = [n for n in post_merge_passes(labels) if read_old_gate(n[5:-7]) == gate]
-    if any(n in counted for n in mine):
-        return
-    shown = ", ".join(mine) or f"gate:{gate}-passed"
-    _refuse(
-        f"{shown} on #{pr} does not count, so {gate} still holds: a pass label counts only when "
-        f"a login with write access added it and a `fr:gate-pass {gate}` comment by such a "
-        f"login is on the PR. To pass it: remove {shown} from the PR, put {held} back, and "
-        f"pass the gate again (`{walker_command(gate)}`, or `fr gate pass --pr {pr} --gate "
-        f'{gate} --notes "<what passed it>" --yes`)'
-    )
 
 
 def _forge_policy(repo: str, client: Any) -> tuple[bool, str | None]:
@@ -670,7 +638,14 @@ def pass_command(
     state = str(view.get("state") or "UNKNOWN")
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
-    labels = {str(n) for n in view.get("labels") or []}
+    raw = {str(n) for n in view.get("labels") or []}
+    from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+    try:  # R8: a pass label that does not count is a held gate, passed again below
+        labels = set(counted_labels(client, repo, pr, sorted(raw)))
+    except OpsPreUnreadError as exc:
+        _refuse(f"{exc}: whether {gate} passed is unknown, so nothing was done")
+        return
     try:  # p1-r5: an old long-env hold passes in its own spelling; a longer new one never
         held, passed = pass_spelling(gate, labels)
     except ValueError as exc:
@@ -683,9 +658,8 @@ def pass_command(
     # obligation, so it must not block the one pass that discharges it
     owes = not is_held and _typed_owes(client, repo, pr, gate, run, view, walks)
     if not owes and not is_held and is_passed:
-        # R12's retry: the gate already passed, so only the tracker close is owed. But only
-        # when the pass counts (p3-r3, R7): a label set by hand proves nothing was recorded.
-        _require_counted_pass(client, repo, pr, gate, held, labels)
+        # R12's retry: the gate already passed and the pass counts (p3-r3, R7), so only the
+        # tracker close is owed; a pass label that does not count reads as held above
         read = _check_keep(client, repo, pr, gate, kept, authors)
         typer.echo(f"gate {gate} already passed on #{pr}; closing its trackers")
         report = close(not yes, read)
@@ -741,7 +715,8 @@ def pass_command(
         try:
             owing = pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
                               envs=envs, run=run_id, planless=planless, walks=walks,
-                              tracker=tracker, qualifier=qualifier, life=life)  # fmt: skip
+                              tracker=tracker, qualifier=qualifier, life=life,
+                              on_pr=raw)  # fmt: skip
         except GateOrderRefused as exc:
             _refuse(str(exc))
         except _FORGE_FAILURES as exc:

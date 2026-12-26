@@ -24,6 +24,10 @@ class Row:
     counted: tuple[str, ...]
     perms: dict[str, str] = field(default_factory=lambda: {"op": "write", "bot": "write"})
     comments_off: bool = False
+    associations: dict[str, str] = field(default_factory=dict)
+    """A comment author's association with the repo; MEMBER when not named."""
+    events: tuple[tuple[str, str, str, str], ...] = ()
+    """`(event, label, actor, at)` in the forge's list order, in place of *adders*."""
 
 
 ROWS: dict[str, Row] = {
@@ -78,6 +82,26 @@ ROWS: dict[str, Row] = {
     "forge.comments off: the label alone": Row(
         ("gate:tester-passed",), {"gate:tester-passed": "op"}, (), ("gate:tester-passed",),
         comments_off=True,
+    ),
+    "a writer's comment shown as CONTRIBUTOR": Row(
+        ("gate:tester-passed",), {"gate:tester-passed": "op"},
+        (("op", marker("tester")),), ("gate:tester-passed",), associations={"op": "CONTRIBUTOR"},
+    ),
+    "a comment by a login the forge does not know, beside a writer's": Row(
+        ("gate:tester-passed",), {"gate:tester-passed": "op"},
+        (("ghost", marker("tester")), ("op", marker("tester"))), ("gate:tester-passed",),
+        perms={"op": "write", "ghost": "404"},
+    ),
+    "a label added by a login the forge does not know": Row(
+        ("gate:tester-passed",), {"gate:tester-passed": "ghost"},
+        (("op", marker("tester")),), (), perms={"op": "write", "ghost": "404"},
+    ),
+    "label events out of time order": Row(
+        ("gate:tester-passed",), {},
+        (("op", marker("tester")),), ("gate:tester-passed",),
+        perms={"op": "write", "guest": "triage"},
+        events=(("labeled", "gate:tester-passed", "op", "2026-12-02T00:00:00Z"),
+                ("labeled", "gate:tester-passed", "guest", "2026-12-01T00:00:00Z")),
     ),
 }  # fmt: skip
 
