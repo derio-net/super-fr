@@ -4,8 +4,9 @@
 runs it, so a step record that adds a row asks here first. Two answers are kept apart: an
 origin that is wrong (`invalid`), which refuses the record, and one that could not be read
 (`unread`), which never does. The resolvers answer "not found" for both, so a miss counts
-as wrong only after `_require_searchable` found every place readable and `_require_pulled`
-found nothing on the fetched branch that this checkout lacks.
+as wrong only in a checkout that is complete: every place readable (`_require_searchable`)
+and no fetched commit missing (`_require_complete`). The run's own spec is the exception: it
+is written here, so a requirement it does not list is wrong however far behind the checkout is.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.acceptance.logical import LogicalRef
 from fr.acceptance.model import AcceptanceError
 from fr.artifacts.clean_layout import CleanLayout
 from fr.artifacts.layout import Layout, layout_for
@@ -33,13 +33,15 @@ class OriginProblems:
     unread: list[str] = field(default_factory=list)
 
 
-def origin_problems(origins: Iterable[str], root: Path) -> OriginProblems:
+def origin_problems(
+    origins: Iterable[str], root: Path, own_spec: Path | None = None
+) -> OriginProblems:
     """What is wrong with the logical refs (`spec:`, `plan:`, `epic:`) of *origins* in the
     checkout at *root*, by `fr.acceptance.logical`'s rules. A `spec:<slug>#R<n>` must also
     name a requirement the spec lists: `check` does not ask that, because a merged row may
     cite a spec that was edited since. A path ref is left to `check`: a writer already stores
     a spec's or a plan's path as a logical ref, and any other file may be one that this step
-    writes, or one kept outside the checkout."""
+    writes, or one kept outside the checkout. *own_spec* is the file of the run's own spec."""
     from fr.acceptance.logical import is_logical
 
     out = OriginProblems()
@@ -50,7 +52,7 @@ def origin_problems(origins: Iterable[str], root: Path) -> OriginProblems:
         try:
             if layout is None:
                 layout = layout_for(root, read_only=True)
-            _judge_logical(ref, root, layout, out)
+            _judge_logical(ref, root, layout, out, own_spec)
         except (AcceptanceError, SettingsError, OSError, UnicodeDecodeError) as e:
             out.unread.append(f"{ref}: {e}")
     return out
@@ -101,51 +103,39 @@ def _anchors(kind: str, text: str) -> set[str]:
         raise SettingsError(f"the {kind} cannot be read for it ({e})") from e
 
 
-def _fetched_texts(logical: LogicalRef, root: Path, layout: Layout) -> list[str]:
-    """The files of what *logical* names on the branch last fetched: the placement's, or the
-    default branch under `repo`, where a repo with no remote has none."""
-    from fr.acceptance.logical import candidate_ids
-    from fr.artifacts.view import ViewUnreachable, view_for
-    from fr.placement.own import fetched
+def _require_complete(root: Path, layout: Layout) -> None:
+    """Raise unless this checkout holds every fetched commit of the branch its artifacts are on
+    (the placement's, or the default branch under `repo`): what it lacks may be what an origin
+    names. A checkout with no remote lacks nothing."""
+    from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
+    from fr.placement.own import pushed_ref
 
-    view = view_for(root)
-    if logical.kind == "epic" and not layout.archives:
-        return [t for slug, t in view.epics().items() if slug == logical.slug]
-    if layout.archives:
-        try:
-            return [
-                text
-                for kind, name in candidate_ids(logical)
-                for key, text in view.every(kind, problems=[]).get("", {}).items()
-                if key == f"{name}.md" or key.startswith(f"{name}/")
-            ]
-        except ViewUnreachable:
-            return []
-    assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout outside `repo`
-    there = fetched(root, layout.placement, layout.top)
-    if there is None:
-        return []
     try:
-        path = there.path(logical.kind, logical.slug)
-    except SettingsError:
-        return []  # no feature there has it either
-    home, named = there.home_of(path), there.id_of(path)
-    if home is None or named is None:
-        return []
-    files = view.every(logical.kind, problems=[]).get(home.feature, {})
-    return [t for k, t in files.items() if k == f"{named[1]}.md" or k.startswith(f"{named[1]}/")]
+        if isinstance(layout, CleanLayout):
+            checkout, ref = pushed_ref(layout.placement, layout.top)
+            how = "run `fr push`, which takes them up"
+        else:
+            checkout, how = root, "merge the default branch"
+        remotes = git_answer(checkout, "remote")
+        if remotes.returncode == 0 and not remotes.stdout.split():
+            return
+        if not isinstance(layout, CleanLayout):
+            named = remote_default_ref(root)
+            if named is None or isinstance(named, GitRefusal):
+                raise SettingsError("fr cannot tell the default branch, which may hold it")
+            ref = f"refs/remotes/{named}"
+        held = git_answer(checkout, "merge-base", "--is-ancestor", ref, "HEAD").returncode
+    except GitUnavailableError as e:
+        raise SettingsError(f"git cannot say whether this checkout is behind ({e})") from e
+    if held == 1:
+        raise SettingsError(f"this checkout lacks fetched commits, which may hold it: {how}")
+    if held != 0:
+        raise SettingsError(f"git cannot compare this checkout with {ref}, which may hold it")
 
 
-def _require_pulled(logical: LogicalRef, root: Path, layout: Layout, *, anchored: bool) -> None:
-    """Raise when the fetched branch holds what this checkout does not: the origin is right,
-    and the checkout is behind."""
-    texts = _fetched_texts(logical, root, layout)
-    if texts and (not anchored or logical.anchor in _anchors(logical.kind, texts[0])):
-        how = "merge the default branch" if layout.archives else "run `fr push`, which takes it up"
-        raise SettingsError(f"it is on the fetched branch and not in this checkout: {how}")
-
-
-def _judge_logical(ref: str, root: Path, layout: Layout, out: OriginProblems) -> None:
+def _judge_logical(
+    ref: str, root: Path, layout: Layout, out: OriginProblems, own_spec: Path | None
+) -> None:
     from fr.acceptance.logical import (
         epic_file,
         parse_logical,
@@ -155,10 +145,8 @@ def _judge_logical(ref: str, root: Path, layout: Layout, out: OriginProblems) ->
 
     logical = parse_logical(ref)
     anchored = logical.kind == "spec" and bool(_REQUIREMENT_LIKE.match(logical.anchor))
-    if logical.kind == "epic":
-        anchored = bool(logical.anchor)
-        if (epic := epic_file(layout, logical.slug)) is not None:
-            _anchors("epic", epic.read_text())
+    if logical.kind == "epic" and (epic := epic_file(layout, logical.slug)) is not None:
+        _anchors("epic", epic.read_text())
     found = resolve_logical_at(ref, root, layout)
     if found is None:
         problem = resolution_problem(ref, root, layout) or ref
@@ -168,5 +156,8 @@ def _judge_logical(ref: str, root: Path, layout: Layout, out: OriginProblems) ->
             return
         listed = ", ".join(sorted(held, key=requirement_order))
         problem = f"{ref}: the spec lists no {logical.anchor} (it lists {listed})"
-    _require_pulled(logical, root, layout, anchored=anchored)
+        if own_spec is not None and found.path.resolve() == own_spec.resolve():
+            out.invalid.append(problem)
+            return
+    _require_complete(root, layout)
     out.invalid.append(problem)

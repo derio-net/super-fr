@@ -136,14 +136,14 @@ def to_logical(ref: str, *, own_repo: str | None = None) -> str:
     return ref
 
 
-def candidate_ids(ref: LogicalRef) -> list[tuple[str, str]]:
+def _named(ref: LogicalRef) -> list[tuple[str, str]]:
     """(kind, name) of every artifact *ref* can mean, the live ones first."""
     names = (f"{ref.slug}-design", ref.slug) if ref.kind == "spec" else (ref.slug,)
     return [(kind, name) for kind in (ref.kind, f"{ref.kind}-archived") for name in names]
 
 
 def candidates(ref: LogicalRef) -> tuple[str, ...]:
-    return tuple(repo_rel(kind, name) for kind, name in candidate_ids(ref))
+    return tuple(repo_rel(kind, name) for kind, name in _named(ref))
 
 
 @dataclass(frozen=True)
@@ -191,7 +191,7 @@ def _resolve(
         logical = parse_logical(ref)
     except AcceptanceError as e:
         return None, str(e)
-    named = tuple(candidate_ids(logical))
+    named = tuple(_named(logical))
     where = layout if layout is not None else layout_for(Path(repo_root), read_only=True)
     try:
         if logical.kind == "epic":

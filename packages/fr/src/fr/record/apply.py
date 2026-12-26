@@ -226,6 +226,8 @@ class _Context:
     """The reviewer grammars this record may journal a finding under (review p1-r2):
     its own review step's, `()` for any other step, `None` when not judged."""
     review_who: str = "this record"
+    spec: str | None = None
+    """The run's own spec as its cursor names it; this step may have written it."""
 
 
 def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Context, Any]:
@@ -312,6 +314,7 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         gate_answer=gate_answer,
         identity=_repo_identity(repo_root) if gate_answer is not None else None,
         feature=_feature_of_spec(run_spec_rel),
+        spec=run_spec_rel,
         review_grammars=owned_id_grammars(review_target(step, phase)),
         review_who=f"the {record.step} record",
     )
@@ -1409,6 +1412,7 @@ def _acceptance_writes(
     ledger: Any = None,
     ticketed: bool = False,
     judge_origins: bool = False,
+    own_spec: str | None = None,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
     a new row into the fragment of its one origin spec (or `features[id]`); a row
@@ -1747,7 +1751,7 @@ def _acceptance_writes(
             lines.append(f"{row.id}: {describe_move(existing, row)}")
             counts["row moved"] = counts.get("row moved", 0) + 1
     if judge_origins and new_origins:
-        lines.extend(_judge_origins(new_origins, repo_root))
+        lines.extend(_judge_origins(new_origins, repo_root, own_spec))
     try:
         written = {rel(p): t for p, t in texts.items()}
         if ledger is not None:
@@ -1784,15 +1788,18 @@ _COUNT_ORDER = (
 )
 
 
-def _judge_origins(rows: Mapping[str, tuple[str, ...]], repo_root: Path) -> list[str]:
+def _judge_origins(
+    rows: Mapping[str, tuple[str, ...]], repo_root: Path, own_spec: str | None
+) -> list[str]:
     """Refuse the record when an origin of a new row is wrong, naming every such row at once;
     return a warning line for each origin that could not be checked (gh#2264)."""
     from fr.acceptance.origin import origin_problems
 
+    own = emitted_path(repo_root, own_spec) if own_spec else None
     wrong: list[str] = []
     unread: list[str] = []
     for row_id, refs in rows.items():
-        found = origin_problems(refs, repo_root)
+        found = origin_problems(refs, repo_root, own)
         wrong += [f"acceptance {row_id}: origin {why}" for why in found.invalid]
         unread += [
             f"warning: acceptance {row_id}: origin not checked: {why}" for why in found.unread
@@ -2037,6 +2044,7 @@ def _apply_record(
         ledger=ledger,
         ticketed=strict and permit is not None,
         judge_origins=run_id is not None,
+        own_spec=ctx.spec,
     )
     counts.update(row_counts)
     notices = (*journal_notices, *row_lines)

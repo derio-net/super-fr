@@ -59,6 +59,7 @@ def _misnamed_note(
     from fr.artifacts.layout import layout_for
     from fr.artifacts.paths import AmbiguousArtifactError
     from fr.phase_sizing import misnamed_ids
+    from fr.settings import SettingsError
 
     if plan.repo_root is None:
         return ""
@@ -80,7 +81,11 @@ def _misnamed_note(
 
     if not misnamed_ids(entries, prefix, {plan.meta.plan}, number):
         return ""  # the usual case, which asks no other feature for its plans
-    if not (ids := misnamed_ids(entries, prefix, {plan.meta.plan, *plans()}, number)):
+    try:
+        known = plans()
+    except SettingsError, OSError:
+        return ""  # a feature fr cannot read may hold the plan a decision names
+    if not (ids := misnamed_ids(entries, prefix, {plan.meta.plan, *known}, number)):
         return ""
     return f" The journal's {', '.join(ids)} does not count: this plan's id is {plan.meta.plan}."
 

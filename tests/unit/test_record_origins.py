@@ -147,29 +147,42 @@ def _another_host_pushes(quiet, files: dict[str, str]) -> None:
     git(wt, "commit", "-q", "--allow-empty", "-m", "ours")
 
 
-def test_a_spec_only_the_fetched_branch_holds_is_said_and_never_refused(quiet) -> None:
+def test_a_quiet_checkout_that_is_behind_refuses_only_its_own_specs_requirements(quiet) -> None:
+    fid = quiet.layout().new_feature("feat/view")
+    own = quiet.layout().path("spec", fid, feature=fid)
     here = "features/2026-12/theirs"
-    book = "fr_schema: 1\nbranch: feat/theirs\n"
     spec = "# theirs\n\n## Requirements\n\nR1. It shows.\n"
-    _another_host_pushes(quiet, {f"{here}/feature.yaml": book, f"{here}/spec.md": spec})
-    found = origin_problems(["spec:2026-12-theirs#R1"], quiet.root)
-    assert found.invalid == [] and "`fr push`" in found.unread[0]
-    # What that branch does not hold either is wrong all the same.
-    refs = ["spec:2026-12-theirs#R2", "spec:2026-12-nobodys#R1"]
-    found = origin_problems(refs, quiet.root)
-    assert found.unread == [] and len(found.invalid) == 2
+    _another_host_pushes(
+        quiet,
+        {f"{here}/feature.yaml": "fr_schema: 1\nbranch: feat/theirs\n", f"{here}/spec.md": spec},
+    )
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_text(spec)
+    refs = ["spec:2026-12-theirs#R1", "spec:2026-12-nobodys#R1", "epic:shop#D1"]
+    found = origin_problems([*refs, f"spec:{fid}#R9"], quiet.root, own)
+    assert len(found.unread) == 3 and all("`fr push`" in u for u in found.unread)
+    assert len(found.invalid) == 1 and "lists no R9" in found.invalid[0]
 
 
-def test_an_epic_decision_only_the_fetched_branch_holds_is_never_refused(quiet) -> None:
-    from tests.unit.epic_helpers import EPIC
+def test_a_requirement_an_older_pushed_spec_lists_is_wrong_when_this_checkout_is_ahead(
+    quiet,
+) -> None:
+    fid = quiet.layout().new_feature("feat/view")
+    spec = quiet.layout().path("spec", fid, feature=fid)
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# v\n\n## Requirements\n\nR1. a\nR2. b\n")
+    wt = quiet.space.root
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "draft")
+    git(wt, "push", "-q", "origin", "HEAD:fr")
+    git(wt, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    spec.write_text("# v\n\n## Requirements\n\nR1. a\n")
+    git(wt, "commit", "-qam", "R2 is gone")
+    found = origin_problems([f"spec:{fid}#R2"], quiet.root)
+    assert found.unread == [] and "lists no R2 (it lists R1)" in found.invalid[0]
 
-    _another_host_pushes(quiet, {"epics/shop/epic.md": EPIC})
-    found = origin_problems(["epic:shop#D1", "epic:shop#D99"], quiet.root)
-    assert len(found.unread) == 1 and "epic:shop#D1" in found.unread[0]
-    assert len(found.invalid) == 1
 
-
-def test_a_spec_only_the_default_branch_holds_is_said_and_never_refused(tmp_path: Path) -> None:
+def test_a_checkout_behind_the_default_branch_is_said_and_never_refused(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     git(root, "branch", "feat/behind")
     (root / SPEC).parent.mkdir(parents=True)
@@ -178,9 +191,36 @@ def test_a_spec_only_the_default_branch_holds_is_said_and_never_refused(tmp_path
     git(root, "commit", "-qm", "their spec")
     git(root, "push", "-q", "origin", "main")
     git(root, "checkout", "-q", "feat/behind")
-    found = origin_problems(["spec:2026-12-01-w#R1", "spec:2026-12-01-x#R1"], root)
-    assert len(found.unread) == 1 and "merge the default branch" in found.unread[0]
-    assert len(found.invalid) == 1 and "2026-12-01-x" in found.invalid[0]
+    found = origin_problems(["spec:2026-12-01-w#R1"], root)
+    assert found.invalid == [] and "merge the default branch" in found.unread[0]
+    git(root, "merge", "-q", "main")
+    assert origin_problems(["spec:2026-12-01-x#R1"], root).invalid
+
+
+def test_a_default_branch_that_was_never_fetched_is_said_and_never_refused(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    for ref in git(root, "for-each-ref", "--format=%(refname)", "refs/remotes").split():
+        git(root, "update-ref", "--no-deref", "-d", ref)
+    found = origin_problems(["spec:2026-12-01-x#R1"], root)
+    assert found.invalid == [] and "cannot tell the default branch" in found.unread[0]
+
+
+def test_a_run_that_is_behind_still_refuses_a_requirement_its_own_spec_lacks(
+    tmp_path: Path,
+) -> None:
+    root = _at_brainstorm(tmp_path)
+    git(root, "init", "-q", "--bare", str(tmp_path / "hub.git"))
+    if "origin" in git(root, "remote").split():
+        git(root, "remote", "remove", "origin")
+    git(root, "remote", "add", "origin", str(tmp_path / "hub.git"))
+    ahead = git(root, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "theirs").strip()
+    git(root, "update-ref", "refs/remotes/origin/main", ahead)
+    out, before = _resolve(root, "spec:2026-12-01-w#R9")
+    assert out.exit_code == 2 and "lists no R9" in " ".join(out.output.split()), out.output
+    assert snapshot(root) == before
+    out, _ = _resolve(root, "spec:2026-12-01-x#R1")
+    assert out.exit_code == 0, out.output
+    assert "origin not checked" in " ".join(out.output.split())
 
 
 def test_a_path_origin_is_left_to_the_check(tmp_path: Path) -> None:

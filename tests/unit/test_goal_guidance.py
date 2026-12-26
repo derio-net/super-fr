@@ -150,6 +150,16 @@ def test_the_printed_plan_id_is_the_one_a_quiet_decision_needs(
     said = review()
     assert "--api-p2" not in said and "web-p2" not in said
     assert "phase-split-2026-12-26-pages-p2 does not count" in said
+    # Another feature fr cannot read costs the note, never the review.
+    linked = feature.parent / "linked"
+    linked.mkdir()
+    (linked / "feature.yaml").write_text(
+        (feature / "feature.yaml").read_text().replace("feat/book", "feat/linked")
+    )
+    (linked / "plans").symlink_to(other / "plans")
+    said = review()
+    assert "phase 2 is agentic phase #2" in said and "does not count" not in said
+    (linked / "plans").unlink()
     decide("phase-split", printed[1], "ask: its own")
     decide("tier", printed[1], "a gate every caller relies on")
     said = review()
