@@ -225,3 +225,8 @@ With origin/HEAD set, git blames origin/HEAD, and neither a fetch nor set-head r
 ### d-r17-resolved · finding [fixed] · resolves d-r17: A usual clone with a broken origin/main gets no remedy
 
 9478d0213d: that failure looks for broken tracking refs first and names them with the same remedy.
+
+<!-- fr:journal kind=finding scope=debug id=d-r18 created=2026-12-26T19:38:01+00:00 state=open review_scope=in -->
+### d-r18 · finding [open] (reviewer: in scope) · Under a translated git the board notes a failure where there is no clone
+
+local_ci_none and gitseam match git's English words, and gitseam did not ask for them.
