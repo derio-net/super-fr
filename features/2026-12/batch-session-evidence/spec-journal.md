@@ -288,3 +288,10 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=se-one-phase created=2026-12-26T09:41:10+00:00 -->
 ### se-one-phase · decision · One agentic phase: the asks share their files and one review can judge them
+
+<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 created=2026-12-26T15:57:23+00:00 -->
+### test-plan-step-1 · discovery · Test Plan step 1: n/a
+
+Step: Nothing to walk: the candidate walk runs the other three rows on an installed build before the merge.
+
+Reason: the step declares nothing to walk (recorded at deliver, R10)
