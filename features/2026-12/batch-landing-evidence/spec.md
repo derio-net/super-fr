@@ -29,7 +29,7 @@ placement branch's tip when the PR landed, under `repo` the merge commit on the 
 | R4 | The commit is known only when the log proves it. It is unknown, with a reason that says which, when: the forge has no such log or the read fails; the log does not reach back to the merge; the branch did not exist then; a push has the same time as the merge; two neighbouring pushes do not join up; the log does not yet hold the fetched tip; the commit is not here or is no ancestor of the fetched tip; or the merge time is not known. |
 | R5 | The driver keeps what it found, once per merged PR, in the triage state: the repo, the PR, its merged head, its merge commit and merge time, the placement, the commit, and the feature and run read there, or the reason when no later read can find the commit. A reason that may pass (a failed read, a log that lags) is not kept. A pass that only prints its plan keeps nothing. A kept record is checked against the PR, the branch's history and what is read at the commit each time it is used; one that disagrees makes the baseline unknown. It is dropped once the PR holds no post-merge gate. |
 | R6 | While the baseline is unknown, the driver passes none of the PR's gates and plans nothing from its rows. It says so once per PR, gate and reason, and names the command that passes the gate by hand. It never reads the current tip instead. |
-| R7 | An automatic pass counts no evidence that is already in the landing baseline: a walk of any row, a Test Plan outcome, an op's evidence. What is only recorded as owed there is no evidence, so a later record that settles it counts. The evidence is taken out before the rows and the blockers are judged, and a row's status counts for nothing without a walk that remains. |
+| R7 | An automatic pass counts no evidence that is already in the landing baseline: a walk of any row, a Test Plan outcome, an op's evidence. What is only recorded as owed there is no evidence, so a later record that settles it counts. Two things recorded before the merge are where they belong and count: the evidence of an op whose phase is pre-merge, and the `n/a` of a Test Plan step that the delivered spec itself declares as nothing to walk. The evidence is taken out before the rows and the blockers are judged, and a row's status counts for nothing without a walk that remains. A walk the baseline holds is taken out of every row, and a row taken back after its walk is not walked. |
 | R8 | R1 to R7 hold for a batch's PR and for a merged PR outside every batch. |
 | R9 | A result recorded and pushed after the landing counts, also when the same person recorded an earlier one. |
 | R10 | Under `repo` the baseline is the PR's merge commit, which must be on the default branch. The artifacts are read at the default branch's tip, as today, and R7 takes out what the merge commit holds. When that commit holds no cursor of the run, or keeps its acceptance rows in the retired single matrix file, the baseline is unknown (R6). |
@@ -106,8 +106,10 @@ call it; `fr release status` and the close-out pass none and read as before. Wit
   feature's fragments as the commit holds them.
 - `Baseline.evidence` holds what is there already: each row's walks from every acceptance fragment,
   and the entry ids of the run's spec and evidence journals, in each feature's own files and in its
-  `after-merge/`. An outcome that is still owed there is left out of the set, so a later record that
-  settles it counts. fr never gives a new entry an id in use; a hand-written one that repeats an id
+  `after-merge/`. The names of the spec and the plan, and which op is pre-merge and which step has
+  nothing to walk, come from what the commit holds, so a rename after the merge revives nothing. An
+  outcome that is still owed there is left out of the set, so a later record that settles it counts.
+  fr never gives a new entry an id in use; a hand-written one that repeats an id
   of the baseline does not count, and the gate stays held.
 - `ops/placement.py` reads the same three sets at the DevOps stage's pin. The part that takes a view
   and answers walks moves out of it, and both call it, so it keeps its one exception: an unreadable
