@@ -462,11 +462,14 @@ class Admission:
             if missing is None:
                 return None
             why = f"{branch}'s merged {what} does not carry {missing}"
-            if missing in self._uncounted.get(feature.feature, ()):
+            swapped = _uncounted_pass(missing, self._uncounted.get(feature.feature, ()))
+            if swapped is not None:
+                label, owed = swapped
                 why = (
-                    f"{branch}'s merged {what} carries {missing}, but it does not count: no "
-                    f"`fr:gate-pass {instance}` comment by a login with write access is on it. "
-                    f"Pass the gate with its walker or `fr gate pass --gate {instance}`"
+                    f"{branch}'s merged {what} carries {label}, but it does not count: a login "
+                    "with write access must have added it, and one must have written a "
+                    f"`fr:gate-pass {owed}` comment there. Pass the gate with its walker or "
+                    f"`fr gate pass --gate {owed}`"
                 )
         if feature.branch:
             self.claims.setdefault(before.id, set()).add(needs)
@@ -744,6 +747,18 @@ def cited_spec(origin: str) -> str | None:
         return spec_slug(ref.slug) if ref.kind == "spec" else None
     path = PurePosixPath(origin.partition(":")[2].partition("#")[0])
     return fragment_slug_for_spec(path.name) if path.parent.name == "specs" else None
+
+
+def _uncounted_pass(missing: str, uncounted: tuple[str, ...]) -> tuple[str, str] | None:
+    """The label among *uncounted* that stands for the *missing* passed label, as it is on the
+    PR (an old gate name is its new one), and the gate instance it names; None when none does."""
+    from fr.gates import read_old_gate
+
+    def instance(label: str) -> str:
+        return read_old_gate(label.removeprefix("gate:").removesuffix("-passed"))
+
+    owed = instance(missing)
+    return next(((label, owed) for label in uncounted if instance(label) == owed), None)
 
 
 def _missing(labels: tuple[str, ...], gate: str) -> str | None:

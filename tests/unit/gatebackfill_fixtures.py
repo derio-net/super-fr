@@ -116,17 +116,12 @@ class FakeForge:
         self.calls.append(("pr_view", number))
         return dict(self.prs[number])
 
-    uncounted: frozenset[int] = frozenset()
-    """PRs whose pass labels do not count (only-operator-approves R8); `unread`: a failed read."""
-    unread: frozenset[int] = frozenset()
-
     def vouched_passes(self, number: int, labels: list[str]) -> list[str]:
+        """Every pass label counts: fr passed each gate (only-operator-approves R7)."""
         from fr.labels import post_merge_passes
 
         self.calls.append(("vouched_passes", number))
-        if number in self.unread:
-            raise RuntimeError("HTTP 502")
-        return [] if number in self.uncounted else list(post_merge_passes(labels))
+        return list(post_merge_passes(labels))
 
     def prs_by_head(self, branch: str) -> list[dict[str, Any]]:
         self.calls.append(("prs_by_head", branch))

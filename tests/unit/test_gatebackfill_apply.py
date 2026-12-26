@@ -114,6 +114,29 @@ def test_gh1322_a_passed_gate_is_never_re_added_and_the_item_is_still_tracked(ga
     assert rep.failed == 0 and rep.writes == 1
 
 
+def test_a_pass_label_that_does_not_count_is_tracked_as_a_held_gate() -> None:
+    """only-operator-approves R8: the label with no comment by fr passes nothing."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:tester-passed"]
+    rep = run(c, entry(gate="tester"))
+    assert "edit_pr_labels" not in names(c)  # its pass puts the hold back, not the backfill
+    assert t.fr_gate_marker(c.issues[(REPO, 1)].body) is not None
+    line = rep.lines()[0]
+    assert "does not count" in line and "already passed" not in line
+
+
+def test_a_pass_label_whose_count_cannot_be_read_fails_the_entry_before_any_write() -> None:
+    c = client()
+    passed(c, "tester")
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502")
+
+    c.list_issue_comments = down  # type: ignore[method-assign]
+    rep = run(c, entry(gate="tester"))
+    assert rep.failed == 1 and "HTTP 502" in "\n".join(rep.lines()) and names(c) == []
+
+
 @pytest.mark.parametrize("gate", ["tester", "ops-post"])
 def test_gh1322_a_re_run_on_a_passed_gate_writes_nothing(gate: str) -> None:
     c = client()

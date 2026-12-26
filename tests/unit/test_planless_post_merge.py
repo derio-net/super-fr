@@ -270,9 +270,8 @@ def test_a_removed_or_hand_moved_label_does_not_stop_the_typed_pass(
     assert any(f"run=r landing={LAND}" in b for b in comments), comments
     edits = [c[1] for c in fake.calls if c[0] == "edit_pr_labels"]
     if labels:  # the hand-moved pass does not count (R8): the hold goes back first
-        back = edits.pop(0)
-        assert back["add"] == frozenset({"gate:tester"})
-        assert back["remove"] == frozenset({"gate:tester-passed"})
+        assert edits.pop(0)["add"] == frozenset({"gate:tester"})
+        assert edits.pop(0)["remove"] == frozenset({"gate:tester-passed"})
         assert edits[-1]["remove"] == frozenset({"gate:tester"})
     else:
         assert edits[-1]["remove"] == frozenset()

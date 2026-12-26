@@ -644,6 +644,39 @@ def test_a_gated_walk_in_the_ledger_counts_only_with_the_passed_label(quiet: Cle
     assert any(ROW in n and "could not be read" in n for n in unread.notices), unread.notices
 
 
+@pytest.mark.parametrize("label", ["gate:tester-passed", "gate:tester@prod-passed"])
+def test_a_pass_label_that_does_not_count_withholds_the_walk_and_the_notice_says_so(
+    quiet: CleanProduct, label: str
+) -> None:
+    """only-operator-approves R8: the label is on the PR, so "does not carry" would be false.
+    The notice names the label and the pass that would count; a count that could not be read
+    carries its reason."""
+    from fr.placement.merged import ClientMergedPrs
+
+    quiet.feature("a", rows=[_gated()])
+    sha = quiet.merge("a")
+    assert _walked(quiet).exit_code == 0
+    client = _Client({"merge_commit": sha, "head_oid": None, "labels": [label]})
+    client.list_issue_comments = lambda repo, number: []  # type: ignore[method-assign]
+
+    def fold() -> str:
+        folded = _fold(quiet.root, ClientMergedPrs(client, "derio-net/widgets"))  # type: ignore[arg-type]
+        assert _st(folded) == "not-implemented"
+        (notice,) = [n for n in folded.notices if ROW in n]
+        return notice
+
+    notice, instance = fold(), label.removeprefix("gate:").removesuffix("-passed")
+    assert f"carries {label}, but it does not count" in notice and "does not carry" not in notice
+    assert f"fr gate pass --gate {instance}`" in notice
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise RuntimeError("HTTP 502: bad gateway")
+
+    client.list_issue_comments = down  # type: ignore[method-assign]
+    notice = fold()
+    assert "PR #7's labels were not read" in notice and "HTTP 502" in notice
+
+
 def test_a_gated_walk_in_the_ledger_does_not_count_with_no_forge(quiet: CleanProduct) -> None:
     quiet.feature("a", rows=[_gated()])
     quiet.merge("a")

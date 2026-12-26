@@ -445,8 +445,8 @@ class PullRequest(_Strict):
     # ledger (2026-10-14-exit-gates R13, R14).
     labels: list[str] | None = None
     # Which of a merged batch PR's post-merge pass labels count (`fr.triage.ops_pre_pass.
-    # vouched_passes`, facts schema 27), judged by collect for a batch not closed out; None
-    # when not judged or the read failed. Readers ask `gate_labels`, never this field.
+    # vouched_passes`, facts schema 27), judged by collect; None when not judged or the read
+    # failed. Readers ask `gate_labels`, never this field.
     passes_counted: list[str] | None = None
     # When the forge last changed the PR (a gate-labelled list's `updatedAt`): collect carries
     # `passes_counted` while it and the labels are the same (only-operator-approves R8).

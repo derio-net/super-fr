@@ -206,7 +206,7 @@ def drive_snapshot(
     *final_envs* are the environments the caller read from a clone with the driver's own
     reader (`fr.triage.final_envs`, `board_final_envs`): a repo it holds no answer for is
     unread here, and its waiting lines say so (gates-and-queue R36b, p8-r4). *gated* is the
-    waiting list's window and vouch reader, read as the driver reads them (`board_gated`,
+    waiting list's window and typed reader, read as the driver reads them (`board_gated`,
     review t8 leftovers B1, A2): a repo it has no window for holds every gated PR, and says
     so. *reads* are the driver's live answers the caller read (`board_reads.read_board`):
     a first label counts only where its adder may approve (in a repo with an `approvers:` list

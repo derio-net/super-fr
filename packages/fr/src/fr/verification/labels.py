@@ -517,8 +517,8 @@ def pass_gate(
     *labels* are the PR's counted labels (`fr.triage.ops_pre_pass.counted_labels`), *on_pr*
     the ones on the PR; each is read when not given. A pass label on the PR that does not count
     (spec 2026-12-batch-only-operator-approves R8) is first swapped back for its hold: adding a
-    label that is already on records nobody, so only a new add makes the pass count, and a
-    failure after the swap back leaves the gate held.
+    label that is already on records nobody, so only a new add makes the pass count. The hold is
+    added before the pass is removed, so a failure at any point leaves the gate held.
     """
     gate = read_old_gate(gate)  # R29b: the old name is written only by `pass_spelling`
     owers: tuple[str, ...] = ()
@@ -551,7 +551,9 @@ def pass_gate(
     held, passed_name = pass_spelling(gate, labels)
     if passed_name in set(on_pr) and passed_name not in labels:  # R8: an uncounted pass
         client.ensure_labels(repo, [LabelDef(held, GATE_LABEL_COLOR, f"Held by the {gate} gate")])
-        client.edit_pr_labels(repo, pr, add=frozenset({held}), remove=frozenset({passed_name}))
+        if held not in set(on_pr):  # its own write: a forge may apply one edit in part
+            client.edit_pr_labels(repo, pr, add=frozenset({held}), remove=frozenset())
+        client.edit_pr_labels(repo, pr, add=frozenset(), remove=frozenset({passed_name}))
         labels = [*labels, held] if held not in labels else labels
     q = qualifier
     want = GatePass(gate, walks, tracker, *((q.run, q.landing, q.obligations) if q else ()))

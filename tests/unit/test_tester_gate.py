@@ -1020,6 +1020,7 @@ def test_the_walker_passes_a_hand_swapped_tester_gate_so_that_it_counts(ops_root
     assert tg.run(gate).ok
     assert counted_labels(forge, REPO, 5, forge.pr["labels"]) == ["gate:tester-passed"]
     assert [c[1] for c in forge.calls if c[0] == "labels"] == [
-        (5, ["gate:tester"], ["gate:tester-passed"]),
+        (5, ["gate:tester"], []),
+        (5, [], ["gate:tester-passed"]),
         (5, ["gate:tester-passed"], ["gate:tester"]),
     ]

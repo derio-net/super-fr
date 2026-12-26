@@ -761,12 +761,16 @@ def collect_into(
 
 def ledger_branches(batches: Iterable[Batch]) -> list[tuple[str, str, datetime]]:
     """The gate-ledger branches (exit-gates §D Facts, p4-r7): `(repo name, branch,
-    dispatched at)` of each dispatched, uncancelled batch with no close-out event. A
-    close-out is started only once no gate holds the batch, so its labels are settled."""
+    dispatched at)` of each dispatched, uncancelled batch with no close-out event, and of each
+    closed-out one that such a batch waits for (`after`): the pass-label lists are cut, so they
+    may not hold an old batch's PR."""
+    batches = list(batches)
+    done = {b.id for b in batches if any(isinstance(e, CloseoutEvent) for e in b.events)}
+    awaited = {dep for b in batches if b.id not in done for dep in b.after}
     return [
         entry
         for b in batches
-        if not any(isinstance(e, CloseoutEvent) for e in b.events)
+        if b.id not in done or b.id in awaited
         for entry in _dispatched_branch(b)
     ]
 

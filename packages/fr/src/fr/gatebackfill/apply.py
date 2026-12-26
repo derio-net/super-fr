@@ -315,9 +315,9 @@ class _Apply:
                 raise BackfillError(str(exc)) from exc
             if not passed:
                 res.notes.append(
-                    f"gate:{gate}-passed on PR #{pr} does not count (no `fr:gate-pass {gate}` "
-                    f"comment by a login with write access): the gate is held; pass it with "
-                    "its walker or `fr gate pass`"
+                    f"gate:{gate}-passed on PR #{pr} does not count (a login with write access "
+                    f"must have added it, and one must have written a `fr:gate-pass {gate}` "
+                    "comment there): the gate is held; pass it with its walker or `fr gate pass`"
                 )
         if passed:
             res.notes.append(f"gate:{gate} already passed on PR #{pr}; tracked only, no relabel")

@@ -191,10 +191,10 @@ def malformed_note(pr: PullRequest) -> str:
 def unlisted_gated_prs(
     batches: Sequence[Batch], facts: Facts, stops: Mapping[str, MergeStop]
 ) -> list[PullRequest]:
-    """The `facts.gated_prs` that are NOT already a Needs-you lane card of their batch: a
-    PR whose batch `lane_of` places is listed through that batch, and one whose batch's
-    ledger could not be read waits on `ledger-unread` (gate-backfill R13). A closed-out
-    batch's PR is `lane_of`-less, so it is listed here."""
+    """The merged PRs a gate holds (`Facts.gated_counted`) that are NOT already a Needs-you
+    lane card of their batch: a PR whose batch `lane_of` places is listed through that
+    batch, and one whose batch's ledger could not be read waits on `ledger-unread`
+    (gate-backfill R13). A closed-out batch's PR is `lane_of`-less, so it is listed here."""
     covered: set[tuple[str, int]] = set()
     for b in batches:
         pr = batch_pr(b, facts)
