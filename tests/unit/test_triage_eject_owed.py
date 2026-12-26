@@ -392,7 +392,7 @@ def test_a_retry_says_one_cause_once_and_a_new_cause_again(
     monkeypatch.setattr(triage_batch_cmd, "_sleep", _sleep)
     _, out = _drive(tmp_path, "--yes", "--interval", "5")
     assert len(sleeps) == 4, out
-    said = [x for x in _lines(out, "eject-handback") if "its session is" in x]
+    said = _lines(out, "eject-handback")  # super-fr#2254: a silent pass prints no detail either
     assert [("working" in x, "blocked" in x) for x in said] == [(True, False), (False, True)], out
     assert messenger.messages == []
 

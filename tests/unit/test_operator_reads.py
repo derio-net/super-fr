@@ -98,6 +98,7 @@ class Driver:
         self.scope_args = ("--repo", REPO)
         self.patch_ids: dict[tuple[int, str], str | None] = {}
         self.warned: list[str] = []
+        self.keys: set[str] = set()
         self._queue_again: set[str] = set()
 
     def client(self, facts: Any, repo: str) -> Forge:
@@ -121,6 +122,9 @@ class Driver:
         return Clone()
 
     def _report_once(self, key: str, message: str) -> bool:
+        if key in self.keys:
+            return False
+        self.keys.add(key)
         self.warned.append(message)
         return True
 
@@ -452,6 +456,35 @@ def test_preapproval_does_nothing_while_forge_comments_are_off(tmp_path: Path) -
     (said,) = driver.warned
     assert "not preapproved" in said and "comments" in said
     assert driver._queue_again == {REPO}  # the policy may have failed to be read
+
+
+def test_each_cause_and_each_pr_of_a_preapproval_refusal_is_said_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """super-fr#2254: a failed policy read silenced the real one, and one PR another."""
+    from fr.triage import approval
+
+    forge = Forge()
+    forge.view(10)
+    forge.view(11)
+    judgements = _state(tmp_path, _request(10, preapproved=True), _request(11, preapproved=True))
+    driver = Driver(tmp_path, forge)
+    facts = _facts(_pr(10, "fix/10"), _pr(11, "fix/11"))
+    for why in ("the forge timed out", "forge.labels: off", "forge.labels: off"):
+        monkeypatch.setattr(approval, "_labels_off", lambda *a, why=why: why)
+        _read(driver, facts, judgements)
+    monkeypatch.setattr(approval, "_labels_off", lambda *a: None)
+    for held in ("read", "triage", "triage"):
+        forge.trust_perms = {"operator": held}
+        _read(driver, facts, judgements)
+
+    assert forge.writes == []
+    for n in (10, 11):
+        mine = [w for w in driver.warned if w.startswith(f"{REPO}#{n} ")]
+        assert len(mine) == 4, driver.warned
+        for cause, said in zip(("timed out", "labels: off", "holds read", "holds triage"), mine,
+                               strict=True):  # fmt: skip
+            assert cause in said
 
 
 def test_preapproval_writes_nothing_in_a_dry_run(tmp_path: Path) -> None:

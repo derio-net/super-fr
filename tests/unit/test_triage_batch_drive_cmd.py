@@ -1328,6 +1328,40 @@ def test_the_drivers_patch_id_reader_keeps_the_succession_check(
     assert (REPO in driver._queue_again) is (clean is None)  # R14a: git may answer next pass
 
 
+@pytest.mark.parametrize("unread", ["patch-id", "succession", "head", "fetch"])
+def test_a_patch_id_git_did_not_give_is_said_with_gits_words(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], unread: str,
+) -> None:  # fmt: skip
+    """super-fr#2254: an approval held on an unread diff names git's reason, once."""
+    from fr.triage.gitseam import GitError
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise GitError("fatal: bad object")
+
+    name = {"patch-id": "patch_id", "succession": "clean_succession", "fetch": "fetch"}
+    if unread == "head":
+        monkeypatch.setattr(DriveCheckout, "reach_failure", lambda *a: "fatal: bad object")
+    else:
+        monkeypatch.setattr(DriveCheckout, name[unread], broken, raising=False)
+    world.pr(101, "feat/batch-b1", [1])
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    for _ in range(2):
+        driver._forget_fetches()
+        driver._patch_ids = {}
+        read = driver._patch_id_of(world.facts(), REPO)
+        if unread == "succession":
+            assert read.clean_since(101, "old", "sha-101") is None  # type: ignore[attr-defined]
+        else:
+            assert read(101, "sha-101") is None
+    out = capsys.readouterr()
+    said = [x for x in (out.out + out.err).splitlines() if "fatal: bad object" in x]
+    assert len(said) == 1 and "#101" in said[0], out
+
+
 def test_what_the_driver_records_is_stamped_by_its_clock_port(
     tmp_path: Path, world: World, checkout: DriveCheckout, train: type[RecordingQueue]
 ) -> None:

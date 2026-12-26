@@ -1153,3 +1153,29 @@ def test_a_queue_entry_is_recorded_at_the_labelled_head_too() -> None:
         now=NOW, patch_id_of=patch_id_of2,
     )  # fmt: skip
     assert recorded == [] and isinstance(verdict, Unlabelled) and at is None
+
+
+@pytest.mark.parametrize("refused_by", ["untrusted_label", "labelled_first"])
+def test_a_refusals_second_cause_at_one_head_is_said_too(
+    monkeypatch: pytest.MonkeyPatch, refused_by: str
+) -> None:
+    """super-fr#2254: a failed read, then the real refusal, at the same head: each once."""
+    from fr.triage import approval
+    from fr.triage.approval import Refused
+
+    causes = iter(["the forge timed out", "the forge timed out", "x holds read", "x holds read"])
+
+    def refuse(*_a: Any, **_k: Any) -> Any:
+        why = next(causes)
+        return why if refused_by == "untrusted_label" else Refused(why)
+
+    monkeypatch.setattr(approval, "untrusted_label", lambda *a, **k: None)
+    monkeypatch.setattr(approval, refused_by, refuse)
+    forge = _Lifecycle({"state": "OPEN", "head_oid": "H", "labels": [LABEL]})
+    said: list[str] = []
+    seen: set[tuple[str, int, str]] = set()
+    for _ in range(4):
+        settle_approvals(forge, lambda b, e: pytest.fail("recorded"), REPO, [(_batch(), 7)],
+                         said.append, now=NOW, said=seen, patch_id_of=lambda *a, **k: "p")  # fmt: skip
+    assert said == [f"approval of PR #7 at H not recorded: {w}"
+                    for w in ("the forge timed out", "x holds read")]  # fmt: skip

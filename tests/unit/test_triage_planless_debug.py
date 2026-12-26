@@ -470,6 +470,19 @@ def test_a_carried_proof_cannot_clear_a_different_plan_verdict(clean_quiet: Clea
         assert not _queue(carried, labels=(_OLD_HOLD,)).readiness["a"].admits, update
 
 
+def test_a_carried_proof_that_cannot_be_read_again_never_names_ops_gate(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """super-fr#2254: the failed re-read said nothing about a plan, and `fr ops gate` cannot
+    pass a planless fix."""
+    _delivered(clean_quiet)
+    before = _collect(clean_quiet)
+    monkeypatch.setattr(Checkout, "reach_failure", lambda *a: "could not resolve host")
+    held = _queue(_collect(clean_quiet, previous=before)).readiness["a"]
+    assert not held.admits and "ops gate" not in held.reason, held
+    assert "read again" in held.reason
+
+
 def test_flat_step_history_must_agree_with_delivery(clean_quiet: CleanProduct) -> None:
     doc = _delivered(clean_quiet)
     attempt = {"dispatched": AT.isoformat(), "returned": NOW.isoformat(), "outcome": "done"}
@@ -635,8 +648,11 @@ def test_a_debug_claim_never_hides_a_plan(clean_quiet: CleanProduct) -> None:
     assert not _queue(_collect(product)).readiness["a"].admits
 
 
+@pytest.mark.parametrize(
+    "text", [b"workflow: fr-debugging\nschema: 1\nunit: run\nsteps: []\n", b"workflow: \xff\n"]
+)
 def test_a_same_named_workflow_override_is_not_the_shipped_debug_shape(
-    clean_quiet: CleanProduct,
+    clean_quiet: CleanProduct, text: bytes
 ) -> None:
     product = clean_quiet
     product.feature("a")
@@ -647,7 +663,7 @@ def test_a_same_named_workflow_override_is_not_the_shipped_debug_shape(
     git(product.root, "checkout", "-q", "-b", "local-config", "origin/fr-config")
     override = product.root / ".fr/workflows/fr-debugging.yaml"
     override.parent.mkdir()
-    override.write_text("workflow: fr-debugging\nschema: 1\nunit: run\nsteps: []\n")
+    override.write_bytes(text)  # one that is no UTF-8 is an override too (super-fr#2254)
     git(product.root, "add", ".fr")
     git(product.root, "commit", "-qm", "override")
     git(product.root, "push", "-q", "origin", "HEAD:fr-config")
