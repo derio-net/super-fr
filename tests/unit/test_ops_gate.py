@@ -994,7 +994,7 @@ def test_a_readd_whose_add_fails_says_the_label_was_removed_and_how_to_put_it_ba
     assert result.failed == 2
     assert "removed the label gate:ops-pre-passed from PR #5" in result.why
     assert "HTTP 502" in result.why
-    assert f"gh pr edit 5 --repo {REPO} --add-label gate:ops-pre-passed" in result.why
+    assert "run the stage again, or the operator adds gate:ops-pre-passed" in result.why
     assert "gate:ops-pre-passed" not in forge.pr["labels"]
 
 
@@ -1043,7 +1043,9 @@ def test_a_repo_with_no_queue_is_told_to_merge_by_hand_and_a_hand_merge_complete
     result = run(gate)
     assert result.waiting and [a for a in prompt.asked if a.startswith("PASS ops-pre")]
     assert _labelled(forge, "gate:ops-pre-passed")
-    assert any("does not serve" in line and "merge PR #5 by hand" in line for line in said)
+    assert any(
+        "does not serve" in line and "the operator merges PR #5 by hand" in line for line in said
+    )
     forge.land()  # the operator merges it
     again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root), auto_remote())
     assert run(again).ran[0] == 3 and 2 not in run(again).ran
