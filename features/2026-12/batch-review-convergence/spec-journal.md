@@ -318,3 +318,8 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=discovery scope=spec id=spec-recheck created=2026-12-26T18:15:32+00:00 -->
+### spec-recheck · discovery · The reviewer looked at the corrections again: 17 of 18 settled, 5 new points, all put right in the spec
+
+s19: a resumed reviewer could have written the fix it then checks (R12 now asks that it did nothing in between). s20, with s7: no limit where the session cannot be read (R7 allows one such round). s21: uncommitted paths in the comparison of two commits. s22: how the new events are sealed. s23: a link is refused where the return cannot be read.
