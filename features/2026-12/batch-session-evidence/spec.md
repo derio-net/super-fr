@@ -20,7 +20,7 @@ hostile one, that the docs say so, and that no hardware confirmation is added.
 |----|-------------|
 | R1 | When fr checks an operator's answer against the session, it refuses if `FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB` or `FR_OMP_SESSIONS_DIR` is set to a non-empty value, whichever harness runs. The refusal exits 2, names the variable, says to unset it, and changes nothing. This holds for the brainstorm gate, an operator claim on a journal entry, a `git.push` or `git.pr` approval, the grow-or-hand-off choice and a lowered exit. Clearing a gate with `--no-questions` and a reason reads no answer and works as before. |
 | R2 | Code that needs another store for that check passes it as an argument. No flag, setting or variable does it. Everything else fr reads from a session (usage, dispatches, test logs) still follows the three variables. |
-| R3 | PENDING the operator's answer to `se-unread-operator-claim`. |
+| R3 | Where fr cannot read the session, it refuses an operator claim that closes or loosens something: a resolution of a finding or an owed entry in any state (`fixed`, `out-of-scope` and the rest), a decision that narrows an issue, and a lowered exit. The refusal exits 2, changes nothing, says why the session cannot be read, and names the ways forward: resolve without the claim where that is allowed, or run the command from a session fr can read. Any other decision is still recorded as the operator's, and its text says fr could not verify it. A brainstorm gate's `answered_by` stays recorded as claimed, as today. |
 | R4 | The docs say in plain words what observed evidence is: a check that catches a careless agent, not a hostile one, because the agent runs as the same user and can write the store itself. They name R1's refusal and what fr does where it cannot read the session. |
 | R5 | A test log counts for a finished step only when it shows a finished, passing run. Its last test summary reports at least one passed test and no failure or error, or, when the log holds no test summary, its last line is the suite's own `exit=0`. A log of a run that only collected tests, or in which nothing passed, is refused even when it ends in `exit=0`. A log that shows neither sign is refused, and the message gives the command form that records the status. A return that is not `done` may still name any log. |
 | R6 | On omp, every reviewer started by one `task` call is recognised by its own id, with its own return. |
@@ -53,7 +53,20 @@ an operator's answer.
 
 ### Claims fr cannot check (R3)
 
-PENDING.
+The operator chose this on 2026-12-26 (`se-unread-choice`): refuse what closes or loosens, keep a
+plain note of what was decided. It is the rule the push and PR approvals and the hand-off already
+follow.
+
+`verify_operator_answer` keeps its three outcomes and gains the keyword `binding: bool`. With
+`binding`, "not observable" raises `OperatorClaimRefusedError` with the reason the advisory line
+carries today. `verify_operator_claim` (every resolution) and `verification.set` (a lowered exit)
+pass True; `record.apply._verify` passes it for a decision with `narrows`. So every path is
+covered: `fr journal add --resolves`, `fr journal resolve`, `fr verification set` and a step
+record. For a plain decision `record.apply` adds a note like the one it writes for an unread gate
+(`_UNVERIFIED_NOTE`) to the entry's body, besides the printed line.
+
+The hand-off writes its own resolutions after `_recorded_choice` checked the answer, and does not
+pass through this check.
 
 ### Test logs (R5)
 
