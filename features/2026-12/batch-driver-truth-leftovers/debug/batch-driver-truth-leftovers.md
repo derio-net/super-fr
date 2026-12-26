@@ -70,3 +70,8 @@ quiet.py _ref_sha turned it into None, so the settings fell back to placement re
 ### d-r4 · finding [open] (reviewer: in scope) · An unreadable local default branch reads as absent
 
 settings/load.py _commit_of: a repo with no remote got the defaults instead of a refusal.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-26T11:56:12+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · A self-hosted GitLab repo with a real .gitlab-ci.yml reads as ci none
+
+ci_none.py drops the forge of a version-1 file, and of any file on an unprotected fr-config, so an unknown host is guessed to be github, whose CI files are not there.
