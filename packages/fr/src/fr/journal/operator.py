@@ -17,6 +17,7 @@ from fr.journal.model import (
     effective_finding_states,
     journal_stamp_as_utc,
     leftover_ids,
+    runs_own_finding,
     unauthorized_fixes,
 )
 
@@ -31,8 +32,9 @@ def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
     A leftover, or a finding flagged as an unauthorized fix, is still the run's own: only
     reopening it first lets a fix stand without the operator."""
     fid = claim.resolves or claim.id
+    own = runs_own_finding(fid, next((e.review_scope for e in entries if e.id == fid), None))
     flagged = fid in unauthorized_fixes(entries)
-    if flagged and any(e.id == fid and e.review_scope == "out" for e in entries):
+    if flagged and not own:
         return "resolve it out of scope again and file the fix as its own finding"
     if flagged or fid in leftover_ids(entries):
         return (
@@ -41,7 +43,7 @@ def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
         )
     if effective_finding_states(entries).get(fid) == "out-of-scope":
         return "leave it out of scope, and file a fix of it as its own finding"
-    if claim.out_of_scope:
+    if claim.out_of_scope and own:
         return f"fix the finding, and resolve it as fixed {_WITHOUT_CLAIM}"
     return f"resolve it {_WITHOUT_CLAIM}, when it is yours to close"
 

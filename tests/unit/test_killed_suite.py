@@ -389,6 +389,13 @@ PASSES = {
         + "==== short test summary info ====\nPASSED test_a.py::test_a\n==== 2 passed in 0.13s ===="
         "\nexit=0\n"
     ),
+    "quoted-q-run-then-quoted-failing-log": (
+        f"{HEADER}\ntest_a.py .. [100%]\n==== PASSES ====\n____ test_q ____\n"
+        "---- Captured stdout call ----\nF [100%]\n1 failed in 0.01s\n____ test_h ____\n"
+        "---- Captured stdout call ----\n"
+        + FAILING_RUN_WITH_SECTION
+        + "==== 1 failed in 0.01s ====\n==== 2 passed in 0.13s ====\nexit=0\n"
+    ),
     "a-linters-zero-errors": "0 errors, 0 warnings in 1.2s\n" + PASSING_RUN,
     "two-ra-runs": PASSING_RUN_RA + PASSING_RUN_RA,
 }

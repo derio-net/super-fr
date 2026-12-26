@@ -40,6 +40,7 @@ _MARK = re.compile(
     rb"(?m)^(?:"
     rb"(?P<start>=+ test session starts =+)"
     rb"|(?P<report>=+ (?:PASSES|FAILURES|ERRORS) =+)"
+    rb"|(?P<captured>(?>_+) .* _+[ \t\r]*$|-+ Captured .* -+[ \t\r]*$)"
     rb"|(?P<summary>(?:=+ )?(?:no tests ran|\d+ (?:passed|failed|errors?|skipped|deselected|"
     rb"xfailed|xpassed|warnings?)\b.*"
     rb"|(?:no tests|\d+(?:/\d+)? tests?) collected\b.*|Ran \d+ tests?) in \d[\d.]*s\b)"
@@ -95,8 +96,9 @@ def unfinished(data: bytes) -> str | None:
     `pytest --co -qq`, which prints no summary. Nor, after a run with a `PASSES` section, a
     failed `-q` run (it prints no header that sets it apart from quoted text) when a passing run
     follows it. The documented command forms record the suite's own status for that reason.
-    Refused though it passed: a unittest run that prints the output of a failing one it drives,
-    which the log cannot tell from two runs (run it with `--buffer`)."""
+    Refused though it passed, since the log cannot tell it from two runs: a unittest run that
+    prints the output of a failing one it drives (run it with `--buffer`), and one captured test
+    that prints a `-q` run and then a failing one with a header (run without `-rA`)."""
     data = _COLOUR.sub(b"", data)
     for match in _EXIT.finditer(data):
         if match[1] != b"0":
@@ -121,7 +123,8 @@ def _run_without_an_end(data: bytes) -> str | None:
     quoted = 0
     closed = False
     """While `quoting`: the quoted runs whose header was seen and whose summary was not, and
-    whether a summary outside them came. The next header then starts a run of its own."""
+    whether a summary outside them came with no more of the section after it. The next header
+    then starts a run of its own."""
     percent = b""
     last: tuple[bytes, int, bool] | None = None
     """The last summary, where it ends, and whether it shows a pass."""
@@ -134,7 +137,9 @@ def _run_without_an_end(data: bytes) -> str | None:
         elif quoting and mark["summary"]:
             closed = closed or not quoted
             quoted = max(0, quoted - 1)
-        if mark["summary"]:
+        if mark["captured"]:
+            closed = False  # the section goes on, so a summary before this line was quoted
+        elif mark["summary"]:
             summary, end = mark["summary"], mark.end()
             if not quoting and _failed(summary, data, end):
                 return f"the suite failed: `{_shown(summary, data, end)}`"

@@ -109,12 +109,16 @@ def _flagged_or_left(path: Path) -> bool:
 @pytest.mark.usefixtures("_no_orphan_check")
 @pytest.mark.parametrize("flagged", [False, True], ids=["leftover", "unauthorized-fix"])
 @pytest.mark.parametrize("claim", ["out-of-scope", "fixed"])
+@pytest.mark.parametrize("tag", ["in", "out"])
 def test_the_way_forward_for_the_runs_own_finding_reopens_it_first(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flagged: bool, claim: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flagged: bool, claim: str, tag: str
 ) -> None:
     """A fix without the claim would be an unauthorized one, so the text says to reopen the
-    finding; following it leaves nothing behind."""
-    path = _plan_journal(tmp_path, monkeypatch)
+    finding; following it leaves nothing behind. An id no reviewer returned is the run's own
+    whatever its tag."""
+    from tests.unit.test_run_leftovers_gate import _at, _repo_with
+
+    path = _repo_with(tmp_path, monkeypatch, _at("2001-01-01T00:00:00Z", review_scope=tag))
     _agent("resolve", "--id", "f1", "--state", "out-of-scope", "--note", "later")
     if flagged:
         _agent("resolve", "--id", "f1", "--state", "fixed", "--note", "done")
@@ -150,6 +154,25 @@ def test_the_way_forward_for_a_true_out_of_scope_finding_files_the_fix_apart(
     flat = _refused_unread(runner.invoke(app, argv, env=UNREAD["hermes"]), "as its own finding")
 
     assert "without the operator's claim" not in flat
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+def test_an_open_finding_a_reviewer_put_out_of_scope_goes_there_without_the_claim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_run_leftovers_gate import _at, _repo_with
+
+    entry = _at("2001-01-01T00:00:00Z", fid="p1-r1", review_scope="out")
+    path = _repo_with(tmp_path, monkeypatch, entry)
+    move = ("--id", "p1-r1", "--state", "out-of-scope", "--note", "another change's")
+    argv = [*("journal", "resolve", "--scope", "plan", "--slug", "S"), *move]
+    claimed = runner.invoke(app, [*argv, "--answered-by", "operator"], env=UNREAD["hermes"])
+
+    flat = _refused_unread(claimed, "resolve it without the operator's claim")
+
+    assert "fix the finding" not in flat
+    _agent("resolve", *move)
+    assert not _flagged_or_left(path)
 
 
 def test_the_reason_on_hermes_fits_a_plain_decision(
