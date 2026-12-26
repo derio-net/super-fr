@@ -41,10 +41,10 @@ def gate_actions(
     mistyped = malformed_holds(ledger.labels)
     if ledger.unknown is not None:
         return [
-            Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: the commit "
-                   f"the PR landed with cannot be told ({ledger.unknown}), so its rows are not "
-                   f"read; {_by_hand(ledger, gate)}", pr=ledger.pr, gate=gate, repo=where,
-                   run=ledger.run)
+            Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: its rows "
+                   f"cannot be read as PR #{ledger.pr} landed them ({ledger.unknown}); "
+                   f"{_by_hand(ledger, gate)}", pr=ledger.pr, gate=gate, repo=where,
+                   run=ledger.run, key=ledger.unknown_cause)
             for gate in ordered_instances(held_gates(ledger.labels), ())
         ] + _mistyped(owner, where, ledger, mistyped)  # fmt: skip
     if ledger.rows is None:

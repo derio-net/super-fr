@@ -12,11 +12,18 @@ from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
 from fr.triage import pr_gates
-from fr.triage.baseline import Unknown
+from fr.triage.baseline import LandingReadError, Unknown
 from fr.triage.batch_drive_types import Action, LooseLedger
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.ledger import Cursors, LedgerRead, gated_rows_at, read_cursors, read_into
+from fr.triage.ledger import (
+    Cursors,
+    LedgerRead,
+    gated_rows_at,
+    read_cursors,
+    read_into,
+    unread_landing,
+)
 from fr.triage.model import Facts, Judgements
 from fr.triage.runview import view_of
 
@@ -78,9 +85,12 @@ def _read(
         landing = driver._landing(facts, judgements, checkout, pr)
         if isinstance(landing, Unknown):
             return landing
-        return gated_rows_at(  # the branch `pr_view` names: the gated copy may name none
-            checkout, tip, landing.branch, texts=texts, blockers=True, baseline=landing,
-        )  # fmt: skip
+        try:
+            return gated_rows_at(  # the branch `pr_view` names: the gated copy may name none
+                checkout, tip, landing.branch, texts=texts, blockers=True, baseline=landing,
+            )  # fmt: skip
+        except LandingReadError as exc:
+            return unread_landing(landing, exc)
     except TriageError as exc:
         label = f"{repo}#{loose.number}"
         driver._report_once(

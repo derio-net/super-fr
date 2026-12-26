@@ -368,27 +368,6 @@ def test_a_walk_recorded_before_the_landing_in_another_features_fragment_counts_
     assert "row r-live" in lines and "Test Plan step 1" not in lines, lines
 
 
-@ROUTES
-def test_a_journal_unreadable_at_the_landing_makes_the_ledger_unreadable(
-    route: str, quiet: Product, tmp_path: Path
-) -> None:
-    """Never an empty exclusion: the gate is held, and the pass says why."""
-
-    def broken() -> None:
-        path = journal_path(quiet.feature_root("a"), "spec", "s")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# s\n\n<!-- fr:journal kind=nonsense -->\n### x\n")
-
-    landed = _quiet_landed(quiet, walk=True, outcome=None, before=broken)
-    pr = merged_pr(9, BRANCH, landed.merged_at)
-    driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
-
-    read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
-
-    assert read is None
-    assert len(driver.reported) == 1 and "journal" in driver.reported[0], driver.reported
-
-
 # --- `fr gate pass --run` decides as before (R12) ------------------------------------------
 
 

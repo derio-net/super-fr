@@ -38,7 +38,7 @@ from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
 from fr.run.cursors import check_cursor_run
-from fr.triage.baseline import Baseline, Evidence, Unknown, landed_evidence
+from fr.triage.baseline import Baseline, Evidence, LandingReadError, Unknown, landed_evidence
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow, GateLedger
 from fr.triage.errors import TriageError
@@ -107,7 +107,8 @@ def read_into(ledger: GateLedger, read: LedgerRead | Unknown) -> GateLedger:
     the commit the PR landed with cannot be told (spec 2026-12-batch-landing-evidence R6). The
     one copy both routes of the driver make."""
     if isinstance(read, Unknown):
-        return replace(ledger, unknown=read.why, unknown_runs=read.runs, by_hand=read.by_hand)
+        return replace(ledger, unknown=read.why, unknown_runs=read.runs, by_hand=read.by_hand,
+                       unknown_cause=read.cause or read.why)  # fmt: skip
     return replace(
         ledger,
         rows=read.rows,
@@ -121,6 +122,12 @@ def read_into(ledger: GateLedger, read: LedgerRead | Unknown) -> GateLedger:
         blockers=read.blockers,
         blockers_unknown=read.blockers_unknown,
     )
+
+
+def unread_landing(landing: Baseline, exc: LandingReadError) -> Unknown:
+    """What the driver's routes say when what *landing* holds cannot be read: each held gate is
+    reported with the way out by hand, never read at the tip instead (review l-errors-r2)."""
+    return Unknown(str(exc), by_hand=landing.record.placement != "stealth")
 
 
 def _within(path: str, kinds: tuple[str, ...], what: str) -> str:
@@ -248,7 +255,9 @@ def _baseline_run(
     for text, doc in texts:
         if isinstance(doc, dict) and doc.get("run") == run and doc.get("branch") == branch:
             return str(run), text
-    raise TriageError(f"the cursor of run {run}, which landed on branch {branch}, is not there")
+    raise LandingReadError(
+        f"the cursor of run {run}, which landed on branch {branch}, is not there"
+    )
 
 
 def _snapshot(
@@ -614,19 +623,23 @@ def _landed_feature(
     """`(view, feature, pin)` of a read at *baseline*: the view that reads the feature that
     landed, that feature's id at the tip, and the clean commit the fold pins it at. Under `repo`,
     the view itself and no feature or pin. A feature with another id at the tip is a
-    `TriageError`."""
+    `LandingReadError`."""
     from fr.placement.view import PlacementView
 
     if not isinstance(view, PlacementView) or not baseline.feature:
         return view, None, None
-    with triage_errors():
-        own = view.feature_at_tip(baseline.feature, baseline.commit)
-        if own != baseline.feature:
-            raise TriageError(
-                f"the feature {baseline.feature} of {baseline.commit[:12]} is {own} at the "
-                "tip: its rows cannot be read as they landed"
-            )
-        return view.of_feature(own), own, view.clean_commit(baseline.commit)
+    try:
+        with triage_errors():
+            own = view.feature_at_tip(baseline.feature, baseline.commit)
+            pin = view.clean_commit(baseline.commit)
+    except TriageError as exc:
+        raise LandingReadError(str(exc)) from exc
+    if own != baseline.feature:
+        raise LandingReadError(
+            f"the feature {baseline.feature} of {baseline.commit[:12]} is {own} at the tip: its "
+            "rows cannot be read as they landed"
+        )
+    return view.of_feature(own), own, pin
 
 
 def _gated_row(row: Row, gate: str, evidence: Evidence | None) -> GatedRow:

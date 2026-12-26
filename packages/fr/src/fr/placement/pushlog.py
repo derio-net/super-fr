@@ -51,6 +51,9 @@ class Untold(NamedTuple):
 
     why: str
     final: bool
+    cause: str = ""
+    """What a once-only report keys on when *why* holds text that changes from read to read
+    (a forge's message); empty when *why* is that already."""
 
 
 class PushLog:
@@ -60,7 +63,7 @@ class PushLog:
         self._moves: Iterator[Move] = iter(moves)
         self._seen: list[tuple[datetime | None, Move]] = []
         self._end: str | None = None  # why there are no more moves, once known
-        self._failed = False  # the read failed, rather than the log being cut
+        self._failed = ""  # the read failed, rather than the log being cut: its stable cause
         self._created = False
 
     def _next(self) -> tuple[datetime | None, Move] | None:
@@ -76,7 +79,9 @@ class PushLog:
             self._end = f"the push log does not reach back to the merge ({exc})"
             return None
         except PushLogReadError as exc:
-            self._end, self._failed = f"the push log could not be read ({exc})", True
+            kind = type(exc.__cause__ or exc).__name__
+            self._end = f"the push log could not be read ({exc})"
+            self._failed = f"the push log could not be read ({kind})"
             return None
         entry = (parse_aware(move.at), move)
         self._seen.append(entry)
@@ -99,7 +104,7 @@ class PushLog:
                     return Untold("the branch did not exist when the PR merged", True)
                 assert self._end is not None
                 held = any(m.after == tip for _, m in self._seen)  # else the log may lag
-                return Untold(self._end, held and not self._failed)
+                return Untold(self._end, held and not self._failed, self._failed)
             stamp, move = entry
             if stamp is None:
                 return Untold(f"the push log holds a time that cannot be read ({move.at!r})", False)

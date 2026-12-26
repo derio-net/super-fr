@@ -642,7 +642,8 @@ class ExecuteMixin(DriverState):
             return action.detail, False, in_flight
         if action.kind == "gate-held":  # gate-blockers-shared R3: a report, once per cause
             where = action.repo or action.batch
-            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{action.detail}"
+            cause = action.key or action.detail  # a stable cause, when the text changes
+            key = f"gate-held\0{where}\0{action.pr}\0{action.gate}\0{cause}"
             if key in self.warned:
                 return "", False, in_flight
             self.warned.add(key)

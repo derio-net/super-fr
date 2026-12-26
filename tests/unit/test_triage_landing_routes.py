@@ -216,8 +216,8 @@ def test_a_formerly_that_matches_two_features_reads_nothing_and_says_so(
     again = LandingDriver(checkout, forge, tmp_path)
     got = _read(route, again, facts_of(pr), load_judgements(path), pr)
 
-    assert got is None
-    assert len(again.reported) == 1 and "cannot be told" in again.reported[0]
+    assert isinstance(got, Unknown) and "cannot be told" in got.why, got  # held per gate
+    assert again.reported == []
 
 
 def test_under_stealth_a_failed_read_names_the_walker_alone(

@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from typing import Any
 
+from fr._hosts import redact_url
 from fr.artifacts import paths
 from fr.artifacts.view import ArtifactView
 from fr.hostclient import FORGE_ERRORS
@@ -65,8 +66,9 @@ class LandingMixin(DriverState):
             )
         except (TriageError, SettingsError) as exc:  # a `GitError` is a `TriageError`
             got = Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
-        except FORGE_ERRORS as exc:
-            got = Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
+        except FORGE_ERRORS as exc:  # keyed on its kind: a forge's text changes (l-errors-r4)
+            why = f"what PR #{pr.number} merged cannot be read"
+            got = Unknown(f"{why} ({exc})", cause=f"{why} ({type(exc).__name__})")
         found = got.record if kept is None else None
         if found is not None:
             self._found_baselines[pr.repo, pr.number] = found
@@ -137,6 +139,6 @@ def _merged_at(facts: Facts, pr: PullRequest) -> str | None:
 
 def _no_forge(remote: str) -> Callable[[], Iterator[Any]]:
     def read() -> Iterator[Any]:
-        raise PushLogReadError(f"the tracking repository {remote} is on no forge")
+        raise PushLogReadError(f"the tracking repository {redact_url(remote)} is on no forge")
 
     return read

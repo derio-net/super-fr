@@ -12,6 +12,7 @@ Pure of the CLI: no `typer`, no `fr.commands`.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -25,6 +26,7 @@ from fr.artifacts.view import ArtifactView, write_below
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.placement.pushlog import At, PushLog, PushLogReadError
 from fr.settings import SettingsError
+from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, repo_of_url
 from fr.triage.model import BaselineRecord
 from fr.triage.timestamps import parse_aware
@@ -81,6 +83,14 @@ class Unknown:
     """The runs on the branch, when more than one could be the PR's (`fr gate pass --run`)."""
     by_hand: bool = True
     """Whether `fr gate pass` may pass its gates here (stealth: the walker alone)."""
+    cause: str = ""
+    """What the once-only report keys on when *why* holds text that changes from read to read
+    (a forge's message); empty when *why* is that already."""
+
+
+class LandingReadError(TriageError):
+    """What a merged PR's landing holds cannot be read: its gates are held, with the way out by
+    hand, never read at the tip instead (review l-errors-r2)."""
 
 
 class Cannot(NamedTuple):
@@ -98,7 +108,12 @@ def log_source(view: ArtifactView) -> tuple[str | None, str]:
     from fr.placement import stealth
 
     branch = (view.ref or "").removeprefix("refs/remotes/origin/")
-    return (stealth.origin_url(view.repo) if view.placement == paths.STEALTH else None), branch
+    if view.placement != paths.STEALTH:
+        return None, branch
+    remote = stealth.origin_url(view.repo)
+    if remote is None:  # never the product's own log instead (review l-errors-r1)
+        raise SettingsError(f"the tracking repository's origin cannot be read in {view.repo}")
+    return remote, branch
 
 
 def forge_url(remote: str) -> str | None:
@@ -128,13 +143,18 @@ def push_log(read: Callable[[], Iterator[HeadChange]]) -> PushLog:
     return PushLog(moves())
 
 
-def _git_ok(root: Path, *args: str) -> bool:
-    from fr.git import GitUnavailableError, git_answer
+def _git_says(root: Path, *args: str) -> bool | str:
+    """Whether git answers yes (exit 0) or no (exit 1) to *args*; what it said when it could
+    not answer (review l-errors-r3)."""
+    from fr import git as frgit
 
     try:
-        return git_answer(root, *args).returncode == 0
-    except GitUnavailableError:
-        return False
+        done = frgit.git_answer(root, *args)
+    except frgit.GitUnavailableError as exc:
+        return str(exc)
+    if done.returncode in (0, 1):
+        return done.returncode == 0
+    return (done.stderr or done.stdout or f"exit {done.returncode}").strip()
 
 
 def _names_pr(recorded: object, repo: str, number: int) -> bool:
@@ -210,10 +230,15 @@ def _held(view: ArtifactView, checkout: Checkout, commit: str) -> str | None:
             root, tip, where = view.repo, view.tip(), f"the fetched {view.ref}"
         except SettingsError as exc:
             return str(exc)
-    if not _git_ok(root, "cat-file", "-e", f"{commit}^{{commit}}"):
-        return f"commit {commit[:12]} is not in the clone"
-    if not _git_ok(root, "merge-base", "--is-ancestor", commit, tip):
-        return f"commit {commit[:12]} is not on {where}"
+    for args, no in (
+        (("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"), "is not in the clone"),
+        (("merge-base", "--is-ancestor", commit, tip), f"is not on {where}"),
+    ):
+        said = _git_says(root, *args)
+        if isinstance(said, str):
+            return f"git could not check commit {commit[:12]} ({said})"
+        if not said:
+            return f"commit {commit[:12]} {no}"
     return None
 
 
@@ -290,7 +315,8 @@ def find_baseline(
             return Unknown(str(exc))
         told = log().at(pr.merged_at, tip)
         if not isinstance(told, At):
-            return Unknown(told.why, record(None, reason=told.why) if told.final else None)
+            kept_reason = record(None, reason=told.why) if told.final else None
+            return Unknown(told.why, kept_reason, cause=told.cause)
         commit = told.commit
     if (why := _held(view, checkout, commit)) is not None:
         return Unknown(why)
@@ -370,16 +396,21 @@ def landed_evidence(
 ) -> Evidence:
     """What *baseline*'s commit holds already for the run on *branch*, whose spec and plan
     directory are *spec* and *plan* at the tip (`_landed`). A fragment or journal that cannot
-    be read there is a `TriageError`, never an empty set; the one exception is a fragment in an
-    `after-merge/`, which the fold skips too (`fr.acceptance.walks.view_walks`)."""
+    be read there is a `LandingReadError`, never an empty set; the one exception is a fragment
+    in an `after-merge/`, which the fold skips too (`fr.acceptance.walks.view_walks`)."""
     from fr.ops.holds import effective_step_entries, fold_step_outcomes
 
-    with _landed(checkout, view, baseline, branch, spec, plan) as landed:
-        walks = _walks(view, baseline, landed)
-        told = _entries(landed, "spec", landed.spec_slugs)
-        ops = _entries(landed, "plan", landed.plan_names)
-        steps = _nothing_to_walk(landed)
-        pre_merge = _pre_merge_ops(landed)
+    try:
+        with _landed(checkout, view, baseline, branch, spec, plan) as landed:
+            walks = _walks(view, baseline, landed)
+            told = _entries(landed, "spec", landed.spec_slugs)
+            ops = _entries(landed, "plan", landed.plan_names)
+            steps = _nothing_to_walk(landed)
+            pre_merge = _pre_merge_ops(landed)
+    except LandingReadError:
+        raise
+    except TriageError as exc:
+        raise LandingReadError(str(exc)) from exc
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
     owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
@@ -458,8 +489,14 @@ def _walks(view: ArtifactView, baseline: Baseline, landed: _Landed) -> dict[str,
     folder = repo_rel("acceptance-fragment")
     try:
         if isinstance(view, PlacementView):
+            at = replace(view, ref=baseline.commit)
             with triage_errors():
-                return view_walks(replace(view, ref=baseline.commit))
+                walks, versions = view_walks(at), at.fragment_versions()
+            for v in versions:  # what the fold reads of a feature as it merged (l-security-r1)
+                with contextlib.suppress(AcceptanceError):  # no walk of it counts then
+                    for row, each in fragment_walks([(v.path, v.text)]).items():
+                        walks.setdefault(row, set()).update(each)
+            return walks
         files = sorted((landed.root / folder).glob("*.yaml"))
         return fragment_walks((f"{folder}/{f.name}", f.read_text()) for f in files)
     except AcceptanceError as exc:
@@ -543,7 +580,7 @@ def _names_at(
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
     from fr.triage.errors import TriageError
-    from fr.triage.ledger import _plan_paths, read_cursors
+    from fr.triage.ledger import _plan_paths, _within, read_cursors
 
     commit, run = baseline.commit, baseline.record.run
     if isinstance(view, PlacementView) and baseline.feature:
@@ -554,5 +591,8 @@ def _names_at(
                 state = parse_run_state(text)
             except RunStateError as exc:
                 raise TriageError(f"the cursor of run {run} at {commit[:12]}: {exc}") from exc
-            return run_spec(state), _plan_paths(state)
+            spec = run_spec(state)
+            if spec:  # never a file outside the specs (review l-security-r3)
+                _within(spec, ("spec", "spec-archived"), "spec")
+            return spec, _plan_paths(state)
     raise TriageError(f"the cursor of run {run} is not at {commit[:12]}, where it landed")

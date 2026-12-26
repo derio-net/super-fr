@@ -22,7 +22,7 @@ from fr.triage.approval import (
     judge_approval,
     view_waits,
 )
-from fr.triage.baseline import Unknown
+from fr.triage.baseline import LandingReadError, Unknown
 from fr.triage.batch import (
     batch_pr,
     batch_repo,
@@ -66,7 +66,7 @@ from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
-from fr.triage.ledger import LedgerRead, gated_rows_at, read_into
+from fr.triage.ledger import LedgerRead, gated_rows_at, read_into, unread_landing
 from fr.triage.model import Batch, CancelEvent, Facts, Judgements, PullRequest
 from fr.triage.operator_entries import lineage_reads, operator_reads
 from fr.triage.queue_requests import reader_repos
@@ -489,9 +489,12 @@ class SnapshotMixin(DriverState):
             at = f"{checkout.rev_parse(tip)} {placement_tip(checkout)} {landing.commit}"
             key = (repo, at, branch)
             if key not in self._ledger_rows:
-                self._ledger_rows[key] = gated_rows_at(
-                    checkout, tip, branch, blockers=True, baseline=landing
-                )
+                try:
+                    self._ledger_rows[key] = gated_rows_at(
+                        checkout, tip, branch, blockers=True, baseline=landing
+                    )
+                except LandingReadError as exc:
+                    self._ledger_rows[key] = unread_landing(landing, exc)
             return self._ledger_rows[key]
         except TriageError as exc:
             self._report_once(

@@ -187,6 +187,7 @@ class GateLedger:
     # R6): its gates then stay with their walkers, and `rows` is None.
     unknown: str | None = None
     unknown_runs: tuple[str, ...] = ()  # the runs that could be the PR's, when more than one
+    unknown_cause: str = ""  # what a once-only report of `unknown` keys on
     by_hand: bool = True  # whether `fr gate pass` passes it here (not under stealth)
 
 
