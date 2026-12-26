@@ -12,13 +12,11 @@ Pure of the CLI: no `typer`, no `fr.commands`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlsplit
-
-import yaml
 
 from fr.artifacts import paths
 from fr.artifacts.view import ArtifactView
@@ -70,6 +68,18 @@ class Unknown:
 
     why: str
     record: BaselineRecord | None = None
+    runs: tuple[str, ...] = ()
+    """The runs on the branch, when more than one could be the PR's (`fr gate pass --run`)."""
+    by_hand: bool = True
+    """Whether `fr gate pass` may pass its gates here (stealth: the walker alone)."""
+
+
+class Cannot(NamedTuple):
+    """Why a fact of a commit cannot be told; *final* when no later read can tell it."""
+
+    why: str
+    final: bool
+    runs: tuple[str, ...] = ()
 
 
 def log_source(view: ArtifactView) -> tuple[str | None, str]:
@@ -116,42 +126,61 @@ def _git_ok(root: Path, *args: str) -> bool:
         return False
 
 
-def _runs_at(view: ArtifactView, branch: str, commit: str) -> set[str]:
-    """The ids of the run cursors, live and archived, that name *branch* at *commit*."""
-    runs: set[str] = set()
-    for kind in ("run", "run-archived"):
-        for name, text in view.files(kind, branch=branch, commit=commit).items():
-            if not name.endswith(".yaml"):
-                continue
-            try:
-                doc = yaml.safe_load(text)
-            except yaml.YAMLError:
-                continue
-            if isinstance(doc, dict) and doc.get("branch") == branch and doc.get("run"):
-                runs.add(str(doc["run"]))
-    return runs
+def _names_pr(recorded: object, repo: str, number: int) -> bool:
+    want = f"/{repo}/pull/{number}".lower()
+    return isinstance(recorded, str) and recorded.rstrip("/").lower().endswith(want)
+
+
+def landed_run(docs: Iterable[object], branch: str, repo: str, number: int) -> str | Cannot:
+    """The run that delivered PR *repo*#*number*, among the run cursors *docs* (parsed, live
+    and archived): the one whose cursor records this PR; when none does, the only run on
+    *branch*, if it records no other PR. Anything else cannot be told (final: the cursors are
+    read at a commit, which never changes)."""
+    runs: dict[str, list[object]] = {}
+    for doc in docs:
+        if isinstance(doc, dict) and doc.get("branch") == branch and doc.get("run"):
+            runs.setdefault(str(doc["run"]), []).append(doc.get("pr"))
+    ours = sorted(r for r, prs in runs.items() if any(_names_pr(p, repo, number) for p in prs))
+    if len(ours) == 1:
+        return ours[0]
+    names = tuple(sorted(runs))
+    if ours:
+        return Cannot(f"more than one run on branch {branch} records PR #{number}", True, names)
+    if len(runs) == 1 and all(p is None for p in next(iter(runs.values()))):
+        return names[0]
+    if not runs:
+        return Cannot(f"no run cursor names branch {branch}", True)
+    return Cannot(
+        f"no run on branch {branch} records PR #{number}, and the branch has "
+        f"{'another' if len(runs) == 1 else 'more than one'} run",
+        True,
+        names,
+    )
 
 
 def _read_at(
     checkout: Checkout, view: ArtifactView, pr: LandedPr, commit: str
-) -> tuple[str | None, str] | Unknown:
-    """`(feature, run)` read at *commit*, or why they cannot be (final: a commit never
-    changes)."""
+) -> tuple[str | None, str] | Cannot:
+    """`(feature, run)` read at *commit*, or why they cannot be: final when the commit was
+    read and holds no answer (it never changes), not when the read itself failed."""
+    from fr.triage.errors import TriageError
+    from fr.triage.ledger import read_cursors
+
     try:
         feature = None
         if view.placement != paths.REPO:
             feature = view.feature_of(pr.branch, commit=commit)
             if feature is None:
-                return Unknown(f"no feature owned branch {pr.branch} at {commit[:12]}")
-        runs = _runs_at(view, pr.branch, commit)
-    except SettingsError as exc:
-        return Unknown(f"what was there at {commit[:12]} cannot be read ({exc})")
-    if view.placement == paths.REPO and checkout.show(commit, RETIRED_MATRIX) is not None:
-        return Unknown(f"the merge commit {commit[:12]} keeps its rows in {RETIRED_MATRIX}")
-    if len(runs) != 1:
-        some = ", ".join(sorted(runs)) or "none"
-        return Unknown(f"one run cursor must name branch {pr.branch} at {commit[:12]} ({some})")
-    return feature, runs.pop()
+                return Cannot(f"no feature owned branch {pr.branch} at {commit[:12]}", True)
+        docs = [d for _, d in read_cursors(checkout, commit, branch=pr.branch, view=view,
+                                           landed=commit)]  # fmt: skip
+        retired = view.placement == paths.REPO and checkout.show(commit, RETIRED_MATRIX) is not None
+    except (SettingsError, TriageError) as exc:
+        return Cannot(f"what was there at {commit[:12]} cannot be read ({exc})", False)
+    if retired:
+        return Cannot(f"the merge commit {commit[:12]} keeps its rows in {RETIRED_MATRIX}", True)
+    run = landed_run(docs, pr.branch, pr.repo, pr.number)
+    return run if isinstance(run, Cannot) else (feature, run)
 
 
 def _held(view: ArtifactView, checkout: Checkout, commit: str) -> str | None:
@@ -192,8 +221,8 @@ def _checked(
     if (why := _held(view, checkout, kept.commit)) is not None:
         return Unknown(f"the kept baseline does not hold: {why}")
     read = _read_at(checkout, view, pr, kept.commit)
-    if isinstance(read, Unknown):
-        return Unknown(f"the kept baseline does not hold: {read.why}")
+    if isinstance(read, Cannot):
+        return Unknown(f"the kept baseline does not hold: {read.why}", runs=read.runs)
     if read != (kept.feature, kept.run):
         return Unknown(
             f"the kept baseline names feature {kept.feature} and run {kept.run}, but "
@@ -214,6 +243,8 @@ def find_baseline(
     else under `repo` the merge commit, and under quiet and stealth the commit that *log*,
     the push log of `log_source(view)`, says the placement branch was at when the PR merged.
     *log* is asked only when no record is kept."""
+    if not pr.head or not pr.merge_commit:
+        return Unknown(f"the forge names no merged head or merge commit of PR #{pr.number}")
     if kept is not None:
         return _checked(checkout, view, pr, kept)
     if pr.merged_at is None:
@@ -245,7 +276,8 @@ def find_baseline(
     if (why := _held(view, checkout, commit)) is not None:
         return Unknown(why)
     read = _read_at(checkout, view, pr, commit)
-    if isinstance(read, Unknown):
-        return Unknown(read.why, record(None, reason=read.why))
+    if isinstance(read, Cannot):
+        kept_reason = record(None, reason=read.why) if read.final else None
+        return Unknown(read.why, kept_reason, runs=read.runs)
     feature, run = read
     return Baseline(record(commit, feature, run))

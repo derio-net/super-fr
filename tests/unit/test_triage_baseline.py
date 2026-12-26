@@ -340,3 +340,92 @@ def test_under_repo_a_merge_commit_with_no_run_or_the_old_matrix_is_unknown_for_
 
     assert isinstance(got, Unknown) and word in got.why, got
     assert got.record is not None and got.record.reason == got.why
+
+
+# --- review p1-r2, p1-r3, p1-r5 ----------------------------------------------------------
+
+
+def _quiet_found(quiet: Product) -> tuple[Checkout, object]:
+    checkout = quiet_feature(quiet)
+    commits = _fr_commits(quiet.root)
+    merged = _stamp(len(commits) - 1).replace(":00Z", ":30Z")
+    return checkout, lambda pr_at=merged, **kw: find_baseline(
+        checkout, checkout.view(), _pr(pr_at, **kw), kept=None,
+        log=lambda: PushLog(_log_of(_fr_commits(quiet.root))),
+    )  # fmt: skip
+
+
+def test_a_failed_read_at_the_landing_commit_may_pass_and_is_not_kept(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.view import ViewUnreachable
+    from fr.placement.view import PlacementView
+
+    _, find = _quiet_found(quiet)
+
+    def fails(*a: object, **k: object) -> str:
+        raise ViewUnreachable("Too many open files")
+
+    monkeypatch.setattr(PlacementView, "feature_of", fails)
+    got = find()  # type: ignore[operator]
+
+    assert isinstance(got, Unknown) and got.record is None and "open files" in got.why
+
+
+@pytest.mark.parametrize("empty", ["head", "merge"])
+def test_an_empty_merged_head_or_merge_commit_may_pass(quiet: Product, empty: str) -> None:
+    _, find = _quiet_found(quiet)
+
+    got = find(**{empty: ""})  # type: ignore[operator]
+
+    assert isinstance(got, Unknown) and got.record is None and "merge commit" in got.why
+
+
+def _second_run(product: Product, pr: str | None, first: str | None = None) -> None:
+    for run, recorded in (("r1", first), ("r2", pr)):
+        state = RunState(run=run, workflow="fr-goal@1", branch=BRANCH,
+                         started="2026-10-01T00:00:00Z", cursor="deliver", steps={},
+                         pr=recorded)  # fmt: skip
+        _put(product, "a", f"{KIND_DIRS['run']}/{run}.yaml", dump_run_state(state))
+    product.fr_commit("a", "chore(fr): a second run", push=True)
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=product.root, check=True)
+
+
+OURS = "https://github.com/t/t/pull/9"
+THEIRS = "https://github.com/t/t/pull/8"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "run"),
+    [(None, OURS, "r2"), (THEIRS, OURS, "r2"), (None, None, None), (THEIRS, None, None)],
+    ids=["one-records-it", "the-other-records-another", "none-records-it", "only-another"],
+)
+def test_the_run_of_a_branch_with_two_is_the_one_that_records_the_pr(
+    quiet: Product, first: str | None, second: str | None, run: str | None
+) -> None:
+    checkout = quiet_feature(quiet)
+    _second_run(quiet, second, first)
+    commits = _fr_commits(quiet.root)
+    merged = _stamp(len(commits) - 1).replace(":00Z", ":30Z")
+
+    got = find_baseline(
+        checkout, checkout.view(), _pr(merged), kept=None, log=lambda: PushLog(_log_of(commits))
+    )
+
+    if run is None:
+        assert isinstance(got, Unknown) and got.runs == ("r1", "r2"), got
+        assert got.record is not None  # read from a commit: final
+    else:
+        assert isinstance(got, Baseline) and got.record.run == run, got
+
+
+def test_the_only_run_on_the_branch_is_the_prs_unless_it_records_another(
+    quiet: Product,
+) -> None:
+    from fr.triage.baseline import landed_run
+
+    one = {"run": "r1", "branch": BRANCH}
+    assert landed_run([one], BRANCH, "t/t", 9) == "r1"
+    assert landed_run([{**one, "pr": OURS}], BRANCH, "t/t", 9) == "r1"
+    assert landed_run([{**one, "pr": THEIRS}], BRANCH, "t/t", 9).final  # type: ignore[union-attr]
+    assert landed_run([], BRANCH, "t/t", 9).final  # type: ignore[union-attr]
