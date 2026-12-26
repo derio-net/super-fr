@@ -221,3 +221,129 @@ def test_a_failed_read_is_told_and_one_the_forge_does_not_support_is_not() -> No
         assert isinstance(self_trusted(reader), Unread)
         assert len(told) == times
         told.clear()
+
+
+# ------------------------------------------------------------- a repo with an approvers list
+
+
+class _Fr(_Client):
+    """A forge fr acts on as `robot`; each read of that login recorded."""
+
+    login: str | Exception = "robot"
+    login_reads = 0
+
+    def viewer_login(self) -> str:
+        self.login_reads += 1
+        if isinstance(self.login, Exception):
+            raise self.login
+        return self.login
+
+
+PERMS = {"Alice": "admin", "sam": "write", "robot": "write", "alice": "admin"}
+
+
+def _approval_by(client: _Client, approvers: list[str] | None, label: str = LABEL) -> Any:
+    from fr.triage.label_trust import TrustReader, approval_adder
+
+    return approval_adder(TrustReader(client, REPO, approvers=approvers), 7, label)
+
+
+def test_with_a_list_the_last_adder_must_be_on_it_compared_without_case() -> None:
+    from fr.triage.label_trust import Trusted, Uncounted
+
+    assert _approval_by(_Fr({7: _added_by("alice")}, PERMS), ["Alice"]) == Trusted("alice")
+    client = _Fr({7: _added_by("sam")}, PERMS)
+    got = _approval_by(client, ["Alice"])
+    assert isinstance(got, Uncounted) and not got.unread
+    assert "sam" in got.why and "approvers" in got.why and "adds it again" in got.why
+    assert client.perm_reads == []  # an unlisted login never counts, whatever it holds
+
+
+def test_a_listed_login_still_needs_write_and_a_bot_never_counts() -> None:
+    from fr.triage.label_trust import Uncounted
+
+    for login, perms, said in (
+        ("alice", {"alice": "read"}, "holds read permission"),
+        ("rob[bot]", {"rob[bot]": "admin"}, "bot account"),
+    ):
+        got = _approval_by(_Fr({7: _added_by(login)}, perms), ["alice", "rob[bot]"])
+        assert isinstance(got, Uncounted) and not got.unread, login
+        assert login in got.why and said in got.why
+
+
+def test_what_cannot_be_read_is_uncounted_for_now_never_another_login() -> None:
+    from fr.triage.label_trust import Uncounted
+
+    removed = [*_added_by("alice"), _ev("unlabeled", LABEL, "alice", "2026-11-29T02:00:00Z")]
+    offline = _Fr({7: _added_by("sam")}, PERMS)
+    offline.login = RuntimeError("HTTP 502: user")
+    for client, said in (
+        (_Fr({7: removed}, PERMS), "removed it"),
+        (_Fr(events_error=RuntimeError("HTTP 502")), "HTTP 502"),
+        (_Fr({7: _added_by("alice")}, perm_error=RuntimeError("HTTP 403")), "HTTP 403"),
+        (offline, "HTTP 502: user"),  # sam may be fr itself
+    ):
+        got = _approval_by(client, ["alice"])
+        assert isinstance(got, Uncounted) and got.unread, said
+        assert said in got.why
+
+
+def test_frs_own_login_is_told_apart_and_read_once() -> None:
+    from fr.triage.label_trust import (
+        OwnLabel,
+        Trusted,
+        TrustReader,
+        approval_adder,
+        self_trusted,
+    )
+
+    client = _Fr({7: _added_by("Robot"), 8: _added_by("robot")}, {**PERMS, "Robot": "write"})
+    reader = TrustReader(client, REPO, approvers=["alice"])
+    assert approval_adder(reader, 7, LABEL) == OwnLabel("Robot")
+    assert approval_adder(reader, 8, LABEL) == OwnLabel("robot")
+    assert self_trusted(reader) == Trusted("robot")
+    assert client.login_reads == 1
+    # on the list, fr's own login is an approver like any other
+    assert _approval_by(_Fr({7: _added_by("robot")}, PERMS), ["robot"]) == Trusted("robot")
+
+
+def test_with_no_list_the_answer_is_the_write_rule_alone() -> None:
+    from fr.triage.label_trust import Trusted, TrustReader, Uncounted, label_trusted
+
+    client = _Fr({7: _added_by("sam")}, PERMS)
+    assert _approval_by(client, None) == Trusted("sam") and client.login_reads == 0
+    low = _Fr({7: _added_by("tri")}, {"tri": "read"})
+    got = _approval_by(low, None)
+    assert isinstance(got, Uncounted)
+    assert got.why == f"the {LABEL} label: {label_trusted(TrustReader(low, REPO), 7, LABEL).line()}"
+
+
+def test_a_label_fr_added_this_pass_is_judged_as_its_own_without_a_new_read() -> None:
+    from fr.triage.label_trust import OwnLabel, TrustReader, approval_adder
+
+    client = _Fr({7: _added_by("sam")}, PERMS)
+    reader = TrustReader(client, REPO, approvers=["alice"])
+    approval_adder(reader, 7, LABEL)
+    reader.added_by_fr(7, LABEL, "2026-11-29T05:00:00Z")
+    assert approval_adder(reader, 7, LABEL) == OwnLabel("robot")
+    assert client.event_reads == [(REPO, 7)]
+
+
+def test_preapproval_needs_its_label_on_the_pr_by_a_listed_login() -> None:
+    from fr.labels import PREAPPROVED_FR
+    from fr.triage.label_trust import Trusted, TrustReader, Uncounted, preapproval
+
+    def ask(client: _Client, labels: list[str]) -> Any:
+        return preapproval(TrustReader(client, REPO, approvers=["alice"]), 7, labels)
+
+    pre = PREAPPROVED_FR.name
+    assert ask(_Fr({7: _added_by("alice", pre)}, PERMS), [pre]) == Trusted("alice")
+    missing = _Fr({7: _added_by("alice", pre)}, PERMS)
+    got = ask(missing, [LABEL])
+    assert isinstance(got, Uncounted) and not got.unread and pre in got.why
+    assert missing.event_reads == []
+    for login in ("sam", "robot"):  # fr's own login never stands for the approver here
+        got = ask(_Fr({7: _added_by(login, pre)}, PERMS), [pre])
+        assert isinstance(got, Uncounted) and not got.unread and login in got.why
+    got = ask(_Fr(events_error=RuntimeError("HTTP 502")), [pre])
+    assert isinstance(got, Uncounted) and got.unread and "HTTP 502" in got.why

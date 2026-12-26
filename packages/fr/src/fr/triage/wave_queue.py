@@ -1423,7 +1423,8 @@ STATE_KINDS: tuple[str, ...] = (
     "legacy",
 )
 """The closed set of entry states (spec 2026-12-09-gates-and-queue R31), each a word or the
-head of a line: `unapproved`, `ready`, `red at <sha>: <checks>`, `conflicts: <paths>`,
+head of a line: `unapproved` (or `unapproved: <why>`, a label that does not count), `ready`,
+`red at <sha>: <checks>`, `conflicts: <paths>`,
 `gated: <gate>`, `waiting: <why>` (what the admission rule refuses for a reason the set has no
 other word for: another base, CI running, not delivered, a held queue, outside the selection;
 R36a adds `waiting: gates of wave <N>`), `in train <id> slot <k>`, `landed <sha>` and `legacy`
@@ -1539,6 +1540,7 @@ def _state_of(
     """*key*'s one state (R31), first match wins; None for a PR the queue no longer knows
     (closed or merged unlanded, p5-r1). Without *in_train* a train member reads as its own
     readiness does: a held repo's train does not move (triage-board-fixes R3)."""
+    from fr.triage.approval import Unlabelled
     from fr.triage.readiness import batch_readiness, operator_readiness
 
     if key.startswith("legacy#"):
@@ -1550,12 +1552,16 @@ def _state_of(
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
     eject = _eject_at(key, head, index)
-    if in_train and eject is None and pr is not None:
+    judged = qs.approvals.get(key)
+    uncounted = isinstance(judged, Unlabelled) and judged.kept and judged.why != ""
+    if in_train and eject is None and pr is not None and not uncounted:
         for combo in rep.combos.values():
             if key in combo.chain and combo.heads[combo.chain.index(key)] == head:
                 return f"in train {combo.base[:12]} slot {combo.slot}"
     if key in qs.pending_operator and key not in others:
-        return "unapproved"  # added; its approval at its head is not recorded yet
+        # added; its approval at its head is not recorded, or a page read why it does not count
+        why = operator_readiness(key, qs).uncounted
+        return f"unapproved: {why}" if why else "unapproved"
     if pr is None or pr.state != "OPEN":
         return None
     batch = batches.get(key)

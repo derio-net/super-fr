@@ -33,6 +33,7 @@ from fr.triage.approval import (
     approval_verdict,
     conflict_waits,
     is_approved,
+    not_read,
 )
 from fr.triage.batch import batch_pr, derive_batch_stage
 from fr.triage.batch_drive import LANDED, closeout_event, fact_ledger_unknown, fact_ledgers
@@ -57,7 +58,8 @@ def lane_of(
 ) -> LaneVerdict | None:
     """The lane *batch* sits in, or None. *stop* is the batch's live merge stop (the
     caller judged it live against the PR head). *approval* is the batch PR's approval as
-    the caller judged it (`Snapshot.approvals`); None judges it from the facts here. With
+    the caller judged it (`Snapshot.approvals`); None judges it from the facts here, where no
+    label counts in a repo with an `approvers:` list. With
     *driver_reruns* the driver re-runs its cancelled-only CI: no Reviewer lane then."""
     if not batch.events:
         return None
@@ -108,6 +110,8 @@ def lane_of(
                 verdict = approval_verdict(
                     batch.events, pr.number, pr.head_oid, pr.labels, waits=waits
                 )
+                if facts.config_for(pr.repo).approvers is not None:
+                    verdict = not_read(verdict)
             if not is_approved(verdict) and not isinstance(verdict, Waiting):
                 why = (f"; label not counted: {verdict.why}"
                        if isinstance(verdict, Unlabelled) and verdict.why else "")  # fmt: skip

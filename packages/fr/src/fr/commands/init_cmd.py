@@ -156,14 +156,22 @@ def approval_label_target(repo_root: Path) -> tuple[Any, str] | None:
 def _ensure_approval_label(repo_root: Path) -> None:
     """Create the label fr merges batch PRs by when it is missing; a warning on any
     failure, never an error (merge-train-safety R4)."""
-    from fr.triage.approval import ensure_approval_label
+    from fr.triage.approval_labels import ensure_approval_label
+    from fr.triage.config_trust import reviewed_config
 
     target = approval_label_target(repo_root)
     if target is None:
         return
     client, slug = target
     try:
-        ensure_approval_label(client, slug, lambda line: typer.echo(line, err=True), seen=set())
+        config = reviewed_config(client, slug, repo_root, purpose="the approvers list")
+        listed = config is not None and config.approvers is not None
+    except Exception:  # noqa: BLE001 — not told here: the driver creates that label on its pass
+        listed = False
+    try:
+        ensure_approval_label(
+            client, slug, lambda line: typer.echo(line, err=True), seen=set(), listed=listed
+        )
     except Exception as err:  # noqa: BLE001 — a scaffold never fails on the forge
         typer.echo(f"warning: cannot ensure the approved-fr label on {slug}: {err}", err=True)
 

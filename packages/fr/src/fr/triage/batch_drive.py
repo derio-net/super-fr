@@ -311,6 +311,9 @@ class Snapshot:
     # live labels in the driver, from facts on the board and `drive --plan`. A batch
     # with no verdict here is never approved.
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
+    # repo -> operator entry key -> its approval as a page judged it, in a repo with an
+    # `approvers:` list; the driver's pass settles its entries itself and leaves it empty.
+    operator_approvals: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
     # Each repo's default branch sha now, for the queue's foreign-move check (R14).
     bases: Mapping[str, str] = field(default_factory=dict)
     # Why this pass dispatches nothing at all (spec 2026-10-12-quota-pacing R7: "quota below
@@ -969,7 +972,8 @@ def queue_snapshot(
         config=snap.wave_queues.get(repo) or QueueConfig(ci=None),
         batches=batches, stages=snap.stages,
         live={**snap.live, **{a.key: a.pr for a in mine}},
-        approvals=snap.approvals, records=records, cursor_details=snap.cursor_details,
+        approvals={**snap.approvals, **snap.operator_approvals.get(repo, {})},
+        records=records, cursor_details=snap.cursor_details,
         base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
         conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,

@@ -9,13 +9,19 @@ queue writers are its `ports` (`fr.triage.wave_driver_ports.DriverPorts`, spec
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any, Final
 
 from fr.checkstate import bucket_verdict
+from fr.triage.approval import (
+    Unlabelled,
+    entry_approvals,
+    is_approved,
+    judge_label,
+    settle_entry_approval,
+)
 from fr.triage.approval import _comments_off as _comments_off  # queue-followups R3: moved
-from fr.triage.approval import is_approved, settle_entry_approval
 from fr.triage.batch import (
     allowed_authors,
     batch_branch,
@@ -32,9 +38,11 @@ from fr.triage.batch_drive import (
 from fr.triage.batch_drive_types import EXPORT_PREFIX, Action, LivePr
 from fr.triage.errors import TriageError
 from fr.triage.model import (
+    BatchEvent,
     ConflictEvent,
     Facts,
     Judgements,
+    PullRequest,
     QueueApprovalEvent,
     QueueBuiltEvent,
     QueueEntryRef,
@@ -59,6 +67,26 @@ def reserved_entry(repo: str, number: int, head_ref: str, judgements: Judgements
     if head_ref.startswith(ARCHIVE_PREFIXES):
         return "archive"
     return None
+
+
+def entry_refusal(
+    facts: Facts, judgements: Judgements, repo: str, known: PullRequest | None, head_ref: str,
+    number: int,
+) -> str | None:  # fmt: skip
+    """Why the added PR *number* on *head_ref* is never admitted, whatever its label says, or
+    None: it is fr's own, or not a same-repo PR of an allowed author (*known*: as collected)."""
+    if own := reserved_entry(repo, number, head_ref, judgements):
+        return f"it is fr's own {own} entry"
+    return distrust(
+        known.author if known else None, known.cross_repo if known else None,
+        allowed_authors(repo, facts),
+    )  # fmt: skip
+
+
+def queue_approvals(judgements: Judgements, repo: str, sid: str) -> list[QueueApprovalEvent]:
+    """The `approval` events of *repo*'s queue records in scope *sid*, in order."""
+    return [e for q in judgements.queues if q.repo == repo and q.scope == sid
+            for e in q.events if isinstance(e, QueueApprovalEvent)]  # fmt: skip
 
 
 def lineage_reads(
@@ -216,14 +244,18 @@ PREAPPROVAL_MARKER = "<!-- fr-queue:preapproved"
 PR itself (R13), naming the head and patch-id it approved."""
 
 
-def preapproval_comment(head: str, patch_id: str, by: str, command: str) -> str:
-    """The audit comment of one driver approval of a preapproved PR (R13)."""
+def preapproval_comment(
+    head: str, patch_id: str, by: str, command: str, *, listed: bool = False
+) -> str:
+    """The audit comment of one driver approval of a preapproved PR (R13). *listed*: the repo has
+    an `approvers:` list, so the approval also needs their `preapproved-fr` label."""
+    stays = "it stays added" + (" and its `preapproved-fr` label counts" if listed else "")
     return (
         f"{PREAPPROVAL_MARKER} head={head} patch-id={patch_id} -->\n"
         f"fr added `approved-fr` at head `{head}` (patch-id `{patch_id}`): {by} added this PR "
         "to the wave merge queue with `fr triage queue add --preapproved`, its own checks are "
         "green and it does not conflict. Any later green head is approved the same way while "
-        f"it stays added; `{command}` ends it."
+        f"{stays}; `{command}` ends it."
     )
 
 
@@ -245,7 +277,7 @@ def _queue_conflict_at(records: Iterable[Any], key: str, head: str) -> bool:
 
 def _preapprove(
     driver: Any, facts: Facts, repo: str, n: int, view: dict[str, Any], *, by: str,
-    conflicted: bool, checks: str,
+    conflicted: bool, checks: str, events: Sequence[BatchEvent],
     record: Callable[[str, str], None],
 ) -> dict[str, Any]:  # fmt: skip
     """R13: add `approved-fr` to preapproved PR *n* at its head, with the audit comment, when
@@ -259,15 +291,44 @@ def _preapprove(
     patch-id (a batch's `approval` or the queue's), then the label (review p2-r1): a label
     fr adds never stands without an approval naming the head its comment names, so a push
     before the next settle voids by patch-id, and a write that fails leaves no label the
-    next pass would read as a first approval at an unvetted head."""
+    next pass would read as a first approval at an unvetted head.
+
+    In a repo with an `approvers:` list this needs a `preapproved-fr` label one of them added
+    last: without it nothing is written. An `approved-fr` already on the PR that does not count
+    by *events*, its approval events, stops nothing there: the driver makes its own checks and
+    puts its own label in its place. One it cannot judge this pass waits."""
     from fr.labels import APPROVED_FR
-    from fr.triage.approval import _labels_off, ensure_approval_label
-    from fr.triage.label_trust import Trusted, self_trusted
+    from fr.triage.approval import _labels_off
+    from fr.triage.approval_labels import ensure_approval_label
+    from fr.triage.label_trust import (
+        OwnLabel,
+        Trusted,
+        Uncounted,
+        approval_adder,
+        preapproval,
+        self_trusted,
+    )
 
     labels = [str(x) for x in view.get("labels") or ()]
     head = str(view.get("head_oid") or "")
-    if APPROVED_FR.name in labels:
+    trust = driver.trust(facts, repo)
+    listed, on = trust.approvers is not None, APPROVED_FR.name in labels
+    ensured = vars(driver).setdefault("_preapproved", set())
+    if listed and isinstance(leave := preapproval(trust, n, labels), Uncounted):
+        if driver.yes:  # the approver needs the label to exist
+            client = driver.client(facts, repo)
+            ensure_approval_label(client, repo, driver.ports.say, seen=ensured, listed=True)
+        driver._report_once(
+            f"preapprove\0{repo}\0{n}\0{head}\0{'unread' if leave.unread else 'leave'}",
+            f"{repo}#{n} is preapproved but not approved at {head[:12]}: {leave.why}",
+        )
         return view
+    if on and not listed:
+        return view
+    if on:
+        now = judge_label(events, n, head, labels, driver._patch_id_of(facts, repo), trust)
+        if not isinstance(now.verdict, Unlabelled) or now.unread is not None:
+            return view
     base, default = str(view.get("base_ref") or ""), driver._fetched_reader(repo).default_branch()
     why = (
         f"its base {base!r} is not the default branch {default!r}" if base != default
@@ -305,23 +366,27 @@ def _preapprove(
             driver._queue_again.add(repo)  # it may be a failed read of the policy
             return view
     # release-app-hardening-2 R1: the label fr adds is fr's login's; it must hold write
-    if not isinstance(mine := self_trusted(driver.trust(facts, repo)), Trusted):
+    if not isinstance(mine := self_trusted(trust), Trusted):
         driver._report_once(f"preapprove\0{repo}\0{n}\0trust",
                             f"{repo}#{n} not preapproved: the {APPROVED_FR.name} label fr would "
                             f"add: {mine.line()}")  # fmt: skip
         return view
-    ensure_approval_label(
-        client, repo, driver.ports.say, seen=vars(driver).setdefault("_preapproved", set())
-    )
+    ensure_approval_label(client, repo, driver.ports.say, seen=ensured, listed=listed)
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
-    client.comment_pr(repo, n, preapproval_comment(head, patch_id, by, command))
+    client.comment_pr(repo, n, preapproval_comment(head, patch_id, by, command, listed=listed))
     record(head, patch_id)
-    client.edit_issue_labels(repo, n, add=frozenset({APPROVED_FR.name}), remove=frozenset())
+    label = frozenset({APPROVED_FR.name})
+    if not on or not isinstance(approval_adder(trust, n, APPROVED_FR.name), OwnLabel):
+        if on:  # another login's: a label that is on cannot be added again
+            client.edit_issue_labels(repo, n, add=frozenset(), remove=label)
+        client.edit_issue_labels(repo, n, add=label, remove=frozenset())
+        if listed:
+            trust.added_by_fr(n, APPROVED_FR.name, driver.ports.now().isoformat())
     driver.ports.say(
         f"preapproved {repo}#{n} at {head[:12]} (patch-id {patch_id[:12]}), added by {by}"
     )
-    return {**view, "labels": [*labels, APPROVED_FR.name]}
+    return {**view, "labels": labels if on else [*labels, APPROVED_FR.name]}
 
 
 def _approver(
@@ -379,10 +444,9 @@ def operator_reads(
             continue
         records = [q for q in judgements.queues if q.repo == repo and q.scope == sid]
         landed = landed_keys(records)
-        allowed = allowed_authors(repo, facts)
         batches = {p.number: b for b in judgements.batches if batch_repo(b, facts) == repo
                    and (p := batch_pr(b, facts)) is not None}  # fmt: skip
-        events = [e for q in records for e in q.events if isinstance(e, QueueApprovalEvent)]
+        events = queue_approvals(judgements, repo, sid)
         client = driver.client(facts, repo)
         found: list[tuple[LivePr, datetime | None]] = []
         for n, request in sorted(adds.items()):
@@ -394,10 +458,9 @@ def operator_reads(
             known = facts.find_pr(repo, n)
             if batch is None:
                 pending.setdefault(repo, {})[key] = request.at
-                own = reserved_entry(repo, n, str(view.get("head_ref") or ""), judgements)
-                trust = f"it is fr's own {own} entry" if own else distrust(
-                    known.author if known else None, known.cross_repo if known else None, allowed
-                )  # fmt: skip
+                trust = entry_refusal(
+                    facts, judgements, repo, known, str(view.get("head_ref") or ""), n
+                )
                 if known is None or trust is not None:  # never labelled, never admitted
                     refused.setdefault(repo, {})[key] = str(trust or "collect never read it")
                     driver._report_once(
@@ -421,8 +484,10 @@ def operator_reads(
                     batch is not None and any(isinstance(e, ConflictEvent) and e.head == head
                                               for e in batch.events))  # fmt: skip
                 approve = _approver(driver, facts, n, batch, record)
+                entry = QueueEntryRef(pr=n, kind=OPERATOR_KIND)
                 view = _preapprove(driver, facts, repo, n, view, by=request.by,
                                    conflicted=conflicted, checks=checks,
+                                   events=batch.events if batch else entry_approvals(entry, events),
                                    record=approve)  # fmt: skip
             if batch is not None or known is None:
                 continue
@@ -431,6 +496,7 @@ def operator_reads(
                 client, record, repo, QueueEntryRef(pr=n, kind=OPERATOR_KIND), events, view,
                 driver.ports.say, now=driver.ports.now(), dry_run=not driver.yes,
                 patch_id_of=driver._patch_id_of(facts, repo), trust=driver.trust(facts, repo),
+                said=vars(driver).setdefault("_waiting_said", set()),
             )  # fmt: skip
             if is_approved(verdict):
                 found.append((LivePr(

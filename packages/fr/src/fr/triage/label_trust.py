@@ -1,5 +1,5 @@
 """Who added a trust label, and whether that account may (spec
-2026-11-29-release-app-hardening-2 R1-R3).
+2026-11-29-release-app-hardening-2 R1-R3; 2026-12/batch-only-operator-approves R2, R4).
 
 Three labels carry trust in the merge queue: `approved-fr`, `fr-queue:release` and
 `fr-queue:postmerge-done`. GitHub lets an account with the triage role add labels, so the
@@ -7,6 +7,11 @@ label alone is not the word of anyone who may merge. fr records an approval, a r
 a lift only when the account that most recently added the label holds write, maintain or
 admin permission on the repo (GitHub reports maintain as `write` and triage as `read`), and
 counts a marker comment only from an author who does (R2).
+
+A repo may also list who approves a merge (`approvers:` in `.fr/triage.yaml`). An approval label
+then counts only when its last adder holds write access and is on the list. `approval_adder` is
+the one question every reader of an approval label asks, and `preapproval` the one about
+`preapproved-fr`. The list says nothing about any other label.
 """
 
 from __future__ import annotations
@@ -16,6 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
+from fr.labels import PREAPPROVED_FR
+from fr.triage.logins import matches
 
 WRITE_PERMISSIONS: Final = frozenset({"admin", "write"})
 """The permissions `repos/<repo>/collaborators/<login>/permission` reports for an account
@@ -74,11 +81,14 @@ class Untrusted:
     login: str
     permission: str
 
-    def line(self) -> str:
-        held = "is a bot account" if self.permission == "bot" else (
+    def held(self) -> str:
+        what = "is a bot account" if self.permission == "bot" else (
             f"holds {self.permission} permission"
         )  # fmt: skip
-        return _line(self.login, f"{held}, less than write: not counted; {REMEDY}")
+        return _line(self.login, f"{what}, less than write")
+
+    def line(self) -> str:
+        return f"{self.held()}: not counted; {REMEDY}"
 
 
 @dataclass(frozen=True)
@@ -107,11 +117,23 @@ class TrustReader:
     PR read once, the permission of each login read once. A failed read is cached too, so
     a pass never asks again; *client* is anything with `label_events(repo, number)` and
     `repo_permission(repo, login)` (the `GhClient` reads, or the DevOps stage's
-    `GateForge`). *failed* is told of each read that may pass another time."""
+    `GateForge`). *failed* is told of each read that may pass another time. *approvers* is the
+    repo's `approvers:` list, None when it has none: whoever judges an approval label passes it.
+    *own* is the login fr acts as where the caller knows it; else it is read, once."""
 
-    def __init__(self, client: Any, repo: str, *, failed: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        client: Any,
+        repo: str,
+        *,
+        approvers: Sequence[str] | None = None,
+        own: str | None = None,
+        failed: Callable[[], None] | None = None,
+    ) -> None:
         self.client = client
         self.repo = repo
+        self.approvers = approvers
+        self._own: str | Unread | None = own
         self._failed = failed
         self._events: dict[int, list[dict[str, Any]] | Unread] = {}
         self._perms: dict[str, str | Unread] = {}
@@ -131,6 +153,23 @@ class TrustReader:
                     f"the label events of PR #{number} in {self.repo}", exc
                 )
         return self._events[number]
+
+    def added_by_fr(self, number: int, label: str, at: str) -> None:
+        """fr itself just added *label* to PR #*number* at *at*: what the events read before
+        that say of it is out of date for the rest of the pass."""
+        events, own = self._events.get(number), self.own_login()
+        if isinstance(events, list) and isinstance(own, str):
+            at = max(at, *(str(e.get("created_at") or "") for e in events), "")
+            events.append({"event": "labeled", "label": label, "actor": own, "created_at": at})
+
+    def own_login(self) -> str | Unread:
+        """The login fr acts as on this forge."""
+        if self._own is None:
+            try:
+                self._own = str(self.client.viewer_login())
+            except Exception as exc:  # R3
+                self._own = self.unread(f"the login fr acts as on {self.repo}", exc)
+        return self._own
 
     def changes(self, number: int) -> list[HeadChange] | None | Unread:
         """The pushes of PR #*number*'s head branch (R33): None when the forge cannot tell
@@ -173,16 +212,19 @@ def author_trusted(reader: TrustReader, login: str) -> Trust:
 def self_trusted(reader: TrustReader) -> Trust:
     """Whether the login fr itself acts as (`viewer_login`) holds write permission: the
     check a label fr is about to add passes (the `--preapproved` path), before it adds it."""
-    try:
-        login = str(reader.client.viewer_login())
-    except Exception as exc:  # R3
-        return reader.unread(f"the login fr acts as on {reader.repo}", exc)
-    return author_trusted(reader, login)
+    login = reader.own_login()
+    return login if isinstance(login, Unread) else author_trusted(reader, login)
 
 
 def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
     """Whether the account that most recently added *label* to PR #*number* holds write
     permission (R1); `Unread` when no event added it or a read failed (R3)."""
+    adder = _adder(reader, number, label)
+    return adder if isinstance(adder, Unread) else author_trusted(reader, adder)
+
+
+def _adder(reader: TrustReader, number: int, label: str) -> str | Unread:
+    """The account that most recently added *label* to PR #*number*."""
     events = reader.events(number)
     if isinstance(events, Unread):
         return events
@@ -193,4 +235,74 @@ def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
             return Unread(f"the newest event for {label} removed it; the events disagree "
                           "with the PR's labels")  # fmt: skip
         return Unread("no labeled event")
-    return author_trusted(reader, adder)
+    return adder
+
+
+# --------------------------------------------------------------- who approves a merge
+
+APPROVER_REMEDY = "an approver removes the label and adds it again"
+
+
+@dataclass(frozen=True)
+class OwnLabel:
+    """fr's own *login* added the label, and it is not on the repo's `approvers:` list."""
+
+    login: str
+
+
+@dataclass(frozen=True)
+class Uncounted:
+    """The label does not count, because of *why*. *unread*: the read that failed, when fr could
+    not tell who added it or whether they may, so a later pass may count it."""
+
+    why: str
+    unread: Unread | None = None
+
+
+def approval_adder(reader: TrustReader, number: int, label: str) -> Trusted | OwnLabel | Uncounted:
+    """Who approved PR #*number* with *label*: `Trusted` when its last adder may approve, that
+    is, holds write access and, in a repo with an `approvers:` list, is on it."""
+    named = f"the {label} label"
+    if reader.approvers is None:
+        trust = label_trusted(reader, number, label)
+        if isinstance(trust, Trusted):
+            return trust
+        return Uncounted(
+            f"{named}: {trust.line()}", unread=trust if isinstance(trust, Unread) else None
+        )
+    adder = _adder(reader, number, label)
+    if isinstance(adder, Unread):
+        return Uncounted(f"{named}: {adder.line()}", unread=adder)
+    if matches(adder, None, reader.approvers):
+        trust = author_trusted(reader, adder)
+        if isinstance(trust, Trusted):
+            return trust
+        if isinstance(trust, Unread):
+            return Uncounted(f"{named}: {trust.line()}", unread=trust)
+        return Uncounted(f"{named}: {trust.held()}: not counted; {APPROVER_REMEDY}")
+    own = reader.own_login()
+    if isinstance(own, Unread):  # the adder may be fr itself
+        return Uncounted(f"{named}: {own.line()}", unread=own)
+    if matches(adder, None, [own]):
+        return OwnLabel(adder)
+    said = _line(adder, "is not on this repo's `approvers:` list (.fr/triage.yaml): not counted")
+    return Uncounted(f"{named}: {said}; {APPROVER_REMEDY}")
+
+
+def preapproval(
+    reader: TrustReader, number: int, labels: Sequence[str] | None
+) -> Trusted | Uncounted:
+    """Whether fr may approve PR #*number*, which carries *labels*, itself: only while a login on
+    the repo's `approvers:` list added `preapproved-fr` last. fr's own login is no approver here
+    unless it is on the list."""
+    name = PREAPPROVED_FR.name
+    if name not in (labels or ()):
+        return Uncounted(
+            f"it carries no {name} label: a login on this repo's `approvers:` list "
+            "(.fr/triage.yaml) adds it"
+        )
+    by = approval_adder(reader, number, name)
+    if isinstance(by, OwnLabel):
+        said = _line(by.login, "is fr's own login and not on this repo's `approvers:` list")
+        return Uncounted(f"the {name} label: {said}: not counted; {APPROVER_REMEDY}")
+    return by

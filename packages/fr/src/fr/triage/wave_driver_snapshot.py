@@ -16,11 +16,9 @@ from fr.hostclient import FORGE_ERRORS
 from fr.labels import gate_held
 from fr.triage.approval import (
     ApprovalVerdict,
-    First,
     Unlabelled,
-    first_refusal,
     is_approved,
-    judge_approval,
+    judge_label,
     view_waits,
 )
 from fr.triage.batch import (
@@ -179,14 +177,10 @@ class SnapshotMixin(DriverState):
                 )
                 head = str(view.get("head_oid") or "")
                 patches = self._live_patch_ids(facts, repo, view)
-                approvals[e.batch.id], patch_id = judge_approval(
-                    e.batch.events, e.pr.number, head, view.get("labels"),
-                    patches, waits=view_waits(e.batch.events, view),
-                )  # fmt: skip
-                if isinstance(approvals[e.batch.id], First) and (why := first_refusal(
-                    self.trust(facts, repo), e.pr.number, head, patch_id, patches
-                )) is not None:  # fmt: skip  # hardening-2 R1; the board says why (l-errors-r2b)
-                    approvals[e.batch.id] = Unlabelled(why)
+                approvals[e.batch.id] = judge_label(
+                    e.batch.events, e.pr.number, head, view.get("labels"), patches,
+                    self.trust(facts, repo), waits=view_waits(e.batch.events, view),
+                ).verdict  # fmt: skip
                 live[e.batch.id] = self._cancelled_only(
                     client,
                     repo,

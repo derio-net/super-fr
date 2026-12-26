@@ -119,3 +119,28 @@ def test_merge_creates_the_missing_label_under_yes_only(
     _land_on_the_second_nap(monkeypatch, world, 101)
     code, out = _merge(tmp_path, "--yes")
     assert "ensure_labels" in world.calls
+
+
+def test_in_a_repo_with_approvers_frs_own_label_is_refused_with_the_reason(
+    tmp_path: Path, world: World, clone: object
+) -> None:
+    """batch-only-operator-approves R6: a planted record stands in for no approver's label, and
+    the login that drives is on no list here."""
+    world.config = {"approvers": ["op"]}
+    _ready(world, tmp_path, 1)
+    path = tmp_path / "judgements.yaml"
+    doc = yaml.safe_load(path.read_text("utf-8"))
+    doc["schema"] = max(doc["schema"], 13)
+    doc["batches"][0]["events"].append(
+        {"kind": "approval", "at": "2026-11-30T00:00:00Z", "pr": 101, "head": "sha-101"}
+    )
+    path.write_text(yaml.safe_dump(doc), "utf-8")
+    for flags in ((), ("--yes",)):  # the preview too, which settles nothing
+        code, out = _merge(tmp_path, "b1", *flags)
+        said = " ".join(out.split())
+        assert code == 2, out
+        assert "not approved: b1" in said
+        assert "operator is fr's own login: not counted" in said
+    assert world.queue_plans == [] and world.merged == []  # type: ignore[attr-defined]
+    assert [e.get("voided_at") for e in _events(tmp_path, "b1")] == [None, "sha-101"]
+    assert "approved-fr" in world.prs[101]["labels"]

@@ -167,6 +167,7 @@ class Readiness:
     delivered: Delivered
     approved: bool = False
     entry: OtherEntry | None = None  # R8: the non-batch queue entry this verdict is about
+    uncounted: str = ""  # why the label on it does not count, in a repo with `approvers:`
 
 
 def _short(sha: str) -> str:
@@ -259,9 +260,11 @@ def _voided_sha(batch: Batch, pr: LivePr, verdict: ApprovalVerdict | None) -> st
     `approval.voided_at()`, which returns the approved head). A `Held` verdict (the label
     is on, its patch-id unreadable) is no void: an older event's push does not speak for it,
     and neither does a `Waiting` one or an approval its removed label ended (queue-followups
-    R1, R2)."""
+    R1, R2), nor one a label that does not count ended while it stays on."""
     if isinstance(verdict, Void):
         return pr.head
+    if isinstance(verdict, Unlabelled) and verdict.kept:
+        return None
     if isinstance(verdict, Held | Waiting) or (verdict is not None and is_approved(verdict)):
         return None
     if ended_by_label(batch.events, pr.number):
@@ -446,7 +449,9 @@ def batch_readiness(batch: Batch, qs: QueueSnapshot) -> Readiness:
         command=command,
     )
     admits = d.ok and _admission(batch, pr, qs, approved)
-    return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved)
+    uncounted = verdict.why if isinstance(verdict, Unlabelled) and verdict.kept else ""
+    return Readiness(kind, _LINES[kind].format(r=reason), reason, facts, admits, d, approved,
+                     uncounted=uncounted)  # fmt: skip
 
 
 def snapshot_readiness(snap: Snapshot, batch: Batch) -> Readiness:
@@ -506,15 +511,18 @@ def in_queue_order(
 def merge_refusal(names: Sequence[str], plan: Pass) -> str:
     """Why `fr triage batch merge` refuses its named batches after *plan*'s pass, "" when it
     does not: the pass holds them (`awaiting`), and the readiness verdict says why. Only a
-    batch with no valid approval is "not approved"; an approved one the pass holds names its
+    batch with no valid approval is "not approved", with the reason when a label is on it that
+    does not count in a repo with an `approvers:` list; an approved one the pass holds names its
     hold (not delivered, R1; awaiting DevOps, fr-ops R14), never the label."""
     verdicts = {k: r for q in plan.queues for k, r in q.readiness.items()}
     why = {a.batch: a.detail for a in plan.actions if a.kind == "held"}  # approved holds only
     held = [n for n in names if n in plan.awaiting]
     unapproved = [n for n in held if n not in why and not (n in verdicts and verdicts[n].approved)]
     if unapproved:
+        said = "".join(f"; {n}: {verdicts[n].uncounted}" for n in unapproved
+                       if n in verdicts and verdicts[n].uncounted)  # fmt: skip
         return (f"not approved: {', '.join(unapproved)}: fr merges a batch PR only with the "
-                f"operator's `{APPROVED_FR.name}` label on it")  # fmt: skip
+                f"operator's `{APPROVED_FR.name}` label on it{said}")  # fmt: skip
     lines = [f"{n}: {why.get(n) or verdicts[n].verdict}" for n in held]
     return f"not ready: {'; '.join(lines)}" if lines else ""
 
@@ -546,9 +554,19 @@ def operator_readiness(key: str, qs: QueueSnapshot) -> Readiness:
     """The verdict of an operator entry (spec 2026-12-09-gates-and-queue R29): the one rule a
     batch's PR meets too, less delivered, which only a batch's run can be. It is listed (its
     `approved-fr` was recorded at its head), open, its own head green, not conflicting, on the
-    default branch and not held by `gate:ops-pre`. A key that is no entry is `not-open`."""
+    default branch and not held by `gate:ops-pre`. A key that is no entry is `not-open`, or, when
+    a page read that its label does not count (`qs.approvals`), `ready-for-approval` with why."""
     entry = next((o for o in qs.others if o.key == key), None)
     pr = qs.live.get(key)
+    verdict = qs.approvals.get(key)
+    if entry is None and isinstance(verdict, Unlabelled) and verdict.why:
+        facts = ReadinessFacts(
+            delivered="not a batch: the operator added it", ci="unknown", merge="unknown",
+            approval=_approval_fact(verdict, None, False), whose_move="the operator",
+            next_action=f"the label does not count: {verdict.why}", link="",
+        )  # fmt: skip
+        return Readiness("ready-for-approval", _LINES["ready-for-approval"], verdict.why, facts,
+                         False, Delivered("delivered", ""), uncounted=verdict.why)  # fmt: skip
     if entry is None or pr is None or pr.state != "OPEN":
         facts = ReadinessFacts("unknown", "unknown", "unknown", "none", "the driver", "", "")
         return Readiness("not-open", _LINES["not-open"], "", facts, False,

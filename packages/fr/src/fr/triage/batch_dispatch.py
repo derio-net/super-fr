@@ -26,7 +26,7 @@ from fr.issue_relations import QualifiedIssue
 from fr.labels import FR_IN_PROGRESS
 from fr.settle.managed import MANAGED_SENTENCE
 from fr.triage.admit_recheck import recheck_admitted
-from fr.triage.approval import ensure_approval_label
+from fr.triage.approval_labels import ensure_approval_label
 from fr.triage.batch import (
     batch_branch,
     batch_item_id,
@@ -948,8 +948,9 @@ def dispatch_batch(
     )  # fmt: skip
     # The label the operator approves the batch's PR with (merge-train-safety R4).
     ensure_approval_label(
-        client, owner_repo, ports.say, seen=label_seen if label_seen is not None else set()
-    )
+        client, owner_repo, ports.say, seen=label_seen if label_seen is not None else set(),
+        listed=facts.config_for(owner_repo).approvers is not None,
+    )  # fmt: skip
     # R3: the claims, R4's re-read included, before the launch, which cannot be undone,
     # and before any other forge write. A member another scope holds refuses the batch.
     posted = _claim_for_dispatch(ports, env, batch)

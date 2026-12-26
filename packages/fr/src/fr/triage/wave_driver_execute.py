@@ -20,7 +20,8 @@ from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
 from fr.triage import ci_rerun
-from fr.triage.approval import ensure_approval_label, facts_without_label, settle_approvals
+from fr.triage.approval import settle_approvals
+from fr.triage.approval_labels import ensure_approval_label, facts_without_label
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
 from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
 from fr.triage.batch_drive import (
@@ -121,7 +122,10 @@ class ExecuteMixin(DriverState):
         try:
             for repo, open_prs in sorted(by_repo.items()):
                 client = self.client(facts, repo)
-                ensure_approval_label(client, repo, self.ports.say, seen=self._label_seen)
+                listed = facts.config_for(repo).approvers is not None
+                ensure_approval_label(
+                    client, repo, self.ports.say, seen=self._label_seen, listed=listed
+                )
                 removed: set[int] = set()  # queue-followups R1: an ended approval is not in it
                 settle_approvals(
                     client, record, repo, open_prs, self.ports.say, now=self.ports.now(),

@@ -44,7 +44,7 @@ from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
 from fr.triage import placement_notice
-from fr.triage.approval import approval_label_missing
+from fr.triage.approval_labels import approval_label_missing
 from fr.triage.batch import (
     batch_item_id,
     batch_repo,

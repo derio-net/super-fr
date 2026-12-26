@@ -13,7 +13,7 @@ import pytest
 from fr.cli import app
 from fr.ghclient import UnsupportedForgeOperation
 from fr.labels import APPROVED_FR
-from fr.triage.approval import ensure_approval_label
+from fr.triage.approval_labels import ensure_approval_label
 from fr.triage.batch_dispatch import NO_APPROVAL_LINE, conflict_brief, render_brief
 from fr.triage.kanban import build_board
 from fr.triage.model import Batch, Facts, Judgements
@@ -102,6 +102,13 @@ def test_an_existing_label_is_silent() -> None:
     client, said = Labels(exists=True), []  # type: ignore[var-annotated]
     ensure_approval_label(client, "o/r", said.append, seen=set())
     assert client.calls == ["exists o/r approved-fr", "exists o/r ready-fr"] and said == []
+
+
+def test_preapproved_fr_is_created_only_for_a_repo_with_an_approvers_list() -> None:
+    client, said = Labels(), []  # type: ignore[var-annotated]
+    ensure_approval_label(client, "o/r", said.append, seen=set(), listed=True)
+    assert client.created == {"approved-fr", "ready-fr", "preapproved-fr"}
+    assert "created label preapproved-fr on o/r" in said
 
 
 def test_a_forge_that_cannot_check_labels_warns_and_never_fails() -> None:

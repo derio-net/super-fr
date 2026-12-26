@@ -4204,6 +4204,44 @@ def test_a_read_permission_approval_label_admits_nothing_and_shows_no_approval(
     assert fact.startswith("label not counted: the approved-fr label: tri holds read permission")
 
 
+@pytest.mark.parametrize("adder", ["op", "sam"])
+def test_with_approvers_a_recorded_approval_is_checked_on_every_pass(
+    tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch, adder: str,
+) -> None:  # fmt: skip
+    """batch-only-operator-approves R3: a record under another login's label is ended by the
+    pass, and the preview's snapshot already counts it for nothing."""
+    from fr.triage.approval import Approved, Unlabelled
+
+    snaps: list[Any] = []
+    real = WaveDriver.snapshot
+
+    def recorded(self: Any, *a: Any, **kw: Any) -> Any:
+        snaps.append(real(self, *a, **kw))
+        return snaps[-1]
+
+    monkeypatch.setattr(WaveDriver, "snapshot", recorded)
+    monkeypatch.setattr(world, "viewer_login", lambda: "robot")
+    world.config = {"approvers": ["Op"], "queue": {"ci": "push"}}
+    world.trust_adder = adder
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    planted = {"kind": "approval", "at": "2026-11-29T01:00:00Z", "pr": 101, "head": "sha-101"}
+    _state(tmp_path, world, _batch("b1", 1, events=[*_dispatch_event("b1"), planted]))
+    checkout.patch_ids = {"sha-101": "p1"}
+
+    for flags in (("--once",), ("--once", "--yes")):
+        _, out = _drive(tmp_path, *flags)
+        verdict = next(x for x in reversed(snaps) if "b1" in x.approvals).approvals["b1"]
+        if adder == "op":
+            assert verdict == Approved("sha-101"), out
+        else:
+            assert isinstance(verdict, Unlabelled) and "sam" in verdict.why, out
+    last = _approvals(tmp_path, "b1")[-1]
+    assert (last.voided_at is None) is (adder == "op")
+    assert world.prs[101]["labels"] == ["approved-fr"]
+
+
 def test_an_approval_whose_pushes_were_not_read_keeps_its_batch_out_of_the_queue(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner,
     monkeypatch: Any,

@@ -1,0 +1,167 @@
+"""Every page counts the approval the driver counts, in a repo with an `approvers:` list
+(spec 2026-12/batch-only-operator-approves R6): a recorded approval, a first label and an
+operator entry, read or not read."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from fr.gh import GhError
+from fr.ghclient import HeadChange
+from fr.triage.approval import NOT_READ, Approved, First, Unlabelled
+from fr.triage.board_reads import BoardReads
+from fr.triage.kanban import _default_plan
+from fr.triage.lanes import lane_of
+from fr.triage.model import Facts, Judgements, TriageConfig
+from fr.triage.scope_config import scope_id
+from fr.triage.wave_queue import state_kind
+
+from tests.unit.test_triage_board_reads import (
+    _APPROVAL,
+    REPO,
+    Forge,
+    _card,
+    _needs,
+    _pr_notes,
+    _read,
+    _world,
+)
+from tests.unit.triage_board_fixtures import pr
+
+LABEL = "approved-fr"
+KEY = "operator#7"
+
+
+def _listed(f: Facts, approvers: list[str] | None = ["alice"]) -> Facts:  # noqa: B006
+    config = {REPO: TriageConfig.model_validate({"queue": {"ci": "push"}, "approvers": approvers})}
+    return f.model_copy(update={"config": config})
+
+
+def _batch(*events: dict[str, Any], **kw: Any) -> tuple[Facts, Judgements]:
+    f, jd = _world(labels=[LABEL], events=list(events), **kw)
+    return _listed(f), jd
+
+
+def _entry(*, recorded: bool = False, approvers: list[str] | None = ["alice"],  # noqa: B006
+           **kw: Any) -> tuple[Facts, Judgements]:  # fmt: skip
+    """PR #7, which the operator added to the queue, beside a merged batch."""
+    f, jd = _world(state="MERGED")
+    the_pr = pr(7, "fix/x", **{"labels": [LABEL], "checks": {"pass": 1, "fail": 0, "pending": 0},
+                               "author": "operator", "cross_repo": False, **kw})  # fmt: skip
+    f = Facts.model_validate({**f.model_dump(mode="json", by_alias=True),
+                              "prs": [*f.model_dump(mode="json")["prs"], the_pr]})  # fmt: skip
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 17}
+    sid = scope_id(f.scope)
+    raw["queue_requests"] = [{"kind": "queue_add", "at": "2026-10-01T12:00:00Z", "repo": REPO,
+                              "scope": sid, "pr": 7, "by": "operator"}]  # fmt: skip
+    if recorded:
+        raw["queues"] = [{"repo": REPO, "scope": sid, "base": "m" * 40, "events": [
+            {"kind": "queue_open", "at": "2026-10-01T12:00:00Z"},
+            {"kind": "approval", "at": "2026-10-01T12:30:00Z", "head": "sha-7",
+             "entry": {"pr": 7, "kind": "operator"}}]}]  # fmt: skip
+    return _listed(f, approvers), Judgements.model_validate(raw)
+
+
+def _state(f: Facts, jd: Judgements, reads: BoardReads | None) -> str:
+    _, plan = _default_plan(f, jd, reads=reads)
+    (queue,) = plan.queues
+    assert queue.view is not None
+    return dict(queue.view.entries)[KEY]
+
+
+@pytest.mark.parametrize("events", [(), (_APPROVAL,)], ids=["first", "recorded"])
+def test_a_label_by_an_unlisted_login_counts_on_no_surface(events: tuple[Any, ...]) -> None:
+    f, jd = _batch(*events)
+    reads, _, _ = _read(f, jd, Forge(adder="sam"))
+    verdict = reads.approvals["x"]
+    assert isinstance(verdict, Unlabelled) and "sam" in verdict.why and "approvers" in verdict.why
+    assert _pr_notes(reads) == []  # it was read: the card says it
+    card = _card(f, jd, reads)
+    assert card.readiness.kind == "ready-for-approval" and not card.readiness.approved
+    assert card.column == "needs-reviewer" and "sam" in card.hint
+    (need,) = _needs(f, jd, reads)
+    assert need.kind == "approve-pr" and "sam" in need.text
+    assert "x" not in _default_plan(f, jd, reads=reads)[1].ready
+
+
+@pytest.mark.parametrize("events", [(), (_APPROVAL,)], ids=["first", "recorded"])
+def test_a_listed_logins_label_counts_on_the_board(events: tuple[Any, ...]) -> None:
+    f, jd = _batch(*events)
+    reads, _, _ = _read(f, jd, Forge(adder="Alice"))
+    assert reads.approvals == {"x": Approved("sha-20") if events else First("sha-20")}
+    assert _card(f, jd, reads).readiness.kind == "merges-next"
+
+
+@pytest.mark.parametrize("events", [(), (_APPROVAL,)], ids=["first", "recorded"])
+@pytest.mark.parametrize("reads", [None, BoardReads()], ids=["no-read", "no-answer"])
+def test_a_page_that_read_no_adder_counts_no_label_and_says_so(
+    reads: BoardReads | None, events: tuple[Any, ...]
+) -> None:
+    f, jd = _batch(*events)
+    card = _card(f, jd, reads)
+    assert card.readiness.facts.approval == f"label not counted: {NOT_READ}"
+    assert card.column == "needs-reviewer"
+    placed = lane_of(jd.batches[0], f)  # judged from the facts alone
+    assert placed is not None and NOT_READ in placed.reason
+
+
+def test_an_unread_adder_of_a_recorded_approval_is_a_note() -> None:
+    f, jd = _batch(_APPROVAL)
+    reads, _, _ = _read(f, jd, Forge(events_error=GhError("HTTP 500: events")))
+    assert isinstance(reads.approvals["x"], Unlabelled)
+    (note,) = _pr_notes(reads)
+    assert "HTTP 500: events" in note
+    pushes = Forge(adder="alice", changes=GhError("HTTP 503: pushes"))
+    (note,) = _pr_notes(_read(f, jd, pushes)[0])
+    assert "HTTP 503: pushes" in note
+
+
+def test_a_record_the_label_contradicts_is_no_push_that_voided_it() -> None:
+    """The driver ended it at a head that had moved: the label is still on."""
+    ended = {**_APPROVAL, "head": "sha-old", "voided_at": "sha-20"}
+    f, jd = _batch(ended)
+    reads, _, _ = _read(f, jd, Forge(adder="sam"))
+    card = _card(f, jd, reads)
+    assert card.readiness.kind == "ready-for-approval"
+    for word in ("label removed", "voided"):
+        assert word not in card.readiness.facts.approval
+        assert all(word not in n.text for n in _needs(f, jd, reads))
+
+
+def test_a_label_on_a_head_that_moved_says_what_the_page_did_not_compare() -> None:
+    changes = [HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
+               HeadChange("2026-10-01T11:45:00Z", "sha-old", "sha-20", False)]  # fmt: skip
+    f, jd = _batch({**_APPROVAL, "head": "sha-old"})
+    verdict = _read(f, jd, Forge(adder="alice", changes=changes))[0].approvals["x"]
+    assert isinstance(verdict, Unlabelled) and "This page compares no diff" in verdict.why
+
+
+@pytest.mark.parametrize("recorded", [False, True], ids=["first", "recorded"])
+def test_an_operator_entry_shows_what_the_driver_would_decide(recorded: bool) -> None:
+    f, jd = _entry(recorded=recorded)
+    reads, _, _ = _read(f, jd, Forge(adder="alice"))
+    assert _state(f, jd, reads) == "ready"
+    reads, _, _ = _read(f, jd, Forge(adder="sam"))
+    state = _state(f, jd, reads)
+    assert state_kind(state) == "unapproved" and "sam" in state
+    for unread in (None, BoardReads()):
+        assert _state(f, jd, unread) == f"unapproved: {NOT_READ}"
+
+
+def test_an_operator_entry_the_driver_never_admits_counts_nowhere() -> None:
+    f, jd = _entry(author="mallory")
+    state = _state(f, jd, _read(f, jd, Forge(adder="alice"))[0])
+    assert state_kind(state) == "unapproved" and "mallory" in state
+
+
+def test_without_a_list_nothing_new_is_read_or_shown() -> None:
+    f, jd = _entry(recorded=True, approvers=None)
+    reads, forge, _ = _read(f, jd, Forge(adder="sam"))
+    assert reads.operators == {} and "label_events" not in forge.calls
+    assert _state(f, jd, reads) == _state(f, jd, None) == "unapproved"
+    f, jd = _batch(_APPROVAL)
+    f = _listed(f, None)
+    reads, forge, _ = _read(f, jd, Forge(adder="sam"))
+    assert reads.approvals == {} and "label_events" not in forge.calls
+    assert _card(f, jd, reads).readiness.kind == "merges-next"

@@ -136,6 +136,15 @@ APPROVED_FR = LabelDef(
     "Operator approval: fr may merge this PR at its approved head",
 )
 
+# The operator's leave for the driver to approve a PR itself, in a repo whose `.fr/triage.yaml`
+# lists `approvers:`. It counts only while one of them added it last. fr creates the label in the
+# repo and never puts it on a PR.
+PREAPPROVED_FR = LabelDef(
+    "preapproved-fr",
+    "0E8A16",
+    "Operator: the merge queue may approve this PR at each green head",
+)
+
 # The DevOps stage's old words to the wave merge queue (spec 2026-11-19-wave-merge-queue R26),
 # read only (gates-and-queue R29c, R29g): fr writes neither. An old `fr-queue:release` with its
 # marker comment is read as the pass of `ops-pre` (`OPS_PRE_PASSED`, below); a recorded

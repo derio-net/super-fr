@@ -39,6 +39,7 @@ from fr.commands.triage_cmd import (
 from fr.commands.triage_kanban_cmd import board_reads, local_ci_none
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
+from fr.labels import PREAPPROVED_FR
 from fr.triage import placement_gate
 from fr.triage.batch import (
     allowed_authors,
@@ -160,7 +161,8 @@ def queue_add_command(
         typer.Option(
             "--preapproved",
             help="Let the driver add approved-fr itself at each green, conflict-free head "
-            "while the PR stays added (R13).",
+            "while the PR stays added (R13). In a repo with an approvers: list the PR also needs a "
+            "preapproved-fr label that a login on it added.",
         ),
     ] = False,
     checkout: Annotated[
@@ -182,8 +184,10 @@ def queue_add_command(
     green, and the open wave waits for it. A batch PR is already an entry: only
     --preapproved is recorded for it.
 
-    Queue requests are not yet operator-only: any holder of the forge credential can add,
-    remove and preapprove; see #1798."""
+    Queue requests are not operator-only: any holder of a forge credential can add and remove,
+    and in a repo with no `approvers:` list in .fr/triage.yaml also preapprove. In a repo with the
+    list, --preapproved only records the request: the driver approves the PR while it carries a
+    `preapproved-fr` label that a login on the list added last. fr never adds that label to a PR."""
     scope = _scope(repo, org)
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
@@ -242,6 +246,13 @@ def queue_add_command(
     )
     if note := _head_note(client, owner_repo, number, view, facts, judgements):
         console.print(f"note: {owner_repo}#{number} {note}", markup=False)
+    if preapproved and facts.config_for(owner_repo).approvers is not None:
+        console.print(
+            f"note: {owner_repo} lists who approves a merge, so the driver approves "
+            f"{owner_repo}#{number} only while it carries a {PREAPPROVED_FR.name} label that a "
+            "login on that list added last",
+            markup=False,
+        )
     if preapproved and not authority.is_operator(login, owner_repo, facts):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "

@@ -5,10 +5,11 @@ the collected facts, and three of the driver's decisions need a live read the fa
 hold: whether an `approved-fr` label counts (who added it, and at which head), whether a red PR
 failed only on cancelled jobs, and whether a repo's git settings ask. `read_board` reads
 them for one render, and only where they can change it: the label's adder and the pushes only for a
-labelled PR with no recorded approval, the PR's base and check runs only for a red PR not
+labelled PR with no recorded approval (every labelled PR in a repo with an `approvers:` list, one
+the operator added included), the PR's base and check runs only for a red PR not
 yet handed back at its head, the settings only for a repo with a configured queue and an
 open batch PR or one the operator added. It decides nothing itself: it calls the driver's rules
-(`approval.first_refusal`, `ci_rerun.read_verdict` with `ci_rerun.gates_for`,
+(`approval.judge_label`, `ci_rerun.read_verdict` with `ci_rerun.gates_for`,
 `git_policy.writer.refuse_unattended_under_ask`). It writes nothing to the forge.
 
 A read
@@ -21,7 +22,7 @@ pages too, through the clones it was given.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -31,10 +32,13 @@ from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.hostclient import forge_error_kind
 from fr.labels import APPROVED_FR
 from fr.triage.approval import (
+    NOT_READ,
     ApprovalVerdict,
     First,
     Unlabelled,
-    first_refusal,
+    Waiting,
+    entry_approvals,
+    judge_label,
 )
 from fr.triage.batch import QueueEntry, pr_open_queue
 from fr.triage.batch_dispatch import visible
@@ -43,16 +47,12 @@ from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict, rerun_verdict
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.label_trust import Trusted, TrustReader, Unread, label_trusted
+from fr.triage.label_trust import TrustReader, Unread
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
-from fr.triage.model import Facts, Judgements, PullRequest
+from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
 from fr.triage.scope_config import scope_id
 from fr.triage.views import fact_approvals
 from fr.triage.wave_queue import QueueConfig
-
-NOT_READ = f"the {APPROVED_FR.name} label: not counted: who added it was not read here"
-"""Why a first label counts for nothing where the board's answers hold none for it: a gap
-never reads as an approval (R4, R5)."""
 
 
 def clean(text: str) -> str:
@@ -62,21 +62,26 @@ def clean(text: str) -> str:
 
 @dataclass(frozen=True)
 class BoardReads:
-    """The driver's three live answers for one render: each first label as judged (*approvals*,
-    by batch id), each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*),
-    and what could not be read (*notes*, one line per repo and cause). Every text is clean."""
+    """The driver's three live answers for one render: each label as judged (*approvals*, by
+    batch id; *operators*, by repo and entry key, only in a repo with an `approvers:` list),
+    each red PR's re-run verdict (*reruns*), each held repo's reason (*holds*), and what could
+    not be read (*notes*, one line per repo and cause). Every text is clean."""
 
-    approvals: Mapping[str, First | Unlabelled] = field(default_factory=dict)
+    approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
     reruns: Mapping[str, RerunVerdict] = field(default_factory=dict)
     holds: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
+    operators: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
 
-    def counted(self, batch: str, verdict: ApprovalVerdict) -> ApprovalVerdict:
-        """*verdict*, the facts' own, as the driver would judge it (R1): a first label is what
-        `read_board` answered, not counted when it answered nothing; any other verdict stands."""
-        if not isinstance(verdict, First):
+    def counted(
+        self, batch: str, verdict: ApprovalVerdict, *, listed: bool = False
+    ) -> ApprovalVerdict:
+        """*verdict*, the facts' own, as the driver would judge it (R1): a first label, and in a
+        repo with an `approvers:` list (*listed*) any label, is what `read_board` answered, not
+        counted when it answered nothing; any other verdict stands."""
+        if isinstance(verdict, Unlabelled) or not (listed or isinstance(verdict, First)):
             return verdict
-        return self.approvals.get(batch, Unlabelled(NOT_READ))
+        return self.approvals.get(batch, Unlabelled(NOT_READ, kept=listed))
 
     def held(self, repo: str, config: QueueConfig) -> QueueConfig:
         """*config* with *repo*'s hold, when the driver would hold it (R3)."""
@@ -192,13 +197,13 @@ def read_board(
             clones[repo] = _clone(repo, clone_for)
         return clones[repo]
 
-    approvals = _approvals(queue, forge_of, notes)
+    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes)
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
     reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_of, notes,
                      ci_none, rerun_memo)  # fmt: skip
-    queued = {e.pr.repo for e in queue} | _operator_repos(facts, judgements)
+    queued = {e.pr.repo for e in queue} | set(_operator_pending(facts, judgements))
     holds = _holds(queued, facts, clone_of, notes)
-    return BoardReads(approvals, reruns, holds, notes.lines())
+    return BoardReads(approvals, reruns, holds, notes.lines(), operators)
 
 
 DOWN = "the forge gave no answer, so an unrecorded label does not count and red CI shows red here"
@@ -210,38 +215,80 @@ def _no_patch_id(pr: int, head: str, *, fresh: bool = False) -> str | None:
 
 
 def _approvals(
-    queue: list[QueueEntry], forge_of: Callable[[str], _Forge], notes: _Notes
-) -> dict[str, First | Unlabelled]:
-    """R1: whether each first label counts, by the driver's rule; nothing for any other
-    verdict. No patch-id is read here, so a label whose head moved since reads as not counted
-    until the driver, which can tell a clean rebase, records it."""
-    out: dict[str, First | Unlabelled] = {}
+    facts: Facts,
+    judgements: Judgements,
+    queue: list[QueueEntry],
+    forge_of: Callable[[str], _Forge],
+    notes: _Notes,
+) -> tuple[dict[str, ApprovalVerdict], dict[str, dict[str, ApprovalVerdict]]]:
+    """R1: whether each label counts, by the driver's rule (`approval.judge_label`): every
+    labelled PR of a repo with an `approvers:` list, operator entries included (by repo and
+    entry key), and only first labels elsewhere. No patch-id is read here, so a label whose head
+    moved since reads as not counted, though the driver, which can tell a clean rebase, may."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
-    prs = {e.batch.id: e.pr for e in queue}
-    for bid, verdict in fact_approvals(queue).items():
-        if not isinstance(verdict, First):
-            continue
-        pr = prs[bid]
+
+    def judge(
+        pr: PullRequest, events: Sequence[BatchEvent], waits: bool = False
+    ) -> ApprovalVerdict:
         forge = forge_of(pr.repo)
-        reader = trust.setdefault(pr.repo, TrustReader(forge, pr.repo))
-        why = first_refusal(reader, pr.number, pr.head_oid, None, _no_patch_id)
-        if why is not None and why.startswith(f"{MOVED_WHY}, and the patch-id"):
+        reader = trust.setdefault(pr.repo, TrustReader(
+            forge, pr.repo, approvers=facts.config_for(pr.repo).approvers, own=facts.viewer,
+        ))  # fmt: skip
+        judged = judge_label(
+            events, pr.number, pr.head_oid, pr.labels, _no_patch_id, reader, waits=waits
+        )
+        verdict, unread = judged.verdict, judged.unread
+        if not judged.cause or not isinstance(verdict, Unlabelled):
+            return verdict
+        why = verdict.why
+        if why.startswith(f"{MOVED_WHY}, and the patch-id"):
             why = (f"{MOVED_WHY}. This page compares no diff: the driver counts the label if the "
                    f"diff did not change; if it did, {RELABEL}")  # fmt: skip
-        out[bid] = verdict if why is None else Unlabelled(clean(why))
-        unread: object = label_trusted(reader, pr.number, label)  # cached, as the pushes are
-        if isinstance(unread, Trusted):
-            unread = reader.changes(pr.number)
-        if not isinstance(unread, Unread):
-            continue
-        if forge.down:
+        if judged.cause == "labelled" and isinstance(changes := reader.changes(pr.number), Unread):
+            unread = changes  # cached, as the label's events are
+        if unread is not None and forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
-        else:
-            why = unread.why.replace(f" of PR #{pr.number}'s branch", "")
-            why = why.replace(f" of PR #{pr.number}", "")  # the note names its PRs
+        elif unread is not None:
+            said = unread.why.replace(f" of PR #{pr.number}'s branch", "")
+            said = said.replace(f" of PR #{pr.number}", "")  # the note names its PRs
             notes.add(pr.repo, f"whether the {label} label counts was not read, so it does not "
-                      f"count here: {why}", pr.number)  # fmt: skip
+                      f"count here: {said}", pr.number)  # fmt: skip
+        return replace(verdict, why=clean(why))
+
+    out: dict[str, ApprovalVerdict] = {}
+    entries = {e.batch.id: e for e in queue}
+    for bid, verdict in fact_approvals(queue).items():
+        batch, pr = entries[bid].batch, entries[bid].pr
+        listed = facts.config_for(pr.repo).approvers is not None
+        if isinstance(verdict, First) or (listed and not isinstance(verdict, Unlabelled)):
+            out[bid] = judge(pr, batch.events, isinstance(verdict, Waiting))
+    return out, _operator_approvals(facts, judgements, judge)
+
+
+def _operator_approvals(
+    facts: Facts, judgements: Judgements, judge: Callable[..., ApprovalVerdict]
+) -> dict[str, dict[str, ApprovalVerdict]]:
+    """*judge*'s answer for each labelled PR the operator added, in the repos with an
+    `approvers:` list; one its trust rule refuses is not counted, with why."""
+    from fr.triage.operator_entries import OPERATOR_KIND, entry_refusal, queue_approvals
+
+    out: dict[str, dict[str, ApprovalVerdict]] = {}
+    for repo, keys in _operator_pending(facts, judgements).items():
+        if facts.config_for(repo).approvers is None:
+            continue
+        events = queue_approvals(judgements, repo, scope_id(facts.scope))
+        for key in keys:
+            number = int(key.partition("#")[2])
+            pr = facts.find_pr(repo, number)
+            if pr is None or APPROVED_FR.name not in (pr.labels or ()):
+                continue
+            refused = entry_refusal(facts, judgements, repo, pr, pr.head_ref, number)
+            entry = QueueEntryRef(pr=number, kind=OPERATOR_KIND)
+            out.setdefault(repo, {})[key] = (
+                Unlabelled(clean(refused), kept=True) if refused
+                else judge(pr, entry_approvals(entry, events))
+            )  # fmt: skip
     return out
 
 
@@ -312,15 +359,15 @@ def _rerun_verdict(
     return verdict, forge.error, "".join(unread)
 
 
-def _operator_repos(facts: Facts, judgements: Judgements) -> set[str]:
-    """The repos whose queue holds a PR the operator added (`fr triage queue add`)."""
+def _operator_pending(facts: Facts, judgements: Judgements) -> Mapping[str, Collection[str]]:
+    """Each repo's queue entries the operator added (`fr triage queue add`), by key."""
     from fr.triage.operator_entries import offline_operator
 
     try:
         scope = scope_id(facts.scope)
     except TriageError:
-        return set()
-    return set(offline_operator(facts, judgements, facts.repos, scope)[0])
+        return {}
+    return offline_operator(facts, judgements, facts.repos, scope)[0]
 
 
 def _holds(

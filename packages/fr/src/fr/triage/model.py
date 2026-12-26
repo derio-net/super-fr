@@ -134,7 +134,9 @@ from fr.triage.stage import Stage, derive_stage
 # 25 adds CursorPosition.planless_debug, the placement evidence for one delivered debug
 # fix. Older facts carry no evidence; their missing-plan holds stand until a fresh read.
 # 26 adds native parent evidence and trusted epic indexes; earlier facts have neither.
-FACTS_SCHEMA: Final[int] = 26
+# 27 adds TriageConfig.approvers, dumped as null when a repo has no list; earlier facts read as
+# having none until the next collect.
+FACTS_SCHEMA: Final[int] = 27
 FACTS_READS: tuple[int, ...] = tuple(range(3, FACTS_SCHEMA + 1))
 # 18 allows a ranked feature to name an epic instead of a list of members.
 # 17 (2026-12-09-gates-and-queue R29: a
@@ -830,6 +832,17 @@ class TriageConfig(_Strict):
     # The logins whose PRs on a batch branch are the batch's (gh#936). Empty means
     # the user `collect` ran as (`Facts.viewer`); a list REPLACES that default.
     pr_authors: list[str] = []
+    # The logins that may approve a merge. None (no key): every login with write access may.
+    # Not one of `config.protection.GUARDED_TRIAGE_KEYS`, which says why.
+    approvers: list[str] | None = None
+
+    @field_validator("approvers")
+    @classmethod
+    def _approvers_name_logins(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and (not v or any(not login.strip() for login in v)):
+            raise ValueError("`approvers:` is a list of at least one forge login, none blank")
+        return v
+
     # The commands that regenerate this repo's generated mirrors, each an argument list
     # (spec 2026-10-06-verification-strategies §G): a conflict hand-back's brief names
     # them, so a session regenerates a mirror instead of hand-resolving it.
@@ -898,13 +911,16 @@ def parse_triage_config(data: object) -> tuple[TriageConfig, tuple[str, ...]]:
     Every triage read is lenient (R4, gh#998): a merge can land a key the running `fr`
     predates before the release that knows it. Unknown TOP-LEVEL keys are dropped and
     named (collect records them, the skew banner and `check` show them); a known key
-    with a bad value, or an unknown key nested in a known block, is still refused.
+    with a bad value, or an unknown key nested in a known block, is still refused. An
+    `approvers:` with nothing after it is a list that names no login, never "no list".
     """
     if not isinstance(data, dict):
         return TriageConfig.model_validate(data), ()
     known = {f.alias or name for name, f in TriageConfig.model_fields.items()}
     ignored = tuple(sorted(str(k) for k in data if k not in known))
     kept = {k: v for k, v in data.items() if k in known}
+    if "approvers" in kept and kept["approvers"] is None:
+        kept["approvers"] = []
     return TriageConfig.model_validate(kept), ignored
 
 

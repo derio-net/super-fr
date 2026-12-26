@@ -21,6 +21,7 @@ from fr.triage.model import (
     PullRequest,
     QueueAddEvent,
     QueueRemoveEvent,
+    TriageConfig,
     load_judgements,
 )
 from fr.triage.scope_config import scope_id
@@ -159,6 +160,23 @@ def test_add_preapproved_records_the_preapproval(monkeypatch: Any, tmp_path: Pat
     (event,) = _requests(tmp_path)
     assert isinstance(event, QueueAddEvent) and event.preapproved
     assert "preapproved" in out
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_add_preapproved_says_the_approvers_label_is_needed_in_a_repo_with_a_list(
+    monkeypatch: Any, tmp_path: Path, listed: bool
+) -> None:
+    _state(tmp_path)
+    config = {REPO: TriageConfig(approvers=["op"] if listed else None)}
+    facts = _facts().model_copy(update={"config": config})
+    (tmp_path / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10", "--preapproved")
+
+    assert code == 0, out
+    (event,) = _requests(tmp_path)
+    assert event.preapproved
+    assert ("preapproved-fr label" in out) is listed
 
 
 @pytest.mark.parametrize(
@@ -479,11 +497,11 @@ def test_an_undecodable_default_branch_answer_is_a_gh_error(monkeypatch: Any) ->
         RealGhClient().repo_default_branch(REPO)
 
 
-def test_queue_add_help_says_requests_are_not_yet_operator_only() -> None:
+def test_queue_add_help_says_requests_are_not_operator_only() -> None:
     """spec 2026-11-29-queue-overlap-authority R11: the verb says who can use it today."""
     out = CliRunner().invoke(app, ["triage", "queue", "add", "--help"]).output
     flat = " ".join(out.split())
-    assert "not yet operator-only" in flat and "#1798" in flat, out
+    assert "not operator-only" in flat and "a login on the list added last" in flat, out
 
 
 # ------------------------------------------------ gates-and-queue R31, R32: states

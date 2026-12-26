@@ -11,6 +11,7 @@ functions already hold. It answers `Labelled(head, patch_id)`, the pair to recor
 a push at the same time, a record that does not end at the live head, a patch-id git cannot
 read), or the head moved after the label and the move is not a clean succession by
 patch-id. A refused approval records nothing, keeps the label, and reads `unapproved`.
+`Refused.moved` tells the two apart.
 """
 
 from __future__ import annotations
@@ -39,9 +40,12 @@ class Labelled:
 
 @dataclass(frozen=True)
 class Refused:
-    """The approval is not recorded, because of *why*."""
+    """The approval is not recorded, because of *why*. *moved*: the label was added to
+    another diff than the live one, so it counts only once it is added again; without it, what
+    was labelled cannot be told."""
 
     why: str
+    moved: bool = False
 
 
 def first_head(
@@ -92,17 +96,17 @@ def first_head(
     if any(c.forced for c in after):
         # no ancestry to follow: a patch-id says the diff text is equal, not what else changed
         # (wave-merge-queue R12, l-security-r1). The approver labels again.
-        return Refused(f"{MOVED_WHY}: it was force-pushed; {RELABEL}")
+        return Refused(f"{MOVED_WHY}: it was force-pushed; {RELABEL}", moved=True)
     labelled_id = patch_id_of(pr, seen)
     if labelled_id is None or live_patch_id is None:
         unread = seen if labelled_id is None else live
         return Refused(f"{MOVED_WHY}, and the patch-id of {unread[:12]} could not be read")
     if labelled_id != live_patch_id:
-        return Refused(f"{MOVED_WHY}: the diff changed; {RELABEL}")
+        return Refused(f"{MOVED_WHY}: the diff changed; {RELABEL}", moved=True)
     since = getattr(patch_id_of, "clean_since", None)
     clean = True if since is None else since(pr, seen, live)
     if clean is None:
         return Refused(f"{MOVED_WHY}, and git could not tell how {live[:12]} follows {seen[:12]}")
     if not clean:
-        return Refused(f"{MOVED_WHY}: it is not a clean succession; {RELABEL}")
+        return Refused(f"{MOVED_WHY}: it is not a clean succession; {RELABEL}", moved=True)
     return Labelled(seen, labelled_id)
