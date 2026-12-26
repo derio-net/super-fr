@@ -323,3 +323,6 @@ run_kind: candidate
 ### spec-recheck · discovery · The reviewer looked at the corrections again: 17 of 18 settled, 5 new points, all put right in the spec
 
 s19: a resumed reviewer could have written the fix it then checks (R12 now asks that it did nothing in between). s20, with s7: no limit where the session cannot be read (R7 allows one such round). s21: uncommitted paths in the comparison of two commits. s22: how the new events are sealed. s23: a link is refused where the return cannot be read.
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-review-convergence--review-convergence-p2 created=2026-12-26T18:16:01+00:00 -->
+### phase-split-2026-12-batch-review-convergence--review-convergence-p2 · decision · ask: a finding keeps its identity across a reissue (super-fr#2262), apart from the fix check (super-fr#2261)
