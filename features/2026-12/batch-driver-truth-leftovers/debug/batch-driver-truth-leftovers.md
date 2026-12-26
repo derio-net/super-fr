@@ -120,3 +120,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r5-resolved · finding [fixed] · resolves d-r5: A self-hosted GitLab repo with a real .gitlab-ci.yml reads as ci none
 
 0016b1faab: on an unknown host with no declared ci, a CI file of any forge is CI.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-26T18:00:09+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: Broken refs still read as absent
+
+0016b1faab: a failed git, and an empty, garbage or unreadable ref file, raise SettingsError.
