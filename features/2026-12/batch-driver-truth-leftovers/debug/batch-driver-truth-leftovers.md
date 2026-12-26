@@ -130,3 +130,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r7-resolved · finding [fixed] · resolves d-r7: A broken sole origin/main reads as never fetched
 
 fcfcad4d7e: when git lists no tracking ref but a ref file is there, the settings refuse and name it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-26T18:00:33+00:00 state=fixed resolves=d-r8 answered_by=operator -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: A version-1 file under repo placement still trusts a guessed forge
+
+fcfcad4d7e: only a declared ci skips the any-forge check. The operator chose to fix it here.
