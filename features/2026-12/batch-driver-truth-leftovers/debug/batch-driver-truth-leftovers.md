@@ -170,3 +170,8 @@ f111915ffe: it returns a note too, which the pages, queue list and queue add pri
 ### d-r12 · finding [open] (reviewer: in scope) · A carried planless fix is held for a pre-merge op that does not exist
 
 collect.py kept pre_ops true with no doubt when the plan read again had no such op, so the reason named one and fr ops gate.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-26T18:39:34+00:00 state=fixed resolves=d-r12 -->
+### d-r12-resolved · finding [fixed] · resolves d-r12: A carried planless fix is held for a pre-merge op that does not exist
+
+f111915ffe: that hold now says the fix's run names a plan since it was collected and is read again.
