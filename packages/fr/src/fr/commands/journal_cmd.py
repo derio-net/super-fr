@@ -1184,7 +1184,9 @@ def check(
         )
         for fid in unauthorized:
             err_console.print(
-                f"  {fid}: {cure_without_operator(entries, fid)}", soft_wrap=True, markup=False
+                f"  {fid}: {cure_without_operator(scope, resolved_slug, entries, fid)}",
+                soft_wrap=True,
+                markup=False,
             )
         failed = True
     still_open = open_finding_ids(entries)

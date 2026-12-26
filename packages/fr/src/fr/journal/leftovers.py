@@ -27,6 +27,7 @@ __all__ = [
     "marker_qids",
     "parse_qualified_id",
     "qualified_id",
+    "reopen_command",
 ]
 
 Kind = Literal["phase", "lens"]
@@ -194,9 +195,9 @@ def reopen_id(fid: str, entries: list[JournalEntry]) -> str:
     return f"{fid}-reopen-{max(taken, default=0) + 1}"
 
 
-def _reopen_command(
-    scope: str, slug: str, entry: JournalEntry | None, fid: str, entries: list[JournalEntry]
-) -> str:
+def reopen_command(scope: str, slug: str, fid: str, entries: list[JournalEntry]) -> str:
+    """The whole command that reopens finding `fid` of that journal."""
+    entry = next((e for e in entries if e.id == fid and e.resolves is None), None)
     where = ""
     if scope == "plan":
         where = f" --phase {entry.phase}" if entry and entry.phase is not None else " --global"
@@ -222,7 +223,7 @@ def leftover_lines(
         title = f" — {entry.title}" if entry is not None else ""
         lines.append(f"{qualified_id(scope, slug, fid)}{title}")
         lines.append(
-            f"    fix it: {_reopen_command(scope, slug, entry, fid, entries)}; "
+            f"    fix it: {reopen_command(scope, slug, fid, entries)}; "
             "fix it in this change; then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
             '--note "<the evidence>"'

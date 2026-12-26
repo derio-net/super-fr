@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
+from fr.journal.leftovers import reopen_command
 from fr.journal.model import (
     JournalEntry,
     effective_finding_states,
@@ -35,23 +36,23 @@ def _own(entries: list[JournalEntry], fid: str) -> bool:
     return runs_own_finding(fid, next((e.review_scope for e in entries if e.id == fid), None))
 
 
-def cure_without_operator(entries: list[JournalEntry], fid: str) -> str:
+def cure_without_operator(scope: str, slug: str, entries: list[JournalEntry], fid: str) -> str:
     """How a leftover, or a finding flagged as an unauthorized fix, is settled with no word
     from the operator. The run's own finding is reopened first: only then does a fix of it
     stand. Another change's goes back out of scope."""
     if _own(entries, fid):
         return (
-            f"reopen the finding (`fr journal add --resolves {fid} --state open`), fix it, and "
+            f"reopen the finding (`{reopen_command(scope, slug, fid, entries)}`), fix it, and "
             f"resolve it as fixed {_WITHOUT_CLAIM}"
         )
     return "resolve it out of scope again and file the fix as its own finding"
 
 
-def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
+def _way_forward(slug: str, entries: list[JournalEntry], claim: JournalEntry) -> str:
     """What a refused resolution can still do with no readable session: one text per case."""
     fid = claim.resolves or claim.id
     if fid in unauthorized_fixes(entries) or fid in leftover_ids(entries):
-        return cure_without_operator(entries, fid)
+        return cure_without_operator(claim.scope, slug, entries, fid)
     if effective_finding_states(entries).get(fid) == "out-of-scope":
         return "leave it out of scope, and file a fix of it as its own finding"
     if claim.out_of_scope and _own(entries, fid):
@@ -65,12 +66,13 @@ class OperatorClaimRefusedError(Exception):
 
 
 def verify_operator_claim(
+    slug: str,
     entries: Iterable[JournalEntry],
     claim: JournalEntry,
     env: Mapping[str, str] | None = None,
 ) -> str | None:
     """Check the `answered_by: operator` claim of `claim`, a resolution of the finding it
-    names; `entries` are the journal's so far, without it.
+    names; `entries` are those of its journal, `slug`, so far, without it.
 
     The window opens at the finding's LAST out-of-scope record (else the
     finding itself): an operator answer from before the orchestrator moved it
@@ -97,7 +99,7 @@ def verify_operator_claim(
         journal_stamp_as_utc(since) if since else None,
         env,
         binding=True,
-        instead=_way_forward(entries, claim),
+        instead=_way_forward(slug, entries, claim),
     )
 
 

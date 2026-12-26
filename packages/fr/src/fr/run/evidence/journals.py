@@ -267,7 +267,7 @@ def closed_findings_witness(
                     soft_wrap=True,
                 ),
                 Say(
-                    f"    or {cure_without_operator(entries, fid)}",
+                    f"    or {cure_without_operator(scope, slug, entries, fid)}",
                     markup=False,
                     soft_wrap=True,
                 ),

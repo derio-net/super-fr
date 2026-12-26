@@ -11,6 +11,8 @@ fr could not verify it. A brainstorm gate's claim stays as it was.
 
 from __future__ import annotations
 
+import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -141,15 +143,14 @@ def test_the_way_forward_for_the_runs_own_finding_reopens_it_first(
         _agent("resolve", "--id", "f1", "--state", "fixed", "--note", "done")
     assert _flagged_or_left(path)
 
-    _refused_unread(_resolve(UNREAD["hermes"], claim), "--resolves f1 --state open")
+    flat = _refused_unread(_resolve(UNREAD["hermes"], claim), "--resolves f1 --state open")
+    printed = re.search(r"`fr (journal add [^`]*)`", flat)
+    assert printed, flat
     if flagged:  # the two gates that name a flagged fix say the same
-        assert "--resolves f1 --state open" in _check_text()
-        assert "--resolves f1 --state open" in _phase_gate_text(path)
+        assert printed[1] in _check_text() and printed[1] in _phase_gate_text(path)
 
-    _agent(
-        *("add", "--kind", "finding", "--phase", "1", "--title", "reopened"),
-        *("--resolves", "f1", "--state", "open"),
-    )
+    out = runner.invoke(app, shlex.split(printed[1]), env=UNREAD["hermes"])  # as printed
+    assert out.exit_code == 0, out.output
     _agent("resolve", "--id", "f1", "--state", "fixed", "--note", "fixed with a test")
     assert not _flagged_or_left(path)
 

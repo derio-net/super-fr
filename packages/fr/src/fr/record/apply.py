@@ -528,7 +528,7 @@ def _journal_writes(
 
         try:
             if entry.resolves is not None:
-                advisory = verify_operator_claim([*existing, *new], entry)
+                advisory = verify_operator_claim(slug, [*existing, *new], entry)
             else:
                 # A decision answers what was asked since the journal last moved ON
                 # DISK; an empty journal opens the window at the session's start. Never

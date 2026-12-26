@@ -73,9 +73,40 @@ def test_a_hand_off_with_an_unreadable_transcript_is_refused_and_writes_nothing(
     text = _text(refused.value)
     assert asked.request_id in text
     assert "could not be verified" in text and "harness fr can read" in text
+    assert f'--id {asked.request_id}-2 --answered-by operator --title "Grow"' in text
     assert forge.calls == []
     assert snapshot(root) == before and git(root, "rev-parse", "HEAD") == head
     assert not (root / PLAN_REL / "02.yaml").exists()
+
+
+def test_the_grow_a_refused_hand_off_offers_is_recorded_as_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The request's own id is taken by the refused choice, so the line names a free one."""
+    import re
+    import shlex
+
+    from fr.cli import app
+    from fr.journal.model import journal_now
+    from fr.run.leftovers import Generate, decide
+    from fr.run.verdict import RunRefusal
+    from typer.testing import CliRunner
+
+    root, _asked, record, answer = _ask_then(tmp_path, monkeypatch)
+    monkeypatch.chdir(root)
+    record("Hand off", journal_now())
+    answer(None)
+    _commit(root, "decision")
+    with pytest.raises(RunRefusal) as refused:
+        decide(root, _state(root), kind="phase")
+    line = re.search(r"fr (journal add .*)$", _text(refused.value))
+    assert line
+    monkeypatch.setattr("fr.journal.model.journal_now", lambda: "2099-01-01T00:00:00+00:00")
+
+    out = CliRunner().invoke(app, shlex.split(line[1]), env={"FR_HARNESS": "hermes"})
+
+    assert out.exit_code == 0, out.output
+    assert isinstance(decide(root, _state(root), kind="phase"), Generate)
 
 
 def test_grow_with_an_unreadable_transcript_generates_with_the_advisory(
