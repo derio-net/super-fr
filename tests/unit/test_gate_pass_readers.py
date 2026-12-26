@@ -418,6 +418,45 @@ def test_the_order_window_is_the_clones_last_final_and_its_environments(tmp_path
         order_window(bad)
 
 
+def test_an_unreachable_origin_leaves_the_order_window_at_the_clones_own_tags(
+    tmp_path: Path,
+) -> None:
+    """p2-r1: an ops container without a credential for origin still has a window."""
+    from fr.ops.order import OrderWindow, order_window
+
+    from tests.unit.settings_repo import git
+
+    clone = tmp_path / "c"
+    git(tmp_path, "init", "-q", "-b", "main", str(clone))
+    git(clone, "commit", "-q", "--allow-empty", "-m", "x")
+    git(clone, "remote", "add", "origin", str(tmp_path / "gone.git"))
+    window = order_window(clone)
+    assert window.since is None and window.unfetched
+    git(clone, "tag", "v1.0.0")
+    git(clone, "tag", "v1.1.0-rc.1")
+    window = order_window(clone)
+    assert window.unfetched
+    assert window == OrderWindow(git(clone, "log", "-1", "--format=%cI").strip(), None,
+                                 window.unfetched)  # fmt: skip
+
+
+def test_with_no_final_and_no_fetch_only_a_cut_pass_list_refuses_the_landing_order() -> None:
+    from fr.ops.order import PASS_LIMIT, OrderReadError, OrderWindow, earlier_open
+
+    def ask(forge: OrderForge, envs: Any = None) -> list[int]:
+        log = ["feat: last (#9999)", *(f"feat: x (#{n})" for n in sorted(forge.prs, reverse=True))]
+        window = OrderWindow(None, envs, "HTTP 403")
+        return [n for n, _ in earlier_open(REPO, 9999, "ops-post", forge=forge, git=lambda: log,
+                                           window=lambda: window)]  # fmt: skip
+
+    assert ask(OrderForge({7: ([PASSED], NEW)}, set())) == [7]
+    many = {n: ([PASSED], NEW) for n in range(1, PASS_LIMIT + 2)}
+    with pytest.raises(OrderReadError, match="could not be fetched .HTTP 403."):
+        ask(OrderForge(many, set()))
+    at_prod = {n: (["gate:ops-post@prod-passed"], NEW) for n in range(1, PASS_LIMIT + 2)}
+    assert len(ask(OrderForge(at_prod, set()), {"prod": False})) == PASS_LIMIT
+
+
 def test_a_cut_pass_list_refuses_the_landing_order_only_short_of_a_final_that_bounds_it() -> None:
     from fr.ops.order import PASS_LIMIT, OrderReadError
 

@@ -53,23 +53,28 @@ class OrderForge(Protocol):
 @dataclass(frozen=True)
 class OrderWindow:
     """What bounds the passes the order judges: the commit time of the last final tag (None:
-    there is none) and the repo's environments, each with whether it holds a final."""
+    there is none) and the repo's environments, each with whether it holds a final.
+    *unfetched* says why origin's tags could not be fetched: *since* is then the last final the
+    clone holds, and None no longer proves that there is none."""
 
     since: str | None = None
     envs: FinalEnvs = None
+    unfetched: str | None = None
 
 
 def order_window(root: Path) -> OrderWindow:
-    """The window of the clone at *root*, its tags fetched now. Raises when git or the repo's
+    """The window of the clone at *root*, its tags fetched now, else the tags it holds (review
+    p2-r1: an ops container may have no credential for origin). Raises when git or the repo's
     settings cannot say."""
     from fr.triage.final_envs import read_final_envs
     from fr.triage.gitseam import Checkout
-    from fr.triage.release_facts import final_since
+    from fr.triage.release_facts import final_since_held
 
     envs, unread = read_final_envs(root)
     if unread is not None:
         raise OrderReadError(f"the repo's environments could not be read: {unread}")
-    return OrderWindow(final_since(Checkout.at(root)), envs)
+    since, unfetched = final_since_held(Checkout.at(root))
+    return OrderWindow(since, envs, unfetched)
 
 
 def landed(subjects: Iterable[str]) -> list[int]:
@@ -129,11 +134,12 @@ def earlier_open(
     2026-12-batch-only-operator-approves R8), and one that does not count holds. That is asked
     where nothing else has proved the pass. *window* (read only when the repo defines such a
     label) says where: a PR merged by the last final at an instance that holds a final stands
-    as passed, since no final is released over a held gate. The others are judged among the
-    `PASS_LIMIT` newest updated PRs of each pass label. A PR past that limit stands as passed
+    as passed, since no final is released over a held gate. The others are judged among
+    the `PASS_LIMIT` newest updated PRs of each pass label. A PR past that limit stands as passed
     too, where no final bounds the list: there is none, or the instance's environment holds
-    none. Where one does and the list stops short of it, the order refuses. *trust* shares the
-    event and permission reads across the instances of one command."""
+    none. Where one does and the list stops short of it, the order refuses, and so it does when
+    origin's tags could not be fetched and the clone holds no final. *trust* shares the event
+    and permission reads across the instances of one command."""
     from fr.gates import read_old_gate
     from fr.labels import held_gates, malformed_holds, without_unvouched_passes
     from fr.triage.label_trust import TrustReader
@@ -202,6 +208,13 @@ def earlier_open(
                     f"the {PASS_LIMIT} merged PRs labelled {name} updated last do not reach back "
                     "to the last final; one past them could still hold this instance"
                 )
+        unbounded = since is None and bounds.unfetched is not None
+        if len(listed) >= PASS_LIMIT and unbounded and holds_final(passes[name], bounds.envs):
+            raise OrderReadError(
+                f"origin's tags could not be fetched ({bounds.unfetched}) and this clone holds "
+                f"no final tag, so the {PASS_LIMIT} merged PRs labelled {name} updated last may "
+                "not reach back to the last final; one past them could still hold this instance"
+            )
     trust = trust or TrustReader(forge, repo)
     held: dict[int, frozenset[str]] = {}
     for n in sorted(earlier & labels_of.keys()):
