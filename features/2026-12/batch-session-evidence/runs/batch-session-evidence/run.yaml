@@ -724,7 +724,52 @@ steps:
           visual: none
           findings: se-review-1,se-review-2,se-review-3,se-review-4,se-review-5,se-review-6,se-review-7,se-review-8,se-review-9,se-review-10,se-review-11,se-review-12,se-review-13,se-review-14,se-review-15,se-review-16,se-review-17,se-review-18
   journal-check:
-    state: pending
+    state: running
+    at: '2026-12-26T14:00:53+00:00'
+    units:
+      step/journal-check:
+        attempts:
+        - dispatched: '2026-12-26T14:00:53+00:00'
+          ticket:
+            id: 7c83ac1b9572cdba22589f7f987143fb06415b079883984617e8d9b998296751
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-session-evidence
+            station: engine
+            terms:
+              step: journal-check
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - plan
+              - journal:plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              plan: plan:2026-12-batch-session-evidence--session-evidence
+              journal:plan: journal:plan:2026-12-batch-session-evidence--session-evidence
+            effect: command
+            inputs:
+              plan: efe5a67ab908315346b560516cc39f09deabe9a1a9ab6c886d71395576743b9d
+              journal:plan: e59d19edfbeead51ce03f6982c403eb2b26ef03147ec1517e40c59ba8b3f3b4c
+            product_head: 0d082a7e55756548930fef895357cb85d7d2d844
+            code_tree: d5aeeff7f4344e495e6ea14584700ed9090a6592d3670644808bc6a50b4bcc0e
+            changes: []
+            predecessor: 883000c5eec345d2ec1827d46b275188fa4b442114226ca800c344dc6adedc6f
+            revision: cc5459d69391f64cbddcca8519e8cf0a4d4232747b746fa894e4a8c27a48537b
+            transitions: []
   lens-review:
     state: pending
   deliver:
