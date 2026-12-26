@@ -69,7 +69,6 @@ rows:
     status: ci
     notes: Fixed on main by gh#2207 before this feature; no code here
     verify: none
-    scenario: tests/scenarios/session-evidence.sh
 amendments:
   - row: omp-session-store-evidence
     op: reword

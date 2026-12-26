@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: "fr refuses to check an operator's answer while FR_TRANSCRIPT_ROOT, FR_OPENCODE_DB or FR_OMP_SESSIONS_DIR is set, refuses an operator claim that closes a finding, narrows an issue or lowers the exit where it cannot read the session, and takes a test log only when it shows a finished, passing run: a log with no pytest or unittest summary must end in the suite's own exit=0."
