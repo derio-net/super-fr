@@ -25,7 +25,7 @@ a `<video>` at one.
 | R4 | The site build (`scripts/build-site.py`, the one command that CI, the deploy and a local preview all run) copies the manifest's files into the site's `media/` directory and checks each hash. A missing asset, a wrong hash, a malformed manifest line, or a page that names a media file the manifest and captions do not hold (in `src`, `poster` or a Markdown link) fails the build before anything is deployed. |
 | R5 | The build refuses a manifest whose files total more than 700 MB, naming the total and the 1 GB Pages limit. |
 | R6 | A page names media by a relative site route (`./media/<name>`), so a local or preview build plays its own copy and never the published one. |
-| R7 | The film is about 90 seconds, 1920x1080, narrated in English, and tells "While you were away": the reader hands over one goal, answers one question round, leaves, and returns to a draft pull request that is theirs to merge. Every claim in it is one the page makes. |
+| R7 | The film is about 65 seconds, 1920x1080, narrated in English, and tells "While you were away": the reader hands over one goal, answers one question round, leaves, and returns to a draft pull request that is theirs to merge. Every claim in it is one the page makes. |
 | R8 | The film can be made again from the repository with free, local tools: a documented command sequence, which names every input and where it comes from, turns the sources into the MP4, the poster and the captions. |
 
 ## Design
@@ -65,7 +65,7 @@ it a 16:9 box, so the page does not jump when the poster loads. The poster does 
 page; the video file does not.
 
 **The film.** The site's own factory at night: the car body is the change, and the painted
-stations are the steps. Voice is Kokoro on the author's machine; there is no music. A few quiet
+stations are the steps. The voice is Qwen3-TTS (Apache-2.0) on the author's machine: a presenter designed from a written description, then cloned for every line, so each line is spoken by the same voice. Sentences end firmly, and no pause is longer than the story needs. There is no music. A few quiet
 effects sit on visible actions (a click, a key tick, the lamp). They are free to use in a
 published film without attribution, or are left out. The operator approved the script and the
 storyboard before anything was animated.
@@ -73,8 +73,9 @@ storyboard before anything was animated.
 **Making it.** `scripts/site/videos/make.py <step> <film>` is the one command, and
 `scripts/site/videos/README.md` gives the sequence and the inputs: `assets` (the paintings from
 `scripts/site/illustrations/`, the fonts from a blog-craft checkout at `.github/blog-craft.ref`,
-the effects by pinned URL and hash), `voice` (Kokoro; `kokoro-onnx`, `soundfile` and the model
-files HyperFrames downloads; writes the durations and pauses to `voice.json`), `captions` (the
+the effects by pinned URL and hash), `voice` (Qwen3-TTS through
+`mlx-audio`, on Apple silicon, with models pinned by revision and seeds in `script.json`; caps the
+pauses, lifts each sentence's last word, and writes the durations and pauses to `voice.json`), `captions` (the
 VTT: the text of `script.json`, at each voice clip's start in `index.html` plus the pauses inside
 the line in `voice.json`), `render` (the pinned HyperFrames version, which
 loads GSAP at a pinned version) and `poster` (a frame of the film). Copied and generated files
