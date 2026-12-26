@@ -6,9 +6,8 @@
 # own login, which has write access.
 #   1. `fr release status` lists the PR as waiting on tester, and the driver does not close the
 #      batch out: the gate still holds;
-#   2. `fr gate pass` on it passes nothing and says how to redo it;
-#   3. those steps, followed, pass the gate: the release no longer waits, and the batch's gate
-#      is released;
+#   2. `fr gate pass` on it passes the gate as a held one, the hold put back first;
+#   3. the release no longer waits, and the driver counts the pass;
 #   4. with `forge.comments: off` the label alone passes, as before.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -104,22 +103,15 @@ refuse_grep "kind: closeout" "$(cat "$state/judgements.yaml")" "the driver does 
 expect_grep '^\[\["gate:tester-passed"\], \[\]\]$' "$(counted)" \
   "the driver read the pass label and counted it for nothing"
 
-# 2. `fr gate pass` says how to redo it.
+# 2. `fr gate pass` treats it as a held gate and passes it: the hold goes back first, so the
+#    forge records a new add of the pass label beside fr's comment.
 cd "$world/elsewhere" || fail "leave the checkout"
-run_fr out gate pass --repo "$repo" --pr 1080 --gate tester --notes "walked live" --yes
-require_exit 2 "$out"
-said="$(printf '%s' "$out" | tr '\n' ' ' | tr -s ' ')"
-expect_grep "gate:tester-passed on #1080 does not count, so tester still holds" "$said" "the pass is refused"
-expect_grep "remove gate:tester-passed from the PR, put gate:tester back, and pass the gate again" \
-  "$said" "the refusal names the steps"
-refuse_grep "fr:gate-pass" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pr"]["comments"])' "$FAKE_FORGE")" \
-  "nothing was written"
-
-# 3. The steps, followed, pass it.
-forge "w['pr']['labels'] = ['gate:tester']; w['pr']['adders'] = {'gate:tester': 'YiannisDermitzakis'}"
+: > "$FAKE_GH_LOG"
 run_fr out gate pass --repo "$repo" --pr 1080 --gate tester --notes "walked live" --yes
 require_exit 0 "$out"
 expect_grep "gate:tester -> gate:tester-passed" "$out" "the gate passes"
+expect_grep "DELETE .*issues/1080/labels/gate(:|%3A)tester-passed" "$(cat "$FAKE_GH_LOG")" \
+  "the uncounted pass label is taken off first"
 cd - >/dev/null || fail "back to the checkout"
 status
 refuse_grep '"number": 1080' "$out" "the release no longer waits"
