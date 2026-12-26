@@ -41,6 +41,7 @@ from fr.ghclient import (
     HeadChange,
     HostRefusedError,
     PublicationProject,
+    activity_route,
     branch_moves_of,
     filter_issues_by_body,
     head_changes_of,
@@ -902,20 +903,18 @@ class RealGhRestClient:
 
     def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
         pull = self._pull(repo, number)
-        branch = urllib.parse.quote(str((pull.get("head") or {}).get("ref") or ""), safe="/")
-        route = f"repos/{repo}/activity?ref=refs/heads/{branch}"
-
-        return head_changes_of(pull, lambda cursor: self._activity_page(route, cursor))
+        branch = str((pull.get("head") or {}).get("ref") or "")
+        return head_changes_of(pull, lambda cursor: self._activity_page(repo, branch, cursor))
 
     def branch_moves(self, repo: str, branch: str) -> Iterator[HeadChange]:
-        route = f"repos/{repo}/activity?ref=refs/heads/{urllib.parse.quote(branch, safe='/')}"
-        return branch_moves_of(lambda cursor: self._activity_page(route, cursor))
+        return branch_moves_of(lambda cursor: self._activity_page(repo, branch, cursor))
 
-    def _activity_page(self, route: str, cursor: str | None) -> tuple[list[Any], str | None]:
-        """One page of activity *route* and the cursor of the next (None on the last)."""
-        base = f"{route}&per_page={self.PER_PAGE}"
-        at = base if cursor is None else f"{base}&after={urllib.parse.quote(cursor, safe='')}"
-        headers, body = split_response(self._gh(["api", "-i", at]))
+    def _activity_page(
+        self, repo: str, branch: str, cursor: str | None
+    ) -> tuple[list[Any], str | None]:
+        """One page of *branch*'s activity log and the cursor of the next (None on the last)."""
+        route = activity_route(repo, branch, self.PER_PAGE, cursor)
+        headers, body = split_response(self._gh(["api", "-i", route]))
         return (json.loads(body) if body.strip() else []), next_cursor(headers)
 
     def repo_permission(self, repo: str, login: str) -> str:

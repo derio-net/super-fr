@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple, Protocol
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from fr.issue_relations import (
     ChildState,
@@ -122,6 +122,13 @@ def split_response(out: str) -> tuple[str, str]:
             head, body = out.split(sep, 1)
             return head, body
     return out, ""
+
+
+def activity_route(repo: str, branch: str, per_page: int, cursor: str | None) -> str:
+    """The REST route of one page of *branch*'s activity log: the first page, or the one
+    *cursor* (the `after` of the previous page's `Link`) names."""
+    route = f"repos/{repo}/activity?ref=refs/heads/{quote(branch, safe='/')}&per_page={per_page}"
+    return route if cursor is None else f"{route}&after={quote(cursor, safe='')}"
 
 
 def next_cursor(headers: str) -> str | None:
@@ -270,8 +277,6 @@ class ListingCapped(Exception):  # noqa: N818 — a signal carrying the partial 
 
 def contents_path(repo: str, path: str, ref: str | None) -> str:
     """Contents endpoint shared by the GitHub and tea clients."""
-    from urllib.parse import quote
-
     query = f"?ref={quote(ref, safe='')}" if ref is not None else ""
     return f"repos/{repo}/contents/{quote(path, safe='/')}{query}"
 
