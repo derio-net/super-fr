@@ -3,7 +3,7 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -129,8 +129,10 @@ steps:
           reviewer: SpecReviewer
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
-    state: running
-    at: '2026-12-26T09:28:10+00:00'
+    state: done
+    at: '2026-12-26T09:32:20+00:00'
+    emitted:
+      plan: plans/landing-evidence
     units:
       step/plan:
         attempts:
@@ -179,8 +181,13 @@ steps:
               event: plan-table
               results:
                 spec: 73dfe50a8990c5a45a295b2aa285963f3d7b44ee832563323c5b1091bf891102
+            receipt: 4dd78a6fd91f332045c56a78ca66084c0564a50712f4dd44ff1eb13a619ba7e4
+            results:
+              spec: 73dfe50a8990c5a45a295b2aa285963f3d7b44ee832563323c5b1091bf891102
           harness: omp
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-26T09:32:20+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
