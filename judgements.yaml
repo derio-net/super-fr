@@ -50723,6 +50723,29 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: landing-evidence
+  title: A gate is judged by the evidence of the commit that landed
+  ids:
+  - super-fr#1954
+  - super-fr#1885
+  rationale: 'PRs 3 and 4 of the plan, in one PR. #1954: read the delivered files at the fr commit that
+    was the tip when the PR landed, found from the forge push log and stored by the driver at the landing;
+    read later results from after-merge/ at the current tip; hold with a reason when the commit cannot
+    be told. #1885: exclude the evidence already present at that commit on both automatic routes; fr gate
+    pass --run stays as it is. Export the push-log reader so that #1971 can use it. The design is decided:
+    read the operator decisions of 2026-12-22 in the last comments of each issue and in ~/.cache/fr/bug-plan-2026-12-22/approval-decisions.md,
+    and do not reopen them. Its line numbers are from v11.1.0, so confirm each defect on main first; one
+    that is gone gets evidence, not code. Fix small findings in this PR instead of filing them. Ask the
+    operator only for a real product decision, in one round, after the finding is on record. pytest -n
+    4 at most, one run at a time; CI is the suite evidence. New sessions on Opus only. Change no login,
+    token, role or ruleset. Leave the PR draft; never approve or merge.'
+  order: 2
+  wave: 38
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
