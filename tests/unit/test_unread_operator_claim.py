@@ -106,6 +106,23 @@ def _flagged_or_left(path: Path) -> bool:
     return bool(unauthorized_fixes(entries) or leftover_ids(entries))
 
 
+def _check_text() -> str:
+    out = runner.invoke(app, ["journal", "check", "--scope", "plan", "--slug", "S"])
+    assert out.exit_code == 1, out.output
+    return " ".join(out.output.split())
+
+
+def _phase_gate_text(path: Path) -> str:
+    from fr.journal.model import parse_journal
+    from fr.run.evidence.journals import closed_findings_witness
+    from fr.run.evidence.target import EvidenceTarget
+
+    target = EvidenceTarget(scope="plan", phase=1)
+    verdict = closed_findings_witness("k", "S", parse_journal(path.read_text()), target)
+    assert verdict.refusal, "an unauthorized fix is refused"
+    return " ".join(" ".join(say.text for say in verdict.refusal).split())
+
+
 @pytest.mark.usefixtures("_no_orphan_check")
 @pytest.mark.parametrize("flagged", [False, True], ids=["leftover", "unauthorized-fix"])
 @pytest.mark.parametrize("claim", ["out-of-scope", "fixed"])
@@ -125,6 +142,9 @@ def test_the_way_forward_for_the_runs_own_finding_reopens_it_first(
     assert _flagged_or_left(path)
 
     _refused_unread(_resolve(UNREAD["hermes"], claim), "--resolves f1 --state open")
+    if flagged:  # the two gates that name a flagged fix say the same
+        assert "--resolves f1 --state open" in _check_text()
+        assert "--resolves f1 --state open" in _phase_gate_text(path)
 
     _agent(
         *("add", "--kind", "finding", "--phase", "1", "--title", "reopened"),
@@ -142,7 +162,7 @@ def test_the_way_forward_for_a_true_out_of_scope_finding_files_the_fix_apart(
     from tests.unit.test_run_leftovers_gate import _at, _repo_with
 
     entry = _at("2001-01-01T00:00:00Z", fid="p1-r1", review_scope="out")
-    _repo_with(tmp_path, monkeypatch, entry)
+    path = _repo_with(tmp_path, monkeypatch, entry)
     _agent("resolve", "--id", "p1-r1", "--state", "out-of-scope", "--note", "another change's")
     if flagged:
         _agent("resolve", "--id", "p1-r1", "--state", "fixed", "--note", "done")
@@ -154,6 +174,9 @@ def test_the_way_forward_for_a_true_out_of_scope_finding_files_the_fix_apart(
     flat = _refused_unread(runner.invoke(app, argv, env=UNREAD["hermes"]), "as its own finding")
 
     assert "without the operator's claim" not in flat
+    if flagged:
+        for text in (_check_text(), _phase_gate_text(path)):
+            assert "file the fix as its own finding" in text and "--state open" not in text
 
 
 @pytest.mark.usefixtures("_no_orphan_check")

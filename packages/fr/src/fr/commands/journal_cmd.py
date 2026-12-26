@@ -53,6 +53,7 @@ from fr.journal.model import (
     spec_journal_slug,
     unauthorized_fixes,
 )
+from fr.journal.operator import cure_without_operator
 from fr.owed_refs import discharge_travels as _discharge_travels
 from fr.owed_refs import own_issue as _own_issue
 from fr.owed_refs import shown as _shown
@@ -1178,10 +1179,13 @@ def check(
             + ", ".join(unauthorized)
             + " — fixed out of out-of-scope without `answered_by=operator`. Ask the "
             "operator, then `fr journal resolve --id <id> --state fixed --answered-by "
-            "operator --note …` (it needs a session fr can read; without one, resolve it "
-            "out-of-scope again and file the fix as its own finding).",
+            "operator --note …` (it needs a session fr can read), or without the operator:",
             soft_wrap=True,
         )
+        for fid in unauthorized:
+            err_console.print(
+                f"  {fid}: {cure_without_operator(entries, fid)}", soft_wrap=True, markup=False
+            )
         failed = True
     still_open = open_finding_ids(entries)
     if still_open:

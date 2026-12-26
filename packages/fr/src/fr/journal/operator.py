@@ -21,29 +21,40 @@ from fr.journal.model import (
     unauthorized_fixes,
 )
 
-__all__ = ["OperatorClaimRefusedError", "verify_operator_answer", "verify_operator_claim"]
+__all__ = [
+    "OperatorClaimRefusedError",
+    "cure_without_operator",
+    "verify_operator_answer",
+    "verify_operator_claim",
+]
 
 _WITHOUT_CLAIM = "without the operator's claim (`answered_by: operator`)"
 
 
-def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
-    """What a refused resolution can still do with no readable session: one text per case.
+def _own(entries: list[JournalEntry], fid: str) -> bool:
+    return runs_own_finding(fid, next((e.review_scope for e in entries if e.id == fid), None))
 
-    A leftover, or a finding flagged as an unauthorized fix, is still the run's own: only
-    reopening it first lets a fix stand without the operator."""
-    fid = claim.resolves or claim.id
-    own = runs_own_finding(fid, next((e.review_scope for e in entries if e.id == fid), None))
-    flagged = fid in unauthorized_fixes(entries)
-    if flagged and not own:
-        return "resolve it out of scope again and file the fix as its own finding"
-    if flagged or fid in leftover_ids(entries):
+
+def cure_without_operator(entries: list[JournalEntry], fid: str) -> str:
+    """How a leftover, or a finding flagged as an unauthorized fix, is settled with no word
+    from the operator. The run's own finding is reopened first: only then does a fix of it
+    stand. Another change's goes back out of scope."""
+    if _own(entries, fid):
         return (
             f"reopen the finding (`fr journal add --resolves {fid} --state open`), fix it, and "
             f"resolve it as fixed {_WITHOUT_CLAIM}"
         )
+    return "resolve it out of scope again and file the fix as its own finding"
+
+
+def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
+    """What a refused resolution can still do with no readable session: one text per case."""
+    fid = claim.resolves or claim.id
+    if fid in unauthorized_fixes(entries) or fid in leftover_ids(entries):
+        return cure_without_operator(entries, fid)
     if effective_finding_states(entries).get(fid) == "out-of-scope":
         return "leave it out of scope, and file a fix of it as its own finding"
-    if claim.out_of_scope and own:
+    if claim.out_of_scope and _own(entries, fid):
         return f"fix the finding, and resolve it as fixed {_WITHOUT_CLAIM}"
     return f"resolve it {_WITHOUT_CLAIM}, when it is yours to close"
 

@@ -1,2 +1,3 @@
-[31mphase/1/review-phase: refused — 1 unauthorized fix(es) against phase 1: p1-r3 — moved from out-of-scope to fixed without `answered_by=operator`. Ask the operator, then run the line below from a session fr can read; without one, record the fix as its own finding and move this one back off `fixed`:[0m
+[31mphase/1/review-phase: refused — 1 unauthorized fix(es) against phase 1: p1-r3 — moved from out-of-scope to fixed without `answered_by=operator`. Ask the operator, then run the line below from a session fr can read, or settle it without the operator as it says:[0m
   fr journal resolve --scope plan --slug p --id p1-r3 --state fixed --answered-by operator --note "<what the operator decided>"
+    or resolve it out of scope again and file the fix as its own finding
