@@ -431,7 +431,59 @@ steps:
           reviewer: GoalGuidanceReview6
           findings: fix-2263,fix-2264,fix-2265,fix-2266,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14,review-note-15
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-26T22:01:46+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-26T22:01:46+00:00'
+          ticket:
+            id: 57c09d6f646a382076f568428b55e554dc09e24ac2fb37d7f0ecb125cb10862a
+            number: 1
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-goal-guidance
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - pr
+              evidence:
+              - tests
+              - docs
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-goal-guidance--goal-guidance
+              followup: followup:2026-12-batch-goal-guidance
+            effect: agent
+            inputs:
+              debug: 4b1f55f8462e2598628df50efec1583e55897727cb75b4654f649e70d3ebf33e
+              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+            product_head: 63240fd582309d3d68e281e574d799de019bf01b
+            code_tree: 0a6e1f567d8b8415bd41adedfea5720e91c7c0150c492bfe330de0cc1e997c82
+            changes: []
+            predecessor: a47d750e00eb4ee39d41854188160f2ff9f5c101ddc6b7e72299f2c653f0cc74
+            revision: 8e03798cab7e4117d2ad2075caa835a536fa3e7b9f8565c4a6db5d36468ace78
+            transitions: []
+          harness: omp
+          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
