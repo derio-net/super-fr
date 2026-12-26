@@ -99,3 +99,222 @@ Round 2, chosen over marking without a question. The offered choice: he approves
 ### gate-question-rounds-brainstorm · decision · Operator gate `brainstorm` took two question rounds
 
 Trigger: answer-reopened-scope — claimed (fr cannot read the offered options). question 4 was answered in free text (mark the findings to be filed as follow-ups during close-out), which left open whether fr asks before it marks them; deliver refuses a run's own unfixed finding without the operator's answer
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R12 lets any resumed agent check a fix; q3 allows only the original reviewer resumed, and the fixer could check its own fix
+
+Evidence: decision q3; run/evidence/review.py:140-152 excludes only phase-unit attempts.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · On OpenCode a resumed child already passes verify_reviewer, so R11's fresh-agent rule for whole reviews is not enforced
+
+Evidence: run/observed.py:437-471 keeps one entry per child with the latest dispatch time; run/evidence/review.py:164-170 matches by id.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · followup.reviewed_product, pinned and the ops gate's review_covers read the review ticket's code_tree directly; fr-debugging breaks after a fix check
+
+Evidence: run/followup.py:219-222 and :253-256; ops/gate.py:1456-1470.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · The fix-check transition cannot go through returns.transition; name its writer
+
+Evidence: run/returns.py:46-68 takes three events and refuses every drift.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · fix_checkers and fix_checks are refused as undeclared evidence on all three review steps
+
+Evidence: run/evidence/target.py:69 and :228-240.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · The limit's answer is recorded in the spec journal, which fr-debugging runs lack
+
+Evidence: run/leftovers.py:318-326; the debug journal is an input of the held debug review.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · Where the session is unreadable, both limit answers are refused and the review stays held forever
+
+Evidence: spec R3, R6 and R7 together; run/leftovers.py:385-398 takes Grow with an advisory line.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · A journaled same-as link is never compared with the reviewer's return, so the driver can close an unrelated finding
+
+Evidence: run/evidence/review.py:349-357 compares only the scope.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · Close-out's ends_of and pr_body.unaccounted would file a same-as pair twice
+
+Evidence: archive_followups.py:121-139; record/pr_body.py:1159-1166.
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · The fix-check brief's next free id must count the current attempt's returns that are not journaled yet
+
+Evidence: run/evidence/review.py:316-326 refuses one id returned twice.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · Abandoning copies resolutions only the driver's draft holds, so an unchecked fix escapes R16
+
+Evidence: spec R15 and R16 and the section on identity.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · checked_tree moves when a round opens, not when it passes; a lost checker, the marking resolve and the rounds_used comparison are undefined
+
+Evidence: the spec's definition of the checked commit against its section on the fix check.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · Only fix-check enforces the limit; abandoning and reissuing over changed code escapes it
+
+Evidence: run/tickets.py:216-260 and commands/run_cmd.py:2205-2330 issue without asking.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · Returns are read only from the current session; a new driver session loses abandoned findings and earlier rounds
+
+Evidence: run/evidence/review.py:446-455 reads the session in the environment.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · The fix-check path set leaves renames, the placement filter, modes and merges from main unspecified
+
+Evidence: run/code_tree.py:71-110 and :199-212.
+
+<!-- fr:journal kind=finding scope=spec id=s16 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s16 · finding [open] (reviewer: in scope) · operator_request.py would duplicate fr.git_policy.ask and fr.journal.operator
+
+Evidence: git_policy/ask.py:64, :125, :175, :184, :336-340; journal/operator.py:69-140.
+
+<!-- fr:journal kind=finding scope=spec id=s17 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s17 · finding [open] (reviewer: in scope) · The Design shape leaves out record, registry, brief, skills and the debug readers; the diagram has fr asking the operator directly
+
+Evidence: the Design's own sections against its shape.
+
+<!-- fr:journal kind=finding scope=spec id=s18 created=2026-12-26T18:09:33+00:00 state=open review_scope=in -->
+### s18 · finding [open] (reviewer: in scope) · No acceptance row cites R17 or R18, and R18 does not say what happens to schema-1 cursors
+
+Evidence: acceptance.yaml's origins cover R1 to R16.
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-26T18:09:33+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · The guarantees rest on replayed harness sessions, and no recorded resume of a subagent is in the fixtures yet
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-12-26T18:09:33+00:00 -->
+### spec-review · review · Independent spec review: 18 findings, all in scope
+
+Checked against decisions q1 to q7, the brief and the code. Every decision is in a requirement;
+only q3 was widened (s1). Parts that could not work as written: the write of a fix check (s4),
+the new evidence key (s5), the debug review (s3, s6), the deadlock on unreadable sessions (s7)
+and reads that depend on the session (s14). Five ways around a review: a fixer resumed as
+checker (s1), a resumed child counted as fresh (s2), a link the reviewer did not make (s8), a
+fix only the driver claimed (s11), and abandoning to pass the limit (s13).
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R12 lets any resumed agent check a fix; q3 allows only the original reviewer resumed, and the fixer could check its own fix
+
+R10 excludes the agent that wrote the fix; R12 allows only a first reviewer or an earlier checker of the same review to be resumed.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: On OpenCode a resumed child already passes verify_reviewer, so R11's fresh-agent rule for whole reviews is not enforced
+
+R11 asks for a first dispatch after the review opened; ChildDispatch gains that time, and a scenario covers it.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: followup.reviewed_product, pinned and the ops gate's review_covers read the review ticket's code_tree directly; fr-debugging breaks after a fix check
+
+Ticket gets checked_head and checked_tree, and reviewed_product and pinned read them. review_covers takes its values from reviewed_product, so ops/gate.py does not change.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: The fix-check transition cannot go through returns.transition; name its writer
+
+The writer is a function of its own in fr.run.fix_check that accepts product drift alone.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: fix_checkers and fix_checks are refused as undeclared evidence on all three review steps
+
+No evidence is passed: fr finds the checker by its return and adds a derived witness, as with unobserved.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: The limit's answer is recorded in the spec journal, which fr-debugging runs lack
+
+fr reads the answer in the session and writes the decision into the review's own journal at the resolve.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: Where the session is unreadable, both limit answers are refused and the review stays held forever
+
+R7: on an unreadable session one more round is accepted with a warning and may be asked for again; marking is refused.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: A journaled same-as link is never compared with the reviewer's return, so the driver can close an unrelated finding
+
+R16: only a link the reviewer returned counts, compared as the scope is.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: Close-out's ends_of and pr_body.unaccounted would file a same-as pair twice
+
+ends_of, unaccounted and the PR body's lists are named as readers that show only the newer finding.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s10 -->
+### s10-resolved · finding [fixed] · resolves s10: The fix-check brief's next free id must count the current attempt's returns that are not journaled yet
+
+R14 counts the returns of this attempt too, and the Design names the id grammar per review.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: Abandoning copies resolutions only the driver's draft holds, so an unchecked fix escapes R16
+
+R15: kept as fixed only when a fix check said so, else open.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: checked_tree moves when a round opens, not when it passes; a lost checker, the marking resolve and the rounds_used comparison are undefined
+
+Pending and answered rounds are defined; every resolve needs all rounds answered; a lost checker is replaced in the same round; the count compares with checked_tree.
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: Only fix-check enforces the limit; abandoning and reissuing over changed code escapes it
+
+R6 and the Design: advance applies the limit before it issues a review over changed code.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: Returns are read only from the current session; a new driver session loses abandoned findings and earlier rounds
+
+An answered round is stored in the ticket; a pending one is read through its recorded session; unreadable returns of an abandoned review come from the draft, all as open.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: The fix-check path set leaves renames, the placement filter, modes and merges from main unspecified
+
+R4 and the Design name the path set, changed_code_paths with an end commit, and merges from the default branch.
+
+<!-- fr:journal kind=finding scope=spec id=s16-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s16 -->
+### s16-resolved · finding [fixed] · resolves s16: operator_request.py would duplicate fr.git_policy.ask and fr.journal.operator
+
+operator_request.py is gone; fr.git_policy.ask gets one more request kind.
+
+<!-- fr:journal kind=finding scope=spec id=s17-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s17 -->
+### s17-resolved · finding [fixed] · resolves s17: The Design shape leaves out record, registry, brief, skills and the debug readers; the diagram has fr asking the operator directly
+
+The shape lists the missing files, and in the diagram the driver asks the operator.
+
+<!-- fr:journal kind=finding scope=spec id=s18-resolved created=2026-12-26T18:09:33+00:00 state=fixed resolves=s18 -->
+### s18-resolved · finding [fixed] · resolves s18: No acceptance row cites R17 or R18, and R18 does not say what happens to schema-1 cursors
+
+Two rows added for R17 and R18; the Design says what holds for fr-goal@1.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-26T18:11:21+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  review-fix-check-resolves: none
+  review-one-procedure-everywhere: none
+  review-reissue-keeps-findings: none
+  review-rounds-end-with-the-operator: none
+  review-unrelated-change-voids: none
+  review-upgrade-keeps-runs: none
+  review-who-counts-before-dispatch: none
+row_kinds:
+  review-fix-check-resolves: candidate
+  review-one-procedure-everywhere: candidate
+  review-reissue-keeps-findings: candidate
+  review-rounds-end-with-the-operator: candidate
+  review-unrelated-change-voids: candidate
+  review-upgrade-keeps-runs: candidate
+  review-who-counts-before-dispatch: candidate
+run_gate: none
+run_kind: candidate
+```

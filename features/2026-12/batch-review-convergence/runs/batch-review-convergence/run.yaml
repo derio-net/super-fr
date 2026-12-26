@@ -3,7 +3,7 @@ run: 2026-12-batch-review-convergence
 workflow: fr-goal@2
 branch: feat/batch-review-convergence
 started: '2026-12-26T16:31:57+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-26T17:57:11+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-26T17:58:03+00:00'
+    state: done
+    at: '2026-12-26T18:11:21+00:00'
     units:
       step/spec-review:
         attempts:
@@ -109,11 +109,22 @@ steps:
             predecessor: 9a8462fe6e32b0f5d3740d851fa1ec0ba6a11e9ec29c1ae7a3d9e2afc0e28d06
             revision: d1c9b6117584a91f9f5de608e2834f69774e3b34eac863fbcf1f8d1774a4731e
             transitions: []
+            receipt: a0e66671c19e0cf2f25550d858211ecef2239e95f9ca1a48f60939951e97324b
+            results:
+              spec: d5c999c8abffcf0a9a8e306694943b08cb42cf3e13e99780110f0a90f4b1e2e7
+          agent: SpecReview1
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-26T18:10:56+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReview1
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18
   plan:
     state: pending
   plan-review:

@@ -77,3 +77,25 @@ rows:
     notes: ''
     verify: candidate
     scenario: tests/scenarios/review-resumed-reviewer.sh
+  - id: review-upgrade-keeps-runs
+    capability: Review convergence
+    acceptance: A run whose review was already under way before the upgrade can still
+      be finished, and a review without any fix resolves as it did before.
+    origin:
+    - spec:2026-12-batch-review-convergence#R18
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-upgrade-in-flight.sh
+  - id: review-one-procedure-everywhere
+    capability: Review convergence
+    acceptance: The installed fr-goal and fr-debugging skills tell an agent the same
+      way to finish a review after a fix as fr's briefs and refusals do.
+    origin:
+    - spec:2026-12-batch-review-convergence#R17
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/review-one-procedure.sh
