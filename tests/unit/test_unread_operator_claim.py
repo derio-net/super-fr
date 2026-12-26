@@ -21,6 +21,8 @@ from typer.testing import CliRunner
 from tests.unit.session_store import claude_projects
 from tests.unit.transcript_sessions import asked_at
 
+pytestmark = pytest.mark.own_artifacts
+
 runner = CliRunner()
 
 UNREAD: dict[str, dict[str, str | None]] = {
@@ -283,7 +285,6 @@ def test_a_hand_written_exit_record_is_refused(
         _apply(root, JournalItem(kind="decision", id=entry_id, title="t", body=body))
 
 
-@pytest.mark.own_artifacts
 @pytest.mark.parametrize("harness", sorted(UNREAD))
 def test_lowering_the_exit_as_the_operator_is_refused_where_the_session_is_unread(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str

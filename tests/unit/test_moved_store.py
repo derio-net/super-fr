@@ -31,6 +31,8 @@ from tests.unit.omp_fixture import MAIN_ID, lay_out
 from tests.unit.session_store import claude_projects
 from tests.unit.transcript_sessions import asked_at
 
+pytestmark = pytest.mark.own_artifacts
+
 SINCE = "2098-01-01T00:00:00+00:00"
 ANSWERED = "2099-01-01T00:00:00.000Z"
 
@@ -378,7 +380,6 @@ def test_a_recorded_choice_refuses_a_moved_store(
 # --- a lowered exit ---------------------------------------------------------------
 
 
-@pytest.mark.own_artifacts
 @pytest.mark.parametrize("var", MOVED_STORE_ENVS)
 def test_lowering_the_exit_refuses_a_moved_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, var: str

@@ -178,9 +178,9 @@ For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast
 tier is advice only. Include a final `exit=0` in a successful local log when the
 test command is not observable. For a `done` return, fr refuses the log of a run
 that failed, was killed or was cut off. The status of the command around the run
-does not change that. The log must also show a pass: a pytest or unittest summary
-with at least one passed test, or, with no such summary, the suite's own `exit=0`
-as its last line. A collect-only run, or one in which nothing passed, is refused. CI must
+does not change that. The log must also show a pass. A pytest or unittest summary
+must count at least one passed test. A log with no such summary must end in the
+suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused. CI must
 cover the pushed code and the open PR's current base. If publication was interrupted,
 recovery checks the proof again.
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
