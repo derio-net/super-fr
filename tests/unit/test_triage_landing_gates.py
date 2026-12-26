@@ -43,6 +43,7 @@ __all__ = ["_home", "quiet"]
 LABELS = frozenset({"gate:tester"})
 LATER = {**WALK, "at": "2026-12-22T10:00:00Z", "evidence": "walked after the landing"}
 LATER_FAIL = {**LATER, "at": "2026-12-22T11:00:00Z", "outcome": "fail", "evidence": "it broke"}
+LEFT_OUT = "read walked, but a walk recorded before the PR merged counts for nothing"
 
 
 @pytest.fixture(autouse=True)
@@ -241,11 +242,11 @@ def test_a_walk_and_an_outcome_the_pr_brought_hold_the_gate(
     read, actions = _held(route, landed, tmp_path)
 
     assert _passes(actions) == []
-    assert [(r.id, r.walked, r.walked_before) for r in read.rows] == [("r-live", False, True)]
+    assert [(r.id, r.walked, r.left_out) for r in read.rows] == [("r-live", False, True)]
     lines = " ".join(read.blockers["tester"])
     assert "row r-live" in lines and "Test Plan step 1" in lines, lines
     (held,) = actions
-    assert held.kind == "gate-held" and "before the PR merged" in held.detail, held
+    assert held.kind == "gate-held" and LEFT_OUT in held.detail, held
     assert "r-live" in held.detail and "Test Plan step 1" in held.detail, held
 
 
@@ -258,7 +259,7 @@ def test_a_row_never_walked_plans_nothing(
 
     read, actions = _held(route, landed, tmp_path)
 
-    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)]
+    assert [(r.walked, r.left_out) for r in read.rows] == [(False, False)]
     assert actions == []
 
 
@@ -422,7 +423,10 @@ def _take_back(how: str, product: Product, landed: Landed) -> None:
     `set-status` amendment in a's `after-merge/`, under `repo` the fragment's status."""
     if how == "quiet":
         path = _after(product) / KIND_DIRS["acceptance-fragment"] / "s.yaml"
-        doc = yaml.safe_load(path.read_text())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        doc = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {
+            "schema_version": 1, "feature": "s", "repo": "t/t", "amendments": []
+        }  # fmt: skip
         doc["amendments"].append({"row": "r-live", "op": "set-status",
                                   "base": len(doc["amendments"]), "status": "walk-owed",
                                   "notes": "n", "why": "it broke again"})  # fmt: skip
@@ -452,7 +456,7 @@ def test_a_row_taken_back_after_its_later_walk_holds_the_gate(
 
     read, actions = _held(route, landed, tmp_path)
 
-    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)], read.rows
+    assert [(r.walked, r.left_out) for r in read.rows] == [(False, False)], read.rows
     assert _passes(actions) == [] and not any("before the PR merged" in a.detail for a in actions)
 
 
@@ -501,7 +505,7 @@ def test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename(
     read, actions = _held(route, landed, tmp_path)
 
     assert read.run == "r1", read
-    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, True)], read
+    assert [(r.walked, r.left_out) for r in read.rows] == [(False, True)], read
     assert "Test Plan step 1" in " ".join(read.blockers["tester"]), read.blockers
     assert _passes(actions) == []
 
@@ -654,7 +658,6 @@ def test_an_unreadable_journal_is_said_so_not_recorded_before_the_merge(
     assert "journal unreadable" in line and "before the PR merged" not in line, line
 
 
-@ROUTES
 def _two_harnesses(product: Product, *walks: dict[str, str]) -> Callable[[], None]:
     """Before the landing: the row names two harnesses, and reads walked by *walks* if any."""
 
@@ -681,7 +684,7 @@ def test_a_row_walked_after_the_merge_on_one_of_two_harnesses_is_reported_held(
 
     read, actions = _held(route, landed, tmp_path)
 
-    assert [(r.walked, r.walked_before) for r in read.rows] == [(True, False)], read.rows
+    assert [(r.walked, r.left_out) for r in read.rows] == [(True, False)], read.rows
     (held,) = actions
     assert held.kind == "gate-held" and "rows walked but" in held.detail, held
     assert "walk still owed on claude-code" in held.detail and "fr tester gate" in held.detail
@@ -698,10 +701,18 @@ OPEN_WALK = {**LATER, "harness": "opencode", "at": "2026-12-22T12:00:00Z"}
         ((WALK,), (OPEN_WALK,), (False, True), "gate-held"),
         ((WALK, {**WALK, "harness": "opencode"}), (), (False, True), "gate-held"),
         ((), (LATER, OPEN_WALK), (True, False), "gate-pass"),
+        ((WALK,), (), (False, True), "gate-held"),
+        ((WALK,), (LATER,), (False, True), "gate-held"),
     ],
-    ids=["one-before-one-after", "both-before", "both-after"],
+    ids=[
+        "one-before-one-after",
+        "both-before",
+        "both-after",
+        "one-before-nothing-after",
+        "one-before-the-same-after",
+    ],
 )
-def test_walked_before_on_a_row_of_two_harnesses(
+def test_left_out_on_a_row_of_two_harnesses(
     route: str,
     before: tuple[dict[str, str], ...],
     after: tuple[dict[str, str], ...],
@@ -717,5 +728,84 @@ def test_walked_before_on_a_row_of_two_harnesses(
 
     got, actions = _held(route, landed, tmp_path)
 
-    assert [(r.walked, r.walked_before) for r in got.rows] == [read], got.rows
+    assert [(r.walked, r.left_out) for r in got.rows] == [read], got.rows
     assert [a.kind for a in actions] == [kind], actions
+    assert (LEFT_OUT in actions[0].detail) == read[1], actions
+
+
+# --- the whole of it: a row naming two harnesses, C (claude-code) and O (opencode) ----------
+
+C_B, O_B = WALK, {**WALK, "harness": "opencode"}  # walks the landing holds
+C_A, O_A = LATER, OPEN_WALK  # walks recorded after it
+C_F = {**LATER, "at": "2026-12-22T13:00:00Z", "outcome": "fail", "evidence": "it broke"}
+O_F = {**C_F, "harness": "opencode"}
+PASS, SILENT = ("gate-pass", None), ("silent", None)
+
+
+def _left_out(owed: str) -> tuple[str, str]:
+    return "left-out", owed
+
+
+def _held_owed(owed: str) -> tuple[str, str]:
+    return "held", owed
+
+
+TABLE = [
+    # (id, walks the landing holds, walks after it, taken back after, expected)
+    ("nothing", (), (), False, SILENT),
+    ("C-before", (C_B,), (), False, _left_out("no walk (status walked)")),
+    ("C-O-before", (C_B, O_B), (), False, _left_out("no walk (status walked)")),
+    ("C-before-C-after", (C_B,), (C_A,), False, _left_out("walk still owed on opencode")),
+    ("C-before-O-after", (C_B,), (O_A,), False, _left_out("walk still owed on claude-code")),
+    ("C-O-before-C-after", (C_B, O_B), (C_A,), False, _left_out("walk still owed on opencode")),
+    ("C-O-before-C-O-after", (C_B, O_B), (C_A, O_A), False, PASS),
+    ("C-O-after", (), (C_A, O_A), False, PASS),
+    ("O-after", (), (O_A,), False, _held_owed("walk still owed on claude-code")),
+    ("C-before-C-O-after", (C_B,), (C_A, O_A), False, PASS),
+    ("C-O-after-taken-back", (), (C_A, O_A), True, SILENT),
+    ("C-O-before-C-O-after-taken-back", (C_B, O_B), (C_A, O_A), True, SILENT),
+    ("C-O-before-taken-back", (C_B, O_B), (), True, SILENT),
+    ("C-O-after-C-failed-later", (), (C_A, O_A, C_F), False, SILENT),
+    ("C-O-before-C-O-after-O-failed-later", (C_B, O_B), (C_A, O_A, O_F), False, SILENT),
+]
+
+
+@ROUTES
+@pytest.mark.parametrize(
+    ("before", "after", "taken_back", "expected"),
+    [case[1:] for case in TABLE],
+    ids=[case[0] for case in TABLE],
+)
+def test_what_a_row_of_two_harnesses_gives_the_gate(
+    route: str,
+    before: tuple[dict[str, str], ...],
+    after: tuple[dict[str, str], ...],
+    taken_back: bool,
+    expected: tuple[str, str | None],
+    quiet: Product,
+    tmp_path: Path,
+) -> None:
+    """Every Test Plan step is recorded after the landing: the row alone decides. Silent is a
+    row that does not read walked as it stands (never walked, taken back, failed later): the
+    gate waits for its walk, as before this phase."""
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=_two_harnesses(quiet, *before))
+    landed.outcome(RAN)
+    for w in after:
+        landed.walk(w)
+    if taken_back:
+        _take_back("quiet", quiet, landed)
+
+    _, actions = _held(route, landed, tmp_path)
+
+    kind, owed = expected
+    if kind == "silent":
+        assert actions == [], actions
+        return
+    (action,) = actions
+    if kind == "gate-pass":
+        assert action.kind == "gate-pass", action
+        return
+    assert action.kind == "gate-held" and owed in action.detail, action
+    assert (LEFT_OUT in action.detail) == (kind == "left-out"), action
+    assert ("rows walked but" in action.detail) == (kind == "held"), action
+    assert "fr tester gate" in action.detail

@@ -631,14 +631,13 @@ def _landed_feature(
 def _gated_row(row: Row, gate: str, evidence: Evidence | None) -> GatedRow:
     """*row* as the gate reads it; with *evidence*, walked only when it reads walked as it
     stands AND by a walk recorded after the landing (whichever row a walk there was on: a row
-    may have another id since), and `walked_before` when only what the landing held walks it.
+    may have another id since), and `left_out` when it reads walked as it stands but not so.
     A row with no walk the landing held reads as it stands (review p2-r8)."""
     walked = row_walked(row)
     if evidence is None or evidence.every_walk.isdisjoint(row.walks):
         return GatedRow(row.id, gate, walked, tuple(row.issues))  # nothing to leave out
     after = walked and row_walked(row, evidence.every_walk)
-    before = walked and not after and row_walked(row, frozenset())  # the exclusion decides it
-    return GatedRow(row.id, gate, after, tuple(row.issues), walked_before=before)
+    return GatedRow(row.id, gate, after, tuple(row.issues), left_out=walked and not after)
 
 
 def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:

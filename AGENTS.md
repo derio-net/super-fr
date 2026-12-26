@@ -411,7 +411,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     merge commit, below either artifact root), less a Test Plan step's outcome still owed
     there; `gated_rows_at` reads a row walked only when it reads walked as it stands and by a
     walk that remains once every walk of the landing is left out, whichever row it was on
-    (`GatedRow.walked_before` marks one walked only by those, which `pr_gates` reports as
+    (`GatedRow.left_out` marks one that reads walked but not without those, which `pr_gates` reports as
     `gate-held`), and words a step or op open only for that as recorded before the PR merged.
     A read that fails is a `TriageError`, never an empty set. An unknown baseline is `GateLedger.unknown`: the
     driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
