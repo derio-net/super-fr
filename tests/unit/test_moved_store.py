@@ -59,7 +59,7 @@ def test_a_set_variable_refuses_the_read_whichever_harness_runs(
         with pytest.raises(MovedStoreError) as refused:
             read(env, SINCE)
         assert refused.value.variables == (var,)
-        assert f"`unset {var}; <this command>`, in one shell command" in str(refused.value)
+        assert f"write `env -u {var} fr …`" in str(refused.value)
 
 
 def test_every_set_variable_is_named(tmp_path: Path) -> None:
@@ -74,6 +74,15 @@ def test_an_empty_variable_moves_nothing(var: str) -> None:
     asked_at(claude_projects(), ANSWERED, session_id="s-q")
     env = {**HARNESS_ENV["claude-code"], var: ""}
     assert operator_answered_since(env, SINCE) is True
+
+
+def test_a_session_id_is_no_path_and_no_pattern() -> None:
+    asked_at(claude_projects(), ANSWERED, session_id="s-q")
+    outside = asked_at(Path.home().parent / "evil", ANSWERED, session_id="s-q")
+    climbing = os.path.relpath(outside.with_suffix(""), claude_projects() / "any")
+    for session in (climbing, "s-*"):
+        env = {"FR_HARNESS": "claude-code", "CLAUDE_CODE_SESSION_ID": session}
+        assert operator_answered_since(env, SINCE) is None, session
 
 
 def _all_moved(tmp_path: Path) -> dict[str, str]:
@@ -193,7 +202,7 @@ def test_the_brainstorm_gate_refuses_a_moved_store_and_changes_nothing(
     _transcript(tmp_path, at, [None])
     monkeypatch.setenv(var, str(tmp_path / "moved"))
 
-    _refused(root, _resolve_brainstorm(root, path, None), var, f"unset {var}")
+    _refused(root, _resolve_brainstorm(root, path, None), var, f"env -u {var} fr")
 
     monkeypatch.delenv(var)
     assert _cleared(root, _resolve_brainstorm(root, path, None)).answered_by == "operator"
@@ -254,7 +263,7 @@ def test_the_degradation_notice_says_the_resolve_will_refuse(
     monkeypatch.setenv("FR_OPENCODE_DB", str(tmp_path / "db"))
     notice = gate_degradation_notice() or ""
     assert "FR_OPENCODE_DB and FR_OMP_SESSIONS_DIR move " in notice
-    assert "`unset FR_OPENCODE_DB FR_OMP_SESSIONS_DIR; fr run resolve …`" in notice
+    assert "`env -u FR_OPENCODE_DB -u FR_OMP_SESSIONS_DIR fr …`" in notice
 
 
 # --- journal claims ----------------------------------------------------------
@@ -278,7 +287,7 @@ def test_a_journal_resolve_as_the_operator_refuses_a_moved_store(
 
     assert res.exit_code == 2, res.output
     flat = " ".join(res.output.split())
-    assert var in flat and f"unset {var}" in flat
+    assert var in flat and f"env -u {var} fr" in flat
     assert path.read_text() == before
     assert _out_with_operator(HARNESS_ENV["claude-code"]).exit_code == 0
 
@@ -336,7 +345,7 @@ def test_a_push_approval_refuses_a_moved_store(
 
     with pytest.raises(ask.AskRefusedError) as refused:
         ask.require_approval(tmp_path, env={var: str(tmp_path / "moved")}, **kwargs)
-    assert var in str(refused.value) and f"unset {var}" in str(refused.value)
+    assert var in str(refused.value) and f"env -u {var} fr" in str(refused.value)
     assert not list((git_dir / "fr" / "decisions").rglob("*.json"))
 
     assert ask.require_approval(tmp_path, env={}, **kwargs).id == request.id
@@ -384,7 +393,7 @@ def test_a_recorded_choice_refuses_a_moved_store(
         decide(root, _state(root), kind="phase")
 
     text = " ".join(" ".join(s.text for s in refused.value.lines).split())
-    assert "FR_TRANSCRIPT_ROOT" in text and "unset FR_TRANSCRIPT_ROOT" in text
+    assert "FR_TRANSCRIPT_ROOT" in text and "env -u FR_TRANSCRIPT_ROOT fr" in text
     assert snapshot(root) == before
     monkeypatch.delenv("FR_TRANSCRIPT_ROOT")
     assert not isinstance(decide(root, _state(root), kind="phase"), Ask)
@@ -413,7 +422,7 @@ def test_lowering_the_exit_refuses_a_moved_store(
 
     assert out.exit_code == 2, out.output
     flat = " ".join(out.output.split())
-    assert var in flat and f"unset {var}" in flat
+    assert var in flat and f"env -u {var} fr" in flat
     assert (root / SPEC).read_text() == before and head(root) == tip and _no_journal(root)
     monkeypatch.delenv(var)
     assert _set(root, "--strategy", "candidate", "--answered-by", "operator").exit_code == 0

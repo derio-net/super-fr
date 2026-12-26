@@ -52,6 +52,7 @@ tool_use id, plus the window the run cursor already records.
 from __future__ import annotations
 
 import datetime as _dt
+import glob
 import json
 import os
 import re
@@ -89,8 +90,7 @@ class MovedStoreError(Exception):
         super().__init__(
             f"{moves_the_store(variables)}, and fr reads an operator's answer only "
             "from the harness's own store: any process can set "
-            f"{'it' if len(variables) == 1 else 'them'}. "
-            f"{unset_with(variables, '<this command>')}"
+            f"{'it' if len(variables) == 1 else 'them'}. {without_them(variables)}"
         )
 
 
@@ -99,12 +99,14 @@ def moves_the_store(variables: tuple[str, ...]) -> str:
     return f"{' and '.join(variables)} {verb} the session store"
 
 
-def unset_with(variables: tuple[str, ...], command: str) -> str:
-    """How to run `command` without `variables`: in ONE shell command, because Claude Code
-    and OpenCode start a new shell for each, where an earlier `unset` is gone."""
+def without_them(variables: tuple[str, ...]) -> str:
+    """How to unset `variables` for one `fr` command. On the call itself: an `unset` before it
+    is gone where a harness starts a new shell for each command, and one ahead of a leading
+    `cd <worktree>` is refused by fr's shell guard."""
+    unset = " ".join(f"-u {name}" for name in variables)
     return (
-        f"Run it as `unset {' '.join(variables)}; {command}`, in one shell command: your "
-        "harness may start a new shell for the next one."
+        f"Unset {' and '.join(variables)} on the call itself: write `env {unset} fr …` where "
+        "the command says `fr …`."
     )
 
 
@@ -567,11 +569,11 @@ def claude_code_session(
     to read instead of `transcript_root(env)`.
     """
     session_id = session or current_session(env)
-    if not session_id:
+    if not session_id or "/" in session_id:  # an id names a file, never a path out of `root`
         return None
     root = transcript_root(env, store)
     try:
-        hits = sorted(root.glob(f"*/{session_id}.jsonl"))
+        hits = sorted(root.glob(f"*/{glob.escape(session_id)}.jsonl"))
     except OSError:  # pragma: no cover — an unreadable transcript root
         return None
     return hits[0] if len(hits) == 1 else None

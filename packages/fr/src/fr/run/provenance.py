@@ -233,7 +233,7 @@ def gate_degradation_notice() -> str | None:
         moved_store,
         moves_the_store,
         operator_answered_since,
-        unset_with,
+        without_them,
     )
 
     harness = detect_harness(os.environ)
@@ -243,7 +243,7 @@ def gate_degradation_notice() -> str | None:
         return (
             f"gate: {moves_the_store(moved)}, so the resolve of this gate will refuse "
             "an operator's answer: fr reads one only from the harness's own store. "
-            f"{unset_with(moved, 'fr run resolve …')} "
+            f"{without_them(moved)} "
             '`--no-questions --reason "…"` clears the gate without an answer.'
         )
     if harness is not None:

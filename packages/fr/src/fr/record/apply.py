@@ -51,6 +51,7 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     appended_journal_text,
+    embedded_header,
     journal_files,
     journal_stamp_as_utc,
     journal_write_path,
@@ -499,6 +500,8 @@ def _journal_writes(
             raise RecordRefusedError(
                 f"journal id {entry.id!r} is reserved: {writer}. Use another id"
             )
+        if why := embedded_header(entry.title, entry.body):
+            raise RecordRefusedError(f"journal entry {entry.id!r}: {why}")
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
             if there is not None and (

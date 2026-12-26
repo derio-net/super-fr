@@ -358,10 +358,15 @@ changes. `--no-questions --reason` still clears a gate, since it reads no
 answer. Usage, dispatches and test logs still follow the three variables.
 
 Some variables of the harness itself still move its store. `HOME` moves every
-store, and `XDG_DATA_HOME` moves OpenCode's. fr follows them, because they move
-the harness and fr together. fr does not follow Claude Code's
-`CLAUDE_CONFIG_DIR`, OpenCode's `OPENCODE_DB` or omp's `PI_CODING_AGENT_DIR`:
-each would be one more variable that can supply an answer. If you use one, make
+store, and `XDG_DATA_HOME` moves OpenCode's. fr follows these two, because they
+move the harness and fr together. It does not follow these:
+
+- Claude Code: `CLAUDE_CONFIG_DIR`.
+- OpenCode: `OPENCODE_DB`.
+- omp: `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, and `XDG_DATA_HOME`, which moves
+  omp's sessions too once omp is set up for it.
+
+Each would be one more variable that can supply an answer. If you use one, make
 the harness's usual place a link to the moved one: `~/.claude/projects`,
 `~/.local/share/opencode/opencode.db` or `~/.omp/agent/sessions`.
 

@@ -75,7 +75,7 @@ for var in FR_TRANSCRIPT_ROOT FR_OPENCODE_DB FR_OMP_SESSIONS_DIR; do
     --state out-of-scope --note 'the operator said so' --answered-by operator 2>&1)"; RC=$?
   require_exit 2 "$out"
   expect_grep "$var" "$out" "the refusal names $var"
-  expect_grep "unset $var" "$out" "and says to unset it"
+  expect_grep "env -u $var fr" "$out" "and says how to unset it"
   cmp -s "$journal" "$root/before" || fail "a refused claim with $var changed the journal"
 done
 

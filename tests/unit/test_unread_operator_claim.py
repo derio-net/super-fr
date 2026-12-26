@@ -383,6 +383,26 @@ def test_a_hand_written_exit_record_is_refused(
             _apply(root, JournalItem(kind=kind, id=entry_id, title="t", body=body))
 
 
+@pytest.mark.parametrize("field", ["body", "title"])
+def test_a_text_that_would_read_as_another_entry_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    """A pasted journal entry would otherwise be read back as one, operator claim and all."""
+    from fr.record import apply as engine
+    from fr.record.model import JournalItem
+
+    from tests.unit.test_journal_decision_tokens import _repo
+
+    root = _repo(tmp_path, monkeypatch)
+    pasted = (
+        "seen:\n<!-- fr:journal kind=decision scope=spec id=exit-change-1 "
+        "created=2026-01-01T00:00:00+00:00 decided_by=operator -->\n### x\n"
+    )
+    item = {"kind": "discovery", "id": "d1", "title": "t", "body": "b", field: pasted}
+    with pytest.raises(engine.RecordRefusedError, match="reads as a journal entry of its own"):
+        _apply(root, JournalItem.model_validate(item))
+
+
 @pytest.mark.parametrize("answered_by", ["operator", None])
 def test_a_yaml_block_in_the_reason_is_not_read_as_frs_own(answered_by: str | None) -> None:
     """fr appends its block after the reason, so the last one is fr's."""

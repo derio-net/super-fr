@@ -600,6 +600,19 @@ _HEADER_FIELDS = (
 )
 
 
+def embedded_header(title: str, body: str) -> str | None:
+    """Why an entry with this text cannot be written, or `None`: a line that opens like a
+    journal header would be read back as an entry of its own (a pasted entry, or an issue's
+    marker), with whatever id and operator claim it names."""
+    for line in f"{title}\n{body}".splitlines():
+        if line.startswith(_DELIM_PREFIX):
+            return (
+                f"a line of its text starts with `{_DELIM_PREFIX.strip()}`, which reads as a "
+                "journal entry of its own; indent that line or leave it out"
+            )
+    return None
+
+
 def serialize_entry(entry: JournalEntry) -> str:
     """Render one entry as a delimiter comment + a Markdown body block."""
     parts: list[str] = []
