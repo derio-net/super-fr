@@ -44,7 +44,7 @@ journal:
   - kind: finding
     id: ooa2-cut-by-creation
     phase: 2
-    review_scope: out
+    review_scope: in
     title: The pass-label list is ordered by creation, so a PR opened before the last final and merged after it can sit past a cut list
     body: |
       `collect` lists the merged PRs carrying a pass label newest first, as the forge orders
@@ -57,7 +57,7 @@ journal:
       the label lists do not offer.
   - kind: finding
     id: ooa2-config-codeowners
-    phase: 2
+    phase: 3
     review_scope: out
     title: fr-config cannot hold a CODEOWNERS file, so a personal repo cannot require the operator's own review of a change to approvers
     body: |
@@ -72,6 +72,17 @@ journal:
       repos; it changes the configuration branch's shape in Python, the bash hooks and
       fr-harness-core.
 resolves:
+  - id: ooa2-cut-by-creation
+    state: fixed
+    body: |
+      collect reads the pass-label lists newest update first (gh `--search sort:updated-desc`
+      with `updatedAt`, REST `issues?...&sort=updated&direction=desc`), and `passed_cut` is the
+      oldest update a cut list reached. A PR merged after the last final was updated after it,
+      so a cut list covers the window exactly when it reached back to the final; otherwise the
+      repo is unread. Hold-label lists are unchanged. Tests:
+      test_gate_pass_readers.py::test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed,
+      test_list_merged_prs_by_label.py::test_the_cli_path_lists_by_last_update_newest_first_when_asked
+      and ::test_the_rest_path_lists_by_last_update_newest_first_when_asked.
   - id: p1-r1
     state: fixed
     body: |
