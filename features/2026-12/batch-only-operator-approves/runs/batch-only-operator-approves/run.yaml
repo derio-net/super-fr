@@ -186,7 +186,52 @@ steps:
           returned: '2026-12-26T11:38:19+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-26T11:38:51+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-26T11:38:51+00:00'
+          ticket:
+            id: 6082f227cce2183084d6274c6aefeeea63147b4ee9ae1f8addcc112627bc90d1
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-only-operator-approves
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-only-operator-approves
+              plan: plan:2026-12-batch-only-operator-approves--only-operator-approves
+            effect: command
+            inputs:
+              spec: 0e2ed436bf8cfd30a5e1254eac1eac598adbe7bdcebb6f3bfd1a4bc4d1057fce
+              plan: e8c98a542025e583f411e77b159614fdce8d4e356cdc3b84274ae607129b9988
+            product_head: c41d9fa4e7cd2529a6e62614cb282d2aa5e953f9
+            code_tree: 01320e03cc5a4ecf1f4a7f017782cb8223dd6865346b1c15dbc3c2f490ac9475
+            changes: []
+            predecessor: 216b433bb247a8b8a67dda0bcebeb321aedf6368356a6e2cf0b017bfcbe2f042
+            revision: 0e07c8e2db567c1de9eb536ed9eb61e7f1ac20fc5f74acea43bb693d60b0f5d5
+            transitions: []
   implement:
     state: pending
     members:
