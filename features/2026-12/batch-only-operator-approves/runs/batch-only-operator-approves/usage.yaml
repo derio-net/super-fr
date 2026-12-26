@@ -1,0 +1,12 @@
+schema_version: 2
+run: 2026-12-batch-only-operator-approves
+captures:
+- host: h-edff6509
+  harness: omp
+  mode: devcontainer
+  captured_at: '2026-12-26T11:12:30+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+    unavailable: reader failed

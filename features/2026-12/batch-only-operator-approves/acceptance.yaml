@@ -1,0 +1,97 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-only-operator-approves
+repo: derio-net/super-fr
+rows:
+  - id: approver-list-decides
+    capability: approval gate
+    acceptance: In a repo whose .fr/triage.yaml lists approvers, only an approved-fr
+      label last added by a listed login with write access lets fr merge a PR. fr checks
+      it on every pass, so an approval recorded for another login's label or for another
+      diff does not count. Without the list nothing changes.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R1
+    - spec:2026-12-batch-only-operator-approves#R2
+    - spec:2026-12-batch-only-operator-approves#R3
+    - spec:2026-12-batch-only-operator-approves#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/approver-list.sh
+  - id: approver-preapproval-label
+    capability: approval gate
+    acceptance: In a repo with an approver list, a preapproved PR is approved by the
+      driver only while it carries a preapproved-fr label last added by a listed login,
+      and removing that label ends the approval.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R4
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/approver-list.sh
+  - id: approver-docs
+    capability: approval gate
+    acceptance: The docs say who may approve and how to set it up, what preapproval
+      and a pass label need, which sessions the shell guard refuses, and what none of
+      this stops.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: approver-pages-agree
+    capability: triage board
+    acceptance: The board, the queue list and batch merge show a PR as approved only
+      when the driver would count its approval, and say so when a page did not read
+      who added the label.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/approver-list.sh
+  - id: gate-pass-needs-comment
+    capability: exit gates
+    acceptance: A gate's pass label counts only with fr's gate-pass comment for that
+      gate from a login with write access, unless the repo turned comments off. A pass
+      that does not count leaves the gate held for the release, the queue, the close-out
+      and the acceptance matrix, even when the gate's own label is gone.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R7
+    - spec:2026-12-batch-only-operator-approves#R8
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/gate-pass-comment.sh
+  - id: approval-shell-guard
+    capability: session guards
+    acceptance: On Claude Code, OpenCode, Hermes and omp a session that works on a run
+      cannot merge a PR, mark one ready, add an approval or pass label or remove a post-merge
+      gate's label from its shell, while a session that works on no run can.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/approval-shell-guard.sh
+  - id: approval-prose-check
+    capability: session guards
+    acceptance: No skill, agent, rule or brief fr ships tells a session to merge a PR,
+      mark one ready or add an approval or pass label, and every batch brief forbids
+      it.
+    origin:
+    - spec:2026-12-batch-only-operator-approves#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

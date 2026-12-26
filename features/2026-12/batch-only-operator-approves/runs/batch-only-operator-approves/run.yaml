@@ -3,11 +3,14 @@ run: 2026-12-batch-only-operator-approves
 workflow: fr-goal@2
 branch: feat/batch-only-operator-approves
 started: '2026-12-26T09:10:44+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-26T09:11:07+00:00'
+    state: done
+    at: '2026-12-26T11:12:28+00:00'
+    answered_by: operator
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: c06cb054405a976fbbc9ddf25b9bfa564871346aba366fe98d6f8fae39853d6b
             revision: 26d39577c972ac8c3b02f0ab34e77038c79540838dc91ebbfe53a1d8e428fd1a
             transitions: []
+            receipt: edb93925bf836c6067471271be7366b498b82b6793e8fd3d45381ee986be0041
+            results: {}
           harness: omp
           session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+          returned: '2026-12-26T11:12:28+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
