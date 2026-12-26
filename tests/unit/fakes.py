@@ -39,7 +39,7 @@ class TrustAnswers:
         view = getattr(self, "pr_view", None)
         try:
             passes = post_merge_passes((view(repo, number) if view else {}).get("labels"))
-        except Exception:  # noqa: BLE001 — a fake with no such PR has no pass label
+        except KeyError:  # a fake with no such PR has no pass label; a failed read is raised
             passes = ()
         return [{"event": "labeled", "label": x, "actor": self.trust_adder,
                  "created_at": "2026-11-29T00:00:00Z"}

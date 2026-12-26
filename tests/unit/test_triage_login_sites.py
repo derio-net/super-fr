@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fr.debt.render import MARKER
 from fr.triage import admit, batch, claims, collect, debt, intake
+from fr.triage.label_trust import TrustReader
 from fr.triage.model import Facts, Issue, PullRequest, TriageConfig
 from fr.triage.operator_entries import _preapprove
 from fr.triage.queue_authority import ForgeLoginAuthority
@@ -172,11 +173,12 @@ def test_an_operator_entry_preapproval_trusts_a_listed_bot_adder(by: str, allowe
         _fetched_reader=lambda repo: SimpleNamespace(default_branch=lambda: "main"),
         _report_once=lambda key, line: reports.append(line),
         _patch_id_of=lambda facts, repo: lambda n, head: "",
+        trust=lambda facts, repo: TrustReader(None, repo),
         ports=SimpleNamespace(authority=ForgeLoginAuthority(lambda repo: None)),  # type: ignore[arg-type,return-value]
     )
     view = {"labels": [], "head_oid": "h" * 40, "base_ref": "main"}
     _preapprove(driver, _facts(), REPO, 5, view, by=by, conflicted=False,
-                checks="green", record=lambda head, pid: None)  # fmt: skip
+                checks="green", events=(), record=lambda head, pid: None)  # fmt: skip
     (line,) = reports
     assert ("not an allowed author" in line) is not allowed, line
 

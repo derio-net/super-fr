@@ -189,7 +189,7 @@ def test_a_listed_logins_label_at_the_live_diff_is_recorded_then_counts(settle: 
 def test_a_record_at_a_head_the_approver_never_labelled_is_ended(settle: Settle) -> None:
     moved = [_push("10:00", "", A), _push("11:30", A, B)]
     got = settle(World(head=B, pushes=moved, ids={A: "p1", B: "p2"}), [_record(B, "p2")])
-    _ends(got, "the diff changed", "add it again")
+    _ends(got, "the diff changed", "an approver removes", "adds it again")
 
 
 def test_a_label_added_again_after_a_push_is_a_new_first_approval_not_a_void(
