@@ -20,3 +20,8 @@ fr.git raises one type for git missing and for git that did not answer (a timeou
 ### cause-ci-none · root-cause · ci_none_at resolves the services in a copy of the default branch, leniently
 
 The copy is no git checkout, so its configuration space is always repo and fr-config is never asked. lenient=True plus a catch-all turns a broken declaration into not none, so _ci_unread, which already holds the queue with the cause, is never set.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-leftovers created=2026-12-26T09:13:36+00:00 -->
+### cause-leftovers · root-cause · The separate causes of super-fr#2254, each confirmed on main at v11.7.9
+
+Code 1, 2, 4, 5, 6 and 7 are as described. 8: post_merge_repos and the queue's runs_post_merge are host only, so the cloud driver never reaches fast_forward(switch=True), and the host's owns_checkout is always False. Texts 1 to 5 are as described; the state import is the operator's (docs/ops.md).
