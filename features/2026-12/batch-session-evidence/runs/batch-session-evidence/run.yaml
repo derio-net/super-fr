@@ -3,7 +3,7 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -244,8 +244,8 @@ steps:
           returned: '2026-12-26T09:44:22+00:00'
           outcome: done
   implement:
-    state: running
-    at: '2026-12-26T12:08:29+00:00'
+    state: done
+    at: '2026-12-26T14:00:36+00:00'
     members:
     - implement-phase
     - review-phase
@@ -315,7 +315,7 @@ steps:
         evidence:
           visual: none
       phase/1/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-26T12:08:29+00:00'
           ticket:
@@ -709,9 +709,20 @@ steps:
             - predecessor: 843317552db86baa2345cb56b9ca3b29a3633467ddd7e8b825f7a24f6726c579
               event: claim
               results: {}
+            receipt: 810e166c2269f196b19d20bf79823bce7511e93aa2209dff4b9d2639b7cb7d4d
+            results:
+              journal:plan: e59d19edfbeead51ce03f6982c403eb2b26ef03147ec1517e40c59ba8b3f3b4c
           agent: PhaseReviewRunnable
           harness: omp
+          model: anthropic/claude-opus-5-6
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
+          returned: '2026-12-26T14:00:35+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-1
+          reviewer: PhaseReviewRunnable
+          visual: none
+          findings: se-review-1,se-review-2,se-review-3,se-review-4,se-review-5,se-review-6,se-review-7,se-review-8,se-review-9,se-review-10,se-review-11,se-review-12,se-review-13,se-review-14,se-review-15,se-review-16,se-review-17,se-review-18
   journal-check:
     state: pending
   lens-review:
