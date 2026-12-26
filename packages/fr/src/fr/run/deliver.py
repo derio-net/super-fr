@@ -218,6 +218,21 @@ def after_merge_carrier(state: RunState) -> str:
     return "the plan's ops.yaml"
 
 
+def _create_command(state: RunState, title: str, body: str) -> str:
+    """The `fr pr create` line a refusal prints. A ticketed delivery needs its ticket and
+    revision too (gh#2263): named as placeholders for the brief the caller holds, never
+    filled in, because the open attempt may be a later one than the caller's."""
+    from fr.run import units
+
+    command = f"fr pr create --title {title} --body-file {body}"
+    record = state.steps.get("deliver")
+    keys = units.unit_keys(record) if record is not None else ()
+    if record is not None and any(a.ticket for k in keys for a in units.attempts(record, k)):
+        command += " --ticket <ticket> --revision <revision>"
+        return f"`{command}` (both from `unit` in your `deliver` brief)"
+    return f"`{command}`"
+
+
 def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> None:
     """Under `git.pr: ask` (spec 2026-11-04-repo-feature-settings R12), `deliver`
     accepts only the PR `fr pr create` opened: the one the cursor recorded."""
@@ -234,8 +249,9 @@ def deliver_pr_ask_gate(repo_root: Path, state: RunState, pr: str | None) -> Non
             (
                 Say(
                     "refused: under `git.pr: ask` deliver accepts only a PR `fr pr create` opened, "
-                    "and this run's cursor records none. Open it with `fr pr create --title <t> "
-                    "--body-file <f>` (it asks the operator first), then resolve again",
+                    "and this run's cursor records none. Open it with "
+                    f"{_create_command(state, '<t>', '<f>')} (it asks the operator first), "
+                    "then resolve again",
                     markup=False,
                     soft_wrap=True,
                 ),
@@ -348,12 +364,12 @@ def deliver_pr_gate(repo_root: Path, state: RunState, pr: str | None, warn: Warn
             live = client.pr_body(ref, cwd=repo_root)
     except FORGE_ERRORS as e:
         # R12: fr's skills open every PR through `fr pr create` (always a draft).
-        create = f"fr pr create --title <title> --body-file {rel}"
+        create = _create_command(state, "<title>", str(rel))
         raise RunRefusal(
             (
                 Say(
                     f"refused: cannot read the PR {ref!r} ({e}). fr rendered its body to {rel}: "
-                    f"open the PR with `{create}`, record its url (`emitted: "
+                    f"open the PR with {create}, record its url (`emitted: "
                     "{pr: <url>}` in the record, or `--emitted pr=<url>`), and resolve again",
                     markup=False,
                     soft_wrap=True,

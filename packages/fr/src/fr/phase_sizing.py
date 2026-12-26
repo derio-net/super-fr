@@ -130,6 +130,24 @@ def next_split_id(entries: Iterable[JournalEntry], plan: str | Sequence[str], nu
     return base if not taken else f"{base}-{max(taken) + 1}"
 
 
+def misnamed_ids(
+    entries: Iterable[JournalEntry],
+    prefix: Literal["phase-split", "tier"],
+    plan: str | Sequence[str],
+    number: int,
+) -> list[str]:
+    """The *prefix* decisions for phase *number* that name something other than *plan*:
+    what an author who guessed the plan's id wrote (gh#2265)."""
+    tail = rf"-p{number}(?:-[1-9][0-9]*)?$"
+    written = re.compile(rf"^{prefix}-.+{tail}")
+    ours = re.compile(rf"^{prefix}-{_any(plan)}{tail}")
+    return [
+        e.id
+        for e in entries
+        if e.kind == "decision" and written.match(e.id) and not ours.match(e.id)
+    ]
+
+
 def _row_asks(matrix: Matrix, spec_ref: str) -> dict[str, frozenset[str]]:
     out: dict[str, frozenset[str]] = {}
     for row in matrix.rows:
