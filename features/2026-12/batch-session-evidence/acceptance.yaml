@@ -32,9 +32,14 @@ rows:
       is recorded with a note that fr could not verify it
     origin:
     - spec:2026-12-batch-session-evidence#R3
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_unread_operator_claim.py#test_a_resolution_as_the_operator_is_refused_where_the_session_is_unread
+      - super-fr:tests/unit/test_unread_operator_claim.py#test_a_record_that_closes_or_narrows_as_the_operator_is_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_session_evidence
+    status: ci
+    notes: Built in phase 1 and reviewed, on every harness fr cannot read
     scenario: tests/scenarios/session-evidence.sh
   - id: tests-log-shows-a-pass
     capability: A test log counts only when it shows a finished, passing run
