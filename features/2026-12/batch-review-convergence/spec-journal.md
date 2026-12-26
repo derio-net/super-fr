@@ -326,3 +326,6 @@ s19: a resumed reviewer could have written the fix it then checks (R12 now asks 
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-review-convergence--review-convergence-p2 created=2026-12-26T18:16:01+00:00 -->
 ### phase-split-2026-12-batch-review-convergence--review-convergence-p2 · decision · ask: a finding keeps its identity across a reissue (super-fr#2262), apart from the fix check (super-fr#2261)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-review-convergence--review-convergence-p1 created=2026-12-26T18:16:29+00:00 -->
+### tier-2026-12-batch-review-convergence--review-convergence-p1 · decision · it changes the gate every review of every run passes, and migrates the run cursor
