@@ -1,0 +1,7 @@
+schema_version: 14
+run: 2026-12-batch-session-evidence
+step: deliver
+ticket: dfc67fc91d8d10e67b80490d8a084ecfe8f96f6087f0ae3eee934dc4ff10151d
+outcome: done
+emitted: {pr: https://github.com/derio-net/super-fr/pull/2260}
+evidence: {tests: ci, walk: /Users/idermitzakis/.cache/fr/walks/2026-12-batch-session-evidence/20261226T153447Z.log}
