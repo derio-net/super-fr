@@ -209,8 +209,9 @@ def _init_default(root: Path) -> str:
 def _has_tracking_refs(root: Path, remote: str) -> bool:
     """Whether anything was fetched from *remote*. git lists no ref it cannot read and still
     exits 0, so a ref file it did not list refuses: that remote is not "never fetched"."""
+    prefix = f"refs/remotes/{remote}/"  # below it, names anyone may have pushed
     done = git_answer(
-        root, "for-each-ref", "--count=1", "--format=%(refname)", f"refs/remotes/{remote}/"
+        root, "for-each-ref", "--count=1", "--format=%(refname)", prefix, errors="surrogateescape"
     )
     if done.returncode != 0:
         raise SettingsError(

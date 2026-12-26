@@ -438,7 +438,9 @@ def broken_tracking_refs(root: Path, remote: str) -> list[Path] | GitRefusal:
     if common.returncode != 0:
         return _git_failed(common, "rev-parse --git-common-dir")
     prefix = f"refs/remotes/{remote}/"
-    listed = git_answer(root, "for-each-ref", "--format=%(refname)", prefix)
+    listed = git_answer(  # names anyone may have pushed, decoded as the directory walk does
+        root, "for-each-ref", "--format=%(refname)", prefix, errors="surrogateescape"
+    )
     if listed.returncode != 0:
         return _git_failed(listed, f"for-each-ref {prefix}")
     base = (root / common.stdout.strip()).resolve()

@@ -234,6 +234,30 @@ def test_a_usual_clones_broken_main_is_named_with_its_remedy(asking: Path) -> No
 
 
 @pytest.mark.parametrize("asking", ["repo"], indirect=True)
+@pytest.mark.parametrize("name", [b"a-caf\xe9", b"z-caf\xe9"], ids=["first", "last"])
+def test_a_branch_name_that_is_not_utf8_is_no_crash(asking: Path, name: bytes) -> None:
+    """Review d-r19: anyone may push one, to a repo whose default is not `main` too."""
+    git(asking, "update-ref", "refs/remotes/origin/master", "refs/remotes/origin/main")
+    git(asking, "remote", "set-head", "origin", "-d")
+    git(asking, "update-ref", "-d", "refs/remotes/origin/main")
+    git(asking, "pack-refs", "--all")
+    sha = git(asking, "rev-parse", "refs/remotes/origin/master").strip().encode()
+    packed = asking / ".git" / "packed-refs"
+    head, *refs = packed.read_bytes().splitlines()
+    refs = [r for r in refs if not r.startswith(b"^")]
+    refs.append(sha + b" refs/remotes/origin/" + name)
+    packed.write_bytes(b"\n".join([head, *sorted(refs, key=lambda r: r[41:]), b""]))
+    assert (
+        name
+        in subprocess.run(
+            ["git", "for-each-ref"], cwd=asking, check=True, capture_output=True
+        ).stdout
+    )
+    found = load_settings(asking)
+    assert (found.ref, found.settings.git.push) == ("refs/remotes/origin/master", "ask")
+
+
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
 def test_what_is_no_ref_or_no_candidate_refuses_nothing(asking: Path) -> None:
     """A file manager's file, and a broken branch that could not be the default."""
     remote = asking / ".git/refs/remotes/origin"
