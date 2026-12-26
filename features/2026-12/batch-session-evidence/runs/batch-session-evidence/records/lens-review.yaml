@@ -1,0 +1,67 @@
+schema_version: 14
+run: 2026-12-batch-session-evidence
+step: lens-review
+ticket: 590d0e0aa9a97f0b65eb7d80842bef963728226b050bf4470d8d89947e375573
+outcome: done
+journal:
+  - {kind: finding, id: se-lens-1, global: true, review_scope: in, title: "01-fr-goal.md says fr reads the session for three things, but it also checks screenshots, the walk and a phase holder's test log", body: "Round 1, docs-accuracy."}
+  - {kind: finding, id: se-lens-2, global: true, review_scope: in, title: "01-fr-goal.md advises \"Fix the finding instead\" for every refused claim, which fits neither an out-of-scope finding, a narrowing nor a lowered exit", body: "Round 1, docs-accuracy."}
+  - {kind: finding, id: se-lens-3, global: true, review_scope: in, title: "docs/epics.md and the fr-wayfinding skill still describe an `advisory` notice this change removed", body: "Round 1, docs-accuracy."}
+  - {kind: finding, id: se-lens-4, global: true, review_scope: out, title: "docs/omp.md says a typed message counts as the answer without `ask`, but push and PR approvals and Grow or Hand off refuse it", body: "Round 1, docs-accuracy."}
+  - {kind: finding, id: se-lens-5, global: true, review_scope: out, title: "01-fr-goal.md quotes fr-goal.yaml without saying that the excerpt is shortened", body: "Round 1, docs-accuracy."}
+  - {kind: finding, id: se-lens-6, global: true, review_scope: in, title: "On Claude Code the refusal of an unread claim names neither ~/.claude/projects nor a missing session id", body: "Round 1, errors. run/observed.py why_unobservable."}
+  - {kind: finding, id: se-lens-7, global: true, review_scope: in, title: "A failed pytest log with no recorded exit is refused quoting only the FAILURES heading, not the summary with the count", body: "Round 1, errors. run/evidence/suite_end.py."}
+  - {kind: finding, id: se-lens-8, global: true, review_scope: in, title: "The reserved exit-id refusal names the wrong writer for exit-baseline and never says to use another id", body: "Round 1, errors. record/apply.py."}
+  - {kind: finding, id: se-lens-9, global: true, review_scope: in, title: "A fenced yaml block in `fr verification set --reason` is read by `deliver` instead of fr's own block", body: "Round 1, security. verification/baseline.py."}
+  - {kind: finding, id: se-lens-10, global: true, review_scope: in, title: "The shape file and the reserved-id refusal say only `fr verification set` writes these ids, but fr writes exit-baseline itself", body: "Round 1, security."}
+  - {kind: finding, id: se-lens-11, global: true, review_scope: in, title: "No test has a passing run followed by a collect-only or empty run", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-12, global: true, review_scope: in, title: "No test log counts a pytest error", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-13, global: true, review_scope: in, title: "The unittest cases miss Python 3.14's `NO TESTS RAN` and a failed run followed by a passing one", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-14, global: true, review_scope: in, title: "No test covers a failing last run after a PASSES section", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-15, global: true, review_scope: in, title: "The quoted-run counter is not pinned for one captured test that prints two failing logs in a row", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-16, global: true, review_scope: in, title: "No test claims an owed entry as the operator on an unread session", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-17, global: true, review_scope: in, title: "Four R3a messages have no test for the readable-session sentence and the way forward", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-18, global: true, review_scope: in, title: "The omp `store` argument is tested only for a main session, not for a subagent", body: "Round 1, tests."}
+  - {kind: finding, id: se-lens-19, global: true, review_scope: in, title: "The exit ids are reserved for decisions only, so a discovery named exit-baseline turns the lowered-exit guard off", body: "Round 2, security. record/apply.py."}
+  - {kind: finding, id: se-lens-20, global: true, review_scope: in, title: "The moved-store text says to unset the variable and run again, which has no effect where each command gets a new shell", body: "Round 2, errors. run/telemetry.py and run/provenance.py."}
+  - {kind: finding, id: se-lens-21, global: true, review_scope: in, title: "fr docs check fails: fr-brainstorming-and-plan.md covers the edited fr-wayfinding skill", body: "Round 2, docs-accuracy."}
+  - {kind: finding, id: se-lens-22, global: true, review_scope: in, title: "01-fr-goal.md says to reopen every finding the run owes before fixing it, though only one filed out of scope needs that", body: "Round 2, docs-accuracy."}
+  - {kind: finding, id: se-lens-23, global: true, review_scope: in, title: "No test pins that a FAILURES or ERRORS heading refuses a log", body: "Round 2, tests."}
+  - {kind: finding, id: se-lens-24, global: true, review_scope: in, title: "The printed `unset X; <this command>` is denied by fr's shell guard when the command leads with `cd <worktree>`", body: "Round 3, errors. Brought in by the fix of se-lens-20."}
+  - {kind: finding, id: se-lens-25, global: true, review_scope: in, title: "01-fr-goal.md leaves out omp's XDG_DATA_HOME and PI_CONFIG_DIR", body: "Round 3, docs-accuracy."}
+  - {kind: finding, id: se-lens-26, global: true, review_scope: in, title: "01-fr-goal.md leaves out omp's OMP_PROFILE, PI_PROFILE and PI_CODING_AGENT_SESSION_DIR", body: "Round 4, docs-accuracy."}
+  - {kind: finding, id: se-lens-27, global: true, review_scope: in, title: "The refusal of a pasted journal header says to indent the line, but the unverified note strips that indent, so a second operator entry is written", body: "Round 4, errors. record/apply.py. The refusal came in round 3, for a weakness the security lens mentioned."}
+  - {kind: finding, id: se-lens-28, global: true, review_scope: in, title: "Gate decisions skip the pasted-header check, so a --no-questions reason can write an exit-change entry decided by the operator", body: "Round 4, errors. run/provenance.py."}
+  - {kind: finding, id: se-lens-29, global: true, review_scope: in, title: "No test covers the gate reason as a writer of a pasted journal header", body: "Round 4, tests."}
+  - {kind: review, id: lens-review-1, global: true, title: "Lens review: 29 findings over four rounds, all fixed; none in the fifth", body: "The four lenses docs-accuracy, errors, security and tests, started together in one `task` call each round: 18 findings, 5, 2, 4, then none. A finding l-<lens>-r<k> of an earlier round is se-lens-<k> here, because fr matches reviewer ids with the last round only. Two weaknesses the security lens mentioned without raising were closed too: a session id that is a path or a pattern, and a pasted journal header read back as an entry."}
+resolves:
+  - {id: se-lens-1, state: fixed, body: "The page names every use."}
+  - {id: se-lens-2, state: fixed, body: "The page has one way forward per case."}
+  - {id: se-lens-3, state: fixed, body: "Both say that the entry itself notes an unverified answer."}
+  - {id: se-lens-4, state: fixed, body: "The page names the exceptions. Fixed here because the brief asks for small findings to be fixed in this PR."}
+  - {id: se-lens-5, state: fixed, body: "The page says that the excerpt is shortened. Fixed here for the same reason."}
+  - {id: se-lens-6, state: fixed, body: "The reason names the place, or the unset session id. The captured gate notice follows."}
+  - {id: se-lens-7, state: fixed, body: "The refusal quotes the summary where the log has one."}
+  - {id: se-lens-8, state: fixed, body: "The text names the writer per id and says to use another id."}
+  - {id: se-lens-9, state: fixed, body: "fr reads the last block, which is its own. Test test_a_yaml_block_in_the_reason_is_not_read_as_frs_own."}
+  - {id: se-lens-10, state: fixed, body: "Both name fr's own write at the spec review."}
+  - {id: se-lens-11, state: fixed, body: "Cases added in test_killed_suite.py."}
+  - {id: se-lens-12, state: fixed, body: "Cases an-error and an-error-then-passed, and a heading case."}
+  - {id: se-lens-13, state: fixed, body: "Cases added in test_killed_suite.py."}
+  - {id: se-lens-14, state: fixed, body: "Case added in test_killed_suite.py."}
+  - {id: se-lens-15, state: fixed, body: "Case added in test_killed_suite.py."}
+  - {id: se-lens-16, state: fixed, body: "Test added in test_unread_operator_claim.py."}
+  - {id: se-lens-17, state: fixed, body: "Tests added in test_unread_operator_claim.py."}
+  - {id: se-lens-18, state: fixed, body: "Test test_a_store_argument_is_read_from_an_omp_subagent_up_to_the_main_session."}
+  - {id: se-lens-19, state: fixed, body: "Every kind of entry is refused. Test test_a_hand_written_exit_record_is_refused."}
+  - {id: se-lens-20, state: fixed, body: "The text puts the removal on the call itself, `env -u X fr`."}
+  - {id: se-lens-21, state: fixed, body: "The page is stamped in the docs review file; the check passes."}
+  - {id: se-lens-22, state: fixed, body: "Reworded: fix it, and reopen first only if it was filed out of scope."}
+  - {id: se-lens-23, state: fixed, body: "Cases failures-heading-then-passed and errors-heading-then-passed."}
+  - {id: se-lens-24, state: fixed, body: "`env -u X fr` works after a leading cd. The fourth round ran it through the real guard."}
+  - {id: se-lens-25, state: fixed, body: "Both are on the page's list."}
+  - {id: se-lens-26, state: fixed, body: "All three are on the page's list, with the flags --profile and --session-dir."}
+  - {id: se-lens-27, state: fixed, body: "The refusal is gone: JournalEntry indents such a line itself, and the note keeps the indent. Test test_a_pasted_entry_that_opens_an_unverified_decision_stays_text."}
+  - {id: se-lens-28, state: fixed, body: "Fixed at the same place, for every writer of an entry."}
+  - {id: se-lens-29, state: fixed, body: "Test test_a_pasted_entry_in_a_gate_reason_stays_text."}
+evidence: {review: lens-review-1, reviewer: "docs-accuracy=LensDocsFive,errors=LensErrorsFive,security=LensSecurityFive,tests=LensTestsFive"}
