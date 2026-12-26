@@ -182,7 +182,7 @@ class DriverState(Protocol):
     _ledger_rows: dict[tuple[str, str, str], LedgerRead]
     _push_logs: dict[tuple[str, str], PushLog]  # per pass: (repo, branch) -> its push log
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
-    _merged_prs: dict[tuple[str, int], tuple[str, str]]  # (repo, PR) -> merged head, merge
+    _merged_prs: dict[tuple[str, int], tuple[str, str, str]]  # (repo, PR) -> head, merge, branch
     _patch_ids: dict[str, PatchIdOf]
     _fetched: set[str]
     _fetch_failed: dict[str, Any]

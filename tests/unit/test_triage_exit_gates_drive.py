@@ -232,14 +232,14 @@ LANDED = "1" * 40
 world's clone is a fake, so the landing is given; `test_triage_landing_drive.py` finds it."""
 
 
-def landed_at(commit: str = LANDED) -> Any:
+def landed_at(commit: str = LANDED, branch: str = "") -> Any:
     from fr.triage.baseline import Baseline
     from fr.triage.model import BaselineRecord
 
     record = BaselineRecord(repo=REPO, pr=1, head="h" * 40, merge_commit="m" * 40,
                             merged_at="2026-12-20T10:00:00Z", placement="quiet", commit=commit,
                             feature="2026-12-x", run="r1")  # fmt: skip
-    return Baseline(record)
+    return Baseline(record, branch)
 
 
 @pytest.fixture(name="gworld")
@@ -249,7 +249,9 @@ def gworld_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> GatedWorl
     from fr.triage.wave_driver_landing import LandingMixin
 
     w = GatedWorld()
-    monkeypatch.setattr(LandingMixin, "_landing", lambda *a, **k: landed_at())
+    monkeypatch.setattr(
+        LandingMixin, "_landing", lambda self, f, j, c, pr: landed_at(branch=pr.head_ref)
+    )
 
     def _recollect(scope: Any, target: Path, **_: Any) -> None:
         (target / "facts.json").write_text(json.dumps(w.facts().to_json()), "utf-8")

@@ -97,7 +97,7 @@ def _found(monkeypatch: pytest.MonkeyPatch) -> None:
     def landing(self: Any, facts: Any, judgements: Any, checkout: Any, pr: Any) -> Baseline:
         record = landed_at().record.model_copy(update={"pr": pr.number})
         self._found_baselines[pr.repo, pr.number] = record
-        return Baseline(record)
+        return Baseline(record, pr.head_ref)
 
     monkeypatch.setattr(LandingMixin, "_landing", landing)
 

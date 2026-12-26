@@ -51,8 +51,10 @@ def _judgements(tmp_path: Path) -> Path:
 
 
 def _read(route: str, driver: LandingDriver, facts: Any, judgements: Any, pr: Any) -> Any:
+    """*pr* through route *route*: a batch's, whose branch is the batch's own, or the loose
+    route, whose `LooseLedger` carries the gated copy's head branch."""
     if route == "batch":
-        return SnapshotMixin._gated_rows(driver, facts, judgements, pr, pr.head_ref, "b1")  # type: ignore[arg-type]
+        return SnapshotMixin._gated_rows(driver, facts, judgements, pr, BRANCH, "b1")  # type: ignore[arg-type]
     from fr.commands import triage_drive_loose
 
     loose = LooseLedger(pr.repo, pr.number, pr.head_ref, GateLedger(pr.number, frozenset()))
@@ -269,3 +271,40 @@ def test_the_merge_time_is_the_gated_copys_when_another_copy_lacks_it(
     read = _read(route, driver, facts, load_judgements(_judgements(tmp_path)), first)
 
     assert isinstance(read, LedgerRead) and read.rows == LIVE, read
+
+
+# --- review p1-r24: the REST client's gated copy names no head branch -----------------------
+
+
+@ROUTES
+def test_a_gated_copy_with_no_head_branch_still_finds_the_landing(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """`list_merged_prs_by_label` under `forge.api: rest` answers `headRefName: ""`: the branch
+    is `pr_view`'s."""
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    gated = pr.model_copy(update={"head_ref": ""})
+    facts = facts_of(gated, linked=(pr.model_copy(update={"labels": None}),))
+    forge = SandboxForge(quiet.root, "origin/fr", {9: {**MERGED, "head_ref": BRANCH}})
+    driver = LandingDriver(checkout, forge, tmp_path)
+
+    read = _read(route, driver, facts, load_judgements(_judgements(tmp_path)), gated)
+
+    assert isinstance(read, LedgerRead) and read.rows == LIVE, (read, driver.reported)
+    (found,) = driver._found_baselines.values()
+    assert found.commit == checkout.rev_parse("origin/fr") and found.reason is None
+
+
+@ROUTES
+def test_no_head_branch_anywhere_is_a_reason_that_may_pass(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    checkout = quiet_feature(quiet)
+    gated = merged_pr(9, "", merged_after(quiet.root, "origin/fr"))
+    driver = LandingDriver(checkout, SandboxForge(quiet.root, "origin/fr", {9: MERGED}), tmp_path)
+
+    got = _read(route, driver, facts_of(gated), load_judgements(_judgements(tmp_path)), gated)
+
+    assert isinstance(got, Unknown) and got.record is None, got
+    assert driver._found_baselines == {}

@@ -39,7 +39,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     ("wave_driver_landing.py", "LandingMixin._keep_baselines", "gated_prs"): (
         "means the gate-labelled merged set: another copy of a PR has no labels"
     ),
-    ("wave_driver_landing.py", "_gated_copy", "gated_prs"): (
+    ("wave_driver_landing.py", "_merged_at", "gated_prs"): (
         "the gate-labelled copy carries the forge's merge time an issue's or a judgement's may lack"
     ),
     ("batch.py", "dependency_labels", "gated_prs"): "means the gate-labelled merged set",

@@ -78,8 +78,8 @@ def _read(
         landing = driver._landing(facts, judgements, checkout, pr)
         if isinstance(landing, Unknown):
             return landing
-        return gated_rows_at(
-            checkout, tip, loose.head_ref, pr=loose.number, repo=repo, texts=texts,
+        return gated_rows_at(  # the branch `pr_view` names: the gated copy may name none
+            checkout, tip, landing.branch, pr=loose.number, repo=repo, texts=texts,
             blockers=True, baseline=landing,
         )  # fmt: skip
     except TriageError as exc:

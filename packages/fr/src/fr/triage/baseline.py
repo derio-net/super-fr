@@ -49,6 +49,8 @@ class Baseline:
     """A merged PR's landing baseline: the record of where its run was read."""
 
     record: BaselineRecord
+    branch: str = ""
+    """The PR's head branch as the forge names it now, which its run cursor names: never kept."""
 
     @property
     def commit(self) -> str:
@@ -236,7 +238,7 @@ def _checked(
             f"the kept baseline names feature {kept.feature} and run {kept.run}, but "
             f"{kept.commit[:12]} holds {read[0]} and {read[1]}"
         )
-    return Baseline(kept)
+    return Baseline(kept, pr.branch)
 
 
 def find_baseline(
@@ -251,8 +253,10 @@ def find_baseline(
     else under `repo` the merge commit, and under quiet and stealth the commit that *log*,
     the push log of `log_source(view)`, says the placement branch was at when the PR merged.
     *log* is asked only when no record is kept."""
-    if not pr.head or not pr.merge_commit:
-        return Unknown(f"the forge names no merged head or merge commit of PR #{pr.number}")
+    if not pr.head or not pr.merge_commit or not pr.branch:
+        return Unknown(
+            f"the forge names no merged head, merge commit or head branch of PR #{pr.number}"
+        )
     if kept is not None:
         return _checked(checkout, view, pr, kept)
     if pr.merged_at is None:
@@ -288,4 +292,4 @@ def find_baseline(
         kept_reason = record(None, reason=read.why) if read.final else None
         return Unknown(read.why, kept_reason, runs=read.runs)
     feature, run = read
-    return Baseline(record(commit, feature, run))
+    return Baseline(record(commit, feature, run), pr.branch)

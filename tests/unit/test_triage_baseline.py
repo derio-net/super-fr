@@ -188,12 +188,12 @@ def test_a_kept_record_is_used_with_no_forge_read(quiet: Product) -> None:
 
     got = find_baseline(checkout, checkout.view(), _pr(_stamp(5)), kept=kept, log=_never)
 
-    assert got == Baseline(kept)
+    assert got == Baseline(kept, BRANCH)
     # the same instant in another offset is the same merge time
     again = find_baseline(
         checkout, checkout.view(), _pr("2026-12-20T11:05:00+01:00"), kept=kept, log=_never
     )
-    assert again == Baseline(kept)
+    assert again == Baseline(kept, BRANCH)
     told = _kept(None, feature=None, run=None, reason="the branch did not exist")
     got = find_baseline(checkout, checkout.view(), _pr(_stamp(5)), kept=told, log=_never)
     assert got == Unknown("the branch did not exist")
