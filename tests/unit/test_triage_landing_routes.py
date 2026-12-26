@@ -214,3 +214,19 @@ def test_a_formerly_that_matches_two_features_reads_nothing_and_says_so(
 
     assert got is None
     assert len(again.reported) == 1 and "cannot be told" in again.reported[0]
+
+
+def test_under_stealth_a_failed_read_names_the_walker_alone(
+    stealthy: Product, tmp_path: Path
+) -> None:
+    """Review p1-r20: a stealth target's forge takes no pass, also when the read failed."""
+    checkout = quiet_feature(stealthy)
+    tracking = checkout.view().repo
+    pr = merged_pr(9, BRANCH, merged_after(tracking, "refs/remotes/origin/main"))
+    forge = SandboxForge(tracking, "refs/remotes/origin/main", {9: GhError("HTTP 502")})
+
+    got = LandingDriver(checkout, forge, tmp_path)._landing(
+        facts_of(pr), load_judgements(_judgements(tmp_path)), checkout, pr
+    )
+
+    assert isinstance(got, Unknown) and "HTTP 502" in got.why and got.by_hand is False

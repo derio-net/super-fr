@@ -429,3 +429,15 @@ def test_the_only_run_on_the_branch_is_the_prs_unless_it_records_another(
     assert landed_run([{**one, "pr": OURS}], BRANCH, "t/t", 9) == "r1"
     assert landed_run([{**one, "pr": THEIRS}], BRANCH, "t/t", 9).final  # type: ignore[union-attr]
     assert landed_run([], BRANCH, "t/t", 9).final  # type: ignore[union-attr]
+
+
+def test_a_pr_a_step_emitted_is_the_runs_too() -> None:
+    """Review p1-r19: the deliver step records the PR in `steps.<step>.emitted.pr`."""
+    from fr.triage.baseline import Cannot, landed_run
+
+    def run(rid: str, pr: str) -> dict[str, object]:
+        return {"run": rid, "branch": BRANCH, "steps": {"deliver": {"emitted": {"pr": pr}}}}
+
+    assert landed_run([run("r1", THEIRS), run("r2", OURS)], BRANCH, "t/t", 9) == "r2"
+    other = landed_run([run("r1", THEIRS)], BRANCH, "t/t", 9)
+    assert isinstance(other, Cannot) and other.final

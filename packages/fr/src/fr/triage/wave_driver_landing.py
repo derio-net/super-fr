@@ -48,21 +48,23 @@ class LandingMixin(DriverState):
                     None)  # fmt: skip
         try:
             view = view_of(checkout)
+        except TriageError as exc:
+            return Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
+        by_hand = view.placement != paths.STEALTH  # a stealth target's forge takes no pass
+        try:
             head, merge = self._merged_of(facts, pr)
             landed = LandedPr(pr.repo, pr.number, pr.head_ref, head, merge, pr.merged_at)
             got = find_baseline(
                 checkout, view, landed, kept=kept, log=lambda: self._push_log(facts, pr.repo, view)
             )
         except (TriageError, SettingsError) as exc:  # a `GitError` is a `TriageError`
-            return Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
+            got = Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
         except FORGE_ERRORS as exc:
-            return Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
+            got = Unknown(f"what PR #{pr.number} merged cannot be read ({exc})")
         found = got.record if kept is None else None
         if found is not None:
             self._found_baselines[pr.repo, pr.number] = found
-        if isinstance(got, Unknown) and view.placement == paths.STEALTH:
-            got = replace(got, by_hand=False)  # a stealth target's forge takes no pass
-        return got
+        return got if isinstance(got, Baseline) else replace(got, by_hand=by_hand)
 
     def _merged_of(self, facts: Facts, pr: PullRequest) -> tuple[str, str]:
         """`(merged head, merge commit)` of merged *pr*, read once in the process: neither

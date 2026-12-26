@@ -135,20 +135,23 @@ def _names_pr(recorded: object, repo: str, number: int) -> bool:
 
 def landed_run(docs: Iterable[object], branch: str, repo: str, number: int) -> str | Cannot:
     """The run that delivered PR *repo*#*number*, among the run cursors *docs* (parsed, live
-    and archived): the one whose cursor records this PR; when none does, the only run on
-    *branch*, if it records no other PR. Anything else cannot be told (final: the cursors are
-    read at a commit, which never changes)."""
+    and archived): the one whose cursor records this PR, in its `pr` or in what a step emitted
+    as `pr`; when none does, the only run on *branch*, if it records no other PR. Anything else
+    cannot be told (final: the cursors are read at a commit, which never changes)."""
+    from fr.artifacts.emitted import emitted_in
+
     runs: dict[str, list[object]] = {}
     for doc in docs:
         if isinstance(doc, dict) and doc.get("branch") == branch and doc.get("run"):
-            runs.setdefault(str(doc["run"]), []).append(doc.get("pr"))
+            recorded = [p for p in (doc.get("pr"), *emitted_in(doc, "pr")) if p is not None]
+            runs.setdefault(str(doc["run"]), []).extend(recorded)
     ours = sorted(r for r, prs in runs.items() if any(_names_pr(p, repo, number) for p in prs))
     if len(ours) == 1:
         return ours[0]
     names = tuple(sorted(runs))
     if ours:
         return Cannot(f"more than one run on branch {branch} records PR #{number}", True, names)
-    if len(runs) == 1 and all(p is None for p in next(iter(runs.values()))):
+    if len(runs) == 1 and not next(iter(runs.values())):
         return names[0]
     if not runs:
         return Cannot(f"no run cursor names branch {branch}", True)
