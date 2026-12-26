@@ -100,3 +100,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r1-resolved · finding [fixed] · resolves d-r1: A killed or briefly missing git reads as no origin, and the answer is cached
 
 8c58512e28: only git's own not-found answer means no origin; anything else raises and is not cached.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-26T17:59:23+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: A version-1 profiles.yaml on an unprotected fr-config lifts the checks
+
+8c58512e28: only a version-2 or later file of the configuration space counts, so an older one never lifts the checks.
