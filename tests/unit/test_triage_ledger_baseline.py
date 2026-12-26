@@ -203,3 +203,48 @@ def test_a_cursor_read_at_the_landing_ignores_the_tip(quiet: Product) -> None:
 
     assert [d["steps"]["brainstorm"]["emitted"]["spec"] for _, d in docs] == [SPEC]  # type: ignore[index]
     assert yaml.safe_load(docs[0][0])["run"] == "r1"
+
+
+def test_a_landing_in_the_old_layout_is_read_through_formerly_at_a_clean_tip(
+    quiet: Product,
+) -> None:
+    from tests.unit.clean_product import to_clean
+
+    checkout, baseline = _landed(quiet)
+    at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    to_clean(quiet)
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert landed == at_landing
+
+
+def test_a_branch_used_again_reads_the_feature_that_landed_not_the_later_one(
+    quiet: Product,
+) -> None:
+    from tests.unit.clean_product import to_clean
+
+    checkout, baseline = _landed(quiet)
+    at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    to_clean(quiet)
+    first = quiet.feature_root("a")
+    (first / "after-merge").mkdir(exist_ok=True)
+    (first / "after-merge" / "merged.yaml").write_text(f"- merged: {'m' * 40}\n  pr: 9\n")
+    quiet.fr_commit("a", "chore(fr): a merged")
+    base = checkout.rev_parse("origin/main")
+    quiet._book("a", base, None)  # a later feature claims `feat/a` again
+    second = quiet.feature_root("a")
+    assert second != first
+    steps = {"brainstorm": StepRecord(state="done", emitted={"spec": SPEC})}
+    state = RunState(run="r2", workflow="fr-goal@1", branch=BRANCH,
+                     started="2026-12-21T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
+    (second / "runs").mkdir(parents=True, exist_ok=True)
+    (second / "runs" / "r2.yaml").write_text(dump_run_state(state))
+    _push(quiet, "chore(fr): feat/a again")
+
+    today = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert today.run != "r1"  # with no baseline the tip's feature of `feat/a` is the later one
+    assert landed == at_landing and landed.run == "r1"
