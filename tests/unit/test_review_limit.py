@@ -120,6 +120,7 @@ def _what_follows(flow: Flow, monkeypatch, marked: list[str]) -> None:
     from fr.archive_followups import file_open_ends, open_ends, write_back
     from fr.record.pr_body import HEADING_KNOWN_DEFECTS, render_pr_body, unaccounted
     from fr.run import deliver
+    from fr.run.closeout import archive_issue_args, closeout_brief
 
     from tests.unit.fakes import FakeGhClient
     from tests.unit.lens_review_support import PLAN
@@ -141,6 +142,12 @@ def _what_follows(flow: Flow, monkeypatch, marked: list[str]) -> None:
         assert out.exit_code == 0, out.output
         _the_ops_gate_reads_the_checked_commit(flow)
     state = load_run_state(flow.repo, flow.run)
+    qids = [f"{scope}/{slug}/{fid}" for fid in marked]
+    assert archive_issue_args(flow.repo, state) == ["--issues", ",".join(qids)]
+    if flow.kind == "debug":
+        assert f"fr archive --branch b --issues {','.join(qids)}" in closeout_brief(
+            flow.repo, state
+        )
     assert [x for x in unaccounted(flow.repo, state, None) if x.kind == "finding"] == []
     deliver.deliver_run_leftovers_gate(flow.repo, state)
     deliver.deliver_leftovers_gate(flow.repo, state)

@@ -26,6 +26,7 @@ from fr.journal.model import (
     journal_entries,
     spec_journal_slug,
 )
+from fr.run.debug_journal import debug_slug
 from fr.run.model import RunState
 from fr.services import ServicesError
 from fr.settings import ForgeQuietError, require_forge
@@ -654,8 +655,9 @@ def closeout_brief(repo_root: Path, state: RunState) -> str:
 
 
 def run_out_of_scope(repo_root: Path, state: RunState) -> list[tuple[str, str]]:
-    """`(qualified id, title)` of the run's out-of-scope findings, spec journal then plan
-    journal: the ids the close-out brief's `fr archive --issues` line names."""
+    """`(qualified id, title)` of the run's out-of-scope findings, spec journal, plan journal,
+    then the debug journal of a run with no plan: the ids the close-out brief's `fr archive
+    --issues` line names."""
     spec_path = _emitted(state, "spec")
     plan_path = _emitted(state, "plan")
     out: list[tuple[str, str]] = []
@@ -663,6 +665,8 @@ def run_out_of_scope(repo_root: Path, state: RunState) -> list[tuple[str, str]]:
         out += _out_of_scope_findings(repo_root, "spec", spec_journal_slug(Path(spec_path).stem))
     if plan_path:
         out += _out_of_scope_findings(repo_root, "plan", Path(plan_path).name)
+    if slug := debug_slug(state):
+        out += _out_of_scope_findings(repo_root, "debug", slug)
     return out
 
 
