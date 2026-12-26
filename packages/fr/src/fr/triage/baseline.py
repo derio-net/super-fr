@@ -347,7 +347,7 @@ class Evidence:
 class _Landed:
     """What a baseline's commit holds of the run, copied once into *root*, laid out as a `repo`
     checkout below the present artifact root; what its feature recorded after its merge is
-    below `root / AFTER` (none under `repo`)."""
+    below `root / AFTER / <scope>` (none under `repo`)."""
 
     root: Path
     spec: str | None
@@ -431,7 +431,7 @@ def _landed(
             for scope in ("spec", "plan"):
                 kind = journal_kinds(scope)[0]
                 found = view.ledger(kind, feature=baseline.feature, commit=commit)
-                write_below(root / AFTER / repo_rel(kind), found)
+                write_below(root / AFTER / scope, found)  # by scope: no artifact layout
         else:
             rels.append(repo_rel("acceptance-fragment"))
             olds = [o for r in rels if (o := paths.to_old_root(r)) is not None]
@@ -472,13 +472,13 @@ def _walks(view: ArtifactView, baseline: Baseline, landed: _Landed) -> dict[str,
 def _entries(landed: _Landed, scope: str, names: Iterable[str]) -> list[JournalEntry]:
     """The entries of the run's *scope* journals named *names*, live and archived, then what
     its feature recorded after its merge."""
-    from fr.journal.model import JournalParseError, journal_kinds, journal_read_rels, parse_journal
+    from fr.journal.model import JournalParseError, journal_read_rels, parse_journal
     from fr.triage.errors import TriageError
 
-    after = repo_rel(journal_kinds(scope)[0])
+    after = landed.root / AFTER / scope
     rels = [r.as_posix() for n in sorted(names) for r in journal_read_rels(scope, n)]  # type: ignore[arg-type]
     rels += [o for r in rels if (o := paths.to_old_root(r))]  # one not moved beside it (p2-r17)
-    rels += sorted(f"{AFTER}/{after}/{f.name}" for f in (landed.root / AFTER / after).glob("*"))
+    rels += sorted(f.relative_to(landed.root).as_posix() for f in after.glob("*"))
     entries: list[JournalEntry] = []
     for rel in rels:
         if (landed.root / rel).is_file():
