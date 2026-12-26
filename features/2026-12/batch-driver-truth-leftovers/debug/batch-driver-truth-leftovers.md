@@ -15,3 +15,8 @@ Refuted. #2253, #2250 and #2254 code 3 share one theme (an unread or unlooked-fo
 ### cause-settings · root-cause · load_settings, default_commit and read_at_default answer every GitUnavailableError as no settings
 
 fr.git raises one type for git missing and for git that did not answer (a timeout, an OSError). settings/load.py catches it as git unavailable: defaults. A failing rev-parse --git-dir for another reason than no repository reads as not a git repo too, and quiet._has_origin turns the same error into no quiet switch.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-ci-none created=2026-12-26T09:13:28+00:00 -->
+### cause-ci-none · root-cause · ci_none_at resolves the services in a copy of the default branch, leniently
+
+The copy is no git checkout, so its configuration space is always repo and fr-config is never asked. lenient=True plus a catch-all turns a broken declaration into not none, so _ci_unread, which already holds the queue with the cause, is never set.
