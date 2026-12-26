@@ -1,0 +1,2 @@
+bump: minor
+summary: "A repo can list who approves a merge (approvers: in .fr/triage.yaml), a gate's pass label needs fr's own comment, and a session working on a run can no longer merge or approve from its shell"
