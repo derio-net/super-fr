@@ -90,3 +90,8 @@ settings/load.py _has_tracking_refs trusts for-each-ref, which skips a ref it ca
 ### d-r8 · finding [open] (reviewer: out of scope) · A version-1 file under repo placement still trusts a guessed forge
 
 ci_none.py ci_is_none skips the any-forge check there (the CI answer has source legacy), so an unknown host with a real .gitlab-ci.yml still reads as ci none. Same on origin/main. The driver refuses the repo placement, so only the board and fr triage queue list show it.
+
+<!-- fr:journal kind=decision scope=debug id=fix-d-r8-here created=2026-12-26T17:48:10+00:00 decided_by=operator -->
+### fix-d-r8-here · decision · Fix d-r8 in this PR
+
+Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts a guessed forge) is outside the four issues; fix it here or file it? Answered: fix d-r8 in this PR.
