@@ -311,9 +311,8 @@ class Snapshot:
     # live labels in the driver, from facts on the board and `drive --plan`. A batch
     # with no verdict here is never approved.
     approvals: Mapping[str, ApprovalVerdict] = field(default_factory=dict)
-    # repo -> operator entry key -> its approval as a page judged it, in a repo with an
-    # `approvers:` list; the driver's pass settles its entries itself and leaves it empty.
-    operator_approvals: Mapping[str, Mapping[str, ApprovalVerdict]] = field(default_factory=dict)
+    operator_approvals: Mapping[str, Mapping[str, ApprovalVerdict]] = field(
+        default_factory=dict)  # repo -> entry key -> as a page judged it (`views`)  # fmt: skip
     # Each repo's default branch sha now, for the queue's foreign-move check (R14).
     bases: Mapping[str, str] = field(default_factory=dict)
     # Why this pass dispatches nothing at all (spec 2026-10-12-quota-pacing R7: "quota below
@@ -977,11 +976,9 @@ def queue_snapshot(
         base=snap.bases.get(repo, ""),
         slots=snap.queue_slots, default=snap.queue_defaults.get(repo, ""),
         conflicts=snap.queue_conflicts, trials=snap.queue_trials, eligible=eligible,
-        sessions=snap.session_status,
-        head_changed=snap.head_changed,
+        sessions=snap.session_status, head_changed=snap.head_changed,
         others=tuple(OtherEntry(a.key, a.pr.number, a.at) for a in mine),
-        warned=snap.warned, scope_args=snap.scope_args,
-        released=snap.queue_released,
+        warned=snap.warned, scope_args=snap.scope_args, released=snap.queue_released,
         method=snap.queue_methods.get(repo, ""), leads=snap.queue_leads.get(repo, {}),
         carries=_carries(snap, repo, mine), pending_operator=snap.queue_pending.get(repo, {}),
         removed=snap.queue_removed.get(repo, frozenset()),

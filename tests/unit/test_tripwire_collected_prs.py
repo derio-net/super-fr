@@ -40,7 +40,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     # gates-and-queue R36a: the merge queue's waiting list is the gate-labelled merged set
     ("gated_merged.py", "gated_reads", "gated_prs"): "means the gate-labelled merged set",
     ("collect.py", "*", "*"): "collect writes each list",
-    ("approval.py", "*", "*"): "the label drop rewrites each list",
+    ("approval_labels.py", "facts_without_label", "*"): "the label drop rewrites each list",
     ("origins.py", "*", "*"): "OriginsFacts, another model",
     ("components.py", "Linker.from_origins.held", "prs"): "OriginsFacts, another model",
 }
