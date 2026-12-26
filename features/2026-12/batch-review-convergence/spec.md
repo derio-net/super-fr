@@ -37,16 +37,16 @@ the review was issued over when there is none.
 | R4 | A change that belongs to no named finding voids the review. fr refuses when a changed file is given to no finding, or when the checker says that a change is unrelated, and names the files and the way forward: abandon and reissue. Every changed code path counts, also a deleted, renamed or mode-only one, and a merge from the default branch. |
 | R5 | The checker may raise new findings. They are recorded like the review's own, and one tagged `in` must be fixed and checked in a further round, or handled under R7. |
 | R6 | A review has at most 3 rounds. A round is a fix check, or a whole new review issued because the code changed. The count belongs to the unit, so abandoning a review does not reset it, and fr applies the limit also before it issues such a new review. A reviewer or checker that was lost is replaced in the same round, at no cost. |
-| R7 | When a round beyond the limit is asked for, or the review is resolved with `in` findings open after the last one, fr writes nothing, lists the open findings and asks the operator once per review: mark them as follow-ups, or allow one more round after which whatever is still open is marked. The answer is bound to a request id and read by fr in the session. Where fr cannot read the session, one more round is accepted with a warning and may be asked for again, because it only adds review; marking is refused there. Without an answer the review stays held. |
+| R7 | When a round beyond the limit is asked for, or the review is resolved with `in` findings open after the last one, fr writes nothing, lists the open findings and asks the operator once per review: mark them as follow-ups, or allow one more round after which whatever is still open is marked. The answer is bound to a request id and read by fr in the session. Where fr cannot read the session, one more round is accepted once per review with a warning, because it only adds review, and marking is refused; after that round the review stays held until the operator answers in a session fr can read. Without an answer the review stays held. |
 | R8 | Findings marked under R7 are recorded out of scope as the operator's decision. `deliver` accepts them without filing them first, the PR body lists them as known open defects, and close-out files each as an issue. They can be marked only while the code is the checked commit's. |
 | R9 | A lens that a fix makes necessary is still owed: the lens set is computed again at the resolve, and a lens in it without a reviewer is refused as today. One fix check covers all lenses whose findings it names, and the checker is given the text of each of those lenses. |
 | R10 | The agent that wrote the phase, any phase executor, and an agent that was sent to write the fix can never be a checker. |
 | R11 | Every brief for a review or a fix check says, before the dispatch, who counts: a fresh agent, or also a resumed one on this harness. A whole review always needs a fresh agent, first dispatched after the review opened, on every harness. |
-| R12 | Only a first reviewer or an earlier checker of the same review may be resumed for a fix check. It counts only when fr reads an answer it gave after that check was opened, and that answer names that check's commits. fr offers this only on a harness for which a real recorded resume is in the test fixtures. |
+| R12 | Only a first reviewer or an earlier checker of the same review may be resumed for a fix check, and only when fr sees that it did nothing between its last answer and the opening of that check, so that it cannot have written the fix. It counts only when fr reads an answer it gave after that check was opened, and that answer names that check's commits. fr offers this only on a harness for which a real recorded resume is in the test fixtures. |
 | R13 | The refusals tell four cases apart and say what to do in each: this session never dispatched that agent; it was dispatched before the review and gave no new answer; it answered, but about another commit; resuming cannot be read on this harness. |
 | R14 | Finding ids are never used twice. Every review and fix-check brief gives the next free number, counted over the journal and over everything the reviewers and checkers of this unit returned, in this attempt and in abandoned ones. |
 | R15 | When a held review is abandoned or issued again, the findings its reviewers returned are kept in the journal. One is kept as fixed only when a fix check said so; any other is kept as open, whatever the driver's draft says. Nothing already recorded is changed. |
-| R16 | A reissued review's brief lists the earlier findings of the unit and their states. The new reviewer must answer each one that is still open: fixed, or still there. A finding that is still there, or has come back, gets a new id that names the old one, and fr then counts the two as one finding with the newer one's state. This holds everywhere, also where findings are filed as issues. Only a link the reviewer returned counts, and only to an earlier finding of the same journal. fr refuses while an open earlier finding is unanswered. |
+| R16 | A reissued review's brief lists the earlier findings of the unit and their states. The new reviewer must answer each one that is still open: fixed, or still there. A finding that is still there, or has come back, gets a new id that names the old one, and fr then counts the two as one finding with the newer one's state. This holds everywhere, also where findings are filed as issues. Only a link the reviewer returned counts, and only to an earlier finding of the same journal; where fr cannot read the return, a link is refused. fr refuses while an open earlier finding is unanswered. |
 | R17 | The fr-goal and fr-debugging skills, the briefs, the refusals and the docs describe one and the same procedure. The sentence "Fixes are not re-reviewed" goes. |
 | R18 | Runs that are in progress when fr is upgraded keep working, and a run that never opens a fix check behaves as before. |
 
@@ -66,7 +66,10 @@ input that moved, and accepts one kind of drift: product code. It appends a `Tra
 event `fix-check`, whose `results` are `round`, `from`, `to`, `tree`, `findings`, `opened` and
 `session`. When fr reads a valid return it appends a second one, `fix-checked`, with the checker's id
 and its answer per finding. That happens when the next round is opened and when the review resolves,
-so an answered round no longer depends on a session that may be gone. A pending round is read through
+so an answered round no longer depends on a session that may be gone. Both events are sealed like a
+claim's, in the one write of the command that needed them. A command that refuses writes neither and
+reads the return again next time, so the revision the driver holds never moves without fr printing the
+new one. A pending round is read through
 the session recorded in it. When that cannot be read, the refusal says to have the same round checked
 again.
 
@@ -104,8 +107,9 @@ commits. Nothing is passed for it, so no manifest and no evidence name changes; 
 `fix_checks` witness to the unit, as it adds `unobserved`. When two agents answered one round and
 differ, fr refuses. It then checks that every named finding has one line, that `unrelated` is
 `none`, and that the files given are exactly the changed code paths. Those come from
-`fr.run.code_tree.changed_code_paths`, which gets an end commit; it reads git without rename detection
-and leaves out only what the placement calls bookkeeping. A finding whose last answer is `open` cannot
+`fr.run.code_tree.changed_code_paths`, which gets an end commit and then compares only the two
+commits, without the uncommitted paths it adds today; it reads git without rename detection and
+leaves out only what the placement calls bookkeeping. A finding whose last answer is `open` cannot
 be recorded as fixed.
 
 ### Who counts (R10 to R13)
@@ -116,7 +120,8 @@ because OpenCode records a resume as another dispatch of the same child and woul
 
 A fresh checker must be first dispatched after the round was opened. The fix is committed before
 that, so an agent that wrote it is never fresh. A resumed one must be a first reviewer or an earlier
-checker of this attempt. Reading a resume starts, per harness, with a transcript of a real one
+checker of this attempt whose own transcript shows no activity after its last answer and before the
+round was opened. Reading a resume starts, per harness, with a transcript of a real one
 captured into the fixtures; a harness without one says "fresh agent only" (R12). Hermes cannot be
 read, so R3's last sentence applies there.
 
@@ -132,8 +137,9 @@ with its harness's question tool. fr then reads the answer in the session, when 
 again. No journal line is needed while the review is held, which also serves fr-debugging: its only
 journal is an input of the held review.
 
-The extra round is one more fix check, or one more whole review. The run records that the request was
-answered, so the same answer covers marking what is open afterwards and the operator is asked once.
+The extra round is one more fix check, or one more whole review. Its own sealed record, the round's
+transition or the new ticket, names the answered request, so the same answer covers marking what is
+open afterwards and the operator is asked once.
 
 When the review resolves, fr writes the decision and the out-of-scope records of the marked findings
 into the review's own journal. `leftover_ids` already accepts an out-of-scope record the operator
