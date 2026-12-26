@@ -398,8 +398,9 @@ def test_the_order_window_is_the_clones_last_final_and_its_environments(tmp_path
     git(tmp_path, "clone", "-q", str(origin), str(clone))
     git(clone, "checkout", "-q", "-B", "main")
     (clone / ".fr").mkdir()
-    settings = clone / ".fr/settings.yaml"
-    settings.write_text("schema: 4\nenvironments:\n  prod: {holds_final: false}\n")
+    (clone / ".fr/settings.yaml").write_text(
+        "schema: 4\nenvironments:\n  prod: {holds_final: false}\n"
+    )
     git(clone, "add", "-A")
     git(clone, "commit", "-qm", "x")
     git(clone, "push", "-q", "origin", "main")
@@ -408,9 +409,13 @@ def test_the_order_window_is_the_clones_last_final_and_its_environments(tmp_path
     git(clone, "push", "-q", "origin", "v1.0.0")
     since = order_window(clone).since
     assert since is not None and since.startswith(git(clone, "log", "-1", "--format=%cs").strip())
-    settings.write_text("environments: [\n")
+    bad = tmp_path / "bad"
+    git(tmp_path, "clone", "-q", str(origin), str(bad))
+    (bad / ".fr/settings.yaml").write_text("environments: [\n")
+    git(bad, "commit", "-qam", "x")
+    git(bad, "push", "-q", "origin", "main")
     with pytest.raises(OrderReadError, match="environments could not be read"):
-        order_window(clone)
+        order_window(bad)
 
 
 def test_a_cut_pass_list_refuses_the_landing_order_only_short_of_a_final_that_bounds_it() -> None:

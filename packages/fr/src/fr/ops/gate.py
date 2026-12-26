@@ -279,6 +279,9 @@ class GateForge(Protocol):
 
     def viewer_login(self) -> str: ...
 
+    # the repo's settings: whether a pass label needs a comment (`fr.triage.ops_pre_pass`)
+    def read_file(self, repo: str, path: str) -> str: ...
+
     # the landing order's reads (`fr.ops.order.OrderForge`)
     def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
 

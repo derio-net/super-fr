@@ -115,7 +115,7 @@ class Forge:
         return sorted({n for p in self._numbered().values() for n in p["labels"]
                        if n.startswith(prefix)})
 
-    def list_merged_prs_by_label(self, repo, label, limit):
+    def list_merged_prs_by_label(self, repo, label, limit, *, by_update=False):
         return [{"number": int(k), "labels": list(p["labels"])}
                 for k, p in self._numbered().items()
                 if p["state"] == "MERGED" and label in p["labels"]]
@@ -190,6 +190,9 @@ class Forge:
 
     # An ops-pre pass counts once its label was added by a writer (p3-r4): the events of
     # each label this fake adds, by fr-bot, which holds admin here.
+    def read_file(self, repo, path):  # no .fr/settings.yaml: the defaults
+        raise RuntimeError("HTTP 404: Not Found")
+
     def label_events(self, repo, n):
         return list(self._pr(n).get("label_events", []))
 

@@ -91,23 +91,25 @@ PY
 
 # --- landing order: the earlier PR's open ops-post holds the later one ------------------
 "$py" - <<'PY' || fail "the post-merge unit does not keep landing order"
-from fr.ops.order import earlier_open
+from fr.ops.order import OrderWindow, earlier_open
 
 
 class Forge:
     def list_label_names(self, repo, prefix):
         return ["gate:ops-post@prod", "gate:ops-post@prod-passed", "gate:ops-pre"]
 
-    def list_merged_prs_by_label(self, repo, label, limit):
+    def list_merged_prs_by_label(self, repo, label, limit, *, by_update=False):
         return [{"number": 10, "labels": [{"name": "gate:ops-post@prod"}]},
-                {"number": 9, "labels": ["gate:ops-post@prod", "gate:ops-post@prod-passed"]}]
+                {"number": 9, "labels": ["gate:ops-post@prod", "gate:ops-post@prod-passed"],
+                 "mergedAt": "2026-12-01T00:00:00Z"}]
 
 
 log = ["feat: c (#11)", "Merge pull request #10 from o/x", "fix: a (#9)"]
-assert earlier_open("o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: log) == [
+final = lambda: OrderWindow("2026-12-10T00:00:00Z")  # #9 merged before it: its pass stands
+assert earlier_open("o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: log, window=final) == [
     (10, ("ops-post@prod",))
 ]
-assert earlier_open("o/r", 11, "ops-post@staging", forge=Forge(), git=lambda: log) == []
+assert earlier_open("o/r", 11, "ops-post@staging", forge=Forge(), git=lambda: log, window=final) == []
 
 from fr.verification.gate_passes import OrderSkip, appended, parse
 
@@ -227,6 +229,9 @@ class Forge:
     def read_file_at_ref(self, repo, path, ref):  # no .fr/triage.yaml: no pr_authors
         raise GhError("HTTP 404: Not Found")
 
+    def read_file(self, repo, path):  # no .fr/settings.yaml: the defaults
+        raise RuntimeError("HTTP 404: Not Found")
+
     def label_events(self, repo, n):
         return list(self._pr(n).get("events", []))
 
@@ -266,7 +271,7 @@ class Forge:
     def list_label_names(self, repo, prefix):
         return sorted({n for p in st["prs"].values() for n in p["labels"] if n.startswith(prefix)})
 
-    def list_merged_prs_by_label(self, repo, label, limit):
+    def list_merged_prs_by_label(self, repo, label, limit, *, by_update=False):
         return [{"number": int(k), "labels": list(p["labels"])}
                 for k, p in st["prs"].items() if p["state"] == "MERGED" and label in p["labels"]]
 
