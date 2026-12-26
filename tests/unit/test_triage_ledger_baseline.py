@@ -396,10 +396,13 @@ def test_under_repo_a_branch_used_again_reads_the_run_that_landed(tmp_path: Path
 
 
 def _far_feature(product: Product) -> None:
-    """Feature `z`, merged, defines `r-far`, a row only a's spec gates."""
+    """Feature `z`, merged, defines `r-far`, a row only a's spec gates: z's own spec asks for no
+    verification after the merge."""
     product.feature("z")
     far = {**row(SPEC, rid="r-far"), "issues": [ISSUE], "status": "walk-owed"}
     write_fragments(product.feature_root("z"), [far], repo="t/t", feature="z")
+    _put(product, "z", f"{ARTIFACT_ROOT}/specs/z.md",
+         "# Z\n\n## Requirements\n\nR1. x\n\n## Verification\n\nstrategy: none\n")  # fmt: skip
     product.fr_commit("z", "chore(fr): z's rows")
     product.merge("z")
 
@@ -435,9 +438,7 @@ def test_a_back_dated_spec_edit_cannot_make_a_row_only_its_gate_holds_read_walke
     held = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
     assert _walked(held).get("r-far") is False, _walked(held)
 
-    _back_dated(
-        quiet, monkeypatch, lambda: _spec_section(quiet, SECTION + "- r-far: ci — unit tests\n")
-    )
+    _back_dated(quiet, monkeypatch, lambda: _spec_section(quiet, "strategy: none\n"))
 
     landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
     assert _walked(landed) == _walked(held)

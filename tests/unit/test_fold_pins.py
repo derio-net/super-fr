@@ -23,6 +23,8 @@ from tests.unit.test_clean_gate_facts import (
     _adoption,
     at,
     branch,
+    feature,
+    fragment,
 )
 
 __all__ = ["branch"]
@@ -77,12 +79,19 @@ def test_an_adopted_features_pin_stands_for_its_adoption_and_keeps_the_first_fre
 def test_a_feature_whose_merge_cannot_be_told_counts_its_pinned_text_alone(
     branch: Branch,
 ) -> None:
-    claim, text = _adoption(branch, claimed=False)
-    branch.write(T0 + 10 * DAY, {at(A, "feature.yaml"): claim})
+    """Its rows stand at a merge nobody knows (`acceptance_merged` names no commit): its
+    versions would say what it held, but the pin says it."""
+    f = branch.facts
+    unknown = {"features": ["feat__a"], "acceptance_merged": "e" * 40}
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", formerly=unknown),
+        at(A, "acceptance.yaml"): fragment(),
+    })  # fmt: skip
     pin = _pin(branch)
     before = _fold(branch, {A: pin})
+    assert any("cannot be told" in n for n in before.notices), before.notices
 
-    _with_late_row(branch, text, T0 + 11 * DAY)
+    _with_late_row(branch, fragment(), T0 + 11 * DAY)
 
     later = _fold(branch)
     assert "late" in {r.id for r in later.matrix.rows} | set(later.contested)
