@@ -139,6 +139,13 @@ def _wrong_base(live: LivePr, default: str) -> str:
     return f"is based on {live.base or 'an unknown branch'}, not {default or 'the default branch'}"
 
 
+QUIET_WHEN_DONE = frozenset(
+    {"close", "claim", "refresh", "release", "settle", "conflict-probe", "gate-held"}
+)
+"""The kinds of action a pass prints nothing for when acting on it says nothing: one reported
+already (a close, a held gate, once per cause) or a write that wrote nothing."""
+
+
 @dataclass(frozen=True)
 class GatedRow:
     """A matrix row a post-merge gate gates, as the default branch reads it (exit-gates

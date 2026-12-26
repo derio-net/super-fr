@@ -246,3 +246,97 @@ def test_under_stealth_the_walker_alone_is_named() -> None:
 def test_a_mistyped_gate_label_is_reported_while_the_landing_is_unknown() -> None:
     lines = _held(labels=frozenset({"gate:Devops"}))
     assert any("gate:Devops is not a gate instance" in x for x in lines), lines
+
+
+# --- lens l-tests: what a driver keeps across passes and repositories -----------------------
+
+
+def _pass_driver(tmp_path: Path) -> Any:
+    """A driver that runs passes in this process, as a looping `drive` does."""
+    from fr.commands import triage_batch_cmd
+
+    from tests.unit.triage_driver_helpers import make_driver
+
+    return make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
+        max_inflight=4, yes=True, scope_args=["--repo", REPO, "--dir", str(tmp_path)],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("route", ["batch", "loose"])
+def test_each_pass_reads_its_push_logs_and_finds_its_landings_afresh(
+    route: str, tmp_path: Path, lworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: a log that failed or lagged in one pass is read again in the next."""
+    _route(route, lworld, tmp_path, monkeypatch)
+    seen: list[tuple[int, object]] = []
+
+    def landing(self: Any, facts: Any, judgements: Any, checkout: Any, pr: Any) -> Unknown:
+        seen.append((len(self._found_baselines), self._push_logs.setdefault("log", object())))
+        self._found_baselines[pr.repo, pr.number] = landed_at().record
+        return Unknown(WHY)  # held: the next pass reads it again
+
+    monkeypatch.setattr(LandingMixin, "_landing", landing)
+    driver = _pass_driver(tmp_path)
+    driver.run_pass()
+    driver.run_pass()
+
+    assert len({id(log) for _, log in seen}) == 2, seen
+    assert sum(1 for found, _ in seen if found == 0) == 2, seen
+
+
+@pytest.mark.parametrize("route", ["batch", "loose"])
+def test_a_reason_whose_text_changes_is_reported_once_across_passes(
+    route: str,
+    tmp_path: Path,
+    lworld: GatedWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """l-tests-r4: through the report the pass makes, keyed on the stable cause."""
+    _route(route, lworld, tmp_path, monkeypatch)
+    texts = iter(["request A1", "request B2"])
+    monkeypatch.setattr(
+        LandingMixin, "_landing",
+        lambda *a, **k: Unknown(f"HTTP 403 ({next(texts)})", cause="HTTP 403"),
+    )  # fmt: skip
+    driver = _pass_driver(tmp_path)
+    driver.run_pass()
+    driver.run_pass()
+
+    seen = capsys.readouterr()
+    assert (seen.out + seen.err).count("gate:tester not passed") == 1, seen.out
+
+
+def test_a_lost_race_writing_the_landings_skips_the_pass() -> None:
+    """l-tests-r7: another writer won; the loop skips this pass (`ForgeReadError`, code 2)."""
+    from fr.triage.errors import TriageError
+    from fr.triage.wave_driver_reach import ForgeReadError
+
+    driver = _Driver()
+
+    def lost(path: Any, records: Any, read: Any) -> None:
+        raise TriageError("judgements.yaml changed under the write")
+
+    driver.ports.save_baselines = lost
+    driver._found_baselines[REPO, 1] = _record(1)
+
+    with pytest.raises(ForgeReadError) as caught:
+        driver._keep_baselines(
+            facts_of(_gated_pr(1, ["gate:tester"])), SimpleNamespace(baselines=[])
+        )  # type: ignore[arg-type]
+
+    assert caught.value.code == 2
+
+
+def test_two_repositories_read_two_push_logs() -> None:
+    """l-tests-r8: one repository's PR is never judged by another's `fr` log."""
+    driver = _Driver()
+    view = SimpleNamespace(placement="quiet", ref="refs/remotes/origin/fr", repo=Path("."))
+
+    one = driver._push_log(None, REPO, view)  # type: ignore[arg-type]
+    two = driver._push_log(None, "example-org/other", view)  # type: ignore[arg-type]
+    one.at("2026-12-20T11:00:00Z", "a" * 40)
+    two.at("2026-12-20T11:00:00Z", "a" * 40)
+
+    assert one is not two and driver.asked == [(REPO, "fr"), ("example-org/other", "fr")]

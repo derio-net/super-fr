@@ -207,6 +207,7 @@ def test_a_kept_record_is_used_with_no_forge_read(quiet: Product) -> None:
         (_pr(_stamp(5), merge="n" * 40), {}, "merge commit"),
         (_pr(_stamp(5)), {"run": "r2"}, "run r2"),
         (_pr(_stamp(5)), {"placement": "stealth"}, "placement"),
+        (_pr(_stamp(5)), {"feature": "2026-12-other"}, "feature 2026-12-other"),
     ],
 )
 def test_a_kept_record_that_does_not_hold_is_unknown_and_kept_as_it_is(

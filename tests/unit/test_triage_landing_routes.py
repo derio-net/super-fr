@@ -120,16 +120,28 @@ def test_a_merged_head_is_asked_of_the_forge_once_in_a_process(
     assert len(forge.asked("pr_view")) == 1
 
 
+@pytest.mark.parametrize("unread", ["gated-unread", "skipped", "warning", "this-pass"])
 def test_a_landing_found_while_the_gated_list_was_unread_is_kept(
-    quiet: Product, tmp_path: Path
+    unread: str, quiet: Product, tmp_path: Path
 ) -> None:
+    """R5, l-tests-r6: every way a repository's gated PRs can go unread this pass keeps it."""
+    from fr.triage.model import Skipped, Truncation
+
     checkout = quiet_feature(quiet)
     pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
     driver = LandingDriver(checkout, SandboxForge(quiet.root, "origin/fr", {9: MERGED}), tmp_path)
     path = _judgements(tmp_path)
     driver._landing(facts_of(pr), load_judgements(path), checkout, pr)
+    facts = facts_of(unread=("t/t",) if unread == "gated-unread" else ())
+    if unread == "skipped":
+        facts = facts.model_copy(update={"skipped": [Skipped(repo="t/t", reason="r")]})
+    if unread == "warning":
+        warned = Truncation(source="gated-prs", target="t/t", limit=100)
+        facts = facts.model_copy(update={"warnings": [warned]})
+    if unread == "this-pass":
+        driver._unread["t/t"] = "its gated PRs could not be read"
 
-    driver._keep_baselines(facts_of(unread=("t/t",)), load_judgements(path))
+    driver._keep_baselines(facts, load_judgements(path))
 
     assert [b.pr for b in load_judgements(path).baselines] == [9]
 

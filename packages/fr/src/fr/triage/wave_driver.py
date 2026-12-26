@@ -19,7 +19,6 @@ from fr.ghclient import BaseRules, GhClient
 from fr.placement.pushlog import PushLog
 from fr.settings.remote import RepoPolicy
 from fr.triage.approval import PatchIdOf
-from fr.triage.baseline import Unknown
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX, Pass
 from fr.triage.batch_drive_types import Admitted
 from fr.triage.batch_merge import MergeContext
@@ -186,7 +185,7 @@ class WaveDriver(
         self._cursors: dict[tuple[str, str], CursorAnswer] = {}
         # (repo, the tips its artifacts and code are read at, batch branch) -> its gated rows
         # there (R13, R14): they move only when one of those does
-        self._ledger_rows: dict[tuple[str, str, str], LedgerRead | Unknown] = {}
+        self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
         # per pass: each repository's push log, and the landing baselines found
         self._push_logs: dict[tuple[str, str], PushLog] = {}
         self._found_baselines: dict[tuple[str, int], BaselineRecord] = {}

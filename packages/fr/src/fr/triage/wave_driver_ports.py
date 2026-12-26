@@ -179,7 +179,7 @@ class DriverState(Protocol):
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
     _views: dict[str, ArtifactView]
-    _ledger_rows: dict[tuple[str, str, str], LedgerRead | Unknown]
+    _ledger_rows: dict[tuple[str, str, str], LedgerRead]
     _push_logs: dict[tuple[str, str], PushLog]  # per pass: (repo, branch) -> its push log
     _found_baselines: dict[tuple[str, int], BaselineRecord]  # per pass: (repo, PR) -> found
     _merged_prs: dict[tuple[str, int], tuple[str, str, str, str]]  # -> head, merge, branch, repo

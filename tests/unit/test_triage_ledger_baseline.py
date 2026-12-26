@@ -226,7 +226,7 @@ def test_a_branch_used_again_reads_the_feature_that_landed_not_the_later_one(
 ) -> None:
     from tests.unit.clean_product import to_clean
 
-    checkout, baseline = _landed(quiet)
+    checkout, baseline = _landed(quiet, step=True)
     at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
     to_clean(quiet)
     first = quiet.feature_root("a")
@@ -242,6 +242,17 @@ def test_a_branch_used_again_reads_the_feature_that_landed_not_the_later_one(
                      started="2026-12-21T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
     (second / "runs").mkdir(parents=True, exist_ok=True)
     (second / "runs" / "r2.yaml").write_text(dump_run_state(state))
+    outcome = JournalEntry(
+        kind="discovery",
+        scope="spec",
+        id="test-plan-step-1",
+        title="ran",
+        created="2026-12-21T00:00:00+00:00",
+        body="the later feature's",
+    )
+    later = quiet.after("a", "journal-specs")  # type: ignore[attr-defined]
+    later.parent.mkdir(parents=True, exist_ok=True)
+    append_journal_entry(later, "s", outcome)  # l-tests-r11: never the landed feature's
     _push(quiet, "chore(fr): feat/a again")
 
     today = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)

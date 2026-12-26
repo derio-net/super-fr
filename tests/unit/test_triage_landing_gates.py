@@ -146,9 +146,10 @@ def _quiet_landed(
     _push(product, "chore(fr): what the PR brought")
     product.merge("a")
     _fetch(product)
+    view = checkout.view()  # its placement branch: `fr`, or stealth's tracking branch
+    assert view.ref is not None
     return Landed(
-        checkout, SandboxForge(product.root, "origin/fr", {9: MERGED}),
-        merged_after(product.root, "origin/fr"),
+        checkout, SandboxForge(view.repo, view.ref, {9: MERGED}), merged_after(view.repo, view.ref),
         lambda w: _quiet_walk(product, w), lambda e: _quiet_outcome(product, e), product.root,
     )  # fmt: skip
 
@@ -206,6 +207,8 @@ def _repo_landed(
     state = RunState(run="r1", workflow="fr-goal@1", branch=BRANCH,
                      started="2026-10-01T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
     (repo / KIND_DIRS["run"] / "r1.yaml").write_text(dump_run_state(state))
+    other = state.model_copy(update={"run": "rz", "branch": "feat/z"})  # l-tests-r3
+    (repo / KIND_DIRS["run"] / "rz.yaml").write_text(dump_run_state(other))
     if outcome is not None:
         append_journal_entry(journal_path(repo, "spec", "s"), "s", outcome)
     extra(repo)

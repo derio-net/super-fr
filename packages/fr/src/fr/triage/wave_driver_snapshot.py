@@ -493,8 +493,8 @@ class SnapshotMixin(DriverState):
                     self._ledger_rows[key] = gated_rows_at(
                         checkout, tip, branch, blockers=True, baseline=landing
                     )
-                except LandingReadError as exc:
-                    self._ledger_rows[key] = unread_landing(landing, exc)
+                except LandingReadError as exc:  # never kept: the next pass reads it again
+                    return unread_landing(landing, exc)
             return self._ledger_rows[key]
         except TriageError as exc:
             self._report_once(
