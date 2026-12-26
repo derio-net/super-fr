@@ -1973,6 +1973,9 @@ class BaselineRecord(_Strict):
     feature: str | None = None
     run: str | None = None
     reason: str | None = None
+    runs: list[str] = []
+    """With a reason: the runs on the branch that could be the PR's, when more than one could,
+    so a later pass names them as the first did (`fr gate pass --run`)."""
 
     @model_validator(mode="after")
     def _a_commit_or_a_reason(self) -> BaselineRecord:

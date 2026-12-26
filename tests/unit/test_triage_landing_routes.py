@@ -366,3 +366,33 @@ def test_both_github_clients_name_the_head_repository_of_a_merged_pr_whose_branc
 
     assert gh["state"] == "MERGED" and _head_repo(gh) == "derio-net/super-fr"
     assert rest["merged_at"] and rest["head"]["repo"]["full_name"] == "derio-net/super-fr"
+
+
+# --- review p1-r25: the second pass says what the first said ---------------------------------
+
+
+@ROUTES
+def test_two_passes_over_a_two_run_branch_say_the_same_gate_held_line(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    from fr.triage.batch_drive_types import GateLedger
+    from fr.triage.ledger import read_into
+    from fr.triage.pr_gates import gate_actions
+
+    from tests.unit.test_triage_baseline import _second_run
+
+    checkout = quiet_feature(quiet)
+    _second_run(quiet, None)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    forge = SandboxForge(quiet.root, "origin/fr", {9: {**MERGED, "head_ref": BRANCH}})
+    path, facts = _judgements(tmp_path), facts_of(pr)
+    lines = []
+    for _ in range(2):
+        driver = LandingDriver(checkout, forge, tmp_path)
+        got = _read(route, driver, facts, load_judgements(path), pr)
+        driver._keep_baselines(facts, load_judgements(path))
+        ledger = read_into(GateLedger(9, frozenset({"gate:tester"})), got)
+        lines.append([a.detail for a in gate_actions("", "t/t", ledger, (), set())])
+
+    assert len(load_judgements(path).baselines) == 1
+    assert lines[0] == lines[1] and "--run <r1 or r2>" in lines[0][0], lines

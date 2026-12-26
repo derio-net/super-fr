@@ -6,7 +6,7 @@ fake over the sandbox's own commits, so nothing reaches a network."""
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -441,3 +441,65 @@ def test_a_pr_a_step_emitted_is_the_runs_too() -> None:
     assert landed_run([run("r1", THEIRS), run("r2", OURS)], BRANCH, "t/t", 9) == "r2"
     other = landed_run([run("r1", THEIRS)], BRANCH, "t/t", 9)
     assert isinstance(other, Cannot) and other.final
+
+
+# --- review p1-r25: a kept reason answers as the first pass did --------------------------------
+
+
+def _final_case(
+    name: str, quiet: Product, tmp_path: Path
+) -> tuple[Checkout, LandedPr, Callable[[], PushLog]]:
+    """`(clone, PR, its push log)` of a landing that is unknown for a final reason *name*."""
+    if name in ("repo-no-run", "repo-matrix"):
+        here = tmp_path / "repo-case"
+        here.mkdir()
+        repo = _repo_product(here, matrix=name == "repo-matrix", cursor=name == "repo-matrix")
+        merge = _land(repo, "merge")
+        return Checkout(repo), _pr(_stamp(5), merge=merge), _never
+    checkout = quiet_feature(quiet, run=name != "no-cursor")
+    if name in ("two-runs", "only-another"):
+        _second_run(quiet, None, THEIRS if name == "only-another" else None)
+        if name == "only-another":  # r1 records another PR and r2 is dropped: one run
+            (quiet.feature_root("a") / KIND_DIRS["run"] / "r2.yaml").unlink()
+            quiet.fr_commit("a", "chore(fr): one run", push=True)
+            subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
+    commits = _fr_commits(quiet.root)
+    log = _log_of(commits)
+    after = _stamp(len(commits) - 1).replace(":00Z", ":30Z")
+    when, moves, branch = after, log, BRANCH
+    if name == "cut":
+        when = _stamp(0).replace(":00Z", ":30Z")
+    elif name == "not-yet":
+        when = "2026-12-20T09:00:00Z"
+    elif name == "same-time":
+        when = _stamp(len(commits) - 1)
+    elif name == "deleted":
+        moves = [HeadChange(_stamp(59), commits[-1], ZERO, False), *log]
+        when = _stamp(59).replace(":00Z", ":30Z")
+    elif name == "no-feature":
+        branch = "feat/nobody"
+
+    def push_log() -> PushLog:
+        return PushLog(_cut(log[:1]) if name == "cut" else moves)
+
+    return checkout, LandedPr("t/t", 9, branch, HEAD, MERGE, when), push_log
+
+
+FINAL = ["cut", "not-yet", "same-time", "deleted", "no-feature", "no-cursor", "two-runs",
+         "only-another", "repo-no-run", "repo-matrix"]  # fmt: skip
+
+
+@pytest.mark.parametrize("name", FINAL)
+def test_a_kept_final_reason_answers_exactly_as_the_first_pass(
+    name: str, quiet: Product, tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    checkout, pr, log = _final_case(name, quiet, tmp_path)
+    view = checkout.view()
+
+    first = find_baseline(checkout, view, pr, kept=None, log=log)
+    assert isinstance(first, Unknown) and first.record is not None, (name, first)
+    again = find_baseline(checkout, view, pr, kept=first.record, log=_never)
+
+    assert again == replace(first, record=None), name

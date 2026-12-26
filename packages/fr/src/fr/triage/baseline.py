@@ -227,7 +227,7 @@ def _checked(
             return Unknown(f"the kept baseline of {pr.repo}#{pr.number} names another {field}")
     if kept.commit is None:
         assert kept.reason is not None
-        return Unknown(kept.reason)
+        return Unknown(kept.reason, runs=tuple(kept.runs))
     if (why := _held(view, checkout, kept.commit)) is not None:
         return Unknown(f"the kept baseline does not hold: {why}")
     read = _read_at(checkout, view, pr, kept.commit)
@@ -267,11 +267,12 @@ def find_baseline(
         feature: str | None = None,
         run: str | None = None,
         reason: str | None = None,
+        runs: tuple[str, ...] = (),
     ) -> BaselineRecord:
         return BaselineRecord.model_validate({
             "repo": pr.repo, "pr": pr.number, "head": pr.head, "merge_commit": pr.merge_commit,
             "merged_at": pr.merged_at, "placement": view.placement, "commit": commit,
-            "feature": feature, "run": run, "reason": reason,
+            "feature": feature, "run": run, "reason": reason, "runs": list(runs),
         })  # fmt: skip
 
     if view.placement == paths.REPO:
@@ -289,7 +290,7 @@ def find_baseline(
         return Unknown(why)
     read = _read_at(checkout, view, pr, commit)
     if isinstance(read, Cannot):
-        kept_reason = record(None, reason=read.why) if read.final else None
+        kept_reason = record(None, reason=read.why, runs=read.runs) if read.final else None
         return Unknown(read.why, kept_reason, runs=read.runs)
     feature, run = read
     return Baseline(record(commit, feature, run), pr.branch)

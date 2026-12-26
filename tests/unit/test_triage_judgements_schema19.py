@@ -108,3 +108,17 @@ def test_save_baselines_refuses_two_records_for_one_pr(tmp_path: Path) -> None:
     with pytest.raises(TriageError, match="example-org/demo#7"):
         save_baselines(path, twice, read=[])
     assert path.read_text("utf-8") == _OTHER
+
+
+def test_a_reasons_runs_round_trip_through_save_baselines(tmp_path: Path) -> None:
+    """Review p1-r25: which runs could be the PR's is kept with the reason."""
+    path = tmp_path / "judgements.yaml"
+    path.write_text(_OTHER, encoding="utf-8")
+    reason = BaselineRecord.model_validate(
+        _record(commit=None, feature=None, run=None, reason="two runs", runs=["r1", "r2"])
+    )
+
+    save_baselines(path, [reason], read=[])
+
+    assert load_judgements(path).baselines == [reason]
+    assert load_judgements(path).baselines[0].runs == ["r1", "r2"]
