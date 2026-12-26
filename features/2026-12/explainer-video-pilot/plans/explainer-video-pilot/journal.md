@@ -658,3 +658,8 @@ The operator found the first cut a bit too slow and the voice without emotion. B
 ### opencode-tui-red-on-host-resolved-2 · finding [out-of-scope] · resolves opencode-tui-red-on-host: test_opencode_tui_renders_the_delivered_status_line fails on this host, on main too (phase 3)
 
 Also fails at the merge base on this Mac; the film touches no OpenCode code. The operator chose to leave it out of this pull request and list it.
+
+<!-- fr:journal kind=finding scope=plan id=renderer-script-missing-semicolon-resolved-2 created=2026-12-26T10:30:06+00:00 phase=3 state=open resolves=renderer-script-missing-semicolon out_of_scope=true answered_by=operator -->
+### renderer-script-missing-semicolon-resolved-2 · finding [out-of-scope] · resolves renderer-script-missing-semicolon: The pinned renderer's page script throws a TypeError on pages with a diagram (phase 3)
+
+A blog-craft fault with no visible effect on this site: no page has an .rv element. The operator chose to leave it out of this pull request and list it.
