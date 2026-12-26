@@ -20,3 +20,8 @@ fr.record.apply._acceptance_writes calls parse_logical/split_ref (syntax only); 
 ### rc-2265 · root-cause · Neither fr-plan nor fr plan create names the plan id a decision needs
 
 The skill writes <plan> without a source. Under quiet the id (_meta.yaml plan:) is <feature>--<folder>, neither the --slug typed nor a path part. The skill also derives the spec-journal slug from the file stem, which under quiet is 'spec'.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2266 created=2026-12-26T11:57:50+00:00 -->
+### rc-2266 · root-cause · The let-it-stand prompt never says an accepted finding still needs a tracking issue at deliver
+
+fr.record.pr_body.unaccounted requires every out-of-scope finding that is not a leftover to be deferred to an issue wherever a tracker exists; an operator-answered leftover stops being a leftover and becomes one of those. leftover_lines and the skill ask for acceptance without saying so. Inferred from the source.
