@@ -1055,8 +1055,12 @@ steps:
             code_tree: 08a9b1374295072d342f901dbe421babd882f022b4a5db8d6a96aea2e877277f
             changes: []
             predecessor: ee687cfb32894f96a5d89fd895b38c2bba8f438a5cb46aeb8eb965dc045a9c83
-            revision: 6e027ed7f6e09b3b6539662788e607f864eb6d79e7c4f82e5d1baec99cc744ee
-            transitions: []
+            revision: c73c3a309c1a63831806fe52b8d064df2ad7969afa7ac90153b58e37c01fc82e
+            transitions:
+            - predecessor: 6e027ed7f6e09b3b6539662788e607f864eb6d79e7c4f82e5d1baec99cc744ee
+              event: claim
+              results: {}
+          agent: FilmHolder
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
