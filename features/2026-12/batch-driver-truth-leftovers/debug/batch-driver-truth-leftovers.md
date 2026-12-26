@@ -55,3 +55,8 @@ tests/unit/test_gate_cmd.py adopts an issue through the command under on and off
 ### d-r1 · finding [open] (reviewer: in scope) · A killed or briefly missing git reads as no origin, and the answer is cached
 
 quiet.py _has_origin read every failing exit as no origin, and _read kept the wrong answer, so a quiet repo lost its ask hold for the life of the process.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-26T11:55:03+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · A version-1 profiles.yaml on an unprotected fr-config lifts the checks
+
+ci_none.py: such a file has no ci to lose, and its legacy detection discounts fr's own acceptance workflow, so ci_none_at was True where origin/main answers False.
