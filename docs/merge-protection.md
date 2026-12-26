@@ -458,10 +458,10 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 `main`, no app key and no environment. It tags and publishes the tip of `main` only when
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
-recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when an account
-with write access, and no bot, added it last, and a `fr:gate-pass` comment for that gate by such
-an account is on the pull request ([what a pass label
-needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). It reads `forge.comments` from
+recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when two
+things are true. An account with write access, and no bot, added it last. A `fr:gate-pass` comment
+for that gate by such an account is on the pull request ([what a pass label
+needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). The job reads `forge.comments` from
 `.fr/settings.yaml` on `origin/fr-config` when that file says `placement: quiet`, else from the
 checkout; under `forge.comments: off` the label alone counts. When `origin/fr-config` is missing
 or the setting cannot be read, the gate state is unknown. When a check fails, it keeps one issue
@@ -498,9 +498,9 @@ See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
 ## Who approves a merge
 
 The wave driver merges a pull request only when it carries an `approved-fr` label that counts.
-In a repo with no list of approvers, the label counts when the login that added it last has
-write access to the repo and is not a bot. Your coding sessions usually have write access too. So
-a session can approve its own pull request there.
+In a repo with no list of approvers, the login that added the label last decides. The label counts
+when that login has write access to the repo and is not a bot. Your coding sessions usually have
+write access too. So a session can approve its own pull request there.
 
 To keep approvals to yourself, name who approves in `.fr/triage.yaml`, in the repo's
 configuration space (the `fr-config` branch under quiet):
@@ -510,59 +510,72 @@ approvers: [your-login]
 pr_authors: [your-login, sessions-login]
 ```
 
-In a repo with the list, an `approved-fr` label counts only when the login that added it last is
-on the list and has write access. fr checks this on every pass, also for an approval it recorded
-before. The one exception is an approval that you ask for in advance, below. When the label does
-not count, fr leaves it on the pull request, ends the recorded approval, and says why. When fr
-cannot read who added the label or which commit was labelled, the approval does not count on that
-pass, and fr reads it again on the next one. fr compares logins without case. An empty list, or
-one that is not a list of names, makes the file invalid. fr then merges nothing in that repo and
-says why.
+In a repo with the list, the login that added `approved-fr` last must be on the list and have
+write access. The driver checks this on every pass, also for an approval it recorded before. The
+one exception is an approval that you ask for in advance, below.
+
+- **The label does not count.** The driver leaves it on the pull request, ends the recorded
+  approval, and says why.
+- **The driver cannot read who added the label, or which commit was labelled.** The approval does
+  not count on that pass. The next pass reads it again.
+- **The list is empty, or is not a list of names.** The file is invalid. The driver then merges
+  nothing in that repo and says why.
+
+Logins are compared without case.
 
 ### Set up two logins
 
 The list helps only when the sessions do not use your login. Do these steps in this order:
 
 1. Under quiet, set up the review rule on `fr-config` first: `scripts/setup-config-app.sh
-   <owner>/<repo> --rules-only`. fr reads `pr_authors` and `queue` only with that rule or with an
-   [owner grant](#trust-one-quiet-configuration-commit), and a grant ends when the driver stops
-   running as the owner. Then nothing merges. If your GitHub plan allows no such rule, the driver
-   must keep the owner's login: move only the sessions in step 6, and renew the grant after each
-   change to `fr-config`. The rule asks for one approval and does not say whose: any login with
-   write access approves, so the sessions' login from step 2 could approve a change to
-   `approvers:`. Read [a change to the list](#what-the-list-does-not-stop) for what to do about
-   it.
+   <owner>/<repo> --rules-only`. The notes below say what it does and does not give you.
 2. Create a second forge login for the sessions and give it write access to the repo.
 3. Install an fr that knows the list on every host that drives the repo. An older fr ignores the
-   key, so a driver on it still accepts a label from any login with write access.
+   key. A driver on it still accepts a label from any login with write access.
 4. Add both logins to `pr_authors`. A list there replaces the default, which is the login that
-   ran `fr triage collect`. Without the sessions' login on it, fr does not accept the pull
-   requests they open.
+   ran `fr triage collect`. Without the sessions' login on it, their pull requests are not
+   accepted.
 5. Add `approvers:` with your login, through a reviewed change.
-6. Switch the sessions to the second login, and the driver too. The login the driver runs as must
-   not be on the list: use the sessions' login, or one more login of its own.
-7. Look at every open pull request that carries `approved-fr` or `preapproved-fr`, and remove each
-   label that you did not add yourself. Until step 6 the sessions used your login, so fr cannot
-   tell their labels from yours.
+6. Switch the sessions to the second login, and the driver too. The driver's login must not be on
+   the list. Use the sessions' login, or one more login of its own.
+7. Look at every open pull request that carries `approved-fr` or `preapproved-fr`. Remove each
+   label that you did not add yourself. Until step 6 the sessions used your login, so their labels
+   look like yours.
 
-If the driver runs as a login on the list, for example the owner's in step 1, a label that the driver adds counts
-by itself, as yours does. Then `preapproved-fr` still decides whether the driver approves a new
-head, but an approval the driver made stays when you remove `preapproved-fr`. To take it back,
-remove `approved-fr` too.
+About the review rule in step 1:
+
+- Under quiet, `pr_authors` and `queue` are read only with that rule or with an
+  [owner grant](#trust-one-quiet-configuration-commit). A grant ends when the driver stops
+  running as the owner. Then nothing merges.
+- If your GitHub plan allows no such rule, the driver must keep the owner's login. Move only the
+  sessions in step 6, and renew the grant after each change to `fr-config`.
+- The rule asks for one approval and does not say whose. Any login with write access can give it.
+  So the sessions' login could approve a change to `approvers:`. Read
+  [a change to the list](#what-the-list-does-not-stop) for what to do about it.
+
+The driver may run as a login on the list, for example the owner's. Then a label that the driver
+adds counts by itself, as yours does. In that case `preapproved-fr` still decides whether the
+driver approves a new head. But an approval the driver made stays when you remove
+`preapproved-fr`. To take it back, remove `approved-fr` too.
 
 An orchestrator that you trust to approve can have a login of its own. Put that login on the
 list. Do not put the sessions' login on it.
 
-fr itself approves a pull request only when you ask for it in advance, with `fr triage queue add
---preapproved`. In a repo with the list that also needs a `preapproved-fr` label that a login on
-the list added last. fr creates this label in the repo and never adds it to a pull request. While
-the label counts, the driver checks and approves each green head, and adds `approved-fr` when it is
-not on yet. Such a recorded approval counts whoever added `approved-fr`. When you remove
-`preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
+### Approve in advance
 
-After a later push, also a clean merge of the default branch, a page you draw does not show the
-approval as counted, because it compares no diff. The driver's pages use the diffs that its last
-pass compared. If that pass did not read the repo, they do not show it as counted either.
+The driver itself approves a pull request only when you ask for it in advance, with `fr triage
+queue add --preapproved`. In a repo with the list that also needs a `preapproved-fr` label that a
+login on the list added last. This label is created in the repo for you, but fr never adds it to
+a pull request.
+
+While the label counts, the driver checks and approves each green head. It adds `approved-fr` when
+that label is not on yet. Such a recorded approval counts whoever added `approved-fr`. When you
+remove `preapproved-fr`, it ends on the next pass, unless a login on the list added `approved-fr`.
+
+After a later push, a page you draw does not show the approval as counted, because it compares no
+diff. This is also true after a clean merge of the default branch. The driver's pages use the
+diffs that its last pass compared. If that pass did not read the repo, they do not show it as
+counted either.
 
 ### What a session on a run may not type
 
@@ -570,85 +583,105 @@ A session that works on an fr run may not merge or approve its own work. On Clau
 OpenCode, omp and Hermes, a guard refuses it these `gh` commands:
 
 - `gh pr merge` (`--disable-auto` passes), and `gh pr ready` without `--undo`;
-- `--add-label`, or `--label` on a new PR or issue, with `approved-fr`, `preapproved-fr`, a gate's
-  pass label (`gate:<gate>-passed`) or the old `fr-queue:release`;
+- `--add-label`, or `--label` on a new PR or issue, with one of these labels: `approved-fr`,
+  `preapproved-fr`, a gate's pass label (`gate:<gate>-passed`) or the old `fr-queue:release`;
 - `--remove-label` with a gate's hold (`gate:<gate>`, not a pass);
 - `gh label delete`, `gh label edit` and `gh label create --force` of any of these labels;
-- through `gh api`: a write to a pull request's merge route; a write to an issue's `labels` route
-  that names one of these labels, replaces or clears the whole set, or deletes a gate's hold; and
-  the GraphQL mutations that merge, queue, mark ready or change labels. The guard looks for the
-  label or the mutation in the whole command, so it also sees one passed by stdin or a variable.
+- `gh api` with a write to a pull request's merge route;
+- `gh api` with a write to an issue's `labels` route that names one of these labels;
+- `gh api` with a write to that route that replaces or clears the whole set, or deletes a gate's
+  hold;
+- `gh api` with a GraphQL mutation that merges, queues, marks ready or changes labels.
 
-The guard looks for `gh`, also by its full path, where a command starts: on a line of its own,
-after `;`, `&&` or `|`, in `$(…)` or backticks, behind variable assignments, and behind `env`,
-`command`, `exec`, `nohup`, `time`, `timeout`, `sudo`, `xargs` or `uv run`. It reads the command
-given to `sh -c`, `bash -c`, `zsh -c`, `eval` or `fr isolation exec` too, and a heredoc that one of
-these shells reads. Other quoted text is no command, so a search for `gh pr merge` or a commit
-message or PR body that names it passes. So does a heredoc written to a file. Reading a pull
-request, removing `approved-fr`, `gh pr ready --undo` and fr's own commands (`fr gate pass`,
-`fr triage batch merge`) always pass.
+For `gh api`, the guard looks for the label or the mutation in the whole command. So it also sees
+one passed by stdin or a variable.
 
-Which sessions work on a run:
+The guard looks for `gh`, also by its full path, where a command starts:
 
-- **Claude Code, OpenCode and omp:** a session is on a run in three cases. A subagent counts as the
-  session that started it. When fr cannot read any of the three, the command passes.
-  - Its pipeline is live: it loaded fr-goal, fr-brainstorming or fr-execute. The pipeline
-    lists every workspace of the repo that the session was bound to, also one that another session
-    made, and it is live until all of them are gone. One that lists none stays live for the session.
-  - It is bound to an fr workspace that still exists. `fr isolation up`, `fr isolation exec`,
-    `fr isolation attach` and `fr run start` bind the session that runs them, even when `exec`
-    runs a single read. A subagent's `fr isolation up` on Claude Code binds the session that
-    started it. `fr isolation status` binds nothing.
-  - Its own directory is inside an fr workspace.
-- **Hermes:** Hermes records no pipeline and no binding, so the guard refuses the command when the
-  session's directory lies in an fr workspace, or when any line of the command starts with a `cd`
-  into one. It does not work out which of these directories the `gh` runs in.
+- on a line of its own, or after `;`, `&&` or `|`;
+- in `$(…)` or backticks;
+- behind variable assignments;
+- behind `env`, `command`, `exec`, `nohup`, `time`, `timeout`, `sudo`, `xargs` or `uv run`;
+- in the command given to `sh -c`, `bash -c`, `zsh -c`, `eval` or `fr isolation exec`;
+- in a heredoc that `sh`, `bash` or `zsh` reads.
+
+These pass:
+
+- other quoted text, such as a search for `gh pr merge`, or a commit message or PR body that
+  names it;
+- a heredoc written to a file;
+- reading a pull request, removing `approved-fr`, and `gh pr ready --undo`;
+- fr's own commands (`fr gate pass`, `fr triage batch merge`).
+
+#### Which sessions work on a run
+
+On **Claude Code, OpenCode and omp**, a session is on a run in three cases:
+
+- **Its pipeline is live.** It loaded fr-goal, fr-brainstorming or fr-execute. The pipeline lists
+  every workspace of the repo that the session was bound to, also one that another session made.
+  It is live until all of them are gone. One that lists none stays live for the session.
+- **It is bound to an fr workspace that still exists.** `fr isolation up`, `fr isolation exec`,
+  `fr isolation attach` and `fr run start` bind the session that runs them. This is so even when
+  `exec` runs a single read. A subagent's `fr isolation up` on Claude Code binds the session that
+  started it. By contrast, `fr isolation status` binds nothing.
+- **Its own directory is inside an fr workspace.**
+
+A subagent counts as the session that started it. When none of the three can be read, the command
+passes.
+
+**Hermes** records no pipeline and no binding. So the guard refuses the command in two cases:
+
+- the session's directory lies in an fr workspace;
+- any line of the command starts with a `cd` into one.
+
+It does not work out which of these directories the `gh` runs in.
+
+#### The way out
 
 The refusal says which case it is, and that the step is yours, or a session's outside the run. It
 also names the way out, for a session whose work in the workspace is over:
 
 - **Bound:** `fr isolation detach --session <id>` unbinds it. This does not end a live pipeline.
-- **Pipeline live:** use a new session, which works on no run. `fr isolation down --branch <branch>`
-  removes a workspace, and the pipeline ends with the last one it lists. Use it only for a workspace
-  that is this session's own and whose work is over: it may be another session's.
+- **Pipeline live:** use a new session, which works on no run. The other way is
+  `fr isolation down --branch <branch>`, which removes a workspace. The pipeline ends with the last
+  one it lists. Use it only for a workspace that is this session's own and whose work is over. It
+  may be another session's.
 
 When you ask an orchestrator to merge, run it in a session that works on no run. On Hermes, run
-the command from outside any checkout, with no `cd` into a workspace: in a base clone, Hermes' isolation guard refuses a plain
-`gh pr merge` or `gh pr ready`. omp never refuses a command that you type yourself with `!`.
+the command from outside any checkout, with no `cd` into a workspace. In a base clone, Hermes'
+isolation guard refuses a plain `gh pr merge` or `gh pr ready`. A command that you type yourself
+with `!` in omp is never refused.
+
+#### What the guard does not see
 
 The guard catches a habit. It is no boundary. It does not see:
 
 - a script file, a shell function or alias, or another program that calls the forge;
 - a command sent elsewhere or through another program: `ssh`, `docker exec`, `find -exec`,
-  `echo … | bash`, `bash <<< …`, or a heredoc for a program other than `sh`, `bash` and `zsh`;
+  `echo … | bash` or `bash <<< …`;
+- a heredoc for a program other than `sh`, `bash` and `zsh`;
 - a `$(…)` in a heredoc that no shell reads;
-- a label held in a shell variable (`gh pr edit 5 --add-label "$L"`), a `gh` behind a wrapper option
-  that takes a value (`timeout -s KILL 30`, `xargs -d`, `uv run --package`), or a shell's heredoc
-  with a redirect or a `-` before it (`bash 2>&1 <<EOF`, `bash - <<EOF`);
-- on Hermes, a `cd` into a workspace by any form but a plain or quoted path, `~` or `$HOME`: with an
-  option (`cd -P`, `cd --`), an escaped space or another variable, or relative to an earlier `cd`;
-- through `gh api`: a change of a label's definition, or of the labels as a field of the issue
-  itself (`PATCH …/issues/5`), or a body that comes from a file.
+- a label held in a shell variable (`gh pr edit 5 --add-label "$L"`);
+- a `gh` behind a wrapper option that takes a value (`timeout -s KILL 30`, `xargs -d`,
+  `uv run --package`);
+- a shell's heredoc with a redirect or a `-` before it (`bash 2>&1 <<EOF`, `bash - <<EOF`);
+- through `gh api`, a change of a label's definition, or a body that comes from a file;
+- through `gh api`, a change of the labels as a field of the issue itself (`PATCH …/issues/5`).
 
-A session that works on no run may still remove a gate's hold, and that opens the gate of a run
-that published no obligations.
+On Hermes, the guard sees a `cd` into a workspace only by a plain or quoted path, `~` or `$HOME`.
+It does not see one with:
+
+- an option (`cd -P`, `cd --`);
+- an escaped space or another variable;
+- a path relative to an earlier `cd`.
+
+A session that works on no run may still remove a gate's hold. That opens the gate of a run that
+published no obligations.
 
 ### What the list does not stop
 
-- **A change to the list.** The list is only as safe as the review rule on the branch that holds
-  it. Anyone who can change that branch without a review can add a login. fr obeys the list also
-  when the branch has no such rule, because ignoring it would let every login with write access
-  approve. The rule that `scripts/setup-config-app.sh` makes takes an approval from any login with
-  write access other than the one that pushed last. The sessions' login has write access, so it
-  can approve a change to `approvers:` that another login opened, for example one that fr opens
-  through the configuration app. GitHub's usual answer, a `CODEOWNERS` file that names you owner
-  of `/.fr/` and "Require review from Code Owners" in the ruleset, does not work here: GitHub
-  reads `CODEOWNERS` only from the root, `.github/` or `docs/` of the branch, and `fr-config`
-  holds only `.fr/`, so fr refuses to adopt or push a `fr-config` that holds anything else. In an
-  organization, add a required reviewer to the `pull_request` rule of the `fr-config` ruleset
-  instead: a team that holds only you, for the files `.fr/**`. `setup-config-app.sh` keeps that
-  setting when it runs again. In a repo that a person owns, GitHub has no way to keep a login with
-  write access from approving: read every change to `fr-config` before it merges.
+- **A change to the list.** Anyone who can change the branch that holds it without a review can
+  add a login. The next section says what to do.
 - **A direct push.** An agent whose login may push to the default branch can still push a commit
   that passed the required checks. Only the branch's rulesets stop that.
 - **Your own browser or token.** An agent that controls a browser where you are logged in, or
@@ -656,6 +689,26 @@ that published no obligations.
 
 So the list stops a careless session. It is not a boundary against an agent that sets out to get
 around it.
+
+#### Protect the list itself
+
+The list is only as safe as the review rule on the branch that holds it. It is obeyed also when
+the branch has no such rule. To ignore it would let every login with write access approve.
+
+The rule that `scripts/setup-config-app.sh` makes takes an approval from any login with write
+access, other than the one that pushed last. The sessions' login has write access. So it can
+approve a change to `approvers:` that another login opened, for example one that comes through the
+configuration app.
+
+- **In an organization,** add a required reviewer to the `pull_request` rule of the `fr-config`
+  ruleset. Name a team that holds only you, for the files `.fr/**`. The script keeps that setting
+  when it runs again.
+- **In a repo that a person owns,** GitHub has no way to keep a login with write access from
+  approving. Read every change to `fr-config` before it merges.
+
+A `CODEOWNERS` file with "Require review from Code Owners" does not work here. GitHub reads that
+file only from the root, `.github/` or `docs/` of the branch. But `fr-config` holds only `.fr/`,
+and fr refuses to adopt or push one that holds anything else.
 
 ## CI on demand
 

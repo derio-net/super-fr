@@ -101,11 +101,12 @@ most are these.
   names no path, so the extension refuses it in a base clone while the pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
-- **Approval guard.** A session that works on an fr run is blocked from a `bash` call that runs
-  `gh pr merge`, `gh pr ready` without `--undo`, adds `approved-fr`, `preapproved-fr` or a gate's
-  pass label, or removes a gate's hold. A session works on a run while its pipeline is live, it
-  is bound to a workspace that still exists, or its directory is in a workspace. A subagent counts as its main session. The
-  extension judges the command as the model wrote it, also a call nested in another. It never
+- **Approval guard.** A session that works on an fr run may not merge or approve its own work. The
+  extension blocks a `bash` call that runs `gh pr merge` or `gh pr ready` without `--undo`. It also
+  blocks one that adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes a gate's
+  hold. A session works on a run while its pipeline is live or its directory is in a workspace. It
+  also does while it is bound to a workspace that still exists. A subagent counts as its main
+  session. The extension judges the command as the model wrote it, also a call nested in another. It never
   judges the operator's own `!` command: you typed it. To have an orchestrator merge, ask a
   session that works on no run.
   [Merge protection](merge-protection.md#what-a-session-on-a-run-may-not-type) lists every

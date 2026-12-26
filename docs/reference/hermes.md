@@ -60,16 +60,16 @@ while it is absent), and `FR_BASE_OK=1`. The
 `fr hermes install` also writes a `VERSION` file beside the hook tree. The hooks read it to
 learn whether fr 9.2 has ended the old forms (the old allowlist and the old switch).
 
-The approval guard (`hermes/fr-approval-guard.sh`) refuses a `gh` command that merges a PR,
-marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes a gate's
-hold, when the session's directory lies in an fr workspace or any line of the command starts with a
-`cd` into one. Hermes records no pipeline or binding per session, so where a command runs is how the
+The approval guard (`hermes/fr-approval-guard.sh`) refuses some `gh` commands to a session on
+an fr run. These merge a PR, mark one ready, add `approved-fr`, `preapproved-fr` or a gate's pass
+label, or remove a gate's hold. The guard refuses when the session's directory lies in an fr
+workspace, or when any line of the command starts with a `cd` into one. Hermes records no pipeline or binding per session, so where a command runs is how the
 guard tells a session on a run. It does not work out which directory each line runs in: with one
 workspace among them, it refuses. It reads a `cd` to a plain or quoted path, also with a leading `~`
 or `$HOME`. It does not see one with an option (`cd -P`, `cd --`), an escaped space or another
 variable, or one relative to an earlier `cd`. These steps are the operator's. To have an orchestrator run one when you ask,
 run it from outside any checkout, with no `cd` into a workspace. In a base clone the shell guard refuses the plain forms
-`gh pr merge`, `gh pr ready` and `gh pr edit`; it does not know `gh api`, `gh label` or a `gh` with
+`gh pr merge`, `gh pr ready` and `gh pr edit`. It does not know `gh api`, `gh label` or a `gh` with
 an option before `pr`.
 [Merge protection](../merge-protection.md#what-a-session-on-a-run-may-not-type) lists every
 refused form.

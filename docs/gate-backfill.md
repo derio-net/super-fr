@@ -77,9 +77,9 @@ A failure to list or close is reported, whatever its kind, and it never reverses
 stops the driver. A PR can already carry
 `gate:<g>-passed` and no `gate:<g>`. Then a re-run of `fr gate pass` prints "gate <g>
 already passed on #<pr>; closing its trackers" and does only the close. But it does this only when
-the pass label counts: a login with write access added it, and an `fr:gate-pass <g>` comment by
-such a login is on the PR, whichever login passed it ([what a pass label
-needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). If not, the gate is held, and
+the pass label counts. That needs a login with write access that added it, and an
+`fr:gate-pass <g>` comment by such a login on the PR. It does not matter which login passed it
+([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). If not, the gate is held, and
 `fr gate pass` passes it as a first pass would. `fr gate backfill` reads a pass label the same
 way: one that does not count is a held gate, and the note says so.
 

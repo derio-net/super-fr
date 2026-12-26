@@ -128,9 +128,10 @@ The plugin gates tools that write files outside an isolated workspace. While a p
 it stops a base-repo shell command, and it judges the whole command line. A subagent (child
 session) is gated through the session that dispatched it, and a pipeline skill a subagent runs
 arms that session. It stops a push from
-a branch whose PR already merged. It refuses a session that works on an fr run, or its subagent,
-a `gh` command that merges a PR, marks one ready, adds an approval or a pass label, or removes a
-gate's hold ([merge protection](../merge-protection.md#what-a-session-on-a-run-may-not-type)).
+a branch whose PR already merged. A session that works on an fr run, or its subagent, may not
+merge or approve its own work. The plugin refuses it some `gh` commands
+([merge protection](../merge-protection.md#what-a-session-on-a-run-may-not-type)). These merge a
+PR, mark one ready, add an approval or a pass label, or remove a gate's hold.
 It pins the `fr` binary for the shell. It nags once per
 session about open acceptance debt. It nudges an idle run forward, and draws an fr status line
 in the TUI.
