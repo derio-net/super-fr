@@ -145,3 +145,8 @@ With no origin/HEAD, git's exit 1 for a broken ref read as absent, so another we
 ### d-r9-resolved · finding [fixed] · resolves d-r9: A broken origin/main is passed over for origin/develop
 
 f111915ffe: a branch git passed over is looked for on disk before another is taken for the default; a file that is there refuses.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-26T18:38:08+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · A damaged or unreadable .git reads as no repository
+
+git says not a git repository of an unreadable HEAD, refs, objects or .git too, so the settings fell back to the defaults, and quiet.py remembered that no switch was there.
