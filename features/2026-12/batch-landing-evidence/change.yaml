@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: the triage driver judges a merged pull request's post-merge gates by its run, spec, plan and rows as they stood when it merged, at the placement branch's commit that the forge's push log names (the merge commit under `repo`), and keeps that commit in `judgements.yaml` (schema 19); when the commit cannot be told it passes none of the pull request's gates and says `gate-held` with the reason and `fr gate pass`
