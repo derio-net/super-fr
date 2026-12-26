@@ -85,3 +85,8 @@ A failed git under reftable, an empty fr-config ref file, and an empty, garbage 
 ### d-r7 · finding [open] (reviewer: in scope) · A broken sole origin/main reads as never fetched
 
 settings/load.py _has_tracking_refs trusts for-each-ref, which skips a ref it cannot read and exits 0, so a repo-placement repo with a remote got the defaults.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-26T11:57:16+00:00 state=open review_scope=out -->
+### d-r8 · finding [open] (reviewer: out of scope) · A version-1 file under repo placement still trusts a guessed forge
+
+ci_none.py ci_is_none skips the any-forge check there (the CI answer has source legacy), so an unknown host with a real .gitlab-ci.yml still reads as ci none. Same on origin/main. The driver refuses the repo placement, so only the board and fr triage queue list show it.
