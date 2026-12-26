@@ -230,3 +230,8 @@ With origin/HEAD set, git blames origin/HEAD, and neither a fetch nor set-head r
 ### d-r18 · finding [open] (reviewer: in scope) · Under a translated git the board notes a failure where there is no clone
 
 local_ci_none and gitseam match git's English words, and gitseam did not ask for them.
+
+<!-- fr:journal kind=finding scope=debug id=d-r18-resolved created=2026-12-26T19:38:35+00:00 state=fixed resolves=d-r18 -->
+### d-r18-resolved · finding [fixed] · resolves d-r18: Under a translated git the board notes a failure where there is no clone
+
+9478d0213d: every git of gitseam runs with LANGUAGE=C, which changes its messages alone.
