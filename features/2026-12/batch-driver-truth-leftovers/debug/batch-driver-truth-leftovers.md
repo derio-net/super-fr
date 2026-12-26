@@ -175,3 +175,8 @@ collect.py kept pre_ops true with no doubt when the plan read again had no such 
 ### d-r12-resolved · finding [fixed] · resolves d-r12: A carried planless fix is held for a pre-merge op that does not exist
 
 f111915ffe: that hold now says the fix's run names a plan since it was collected and is read again.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-26T18:59:04+00:00 state=open review_scope=in -->
+### d-r13 · finding [open] (reviewer: in scope) · The refusal for a broken tracking ref names a fetch that cannot repair it
+
+git fetch exits 1 on the broken file every time, so the user stayed locked out.
