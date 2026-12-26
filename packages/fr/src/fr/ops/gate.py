@@ -1630,8 +1630,8 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         off = str(exc)
     if off is not None:
         raise StageFailed(
-            f"the queue is told by the label {label.name} on PR #{t.pr}, and {off}: add it by "
-            "hand if the queue is to act on this PR"
+            f"the queue is told by the label {label.name} on PR #{t.pr}, and {off}: the "
+            "operator adds it by hand if the queue is to act on this PR"
         )
     try:
         gate.forge.ensure_labels(t.repo, [label])
@@ -1645,8 +1645,8 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
             except Exception as exc:  # noqa: BLE001 — l-errors-r2a: the removal stood
                 raise StageFailed(
                     f"the stage removed the label {label.name} from PR #{t.pr} and the forge "
-                    f"refused to add it again ({exc}): run `gh pr edit {t.pr} --repo {t.repo} "
-                    f"--add-label {label.name}`, or run the stage again"
+                    f"refused to add it again ({exc}): run the stage again, or the operator "
+                    f"adds {label.name} to the PR"
                 ) from exc
             return
         gate.forge.edit_pr_labels(t.repo, t.pr, add=frozenset({label.name}), remove=frozenset())
@@ -1654,7 +1654,7 @@ def add_queue_label(gate: Gate, label: LabelDef, *, readd: str | None = None) ->
         raise
     except UnsupportedForgeOperation as exc:
         raise StageFailed(
-            f"{exc}: add the label {label.name} to PR #{t.pr} by hand in the forge"
+            f"{exc}: the operator adds the label {label.name} to PR #{t.pr} by hand in the forge"
         ) from exc
     except Exception as exc:  # noqa: BLE001 — the forge's refusal is the operator's to read
         raise StageFailed(f"the forge refused the label {label.name} on PR #{t.pr}: {exc}") from exc
@@ -1827,7 +1827,8 @@ def _release_marker_now(
 
 NO_QUEUE = (
     "the wave merge queue does not serve {repo} (no `queue:` in .fr/triage.yaml on "
-    "{default}): merge PR #{pr} by hand; stage 2 is done once the forge reads it merged"
+    "{default}): the operator merges PR #{pr} by hand; stage 2 is done once the forge reads it "
+    "merged"
 )
 
 
@@ -2896,9 +2897,10 @@ PRE_UNIT: tuple[Stage, ...] = (
     Stage(1, "pre-merge ops", "bring up or reuse the ops workspace from the PR head; "
           "trust; pre-merge status and apply", _cut, stage_1),
     Stage(2, "pass ops-pre", "after a terminal confirmation naming the PR, its head and the "
-          "pre-merge state (no open pre-merge op, required checks green), write the marker "
-          "and add gate:ops-pre-passed; the queue lands the PR (a repo with no queue merges "
-          "by hand) and the stage is done when the forge reads the PR merged", _merged,
+          "pre-merge state (no open pre-merge op, required checks green), the stage writes the "
+          "marker and adds gate:ops-pre-passed; the queue lands the PR (in a repo with no queue "
+          "the operator merges it by hand) and the stage is done when the forge reads the PR "
+          "merged", _merged,
           stage_2),
 )  # fmt: skip
 """The pre-merge unit (gates-and-queue R29c, R29f): `fr ops gate --gate ops-pre`."""
@@ -3122,8 +3124,8 @@ def _run_units(
                 # landed it
                 if s.number == 2 and not s.done(gate.refreshed(), gate.recorded()):
                     gate.say(
-                        "stage 2 waits for the PR to be merged (by the merge queue, or by hand "
-                        "where no queue serves the repo); re-run once it has"
+                        "stage 2 waits for the PR to be merged (by the merge queue, or by the "
+                        "operator where no queue serves the repo); re-run once it has"
                     )
                     return GateResult(False, tuple(progress.ran), waiting=True)
             # R7: a held tester instance before the next ops-post instance is the tester

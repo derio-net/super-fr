@@ -160,7 +160,8 @@ def queue_add_command(
         bool,
         typer.Option(
             "--preapproved",
-            help="Let the driver add approved-fr itself at each green, conflict-free head "
+            help="The operator's leave for the driver to add approved-fr itself at each green, "
+            "conflict-free head "
             "while the PR stays added (R13). In a repo with an approvers: list the PR also needs a "
             "preapproved-fr label that a login on it added.",
         ),

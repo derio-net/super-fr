@@ -174,10 +174,12 @@ def _cloud_preflight(
 
 
 NO_APPROVAL_LINE = (
-    "Never add the `approved-fr` label: it is the operator's approval to merge, and fr "
-    "voids it on your next push."
+    "Never merge a PR, mark one ready, add `approved-fr`, `preapproved-fr` or a gate's pass "
+    "label, or remove a gate's label, with a forge command or by hand: these are the "
+    "operator's, and fr voids an `approved-fr` on your next push."
 )
-"""Every brief fr sends a batch session carries it (merge-train-safety §A, R6)."""
+"""Every brief fr sends a batch session carries it (merge-train-safety §A, R6; spec
+2026-12-batch-only-operator-approves R10)."""
 
 
 UNTRUSTED_OPEN = "<!-- untrusted: written from the issue tracker -->"

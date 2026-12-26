@@ -170,8 +170,8 @@ def deferral_mismatch(
         return None  # the merge result takes the default branch's label: no mismatch
     return (
         f"this branch's {CI_CONFIG} defers on `{branch}`, which the default branch does not "
-        f"declare: add `{branch}` to the PR by hand and run `fr pr request-ci`, mark the PR "
-        "ready, or merge the default branch if it renamed the label"
+        f"declare: add `{branch}` to the PR by hand and run `fr pr request-ci`, ask the "
+        "operator to mark the PR ready, or merge the default branch if it renamed the label"
     )
 
 

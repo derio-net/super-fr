@@ -355,7 +355,7 @@ def test_the_dispatch_brief_says_never_to_add_the_label() -> None:
     text = render_brief(b, jd, f, repo="example-org/widgets", closing_refs=["Closes #1"],
                         reserved_version=None)  # fmt: skip
     assert NO_APPROVAL_LINE in text
-    assert "Never add the `approved-fr` label" in NO_APPROVAL_LINE
+    assert NO_APPROVAL_LINE.startswith("Never merge a PR") and "`approved-fr`" in NO_APPROVAL_LINE
 
 
 def test_the_conflict_brief_says_never_to_add_the_label() -> None:

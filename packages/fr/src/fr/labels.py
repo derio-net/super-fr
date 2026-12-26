@@ -306,7 +306,8 @@ def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
     R29a); only an old `gate:devops@<env>` hold has one, its own old `-passed`, which passes
     the same `ops-post` instance (R29b), so that is the swap (p1-r5); an old hold under its
     own name (`gate:tester@<env>`) passes as `-passed` when that fits `LABEL_MAX`. Any other
-    raises `ValueError` naming the gate, the limit and the pass by hand: fr never writes it."""
+    raises `ValueError` naming the gate, the limit and the operator's pass by hand: fr never
+    writes it."""
     from fr.gates import ENV_MAX, OLD_GATE_NAMES, GateInstance, env_fits
 
     instance = GateInstance.parse(gate)
@@ -326,8 +327,8 @@ def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
     raise ValueError(
         f"environment {instance.env!r} of {instance.gate} has {len(instance.env)} characters, "
         f"over the {ENV_MAX} characters a new label allows: `{passed}` would not fit the "
-        f"forge's label limit of {LABEL_MAX}, so fr writes no such label. To pass it by "
-        f"hand, a write-access holder removes `{held}` from the PR and comments why"
+        f"forge's label limit of {LABEL_MAX}, so fr writes no such label. Passing it by hand "
+        f"is the operator's: removing `{held}` from the PR with a comment that says why"
     )
 
 
