@@ -91,7 +91,7 @@ Stage 2 asks its own question even under `--yes`: the PR number and head must be
 you reviewed, and every pre-merge op must read closed. If the head moved since stage 1, it
 refuses and names the way back (take the ops workspace down and re-run, which re-cuts it
 from the new head and re-checks trust). On a forge fr cannot label through, it stops naming
-the label: add it by hand, then re-run.
+the label: the operator adds it by hand, then you re-run.
 
 ## Ops-post steps and the tester hand-off
 
