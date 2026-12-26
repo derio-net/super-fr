@@ -232,6 +232,19 @@ def merges_between(repo: Path, since: str, end: str) -> list[str]:
     return _out(repo, "rev-list", "--merges", f"{since}..{end}").split()
 
 
+def has_commit(repo: Path, rev: str) -> bool:
+    """Whether `rev` names a commit this repository still holds."""
+    return git_answer(repo, "cat-file", "-e", f"{rev}^{{commit}}").returncode == 0
+
+
+def commits_after(repo: Path, since: str, end: str) -> list[str]:
+    """The first-parent commits of `since..end`, newest first; none when `since` is no
+    ancestor of `end` (its commit was amended or reset away)."""
+    if git_answer(repo, "merge-base", "--is-ancestor", since, end).returncode != 0:
+        return []
+    return _out(repo, "rev-list", "--first-parent", f"{since}..{end}").split()
+
+
 def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:
     """Code paths deleted or renamed away, committed or not: present at `since` (HEAD
     when `None`) or at HEAD and absent from the working tree now, or deleted by a

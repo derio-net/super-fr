@@ -5,6 +5,7 @@ to one round where its number is not what is tested: a round is slow to walk."""
 from __future__ import annotations
 
 import datetime as _dt
+import time
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,12 @@ def _refused(flow: Flow, run, *expected: str) -> str:
         x for x in tree.splitlines() if "records" not in x
     ]
     return str(out.output)
+
+
+def _next_second() -> None:
+    """fr stamps an issue to the second: what was dispatched in the second a review is issued
+    in counts as dispatched since."""
+    time.sleep(1 - time.time() % 1)
 
 
 def _open(flow: Flow):
@@ -329,3 +336,50 @@ def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_mar
     out = again()
     assert out.exit_code == 0, out.output
     assert known_open_defects(flow.journal()) == [flow.first]
+
+
+# --- unreadable is not empty --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("answered", [True, False])
+def test_an_abandoned_round_counts_when_its_answer_can_no_longer_be_read(
+    tmp_path: Path, monkeypatch, one_round, answered: bool
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    if answered:
+        flow.checked(1)
+        flow.session.lose("checker-1")
+    else:
+        commit(flow.repo, {"src/fix.py": "fix = 1\n"})
+        assert flow.fix_check(flow.first).exit_code == 0
+    commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    if not answered:
+        out = _advance(flow, "--redispatch")
+        assert out.exit_code == 0, out.output
+        return
+    said = _refused(flow, lambda: _advance(flow, "--redispatch"), flow.first)
+    assert "fr cannot read what checker-1 returned" in " ".join(said.split())
+    flow.answer(said, MORE)
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    assert rounds_used(load_run_state(flow.repo, flow.run), "implement", flow.key) == 2
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_a_reviewer_that_returned_none_leaves_no_older_finding_open(
+    tmp_path: Path, monkeypatch, one_round, lost: bool
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    commit(flow.repo, {"src/fix.py": "fix = 1\n"})
+    _next_second()
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    flow.review("reviewer-2", "none")
+    if lost:
+        flow.session.lose("reviewer-2")
+    commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    said = " ".join(_refused(flow, lambda: _advance(flow, "--redispatch")).split())
+    assert (f"- {flow.first}:" in said) is lost
+    assert ("fr cannot read what reviewer-2 returned" in said) is lost

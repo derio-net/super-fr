@@ -83,13 +83,23 @@ class Transition(BaseModel):
     `fix-check` opens a round of a held review over a fix (spec
     2026-12-batch-review-convergence R1): `round`, `from`, `to` (commits), `tree` (the code
     tree at `to`), `findings`, `opened`, `session`, and beyond the limit the operator's
-    `request` and what it `allowed` (R7). `fix-checked` records the answer fr read for it:
-    `round`, `checker`, `answers`. Run version 15 (`fr.artifacts.run_fix_check`)."""
+    `request` and what it `allowed` (R7). The same round printed again from another session
+    is another `fix-check` with that `session`. `fix-checked` records the answer fr read for
+    it: `round`, `checker`, `answers`. `fix-unread` closes a round whose answer fr can no
+    longer read (`round`, `tree`): it counts, and it checks nothing. Run version 15
+    (`fr.artifacts.run_fix_check`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     predecessor: str
     event: Literal[
-        "claim", "evidence", "human", "plan-table", "journal", "fix-check", "fix-checked"
+        "claim",
+        "evidence",
+        "human",
+        "plan-table",
+        "journal",
+        "fix-check",
+        "fix-checked",
+        "fix-unread",
     ]
     results: dict[str, str]
 
@@ -123,7 +133,9 @@ class Ticket(BaseModel):
     reported: dict[str, str] | None = None
     extra_round: dict[str, str] | None = None
     """A whole review issued beyond the limit of rounds: the operator's `request`, and what it
-    `allowed` (spec 2026-12-batch-review-convergence R7). Run version 15."""
+    `allowed` (spec 2026-12-batch-review-convergence R7). A review issued again at no cost
+    carries the answer he gave before it here too, `Mark follow-ups` included, so he is asked
+    once. Run version 15."""
 
     @property
     def pins_product(self) -> bool:
@@ -158,9 +170,29 @@ class Ticket(BaseModel):
         for change in self.transitions:
             if change.event == "fix-check":
                 pending = change
-            elif change.event == "fix-checked":
+            elif change.event in ("fix-checked", "fix-unread"):
                 pending = None
         return pending
+
+    @property
+    def round_sessions(self) -> tuple[str, ...]:
+        """The sessions the pending round was opened and printed again in, oldest first."""
+        pending = self.pending_round
+        if pending is None:
+            return ()
+        opened = pending.results["opened"]
+        return tuple(
+            dict.fromkeys(
+                c.results.get("session", "")
+                for c in self.transitions
+                if c.event == "fix-check" and c.results["opened"] == opened
+            )
+        )
+
+    @property
+    def unread_trees(self) -> tuple[str, ...]:
+        """The code tree of each round that was counted without its answer being read."""
+        return tuple(c.results["tree"] for c in self.transitions if c.event == "fix-unread")
 
     @property
     def checked_head(self) -> str:

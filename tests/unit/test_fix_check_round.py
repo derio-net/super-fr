@@ -244,7 +244,7 @@ RENAMED = {"src/app.py": None, "src/main.py": "app = 1\n"}
         ("renamed-left-out", RENAMED, "{first} | fixed | src/main.py", {}, "src/app.py"),
         ("unrelated-named", None, None, {"unrelated": "src/fix.py"}, "unrelated"),
         ("other-commits", None, None, {"other": "yes"}, "another commit"),
-        ("malformed", None, "{first} | maybe | src/fix.py", {}, "no answer yet"),
+        ("malformed", None, "{first} | maybe | src/fix.py", {}, "is not `<finding> | fixed|open |"),
     ],
 )  # fmt: skip
 def test_a_return_that_does_not_cover_the_change_is_refused_and_writes_nothing(

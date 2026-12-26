@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from fr.run import fix_check, steps, units
+from fr.run import fix_check, units
 from fr.run.model import RunState, RunStateError, Ticket
 
 if TYPE_CHECKING:
@@ -44,9 +44,22 @@ class LimitReachedError(RunStateError):
     """The review took its rounds: what is open, and what the operator may choose."""
 
 
+@dataclass(frozen=True)
+class Open:
+    """The open findings of a review, and the agents whose return could not be read."""
+
+    findings: dict[str, str]
+    unread: tuple[str, ...] = ()
+
+    def lines(self) -> list[str]:
+        listed = [f"  - {fid}: {title}" for fid, title in self.findings.items()] or ["  - none"]
+        lost = f"  fr cannot read what {', '.join(self.unread)} returned: more may be open."
+        return [*listed, lost] if self.unread else listed
+
+
 def grants(state: RunState, owner: str, key: str) -> dict[str, str]:
-    """The extra rounds the unit was given since its last completed attempt: the request id
-    each names, and its answer (`ONE_MORE`, or `UNREAD`)."""
+    """What the unit was answered at the limit since its last completed attempt: the request
+    id of each answer, and the answer (`ONE_MORE`, `MARK`, or `UNREAD`)."""
     found: dict[str, str] = {}
     for attempt in fix_check.attempts_since_done(state, owner, key):
         assert attempt.ticket is not None
@@ -57,6 +70,11 @@ def grants(state: RunState, owner: str, key: str) -> dict[str, str]:
     return found
 
 
+def _limit(given: Mapping[str, str]) -> int:
+    """The rounds the unit may take: the limit, and one for each extra round it was given."""
+    return fix_check.MAX_ROUNDS + sum(1 for answer in given.values() if answer != MARK)
+
+
 def open_findings(
     state: RunState,
     owner: str,
@@ -64,10 +82,10 @@ def open_findings(
     target: EvidenceTarget,
     entries: list[JournalEntry],
     env: Mapping[str, str],
-) -> dict[str, str]:
-    """`id -> title` of the review's findings that are this change's to fix and still open:
-    what its reviewers and checkers returned as `in` and no check answered `fixed`, and what
-    the journal holds open against it."""
+) -> Open:
+    """The review's findings that are this change's to fix and still open: what its reviewers
+    and checkers returned as `in` and no check answered `fixed`, and what the journal holds
+    open against it."""
     from fr.journal.model import effective_finding_states, runs_own_finding
     from fr.run.evidence.journals import target_finding_states
 
@@ -76,12 +94,18 @@ def open_findings(
     against = target_finding_states(entries, target)
     returned: dict[str, tuple[str, str]] = {}
     answers: dict[str, str] = {}
+    unread: list[str] = []
     for attempt in reversed(fix_check.attempts_since_done(state, owner, key)):
         assert attempt.ticket is not None
-        returned = fix_check.returned_findings(attempt, target, env) or {}
-        answers = fix_check.answers_of(attempt.ticket)
-        if returned:
-            break  # a reviewer that was lost returned none: the review before it stands
+        read = fix_check.returned_findings(state, key, attempt, target, env)
+        answers = {**fix_check.answers_of(attempt.ticket), **answers}
+        if read is None:
+            unread.append(f"the reviewers of attempt {attempt.ticket.number}")
+            continue
+        returned = {**read.findings, **returned}
+        unread += read.unread
+        if read.reviewed:
+            break  # no reviewer returned anything before: the review before it stands
     found = {
         fid: filed[fid].title if fid in filed else summary
         for fid, (scope, summary) in returned.items()
@@ -96,21 +120,17 @@ def open_findings(
             and runs_own_finding(fid, filed[fid].review_scope)
         ):
             found.setdefault(fid, filed[fid].title)
-    return dict(sorted(found.items()))
+    return Open(dict(sorted(found.items())), tuple(dict.fromkeys(unread)))
 
 
 # --- the question -----------------------------------------------------------------
 
 
-def _listed(findings: Mapping[str, str]) -> list[str]:
-    return [f"  - {fid}: {title}" for fid, title in findings.items()] or ["  - none"]
-
-
-def _question(key: str, rid: str, used: int, findings: Mapping[str, str], why: str) -> str:
+def _question(key: str, rid: str, used: int, still: Open, why: str) -> str:
     return "\n".join(
         [
             f"{key}: the review took its {used} rounds. Still open:",
-            *_listed(findings),
+            *still.lines(),
             *([f"Request {rid}: {why}."] if why else []),
             f"fr asks the operator once: request {rid}. Ask with your harness's question tool, "
             "put the request id in the question, and offer exactly these two options:",
@@ -130,7 +150,7 @@ def _answer(
     state: RunState,
     key: str,
     ticket: Ticket,
-    findings: Mapping[str, str],
+    still: Open,
     used: int,
     env: Mapping[str, str],
 ) -> tuple[str, str]:
@@ -146,7 +166,7 @@ def _answer(
     if home is None:
         raise RunStateError(f"{key}: git could not name this checkout's git dir and HEAD")
     git_dir, head = home
-    binding = digest((state.run, key, ticket.checked_head, sorted(findings)))
+    binding = digest((state.run, key, ticket.checked_head, sorted(still.findings)))
     rid = ask.request_id("review-rounds", state.branch, binding)
     where = f"{state.run}--{key}"
     request = ask.stored(git_dir, "review-rounds", where)
@@ -166,7 +186,7 @@ def _answer(
         return rid, choice.label
     if choice.unpaired:
         return rid, UNREAD
-    raise LimitReachedError(_question(key, rid, used, findings, choice.why if choice.said else ""))
+    raise LimitReachedError(_question(key, rid, used, still, choice.why if choice.said else ""))
 
 
 # --- one round more -----------------------------------------------------------------
@@ -180,7 +200,7 @@ def allow(
     when there is to be no such round. `state` holds the unit's settled rounds."""
     used = fix_check.rounds_used(state, owner, key)
     given = grants(state, owner, key)
-    if used < fix_check.MAX_ROUNDS + len(given):
+    if used < _limit(given):
         return {}
     last = fix_check.attempts_since_done(state, owner, key)[-1].ticket
     assert last is not None
@@ -189,25 +209,23 @@ def allow(
         "resolve the review; one that was abandoned is issued again over that code at no cost"
     )
     target = fix_check.target_of(root, state, key)
-    findings = open_findings(
-        state, owner, key, target, fix_check.journal_of(root, state, target), env
-    )
+    still = open_findings(state, owner, key, target, fix_check.journal_of(root, state, target), env)
+    chosen = next((r for r, answer in given.items() if answer == MARK), None)
+    if chosen is not None:
+        raise LimitReachedError(_marks(key, chosen, back))
     if ONE_MORE in given.values():
         raise LimitReachedError(
             "\n".join(
                 [
                     f"{key}: the one more round the operator allowed is used. Still open:",
-                    *_listed(findings),
+                    *still.lines(),
                     f"{back}: fr marks them as follow-ups.",
                 ]
             )
         )
-    rid, answer = _answer(root, state, key, last, findings, used, env)
+    rid, answer = _answer(root, state, key, last, still, used, env)
     if answer == MARK:
-        raise LimitReachedError(
-            f"{key}: the operator chose {MARK + ' ' + rid!r}, so there is no further round. "
-            f"{back}: fr marks what is open."
-        )
+        raise LimitReachedError(_marks(key, rid, back))
     if answer == UNREAD:
         if given:
             raise LimitReachedError(
@@ -215,7 +233,7 @@ def allow(
                     [
                         f"{key}: one round beyond the limit went ahead without an answer fr "
                         "could read, and a second is refused. Still open:",
-                        *_listed(findings),
+                        *still.lines(),
                         "The review stays held until the operator answers in a session fr can "
                         f"read: run this command there. {back}.",
                     ]
@@ -230,33 +248,47 @@ def allow(
     return {"request": rid, "allowed": answer}
 
 
+def _marks(key: str, rid: str, back: str) -> str:
+    return (
+        f"{key}: the operator chose {MARK + ' ' + rid!r}, so there is no further round. "
+        f"{back}: fr marks what is open."
+    )
+
+
 def before_issue(
     root: Path, state: RunState, owner: str, key: str, ticket: Ticket, env: Mapping[str, str]
 ) -> tuple[RunState, dict[str, str]]:
     """The limit before `ticket`, a review, is issued: `(state, what `allow` returned)`. A
-    review over the code the last attempt had checked is no round: its reviewer was lost. A
+    review over code whose round was counted is no round: its reviewer was lost, or the operator
+    was asked and the code brought back; it carries his answer, so that he is asked once. A
     checked round the abandoned attempt never settled is read here, so abandoning right after
-    a check does not lose its count; `state` comes back with it."""
+    a check does not lose its count, not even where its answer can no longer be read; `state`
+    comes back with it."""
     if not fix_check.is_review(ticket):
         return state, {}
-    record = state.steps[owner]
-    recorded = units.attempts(record, key)
-    for i, attempt in enumerate(recorded):
-        if attempt.ticket is None or attempt.ticket.pending_round is None:
+    for attempt in fix_check.attempts_since_done(state, owner, key):
+        held = attempt.ticket
+        if (
+            held is None
+            or held.pending_round is None
+            or fix_check.dropped(root, held, ticket.code_tree, ticket.product_head)
+        ):
             continue
         try:
-            settled = fix_check.settled_round(root, state, key, attempt, attempt.ticket, env)
-        except RunStateError:
+            held = fix_check.settled_round(root, state, key, attempt, held, env)
+        except fix_check.UnreadableRoundError:
+            held = fix_check.as_unread(held)
+        except (
+            fix_check.UnansweredRoundError,
+            fix_check.UnparsedAnswerError,
+            fix_check.ReviewVoidedError,
+        ):
             continue  # no valid answer: the round counts for nothing
-        record = units.with_attempt_replaced(
-            record, key, i, attempt.model_copy(update={"ticket": settled})
-        )
-    if record is not state.steps[owner]:
-        state = steps.with_step(state, owner, record)
+        state = fix_check.with_ticket(state, owner, key, held)
     before = fix_check.attempts_since_done(state, owner, key)
     if not before or before[-1].ticket is None:
         return state, {}
-    if ticket.code_tree == before[-1].ticket.checked_tree:
+    if fix_check.counted(before[-1].ticket, ticket.code_tree):
         return state, {}
     return state, allow(root, state, owner, key, env)
 
@@ -285,23 +317,25 @@ def to_mark(
     (`fix_check.settle`). `LimitReachedError` when he has not answered, or chose otherwise."""
     owner = state.cursor
     used = fix_check.rounds_used(state, owner, key)
-    if used < fix_check.MAX_ROUNDS:
+    given = grants(state, owner, key)
+    if used < fix_check.MAX_ROUNDS and MARK not in given.values():
         return None
-    findings = open_findings(state, owner, key, target, entries, env)
+    still = open_findings(state, owner, key, target, entries, env)
+    findings = still.findings
     if not findings or findings.keys() - {e.id for e in entries}:
         return None  # nothing open, or a returned finding not journaled: its own refusal
-    given = grants(state, owner, key)
-    rid = next((r for r, answer in given.items() if answer == ONE_MORE), None)
+    answers = {answer: r for r, answer in given.items()}
+    rid = answers.get(MARK, answers.get(ONE_MORE))
     if rid is None:
         last = fix_check.attempts_since_done(state, owner, key)[-1].ticket
         assert last is not None
-        rid, answer = _answer(root, state, key, last, findings, used, env)
+        rid, answer = _answer(root, state, key, last, still, used, env)
         if answer == UNREAD:
             raise LimitReachedError(
                 "\n".join(
                     [
                         f"{key}: the review took its {used} rounds. Still open:",
-                        *_listed(findings),
+                        *still.lines(),
                         "fr cannot read the operator's answer here, so it marks nothing. The "
                         "review stays held until the operator answers in a session fr can read: "
                         "run this command there.",
@@ -310,13 +344,13 @@ def to_mark(
             )
         unused = answer == ONE_MORE
     else:
-        unused = used < fix_check.MAX_ROUNDS + len(given)
+        unused = MARK not in answers and used < _limit(given)
     if unused:
         raise LimitReachedError(
             "\n".join(
                 [
                     f"{key}: the operator allowed one more round (request {rid}). Still open:",
-                    *_listed(findings),
+                    *still.lines(),
                     "Fix them, commit, and open it (`fr run fix-check`); what is open after it "
                     "is marked.",
                 ]
