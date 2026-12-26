@@ -190,3 +190,8 @@ a6fc6f52aa: the refusal names the file to delete first; the tests run its comman
 ### d-r14 · finding [open] (reviewer: in scope) · A directory below a healthy linked worktree under a git ceiling is refused
 
 Its .git is a file, so listing it failed and it counted as damaged.
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-26T18:59:44+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: A directory below a healthy linked worktree under a git ceiling is refused
+
+a6fc6f52aa: git is asked at that folder for a file too.
