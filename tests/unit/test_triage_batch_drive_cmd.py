@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import replace
@@ -38,7 +39,7 @@ from fr.triage.batch_merge import MergeConflictError
 from fr.triage.claims import claims_from_comments, to_issue_claim
 from fr.triage.collect import CollectStats
 from fr.triage.errors import ForgeError
-from fr.triage.gitseam import Checkout, GitError
+from fr.triage.gitseam import Checkout, GitError, NotAClone
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
     JUDGEMENTS_SCHEMA,
@@ -354,7 +355,6 @@ class DriveCheckout:
         self.commands: list[list[str]] = []
         self.command_fails: str | None = None
         self.forwarded = 0
-        self.switched: list[bool] = []  # each fast-forward's `switch`
         self.files: dict[tuple[str, str], str] = {}
         self.release_probes: list[str] = []
         self.added: dict[str, tuple[str, ...]] = {}  # merge commit -> paths it added
@@ -492,9 +492,8 @@ class DriveCheckout:
     def release_commits(self, base: str, ref: str) -> list[tuple[str, str]]:
         return []
 
-    def fast_forward(self, *, switch: bool = False) -> None:
+    def fast_forward(self) -> None:
         self.forwarded += 1
-        self.switched.append(switch)
 
     def released_after(self, merge_commit: str) -> bool:
         self.release_probes.append(merge_commit)
@@ -1326,6 +1325,41 @@ def test_the_drivers_patch_id_reader_keeps_the_succession_check(
     got, _ = judge_approval([approved], 101, "new", ["approved-fr"], read)
     assert type(got).__name__ == verdict
     assert (REPO in driver._queue_again) is (clean is None)  # R14a: git may answer next pass
+
+
+@pytest.mark.parametrize("unread", ["patch-id", "succession", "head", "fetch"])
+def test_a_patch_id_git_did_not_give_is_said_with_gits_words(
+    tmp_path: Path, world: World, checkout: DriveCheckout, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], unread: str,
+) -> None:  # fmt: skip
+    """super-fr#2254: an approval held on an unread diff names git's reason, once."""
+    from fr.triage.gitseam import GitError
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise GitError("fatal: bad object")
+
+    name = {"patch-id": "patch_id", "succession": "clean_succession", "fetch": "fetch"}
+    if unread == "head":
+        monkeypatch.setattr(DriveCheckout, "reach_failure", lambda *a: "fatal: bad object")
+    else:
+        monkeypatch.setattr(DriveCheckout, name[unread], broken, raising=False)
+    world.issues[1] = "open"
+    world.pr(101, "feat/batch-b1", [1])
+    driver = make_driver(
+        triage_batch_cmd._scope(REPO, None), tmp_path, named=None,
+        checkouts={REPO.lower(): checkout.path}, max_inflight=4, yes=True,
+    )  # fmt: skip
+    for _ in range(2):
+        driver._forget_fetches()
+        driver._patch_ids = {}
+        read = driver._patch_id_of(world.facts(), REPO)
+        if unread == "succession":
+            assert read.clean_since(101, "old", "sha-101") is None  # type: ignore[attr-defined]
+        else:
+            assert read(101, "sha-101") is None
+    out = capsys.readouterr()
+    said = [x for x in (out.out + out.err).splitlines() if "fatal: bad object" in x]
+    assert len(said) == 1 and "#101" in said[0], out
 
 
 def test_what_the_driver_records_is_stamped_by_its_clock_port(
@@ -4531,6 +4565,7 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_kanban_cmd
+    from fr.triage.errors import TriageError
 
     class Clone:
         def origin_repo(self) -> str:
@@ -4540,9 +4575,54 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: True)
     facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
                   issues=[])  # fmt: skip
-    assert triage_kanban_cmd.local_ci_none(facts) == frozenset({REPO})
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset({REPO}), [])
     monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: False)
-    assert triage_kanban_cmd.local_ci_none(facts) == frozenset()
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
+
+    def unread(checkout: object) -> bool:  # review d-r11: said, never a silent "it has CI"
+        raise TriageError("cannot read the `ci` service")
+
+    monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", unread)
+    none, notes = triage_kanban_cmd.local_ci_none(facts)
+    assert none == frozenset() and len(notes) == 1
+    assert REPO in notes[0] and "cannot read the `ci` service" in notes[0]
+
+
+def test_no_clone_and_no_origin_are_silent_under_a_translated_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r18 (where git has no German words, this is the untranslated case)."""
+    from fr.commands import triage_kanban_cmd
+
+    for name in ("LC_ALL", "LANG", "LANGUAGE"):
+        monkeypatch.setenv(name, "de_DE.UTF-8")
+    monkeypatch.chdir(tmp_path)
+    facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
+                  issues=[])  # fmt: skip
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
+    subprocess.run(["git", "init", "-q"], check=True)
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
+
+
+@pytest.mark.parametrize(
+    ("failure", "said"),
+    [(GitError("git timed out"), True), (NotAClone("not inside a git clone"), False),
+     (GitError("error: No such remote 'origin'"), False)],
+)  # fmt: skip
+def test_a_clone_git_did_not_name_is_said_and_no_clone_is_not(
+    monkeypatch: pytest.MonkeyPatch, failure: Exception, said: bool
+) -> None:
+    """Review d-r15."""
+    from fr.commands import triage_kanban_cmd
+
+    def at(cls: type, path: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(at))
+    facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
+                  issues=[])  # fmt: skip
+    none, notes = triage_kanban_cmd.local_ci_none(facts)
+    assert none == frozenset() and bool(notes) is said
 
 
 # --------------------------- red recovery (merge-train-safety §C, R9-R11)

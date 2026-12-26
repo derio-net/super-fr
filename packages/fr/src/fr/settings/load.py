@@ -14,6 +14,7 @@ with one stderr notice.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +24,16 @@ import yaml
 from pydantic import BaseModel
 
 from fr.config.space import rel
-from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref, remote_name
+from fr.git import (
+    GitMissingError,
+    GitRefusal,
+    GitUnavailableError,
+    broken_refs_refusal,
+    broken_tracking_refs,
+    git_answer,
+    remote_default_ref,
+    remote_name,
+)
 from fr.settings import SettingsError
 from fr.settings.model import PLACEMENTS, Settings, parse_settings
 from fr.yamlio import load_foreign
@@ -86,6 +96,48 @@ def _present(data: object, dotted: str) -> bool:
     return True
 
 
+_NO_REPOSITORY: Final = "not a git repository (or any"
+"""git's words for "no repository here". They are its words for a damaged `.git` directory
+too, so `_damaged_repository` looks before they are believed."""
+
+
+def _in_repo(root: Path) -> bool:
+    """Whether *root* is in a git repository. A git that fails for any other reason than
+    finding none raises: its settings were not read, which is not "no settings"."""
+    done = git_answer(root, "rev-parse", "--git-dir")
+    if done.returncode == 0:
+        return True
+    if _NO_REPOSITORY in done.stderr:
+        if damaged := _damaged_repository(root):
+            raise SettingsError(f"git cannot read the repository at {damaged}")
+        return False
+    raise SettingsError(f"cannot read the repository at {root}: {done.stderr.strip()}")
+
+
+def _damaged_repository(root: Path) -> Path | None:
+    """The `.git` git passed over at *root* or above it, although it holds a repository's parts
+    or cannot be listed. An empty `.git` directory is no repository, and one git reads when
+    asked there is above where it was told to stop looking."""
+    here = Path(root).resolve()
+    for folder in (here, *here.parents):
+        try:
+            found = bool({"HEAD", "objects", "refs"} & set(os.listdir(folder / ".git")))
+        except FileNotFoundError:
+            continue
+        except OSError:  # a linked worktree's `.git` file, or a directory nobody may list
+            found = True
+        if found:
+            read = git_answer(folder, "rev-parse", "--git-dir").returncode == 0
+            return None if read else folder / ".git"
+    return None
+
+
+def _unanswered(exc: GitUnavailableError) -> SettingsError:
+    """git is there and did not answer (a timeout, an OS error): the settings are unread, and
+    never the defaults, which may allow what they forbid (super-fr#2253)."""
+    return SettingsError(f"cannot read the settings: {exc}")
+
+
 def _show(root: Path, sha: str, path: str = SETTINGS_PATH) -> str | None:
     """*path* at commit *sha*: None only when the commit's tree has no such path.
 
@@ -112,21 +164,67 @@ show_at_commit = _show
 
 
 def _commit_of(root: Path, qualified_ref: str) -> str | None:
-    """The commit a FULLY QUALIFIED ref names, or None. Never a short name: a local
-    branch called `origin/main` would shadow the remote-tracking ref in git's DWIM order."""
+    """The commit a FULLY QUALIFIED ref names, or None when there is no such ref. Never a
+    short name: a local branch called `origin/main` would shadow the remote-tracking ref in
+    git's DWIM order. A ref whose commit git cannot read refuses: it is not "no such ref"."""
     done = git_answer(root, "rev-parse", "--verify", "--quiet", f"{qualified_ref}^{{commit}}")
-    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+    if done.returncode == 0 and done.stdout.strip():
+        return done.stdout.strip()
+    bare = git_answer(root, "rev-parse", "--verify", "--quiet", qualified_ref)
+    if (done.returncode, bare.returncode) == (1, 1) and not _ref_file(root, qualified_ref):
+        return None
+    why = (done.stderr or bare.stderr).strip() or "its commit is not readable"
+    raise SettingsError(f"cannot read {qualified_ref} in {root}: {why}")
+
+
+def _ref_file(root: Path, qualified_ref: str) -> bool:
+    """Whether the repository holds *qualified_ref* although git says there is none: a file
+    git calls broken (not a commit's name) or may not open. An unborn `HEAD` is no such ref."""
+    from fr.placement.quiet import _ref_sha
+
+    if not qualified_ref.startswith("refs/"):
+        return False
+    return _ref_sha(_common_dir(root), qualified_ref) is not None
+
+
+def _common_dir(root: Path) -> Path:
+    """The repository's common directory, asked of git: *root* may be below its toplevel."""
+    done = git_answer(root, "rev-parse", "--git-common-dir")
+    if done.returncode != 0:
+        raise SettingsError(f"cannot read the repository at {root}: {done.stderr.strip()}")
+    return root / done.stdout.strip()
+
+
+def _init_default(root: Path) -> str:
+    """git's `init.defaultBranch`, "" when it is not configured (exit 1, and no other)."""
+    done = git_answer(root, "config", "init.defaultBranch")
+    if done.returncode not in (0, 1):
+        raise SettingsError(
+            f"cannot read git's configuration in {root}: git config exited {done.returncode}: "
+            f"{done.stderr.strip() or 'no output'}"
+        )
+    return done.stdout.strip()
 
 
 def _has_tracking_refs(root: Path, remote: str) -> bool:
+    """Whether anything was fetched from *remote*. git lists no ref it cannot read and still
+    exits 0, so a ref file it did not list refuses: that remote is not "never fetched"."""
+    prefix = f"refs/remotes/{remote}/"  # below it, names anyone may have pushed
     done = git_answer(
-        root, "for-each-ref", "--count=1", "--format=%(refname)", f"refs/remotes/{remote}/"
+        root, "for-each-ref", "--count=1", "--format=%(refname)", prefix, errors="surrogateescape"
     )
     if done.returncode != 0:
         raise SettingsError(
             f"cannot list refs/remotes/{remote}/*: git for-each-ref failed: {done.stderr.strip()}"
         )
-    return bool(done.stdout.strip())
+    if done.stdout.strip():
+        return True
+    broken = broken_tracking_refs(root, remote)
+    if isinstance(broken, GitRefusal):
+        raise SettingsError(broken.reason)
+    if broken:
+        raise SettingsError(broken_refs_refusal(remote, broken).reason)
+    return False
 
 
 def _head_source(root: Path) -> tuple[str | None, str | None, str, Source]:
@@ -156,7 +254,7 @@ def _resolve_source(root: Path) -> tuple[str | None, str | None, str, Source]:
         if isinstance(named, GitRefusal):
             raise SettingsError(f"cannot establish the default branch: {named.reason}")
         if named is None:
-            configured = git_answer(root, "config", "init.defaultBranch").stdout.strip()
+            configured = _init_default(root)
             if configured:
                 qualified = f"refs/remotes/{remote}/{configured}"
                 if _commit_of(root, qualified) is not None:
@@ -188,7 +286,7 @@ def _resolve_source(root: Path) -> tuple[str | None, str | None, str, Source]:
             "defaults",
         )
     # Step 2a: no remote at all reads the local default branch.
-    configured = git_answer(root, "config", "init.defaultBranch").stdout.strip()
+    configured = _init_default(root)
     for name in dict.fromkeys(n for n in (configured, "main", "master") if n):
         qualified = f"refs/heads/{name}"
         sha = _commit_of(root, qualified)
@@ -219,11 +317,13 @@ def default_commit(repo_root: Path) -> tuple[str, str] | None:
     default ref). Raises `SettingsError` like it."""
     root = Path(repo_root)
     try:
-        if git_answer(root, "rev-parse", "--git-dir").returncode != 0:
+        if not _in_repo(root):
             return None
         ref, sha, _, _ = _resolve_source(root)
-    except GitUnavailableError:
+    except GitMissingError:
         return None
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
     return None if sha is None or ref is None else (ref, sha)
 
 
@@ -235,12 +335,14 @@ def read_at_default(repo_root: Path, path: str) -> str | None:
     """
     root = Path(repo_root)
     try:
-        if git_answer(root, "rev-parse", "--git-dir").returncode != 0:
+        if not _in_repo(root):
             return None
         _, sha, _, _ = _resolve_source(root)
-    except GitUnavailableError:
+        return None if sha is None else _show(root, sha, path)
+    except GitMissingError:
         return None
-    return None if sha is None else _show(root, sha, path)
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
 
 
 def _pending(root: Path, committed: str | None) -> str | None:
@@ -454,32 +556,34 @@ def parse_settings_text(text: str | None, *, source: str, servable: bool = True)
 def load_settings(repo_root: Path) -> EffectiveSettings:
     """The effective settings of *repo_root*, with per-key provenance.
 
-    Raises `SettingsError` for an unparseable or invalid file and for a placement this
-    fr cannot serve — the refusal is the loader's, so every reader gets it.
+    Raises `SettingsError` for an unparseable or invalid file, for a placement this
+    fr cannot serve and for a git that is there but did not answer — the refusal is the
+    loader's, so every reader gets it. With no git at all the defaults hold.
     """
     root = Path(repo_root)
     try:
-        in_repo = git_answer(root, "rev-parse", "--git-dir").returncode == 0
-        hidden = _stealth(root) if in_repo else None
-        if hidden is not None:
-            return hidden
-        quiet = _quiet(root) if in_repo else None
-        if quiet is not None:
-            return quiet
-        ref, sha, note, source = (
-            _resolve_source(root) if in_repo else (None, None, "not a git repo", "defaults")
-        )
-    except GitUnavailableError:
-        ref, sha, note, source = None, None, "git unavailable: defaults", "defaults"
+        return _load(root)
+    except GitMissingError:
+        return _defaults(root, "git unavailable: defaults")
+    except GitUnavailableError as exc:
+        raise _unanswered(exc) from exc
+
+
+def _defaults(root: Path, note: str) -> EffectiveSettings:
+    settings = parse_settings({}, source="defaults")
+    sources = dict.fromkeys(_leaf_keys(settings), "default")
+    return EffectiveSettings(settings, sources, None, note, _pending(root, None))
+
+
+def _load(root: Path) -> EffectiveSettings:
+    if not _in_repo(root):
+        return _defaults(root, "not a git repo")
+    outside = _stealth(root) or _quiet(root)
+    if outside is not None:
+        return outside
+    ref, sha, note, source = _resolve_source(root)
     if ref is None or sha is None:
-        defaults = parse_settings({}, source="defaults")
-        return EffectiveSettings(
-            defaults,
-            dict.fromkeys(_leaf_keys(defaults), "default"),
-            None,
-            note,
-            _pending(root, None),
-        )
+        return _defaults(root, note)
     text = _show(root, sha)
     pending = _pending(root, text)
     key = (str(root), sha)

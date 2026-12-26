@@ -501,7 +501,7 @@ class RecoveryMixin(DriverState):
             return f"left to the driver of runner {batch.launch.runner} ({foreign})", False
         checkout = self.checkout(repo)
         try:
-            checkout.fast_forward(switch=self.adapter.owns_checkout)
+            checkout.fast_forward()
             _fresh_config(self.ports, checkout, facts, repo)
         except TriageError as exc:
             return f"post_merge held: {exc}", False

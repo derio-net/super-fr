@@ -310,9 +310,10 @@ def _own_head(
     required, every = client.pr_required_checks(repo, number), client.pr_checks(repo, number)
     if str(client.pr_view(repo, number).get("head_oid") or "") != head:
         return None
-    checks, failing = checks_verdict(
-        required, live_counts(every), ci_none=repo in local_ci_none(facts)
-    )
+    ci_none, unread = local_ci_none(facts)
+    for note in unread:
+        err_console.print(f"note: {note}", markup=False, soft_wrap=True)
+    checks, failing = checks_verdict(required, live_counts(every), ci_none=repo in ci_none)
     if checks == "failing":
         named = [str(c.get("name") or "") for c in (required or every)
                  if bucket_verdict(c.get("bucket")) == "fail"]  # fmt: skip
@@ -347,9 +348,9 @@ def queue_list_command(
 
     scope = _scope(repo, org)
     _, facts, judgements = _load_state(scope, dir_override, workspace, read_only=True)
-    ci_none = local_ci_none(facts)
+    ci_none, unread_ci = local_ci_none(facts)
     reads = board_reads(facts, judgements, ci_none)
-    for note in reads.notes:
+    for note in (*unread_ci, *reads.notes):
         err_console.print(f"note: {note}", markup=False, soft_wrap=True)
     unread = "fr triage queue list does not read it; the Batches page does, in this repo's clone"
     _, plan = _default_plan(

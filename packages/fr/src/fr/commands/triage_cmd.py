@@ -1470,7 +1470,9 @@ def write_backlog(
     }  # fmt: skip
     present = pages_present(target, "backlog", "issues")
     out = target / page("backlog").file
-    ci_none = local_ci_none(facts) if ci_none is None else ci_none
+    if ci_none is None:
+        ci_none, unread = local_ci_none(facts)
+        backlog_notes = [*backlog_notes, *unread]
     reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, driver_ids)
     backlog = render_backlog(
         facts, judgements, since, backlog_resolved,

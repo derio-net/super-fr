@@ -328,7 +328,8 @@ def judge_approval(
 class Judged:
     """`judge_label`'s answer: the *verdict* and the live *patch_id* it read. A `First` carries
     the head to record it *at*. A label that does not count carries its *cause*, and *ends* when
-    it contradicts the live record, which is then ended; *unread* is the failed read behind it."""
+    it contradicts the live record, which is then ended; *unread* is the failed read behind it, and
+    *reason* the label's own refusal, which alone tells one cause from another when it is said."""
 
     verdict: ApprovalVerdict
     patch_id: str | None
@@ -336,6 +337,7 @@ class Judged:
     cause: Literal["", "trust", "labelled", "unread"] = ""
     ends: bool = False
     unread: Unread | None = None
+    reason: str = ""
 
 
 def judge_label(
@@ -368,6 +370,7 @@ def judge_label(
     def refuse(
         why: str, *, ends: bool = False, unread: Unread | None = None, labelled: bool = False
     ) -> Judged:
+        reason = why
         if leave is not None and leave.unread is not None:
             why, unread = f"{why} ({leave.why})", unread or leave.unread
         cause: Literal["trust", "labelled", "unread"] = (
@@ -376,7 +379,8 @@ def judge_label(
         ends = ends and live and unread is None
         if ends and leave is not None and not labelled:
             why = f"{why} ({leave.why})"
-        return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread)
+        return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread,
+                      reason=reason)  # fmt: skip
 
     adder = approval_adder(trust, pr, APPROVED_FR.name)
     if isinstance(adder, Uncounted):
@@ -400,7 +404,7 @@ def _uncounted(
     """Settle a label that does not count: end the live record it contradicts, else say why it
     records nothing or does not count, once per head and cause (every time without *said*)."""
     assert isinstance(judged.verdict, Unlabelled)
-    key = (repo, number, f"{judged.cause}:{head}")
+    key = (repo, number, f"{judged.cause}:{head}\0{judged.reason}")
     if judged.ends and live is not None:
         _end(write, number, live, head, say, now=now, dry_run=dry_run, why=judged.verdict.why)
     elif said is None or key not in said:
@@ -438,14 +442,14 @@ def settle_approvals(
     approval is never read again, even while the forge still reads it open (R12, R35).
 
     A live approval whose label is gone is ended (queue-followups R1); a first label on a
-    head with a real conflict waits (R2), said once per head per *said* (default: a fresh
+    head with a real conflict waits (R2), said once per head and cause per *said* (default: a fresh
     set, so once per call; the driver passes one it keeps across passes); a void's label
     removal is explained on the PR (R3) and its PR number added to *removed*: an ended
     approval is no label fr removed, so it is never in it.
 
     Whether a label counts is `judge_label`'s, by *trust* (default: a reader over *client* for
     a repo with no `approvers:` list; a repo with one needs its own). A label that does not
-    count is `Unlabelled` this pass and the reason is said once per head per *said*."""
+    count is `Unlabelled` this pass and each reason is said once per head per *said*."""
     out: dict[str, ApprovalVerdict] = {}
     said = set() if said is None else said
     trust = TrustReader(client, repo) if trust is None else trust
@@ -478,8 +482,8 @@ def settle_approvals(
                 said, repo, now=now, dry_run=dry_run,
             )  # fmt: skip
         elif isinstance(verdict, Waiting):
-            if (repo, number, head) not in said:
-                said.add((repo, number, head))
+            if (repo, number, f"{head}\0{verdict.why}") not in said:
+                said.add((repo, number, f"{head}\0{verdict.why}"))
                 say(f"approval of PR #{number} at {head[:12]} not recorded: {verdict.why}")
         elif isinstance(verdict, Approved) and _unpinned(batch.events, number, patch_id):
             # p1-r8: an approval recorded with no patch-id gains the one its head reads now,
@@ -626,7 +630,7 @@ def settle_entry_approval(
     entry, in order; the same rule judges them (R12: pinned to the patch-id; a push that
     changes the diff voids it, label removed first), and nothing is written under *dry_run*.
     *trust* decides whether a label counts, as in `settle_approvals`; in a repo with an
-    `approvers:` list the reason one does not is said once per head per *said*."""
+    `approvers:` list each reason one does not is said once per head per *said*."""
     number = entry.pr
     assert number is not None
     as_batch = entry_approvals(entry, events)

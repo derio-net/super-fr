@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.cli import app
+from fr.commands import triage_kanban_cmd
 from fr.triage.model import Facts, Judgements, load_facts, load_judgements
 from fr.triage.render import inline, render_backlog, render_issues
 from typer.testing import CliRunner
@@ -245,7 +246,11 @@ def _render_cmd(tmp_path: Path, *extra: str) -> Any:
     )
 
 
-def test_backlog_writes_backlog_html_and_exits_0(tmp_path: Path) -> None:
+def test_backlog_writes_backlog_html_and_exits_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # read from the clone the command runs in, here the suite's own, and its forge
+    monkeypatch.setattr(triage_kanban_cmd, "local_ci_none", lambda facts: (frozenset(), []))
     facts, judgements = _state(tmp_path)
     result = _render_cmd(tmp_path)
 

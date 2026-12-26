@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr import settings
 from fr.commands import triage_batch_cmd
 from fr.ghclient import BaseRules
 from fr.git_policy import writer
@@ -69,6 +70,20 @@ def test_either_setting_on_ask_is_a_reason_naming_it(repo: Path, text: str, name
     why = writer.refuse_unattended_under_ask(repo)
     assert why is not None and named in why
     assert "unattended" in why
+
+
+def test_under_stealth_the_hold_never_advises_a_setting_stealth_refuses(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """super-fr#2254: stealth sets both keys to ask itself and refuses any other value."""
+    from dataclasses import replace
+
+    land_on_main(repo, "git:\n  push: ask\n  pr: ask\n")
+    effective = settings.load_settings(repo)
+    assert "to auto" in str(writer.refuse_unattended_under_ask(repo))
+    monkeypatch.setattr(settings, "load_settings", lambda _r: replace(effective, source="stealth"))
+    why = str(writer.refuse_unattended_under_ask(repo))
+    assert "to auto" not in why and "at a terminal" in why
 
 
 def test_unreadable_settings_hold_the_repo(repo: Path) -> None:
