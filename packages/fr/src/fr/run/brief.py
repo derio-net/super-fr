@@ -857,7 +857,21 @@ def review_findings_brief(step: Step, target: EvidenceTarget | None) -> dict[str
         return {}
     if target is None or target.feature:
         return {}
-    return {"review_findings": review_findings_rule_for(target)}
+    return {"review_findings": review_findings_rule_for(target), "who_counts": who_counts_here()}
+
+
+def who_counts_here() -> str:
+    """Who counts as this review's reviewer and as a fix checker, on the harness at hand
+    (spec 2026-12-batch-review-convergence R11), said before anything is dispatched."""
+    from fr.harness.detect import detect_harness
+    from fr.harness.model import HarnessError
+    from fr.run.evidence.review import who_counts
+
+    try:
+        harness = detect_harness(os.environ)
+    except HarnessError:
+        harness = None
+    return who_counts(harness, check=False)
 
 
 def lens_review_brief(step: Step, state: RunState, *, repo_root: Path) -> dict[str, Any]:

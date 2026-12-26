@@ -167,6 +167,9 @@ class _View:
     def dispatches(self, _start: object) -> list[Any]:
         return self.found
 
+    def answers(self, _agent: str, _start: object) -> list[Any]:
+        return []  # one answer per child: its `returned`
+
     def child(self, holder: str) -> Any:
         return self.children.get(holder, False)
 

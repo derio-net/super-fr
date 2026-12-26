@@ -275,6 +275,9 @@ class _View:
     def dispatches(self, _start: object) -> list[object]:
         return self.found
 
+    def answers(self, _agent: str, _start: object) -> list[object]:
+        return []  # one answer per child: its `returned`
+
 
 def _child(agent: str, returned: str | None) -> object:
     import datetime as dt

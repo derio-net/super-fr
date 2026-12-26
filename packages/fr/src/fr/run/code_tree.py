@@ -196,11 +196,21 @@ def default_merge_base(repo: Path) -> str | None:
     return res.stdout.strip() or None
 
 
-def changed_code_paths(repo: Path, since: str | None) -> list[str]:
+def changed_code_paths(repo: Path, since: str | None, end: str | None = None) -> list[str]:
     """Code paths that differ from commit `since` — committed on HEAD or still
     uncommitted — sorted. `since=None` (no merge-base could be found) counts
     every tracked code path: failing toward stricter, never toward "nothing
-    changed"."""
+    changed".
+
+    With an `end` commit, only the two commits are compared, and nothing uncommitted is
+    added (the path set of a fix check, spec 2026-12-batch-review-convergence R4): without
+    rename detection, so a rename names both paths, and with a deleted or mode-only path
+    listed as any other change; only what the placement calls bookkeeping is left out."""
+    if end is not None:
+        assert since is not None, "an end commit is compared with a start commit"
+        committed = _nul_split(_out(repo, "diff", "-z", "--no-renames", "--name-only", since, end))
+        prefixes = _artifact_prefixes(repo)
+        return sorted({p for p in committed if is_code_path(p, prefixes)})
     if since is None:
         committed = _nul_split(_out(repo, "ls-files", "-z"))
     else:
@@ -209,6 +219,12 @@ def changed_code_paths(repo: Path, since: str | None) -> list[str]:
         )
     prefixes = _artifact_prefixes(repo)
     return sorted({p for p in committed if is_code_path(p, prefixes)} | set(dirty_code_paths(repo)))
+
+
+def merges_between(repo: Path, since: str, end: str) -> list[str]:
+    """The merge commits in `since..end`: each brings in code no single change of the
+    branch made (a merge from the default branch, say)."""
+    return _out(repo, "rev-list", "--merges", f"{since}..{end}").split()
 
 
 def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:

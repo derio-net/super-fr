@@ -141,6 +141,7 @@ if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS, emitted_path
+from fr.run import fix_check as _fix_check
 from fr.run import leftovers as _leftovers
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
@@ -632,6 +633,7 @@ def _verified_evidence(
 
         def findings_witness() -> str | None:
             with _refusals():
+                _fix_check.refuse_fixed_but_open(key, entries, state)
                 if checks_return:
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
@@ -3809,6 +3811,36 @@ def claim_cmd(
         ticket=ticket,
         revision=revision,
     )
+
+
+@run_app.command("fix-check")
+@serialized
+@_commits_run_writes("fix-check", lambda kw: "opened")
+def fix_check_cmd(
+    run_id: str = typer.Argument(..., help="Run id."),
+    step_id: str = typer.Option(..., "--step", help="The review step (or member) held."),
+    item: str | None = typer.Option(None, "--item", help="Phase item, for a member."),
+    ticket: str = typer.Option(..., "--ticket", help="The review's issued ticket."),
+    revision: str = typer.Option(..., "--revision", help="The ticket's current revision."),
+    fixes: str = typer.Option(..., "--fixes", help="Comma-separated finding ids fixed."),
+) -> None:
+    """Open a round that checks the fix of findings a held review returned (prints its brief)."""
+    repo_root = resolve_repo_root()
+    try:
+        state = _load_or_exit(repo_root, run_id)
+        manifest = _resolve_manifest_for_state(repo_root, state)
+        ids = [f.strip() for f in fixes.split(",") if f.strip()]
+        with _refusals():
+            opened = _fix_check.open_round(
+                repo_root, state, manifest, step_id, item, ticket, revision, ids
+            )
+    except (RunStateError, WorkflowError, AdoptError) as e:
+        err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
+        raise typer.Exit(2) from e
+    if opened.state is not None:
+        _save_run_state(repo_root, opened.state)
+    for line in opened.lines:
+        console.print(line, markup=False, soft_wrap=True)
 
 
 def _open_dispatches(state: RunState) -> list[tuple[str, str, UnitAttempt]]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -280,6 +281,9 @@ class Permit:
         state: RunState,
         shape: WorkflowManifest,
     ) -> RunState:
+        from fr.run import fix_check
+        from fr.run.unobserved import note_fix_checks
+
         attempt = units.open_attempt(state.steps[self.owner], self.key)
         if (
             not attempt
@@ -288,6 +292,15 @@ class Permit:
             raise RunStateError("attempt changed during record application")
         if self.ticket.contract != digest(tickets.execution(shape)):
             raise RunStateError("contract changed during record application")
+        issued = self.ticket
+        if self.settled is not None and self.settled != self.ticket:
+            # The round fr read for this return, sealed in this write (spec
+            # 2026-12-batch-review-convergence §The fix check).
+            sealed = tickets.sealed(state, self.key, attempt, self.settled)
+            reopened = units.open_attempt(sealed.steps[self.owner], self.key)
+            assert reopened is not None and reopened.ticket is not None
+            issued = reopened.ticket
+        note_fix_checks(fix_check.witness(issued))
         results = {}
         for name, entry in self.files.items():
             # A directory must still match in every other file, not just its phase file.
@@ -298,7 +311,7 @@ class Permit:
                 results[name] = after
         from fr.run.writes import RUN_WRITES
 
-        accepted = self.ticket.model_copy(
+        accepted = issued.model_copy(
             update={
                 "receipt": self.request,
                 "results": results,
@@ -312,6 +325,9 @@ class Permit:
         return tickets.replace(state, self.key, attempt.model_copy(update={"ticket": accepted}))
 
     overlay_results: dict[str, str]
+    settled: Ticket | None = None
+    """The ticket with its pending fix check answered (`fr.run.fix_check.settle`), written
+    with the return; `None` when nothing was settled."""
     corrected_spec: Path | None = None
     followup: str | None = None
     refusal: Literal["failed", "blocked"] | None = None
@@ -367,8 +383,11 @@ def authorize(
         raise RunStateError(", ".join(drift.problems))
     if drift.source:
         raise RunStateError(f"{key}: placement, feature or logical input identity changed")
-    if drift.product:
-        raise RunStateError(f"{key}: issued product code changed; abandon and reissue")
+    from fr.run import fix_check
+
+    # A pending fix check is settled first; any change it does not cover keeps the refusal,
+    # which names both ways on (spec 2026-12-batch-review-convergence R1, R2).
+    settled = fix_check.settle(root, state, key, ticket, data.tree, os.environ)
     expected = ticket.expected_inputs
     if edits:
         expected = expected.copy()
@@ -401,6 +420,7 @@ def authorize(
         data.revisions,
         data.files,
         {},
+        settled=settled if settled != ticket else None,
         corrected_spec=corrected_spec,
     )
 

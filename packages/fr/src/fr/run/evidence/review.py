@@ -141,20 +141,7 @@ def verify_reviewer(
     # The review unit's own holders are reviewers by construction: a reviewer
     # that claims the unit it reviews is not an implementer, and counting it
     # here would refuse the very reviewer the step dispatched.
-    implementers = (
-        {
-            a.agent
-            for owner, record in state.steps.items()
-            for unit_key in units.unit_keys(record)
-            if (unit_key == f"phase/{phase}" or unit_key.startswith(f"phase/{phase}/"))
-            and (owner, unit_key) != (state.cursor, key)
-            for a in units.attempts(record, unit_key)
-            if a.agent_type is not None and a.agent is not None
-        }
-        if phase is not None
-        else set()
-    )
-    if agent_id in implementers:
+    if phase is not None and agent_id in implementers(state, key, target):
         raise RunRefusal(
             refusal(
                 f"[red]{key}: --evidence reviewer={agent_id} is the agent that IMPLEMENTED phase "
@@ -210,6 +197,119 @@ def verify_reviewer(
                 soft_wrap=True,
             )
         )
+
+
+def implementers(state: RunState, key: str, target: EvidenceTarget) -> set[str]:
+    """The agents that wrote what `key` reviews: every holder of the phase's other units, or
+    for the debug review the holders of its `debug` step. The review unit's own holders are
+    reviewers by construction. One reading, for a reviewer and a checker (R10)."""
+    phase = target.phase
+    if phase is None:
+        record = state.steps.get("debug") if target.scope == "debug" else None
+        return (
+            {a.agent for a in units.attempts(record, "step/debug") if a.agent}
+            if record is not None
+            else set()
+        )
+    return {
+        a.agent
+        for owner, record in state.steps.items()
+        for unit_key in units.unit_keys(record)
+        if (unit_key == f"phase/{phase}" or unit_key.startswith(f"phase/{phase}/"))
+        and (owner, unit_key) != (state.cursor, key)
+        for a in units.attempts(record, unit_key)
+        if a.agent_type is not None and a.agent is not None
+    }
+
+
+WhoCase = Literal[
+    "never",
+    "stale",
+    "other-commit",
+    "unreadable-resume",
+    "resumed-review",
+    "implementer",
+    "not-a-reviewer",
+    "busy",
+]
+
+
+def who_counts_refusal(case: WhoCase, agent: str, *, check: bool, detail: str = "") -> str:
+    """THE refusal of an agent offered as a reviewer or found as a checker (spec
+    2026-12-batch-review-convergence R10 to R13), one sentence per case and the step that
+    follows it. The first four are R13's: never dispatched, dispatched before and silent
+    since, answered about another commit, a resume this harness cannot read."""
+    who = "checker" if check else "reviewer"
+    fresh = f"Dispatch a fresh {who} with the brief and name the id its dispatch returned."
+    if case == "never":
+        return f"{agent}: this session never dispatched that agent. {fresh}"
+    if case == "stale":
+        then = "the round" if check else "the review"
+        return f"{agent}: it was dispatched before {then} opened and gave no new answer since. " + (
+            "Send it the round's brief and wait for its answer, or dispatch a fresh checker."
+            if check
+            else fresh
+        )
+    if case == "other-commit":
+        return (
+            f"{agent}: it answered, but about another commit ({detail}). Give it the round's "
+            "brief again (`fr run fix-check` prints it) and wait for its new answer."
+        )
+    if case == "unreadable-resume":
+        return (
+            f"{agent}: it was resumed, and fr cannot read a resumed agent's answer on "
+            f"{detail or 'this harness'}. Dispatch a fresh checker: there, only a fresh agent "
+            "counts."
+        )
+    if case == "resumed-review":
+        return (
+            f"{agent}: it was first dispatched before this review opened{detail}, and a whole "
+            "review needs a fresh reviewer, first dispatched after it opened, on every "
+            f"harness. {fresh}"
+        )
+    if case == "implementer":
+        return (
+            f"{agent}: it wrote what is reviewed (the phase's implementer, a phase executor or "
+            f"an agent sent to write the fix), and never checks it. {fresh}"
+        )
+    if case == "not-a-reviewer":
+        return (
+            f"{agent}: it was resumed, and only a first reviewer or an earlier checker of this "
+            f"review may be resumed to check a fix (never an agent sent to write it). {fresh}"
+        )
+    return (
+        f"{agent}: it did something between its last answer as reviewer or checker and the "
+        f"opening of the round, so it may have written the fix. {fresh}"
+    )
+
+
+def who_counts(harness: str | None, *, check: bool) -> str:
+    """What a review or fix-check brief says, before the dispatch, about who counts (R11)."""
+    from fr.run.observed import RESUME_READABLE
+
+    review = (
+        "Who counts: a whole review needs a fresh reviewer, first dispatched after the review "
+        "opened, on every harness; a resumed agent never counts as its reviewer."
+    )
+    if harness is None or harness == "hermes":
+        checks = (
+            f"fr cannot read a checker's return on {harness or 'this harness'}, so no fix "
+            "check is accepted here: changed code needs a whole new review."
+        )
+    elif harness in RESUME_READABLE:
+        checks = (
+            "A fix check counts a fresh agent dispatched after the round opened, or a first "
+            "reviewer or earlier checker of this review resumed after it opened, with nothing "
+            "done since its last answer; never the phase's implementer, a phase executor or "
+            "an agent sent to write the fix."
+        )
+    else:
+        checks = (
+            "A fix check counts only a fresh agent dispatched after the round opened: fr "
+            f"cannot read a resumed agent's answer on {harness}. Never the phase's "
+            "implementer, a phase executor or an agent sent to write the fix."
+        )
+    return checks if check else f"{review} {checks}"
 
 
 def same_agent(observed: str | None, expected: str) -> bool:
@@ -274,8 +374,18 @@ def check_returned_findings(
     problems: list[str] = []
     returned: dict[str, tuple[str, str]] = {}  # id -> (scope, reviewer)
     unreadable = noted = malformed = False
+    earlier = earlier_answers(since, dispatched)
     for d in dispatched:
         named = reviewer is not None and d.agent_id == reviewer
+        # A reviewer resumed to check a fix answered again (spec
+        # 2026-12-batch-review-convergence R12): what it returned before still counts.
+        for text in earlier.get(d.agent_id, ()):
+            try:
+                kept = parse_review_findings(text, id_re=id_re, id_hint=id_hint) or []
+            except ReviewFindingsBlockError:
+                kept = []
+            for fid, scope, _summary in kept:
+                returned.setdefault(fid, (scope, d.agent_id))
         if d.returned is None:
             unreadable = True
             if named:
@@ -311,6 +421,8 @@ def check_returned_findings(
                 )
             continue
         for fid, scope, _summary in rows:
+            if fid in returned and returned[fid][1] == d.agent_id:
+                continue
             if fid in returned:
                 letters = (
                     " — give each reviewer its own letter (p<N>a-r<k>, p<N>b-r<k>)"
@@ -441,6 +553,26 @@ def _foreign_block(text: str, own: re.Pattern[str]) -> bool:
         except ReviewFindingsBlockError:
             continue
     return False
+
+
+def earlier_answers(
+    since: str | None, dispatched: list[ChildDispatch] | None
+) -> dict[str, list[str]]:
+    """Each child's answers since `since` before its last one (`returned`), where the session
+    can be read: a reviewer resumed to check a fix answered more than once."""
+    from fr.run.observed import observed_session
+    from fr.run.telemetry import parse_timestamp
+
+    start = parse_timestamp(since) if since is not None else None
+    view = observed_session(os.environ) if start is not None and dispatched else None
+    if view is None or start is None:
+        return {}
+    found: dict[str, list[str]] = {}
+    for d in dispatched or ():
+        texts = [a.text for a in view.answers(d.agent_id, start) or ()]
+        if len(texts) > 1:
+            found[d.agent_id] = texts[:-1]
+    return found
 
 
 def dispatches_since(since: str | None) -> list[ChildDispatch] | None:

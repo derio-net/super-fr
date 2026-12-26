@@ -133,10 +133,13 @@ def lens_review_brief(root: Path, lens_set: LensSet, shape: Path | None = None) 
     `shape`, the run's shape file's absolute path or `None` when it does not exist
     (spec 2026-11-24-show-me-visuals R16). An empty set is `{"set": [], "note": ...}`:
     it dispatches no reviewer, so it names no shape."""
+    from fr.run.brief import who_counts_here
+
     if not lens_set.lenses:
         return {"set": [], "note": EMPTY_SET_NOTE}
     effective = lens_set.definitions
     out: dict[str, Any] = {
+        "who_counts": who_counts_here(),
         "merge_base": lens_set.merge_base,
         "shape": str(shape.resolve()) if shape is not None and shape.is_file() else None,
         "set": [

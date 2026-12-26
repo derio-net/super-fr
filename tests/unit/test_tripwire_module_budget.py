@@ -29,7 +29,11 @@ BUDGETS: dict[str, int] = {
     # 4135 (omp-harness, +12): `fr run dispatch-model`, the read-only command the omp extension
     # asks for a subagent's bound model (spec 2026-12-15-omp-harness); its logic lives in
     # fr/run/dispatch_model.py, run_cmd keeps the command shell. The module is 4134 lines.
-    f"{SRC}commands/run_cmd.py": 4135,
+    # 4170 (review-convergence, +35): `fr run fix-check` opens a round of a held review over a
+    # fix (spec 2026-12-batch-review-convergence R1); the round, its return and the limit live
+    # in fr/run/fix_check.py, run_cmd keeps the command shell, its import and the one call of
+    # the findings witness. The module is 4167 lines.
+    f"{SRC}commands/run_cmd.py": 4170,
     # +25 each: batch closeout-truth (gh#1494/#1496/#1497/#1569) changes the close-out steps
     # these modules hold; the split they need is #1516 (hand-back and close-out leaves).
     # triage_batch_cmd.py, 8300: main's landing-method `_landing_hold` (spec 2026-11-26 R2,
