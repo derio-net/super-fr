@@ -564,6 +564,48 @@ After a later push, also a clean merge of the default branch, a page you draw do
 approval as counted, because it compares no diff. The driver's pages use the diffs that its last
 pass compared. If that pass did not read the repo, they do not show it as counted either.
 
+### What a session on a run may not type
+
+A session that works on an fr run may not merge or approve its own work. On Claude Code,
+OpenCode, omp and Hermes, a guard refuses it these `gh` commands:
+
+- `gh pr merge`, and `gh pr ready` without `--undo`;
+- `--add-label` or `--label` with `approved-fr`, `preapproved-fr`, a gate's pass label
+  (`gate:<gate>-passed`) or the old `fr-queue:release`; `--remove-label` with a gate's hold
+  (`gate:<gate>`, not a pass); `gh label delete` and `gh label edit` of any of these labels;
+- through `gh api`: a write to a pull request's merge route; a write to an issue's `labels` route
+  that names one of these labels, replaces or clears the whole set, or deletes a gate's hold; a
+  change of a label's definition; and the GraphQL mutations that merge, queue, mark ready or
+  change labels.
+
+The guard looks for a `gh`, also by its full path, where a command starts: at the start of a line,
+after a separator such as `;`, `&&` or `|`, after an opening bracket, behind `env`, `command`,
+`xargs` or variable assignments, after `--`, and inside a command given to `sh -c` or
+`fr isolation exec --`. Text inside quotes is one word, so a search for `gh pr merge` or a commit
+message that names it passes. So does a heredoc written to a file. Reading a pull request,
+removing `approved-fr`, `gh pr ready --undo` and fr's own commands (`fr gate pass`,
+`fr triage batch merge`) always pass.
+
+Which sessions work on a run:
+
+- **Claude Code, OpenCode and omp:** a session whose pipeline is live (fr-goal, fr-brainstorming
+  or fr-execute armed it), or that is bound to an fr workspace that still exists. A subagent counts
+  as the session that started it. When fr cannot read either, the command passes.
+- **Hermes:** Hermes records neither, so the guard refuses the command while it runs inside an fr
+  workspace, also after a leading `cd` into one.
+
+The refusal names the workspace and says that the step is yours, or a session's outside the run.
+
+When you ask an orchestrator to merge, run it in a session that works on no run: one that loaded
+no pipeline skill and is bound to no workspace. On Hermes, run the command from outside any
+checkout. Hermes' isolation guard already refuses a `gh pr merge` in a base clone. omp never
+refuses a command that you type yourself with `!`.
+
+The guard catches a habit. It is no boundary. It does not see a script file or another program that
+calls the forge, a command spelled so that the guard cannot read it, or a heredoc fed to a
+program other than a shell. A session that works on no run may still remove a gate's hold, and
+that opens the gate of a run that published no obligations.
+
 ### What the list does not stop
 
 - **A change to the list.** The list is only as safe as the review rule on the branch that holds
