@@ -44,6 +44,7 @@ steps:
     steps:
       - id: code
         kind: agent
+        agent: worker
         needs: [plan]
         emits: [journal:plan]
       - id: review-phase
@@ -211,13 +212,14 @@ def _claude(monkeypatch: Any) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-def held(kind: Kind, tmp_path: Path, monkeypatch: Any) -> Flow:
-    """A review of `kind` issued and held, its session laid out, no reviewer dispatched."""
+def held(kind: Kind, tmp_path: Path, monkeypatch: Any, *, implementer: str | None = None) -> Flow:
+    """A review of `kind` issued and held, its session laid out, no reviewer dispatched. A
+    phase's `implementer` is dispatched in the session and holds its code unit."""
     _claude(monkeypatch)
     if kind == "lens":
         return _lens(tmp_path)
     if kind == "phase":
-        return _phase(tmp_path)
+        return _phase(tmp_path, implementer)
     return _debug(tmp_path, monkeypatch)
 
 
@@ -234,7 +236,7 @@ def _lens(tmp_path: Path) -> Flow:
     return Flow("lens", repo, shipped, _cli(repo, shipped), "lens-review", None, "l-tests-r1")
 
 
-def _phase(tmp_path: Path) -> Flow:
+def _phase(tmp_path: Path, implementer: str | None = None) -> Flow:
     from tests.unit.test_run_cli import _repo, _started_grouped_with_plan, _write_shape
 
     repo = _repo(tmp_path)
@@ -243,8 +245,20 @@ def _phase(tmp_path: Path) -> Flow:
     _started_grouped_with_plan(repo, shipped)
     cli = _cli(repo, shipped)
     commit(repo, {"src/app.py": "app = 1\n"}, "phase 1")
+    out = cli("run", "advance", "r1")
+    assert out.exit_code == 0, out.output
+    if implementer:
+        sessions.Session(Path.home(), SESSION).dispatch(implementer, "worker")
+        sessions.Session(Path.home(), SESSION).answer(implementer, "Phase 1 done.")
+        attempt = units.open_attempt(load_run_state(repo, "r1").steps["implement"], "phase/1/code")
+        assert attempt is not None and attempt.ticket is not None
+        out = cli(
+            "run", "claim", "r1", "--step", "code", "--item", "phase/1", "--agent", implementer,
+            "--agent-type", "worker", "--ticket", attempt.ticket.id,
+            "--revision", attempt.ticket.revision,
+        )  # fmt: skip
+        assert out.exit_code == 0, out.output
     for args in (
-        ("run", "advance", "r1"),
         ("run", "resolve", "r1", "--step", "code", "--item", "phase/1", "--state", "done"),
         ("run", "advance", "r1"),
     ):

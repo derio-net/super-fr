@@ -12,6 +12,7 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 
 from __future__ import annotations
 
+import datetime as _dt
 import os
 import re
 from collections.abc import Callable, Collection, Mapping
@@ -179,14 +180,24 @@ def verify_reviewer(
             )
         )
     if observed is False:
+        why = who_counts_refusal(_absent_case(agent_id, opened), agent_id, check=False)
         raise RunRefusal(
             refusal(
                 f"[red]{key}: --evidence reviewer={agent_id} names no subagent this session "
                 f"dispatched since the review opened at {opened}. The review must be done by "
                 "a dispatched reviewer (a separate context), and named by the id its dispatch "
-                "returned.[/red]"
+                f"returned. {escape(why)}[/red]"
             )
         )
+    first = (observed.first_started or observed.started) if observed else None
+    opened_at = _parse(opened)
+    if observed and first is not None and opened_at is not None and first < opened_at:
+        # OpenCode records a resume as another dispatch of the same child (spec
+        # 2026-12-batch-review-convergence R11): its first dispatch decides.
+        why = who_counts_refusal(
+            "resumed-review", agent_id, check=False, detail=f" (at {first.isoformat()})"
+        )
+        raise RunRefusal(refusal(f"[red]{key}: --evidence reviewer={escape(why)}[/red]"))
     if observed is None:
         note_unobserved("reviewer")
         warn(
@@ -197,6 +208,27 @@ def verify_reviewer(
                 soft_wrap=True,
             )
         )
+
+
+def _parse(stamp: str | None) -> _dt.datetime | None:
+    from fr.run.telemetry import parse_timestamp
+
+    return parse_timestamp(stamp) if stamp else None
+
+
+def _absent_case(agent_id: str, opened: str | None) -> WhoCase:
+    """Why `agent_id` is no dispatch since the review opened (R13): this session never
+    dispatched it, or it was dispatched before and gave no new answer, or answered again,
+    resumed (which a whole review never counts)."""
+    from fr.run.observed import observed_session
+
+    view = observed_session(os.environ)
+    everyone = view.dispatches(_dt.datetime(1970, 1, 1, tzinfo=_dt.UTC)) if view else None
+    if view is None or everyone is None or all(d.agent_id != agent_id for d in everyone):
+        return "never"
+    start = _parse(opened)
+    answered = view.answers(agent_id, start) if start is not None else None
+    return "resumed-review" if answered else "stale"
 
 
 def implementers(state: RunState, key: str, target: EvidenceTarget) -> set[str]:
