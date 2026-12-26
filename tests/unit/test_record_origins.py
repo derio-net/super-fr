@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.origin import origin_problems
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run.model import load_run_state
 
@@ -20,7 +21,9 @@ from tests.unit.settings_repo import git, make_repo
 
 __all__ = ["quiet"]
 
-SPEC = "docs/fr/specs/2026-12-01-w-design.md"
+pytestmark = pytest.mark.own_artifacts
+
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-12-01-w-design.md"
 
 
 def _at_brainstorm(tmp_path: Path) -> Path:
@@ -58,7 +61,7 @@ def test_wrong_origins_keep_brainstorm_open_and_a_corrected_record_passes(tmp_pa
         ("spec:2026-12-01-w#r1", "lists no r1"),
         ("spec:2026-12-01-w#R01", "lists no R01"),
         ("spec:2026-12-01-w#R1,R2", "lists no R1,R2"),
-        ("t:docs/fr/specs/2026-12-01-y-design.md#R1", "no spec '2026-12-01-y'"),
+        (f"t:{ARTIFACT_ROOT}/specs/2026-12-01-y-design.md#R1", "no spec '2026-12-01-y'"),
     ):
         out, before = _resolve(root, origin)
         assert out.exit_code == 2, out.output
@@ -74,7 +77,9 @@ def test_wrong_origins_keep_brainstorm_open_and_a_corrected_record_passes(tmp_pa
 def test_an_older_rows_dead_origin_does_not_block_a_valid_new_row(tmp_path: Path) -> None:
     root = _at_brainstorm(tmp_path)
     fragment = next((root / "docs/acceptance/features").glob("*.yaml"))
-    fragment.write_text(fragment.read_text().replace(SPEC, "docs/fr/specs/2020-gone-design.md"))
+    fragment.write_text(
+        fragment.read_text().replace(SPEC, f"{ARTIFACT_ROOT}/specs/2020-gone-design.md")
+    )
     commit_all(root, "old debt")
     out, _ = _resolve(root, "spec:2026-12-01-w#R1")
     assert out.exit_code == 0, out.output
@@ -224,7 +229,10 @@ def test_a_run_that_is_behind_still_refuses_a_requirement_its_own_spec_lacks(
 
 
 def test_a_path_origin_is_left_to_the_check(tmp_path: Path) -> None:
-    refs = ["elsewhere:docs/x.md#R1", "work:docs/fr/journals/specs/written-by-this-step.md"]
+    refs = [
+        "elsewhere:docs/x.md#R1",
+        f"work:{ARTIFACT_ROOT}/journals/specs/written-by-this-step.md",
+    ]
     found = origin_problems(refs, make_repo(tmp_path))
     assert (found.invalid, found.unread) == ([], [])
 
