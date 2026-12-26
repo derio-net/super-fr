@@ -46,8 +46,17 @@ _AGENT_CALL, _LAUNCH_ACK, _SEND, _SENT = _PARENT[0], _PARENT[1], _PARENT[4], _PA
 _PROMPT, _HANDBACK, _HANDED, _RESUMED = _CHILD[0], _CHILD[4], _CHILD[5], _CHILD[6]
 
 
+_last = _dt.datetime.min.replace(tzinfo=_dt.UTC)
+
+
 def stamp(at: _dt.datetime | None = None) -> str:
+    """`at`, or now: later than the last one given, to the millisecond a transcript keeps."""
+    global _last
     when = at or _dt.datetime.now(_dt.UTC)
+    if at is None:
+        while when < _last + _dt.timedelta(milliseconds=1):
+            when = _dt.datetime.now(_dt.UTC)
+        _last = when.replace(microsecond=when.microsecond // 1000 * 1000)
     return when.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 

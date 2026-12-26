@@ -86,13 +86,24 @@ def test_a_resumed_earlier_checker_checks_the_next_round(flow: Flow) -> None:
 
 @pytest.mark.parametrize(
     "who",
-    ["phase-executor", "fixer", "busy-reviewer", "reviewer-that-fixed", "old-answer", "no-fixture"],
+    [
+        "phase-executor",
+        "fixer",
+        "fixer-with-a-review-block",
+        "busy-reviewer",
+        "reviewer-that-fixed",
+        "old-answer",
+        "no-fixture",
+    ],
 )
 def test_a_checker_that_may_not_count_is_refused(flow: Flow, who: str, monkeypatch) -> None:
     flow.review()
     if who == "fixer":
         flow.session.dispatch("fixer-1", "general-purpose")
         flow.session.answer("fixer-1", "I fixed it.")
+    if who == "fixer-with-a-review-block":
+        flow.session.dispatch("fixer-1", "general-purpose")
+        flow.session.answer("fixer-1", flow.reviewer_return("none"))
     if who == "busy-reviewer":
         flow.session.resume("reviewer-1", "fix it yourself")
         flow.session.answer("reviewer-1", "Fixed it.")
@@ -104,7 +115,7 @@ def test_a_checker_that_may_not_count_is_refused(flow: Flow, who: str, monkeypat
         flow.session.dispatch("exec-1", "super-fr:fr-phase-executor")
         _answer(flow, "exec-1", start, end)
         expected = "never checks it"
-    elif who == "fixer":
+    elif who.startswith("fixer"):
         flow.session.resume("fixer-1", "now check it")
         _answer(flow, "fixer-1", start, end)
         expected = "only a first reviewer or an earlier checker"

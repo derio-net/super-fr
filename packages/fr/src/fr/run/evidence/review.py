@@ -307,7 +307,8 @@ def who_counts_refusal(case: WhoCase, agent: str, *, check: bool, detail: str = 
     if case == "not-a-reviewer":
         return (
             f"{agent}: it was resumed, and only a first reviewer or an earlier checker of this "
-            f"review may be resumed to check a fix (never an agent sent to write it). {fresh}"
+            f"review may be resumed to check a fix (never an agent sent to write it: one "
+            f"first dispatched after the review's first finding came back counts as that). {fresh}"
         )
     return (
         f"{agent}: it did something between its last answer as reviewer or checker and the "

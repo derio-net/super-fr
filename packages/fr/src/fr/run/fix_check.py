@@ -295,12 +295,38 @@ def check_block(text: str) -> CheckBlock | None:
         return None
 
 
+def _first_finding(
+    view: ObservedSession,
+    children: list[ChildDispatch],
+    since: _dt.datetime,
+    grammar: re.Pattern[str],
+) -> _dt.datetime | None:
+    """When the first finding of this review was returned: whoever was first dispatched later
+    may have been sent to fix it, whatever its return looks like."""
+    return min(
+        (
+            a.at
+            for c in children
+            for a in view.answers(c.agent_id, since) or ()
+            if review_rows(a.text, grammar)
+        ),
+        default=None,
+    )
+
+
 def _last_answer(
-    agent: str, answers: list[AgentAnswer], attempt: Attempt, grammar: re.Pattern[str]
-) -> AgentAnswer | None:
-    """The answer after which `agent` may have done nothing before it is resumed to check a
-    fix (R12): the one of the last round it checked, else its review of this attempt. Never
-    a later one, which may report work on the fix. None: neither reviewer nor checker."""
+    agent: str,
+    first: _dt.datetime,
+    answers: list[AgentAnswer],
+    attempt: Attempt,
+    grammar: re.Pattern[str],
+    found: _dt.datetime | None,
+) -> int | None:
+    """The index in `answers` of the one after which `agent` may have done nothing before it
+    is resumed to check a fix (R12): the one of the last round it checked, else its review of
+    this attempt, when it was `first` dispatched before a finding was `found` that it could
+    have been sent to fix. Never a later one, which may report work on the fix. None: neither
+    reviewer nor checker."""
     from fr.run.telemetry import parse_timestamp
 
     assert attempt.ticket is not None
@@ -309,8 +335,8 @@ def _last_answer(
             checked = Round.of(opened)
             return next(
                 (
-                    a
-                    for a in answers
+                    i
+                    for i, a in enumerate(answers)
                     if a.at >= checked.opened_at
                     and (b := check_block(a.text)) is not None
                     and b.names(checked.start, checked.end)
@@ -318,8 +344,15 @@ def _last_answer(
                 None,
             )
     issued = parse_timestamp(attempt.dispatched) or _EPOCH
+    if first < issued or (found is not None and first >= found):
+        return None
     return next(
-        (a for a in answers if a.at >= issued and review_rows(a.text, grammar) is not None), None
+        (
+            i
+            for i, a in enumerate(answers)
+            if a.at >= issued and review_rows(a.text, grammar) is not None
+        ),
+        None,
     )
 
 
@@ -350,6 +383,7 @@ def read_round(
     grammar = _grammar(target)
     doing = implementers(state, key, target)
     opened = round_.opened_at
+    found = _first_finding(view, children, review_opened, grammar)
     claims: list[Claim] = []
     refused: list[str] = []
     for child in children:
@@ -391,14 +425,14 @@ def read_round(
             )
             continue
         anchor = (
-            _last_answer(agent, before, attempt, grammar)
-            if first is not None and first >= review_opened
+            _last_answer(agent, first, before, attempt, grammar, found)
+            if first is not None
             else None
         )
         if anchor is None:
             refused.append(who_counts_refusal("not-a-reviewer", agent, check=True))
             continue
-        turn = next(a for a in answers if a.at > anchor.at)
+        turn = answers[anchor + 1]  # it answered since the round opened, so there is one
         if turn.began is None or turn.began < opened:
             refused.append(who_counts_refusal("busy", agent, check=True))
             continue
