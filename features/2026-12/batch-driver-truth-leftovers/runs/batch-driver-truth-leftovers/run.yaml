@@ -61,7 +61,60 @@ steps:
         evidence:
           followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
   review:
-    state: pending
+    state: running
+    at: '2026-12-26T20:50:12+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-26T20:50:12+00:00'
+          ticket:
+            id: 1b650eb9695ae764cfbbd93be57e6b561c83eaaaea15664aa99c98d364b22185
+            number: 7
+            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-driver-truth-leftovers
+            station: reviewer
+            terms:
+              step: review
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:requesting-code-review
+              - superpowers:receiving-code-review
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - debug
+              - followup
+              emits:
+              - journal:debug
+              evidence:
+              - review
+              - reviewer
+              - findings
+              executor: dispatch
+              station_defaulted: false
+            references:
+              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+              followup: followup:2026-12-batch-driver-truth-leftovers
+            effect: agent
+            inputs:
+              debug: a8cbc971acf3225864a7e59fbd9d3445faa00f7fdeb2ddfcbe66eae49ef14faf
+              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+            product_head: 144472e0b2130fab4027b09c02f708b7e815da48
+            code_tree: ffa5d240c15e23c77d2fe5d54be5c5053b0ae255f12e28f250b7f70e20539b13
+            changes: []
+            predecessor: 9f0ffe8f9b05e0616fbdda563b2e09cd5f66b8af35993322c81dffb3b655df52
+            revision: 6dbbaa84948c4f0d72ca7c996326fc646c5dbec507060ef628eedc640b5e11ff
+            transitions: []
+          harness: omp
+          session: 3e2f350b-3112-4e44-8146-85750899ff8b
   deliver:
     state: pending
 reshape_history:
