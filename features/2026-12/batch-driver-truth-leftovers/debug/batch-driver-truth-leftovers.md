@@ -215,3 +215,8 @@ It named only the first broken ref. With a second one the fetch still failed aft
 ### d-r16-resolved · finding [fixed] · resolves d-r16: Following the broken-ref refusal can drop the ask hold
 
 9478d0213d: the refusal names every broken tracking ref; the tests run its commands with two of them.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17 created=2026-12-26T19:36:51+00:00 state=open review_scope=in -->
+### d-r17 · finding [open] (reviewer: in scope) · A usual clone with a broken origin/main gets no remedy
+
+With origin/HEAD set, git blames origin/HEAD, and neither a fetch nor set-head repairs that.
