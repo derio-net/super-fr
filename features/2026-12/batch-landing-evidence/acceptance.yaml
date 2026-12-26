@@ -1,0 +1,60 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-batch-landing-evidence
+repo: derio-net/super-fr
+rows:
+  - id: gates-ask-for-what-landed
+    capability: Wave driver gates
+    acceptance: Editing a merged feature's spec, plan, rows or run record on the fr
+      branch after its PR landed does not change what the driver asks for before it
+      passes the feature's gate
+    origin:
+    - spec:2026-12-batch-landing-evidence#R1
+    - spec:2026-12-batch-landing-evidence#R2
+    - spec:2026-12-batch-landing-evidence#R3
+    - spec:2026-12-batch-landing-evidence#R8
+    - spec:2026-12-batch-landing-evidence#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: an-unknown-landing-holds-the-gate
+    capability: Wave driver gates
+    acceptance: When the driver cannot tell what the fr branch held when a PR landed,
+      it passes none of that PR's gates, and says why and which command passes the gate
+      by hand
+    origin:
+    - spec:2026-12-batch-landing-evidence#R4
+    - spec:2026-12-batch-landing-evidence#R6
+    - spec:2026-12-batch-landing-evidence#R11
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: the-landing-is-kept
+    capability: Wave driver gates
+    acceptance: The driver finds what a PR landed with once and keeps it, so the gate
+      can still be judged weeks later, when the forge's push log no longer reaches back
+    origin:
+    - spec:2026-12-batch-landing-evidence#R5
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: evidence-from-before-the-merge-passes-nothing
+    capability: Wave driver gates
+    acceptance: A walk or a Test Plan outcome recorded before the PR landed does not
+      pass its post-merge gate automatically, and one recorded after it does, whoever
+      recorded it
+    origin:
+    - spec:2026-12-batch-landing-evidence#R7
+    - spec:2026-12-batch-landing-evidence#R9
+    - spec:2026-12-batch-landing-evidence#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none

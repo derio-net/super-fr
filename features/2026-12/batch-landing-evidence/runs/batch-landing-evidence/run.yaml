@@ -3,11 +3,14 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: brainstorm
+cursor: spec-review
 steps:
   brainstorm:
-    state: blocked
-    at: '2026-12-26T09:10:14+00:00'
+    state: done
+    at: '2026-12-26T09:15:48+00:00'
+    answered_by: agent
+    emitted:
+      spec: spec.md
     units:
       step/brainstorm:
         attempts:
@@ -50,8 +53,12 @@ steps:
             predecessor: 7890d8599354a940189391e31e8ac4211dd193783b7e25b1bfdb23d4e5306bf3
             revision: 9cdfd2e16f82a662f858e17cc145558eb48ce38e3d92ae858fa504fea91700c2
             transitions: []
+            receipt: b0f288389c314ab67e1fe55aa288baf9f16ad891a71324b18f0b12da475a8ce2
+            results: {}
           harness: omp
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-26T09:15:48+00:00'
+          outcome: done
   spec-review:
     state: pending
   plan:
