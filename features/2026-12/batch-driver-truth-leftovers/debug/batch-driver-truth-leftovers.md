@@ -50,3 +50,8 @@ Code 1 (in approval.py only the once-only keys changed), 2, 4, 5, 6 and 7 are fi
 ### fix-backfill-test · finding [fixed] · A command test for gate backfill --yes under forge.comments off (super-fr#2258)
 
 tests/unit/test_gate_cmd.py adopts an issue through the command under on and off. The code was right already. With the policy read taken out of gate_cmd.py the test fails.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-26T11:54:44+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A killed or briefly missing git reads as no origin, and the answer is cached
+
+quiet.py _has_origin read every failing exit as no origin, and _read kept the wrong answer, so a quiet repo lost its ask hold for the life of the process.
