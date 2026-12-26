@@ -50746,6 +50746,30 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: only-operator-approves
+  title: Only the operator can approve a merge
+  ids:
+  - super-fr#1798
+  - super-fr#2006
+  rationale: 'PRs 2 and 6 of the plan, in one PR. A reviewed approvers: list in .fr/triage.yaml; only
+    a label by a listed login approves, and the adder is checked on every pass; --preapproved counts only
+    while an approver''s preapproved-fr label is on the PR; without the list the behaviour stays as it
+    is. The tripwire and a harness shell guard also cover gh pr ready, gh pr merge and hand-added approval
+    or pass labels. #2006: a post-merge pass label also needs the fr:gate-pass comment, except with forge.comments
+    off. The login switch itself happens after this is released and is not part of this PR. The design
+    is decided: read the operator decisions of 2026-12-22 in the last comments of each issue and in ~/.cache/fr/bug-plan-2026-12-22/approval-decisions.md,
+    and do not reopen them. Its line numbers are from v11.1.0, so confirm each defect on main first; one
+    that is gone gets evidence, not code. Fix small findings in this PR instead of filing them. Ask the
+    operator only for a real product decision, in one round, after the finding is on record. pytest -n
+    4 at most, one run at a time; CI is the suite evidence. New sessions on Opus only. Change no login,
+    token, role or ruleset. Leave the PR draft; never approve or merge.'
+  order: 3
+  wave: 38
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
