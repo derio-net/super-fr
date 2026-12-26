@@ -81,6 +81,25 @@ def test_an_unprotected_configuration_branch_never_lifts_the_checks(
     assert ci_none_at(Checkout(root)) is False
 
 
+@pytest.mark.parametrize("enforced", [True, False])
+@pytest.mark.parametrize("stamp", ["schema_version: 1\n", ""])
+def test_a_version_one_file_never_lifts_the_checks(
+    root: Path, monkeypatch: pytest.MonkeyPatch, stamp: str, enforced: bool
+) -> None:
+    """Review d-r2: such a file declares no `ci`, and its detection discounts fr's own
+    workflow, which is a CI file of the default branch like any other here."""
+    push_quiet_switch(root, QUIET)
+    _put(root, "main", {".github/workflows/acceptance-report.yml": "on: push\n"})
+    _put(root, "fr-config", {".fr/profiles.yaml": f"{stamp}profiles: {{dev: {{purpose: x}}}}\n"})
+    if enforced:
+        _enforce(monkeypatch)
+    else:
+        no_rule = protection.NotEnforced("o/r", "fr-config", "no rule")
+        monkeypatch.setattr(protection, "protection_of", lambda *a, **k: no_rule)
+        monkeypatch.setattr(protection, "fetch_tip", lambda *a, **k: None)
+    assert ci_none_at(Checkout(root)) is False
+
+
 def test_an_unread_protection_is_an_error(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     push_quiet_switch(root, QUIET)
     _put(root, "main", WORKFLOW)

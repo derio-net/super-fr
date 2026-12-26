@@ -141,10 +141,28 @@ show_at_commit = _show
 
 
 def _commit_of(root: Path, qualified_ref: str) -> str | None:
-    """The commit a FULLY QUALIFIED ref names, or None. Never a short name: a local
-    branch called `origin/main` would shadow the remote-tracking ref in git's DWIM order."""
+    """The commit a FULLY QUALIFIED ref names, or None when there is no such ref. Never a
+    short name: a local branch called `origin/main` would shadow the remote-tracking ref in
+    git's DWIM order. A ref whose commit git cannot read refuses: it is not "no such ref"."""
     done = git_answer(root, "rev-parse", "--verify", "--quiet", f"{qualified_ref}^{{commit}}")
-    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+    if done.returncode == 0 and done.stdout.strip():
+        return done.stdout.strip()
+    bare = git_answer(root, "rev-parse", "--verify", "--quiet", qualified_ref)
+    if (done.returncode, bare.returncode) == (1, 1):
+        return None
+    why = (done.stderr or bare.stderr).strip() or "its commit is not readable"
+    raise SettingsError(f"cannot read {qualified_ref} in {root}: {why}")
+
+
+def _init_default(root: Path) -> str:
+    """git's `init.defaultBranch`, "" when it is not configured (exit 1, and no other)."""
+    done = git_answer(root, "config", "init.defaultBranch")
+    if done.returncode not in (0, 1):
+        raise SettingsError(
+            f"cannot read git's configuration in {root}: git config exited {done.returncode}: "
+            f"{done.stderr.strip() or 'no output'}"
+        )
+    return done.stdout.strip()
 
 
 def _has_tracking_refs(root: Path, remote: str) -> bool:
@@ -185,7 +203,7 @@ def _resolve_source(root: Path) -> tuple[str | None, str | None, str, Source]:
         if isinstance(named, GitRefusal):
             raise SettingsError(f"cannot establish the default branch: {named.reason}")
         if named is None:
-            configured = git_answer(root, "config", "init.defaultBranch").stdout.strip()
+            configured = _init_default(root)
             if configured:
                 qualified = f"refs/remotes/{remote}/{configured}"
                 if _commit_of(root, qualified) is not None:
@@ -217,7 +235,7 @@ def _resolve_source(root: Path) -> tuple[str | None, str | None, str, Source]:
             "defaults",
         )
     # Step 2a: no remote at all reads the local default branch.
-    configured = git_answer(root, "config", "init.defaultBranch").stdout.strip()
+    configured = _init_default(root)
     for name in dict.fromkeys(n for n in (configured, "main", "master") if n):
         qualified = f"refs/heads/{name}"
         sha = _commit_of(root, qualified)

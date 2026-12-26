@@ -8,13 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.config.space import config_space
 from fr.git_policy.writer import refuse_unattended_under_ask
 from fr.placement import quiet
 from fr.settings import SettingsError, load_settings
 from fr.settings import load as settings_load
 from fr.settings.load import default_commit, read_at_default
 
-from tests.unit.settings_repo import land_on_main, make_repo
+from tests.unit.settings_repo import git, land_on_main, make_repo
 from tests.unit.test_placement_quiet import push_quiet_switch
 
 ASK = "git:\n  push: ask\n"
@@ -28,6 +29,20 @@ def asking(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
     else:
         land_on_main(root, ASK)
     return root
+
+
+def _answer_exit(monkeypatch: pytest.MonkeyPatch, code: int, *words: str) -> None:
+    """The git call whose arguments hold *words* exits *code* and prints nothing."""
+    real = subprocess.run
+
+    def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
+        if all(w in argv for w in words):
+            return subprocess.CompletedProcess(argv, code, "", "")
+        return real(argv, *args, **kwargs)
+
+    monkeypatch.setattr("fr.git.subprocess.run", run)
+    quiet._CACHE.clear()
+    settings_load._CACHE.clear()
 
 
 def _break_call(monkeypatch: pytest.MonkeyPatch, nth: int | None, error: Exception) -> list[int]:
@@ -81,6 +96,79 @@ def test_a_repository_git_cannot_read_is_not_no_repository(asking: Path) -> None
     with pytest.raises(SettingsError, match="config"):
         load_settings(asking)
     assert refuse_unattended_under_ask(asking) is not None
+
+
+@pytest.mark.parametrize("code", [-9, 128])
+@pytest.mark.parametrize("asking", ["quiet"], indirect=True)
+def test_a_git_killed_while_it_reads_the_origin_is_not_no_origin(
+    asking: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """Review d-r1: only exit 1 is "not configured", and nothing wrong is remembered."""
+    with monkeypatch.context() as patch:
+        _answer_exit(patch, code, "remote.origin.url")
+        assert refuse_unattended_under_ask(asking) is not None
+    assert load_settings(asking).settings.git.push == "ask"
+
+
+@pytest.mark.parametrize("asking", ["quiet"], indirect=True)
+def test_a_git_missing_for_a_moment_leaves_no_answer_behind(
+    asking: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r1: an fr that runs while git is upgraded reads the placement right after."""
+    with monkeypatch.context() as patch:
+        _break_call(patch, None, FileNotFoundError("git"))
+        assert config_space(asking).placement == "repo"
+    assert config_space(asking).placement == "quiet"
+    assert load_settings(asking).settings.git.push == "ask"
+
+
+@pytest.mark.parametrize("asking", ["quiet"], indirect=True)
+def test_a_switch_ref_the_filesystem_will_not_give_is_refused(
+    asking: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r3: with no old `origin/fr` ref beside it, nothing else would refuse."""
+    git(asking, "update-ref", "-d", "refs/remotes/origin/fr")
+    quiet._CACHE.clear()
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self.name == "fr-config":
+            raise OSError(5, "Input/output error")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    with pytest.raises(SettingsError, match="Input/output error"):
+        load_settings(asking)
+    assert refuse_unattended_under_ask(asking) is not None
+
+
+def test_a_local_default_branch_whose_commit_is_gone_is_refused(tmp_path: Path) -> None:
+    """Review d-r4: with no remote the local default branch is the policy source."""
+    root = tmp_path / "alone"
+    git(tmp_path, "init", "-q", "-b", "main", str(root))
+    (root / ".fr").mkdir()
+    (root / ".fr" / "settings.yaml").write_text(ASK)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "settings")
+    assert refuse_unattended_under_ask(root) is not None
+    sha = git(root, "rev-parse", "HEAD").strip()
+    (root / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+    settings_load._CACHE.clear()
+    with pytest.raises(SettingsError, match="refs/heads/main"):
+        load_settings(root)
+    assert refuse_unattended_under_ask(root) is not None
+
+
+@pytest.mark.parametrize("code", [-9, 128])
+def test_a_killed_read_of_the_default_branchs_name_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """Read as unset, a repo whose default branch has its own name would get the defaults."""
+    root = tmp_path / "alone"
+    git(tmp_path, "init", "-q", "-b", "trunkish", str(root))
+    _answer_exit(monkeypatch, code, "init.defaultBranch")
+    with pytest.raises(SettingsError, match="git config"):
+        load_settings(root)
 
 
 def test_a_missing_git_and_no_repository_keep_the_defaults(

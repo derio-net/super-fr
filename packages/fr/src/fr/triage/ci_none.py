@@ -17,7 +17,7 @@ from fr.config.space import rel as space_rel
 from fr.git import GitUnavailableError
 from fr.isolation.types import profiles_config
 from fr.services.model import ServicesError
-from fr.services.resolve import resolve_services
+from fr.services.resolve import is_version_two, resolve_services
 from fr.settings import SettingsError
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -51,14 +51,17 @@ def ci_none_at(checkout: Checkout) -> bool:
 def _declare(product: Path, copy: Path) -> None:
     """Under quiet and stealth, give *copy* the declaration of *product*'s configuration space
     in place of any the product's own tree holds, which counts for nothing there. An
-    unprotected configuration branch loses its `ci` on the way (`fr.config.degraded`): what
-    nobody reviewed never lifts the checks."""
+    unprotected configuration branch loses its `ci` on the way (`fr.config.degraded`), and a
+    version-1 file, which has none to lose, is left out: it would choose a CI detection that
+    discounts fr's own workflow. What nobody reviewed never lifts the checks."""
     if config_space(product).ref is None:
         return
     for own in (LEGACY_PROFILES, space_rel(PROFILES)):
         (copy / own).unlink(missing_ok=True)
     declared = profiles_config(product)
-    if declared:
+    if not isinstance(declared, dict):
+        raise ServicesError(f"{PROFILES} is not a mapping")
+    if is_version_two(declared):
         at = copy / space_rel(PROFILES)
         at.parent.mkdir(parents=True, exist_ok=True)
         at.write_text(yaml.safe_dump(declared), encoding="utf-8")
