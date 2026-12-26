@@ -51098,6 +51098,32 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+- id: review-convergence
+  title: A review ends after its fixes are checked
+  ids:
+  - super-fr#2261
+  - super-fr#2262
+  rationale: 'One design for both. The Orchestrator suggests: after a fix of a recorded finding, only
+    that fix is reviewed again, for a fixed largest number of rounds, and what is still open then goes
+    to the operator. The operator has not chosen this yet: put the design and the number to him in the
+    one question round. Keep the protection against stale reviews: unrelated changes still void a review,
+    a journal claim alone never authorises a change, and a newly required lens is still owed. Cover phase
+    and lens reviews, keep a finding''s identity across a reissue, and say before the dispatch whether
+    a resumed reviewer counts. Later review rounds did find real defects in wave 37, one of them a leaked
+    token, so do not simply review less. The issues come from one pilot on fr 11.4.0, so reproduce or
+    confirm each on main first; one that is gone gets evidence, not code. Fix small findings in this PR
+    instead of filing them. Regenerate the skill mirrors with the sync scripts. pytest -n 4 at most, one
+    run at a time; CI is the suite evidence. New sessions on Opus only. Leave the PR draft; never approve
+    or merge.'
+  order: 7
+  wave: 38
+  after:
+  - session-evidence
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
