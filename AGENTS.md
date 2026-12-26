@@ -289,8 +289,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`test_import_direction.py` `_SOFT_POINTS`).
     **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
-    `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
-    snapshot,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
+    `drive pass` and `batch merge` run, composed of eight section mixins, `wave_driver_{reach,
+    snapshot,landing,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
     read of a batch's run cursor), each subclassing the `DriverState` protocol so mypy checks it
     alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
@@ -339,7 +339,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 18 (read 1–18): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
+     writers stamp 19 (read 1–19): 19 adds the driver's `baselines:` (2026-12-batch-landing-evidence
+     R5: one `BaselineRecord` per merged gated PR, the commit it landed with, or the reason
+     no later read can tell it, written only by `save_baselines`); 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
      kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
      housekeeping entries through the frozen `fr.triage.legacy.QueueRecordV16` as `legacy`
      entries (`was` names the old kind) that are never planned, and (R34, R57) drops a queue
@@ -390,7 +392,19 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`collected_under_way` holds a placement move). After a feature merged, what is recorded for it (a Test Plan
     outcome, a walk) goes to its `after-merge/` directory: `fr.placement.ledger.own_merged`,
     `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
-    feature's journal, then the `after-merge/` one. The gate walker that passes the last held
+    feature's journal, then the `after-merge/` one. The driver reads a merged PR's gates as the PR
+    landed them (2026-12-batch-landing-evidence R1-R8): `fr.triage.baseline.find_baseline` finds the
+    landing baseline, the placement branch's commit at the forge's merge time under quiet and
+    stealth (`fr.placement.pushlog.PushLog` over `GhClient.branch_moves`, the forge's push log,
+    whose times the server sets; no commit date decides it), the merge commit under `repo`;
+    `wave_driver_landing.LandingMixin` asks it on both routes, reads each repository's push log
+    once a pass and keeps what it found in `judgements.yaml` with `--yes`. `ledger.gated_rows_at(
+    baseline=...)` reads the cursor, spec, plan, journals and rows at that commit, and the
+    feature's `after-merge/` and what other features say of its rows at the tip, for the same
+    feature (`PlacementView.feature_at_tip`). An unknown baseline is `GateLedger.unknown`: the
+    driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
+    `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
+    baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
     stops the walk with exit 1; neither walker pushes a product branch or opens a PR.

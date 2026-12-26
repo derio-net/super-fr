@@ -1,0 +1,3 @@
+reviewed: 2026-12-26
+pages:
+  docs/reference/cli.md: "still true after the triage driver reads merged PRs' gates at their landing commit: no command, option or output format changed"

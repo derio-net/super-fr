@@ -827,7 +827,12 @@ We built the driver around the few moments that are yours:
   environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps
   and operations close it too. When the rows are walked and something else is still open, it
-  reports `gate-held`, once, naming each open item and the walker command. An ops-post gate that the plan's operations hold is never the
+  reports `gate-held`, once, naming each open item and the walker command. It reads the rows
+  as they stood when the pull request merged, at the commit the forge's push log names, and
+  keeps that commit in `judgements.yaml` (with `--yes`) until no post-merge gate holds the pull
+  request. When it cannot tell that commit, it passes none of the pull request's gates and
+  reports `gate-held` with the reason and `fr gate pass --pr <n> --gate <gate>`. An ops-post
+  gate that the plan's operations hold is never the
   driver's to pass or to report: `fr ops gate --run <id>` passes it.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed
   `post_merge` and failing CI on a batch each show under **Needs you now** on the Backlog page. It gives one

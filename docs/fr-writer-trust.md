@@ -89,7 +89,15 @@ A hand-added `gate:…-passed` label is forge state, not a push. No branch rule 
 it. Keep this risk visible on #2006.
 
 Issue #1798 concerns who can authorize a merge, not enforcement of those labels.
-Issue #1954 concerns the ledger anchor, not proof of review of release text.
+
+The triage driver judges a merged pull request's gates by the `fr` commit it landed with
+(#1954). The forge's push log of `fr` names that commit, and the forge sets its times, so a
+backdated commit date moves nothing. The log proves where the branch stood only while old
+commits of `fr` cannot be removed: that is the ruleset above (#2006). Without it a writer can
+rewrite the branch and the commit the log names may hold other text. The driver keeps the
+commit it found in its triage state, which nobody reviews: a writer who plants a record there
+chooses the commit, as one who plants an approval chooses the approval. A kept record is
+checked against the pull request and the branch's history each time, and is not proof of review.
 
 ## Operator rollout and rollback
 
