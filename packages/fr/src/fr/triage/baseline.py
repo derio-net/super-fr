@@ -336,16 +336,17 @@ def landed_evidence(
     from fr.acceptance.walks import fragment_walks, view_walks
     from fr.archive import spec_slug_of
     from fr.ops.holds import effective_step_entries, fold_step_outcomes
+    from fr.placement.view import PlacementView
     from fr.triage.errors import TriageError
     from fr.triage.runview import triage_errors
 
     commit = baseline.commit
     with triage_errors():
         try:
-            if view.placement == paths.REPO:
-                walks = fragment_walks(_repo_fragments(checkout, commit))
-            else:
+            if isinstance(view, PlacementView):
                 walks = view_walks(replace(view, ref=commit))
+            else:
+                walks = fragment_walks(_repo_fragments(checkout, commit))
         except AcceptanceError as exc:
             raise TriageError(
                 f"the acceptance fragments at {commit[:12]} cannot be read ({exc}); a walk "

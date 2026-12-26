@@ -523,25 +523,17 @@ def gated_rows_at(
     from fr.verification.spec_section import SectionError
 
     view = view_of(checkout)
-    landed = baseline.commit if baseline is not None else None
     at: ArtifactView = view
     own: str | None
-    pin = None
-    with triage_errors():
-        if baseline is not None and isinstance(view, PlacementView) and baseline.feature:
-            at = view.of_feature(baseline.feature)
-            own = view.feature_at_tip(baseline.feature, baseline.commit)
-            if own != baseline.feature:
-                raise TriageError(
-                    f"the feature {baseline.feature} of {baseline.commit[:12]} is {own} at the "
-                    "tip: its rows cannot be read as they landed"
-                )
-            pin = view.clean_commit(baseline.commit)
-        else:
-            own = _feature(view, branch)
+    pin: str | None = None
+    landed: str | None = None
     if baseline is None:
-        found = _run_text(checkout, ref, branch, at)
+        with triage_errors():
+            own = _feature(view, branch)
+        found = _run_text(checkout, ref, branch, view)
     else:
+        at, own, pin = _landed_feature(view, baseline)
+        landed = baseline.commit
         found = _baseline_run(checkout, ref, branch, baseline, texts, at)
     if found is None:
         return NO_RUN
@@ -613,6 +605,27 @@ def gated_rows_at(
         blockers=held,
         blockers_unknown=unknown,
     )
+
+
+def _landed_feature(
+    view: ArtifactView, baseline: Baseline
+) -> tuple[ArtifactView, str | None, str | None]:
+    """`(view, feature, pin)` of a read at *baseline*: the view that reads the feature that
+    landed, that feature's id at the tip, and the clean commit the fold pins it at. Under `repo`,
+    the view itself and no feature or pin. A feature with another id at the tip is a
+    `TriageError`."""
+    from fr.placement.view import PlacementView
+
+    if not isinstance(view, PlacementView) or not baseline.feature:
+        return view, None, None
+    with triage_errors():
+        own = view.feature_at_tip(baseline.feature, baseline.commit)
+        if own != baseline.feature:
+            raise TriageError(
+                f"the feature {baseline.feature} of {baseline.commit[:12]} is {own} at the "
+                "tip: its rows cannot be read as they landed"
+            )
+        return view.of_feature(own), own, view.clean_commit(baseline.commit)
 
 
 def _walked(row: Row, evidence: Evidence | None) -> bool:
