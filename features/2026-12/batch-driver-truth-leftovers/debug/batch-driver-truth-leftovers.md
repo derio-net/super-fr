@@ -110,3 +110,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r3-resolved · finding [fixed] · resolves d-r3: An OSError on the fr-config ref reads as no quiet switch
 
 8c58512e28: an OSError on the ref raises SettingsError.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-26T17:59:47+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: An unreadable local default branch reads as absent
+
+8c58512e28: the ref file is looked for before a branch counts as absent.
