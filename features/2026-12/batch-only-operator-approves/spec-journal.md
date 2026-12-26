@@ -354,3 +354,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-only-operator-approves--only-operator-approves-p2 created=2026-12-26T11:31:56+00:00 -->
+### phase-split-2026-12-batch-only-operator-approves--only-operator-approves-p2 · decision · ask: super-fr#2006, which gate passes count, is its own ask with its own requirements (R7, R8)
