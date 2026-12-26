@@ -1,0 +1,1 @@
+{"agentType": "super-fr:fr-phase-executor", "isBuiltIn": false, "description": "Implement plan phase 2", "toolUseId": "toolu_01BVKB4yesHNHZM9sVEGdC6f", "spawnDepth": 1, "requestShape": "background", "requestNonInteractive": true, "model": "sonnet", "pickedEffortModel": "claude-opus-5-5", "finished": true}

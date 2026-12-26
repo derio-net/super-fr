@@ -229,3 +229,30 @@ Claude Code session transcripts of the super-fr repo; no content was copied.
 `claude-code-subagent-handback.jsonl` (four records) are built to those shapes
 with fictional ids and text throughout — composed from the key capture, not
 copied records.
+
+## A subagent resumed with `SendMessage` (added 2026-12-26)
+
+`claude-code-resume/` is laid out as Claude Code keeps it
+(`<session>.jsonl` beside `<session>/subagents/agent-<id>.jsonl` and its
+`.meta.json`). Captured from a 2026-12-07 orchestrator session of this repo's own
+`metadata-off-product-branch` run (Claude Code 2.1.336, `derio-net/super-fr` only):
+a backgrounded `super-fr:fr-phase-executor` that reported with `SubagentHandback`,
+was sent back to work with `SendMessage` five minutes later, and reported again.
+
+- From the orchestrator stream, 7 whole records: the assistant `Agent` tool_use, its
+  launch ack (`toolUseResult.isAsync`, `status: async_launched`), the
+  `<task-notification>` the first run left, both `agent-message` user records that
+  carried a hand-back (`[Subagent hand-back]`), and the `SendMessage` tool_use with its
+  result (`toolUseResult.resumedAgentId`).
+- From the subagent stream, 11 whole records: the dispatch prompt and the system
+  reminder, its first tool round, the first `SubagentHandback` and its result, the
+  user record `The coordinator sent a message while you were working: ...` that resumed
+  it (plain string content, no tool_result), the first tool round after it, and the
+  second `SubagentHandback` with its result. Every attachment, `api-request*` and
+  `data-flow-records` record between them is cut.
+- The metadata file, whole.
+
+Redaction as above, plus: thinking blocks and signatures dropped, and every string over
+400 characters shortened to its first words and ` [... cut]`. What a reader needs from
+it is when each hand-back was made and when the message that woke the agent arrived:
+the timestamps and the record types are the capture's.
