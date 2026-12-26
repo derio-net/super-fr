@@ -24,7 +24,7 @@ green commit, or one that controls the operator's browser. The docs say so.
 | R1 | `.fr/triage.yaml` takes `approvers:`, a list of at least one forge login. An empty list, or one that is not a list of names, makes the file invalid, and fr then merges nothing in that repo and says why. Logins are compared without case. fr obeys the list also while the configuration branch is unprotected, because ignoring it would let every login with write access approve. |
 | R2 | In a repo with the list, an `approved-fr` label counts only when the login that last added it is on the list and has write access. This holds for a batch's PR and for one the operator added to the queue. R4 is the one exception. |
 | R3 | In a repo with the list, fr checks R2 on every pass and not only when it first records the approval. A recorded approval whose label no listed login added, or whose label was added to a different diff, does not count: fr ends the record, keeps the label, and says why and what to do. When fr cannot read who added the label or what was labelled, the approval does not count on that pass and the record stays. |
-| R4 | In a repo with the list, `--preapproved` works only while the PR carries a `preapproved-fr` label that a listed login last added. While it does, the driver approves each green head as today. An `approved-fr` that fr's own login added counts only then, and only at a head the driver approved this way. `fr triage queue add --preapproved` still records the request and says that the label is needed. fr creates the label in the repo when it is missing and never adds it to a PR. |
+| R4 | In a repo with the list, `--preapproved` works only while the PR carries a `preapproved-fr` label that a listed login last added. While it does, the driver approves each green head as today: it makes its own checks, records the approval and sees that `approved-fr` is on. Such a recorded approval counts whoever added `approved-fr`, and only while the `preapproved-fr` label counts. `fr triage queue add --preapproved` still records the request and says that the label is needed. fr creates the label in the repo when it is missing and never adds it to a PR. |
 | R5 | In a repo without the list, approvals and `--preapproved` work exactly as before. |
 | R6 | The board, the queue list and `fr triage batch merge` never show or treat as approved a PR the driver would not count. Where a page did not read who added the label, it says so. |
 | R7 | A post-merge pass label counts only when a login with write access added it and a `fr:gate-pass` comment for the same gate, by a login with write access, is on the PR. With `forge.comments: off` the label alone is enough, as before. When the comments or the setting cannot be read, whether the gate passed is unknown, never passed. |
@@ -55,12 +55,16 @@ snapshot both use, so a verdict cannot differ between them. With a list and the 
 
 | Who last added `approved-fr` | What else | Result |
 |---|---|---|
+| anyone | `preapproved-fr` counts and a live record exists | judged by the record, as today |
 | a listed login | the label was added to the live diff | counts, as the recorded approval or a first one |
 | a listed login | it was added to another diff, but a record says the live one is approved | the record is ended; not approved |
-| fr's own login | `preapproved-fr` counts and a live record exists | judged by the record, as today |
-| fr's own login | no counting `preapproved-fr`, or no live record | a live record is ended; not approved |
 | another login | | a live record is ended; not approved |
 | cannot be read, or the diff it was added to cannot be told | | not approved this pass; the record stays |
+
+The rows are tried in this order. Who added `approved-fr` does not matter under a preapproval: the
+driver and the sessions may share a login, so the adder proves nothing there. What counts is the
+approver's `preapproved-fr` and the driver's own record of the diff it checked. When fr cannot read
+whether `preapproved-fr` counts, that row does not apply on that pass and no record is ended.
 
 What was labelled comes from `labelled_head.first_head`, which reads the forge's push record of
 the PR's own branch. `Refused` gains a field that tells "the diff changed" from "cannot be told".
@@ -76,8 +80,8 @@ over a hundred pushes.
 
 `labels.PREAPPROVED_FR` is new. `_preapprove` asks, with a list, whether the PR's `preapproved-fr`
 counts, before anything is written, and reports once per head when it does not. It no longer stops
-at an `approved-fr` that does not count: it makes its own checks, records the approval, and then
-sets the label as fr's own login, taking off one that another login added.
+at an `approved-fr` that does not count: it makes its own checks, records the approval, and adds
+the label only when it is absent. It never takes a label off.
 `ensure_approval_label` takes whether the repo has a list, and then creates `preapproved-fr` too.
 The help text of `fr triage queue add` stops saying that any credential holder can preapprove, and
 says when that is still so.
