@@ -3,7 +3,7 @@ run: 2026-12-batch-review-convergence
 workflow: fr-goal@2
 branch: feat/batch-review-convergence
 started: '2026-12-26T16:31:57+00:00'
-cursor: plan
+cursor: plan-review
 steps:
   brainstorm:
     state: done
@@ -126,8 +126,10 @@ steps:
           reviewer: SpecReview1
           findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18
   plan:
-    state: running
-    at: '2026-12-26T18:12:16+00:00'
+    state: done
+    at: '2026-12-26T18:21:47+00:00'
+    emitted:
+      plan: plans/review-convergence
     units:
       step/plan:
         attempts:
@@ -221,8 +223,13 @@ steps:
               event: plan-table
               results:
                 spec: a5716630bd9b059d6d2ef32e8f03f2885ec1f7cb380853ec4ee8754fa58f0c66
+            receipt: 6a554a1b2b286e6efae6923ae4163d4637055379f47b4c128084699b79c05aeb
+            results:
+              spec: a5716630bd9b059d6d2ef32e8f03f2885ec1f7cb380853ec4ee8754fa58f0c66
           harness: omp
           session: 862cf75c-824b-47da-b547-90cc9c9e469e
+          returned: '2026-12-26T18:21:47+00:00'
+          outcome: done
   plan-review:
     state: pending
   implement:
