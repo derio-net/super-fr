@@ -155,3 +155,8 @@ git says not a git repository of an unreadable HEAD, refs, objects or .git too, 
 ### d-r10-resolved · finding [fixed] · resolves d-r10: A damaged or unreadable .git reads as no repository
 
 f111915ffe: a .git that holds a repository's parts, or that cannot be listed, refuses; one above a ceiling still counts for nothing.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-26T18:38:47+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · The board and queue list show an unread ci none as a repo with CI, with no reason
+
+local_ci_none swallowed the TriageError.
