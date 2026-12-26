@@ -203,6 +203,10 @@ def _line(e: PlanEntry) -> str:
         extra.append(
             f"gate:{e.gate} already passed on PR #{e.pr.number}: tracked only, never re-gated"
         )
+    elif e.gate_unread and e.pr is not None:
+        extra.append(
+            f"whether gate:{e.gate}-passed on PR #{e.pr.number} counts is unknown: {e.gate_unread}"
+        )
     if e.age_days is not None:
         extra.append(f"{e.age_days}d old")
     if e.ticked:

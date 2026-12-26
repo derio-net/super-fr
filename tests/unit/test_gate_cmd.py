@@ -314,6 +314,10 @@ def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gate
 
     root, fake = backfill_env
     fake.add_pr(BACKFILL_REPO, 41, state="MERGED", labels=[f"gate:{gate}-passed"])
+    fake.issue_comments[(BACKFILL_REPO, 41)] = [  # fr passed it (R7)
+        {"author": fake.trust_adder, "association": "MEMBER",
+         "body": gate_pass_comment(gate, "walked")}
+    ]  # fmt: skip
     fake.add_pr(BACKFILL_REPO, 42, state="MERGED", labels=[])
     manifest = tmp_path / "m.yaml"
     manifest.write_text(yaml.safe_dump({"schema": 1, "items": [
@@ -333,10 +337,42 @@ def test_gh1322_the_dry_run_says_a_passed_gate_is_tracked_only_and_never_re_gate
     assert entries["row:done-gate"]["gate_passed"] is True
     assert entries["row:held-gate"]["gate_passed"] is False
     assert _only_reads(fake) == []
-    assert [c for c in fake.calls if c[0] == "pr_view"] == [
-        ("pr_view", {"repo": BACKFILL_REPO, "number": 41}),
-        ("pr_view", {"repo": BACKFILL_REPO, "number": 42}),
-    ]  # the delivery read is reused: no second read per PR
+    views = [c[1]["number"] for c in fake.calls if c[0] == "pr_view"]
+    # the delivery read is reused: one read of #42; #41's second is the fake's own label-event
+    # answer, which it derives from the PR's view while its pass label is counted
+    assert views == [41, 41, 42]
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_the_backfill_plan_counts_a_pass_label_and_says_when_it_cannot(
+    backfill_env: Any, tmp_path: Path, broken: bool
+) -> None:
+    """R8 (p2a-r8): a pass label with no fr:gate-pass comment is no pass in the plan, and a
+    count that cannot be read is said on the entry, never "already passed"."""
+    import yaml
+
+    root, fake = backfill_env
+    fake.add_pr(BACKFILL_REPO, 41, state="MERGED", labels=["gate:tester-passed"])
+    if broken:
+
+        def boom(*a: Any, **k: Any) -> Any:
+            raise FakeGhError("HTTP 502")
+
+        fake.list_issue_comments = boom  # type: ignore[method-assign]
+    manifest = tmp_path / "m.yaml"
+    manifest.write_text(yaml.safe_dump({"schema": 1, "items": [
+        {"key": "row:swapped", "kind": "walk", "title": "a", "pr": 41, "gate": "tester"},
+    ]}))  # fmt: skip
+    plan = tmp_path / "home" / ".cache/fr/gate-backfill/example-org--widgets/plan.yaml"
+
+    result = CliRunner().invoke(app, ["gate", "backfill", "--from", str(manifest)])
+
+    assert result.exit_code == 0, result.output
+    [line] = [ln for ln in result.output.splitlines() if "row:swapped" in ln]
+    assert "already passed" not in line
+    assert ("counts is unknown" in line and "502" in line) is broken
+    [entry] = yaml.safe_load(plan.read_text())["entries"]
+    assert entry["gate_passed"] is False
 
 
 @pytest.mark.parametrize(("other", "gate"), [("ops-post", "tester"), ("tester", "ops-post")])
