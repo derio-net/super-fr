@@ -371,10 +371,9 @@ def judge_label(
         leave = preapproval(trust, pr, labels)
         if isinstance(leave, Trusted) and live:
             return Judged(verdict, patch_id)
-        own = f"the {APPROVED_FR.name} label: {by.login} is fr's own login: not counted"
-        if isinstance(leave, Trusted):
-            return refuse(f"{own}: the driver recorded no approval of it")
-        return refuse(f"{own}: {leave.why}", ends=True, unread=leave.unread)
+        lacks = leave.why if isinstance(leave, Uncounted) else "the driver recorded no approval"
+        unread = leave.unread if isinstance(leave, Uncounted) else None
+        return refuse(by.uncounted(APPROVED_FR.name, lacks), ends=True, unread=unread)
     if isinstance(by, Uncounted):
         return refuse(by.why, ends=True, unread=by.unread)
     at = labelled_first(trust, pr, head, patch_id, patch_id_of)

@@ -249,6 +249,11 @@ class OwnLabel:
 
     login: str
 
+    def uncounted(self, label: str, lacks: str) -> str:
+        """Why fr's own approval *label* does not count: what it *lacks*."""
+        said = f"is fr's own login, whose label counts only for a preapproval ({lacks})"
+        return f"the {label} label: {_line(self.login, said)}: not counted; {APPROVER_REMEDY}"
+
 
 @dataclass(frozen=True)
 class Uncounted:
@@ -298,7 +303,7 @@ def preapproval(
     name = PREAPPROVED_FR.name
     if name not in (labels or ()):
         return Uncounted(
-            f"it carries no {name} label: a login on this repo's `approvers:` list "
+            f"the PR carries no {name} label: a login on this repo's `approvers:` list "
             "(.fr/triage.yaml) adds it"
         )
     by = approval_adder(reader, number, name)

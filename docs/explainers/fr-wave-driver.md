@@ -39,7 +39,7 @@ You close out each finished run.
 That bookkeeping is mechanical and easy to get wrong when done by hand late in the evening.
 `fr triage batch drive` is the loop that does it. It does not judge anything, and no approval
 is its own decision. When you approve a pull request in advance (`fr triage queue add
---preapproved`), it adds your label for you once the checks are green. Every decision that needs a person stays with you; the driver does
+--preapproved`), it adds the label for you once the checks are green. Every decision that needs a person stays with you; the driver does
 the rest, in the same order, every time.
 
 The driver serves only a repo whose placement is quiet or stealth (see "Only a repo off the
@@ -119,7 +119,10 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
    request enters the queue only when it is open, its checks are green, it carries
    **your** `approved-fr` label (fr counts it only when the account that last added it
    holds write, maintain or admin permission on the repo, never a bot account; otherwise it
-   says so, and someone with write permission removes the label and adds it again), and its
+   says so, and someone with write permission removes the label and adds it again; where
+   `.fr/triage.yaml` lists `approvers:`, that account must also be on the list, and fr checks it
+   on every pass, as [Who approves a merge](../merge-protection.md#who-approves-a-merge) says),
+   and its
    run has delivered: every run cursor at the pull
    request's head that names its branch records `deliver` done. In a repo that keeps its
    run files on the `fr` branch (placement quiet or stealth), the driver reads the cursors
@@ -438,13 +441,19 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     no longer allowed, goes there at once. This works in a repo with no batch too. The driver does not stop
     while a pull request you added is open and has not landed: it keeps running until it
     lands, you remove it, or it shows in **Needs you now**.
+    In a repo with an `approvers:` list, `--preapproved` only records your request. The driver
+    acts on it while the pull request carries a `preapproved-fr` label that a login on the list
+    added last. Until then it approves nothing and says why. When that label goes, the approval
+    ends on the next pass. An `approved-fr` label that does not count does not stop the driver: it
+    makes its own checks, then puts its own label in that one's place.
     With `--preapproved`, the driver adds `approved-fr` itself at each head whose checks are
     green and that does not conflict, while you are an allowed author, the login fr acts as
     holds write permission, and the pull request is still based on the default branch. It first comments the
     head and the change it approved, then records the approval at that head, and only then
     adds the label. So a push before the driver looks again does not slip in unchecked: it
     changes the diff and cancels the approval. Any later green push to the branch lands,
-    so remove the pull request to stop it. While the repository's settings turn off forge
+    so remove the pull request to stop it, or take `preapproved-fr` off where the repo has the
+    list. While the repository's settings turn off forge
     comments or labels, the driver approves nothing: it writes no comment, label or record,
     and says so once.
 
@@ -736,7 +745,8 @@ is on the configuration branch. The driver ignores keys that run commands or dec
 (`post_merge`, the version commands, `mirrors`, `generated`, `pr_authors`, `queue`, `exit`)
 unless the forge enforces a pull-request rule there or, under quiet only, a
 [current owner grant](../merge-protection.md#trust-one-quiet-configuration-commit)
-covers the exact commit collected this pass. Neither authority brings back the retired
+covers the exact commit collected this pass. It obeys `approvers:` without such a rule, because
+ignoring that list would let every login with write access approve. Neither authority brings back the retired
 `export` key. Where a repo allows several and fr
 reaches the forge through REST only, the driver refuses every merge until you name one.
 
@@ -822,7 +832,8 @@ leaves the rest of the wave undone. `--single-pass` says the one pass is deliber
 
 We built the driver around the few moments that are yours:
 
-- **Approve.** Label a green batch pull request `approved-fr`.
+- **Approve.** Label a green batch pull request `approved-fr`. In a repo with an `approvers:`
+  list, only the logins on it can.
 - **Pass a gate.** A merged pull request holding `gate:tester` or `gate:ops-post` (or an
   environment instance of either) waits for you to walk it or pass it ([exit gates](fr-exit-gates.md)).
   The driver passes it alone only when its rows are walked and its recorded Test Plan steps

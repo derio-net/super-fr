@@ -14,6 +14,7 @@ covers:
   - packages/fr/src/fr/config/app.py
   - .github/workflows/release.yml
   - packages/fr/src/fr/triage/intake.py
+  - packages/fr/src/fr/triage/label_trust.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
 ---
@@ -487,6 +488,68 @@ The checks must also run on pushes to `fr-queue/**`, where the driver tests each
 In this repo `ci-ok` includes `fr acceptance check` on those pushes. A failure in the
 separate acceptance report alone would not block the queue.
 See spec `2026-11-19-wave-merge-queue-design.md` §D and R22.
+
+## Who approves a merge
+
+The wave driver merges a pull request only when it carries an `approved-fr` label that counts.
+In a repo with no list of approvers, the label counts when the login that added it last has
+write access to the repo and is not a bot. Your coding sessions usually have write access too. So
+a session can approve its own pull request there.
+
+To keep approvals to yourself, name who approves in `.fr/triage.yaml`, in the repo's
+configuration space (the `fr-config` branch under quiet):
+
+```yaml
+approvers: [your-login]
+pr_authors: [your-login, sessions-login]
+```
+
+In a repo with the list, an `approved-fr` label counts only when the login that added it last is
+on the list and has write access. fr checks this on every pass, also for an approval it recorded
+before. When the label does not count, fr leaves it on the pull request, ends the recorded
+approval, and says why. When fr cannot read who added the label or which commit was labelled, the
+approval does not count on that pass, and fr reads it again on the next one. fr compares logins
+without case. An empty list, or one that is not a list of names, makes the file invalid. fr then
+merges nothing in that repo and says why.
+
+### Set up two logins
+
+The list helps only when the sessions do not use your login. Do these steps in this order:
+
+1. Create a second forge login for the sessions and give it write access to the repo.
+2. Install an fr that knows the list on every host that drives the repo. An older fr ignores the
+   key, so a driver on it still accepts a label from any login with write access.
+3. Add both logins to `pr_authors`. A list there replaces the default, which is the login that
+   ran `fr triage collect`. Without the sessions' login on it, fr does not accept the pull
+   requests they open.
+4. Add `approvers:` with your login, through a reviewed change.
+5. Switch the sessions to the second login.
+
+An orchestrator that you trust to approve can have a login of its own. Put that login on the
+list. Do not put the sessions' login on it.
+
+fr itself approves a pull request only when you ask for it in advance, with `fr triage queue add
+--preapproved`. In a repo with the list that also needs a `preapproved-fr` label that a login on
+the list added last. fr creates this label in the repo and never adds it to a pull request. While
+the label counts, the driver approves each green head and adds `approved-fr` with its own login.
+When you remove `preapproved-fr`, that approval ends on the next pass.
+
+A page can show the driver's own approval as not counted when you draw the page with another
+login than the driver's. The driver's own pages show what it counts.
+
+### What the list does not stop
+
+- **A change to the list.** The list is only as safe as the review rule on the branch that holds
+  it. Anyone who can change that branch without a review can add a login. fr obeys the list also
+  when the branch has no such rule, because ignoring it would let every login with write access
+  approve.
+- **A direct push.** An agent whose login may push to the default branch can still push a commit
+  that passed the required checks. Only the branch's rulesets stop that.
+- **Your own browser or token.** An agent that controls a browser where you are logged in, or
+  that can read your token, acts as you.
+
+So the list stops a careless session. It is not a boundary against an agent that sets out to get
+around it.
 
 ## CI on demand
 

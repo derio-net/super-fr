@@ -403,11 +403,13 @@ the tested result. A pull request that changes a file one ahead of it also chang
 the others (fr-wave-driver says how, and how a trial merge hands it back early). A repo needs a `queue:` block in `.fr/triage.yaml`, in its configuration space (on `fr-config` under quiet); without one the driver
 holds every merge and says so under Needs you now. The driver also closes out what has landed
 and dispatches what may start. Merging a batch pull request needs the operator's `approved-fr`
-label, added by an account with write permission on the repo, which holds while the pull request's own diff stays the same. A clean merge of the default
+label, added by an account with write permission on the repo (and, where `.fr/triage.yaml` lists
+[`approvers:`](../merge-protection.md#who-approves-a-merge), on that list), which holds while the pull request's own diff stays the same. A clean merge of the default
 branch or an empty commit keeps it. A block of changes moved to another place in the file voids
 it, even when the block itself is unchanged. The driver never writes to a pull request's branch.
 It approves nothing by its own judgement: it adds the label only where you approved in advance
-with `fr triage queue add --preapproved`.
+with `fr triage queue add --preapproved`. In a repo with an `approvers:` list, that needs a
+`preapproved-fr` label from a login on the list too.
 
 A `debug` batch can deliver a fix without a plan. The driver checks the run against the
 batch's recorded dispatch and the pull request it owns. A run calling itself `fr-debugging`
@@ -431,7 +433,10 @@ when they render, and only where it can change what they show:
   it has write permission and is not a bot, and only at the head it was put on. After a
   later push the board does not count it until the driver, which can tell a push that kept the
   change, records the approval. A label that does not count reads `label not counted` on the
-  card and its lane, and the Need says that its label does not count, each with the reason;
+  card and its lane, and the Need says that its label does not count, each with the reason.
+  In a repo with an `approvers:` list this holds for every `approved-fr` label, also one whose
+  approval is recorded, and for a pull request you added to the queue. Where a page did not read
+  who added the label, it shows the label as not counted and says so;
 - a red PR whose CI failed only on cancelled jobs is the driver's to re-run. Its card says
   `re-run CI`, or that the re-run is under way, leaves the Reviewer lane, and it is no
   Failing CI row;

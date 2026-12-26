@@ -316,7 +316,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     **The board's decision views** (2026-10-02 spec `wave-driver`, I): `views.py` is pure (`needs_you`, `next_up`,
     `preselected_wave` over a driver `Snapshot` built from the facts and, when given, the driver's live answers
     `board_reads.BoardReads`, so the board and `drive_pass` read the same inputs). `board_reads.read_board` reads
-    those answers at render (a label's adder, a cancelled-only red PR's re-run verdict, a repo held under
+    those answers at render (a label's adder, for every labelled PR in a repo with an `approvers:` list; a cancelled-only red PR's re-run verdict, a repo held under
     `git.push`/`git.pr: ask`) through the driver's own rules, never writing the forge; every render reads
     them, the driver's pages through its `checkouts`. `issue_ref.parse_issue_ref` is the one parser of an issue
     reference for `fr triage admit` and `fr triage issue show`. `snapshot.py` stores/diffs the per-render

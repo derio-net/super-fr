@@ -4226,12 +4226,15 @@ def test_with_approvers_a_recorded_approval_is_checked_on_every_pass(
     world.trust_adder = adder
     world.issues[1] = "open"
     world.pr(101, "feat/batch-b1", [1])
-    planted = {"kind": "approval", "at": "2026-11-29T01:00:00Z", "pr": 101, "head": "sha-101"}
-    _state(tmp_path, world, _batch("b1", 1, events=[*_dispatch_event("b1"), planted]))
+    planted = "      - {kind: approval, at: 2026-11-29T01:00:00Z, pr: 101, head: sha-101}\n"
+    _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + planted))
+    state = tmp_path / "judgements.yaml"
+    state.write_text(state.read_text("utf-8").replace("schema: 3", "schema: 13"), "utf-8")
     checkout.patch_ids = {"sha-101": "p1"}
 
     for flags in (("--once",), ("--once", "--yes")):
         _, out = _drive(tmp_path, *flags)
+        assert snaps, out
         verdict = next(x for x in reversed(snaps) if "b1" in x.approvals).approvals["b1"]
         if adder == "op":
             assert verdict == Approved("sha-101"), out

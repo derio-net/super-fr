@@ -140,7 +140,7 @@ def test_in_a_repo_with_approvers_frs_own_label_is_refused_with_the_reason(
         said = " ".join(out.split())
         assert code == 2, out
         assert "not approved: b1" in said
-        assert "operator is fr's own login: not counted" in said
+        assert "operator is fr's own login" in said
     assert world.queue_plans == [] and world.merged == []  # type: ignore[attr-defined]
     assert [e.get("voided_at") for e in _events(tmp_path, "b1")] == [None, "sha-101"]
     assert "approved-fr" in world.prs[101]["labels"]
