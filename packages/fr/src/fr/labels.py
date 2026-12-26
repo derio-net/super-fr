@@ -266,8 +266,8 @@ PRE_PASS_LABELS = (OPS_PRE_PASSED.name, QUEUE_RELEASE.name)
 
 def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
     """The pass labels of post-merge gates among *labels* (`gate:tester-passed`,
-    `gate:ops-post[@<env>]-passed`, any `gate:<g>-passed` but `ops-pre`'s): a release counts
-    one only from a write-access, non-bot adder (review t8-a2), as `ops-pre`'s (R29c)."""
+    `gate:ops-post[@<env>]-passed`, any `gate:<g>-passed` but `ops-pre`'s). Which of them
+    count is `fr.triage.ops_pre_pass.vouched_passes`' to say."""
     return tuple(
         name for name in (str(n) for n in labels or ())
         if name.startswith(GATE_PREFIX) and name.endswith(PASSED_SUFFIX)
@@ -276,11 +276,17 @@ def post_merge_passes(labels: Iterable[object] | None) -> tuple[str, ...]:
 
 
 def without_unvouched_passes(labels: Iterable[object], vouched: Iterable[str]) -> list[str]:
-    """*labels* without each post-merge pass label not in *vouched*: an unvouched pass is no
-    pass, so the gate it would pass still holds (review t8-a2)."""
+    """*labels* with each post-merge pass label not in *vouched* replaced by its hold
+    (`gate:<i>-passed` by `gate:<i>`, in the pass label's own spelling): a pass that does not
+    count is no pass, so its gate holds, also when the hold label it replaced is gone."""
     names = [str(n) for n in labels]
     drop = set(post_merge_passes(names)) - set(vouched)
-    return [n for n in names if n not in drop]
+    out: list[str] = []
+    for name in names:
+        kept = name.removesuffix(PASSED_SUFFIX) if name in drop else name
+        if kept not in out:
+            out.append(kept)
+    return out
 
 
 LABEL_MAX = 50

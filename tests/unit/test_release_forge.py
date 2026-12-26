@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 
+from tests.unit.gate_pass_table import COMMENTS_OFF, ROWS, Row
+
 pytestmark = pytest.mark.own_artifacts
 
 REPO = Path(__file__).resolve().parents[2]
@@ -480,7 +482,8 @@ def _post_pass_pr() -> dict[str, object]:
 def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
     """Review t8-a2 (R36b): `gate:<g>-passed` on a merged PR counts only when the newest add
     of that label is by a write-access, non-bot account; `release_forge.py` records which, for
-    `fr release status --from-json` to read. A failed read is unknown."""
+    `fr release status --from-json` to read. A failed read is unknown. Under `forge.comments:
+    off` that is the whole rule; the comment is the shared table's."""
     events = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
                 "actor": {"login": "op"}},
                {"event": "labeled", "label": {"name": "gate:ops-post@prod-passed"},
@@ -497,12 +500,14 @@ def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
         return subprocess.CompletedProcess(args, 0, json.dumps(perms(login)), "")
 
     cmds = release_forge.Commands(gh_read=read)
-    assert release_forge.gate_passes_vouched(cmds, "o/r", _post_pass_pr()) == ["gate:tester-passed"]
+    assert release_forge.gate_passes_vouched(cmds, "o/r", _post_pass_pr(), comments_off=True) == [
+        "gate:tester-passed"
+    ]
     removed = [[*events[0], {"event": "unlabeled", "label": {"name": "gate:tester-passed"},
                              "actor": {"login": "op"}}]]  # fmt: skip
     answers = {"/events": removed, "/permission": {"permission": "write"}}
     gone = release_forge.Commands(gh_read=_gh_answers(answers))
-    assert release_forge.gate_passes_vouched(gone, "o/r", _post_pass_pr()) == [
+    assert release_forge.gate_passes_vouched(gone, "o/r", _post_pass_pr(), comments_off=True) == [
         "gate:ops-post@prod-passed"
     ]
     with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
@@ -511,3 +516,107 @@ def test_a_post_merge_pass_is_vouched_for_only_by_a_writer() -> None:
         )
     assert release_forge.gate_passes_vouched(release_forge.Commands(gh_read=_gh_answers({})), "o/r",
                                        _ops_pre_pr()) == []  # fmt: skip
+
+
+def _table_reads(row: Row) -> Callable[[list[str]], subprocess.CompletedProcess[str]]:
+    """The checker's forge for one PR of the shared table (`gate_pass_table.ROWS`)."""
+    events = [[{"event": "labeled", "label": {"name": label}, "actor": {"login": actor}}
+               for label, actor in row.adders.items()]]  # fmt: skip
+    comments = [[{"body": body, "user": {"login": author}} for author, body in row.comments]]
+
+    def read(args: list[str]) -> subprocess.CompletedProcess[str]:
+        url = next(a for a in args if a.startswith("repos/"))
+        if url.endswith("/events"):
+            got: object = events
+        elif url.endswith("/comments"):
+            got = comments
+        else:
+            login = url.split("/collaborators/")[1].removesuffix("/permission")
+            got = {"permission": row.perms.get(login, "read")}
+        return subprocess.CompletedProcess(args, 0, json.dumps(got), "")
+
+    return read
+
+
+@pytest.mark.parametrize("name", sorted(ROWS))
+def test_the_checker_counts_a_pass_as_fr_does(name: str) -> None:
+    """R7: `release_forge.py` cannot import fr, so the shared table holds it to
+    `fr.triage.ops_pre_pass.vouched_passes`' answers (`test_ops_pre_pass.py`)."""
+    row = ROWS[name]
+    pr = {"number": 9, "headRefOid": "a", "labels": [{"name": n} for n in row.labels]}
+    cmds = release_forge.Commands(gh_read=_table_reads(row))
+    got = release_forge.gate_passes_vouched(cmds, "o/r", pr, comments_off=row.comments_off)
+    assert tuple(got) == row.counted
+
+
+def test_an_unread_comment_list_leaves_the_pass_unknown() -> None:
+    labeled = [[{"event": "labeled", "label": {"name": "gate:tester-passed"},
+                 "actor": {"login": "op"}}]]  # fmt: skip
+    answers = {"/events": labeled, "/permission": {"permission": "write"}}
+    pr = {"number": 9, "labels": [{"name": "gate:tester-passed"}]}
+    with pytest.raises(release_forge.GateStateUnknownError, match="no such read"):
+        release_forge.gate_passes_vouched(
+            release_forge.Commands(gh_read=_gh_answers(answers)), "o/r", pr
+        )
+
+
+def _settings_repo(tmp_path: Path, config: str | None, local: str | None) -> Path:
+    """A checkout with *local* as its `.fr/settings.yaml` and, unless *config* is None, an
+    `origin/fr-config` whose `.fr/settings.yaml` is *config* ("" for a branch without it)."""
+    repo = tmp_path / "r"
+    (repo / ".fr").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    if local is not None:
+        (repo / ".fr/settings.yaml").write_text(local)
+    (repo / "README.md").write_text("x\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "main")
+    if config is not None:
+        _git(repo, "checkout", "-q", "--orphan", "fr-config")
+        _git(repo, "rm", "-rqf", ".")
+        (repo / ".fr").mkdir(exist_ok=True)
+        (repo / ".fr/keep").write_text("")
+        if config:
+            (repo / ".fr/settings.yaml").write_text(config)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "config")
+        _git(repo, "update-ref", "refs/remotes/origin/fr-config", "HEAD")
+        _git(repo, "checkout", "-q", "main")
+    return repo
+
+
+QUIET_ON = "placement: quiet\n"
+QUIET_OFF = "placement: quiet\nforge:\n  comments: off\n"
+
+
+@pytest.mark.parametrize(
+    ("config", "local", "off"),
+    [
+        (QUIET_OFF, None, True),  # quiet: the switch's own setting
+        (QUIET_ON, COMMENTS_OFF, False),  # quiet: the checkout's is not read
+        ("", COMMENTS_OFF, True),  # no switch: the checkout's
+        ("placement: repo\n", None, False),  # the default is on
+        ("", "forge:\n  comments: 'on'\n", False),
+    ],
+)
+def test_the_checker_reads_forge_comments_from_the_reviewed_settings(
+    tmp_path: Path, config: str, local: str | None, off: bool
+) -> None:
+    repo = _settings_repo(tmp_path, config, local)
+    assert release_forge.forge_comments_off(repo) is off
+
+
+@pytest.mark.parametrize(
+    ("config", "local", "why"),
+    [
+        (None, COMMENTS_OFF, "origin/fr-config cannot be read"),
+        ("placement: quiet\nforge:\n  comments: maybe\n", None, "neither on nor off"),
+        ("", "forge: [\n", "not valid YAML"),
+    ],
+)
+def test_settings_the_checker_cannot_read_leave_the_passes_unknown(
+    tmp_path: Path, config: str | None, local: str, why: str
+) -> None:
+    repo = _settings_repo(tmp_path, config, local)
+    with pytest.raises(release_forge.GateStateUnknownError, match=why):
+        release_forge.forge_comments_off(repo)

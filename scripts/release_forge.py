@@ -492,12 +492,50 @@ def _post_merge_passes(pr: dict[str, object]) -> list[str]:
             and n not in OPS_PRE_PASS_LABELS]  # fmt: skip
 
 
+# `fr.verification.labels.parse_gate_pass`' grammar, read here independently: the first line
+# of a gate-pass comment. `tests/unit/test_release_forge.py` holds both readers equal.
+_GATE_PASS_RE = re.compile(
+    r"<!-- fr:gate-pass (?P<gate>\S+)(?: walks=(?P<walks>\S+))?"
+    r"(?: tracker=(?P<tracker>[\w.-]+/[\w.-]+#\d+))?"
+    rf"(?: run=(?P<run>{_RUN}) landing=[0-9a-f]{{7,64}} obligations={_DIGEST})? -->"
+)
+_OLD_GATE_NAMES = {"devops": "ops-post"}
+"""`fr.gates.OLD_GATE_NAMES`: an old gate name and the gate it reads as."""
+
+
+def _new_instance(text: str) -> str:
+    """`fr.gates.read_old_gate`: *text* under its gate's new name."""
+    gate, sep, env = text.partition("@")
+    return f"{_OLD_GATE_NAMES.get(gate, gate)}{sep}{env}"
+
+
+def _gate_pass(comment: object) -> str | None:
+    """The instance a gate-pass comment's first line passes, or None when it is no marker."""
+    m = _GATE_PASS_RE.fullmatch(_first_line(comment))
+    if m is None:
+        return None
+    gate, walks = _new_instance(m["gate"]), m["walks"] or "ran"
+    if not _INSTANCE_RE.fullmatch(gate) or walks not in ("ran", "owed"):
+        return None
+    if (walks == "owed") != (m["tracker"] is not None) or (m["run"] and walks != "ran"):
+        return None
+    return gate
+
+
 def gate_passes_vouched(
-    cmds: Commands, slug: str, pr: dict[str, object], seen: dict[str, bool] | None = None
+    cmds: Commands,
+    slug: str,
+    pr: dict[str, object],
+    seen: dict[str, bool] | None = None,
+    *,
+    comments_off: bool = False,
 ) -> list[str]:
-    """Review t8-a2 (`fr.triage.ops_pre_pass.vouched_passes`): merged *pr*'s post-merge pass
-    labels whose newest event added them and was by a write-access, non-bot account. A read
-    that fails raises `GateStateUnknownError` with its text: unknown, never "passed"."""
+    """`fr.triage.ops_pre_pass.vouched_passes` (spec 2026-12-batch-only-operator-approves
+    R7): merged *pr*'s post-merge pass labels whose newest event added them and was by a
+    write-access, non-bot account, and for whose gate instance such an account wrote a
+    comment that opens with the `fr:gate-pass` marker; the label alone under *comments_off*
+    (`forge_comments_off`). A read that fails raises `GateStateUnknownError` with its text:
+    unknown, never "passed"."""
     passes = _post_merge_passes(pr)
     if not passes:
         return []
@@ -517,11 +555,71 @@ def gate_passes_vouched(
             login = str((mine[-1].get("actor") or {}).get("login") or "")
             if _writes(cmds, slug, login, seen):
                 out.append(label)
+        if not out or comments_off:
+            return out
+        pages = _gh_json(cmds, ["api", "--paginate", "--slurp",
+                                f"repos/{slug}/issues/{number}/comments"])  # fmt: skip
+        comments = [c for page in pages or [] for c in (page or [])]  # type: ignore[union-attr]
+        passed = {
+            gate for c in comments
+            if (gate := _gate_pass(c)) is not None and _writes(cmds, slug, _login(c), seen)
+        }  # fmt: skip
     except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
         raise GateStateUnknownError(
             f"PR #{number}'s gate passes could not be verified: {exc}"
         ) from None
-    return out
+    return [n for n in out if _new_instance(n[len("gate:") : -len("-passed")]) in passed]
+
+
+SETTINGS_PATH = ".fr/settings.yaml"
+
+
+def forge_comments_off(repo: Path) -> bool:
+    """Whether the repo's reviewed `forge.comments` is off: `.fr/settings.yaml` on
+    `origin/fr-config` when that file's `placement` is quiet, else in the checkout at *repo*,
+    as `release_check.read_mode` reads its key from that branch. A missing `origin/fr-config`,
+    a file that cannot be read and a value that is neither on nor off raise
+    `GateStateUnknownError`: whether a pass label alone counts is then unknown."""
+    import yaml
+
+    ref = "refs/remotes/origin/fr-config"
+    exists = _git(repo, "show-ref", "--exists", ref, check=False)
+    if exists.returncode != 0:
+        raise GateStateUnknownError(
+            f"origin/fr-config cannot be read, so whether forge.comments is on is unknown: "
+            f"{exists.stderr.strip() or 'no such branch'}"
+        )
+
+    def settings(where: str, text: str) -> dict[object, object]:
+        try:
+            doc = yaml.safe_load(text) or {}
+        except yaml.YAMLError:
+            raise GateStateUnknownError(f"{where} is not valid YAML") from None
+        if not isinstance(doc, dict):
+            raise GateStateUnknownError(f"{where} is not a mapping")
+        return doc
+
+    where = f"origin/fr-config:{SETTINGS_PATH}"
+    shown = _git(repo, "show", f"{ref}:{SETTINGS_PATH}", check=False)
+    if (
+        shown.returncode != 0
+        and _git(repo, "ls-tree", "--name-only", ref, SETTINGS_PATH, check=False).stdout.strip()
+    ):
+        raise GateStateUnknownError(f"{where} cannot be read: {shown.stderr.strip()}")
+    doc = settings(where, shown.stdout) if shown.returncode == 0 else {}
+    if doc.get("placement") != "quiet":  # no quiet switch: the checkout's settings are reviewed
+        where, local = SETTINGS_PATH, repo / SETTINGS_PATH
+        try:
+            doc = settings(where, local.read_text() if local.exists() else "")
+        except OSError as exc:
+            raise GateStateUnknownError(f"{where} cannot be read: {exc}") from None
+    forge = doc.get("forge") or {}
+    value = forge.get("comments", "on") if isinstance(forge, dict) else None
+    if value in (True, "on"):
+        return False
+    if value in (False, "off"):
+        return True
+    raise GateStateUnknownError(f"{where}: forge.comments is {value!r}, neither on nor off")
 
 
 def _clean_succession(repo: Path, verified: str, merged: str) -> bool:
@@ -642,8 +740,10 @@ def merged_facts(
     # t8-a2: a post-merge pass counts only once vouched for (`passesVouched`, which
     # `fr release status --from-json` reads); none recorded is no pass
     seen: dict[str, bool] = {}
-    for p in (p for p in prs if _post_merge_passes(p)):
-        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen)
+    with_passes = [p for p in prs if _post_merge_passes(p)]
+    off = forge_comments_off(repo) if with_passes else False
+    for p in with_passes:
+        p["passesVouched"] = gate_passes_vouched(cmds, slug, p, seen, comments_off=off)
     # §D: a schema-2 run's typed obligations hold whatever its labels say; every merged PR's
     # comments are read once (a removed label must not hide one), a failed read is unknown
     for p in prs:

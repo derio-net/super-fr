@@ -1,5 +1,7 @@
-"""Whether a merged PR's `ops-pre` pass counts for a release (spec 2026-12-09-gates-and-queue
-R29c), the one reader the driver's release inputs and `fr release status` share.
+"""Whether a merged PR's gate passes count: its `ops-pre` pass for a release (spec
+2026-12-09-gates-and-queue R29c) and its post-merge passes for every reader of the gates
+(`vouched_passes`, `counted_labels`), the one rule the driver, the board, the walkers and
+`fr release status` share.
 
 The pass counts when the newest add of its label was by a write-access, non-bot account, a
 comment by such an author opens with the pass marker, and the marker's head is the merged head
@@ -15,7 +17,13 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from fr.labels import PRE_PASS_LABELS, post_merge_passes
+from fr.labels import (
+    GATE_PREFIX,
+    PASSED_SUFFIX,
+    PRE_PASS_LABELS,
+    post_merge_passes,
+    without_unvouched_passes,
+)
 from fr.triage.approval import read_lifecycle_markers, read_release_marker
 from fr.triage.errors import TriageError
 from fr.triage.label_trust import Trust, Trusted, TrustReader, Unread, author_trusted, label_adder
@@ -84,26 +92,86 @@ def ops_pre_verified(
 
 
 def vouched_passes(client: Any, repo: str, number: int, labels: Sequence[str]) -> tuple[str, ...]:
-    """The post-merge pass labels on PR *number* (`fr.labels.post_merge_passes`) whose newest
-    add was by a write-access, non-bot account (review t8-a2): a label anyone who can triage
-    may add passes nothing. Raises `OpsPreUnreadError` when a read fails (unknown, never
-    "held")."""
+    """The post-merge pass labels on PR *number* (`fr.labels.post_merge_passes`) that count
+    (R7): the newest add of the label was by a write-access, non-bot login, and a comment by
+    such a login opens with the `fr:gate-pass` marker of the same gate instance (an old gate
+    name reads as its new one). A label a session swapped in by hand has no such comment, so
+    it passes nothing. Under `forge.comments: off` no pass leaves a comment, and the label
+    alone counts. No read for a PR with no pass label. Raises `OpsPreUnreadError` when the
+    events, a permission, the comments or the repo's settings cannot be read (unknown, never
+    "held" and never "passed")."""
     passes = post_merge_passes(labels)
     if not passes:
         return ()
+    why = f"PR #{number}'s gate passes could not be verified"
     trust = TrustReader(client, repo)
     events = trust.events(number)
     if isinstance(events, Unread):
-        raise OpsPreUnreadError(f"PR #{number}'s gate passes could not be verified: {events.why}")
+        raise OpsPreUnreadError(f"{why}: {events.why}")
     writer = _writer(trust)
     try:
-        return tuple(
+        added = tuple(
             label for label in passes
             if (adder := label_adder(events, label)) is not None
             and isinstance(writer(adder), Trusted)
         )  # fmt: skip
+        if not added or _comments_off(client, repo):
+            return added
+        try:
+            comments = client.list_issue_comments(repo, number)
+        except Exception as exc:  # noqa: BLE001 — any failed read is unknown, with its text
+            raise OpsPreUnreadError(f"its comments could not be read: {exc}") from exc
+        passed = _passed_instances(comments, writer)
     except OpsPreUnreadError as exc:
-        raise OpsPreUnreadError(f"PR #{number}'s gate passes could not be verified: {exc}") from exc
+        raise OpsPreUnreadError(f"{why}: {exc}") from exc
+    return tuple(label for label in added if _pass_instance(label) in passed)
+
+
+def counted_labels(client: Any, repo: str, number: int, labels: Sequence[str]) -> list[str]:
+    """PR *number*'s *labels* as every reader of its gates sees them: each pass label that
+    does not count (`vouched_passes`) replaced by its hold (`fr.labels.without_unvouched_passes`).
+    No read for a PR with no pass label; raises `OpsPreUnreadError` when a read fails."""
+    if not post_merge_passes(labels):
+        return [str(n) for n in labels]
+    return without_unvouched_passes(labels, vouched_passes(client, repo, number, labels))
+
+
+def _pass_instance(label: str) -> str:
+    """The gate instance pass label *label* passes, under its new name (R29b)."""
+    from fr.gates import read_old_gate
+
+    return read_old_gate(label.removeprefix(GATE_PREFIX).removesuffix(PASSED_SUFFIX))
+
+
+def _passed_instances(
+    comments: Sequence[dict[str, Any]], writer: Callable[[str], Trust]
+) -> set[str]:
+    """The instances a `fr:gate-pass` comment passed: its first line the marker, its author a
+    repo owner, member or collaborator (`claims.trusted_author`) whom *writer* trusts, as every
+    marker reader asks (`approval._trusted_markers`). A marker quoted in prose is none."""
+    from fr.triage.claims import trusted_author
+    from fr.verification.labels import parse_gate_pass
+
+    out: set[str] = set()
+    for c in comments:
+        read = parse_gate_pass(str(c.get("body") or ""))
+        if read is None or read.gate in out or not trusted_author(c, frozenset()):
+            continue
+        if isinstance(writer(str(c.get("author") or "")), Trusted):
+            out.add(read.gate)
+    return out
+
+
+def _comments_off(client: Any, repo: str) -> bool:
+    """Whether *repo*'s `forge.comments` is off (the gate ledger's rule, `ledger_block`), read
+    from its reviewed settings through *client*; `OpsPreUnreadError` when it cannot be read."""
+    from fr.settings import SettingsError
+    from fr.settings.remote import client_policy
+
+    try:
+        return client_policy(client, repo).ledger_block("comments") is not None
+    except SettingsError as exc:
+        raise OpsPreUnreadError(f"whether forge.comments is on could not be read: {exc}") from exc
 
 
 def lifecycle_waits(
