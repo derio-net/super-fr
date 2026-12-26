@@ -1,0 +1,119 @@
+schema_version: 2
+phase:
+  number: 1
+  title: Operator answers, unread claims and test logs (R1-R5)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - operator-answer-moved-store
+  - operator-claim-unread-session
+  - tests-log-shows-a-pass
+  - omp-reviewers-started-together
+  tier: standard
+  files:
+  - packages/fr/src/fr/run/*.py
+  - packages/fr/src/fr/run/evidence/*.py
+  - packages/fr/src/fr/git_policy/ask.py
+  - packages/fr/src/fr/journal/*.py
+  - packages/fr/src/fr/commands/*.py
+  - packages/fr/src/fr/record/apply.py
+  - packages/fr/src/fr/verification/set.py
+  - packages/fr/src/fr/harness/parity.yaml
+  - plugins/super-fr/skills/*
+  - .opencode/skills/*
+  - .hermes/*
+  - tests/*
+  - docs/*
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1300
+tasks:
+- number: 1
+  title: An operator's answer is never read from a moved store (R1, R2)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED, in a new tests/unit/test_moved_store.py, one case per variable (FR_TRANSCRIPT_ROOT, FR_OPENCODE_DB, FR_OMP_SESSIONS_DIR) and per harness where it matters: `answered_rounds_since` and `operator_answered_since` raise `MovedStoreError` naming the variable, also when the variable belongs to another harness; an empty value raises nothing; a `store=` argument is read and raises nothing even with a variable set. Then each caller, with a session that DOES hold the right answer, so that only the variable refuses: the brainstorm gate through `fr run resolve` in the flag form and with `--record`, `fr journal resolve` and `fr journal add --kind decision` with `--answered-by operator`, `require_approval`, the recorded `Grow` and `Hand off`, `fr verification set` lowering an exit. Each exits 2, names the variable, and leaves the cursor, the journal, the spec and the request file as they were. `--no-questions --reason` clears the gate with a variable set, in both forms. `gate_degradation_notice` says the resolve will refuse. Usage, dispatch and tests-log reads still follow the variables.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: `MovedStoreError` and `store: Path | None = None` in run/telemetry.py; `store` through `observed_session`, `claude_code_session`, `OpenCodeReader.database`, `omp_store.sessions_dir` and `find_session_file`; the callers as the spec's Design lists them (`gate_provenance` reads the rounds only without `no_questions`; `derive_gate_answer` lets the error through and record/apply.py turns it into `RecordRefusedError`). `why_unobservable` names the harness's own place, never an FR_ variable, when the evidence is `questions` (R3a).
+  - id: P1.T1.S3
+    text: |-
+      Move the suite off the variables: conftest's two fixtures become one that removes all three; `fixture_templates.build_paths` no longer sets them; `omp_fixture`, `opencode_fixture` and every test that needs an operator's answer lay the session out at the harness's own place under the test's HOME (one shared helper) or pass `store`. A test that reads usage, dispatches or logs may keep its variable. Prove that no test reads the operator's real stores: with HOME sandboxed the three default paths lie under the sandbox. Move tests/scenarios/_ask_approve.sh and the scenarios that read an answer the same way. Run the touched test files. Commit.
+- number: 2
+  title: A claim that closes something needs a session fr can read (R3, R3a)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: on Hermes, with no harness, on Claude Code with no transcript, on OpenCode and on omp with no readable session: `fr journal resolve` in each state and `fr journal add --resolves` with `--answered-by operator`, a decision with `--narrows` and `--answered-by operator`, the same two in a step record, and `fr verification set` lowering an exit all exit 2, change nothing, say why the session cannot be read and name a way forward that needs none. A plain decision is recorded with `decided_by=operator`, its body says fr could not verify it, and the line is still printed. The same claims with a readable, answered session are recorded; a brainstorm gate on Hermes is still cleared as claimed.
+  - id: P1.T2.S2
+    text: |-
+      GREEN: `binding` on `verify_operator_answer`, passed as the Design says; the note on a plain decision's body, which must keep a retried record idempotent (`_same_entry`). The three messages that offer the claim (journal/leftovers.py, run/evidence/journals.py, run/deliver.py) and the help text of `--answered-by`. Same tests green, with the existing leftovers, record and verification tests. tests/scenarios/wayfinding.sh keeps its plain decision on Hermes. Commit.
+- number: 3
+  title: A test log shows a finished, passing run (R5)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED, in tests/unit/test_killed_suite.py beside the logs already there. Refused, each also with a final exit=0: pytest collect-only in the plain and `-q` forms, `no tests ran`, only skipped, only deselected, only xfailed; unittest `Ran 0 tests`, `OK (skipped=5)` after `Ran 5 tests`, `FAILED (failures=1)`; a failing pytest run followed by a passing one, with and without a FAILURES section. Refused without exit=0: a bare go log, plain text, Twisted's `PASSED (successes=5)`. Accepted: `OK`, `OK (skipped=1)` after `Ran 5 tests`, Django's `Destroying test database` after `OK`, trial and go and cargo and jest logs that end in exit=0, a collection followed by a passing run, a passing run whose report section quotes a failing pytest log. The refusal prints the documented command form. Capture real pytest and unittest logs for these where a run can produce them.
+  - id: P1.T3.S2
+    text: |-
+      GREEN in run/evidence/suite_end.py as the Design says, linear on a 200,000-character line. Give the logs of the existing tests and scenarios that only said "ok" a real summary or an exit=0. The docstring names what is not seen. Same tests green. Commit.
+- number: 4
+  title: Docs, scope notes and the installed walk (R4)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      docs/explainers/01-fr-goal.md gets the section "What a session can prove" (R4: careless, not hostile, and why; the three refused variables; an unread session; HOME, XDG_DATA_HOME and CLAUDE_CONFIG_DIR). docs/omp.md, docs/reference/workflow-shapes.md and docs/explainers/fr-debugging.md point to it where they describe a check on the session, and lose any sentence R3 or R5 makes false. The scope notes in harness/parity.yaml, and the fr-goal and fr-debugging skill text that says an unread claim is recorded, follow R3; run scripts/sync-opencode.py and scripts/sync-hermes.py. `uv run fr docs check --base origin/main` and `uv run fr harness parity --check` pass.
+  - id: P1.T4.S2
+    text: |-
+      tests/scenarios/session-evidence.sh, for the installed candidate, with sessions under the scenario's HOME: a claim with a real answer is recorded; the same with each variable set is refused by name and the journal is unchanged; the same claim on Hermes is refused and a plain decision is recorded with its note; a collect-only and a bare log are refused at deliver and a passing one is accepted. Add its test to tests/integration/test_scenarios.py and run it. Set the four acceptance rows' levels and status in the step record: the omp row cites test_children_started_together_by_one_task_call_are_all_observed.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR and quality gate: one helper for the sandboxed session store and no dead fixture; `uv run ruff format`, `ruff check` and mypy clean; no test left that sets a store variable for an operator's answer. Run the brief's fast tier last.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

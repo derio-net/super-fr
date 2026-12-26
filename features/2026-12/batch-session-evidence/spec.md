@@ -155,3 +155,9 @@ strategy: candidate
 ## Test Plan
 
 Nothing to walk: the candidate walk runs the other three rows on an installed build before the merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-batch-session-evidence--session-evidence | `derio-net/super-fr` | `2026-12-batch-session-evidence--session-evidence` | — |
