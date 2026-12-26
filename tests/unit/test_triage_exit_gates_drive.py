@@ -198,6 +198,7 @@ class GatedWorld(World):
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self.trackers: dict[int, str] = {}
+        self.tracker_authors: dict[int, str] = {}  # a tracker's author, when not the viewer's
         self.adopted: dict[int, tuple[str, str]] = {}  # foreign issue -> (body, fr's comment)
         self.list_labels: list[Any] = []  # p3-r5: the `labels` each list_issues call carried
         self.list_error: Exception | None = None  # p3-r6
@@ -211,7 +212,8 @@ class GatedWorld(World):
         if self.list_error is not None:
             raise self.list_error
         return [{"number": n, "body": b, "labels": [{"name": "fr:owed"}],
-                 "author": {"login": "fr-bot"}} for n, b in self.trackers.items()] + [
+                 "author": {"login": self.tracker_authors.get(n, "fr-bot")}}
+                for n, b in self.trackers.items()] + [
                 {"number": n, "body": b, "labels": [{"name": "fr:owed"}],
                  "author": {"login": "someone-else"}} for n, (b, _c) in self.adopted.items()
         ]  # fmt: skip
@@ -781,8 +783,73 @@ def test_p3_r2_an_unreadable_policy_refuses_the_drivers_writes(
 
     code, out = _drive(tmp_path, "--once", "--yes")
 
-    # the batch's claim reads its own policy through the forge (`claim_writes.quiet_block`),
-    # which still reads: only the claim's label may be written, none of the driver's own
+    # the batch's claim obeys the driver's own answer too (2026-12-batch-forge-writes R1):
+    # nothing is written, the claim included
     writes = [c for c in gworld.calls if c.startswith(("pr labels", "issue labels", "pr comm"))]
-    assert all("fr:claimed" in c for c in writes), writes
+    assert writes == []
+    assert "no claim is written — its forge policy is unknown" in out
     assert f"not labelled {ISSUE}: its forge policy is unknown, so nothing was written" in out
+
+
+# ---- 2026-12-batch-forge-writes R1: the batch's claim obeys the driver's own policy ----
+
+
+def test_a_clone_that_forbids_comments_writes_no_claim_though_the_forge_allows(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    clone_policy(monkeypatch, "forge:\n  comments: 'off'\n")  # the forge's: no settings
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert code == 1, out
+    assert "no claim is written — forge.comments: off" in out
+    assert not [c for c in gworld.calls if "fr:claimed" in c], gworld.calls
+
+
+def test_a_clone_that_allows_comments_writes_the_claim_though_the_forge_forbids(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    clone_policy(monkeypatch, "")
+    gworld.files[SETTINGS] = "forge:\n  comments: 'off'\n"
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert "no claim is written" not in out, out
+    assert [c for c in gworld.calls if "fr:claimed" in c], gworld.calls
+
+
+# ---- 2026-12-batch-forge-writes R7: the driver's gate pass and the collected pr_authors ----
+
+
+@pytest.mark.parametrize(("author", "closed"), [("fr-two", ["issue close 31"]), ("eve", [])])
+def test_the_drivers_gate_pass_closes_a_tracker_by_a_collected_pr_authors_login(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch,
+    author: str, closed: list[str],
+) -> None:  # fmt: skip
+    from fr.gatebackfill.trackers import tracker_body
+    from fr.triage import config_trust
+
+    def no_read(*a: object, **k: object) -> None:
+        raise AssertionError("the driver reads no configuration of its own for the pass")
+
+    from fr.triage.model import Facts
+
+    monkeypatch.setattr(config_trust, "reviewed_config", no_read)
+    collected = Facts.config_for
+    listed = {"pr_authors": ["operator", "fr-two"]}  # a second host's account is listed
+    monkeypatch.setattr(
+        Facts, "config_for", lambda self, repo: collected(self, repo).model_copy(update=listed)
+    )
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", True, (ISSUE,)),))
+    gworld.trackers = {31: tracker_body("row:row-a", "t", "tester", 101)}
+    gworld.tracker_authors = {31: author}
+
+    code, out = _drive(tmp_path, "--once", "--yes")
+
+    assert [c.split(":")[0] for c in gworld.calls if c.startswith("issue close")] == closed, out

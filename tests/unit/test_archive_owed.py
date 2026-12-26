@@ -258,6 +258,21 @@ def test_an_issue_that_is_not_an_owned_owed_issue_is_never_reused(
     assert owed_filed_as(entries) == {"test-plan-step-2": f"{OWN}#1"}
 
 
+def test_an_owed_issue_by_a_pr_authors_login_is_never_reused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-batch-forge-writes R7: `fr archive` keeps trusting only the account it runs
+    as, whatever the repo's pr_authors list."""
+    repo = _plan_repo(tmp_path, outcomes=[_outcome(1), _outcome(2, "owed")])
+    marker = f"<!-- fr-owed:spec:{SPEC_SLUG}#step2 -->"
+    gh = ListingGh([{"number": 7, "body": f"x\n{marker}", "author": {"login": "fr-two"},
+                     "labels": [{"name": "fr:owed"}]}])  # fmt: skip
+    gh.remote_tree[(OWN, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+    result = _archive(monkeypatch, repo, gh)
+    assert result.exit_code == 0, result.output
+    assert len(_created(gh)) == 1, "a fresh issue is filed instead"
+
+
 def test_an_already_filed_owed_entry_is_not_filed_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

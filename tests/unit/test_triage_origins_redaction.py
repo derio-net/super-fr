@@ -91,7 +91,7 @@ def test_issue_titles_follow_intake() -> None:
     for raw in forge.issues:
         n = raw["number"]
         if n in by:
-            raw["author"] = {"login": by[n][0]}
+            raw["author"] = {"login": by[n][0], "is_bot": by[n][0] == "github-actions"}
     forge.associations = {n: a for n, (_, a) in by.items()}
     forge.issues[3]["body"] = "<!-- fr-technical-debt -->\nfigures"
     forge.issues[2]["labels"] = [{"name": "ready-fr"}]
@@ -100,6 +100,8 @@ def test_issue_titles_follow_intake() -> None:
     assert _issue(facts, 2).title != ""
     assert _issue(facts, 3).title == ""  # ready-fr with no admit marker, author NONE
     assert _issue(facts, 4).title != ""  # the debt bot with its marker
+    forge.issues[3]["author"] = {"login": "github-actions", "is_bot": False}
+    assert _issue(_collect(forge), 4).title == ""  # a person of that name (super-fr#1853)
 
 
 def test_pr_titles_follow_the_claim_trust_set() -> None:

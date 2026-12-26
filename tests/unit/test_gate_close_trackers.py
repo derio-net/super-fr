@@ -5,6 +5,7 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
+import pytest
 from fr.gatebackfill import trackers as t
 from fr.gatebackfill.close import CloseReport, held_keys, read_trackers
 from fr.verification.labels import close_gate_trackers
@@ -566,3 +567,179 @@ def test_parse_gate_pass_reads_the_new_marker_and_the_old_one_and_nothing_else()
         "<!-- fr:gate-pass tester --> trailing",
     ):
         assert parse_gate_pass(body) is None, body
+
+
+# --- 2026-12-batch-forge-writes R7: another pr_authors login's trackers ---------------------
+
+
+def test_a_gate_pass_closes_a_tracker_by_another_pr_authors_login_only() -> None:
+    fake = _fake()
+    _tracker(fake, 1)
+    fake.issue_authors[(REPO, 1)] = "fr-two"
+    _tracker(fake, 2)
+    fake.issue_authors[(REPO, 2)] = STRANGER
+
+    assert held_keys(read_trackers(fake, REPO, frozenset({"fr-two"})), 41, "tester") == {KEY}
+    assert held_keys(read_trackers(fake, REPO), 41, "tester") == set()
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+
+    assert _closes(fake) == [1] and rep.closed == [1]
+
+
+def _bodies() -> dict[str, str]:
+    """What another host left in the issue: `fr archive` names no gate, its backfill does."""
+    from fr.archive_followups import owed_marker
+
+    return {
+        "no gate": f"Owed: x\n\n{owed_marker(KEY)}",
+        "held": t.tracker_body(KEY, "t", "tester", 41),
+        "held for another PR": t.tracker_body(KEY, "t", "tester", 99),
+        "tracked only": t.passed_tracker_body(
+            KEY, "t", "tester", 41, repo_root=Path("/nonexistent")
+        ),
+    }
+
+
+def _adopted_before_trust(fake: FakeGhClient, n: int, text: str, body: str = "no gate") -> None:
+    """An issue another host filed, which this account adopted by comment while its author
+    was a stranger to it."""
+    fake.add_issue(REPO, n, labels={"fr:owed"}, body=_bodies()[body])
+    fake.issue_authors[(REPO, n)] = "fr-two"
+    fake.issue_comments[(REPO, n)] = [{"author": ME, "body": text}]
+
+
+@pytest.mark.parametrize("body", list(_bodies()))
+def test_an_adoption_from_before_its_author_was_listed_still_stands(body: str) -> None:
+    """p1-r13, p1-r14: the issue counts as fr's own now, and its adopt comment is still what
+    tracks it, whatever its body says: the pass prints its close command, never closes it,
+    and `--keep` finds its key."""
+    two = frozenset({"fr-two"})
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41), body)
+    assert held_keys(read_trackers(fake, REPO, two), 41, "tester") == {KEY}
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=two
+    )
+    assert _closes(fake) == [] and rep.errors == []
+    (cmd,) = rep.adopt_commands
+    assert cmd.startswith(f"gh issue close 8 --repo {REPO} --comment ") and rep.discharge
+
+
+@pytest.mark.parametrize("body", list(_bodies()))
+def test_a_tracker_kept_by_comment_is_not_closed_once_its_author_is_listed(body: str) -> None:
+    """p1-r14: `--keep` turned the adoption into tracked only and left the body as it was; a
+    retried pass must not read the body and close what the operator kept."""
+    fake = _fake()
+    text = t.adopt_passed_comment(KEY, "tester", 41, repo_root=Path("/nonexistent"))
+    _adopted_before_trust(fake, 8, text, body)
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
+
+
+def test_keep_on_an_adopted_issue_of_a_trusted_login_comments_and_never_rewrites_it(
+    tmp_path: Path,
+) -> None:
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment(KEY, "tester", 41), "held")
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "partial", root=_checkout(tmp_path), keep=frozenset({KEY}),
+        authors=["fr-two"],
+    )  # fmt: skip
+    assert rep.kept == [8] and rep.errors == [] and _closes(fake) == []
+    assert fake.issues[(REPO, 8)].body == _bodies()["held"]
+    last = fake.issue_comments[(REPO, 8)][-1]["body"]
+    assert t.fr_adopt_passed_marker(last) == (KEY, "tester", 41)
+
+
+@pytest.mark.parametrize("pr", [41, 99])
+def test_an_adoption_for_another_key_does_not_hide_the_issue_s_own(pr: int) -> None:
+    """p1-r15: one issue can carry several keys. The body holds KEY for PR 41, the comment
+    another key for *pr*: a pass over PR 41 names KEY, and `--keep` finds it."""
+    two = frozenset({"fr-two"})
+    fake = _fake()
+    _adopted_before_trust(fake, 8, t.adopt_comment("row:r-one", "tester", pr), "held")
+    keys = {KEY, "row:r-one"} if pr == 41 else {KEY}
+    assert held_keys(read_trackers(fake, REPO, two), 41, "tester") == keys
+
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=two
+    )
+    assert _closes(fake) == [] and rep.errors == []
+    assert len(rep.adopt_commands) == 1
+    assert any("r-live" in line for line in rep.discharge)
+
+
+def test_a_failed_comment_read_closes_nothing_and_says_so() -> None:
+    """l-tests-r2: read as "no comments" the body would decide, and fr would close a tracker
+    that the operator adopted or kept."""
+    fake = _fake()
+    text = t.adopt_passed_comment(KEY, "tester", 41, repo_root=Path("/nonexistent"))
+    _adopted_before_trust(fake, 8, text, "held")
+
+    def down(repo: str, number: int) -> list[dict[str, object]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    fake.list_issue_comments = down  # type: ignore[method-assign]
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.closed == []
+    (error,) = rep.errors
+    assert "#8" in error and "502" in error
+
+
+def test_an_empty_viewer_login_closes_nothing_of_a_listed_login_either() -> None:
+    """l-tests-r6: `pr_authors` alone names trusted logins, but not who is closing."""
+    fake = FakeGhClient()
+    fake.comment_author = ""
+    _tracker(fake, 1)
+    fake.issue_authors[(REPO, 1)] = "fr-two"
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.closed == []
+    assert len(rep.errors) == 1 and "viewer" in rep.errors[0]
+    read = read_trackers(fake, REPO, frozenset({"fr-two"}))
+    assert held_keys(read, 41, "tester") == set()  # so `--keep` is refused before any write
+
+
+def test_an_owed_issue_with_no_gate_and_no_adoption_is_left_alone() -> None:
+    fake = _fake()
+    _adopted_before_trust(fake, 8, "just a comment")
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and rep.adopt_commands == [] and rep.errors == []
+
+
+@pytest.mark.parametrize("viewer", [ME, ME.title()])
+def test_one_account_alone_reads_no_comment_of_its_own_owed_issues(viewer: str) -> None:
+    """p1-r17: listed in `pr_authors` in another case it is still one account."""
+    fake = _fake()
+    fake.comment_author = viewer
+    _adopted_before_trust(fake, 8, "just a comment", "held")
+    fake.issue_authors[(REPO, 8)] = viewer
+    close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=[ME.lower()]
+    )
+    assert not [c for c in fake.calls if c[0] == "list_issue_comments"]
+    assert _closes(fake) == [8]
+
+
+def test_an_adopted_issue_of_another_pr_authors_login_is_listed() -> None:
+    fake = _fake()
+    fake.add_issue(REPO, 9, labels={"fr:owed"}, body="a human's issue")
+    fake.issue_authors[(REPO, 9)] = STRANGER
+    fake.issue_comments[(REPO, 9)] = [
+        {"author": "fr-two", "body": t.adopt_comment(KEY, "tester", 41)}
+    ]
+    rep = close_gate_trackers(
+        fake, REPO, 41, "tester", "ok", root=Path("/nonexistent"), authors=frozenset({"fr-two"})
+    )
+    assert _closes(fake) == [] and len(rep.adopt_commands) == 1

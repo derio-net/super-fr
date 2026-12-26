@@ -14,6 +14,7 @@ one that appends to a journal."""
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Never
@@ -61,8 +62,10 @@ __all__ = [
     "configured_origin",
     "owed_identity",
     "owed_marker",
+    "authored_by",
     "is_owned_issue",
     "owned_owed_key",
+    "owners",
     "manual_owed_preview",
     "write_manual_owed",
     "write_owed_back",
@@ -594,29 +597,51 @@ def _quiet_identity(root: Path, layout: Layout) -> str | None:
     return identity
 
 
-def is_owned_issue(issue: dict[str, object], me: str) -> bool:
-    """Whether fr wrote this issue: authored by *me* (a non-empty login) and labelled
+def owners(viewer: str | None, authors: Iterable[str] = ()) -> frozenset[str]:
+    """The logins whose `fr:owed` issues and gate comments are fr's own: *viewer*, the account
+    fr runs as (an empty one adds nothing), and *authors*, the repo's `pr_authors` where the
+    caller trusts them (the gate backfill and its tracker closes, 2026-12-batch-forge-writes
+    R7). `fr archive` and `fr journal resolve` pass the viewer alone."""
+    # one spelling per account: two of a login would count as two accounts (p1-r17)
+    return frozenset(login.lower() for login in (*authors, viewer) if login)
+
+
+def authored_by(record: Mapping[str, object], trusted: Collection[str]) -> bool:
+    """Whether *record*, an issue (`author: {login, is_bot}` or a login) or a comment
+    (`author`, `is_bot`), was written by one of *trusted*: compared by
+    `fr.triage.logins.matches`, case-insensitively and by account type. An empty login, or
+    an empty *trusted*, matches nothing."""
+    from fr.triage.logins import matches, record_is_bot
+
+    author = record.get("author")
+    if isinstance(author, Mapping):
+        login, is_bot = author.get("login"), record_is_bot(author)
+    else:
+        login, is_bot = author, record_is_bot(record)
+    return isinstance(login, str) and matches(login, is_bot, trusted)
+
+
+def is_owned_issue(issue: dict[str, object], trusted: Collection[str]) -> bool:
+    """Whether fr wrote this issue: authored by one of *trusted* (`authored_by`) and labelled
     `fr:owed`. The author/label half of `owned_owed_key`, shared with `fr gate backfill`."""
     from fr.labels import FR_OWED
 
-    author = issue.get("author")
-    login = author.get("login") if isinstance(author, dict) else author
     raw_labels = issue.get("labels")
     labels = {
         str(lab.get("name", "")) if isinstance(lab, dict) else str(lab)
         for lab in (raw_labels if isinstance(raw_labels, list) else [])
     }
-    return bool(me) and login == me and FR_OWED.name in labels
+    return FR_OWED.name in labels and authored_by(issue, trusted)
 
 
-def owned_owed_key(issue: dict[str, object], me: str) -> str | None:
+def owned_owed_key(issue: dict[str, object], trusted: Collection[str]) -> str | None:
     """The owed key an open issue stands for, when it is one fr may act on —
     THE predicate reuse (`fr archive`) and closing (`fr journal resolve`) share
-    (review p3-r4): written by this account, labelled `fr:owed`, a numeric
-    `number`, and its LAST line exactly an owed marker. `None` otherwise."""
+    (review p3-r4): written by one of *trusted* (`owners`), labelled `fr:owed`, a
+    numeric `number`, and its LAST line exactly an owed marker. `None` otherwise."""
     number = issue.get("number")
     body = str(issue.get("body") or "").rstrip()
-    if not body or not is_owned_issue(issue, me):
+    if not body or not is_owned_issue(issue, trusted):
         return None
     if not isinstance(number, int) or isinstance(number, bool):
         return None
@@ -668,7 +693,7 @@ def _existing_owed(gh: GhClient, repo: str) -> OwedLookup:
         )
     found: dict[str, str] = {}
     for issue in issues:
-        key = owned_owed_key(issue, me)
+        key = owned_owed_key(issue, owners(me))
         ref = f"{repo}#{issue.get('number')}"
         if key and TRACKED_BY_RE.match(ref):
             found.setdefault(key, ref)

@@ -55,6 +55,15 @@ def listed(entry: str) -> Account:
     return Account(bare, True if spelled_bot else None)
 
 
+def typed_login(login: str | None, is_bot: bool | None) -> str | None:
+    """*login* with its account type in the spelling: a bot the record gives as a bare `x`
+    (GraphQL) is `x[bot]`, for a reader that keeps or passes on only the string, so a bare
+    login never passes for the bot (super-fr#1853). None for no login."""
+    if not login or is_bot is not True or _split(login)[1]:
+        return login or None
+    return f"{login}{_BOT_SUFFIX}"
+
+
 def record_is_bot(record: Mapping[str, object]) -> bool | None:
     """A record's `is_bot` (a comment record, or a `gh --json author` dict): True or False
     when it says, None when it carries no boolean."""

@@ -186,6 +186,7 @@ from typer.testing import CliRunner
 
 from fr.cli import app
 from fr.commands import gate_cmd, ops_gate_cmd
+from fr.gh import GhError
 from fr.triage import gitseam
 
 work = Path(os.environ["WORK"])
@@ -222,6 +223,9 @@ class Forge:
 
     def viewer_login(self):
         return ACTOR
+
+    def read_file_at_ref(self, repo, path, ref):  # no .fr/triage.yaml: no pr_authors
+        raise GhError("HTTP 404: Not Found")
 
     def label_events(self, repo, n):
         return list(self._pr(n).get("events", []))

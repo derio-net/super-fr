@@ -306,6 +306,15 @@ class FakeGhClient(TrustAnswers):
         except KeyError as e:
             raise FakeGhError(f"Not Found (HTTP 404): no such remote file: {repo}:{path}") from e
 
+    def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+        """`remote_tree` at the default branch (`HEAD`); every other ref holds nothing, so no
+        `fr-config` quiet switch is ever found. Not logged in `calls`: a forge-side read of a
+        repo's configuration (`.fr/triage.yaml` for its `pr_authors`) is no test's subject
+        unless it asks for it through `remote_tree`."""
+        if ref == "HEAD" and (repo, path) in self.remote_tree:
+            return self.remote_tree[(repo, path)]
+        raise FakeGhError(f"Not Found (HTTP 404): no such remote file: {repo}:{path}@{ref}")
+
     # ---- mutation methods ----
 
     def _gate(self) -> None:

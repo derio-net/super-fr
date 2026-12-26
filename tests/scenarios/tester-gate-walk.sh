@@ -138,6 +138,7 @@ from typer.testing import CliRunner
 
 from fr.cli import app
 from fr.commands import archive_cmd, gate_cmd, ops_gate_cmd, tester_cmd
+from fr.gh import GhError
 from fr.triage import gitseam
 
 work = Path(os.environ["WORK"])
@@ -205,6 +206,9 @@ class Forge:
 
     def read_file(self, repo, path):  # the repo has no .fr/settings.yaml: the defaults
         raise RuntimeError("404 not found")
+
+    def read_file_at_ref(self, repo, path, ref):  # nor a .fr/triage.yaml: no pr_authors
+        raise GhError("HTTP 404: Not Found")
 
     def list_prs_by_head(self, repo, branch):
         found = prs.get("housekeeping", {}).get(branch)

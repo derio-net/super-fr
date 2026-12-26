@@ -303,28 +303,23 @@ COMMENT_LIMIT = 60_000
 """Characters kept of the report in the PR comment: GitHub refuses a comment over 65,536."""
 
 
-def _login(name: Any) -> str:
-    """A login as comparable text: GitHub spells the workflow bot `github-actions[bot]`,
-    `github-actions` and `app/github-actions` in different answers."""
-    return str(name or "").lower().removeprefix("app/").removesuffix("[bot]")
-
-
 def _own_logins(client: Any) -> set[str]:
     """The logins the credentials write as: the authenticated account, or, when the forge
     will not say (an Actions token is no user), the workflow bot inside Actions. Empty when
-    neither is known, so no existing comment is ever reused."""
+    neither is known, so no existing comment is ever reused. Compared with
+    `fr.triage.logins.matches`, so the bot counts only on a record that says it is one."""
     import os
 
     from fr.debt.render import BOT_LOGINS
 
     try:
-        login = _login(client.authenticated_login())
+        login = str(client.authenticated_login() or "").strip()
     except Exception:
         login = ""
     if login:
         return {login}
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        return {_login(b) for b in BOT_LOGINS}
+        return set(BOT_LOGINS)
     return set()
 
 
@@ -344,6 +339,7 @@ def comment_cmd(
     from fr.acceptance.report import render_report
     from fr.hostclient import FORGE_ERRORS, client_for
     from fr.settings import SettingsError, forge_block, load_settings
+    from fr.triage.logins import matches, record_is_bot
 
     root = resolve_repo_root()
     _refuse_if_off(root, "`fr acceptance comment` posts no report")
@@ -390,7 +386,8 @@ def comment_cmd(
         mine = [
             c
             for c in client.list_issue_comments(slug, pr)
-            if COMMENT_MARKER in c["body"] and _login(c.get("author")) in me
+            if COMMENT_MARKER in c["body"]
+            and matches(str(c.get("author") or ""), record_is_bot(c), me)
         ]
         if mine:
             client.edit_issue_comment(slug, int(mine[0]["id"]), body)

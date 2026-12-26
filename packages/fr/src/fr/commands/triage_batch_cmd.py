@@ -167,12 +167,7 @@ from fr.triage.batch_preflight import _tracking_gate as _tracking_gate_of
 from fr.triage.batch_preflight import check_member_issues, refuse_workflow_release
 from fr.triage.checkouts import checkout_map, cwd_toplevel, default_clone
 from fr.triage.ci_none import ci_none_at as ci_none_at
-from fr.triage.claim_sync import (
-    ClaimEnv,
-    ClaimOp,
-    SyncResult,
-    execute,
-)
+from fr.triage.claim_sync import ClaimEnv, ClaimOp, SyncResult, checkout_policy, execute
 from fr.triage.claims import Claim, expired, held_line, held_map, held_members, taken_keys
 from fr.triage.claims import stale as claim_stale
 from fr.triage.drive_errors import (
@@ -883,6 +878,8 @@ def batch_cancel_command(
         # gh#803: withdrawing writes labels and comments to the tracker, so it
         # is gated as dispatch is; a never-dispatched batch withdraws nothing.
         _tracking_gate(checkout_path, owner_repo, yes=yes)
+        if yes:  # its claim releases obey the clone the gate checked (R1)
+            env.policy_of = checkout_policy(_open_checkout(checkout_path, owner_repo).path)
     console.print(f"cancel batch {batch.id} ({stage})", markup=False)
     for key in withdraws:
         console.print(

@@ -66,6 +66,15 @@ def test_an_eligible_issue_shows_its_title_and_body() -> None:
     assert "> the title" in block and "> the body" in block
 
 
+def test_the_debt_bot_s_digest_shows_by_account_type_never_by_name() -> None:
+    """super-fr#1853: a bare `github-actions` counts only on a record that says it is a bot."""
+    for is_bot, shown in ((True, True), (False, False), (None, False)):
+        author = {"login": "github-actions", "is_bot": is_bot}
+        body = "<!-- fr-technical-debt -->\nfigures"
+        lines = _render(_issue(author=author, authorAssociation="NONE", body=body), [])
+        assert ("intake eligible" in lines) is shown, is_bot
+
+
 def test_an_ineligible_issue_withholds_title_and_body_with_the_reason() -> None:
     lines = _render(_issue(author={"login": "eve"}, authorAssociation="NONE"), [])
     block = "\n".join(_block(lines))

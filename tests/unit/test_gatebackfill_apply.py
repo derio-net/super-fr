@@ -618,3 +618,202 @@ def test_r9_comments_off_adopts_links_and_dedupes_without_a_single_comment() -> 
     notes = [n for r in (*report.results, *linked.results) for n in r.notes]
     assert any("forge.comments: off" in n and "adopted" in n for n in notes), notes
     assert any("duplicate" in n for n in notes) and any("not linked" in n for n in notes)
+
+
+# --- 2026-12-batch-forge-writes R7: another pr_authors login's trackers and comments ---
+
+OTHER = "fr-two"
+
+
+def run2(c: FakeGhClient, *entries: PlanEntry, authors: frozenset[str]) -> ApplyReport:
+    plan = PlanFile(repo=REPO, entries=list(entries))
+    return apply_plan(Path("/nonexistent"), plan, list(entries), c, repo=REPO, issues=True,
+                      authors=authors)  # fmt: skip
+
+
+@pytest.mark.parametrize(("author", "reused"), [(OTHER, True), (STRANGER, False)])
+def test_a_tracker_by_another_pr_authors_login_is_reused_never_filed_twice(
+    author: str, reused: bool
+) -> None:
+    c = client()
+    tracker(c, 5, t.tracker_body(KEY, "fleet: phase 3", "ops-post", 41))
+    c.issue_authors[(REPO, 5)] = author
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert ("create_issue" in names(c)) is not reused
+
+
+@pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
+def test_an_adopt_comment_by_another_pr_authors_login_is_not_posted_twice(
+    author: str, posted: int
+) -> None:
+    c = client()
+    foreign(c, 8)
+    c.issue_comments[(REPO, 8)] = [{"body": t.adopt_comment(KEY, "ops-post", 41), "author": author}]
+    run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert len([1 for n, _ in c.calls if n == "comment_issue"]) == posted
+
+
+def _filed_elsewhere(held: bool) -> str:
+    from fr.archive_followups import owed_marker
+
+    if held:
+        return t.tracker_body(KEY, "x", "ops-post", 41)
+    return f"Owed: x\n\n{owed_marker(KEY)}"
+
+
+@pytest.mark.parametrize("held", [True, False])
+@pytest.mark.parametrize("decision", [f"adopt {REPO}#8", "owed"])
+def test_an_issue_adopted_before_its_author_was_listed_is_never_rewritten(
+    decision: str, held: bool
+) -> None:
+    """p1-r14: with no earlier plan file the entry is a plain `owed`; the adopted issue still
+    tracks it, so nothing is filed, rewritten or closed."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(held))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(decision=decision), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 0
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_an_issue_adopted_for_another_key_still_tracks_its_own(held: bool) -> None:
+    """p1-r15: no second tracker is filed for the key in its body; that key is adopted too,
+    once."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(held))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment("row:r-one", "tester", 99), "author": c.comment_author}
+    ]
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+    assert t.fr_adopt_marker(c.issue_comments[(REPO, 8)][-1]["body"]) == (KEY, "ops-post", 41)
+    run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+
+
+@pytest.mark.parametrize(("pr", "skipped"), [(41, False), (77, True)])
+def test_an_owed_entry_reuses_fr_s_own_tracker_beside_an_adopted_one(
+    pr: int, skipped: bool
+) -> None:
+    """p1-r16: `owed` never closes fr's own tracker in favour of the adopted issue, and a
+    tracker that names another PR still skips the entry."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 5, t.tracker_body(KEY, "x", "ops-post", pr))
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == []
+    assert ("fix the plan entry's gate" in rep.lines()[0]) is skipped, rep.lines()
+
+
+def test_adopting_an_issue_closes_no_adopted_one_as_its_duplicate() -> None:
+    c = client()
+    foreign(c, 9)
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(KEY, "ops-post", 41), "author": c.comment_author}
+    ]
+    run2(c, entry(decision=f"adopt {REPO}#9"), authors=frozenset({OTHER}))
+    assert "close_issue" not in names(c)
+
+
+@pytest.mark.parametrize("held", [True, False])
+@pytest.mark.parametrize("adopted", [True, False])
+def test_an_adopt_decision_from_before_its_author_was_listed_still_applies(
+    adopted: bool, held: bool
+) -> None:
+    """p1-r13: the plan file keeps `adopt o/r#8`; the issue is fr's own now, and an adoption
+    already on it is no reason to skip the entry. Without one it is an fr-owned tracker."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(held))
+    c.issue_authors[(REPO, 8)] = OTHER
+    text = t.adopt_comment(KEY, "ops-post", 41) if adopted else "hello"
+    c.issue_comments[(REPO, 8)] = [{"body": text, "author": c.comment_author}]
+    rep = run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == []
+    assert ("is an fr-owned tracker" in rep.lines()[0]) is not adopted, rep.lines()
+
+
+def test_an_owed_entry_whose_tracker_s_comments_fail_writes_nothing() -> None:
+    """Read as "no comments", the body of an issue that may be adopted would be rewritten."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(False))
+    c.issue_authors[(REPO, 8)] = OTHER
+
+    def down(repo: str, number: int) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    c.list_issue_comments = down  # type: ignore[method-assign]
+    rep = run2(c, entry(), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 1
+    assert "502" in "\n".join(rep.lines())
+
+
+def test_an_adopt_decision_for_the_comment_s_key_still_applies() -> None:
+    """l-tests-r6: the body holds another key than the one the plan adopts the issue for."""
+    other = "row:r-one"
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment(other, "ops-post", 41), "author": c.comment_author}
+    ]
+    rep = run2(c, entry(other, decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == [] and rep.failed == 0
+    assert "is an fr-owned tracker" not in rep.lines()[0], rep.lines()
+
+
+def test_an_adopt_decision_for_the_body_s_key_applies_beside_another_adoption() -> None:
+    """The body names KEY and no gate, the comment adopts another key: KEY is adopted too."""
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(False))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment("row:r-one", "tester", 99), "author": c.comment_author}
+    ]
+    run2(c, entry(decision=f"adopt {REPO}#8"), authors=frozenset({OTHER}))
+    assert names(c) == ["comment_issue"]
+    assert t.fr_adopt_marker(c.issue_comments[(REPO, 8)][-1]["body"]) == (KEY, "ops-post", 41)
+
+
+def test_an_adopt_decision_for_a_key_the_issue_does_not_hold_is_refused() -> None:
+    c = client()
+    c.prs[(REPO, 41)]["labels"] = ["gate:ops-post"]
+    tracker(c, 8, _filed_elsewhere(True))
+    c.issue_authors[(REPO, 8)] = OTHER
+    c.issue_comments[(REPO, 8)] = [
+        {"body": t.adopt_comment("row:r-one", "ops-post", 41), "author": c.comment_author}
+    ]
+    e = entry("row:r-two", decision=f"adopt {REPO}#8")
+    rep = run2(c, e, authors=frozenset({OTHER}))
+    assert names(c) == []
+    assert "is an fr-owned tracker" in rep.lines()[0], rep.lines()
+
+
+@pytest.mark.parametrize(("author", "posted"), [(OTHER, 0), (STRANGER, 1)])
+def test_a_link_comment_by_another_pr_authors_login_is_not_posted_twice(
+    author: str, posted: int
+) -> None:
+    c = client()
+    c.add_issue(REPO, 9, state="CLOSED")
+    ikey = f"issue:{REPO}#9"
+    tracker(c, 5, t.tracker_body(ikey, "x", "ops-post", 41))
+    c.issue_authors[(REPO, 5)] = OTHER
+    c.issue_comments[(REPO, 9)] = [{"body": t.link_comment(ikey, f"{REPO}#5"), "author": author}]
+    run2(c, entry(ikey, issue=9), authors=frozenset({OTHER}))
+    assert len([1 for n, kw in c.calls if n == "comment_issue" and kw["number"] == 9]) == posted

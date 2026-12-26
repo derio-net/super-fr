@@ -72,8 +72,8 @@ def issue_figures(issue: Issue) -> dict[str, Any] | None:
 def trusted_authors(facts: Facts, repo: str) -> frozenset[str]:
     """The logins whose debt digest counts on *repo*, lowercased: the workflow's bot, the
     viewer `collect` ran as and the repo's `pr_authors` (read from the default branch's
-    `.fr/triage.yaml`): the set claim markers use (`claim_trusted`). That is deliberately
-    wider than `fr debt issue`, which trusts the bot and the viewer only."""
+    `.fr/triage.yaml`): the set claim markers use (`claim_trusted`), and the set `fr debt
+    issue` trusts too (`config_trust.trusted_accounts`)."""
     from fr.triage.model import claim_trusted
 
     return BOT_LOGINS | claim_trusted(facts.config_for(repo), facts.viewer)

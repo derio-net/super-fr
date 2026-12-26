@@ -529,6 +529,20 @@ def test_another_authors_issue_is_not_closed(
     assert _calls(gh, "edit_issue_state") == [] and "not closing" in res.output
 
 
+def test_a_pr_authors_login_s_issue_is_not_closed_either(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-batch-forge-writes R7: `fr journal resolve` keeps trusting only the account it
+    runs as, whatever the repo's pr_authors list."""
+    gh = OwnedGh()
+    gh.author = "fr-two"
+    gh.remote_tree[(OWN, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+    _owned_issue(gh)
+    res = _resolve_with(monkeypatch, tmp_path, gh)
+    assert res.exit_code == 0, res.output
+    assert _calls(gh, "edit_issue_state") == [] and "not closing" in res.output
+
+
 def test_a_wrong_marker_is_not_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gh = OwnedGh()
     _owned_issue(gh, body="Owed: x\n\n<!-- fr-owed:spec:other#step9 -->")

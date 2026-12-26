@@ -1743,3 +1743,45 @@ def test_every_fr_command_a_brief_names_exists() -> None:
     for words in sorted(found):
         result = CliRunner().invoke(app, [*words, "--help"])
         assert result.exit_code == 0, (words, result.output)
+
+
+# ---- 2026-12-batch-forge-writes R1: the dispatch's claims follow its clone's policy ----
+
+
+def test_a_clone_that_forbids_comments_dispatches_no_claim_though_the_forge_allows(
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _state(tmp_path)
+    read = clone_policy(monkeypatch, "forge:\n  comments: 'off'\n")
+    code, out = _dispatch(tmp_path, "lifecycle", "--yes", "--checkout", str(checkout.path))
+    assert code == 1, out
+    assert "no claim is written — forge.comments: off" in " ".join(out.split())
+    assert read == [checkout.path] and runner.dispatched == []
+    assert not [c for c in gh.calls if c[0] == "comment_issue"]
+
+
+def test_a_clone_that_allows_comments_claims_and_dispatches_though_the_forge_forbids(
+    tmp_path: Path,
+    gh: FakeGhClient,
+    runner: FakeRunner,
+    checkout: FakeCheckout,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _state(tmp_path)
+    clone_policy(monkeypatch, "")
+    gh.remote_tree[(REPO, ".fr/settings.yaml")] = "forge:\n  comments: 'off'\n"
+    code, out = _dispatch(tmp_path, "lifecycle", "--yes", "--checkout", str(checkout.path))
+    assert code == 0, out
+    for n in MEMBERS:
+        assert any(
+            c["body"].startswith("<!-- fr-claim") for c in gh.issue_comments.get((REPO, n), [])
+        )
+    assert len(runner.dispatched) == 1

@@ -12,9 +12,11 @@ from fr.commands import debt_cmd
 from fr.debt import render
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
 from fr.ghclient import ListingCapped
+from fr.triage.config_trust import reviewed_config
+from fr.triage.errors import ConfigError
 from typer.testing import CliRunner
 
-from tests.unit.fakes import FakeGhClient
+from tests.unit.fakes import FakeGhClient, FakeGhError
 
 runner = CliRunner()
 SLUG = "derio-net/widgets"
@@ -30,9 +32,13 @@ def _report(debt: bool, *, unavailable: bool = False) -> DebtReport:
 
 class Gh(FakeGhClient):
     capped = False
+    author_is_bot: bool | None = None  # the `is_bot` every listed author record carries
 
     def list_open_issues_with_body(self, repo, *, search, limit):  # noqa: ANN001, ANN201
         got = super().list_open_issues_with_body(repo, search=search, limit=limit)
+        if self.author_is_bot is not None:
+            for issue in got:
+                issue["author"]["is_bot"] = self.author_is_bot
         if self.capped:
             raise ListingCapped(got, limit)
         return got
@@ -51,6 +57,10 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Gh, dict[str, 
     box = {"report": _report(True)}
     monkeypatch.setattr(debt_cmd, "_client", lambda root: gh)
     monkeypatch.setattr(debt_cmd, "_compute", lambda root, c, slug, days, **kw: box["report"])
+    from fr.triage import config_trust
+
+    # no triage configuration unless a test names one (2026-12-batch-forge-writes R8)
+    monkeypatch.setattr(config_trust, "reviewed_config", lambda *a, **k: None)
     return gh, box
 
 
@@ -240,6 +250,29 @@ def test_the_bot_authored_legacy_issue_is_renamed(env: tuple[Gh, dict]) -> None:
     assert _mutations(gh) == ["edit_issue"]
 
 
+@pytest.mark.parametrize(
+    ("login", "is_bot", "edited"),
+    [
+        ("github-actions[bot]", None, True),
+        ("app/github-actions", None, True),
+        ("github-actions", True, True),
+        ("github-actions", False, False),  # super-fr#1853: a user by that name
+        ("github-actions", None, False),  # an account not known to be the bot
+    ],
+)
+def test_the_workflow_bot_is_known_by_its_account_type(
+    env: tuple[Gh, dict], login: str, is_bot: bool | None, edited: bool
+) -> None:
+    gh, _ = env
+    gh.add_issue(SLUG, 363, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 363)] = login
+    gh.author_is_bot = is_bot
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == (["edit_issue"] if edited else ["create_issue"])
+    assert ("ignoring issue #363" in r.output) is not edited
+
+
 def _unavailable_report(**why: str) -> DebtReport:
     return DebtReport(
         acceptance=AcceptanceDebt(by_status={"unwired": 1}),
@@ -327,3 +360,349 @@ def test_a_403_on_the_viewer_lookup_in_actions_means_the_workflow_bot(
     assert _mutations(gh) == ["edit_issue"]
     monkeypatch.delenv("GITHUB_ACTIONS")
     assert "cannot tell who the viewer is" in runner.invoke(app, ["debt", "issue"]).output
+
+
+# ---- 2026-12-batch-forge-writes R6, R8: the repo's pr_authors count ----
+
+
+def _authors(monkeypatch: pytest.MonkeyPatch, *logins: str, error: Exception | None = None) -> None:
+    """The repo's reviewed triage configuration lists *logins* as `pr_authors` (or its read
+    raises *error*)."""
+    from fr.triage import config_trust
+    from fr.triage.model import TriageConfig
+
+    def read(client: object, repo: str, root: Path | None, **_: object) -> TriageConfig:
+        import os
+
+        assert repo == SLUG and root is not None and root.samefile(os.environ["FR_REPO_ROOT"])
+        if error is not None:
+            raise error
+        return TriageConfig(pr_authors=list(logins))
+
+    monkeypatch.setattr(config_trust, "reviewed_config", read)
+
+
+def test_the_pr_authors_are_those_of_the_repo_s_own_reviewed_configuration(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r4 (R6, R8): the real read, over the default branch of this repo."""
+    from fr.triage import config_trust
+
+    gh, _ = env
+    monkeypatch.setattr(config_trust, "reviewed_config", reviewed_config)
+    gh.remote_tree[(SLUG, ".fr/triage.yaml")] = "pr_authors: [fr-two]\n"
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "fr-two"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
+
+
+@pytest.mark.parametrize("author", ["fr-two", "FR-Two"])
+def test_a_debt_issue_by_a_pr_authors_login_is_refreshed(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, author: str
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = author
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
+
+
+def test_a_pr_authors_login_counts_where_the_viewer_cannot_be_read(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r4: the token of a workflow may not read `/user`; no duplicate is opened."""
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 4, body=f"old\n\n{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "fr-two"
+
+    def forbidden() -> str:
+        raise RuntimeError("HTTP 403: Resource not accessible by integration (user)")
+
+    gh.authenticated_login = forbidden  # type: ignore[method-assign]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4
+
+
+def test_a_debt_issue_by_a_pr_authors_login_is_closed_at_zero_debt(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gh, box = env
+    box["report"] = _report(False)
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 5, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 5)] = "fr-two"
+    assert runner.invoke(app, ["debt", "issue", "--yes"]).exit_code == 0
+    assert gh.issues[(SLUG, 5)].state == "CLOSED"
+
+
+def test_a_debt_issue_by_a_stranger_is_left_and_named(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "fr-two")
+    gh.add_issue(SLUG, 8, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 8)] = "mallory"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert "ignoring issue #8 by mallory" in r.output
+    assert _mutations(gh) == ["create_issue"]
+
+
+@pytest.mark.parametrize(("is_bot", "edited"), [(True, True), (False, False), (None, False)])
+def test_a_listed_bot_never_matches_a_user_of_its_name(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, is_bot: bool | None, edited: bool
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, "x[bot]")
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 4)] = "x"
+    gh.author_is_bot = is_bot
+    assert runner.invoke(app, ["debt", "issue", "--yes"]).exit_code == 0
+    assert _mutations(gh) == (["edit_issue"] if edited else ["create_issue"])
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ConfigError("cannot read or validate .fr/triage.yaml"), FakeGhError("HTTP 502: bad gateway")],
+    ids=["invalid configuration", "forge error"],
+)
+def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer_and_the_bot(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    gh, _ = env
+    _authors(monkeypatch, error=error)
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")  # the viewer's
+    gh.add_issue(SLUG, 6, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 6)] = "fr-two"
+    gh.add_issue(SLUG, 7, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 7)] = "github-actions[bot]"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    lines = [ln for ln in r.output.splitlines() if "pr_authors not read" in ln]
+    assert len(lines) == 1, r.output
+    assert "ignoring issue #6 by fr-two" in r.output
+    assert "ignoring issue #4" not in r.output and "ignoring issue #7" not in r.output
+
+
+class _Config:
+    """A forge that serves files, and fails or serves *answer* for the triage configuration."""
+
+    def __init__(self, answer: Exception | str) -> None:
+        self.answer = answer
+
+    def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+        if path.endswith("triage.yaml") and "fr-config" not in ref:
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+        raise FakeGhError("HTTP 404: Not Found")
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "not_said"),
+    [
+        (
+            FakeGhError("HTTP 403: API rate limit exceeded, token=abc123"),
+            "rate limit exceeded",
+            "check the default ref",
+        ),
+        (
+            UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte"),
+            "check the default ref",
+            "continuation byte",
+        ),
+        ("pr_authors: {not: a list}\n", "check the default ref", "not: a list"),
+    ],
+    ids=["outage", "not utf-8", "invalid"],
+)
+def test_the_line_for_unread_pr_authors_names_the_cause(
+    answer: Exception | str, said: str, not_said: str
+) -> None:
+    """p1-r4, p1-r5: an outage is told as one, never as a configuration to fix; a file that
+    cannot be decoded is a line too, never a traceback; no secret and no file text is shown."""
+    from fr.triage.config_trust import trusted_accounts
+
+    accounts, line = trusted_accounts(_Config(answer), SLUG, None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and said in line and not_said not in line
+    assert "abc123" not in line and "\n" not in line
+
+
+def test_an_outage_of_the_rules_of_fr_config_is_told_as_one() -> None:
+    """p1-r8: under quiet, `pr_authors` counts only while `fr-config` is protected; when that
+    read fails, the operator is told of the failure, not sent to check the configuration."""
+    from fr.triage.config_trust import trusted_accounts
+
+    class _Quiet:
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if ref == "fr-config":
+                if path.endswith("settings.yaml"):
+                    return "schema: 1\nplacement: quiet\n"
+                return "pr_authors: [fr-two]\n"
+            raise FakeGhError("HTTP 404: Not Found")
+
+        def branch_rules(self, repo: str, branch: str) -> object:
+            raise FakeGhError("HTTP 502: bad gateway")
+
+    accounts, line = trusted_accounts(_Quiet(), "o/outage", None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "HTTP 502: bad gateway" in line
+    assert "check the default ref" not in line
+
+
+def test_a_failed_fetch_of_the_configuration_tip_is_told_as_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p1-r12: a plain forge (glab, tea) reads the configuration from the checkout; when the
+    tip cannot be fetched, the line names the fetch."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    def unfetched(*_: object, **__: object) -> str:
+        raise protection.UncheckedTipError("cannot fetch fr-config from origin (no route to host)")
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", unfetched)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "no route to host" in line
+    assert "check the default ref" not in line
+
+
+def test_a_protection_refusal_of_the_configuration_names_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plain forge cannot tell whether `fr-config` is protected: the line says that, and
+    does not send the operator to check a default ref that is fine."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    def refused(*_: object, **__: object) -> str:
+        raise protection.ProtectionError("fr-config on g/r is not protected (cannot read rules)")
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", refused)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"}
+    assert line is not None and "fr-config on g/r is not protected (cannot read rules)" in line
+    assert "check the default ref" not in line
+
+
+def test_the_whole_refusal_reaches_the_terminal(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The remedy and what follows from the refusal stand at the end of a long line."""
+    from fr.config.protection import fix_text
+
+    _authors(monkeypatch, error=ConfigError(f"fr-config is not protected; {fix_text('fr-config')}"))
+    r = runner.invoke(app, ["debt", "issue"])
+    text = " ".join(r.output.split())
+    assert "scripts/setup-config-app.sh" in text
+    assert "no other account's issues or comments count as fr's own" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [(None, False), ("# nothing\n", False), ("pr_authors: [fr-two\n", True)],
+    ids=["missing", "empty", "malformed"],
+)
+def test_a_plain_forge_s_configuration_file_as_it_may_stand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None, said: bool
+) -> None:
+    """GitLab and Gitea read the file from the checkout: no file and an empty one are the
+    defaults, a malformed one is a line, and none is a traceback."""
+    from types import SimpleNamespace
+
+    import fr.config.protection as protection
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    monkeypatch.setattr(
+        space_mod, "config_space", lambda root: SimpleNamespace(default_ref="origin/main")
+    )
+    monkeypatch.setattr(protection, "read_checked", lambda *_, **__: text)
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and (line is not None) is said
+    assert line is None or ("check the default ref" in line and "fr-two" not in line)
+
+
+def test_an_unknown_default_ref_trusts_the_viewer_alone_and_says_what_to_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    import fr.config.space as space_mod
+    from fr.ghclient import UnsupportedBatchOps
+    from fr.triage.config_trust import trusted_accounts
+
+    monkeypatch.setattr(space_mod, "config_space", lambda root: SimpleNamespace(default_ref=None))
+    accounts, line = trusted_accounts(UnsupportedBatchOps(), SLUG, tmp_path, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and line is not None and "check the default ref" in line
+
+
+@pytest.mark.parametrize("case", ["grant", "none", "malformed"])
+def test_a_refusal_of_the_quiet_switch_keeps_its_text(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """Neither a bare 404 nor "check .fr/triage.yaml": the switch is what to look at."""
+    from types import SimpleNamespace
+
+    from fr.triage import config_trust
+
+    sha = "a" * 40
+
+    class _Quiet:
+        def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
+            if ref == "fr-config" and path.endswith("settings.yaml"):
+                return "placement: [quiet\n" if case == "malformed" else "placement: quiet\n"
+            if ref == sha and case == "none":
+                return "forge: {}\n"
+            raise FakeGhError("HTTP 404: Not Found")
+
+    if case != "malformed":
+        monkeypatch.setattr(config_trust, "for_read", lambda *_: SimpleNamespace(sha=sha))
+    accounts, line = config_trust.trusted_accounts(_Quiet(), "o/r", None, "me")  # type: ignore[arg-type]
+    assert accounts == {"me"} and line is not None
+    said = {
+        "grant": f"cannot verify the quiet switch at {sha}; check access and renew the grant",
+        "none": f"no quiet switch at {sha}",
+        "malformed": "its configuration switch cannot be read",
+    }
+    assert said[case] in line
+    assert "check the default ref" not in line
+
+
+def test_no_triage_configuration_trusts_the_viewer_and_the_bot_as_before(
+    env: tuple[Gh, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.triage import config_trust
+
+    gh, _ = env
+    monkeypatch.setattr(config_trust, "reviewed_config", lambda *a, **k: None)
+    gh.add_issue(SLUG, 4, body=f"{render.MARKER}\n")
+    gh.add_issue(SLUG, 6, body=f"{render.MARKER}\n")
+    gh.issue_authors[(SLUG, 6)] = "fr-two"
+    r = runner.invoke(app, ["debt", "issue", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert "pr_authors not read" not in r.output and "ignoring issue #6 by fr-two" in r.output
+    assert _mutations(gh) == ["edit_issue"] and gh.calls[-1][1]["number"] == 4

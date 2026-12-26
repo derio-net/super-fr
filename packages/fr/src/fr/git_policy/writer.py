@@ -5,7 +5,8 @@ run journal to record an approval in, so `fr.git_policy.ask.require_approval` ca
 serve them. They build one `RemoteWriteGate` per invocation from the effective settings
 and call `approve` immediately before each write:
 
-- a write whose setting (`git.push` for a push, `git.pr` for a PR) is `auto` passes;
+- a write whose setting (`git.push` for a push or a remote branch's deletion, `git.pr` for
+  opening or closing a PR) is `auto` passes;
 - the first write that asks asks the operator once, on the terminal, naming every asking
   write the invocation will or may make; a yes covers the rest of the invocation;
 - a declined question, or no terminal to ask on, raises `RemoteWriteRefused` (or, under
@@ -26,10 +27,18 @@ from typing import TYPE_CHECKING, Literal, Protocol
 if TYPE_CHECKING:
     from fr.settings.model import Settings
 
-WriteKind = Literal["push", "pr"]
+WriteKind = Literal["push", "pr", "delete", "close"]
 NoTerminal = Literal["refuse", "skip"]
 
-_SETTING: dict[str, str] = {"push": "git.push", "pr": "git.pr"}
+_SETTING: dict[str, str] = {
+    "push": "git.push",
+    "pr": "git.pr",
+    "delete": "git.push",
+    "close": "git.pr",
+}
+"""Each write's setting: deleting a remote branch is a push, closing a PR a PR write."""
+_MODE_KEY: dict[str, str] = {"git.push": "push", "git.pr": "pr"}
+"""The key of `RemoteWriteGate.modes` that holds a setting's mode."""
 
 
 class Prompt(Protocol):
@@ -41,7 +50,8 @@ class Prompt(Protocol):
 
 @dataclass(frozen=True)
 class RemoteWrite:
-    """One write to the product repo's remote: a push of *target*, or a PR from it."""
+    """One write to the product repo's remote: a push of *target*, a PR from it, the deletion
+    of the remote branch *target*, or the closing of the PR *target* (`#<number>`)."""
 
     kind: WriteKind
     target: str
@@ -53,6 +63,10 @@ class RemoteWrite:
     def describe(self) -> str:
         if self.kind == "push":
             return f"push branch {self.target} to origin"
+        if self.kind == "delete":
+            return f"delete branch {self.target} on origin"
+        if self.kind == "close":
+            return f"close PR {self.target}"
         return f"open a PR from {self.target}"
 
 
@@ -105,8 +119,12 @@ class RemoteWriteGate:
         keep them across a resumed invocation (a placement move, review p1-r1)."""
         return dict(self._modes)
 
+    def mode(self, write: RemoteWrite) -> str:
+        """*write*'s mode, looked up by its setting."""
+        return self._modes[_MODE_KEY[write.setting]]
+
     def asks(self, write: RemoteWrite) -> bool:
-        return self._modes[write.kind] == "ask"
+        return self.mode(write) == "ask"
 
     def approve(
         self, writes: Iterable[RemoteWrite], *, may: Iterable[RemoteWrite] = ()
@@ -124,7 +142,7 @@ class RemoteWriteGate:
         for write in [*now, *may]:
             if self.asks(write) and write not in named:
                 named.append(write)
-        settings = ", ".join(dict.fromkeys(f"{w.setting}: {self._modes[w.kind]}" for w in named))
+        settings = ", ".join(dict.fromkeys(f"{w.setting}: {self.mode(w)}" for w in named))
         what = "; ".join(w.describe() for w in named)
         if not self.prompt.has_terminal():
             reason = (

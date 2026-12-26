@@ -41,9 +41,9 @@ from fr.labels import (
 from fr.triage.admit import content_digest, latest_admit
 from fr.triage.claims import read_claims, to_issue_claim
 from fr.triage.collect_epics import check_view_identity, collect_relationships, index_body
-from fr.triage.errors import ForgeError, TriageError
+from fr.triage.errors import ForgeError, SwitchError, TriageError
 from fr.triage.intake import ADMIT_UNSUPPORTED, intake_trusted, needs_admit_read, stored_reason
-from fr.triage.logins import matches, record_is_bot
+from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
@@ -567,9 +567,16 @@ def _issue(repo: str, raw: dict[str, Any], prs: list[PullRequest], *, state: Iss
         closed_at=raw.get("closedAt"),
         body=_body(body),
         prs=prs,
-        author=_login(raw),
+        author=_typed_login(raw),
         author_association=str(raw.get("authorAssociation") or "").upper() or None,
     )
+
+
+def _typed_login(raw: dict[str, Any]) -> str | None:
+    """The issue author's login with its account type in the spelling (`typed_login`): facts
+    and intake keep only the string."""
+    author = raw.get("author")
+    return typed_login(_login(raw), record_is_bot(author) if isinstance(author, dict) else None)
 
 
 Associations = dict[str, "dict[int, str] | None"]
@@ -1420,15 +1427,15 @@ def read_config_lenient(forge: Forge, repo: str) -> tuple[TriageConfig | None, t
             except ForgeError as exc:
                 if _NOT_FOUND not in str(exc):
                     raise
-                raise TriageError(
+                raise SwitchError(
                     f"{repo}: cannot verify the quiet switch at {grant.sha}; "
                     "check access and renew the grant"
                 ) from exc
             if parse_switch_text(switch, source=grant.sha, branch=ref) is None:
-                raise TriageError(f"{repo}: no quiet switch at {grant.sha}")
+                raise SwitchError(f"{repo}: no quiet switch at {grant.sha}")
         body = forge.read_file_at_ref(repo=repo, path=CONFIG_PATH, ref=grant.sha if grant else ref)
     except SettingsError as exc:
-        raise TriageError(f"{repo}: its configuration switch cannot be read: {exc}") from exc
+        raise SwitchError(f"{repo}: its configuration switch cannot be read: {exc}") from exc
     except ForgeError as exc:
         if _NOT_FOUND in str(exc):
             return None, ()
@@ -1565,7 +1572,7 @@ def _comment_needs(raw: dict[str, Any], trusted: frozenset[str]) -> tuple[bool, 
     names = [str(label.get("name") or "") for label in raw.get("labels") or []]
     claim = bool(set(names) & {FR_IN_PROGRESS.name, FR_CLAIMED.name})
     association = str(raw.get("authorAssociation") or "").upper() or None
-    admit = needs_admit_read(_login(raw), association, names, trusted, raw.get("body") or "")
+    admit = needs_admit_read(_typed_login(raw), association, names, trusted, raw.get("body") or "")
     return claim, admit
 
 

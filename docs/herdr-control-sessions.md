@@ -29,7 +29,7 @@ fresh from durable cursors, records and journals. Never restart the initial goal
 
 The runner and terminal do not decide whether a fix needs a plan. The
 [wave driver](explainers/fr-wave-driver.md) checks the batch's recorded `debug` skill
-and the delivered run, even when you adopted the session on a branch you named yourself.
+and the delivered run, also for a session that you adopted.
 
 <!-- site:illustration pendants -->
 
@@ -320,6 +320,17 @@ reconstructs durable state, never the source transcript or initial goal.
 Scope ownership comes before shared server/pane ownership. On contention, the command
 stops without input. Both OS locks are independently verified. Use reliable local
 `FR_TRIAGE_LOCK_DIR` and `FR_HERDR_CACHE_DIR` when shared storage cannot enforce locks.
+An empty `FR_TRIAGE_LOCK_DIR` means the default, `~/.cache/fr/triage-locks/`. fr creates that
+directory with mode 0700. A directory you own loses group and other write permission. The
+exception is one with the sticky bit in which others may write, such as `/tmp` for root. That
+directory is shared with other users, so fr refuses it and leaves it as it is. Use a directory
+you own that is not shared.
+
+A directory another user owns is refused before fr creates anything in it. Each triage lock file
+must be your own regular file with one link, and fr makes it mode 0600. A link, a FIFO, a
+directory or another user's file at a triage lock's path is refused, never waited on: remove it.
+The pane locks under `FR_HERDR_CACHE_DIR` are not checked this way, so point it only at a
+directory that nobody else can write in.
 Judgements writers stamp schema 18 (read 1–18); engine-owned replacement
 attempt/success/failure events are audit only, not dispatch/cancel transitions.
 

@@ -20,7 +20,7 @@ def test_tracker_body_ends_with_the_pr_marker_then_the_owed_marker_and_is_owned(
     assert lines[-2] == "<!-- fr-gate:ops-post pr:41 -->"
     assert lines[-1] == f"<!-- fr-owed:{KEY} -->"
     issue = {"number": 5, "body": body, "labels": ["fr:owed"], "author": {"login": ME}}
-    assert owned_owed_key(issue, ME) == KEY
+    assert owned_owed_key(issue, frozenset({ME})) == KEY
 
 
 def test_fr_gate_marker_reads_only_an_exact_second_to_last_line() -> None:
@@ -98,3 +98,60 @@ def test_p4_r2_resolve_run_omits_both_run_flags_for_devops_only() -> None:
     cmd = t.pass_command("ops-post", 3, resolve_run=True)
     assert "--run" not in cmd and "--no-run-evidence" not in cmd and '--notes "' in cmd
     assert t.pass_command("tester", 3, resolve_run=True) == t.pass_command("tester", 3)
+
+
+# --- 2026-12-batch-forge-writes R7: any trusted login's trackers and comments are fr's own ---
+
+OTHER = "fr-two"
+STRANGER = "someone-else"
+TWO = frozenset({ME, OTHER})
+
+
+def _tracker(author: str, is_bot: bool | None = None) -> dict[str, object]:
+    body = t.tracker_body(KEY, "t", "tester", 41)
+    return {"number": 5, "body": body, "labels": ["fr:owed"],
+            "author": {"login": author, "is_bot": is_bot}}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("author", "ours"),
+    [(ME, True), (OTHER, True), ("FR-Two", True), (STRANGER, False), ("", False)],
+)
+def test_a_tracker_of_any_trusted_login_is_owned(author: str, ours: bool) -> None:
+    assert (owned_owed_key(_tracker(author), TWO) == KEY) is ours
+    assert t.is_ours(_tracker(author), TWO) is ours
+
+
+def test_an_empty_trust_owns_nothing() -> None:
+    assert owned_owed_key(_tracker(ME), frozenset()) is None
+
+
+@pytest.mark.parametrize(("is_bot", "ours"), [(True, True), (False, False), (None, False)])
+def test_a_listed_bot_owns_only_a_bots_tracker(is_bot: bool | None, ours: bool) -> None:
+    assert (owned_owed_key(_tracker("x", is_bot), frozenset({"x[bot]"})) == KEY) is ours
+
+
+@pytest.mark.parametrize(("is_bot", "ours"), [(True, True), (False, False), (None, False)])
+def test_a_listed_bot_owns_only_a_bots_comments(is_bot: bool | None, ours: bool) -> None:
+    """R8: a forge gives a bot's comment as the bare login and its account type; a person of
+    that name adopts nothing."""
+    listed = frozenset({"x[bot]"})
+    texts = (
+        t.adopt_comment(KEY, "tester", 41),
+        t.adopt_discharged_comment(KEY, 41, "walked"),
+    )
+    comments = [{"author": "x", "is_bot": is_bot, "body": text} for text in texts]
+    assert bool(t.adopt_states(comments, listed)) is ours
+    assert bool(t.adopt_discharged(comments, listed)) is ours
+
+
+def test_adopt_and_evidence_comments_of_any_trusted_login_count() -> None:
+    comments = [
+        {"author": OTHER, "body": t.adopt_comment(KEY, "tester", 41)},
+        {"author": STRANGER, "body": t.adopt_comment("row:r-x", "tester", 41)},
+        {"author": OTHER, "body": t.adopt_discharged_comment(KEY, 41, "walked")},
+        {"author": STRANGER, "body": t.adopt_discharged_comment("row:r-x", 41, "forged")},
+    ]
+    assert t.adopt_states(comments, TWO) == {(KEY, "tester", 41): "held"}
+    assert t.adopt_discharged(comments, TWO) == {(KEY, 41)}
+    assert t.adopt_states(comments, frozenset({ME})) == {}

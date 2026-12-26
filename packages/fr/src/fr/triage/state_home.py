@@ -61,7 +61,7 @@ import sys
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import IO, Final
 
@@ -241,14 +241,10 @@ def _move(name: str, root: Path, copy: Path, cache: Path, say: Callable[[str], N
 # --- the locks -----------------------------------------------------------------------
 
 
-def _lock_root() -> Path:
-    from fr.isolation.types import _home
-
-    return Path(os.environ.get("FR_TRIAGE_LOCK_DIR") or _home() / ".cache" / "fr" / "triage-locks")
-
-
 def _move_lock_path(cache: Path) -> Path:
-    return _lock_root() / f"move-{cache.name}.lock"
+    from fr.triage.operation_lock import lock_root
+
+    return lock_root() / f"move-{cache.name}.lock"
 
 
 _SHARED: dict[str, IO[str]] = {}
@@ -260,11 +256,20 @@ def hold_shared(cache: Path) -> None:
     S1 command that prepares the state directory writes into it afterwards, and a mover
     (exclusive) waits until no such command runs. Waits up to `MOVE_WAIT_SECONDS` for a
     running move, then refuses. Nothing when this process holds it already."""
+    from fr.file_lock import FileLockUnsafe, open_lock_file
+    from fr.triage.operation_lock import LOCK_DIR_HINT
+
     path = _move_lock_path(cache)
     if str(path) in _SHARED:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle = path.open("a")
+
+    def refused(exc: Exception) -> TriageError:
+        return TriageError(f"cannot take the move lock {path}: {exc}; {LOCK_DIR_HINT}")
+
+    try:
+        handle = os.fdopen(open_lock_file(path), "a")
+    except (FileLockUnsafe, OSError) as exc:
+        raise refused(exc) from exc
     deadline = time.monotonic() + MOVE_WAIT_SECONDS
     while True:
         try:
@@ -278,6 +283,9 @@ def hold_shared(cache: Path) -> None:
                     f"{MOVE_WAIT_SECONDS:g}s ({path}); run the command again"
                 ) from None
             time.sleep(0.1)
+        except OSError as exc:  # a filesystem that cannot lock (ENOLCK, ENOTSUP): no wait
+            handle.close()
+            raise refused(exc) from exc
     _SHARED[str(path)] = handle
 
 
@@ -294,21 +302,31 @@ def _move_lock(cache: Path) -> Iterator[None]:
     mover per scope on this host, and no S1 command holding it shared. A shared hold of this
     process's own is dropped first (the caller takes it again after the move). A second
     mover waits up to `MOVE_WAIT_SECONDS`, then refuses."""
-    from fr.file_lock import FileLockError, FileLockHeld, exclusive_file_lock
+    from fr.file_lock import (
+        FileLockError,
+        FileLockHeld,
+        FileLockUnconfirmed,
+        exclusive_file_lock,
+    )
+    from fr.triage.operation_lock import LOCK_DIR_HINT
 
     path = _move_lock_path(cache)
     mine = _SHARED.pop(str(path), None)
     if mine is not None:
         mine.close()
     deadline = time.monotonic() + MOVE_WAIT_SECONDS
-    while True:
+    stack = ExitStack()
+    while True:  # only the take is judged here: the move's own errors pass through
         try:
-            with exclusive_file_lock(path):
-                yield
-                return
+            stack.enter_context(exclusive_file_lock(path))
+            break
+        except FileLockUnconfirmed as exc:  # it may heal, so no other directory is advised
+            raise TriageError(f"cannot take {path}: {exc}; run the command again") from exc
+        except OSError as exc:  # the lock directory or file cannot be made or opened
+            raise TriageError(f"cannot take {path}: {exc}; {LOCK_DIR_HINT}") from exc
         except FileLockError as exc:
             if not isinstance(exc, FileLockHeld):
-                raise TriageError(f"cannot take {path}: {exc}") from exc
+                raise TriageError(f"cannot take {path}: {exc}; {LOCK_DIR_HINT}") from exc
             if time.monotonic() > deadline:
                 raise TriageError(
                     f"another fr has been moving or using this scope's triage state for "
@@ -316,6 +334,8 @@ def _move_lock(cache: Path) -> Iterator[None]:
                     "when it is done"
                 ) from exc
             time.sleep(0.1)
+    with stack:
+        yield
 
 
 def _hold_driver_lock(cache: Path) -> Callable[[], None]:

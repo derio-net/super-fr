@@ -59,7 +59,7 @@ from fr.triage.components import (
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.fragments import Entry, Resolved, splice
 from fr.triage.intake import _admitted_otherwise, intake_trusted
-from fr.triage.logins import matches, record_is_bot
+from fr.triage.logins import matches, record_is_bot, typed_login
 from fr.triage.model import (
     KEY_RE,
     Judgements,
@@ -326,7 +326,8 @@ def _issue_title(raw: dict[str, Any], trusted: frozenset[str]) -> str:
     body = raw.get("body") or ""
     if login and matches(str(login), is_bot, trusted):
         return str(raw["title"])
-    admitted = _admitted_otherwise(str(login) if login else None, association, frozenset(), body)
+    typed = typed_login(str(login) if login else None, is_bot)
+    admitted = _admitted_otherwise(typed, association, frozenset(), body)
     return str(raw["title"]) if admitted else ""
 
 

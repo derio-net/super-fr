@@ -572,6 +572,45 @@ def test_a_failed_read_lists_nothing_and_says_so(env: Env) -> None:
     assert listing.closes == [] and "rate limited" in listing.notes[0]
 
 
+def _tracked_only_by_another_login(env: Env) -> FakeForge:
+    forge = FakeForge()
+    body = t.passed_tracker_body(DONE, "t", "tester", 41, repo_root=env.root)
+    forge.issues = [issue(1, body=body, author="fr-two")]
+    return forge
+
+
+def test_a_tracker_whose_comments_are_not_read_is_not_listed_to_close(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """l-tests-r2: an adoption may stand in the comments that fr could not read."""
+    from fr.archive import merge_evidence
+
+    forge = _tracked_only_by_another_login(env)
+    evidence = merge_evidence(env.root, fetch=False)
+    listing = list_closes(env.root, forge, evidence=evidence, authors=["fr-two"])
+    assert [c.ref for c in listing.closes] == [f"{REPO}#1"]  # readable, it is listed
+
+    def down(number: int) -> list[dict[str, Any]]:
+        raise OSError("HTTP 502: bad gateway")
+
+    monkeypatch.setattr(forge, "issue_comments", down)
+    listing = list_closes(env.root, forge, evidence=evidence, authors=["fr-two"])
+    assert listing.closes == []
+    (note,) = listing.notes
+    assert f"{REPO}#1: comments not read" in note and "502" in note
+
+
+def test_an_empty_viewer_login_lists_no_close_of_a_listed_login(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.archive import merge_evidence
+
+    forge = _tracked_only_by_another_login(env)
+    monkeypatch.setattr(forge, "viewer_login", lambda: "")
+    evidence = merge_evidence(env.root, fetch=False)
+    assert list_closes(env.root, forge, evidence=evidence, authors=["fr-two"]).closes == []
+
+
 # --- the phase 4 review -----------------------------------------------------------------------
 
 
@@ -679,7 +718,7 @@ def test_p4_r11_the_holder_index_names_only_foreign_owed_markers() -> None:
         issue(4, body=marker, labels=("fr:awaiting-live",), author=STRANGER),
         issue(5, body="no marker", author=STRANGER),
     ]
-    assert holders_by_key(issues, ME) == {DONE: {2, 4}}
+    assert holders_by_key(issues, frozenset({ME})) == {DONE: {2, 4}}
 
 
 def test_p4_r11_an_adopted_issues_own_marker_does_not_block_itself(env: Env) -> None:
@@ -748,3 +787,206 @@ def test_a_tracker_list_read_raising_runtime_error_is_recorded() -> None:
     report = close.close_gate_trackers(fake, REPO, 41, "tester", "n")
     assert any("proxy refused" in e for e in report.errors)
     assert report.closed == []
+
+
+# --- 2026-12-batch-forge-writes R7, R8: another pr_authors login's trackers ----------------
+
+TRIAGE = ".fr/triage.yaml"
+
+
+@pytest.mark.parametrize(("author", "closed"), [("fr-two", [5]), (STRANGER, [])])
+def test_a_tracked_only_tracker_of_another_pr_authors_login_closes_when_discharged(
+    env: Env, author: str, closed: list[int]
+) -> None:
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = author
+    env.dry(ok=bool(closed))  # a stranger's tracker is only an open issue: refused, owed
+    if closed:
+        result = env.yes()
+        assert result.exit_code == 0, result.output
+    assert env.closes() == closed
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_a_tracked_only_adoption_from_before_its_author_was_listed_is_still_listed(
+    env: Env, held: bool
+) -> None:
+    """p1-r13: the dry run lists it and `--yes` posts the evidence and prints the close
+    command; fr never closes an adopted issue itself."""
+    from fr.archive_followups import owed_marker
+
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.fake.issues[(REPO, 8)].body = (
+        t.tracker_body(DONE, "x", "tester", 41) if held else f"Owed: x\n\n{owed_marker(DONE)}"
+    )
+    env.fake.issue_authors[(REPO, 8)] = "fr-two"
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "gh issue close 8" in result.output
+    assert env.closes() == [] and env.writes() == ["comment_issue"]
+
+
+def test_a_tracker_adopted_after_the_dry_run_is_not_closed(env: Env) -> None:
+    """l-tests-r1: the plan file still names it as one to close."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#5"]
+    text = t.adopt_passed_comment(DONE, "tester", 41, repo_root=env.root)
+    env.fake.issue_comments[(REPO, 5)] = [{"author": ME, "body": text}]
+    env.yes()
+    assert env.closes() == []
+
+
+def test_a_tracker_of_another_key_since_the_dry_run_is_not_closed(env: Env) -> None:
+    """The evidence is for the key the plan names; the tracker holds one still owed now."""
+    env.tracked_only(5)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#5"]
+    env.fake.issues[(REPO, 5)].body = t.passed_tracker_body(
+        OWED, "t", "tester", 41, repo_root=env.root
+    )
+    env.yes()
+    assert env.closes() == []
+
+
+def test_a_tracker_whose_comments_fail_at_yes_is_not_closed(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It may have been adopted since the dry run; the entry reports the failed read."""
+    from fr.gatebackfill import apply
+
+    from tests.unit.fakes import FakeGhError
+
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    real = apply.apply_plan
+
+    def down(*_: object) -> list[dict[str, Any]]:
+        raise FakeGhError("HTTP 502: bad gateway")
+
+    def applying(*args: Any, **kwargs: Any) -> Any:
+        monkeypatch.setattr(env.fake, "list_issue_comments", down)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(apply, "apply_plan", applying)
+    result = env.yes()
+    assert result.exit_code == 1 and "502" in result.output, result.output
+    assert env.closes() == []
+
+
+def test_two_trusted_logins_trackers_for_one_key_both_close(env: Env) -> None:
+    """l-tests-r3 (R7): the duplicate two hosts filed; neither holds the key against the
+    other."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.tracked_only(6)
+    env.fake.issue_authors[(REPO, 6)] = "fr-two"
+    env.dry()
+    assert sorted(c["ref"] for c in env.plan()["closes"]) == [f"{REPO}#5", f"{REPO}#6"]
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert sorted(env.closes()) == [5, 6]
+
+
+def test_an_adoption_for_another_key_leaves_the_discharged_one_listed(env: Env) -> None:
+    """l-tests-r5: the body tracks DONE as tracked only, the comment adopts OWED."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.fake.issue_comments[(REPO, 5)] = [
+        {"author": ME, "body": t.adopt_comment(OWED, "tester", 41)}
+    ]
+    env.dry()
+    assert [(c["key"], c["ref"]) for c in env.plan()["closes"]] == [(DONE, f"{REPO}#5")]
+
+
+def test_a_held_tracker_of_another_pr_authors_login_is_the_entry_s_tracker(env: Env) -> None:
+    """l-tests-r3 (R7): the dry run finds the second host's tracker, so `--yes` files none."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.fake.add_issue(REPO, 5, labels={"fr:owed"}, body=t.tracker_body(OWED, "t", "tester", 41))
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    env.dry()
+    (entry,) = [e for e in env.plan()["entries"] if e["key"] == OWED]
+    assert entry["tracker"]["ref"] == f"{REPO}#5"  # not only a look-alike to adopt
+
+
+def test_an_evidence_comment_by_another_pr_authors_login_is_not_posted_twice(env: Env) -> None:
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8, author="fr-two")
+    env.fake.issue_comments[(REPO, 8)].append(
+        {"author": "fr-two", "body": t.adopt_discharged_comment(DONE, 41, "row r-done is walked")}
+    )
+    env.dry()
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "comment_issue" not in env.writes()
+
+
+@pytest.mark.parametrize("now", ["held again", "another key"])
+def test_an_adoption_changed_after_the_dry_run_gets_no_evidence(env: Env, now: str) -> None:
+    """The apply reads the comments again: a gate the other host holds again, or an adoption
+    that is for another key now, is not told as discharged."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    comments = env.fake.issue_comments[(REPO, 8)]
+    if now == "held again":
+        comments.append({"author": "fr-two", "body": t.adopt_comment(DONE, "tester", 41)})
+    else:
+        text = t.adopt_passed_comment(OWED, "tester", 41, repo_root=env.root)
+        comments[:] = [{"author": "fr-two", "body": text}]
+    result = env.yes()
+    assert "comment_issue" not in env.writes() and env.closes() == []
+    assert "gh issue close 8" not in result.output
+
+
+def test_evidence_posted_by_the_other_host_after_the_dry_run_is_not_posted_again(
+    env: Env,
+) -> None:
+    """R7: the plan file still lists the issue, so the apply itself has to see the comment."""
+    env.fake.remote_tree[(REPO, TRIAGE)] = "pr_authors: [fr-two]\n"
+    env.adopted(8)
+    env.dry()
+    assert [c["ref"] for c in env.plan()["closes"]] == [f"{REPO}#8"]
+    env.fake.issue_comments[(REPO, 8)].append(
+        {"author": "fr-two", "body": t.adopt_discharged_comment(DONE, 41, "row r-done is walked")}
+    )
+    result = env.yes()
+    assert result.exit_code == 0, result.output
+    assert "comment_issue" not in env.writes() and "gh issue close 8" in result.output
+
+
+@pytest.mark.parametrize(
+    "broken", ["pr_authors: {not: a list}\n", None], ids=["invalid configuration", "forge error"]
+)
+def test_unreadable_pr_authors_say_so_once_and_trust_only_the_viewer(
+    env: Env, monkeypatch: pytest.MonkeyPatch, broken: str | None
+) -> None:
+    from tests.unit.fakes import FakeGhError
+
+    if broken is not None:
+        env.fake.remote_tree[(REPO, TRIAGE)] = broken
+    else:
+        real = env.fake.read_file_at_ref
+
+        def down(repo: str, path: str, ref: str) -> str:
+            if path == TRIAGE:
+                raise FakeGhError("HTTP 502: bad gateway")
+            return real(repo, path, ref)
+
+        monkeypatch.setattr(env.fake, "read_file_at_ref", down)
+    env.tracked_only(5)
+    env.fake.issue_authors[(REPO, 5)] = "fr-two"
+    out = env.dry(ok=False)  # the tracker is only an open issue then: refused, still owed
+    assert len([ln for ln in out.splitlines() if "pr_authors not read" in ln]) == 1, out
+    assert "Trackers to close" not in out
+    assert env.closes() == [] and env.writes() == []

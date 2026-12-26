@@ -56,16 +56,49 @@ def test_intake_admits_a_listed_bot_in_either_issue_spelling(login: str) -> None
     assert not intake._admitted_otherwise("x", None, LISTED, "")
 
 
-@pytest.mark.parametrize("login", ["app/github-actions", "github-actions[bot]", "GitHub-Actions"])
+@pytest.mark.parametrize(
+    "login", ["app/github-actions", "github-actions[bot]", "GitHub-Actions[bot]"]
+)
 def test_intake_admits_the_debt_bot_in_every_spelling_only_with_its_marker(login: str) -> None:
     assert intake._admitted_otherwise(login, None, frozenset(), f"{MARKER}\nbody")
     assert not intake._admitted_otherwise(login, None, frozenset(), "body")
     assert not intake._admitted_otherwise("github-actions-fan", None, frozenset(), MARKER)
 
 
+@pytest.mark.parametrize("login", ["github-actions", "GitHub-Actions"])
+def test_intake_never_takes_a_bare_github_actions_login_for_the_debt_bot(login: str) -> None:
+    # super-fr#1853: a collected issue author keeps the bot's type in its spelling, so a
+    # bare `github-actions` is an account not known to be the bot
+    assert not intake._admitted_otherwise(login, None, frozenset(), f"{MARKER}\nbody")
+
+
+@pytest.mark.parametrize(
+    ("login", "is_bot", "stored"),
+    [
+        ("github-actions", True, "github-actions[bot]"),
+        ("github-actions", False, "github-actions"),
+        ("github-actions", None, "github-actions"),
+        ("github-actions[bot]", True, "github-actions[bot]"),
+        ("github-actions[bot]", None, "github-actions[bot]"),
+        ("app/github-actions", True, "app/github-actions"),
+        ("alice", False, "alice"),
+    ],
+)
+def test_collect_stores_an_issue_s_bot_author_with_its_type(login, is_bot, stored) -> None:
+    raw = {"number": 1, "title": "t", "url": "u", "author": {"login": login, "is_bot": is_bot}}
+    assert collect._issue(REPO, raw, [], state="open").author == stored
+
+
 @pytest.mark.parametrize(("login", "is_bot"), BOT)
 def test_collect_s_association_shortcut_takes_a_listed_bot(login, is_bot) -> None:
     assert collect._admitted({"author": {"login": login, "is_bot": is_bot}}, LISTED)
+
+
+@pytest.mark.parametrize(("is_bot", "read"), [(True, False), (False, True), (None, True)])
+def test_the_debt_bot_s_digest_needs_no_admit_read_only_when_it_is_a_bot(is_bot, read) -> None:
+    raw = {"author": {"login": "github-actions", "is_bot": is_bot}, "body": f"{MARKER}\nbody",
+           "authorAssociation": "NONE", "labels": [{"name": "ready-fr"}]}  # fmt: skip
+    assert collect._comment_needs(raw, frozenset()) == (False, read)
 
 
 @pytest.mark.parametrize(("login", "is_bot"), NOT_BOT)
@@ -102,6 +135,15 @@ def test_pr_title_withholding_keeps_a_listed_bot_s_titles_in_either_spelling() -
 
 @pytest.mark.parametrize(("login", "trusted"), [("x[bot]", True), ("app/x", True), ("x", False)])
 def test_the_debt_digest_trusts_a_listed_bot_in_either_spelling(login: str, trusted: bool) -> None:
+    issue = _issue(login, f"{MARKER}\ndigest")
+    assert debt.is_trusted_digest(issue, _facts(issues=[issue])) is trusted
+
+
+@pytest.mark.parametrize(
+    ("login", "trusted"),
+    [("github-actions[bot]", True), ("app/github-actions", True), ("github-actions", False)],
+)
+def test_the_debt_digest_knows_the_workflow_bot_by_its_type(login: str, trusted: bool) -> None:
     issue = _issue(login, f"{MARKER}\ndigest")
     assert debt.is_trusted_digest(issue, _facts(issues=[issue])) is trusted
 

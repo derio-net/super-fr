@@ -44,6 +44,9 @@ specs, plans, journals and runs of every feature there, not only those of this c
 6. **Close** — after key discharge, `--yes` closes eligible tracked-only trackers listed
    under `Trackers to close` in the preview.
 
+Under stealth only the dry run of `fr gate backfill` works. Its `--yes` exits 2 before any write,
+and `fr gate pass` exits 2 with or without `--yes`: fr writes nothing to that repo's forge.
+
 **Clear the gate.** `fr gate pass --yes` swaps the label, and so does the rows-walked pass of the
 triage driver. Then it closes eligible `fr:owed` trackers that fr filed and whose gate marker
 names that PR and gate. It closes each one with the comment "Gate <g> passed on #<pr>: <notes>".
@@ -178,12 +181,22 @@ Comments carry these markers:
 - `<!-- fr-gate-link:<key> tracker:<ref> -->`, on a closed issue that points at its tracker.
 
 A second `--yes` uses them to know what is already done, so it makes no forge write. Only the
-comments of this account count.
+trackers and comments of this account, or of a login in the repo's `pr_authors`, count. So a
+second host that runs as another listed account files no second tracker and posts no second
+comment.
+
+fr reads `pr_authors` from `.fr/triage.yaml` on the repo's default branch, or under quiet on
+`fr-config`. On `fr-config` the key counts only while that branch requires reviewed pull
+requests, or while an owner's grant covers it. The tracker closes at a gate pass trust the same
+logins. When fr cannot read `pr_authors`, it says so in one line and trusts this account alone.
 
 ## Trust
 
 fr reuses, rewrites and closes only trackers that `owned_owed_key` accepts. The account
-that fr acts as wrote such a tracker. It is labelled `fr:owed`, and its last line is an owed marker.
+that fr acts as, or a login in the repo's `pr_authors`, wrote such a tracker. It is labelled
+`fr:owed`, and its last line is an owed marker. So a login you add to `pr_authors` is one whose
+trackers fr may rewrite and close. An issue by that login that you adopted before you listed it
+stays adopted: fr goes on by its adopt comment, and never closes it.
 
 fr touches any other issue only through an explicit `adopt`. Even then it touches only
 the comments and labels (`fr:owed`, plus `fr:awaiting-live` when only a walk remains). It never
@@ -277,10 +290,10 @@ read from the placement branch, and the check of those two product directories s
 Otherwise, or when no default ref resolves, a note says so and nothing closes. Under `tracking:
 none` nothing closes. A second `--yes` writes nothing.
 
-An adopted issue is still never closed by fr. It can carry this account's `fr-gate-adopt-passed:`
-comment (an issue that this account wrote by hand counts as adopted too), with its key
-discharged. Then `--yes` posts one comment that names the evidence, and prints a `gh issue close`
-line for you to run. A re-run prints the line again and writes nothing.
+An adopted issue is still never closed by fr. It can carry an `fr-gate-adopt-passed:` comment by
+this account or a `pr_authors` login. An issue that one of them wrote by hand counts as adopted
+too. When its key is discharged, `--yes` posts one comment that names the evidence, and prints a
+`gh issue close` line for you to run. A re-run prints the line again and writes nothing.
 
 Older `fr` versions do not accept a plan file that has `closes:`, on the dry run and on `--yes`.
 The plan file is a host-side cache: delete it and do a dry run again.

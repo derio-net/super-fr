@@ -170,13 +170,112 @@ def test_debt_cmd_clean_replaces_hidden_characters_and_redacts() -> None:
         ("access_token:\n    s3cr3t", "access_token:\n    ***"),
         ("https://example.com/my_token=s3cr3t", "https://example.com/my_token=***"),
         ("token:\nnext line", "token:\nnext line"),
-        ("mytoken=3", "mytoken=3"),
+        # a scheme before the credential is masked with it, never in its place
+        ("giteaToken: token " + "a" * 40, "giteaToken: ***"),
+        ('"authToken": "token ' + "a" * 40 + '"', '"authToken": "***"'),
+        ("apitoken=token " + "a" * 40, "apitoken=***"),
+        ("access_token: token " + "a" * 40, "access_token: ***"),
+        ("apiToken: Bearer abcdef next", "apiToken: *** next"),
+        ("token: bearer", "token: ***"),
+        ("giteaToken: \x1b[32mtoken " + "a" * 40 + "\x1b[0m", "giteaToken: ***"),
+        ("apiToken: \x1b[32mBearer\x1b[0m abcdef next", "apiToken: *** next"),
+        ("giteaToken: [token " + "a" * 40 + "]", "giteaToken: ***"),
+        ("giteaToken: (token " + "a" * 40 + ")", "giteaToken: ***"),
+        ("giteaToken: `token " + "a" * 40 + "`", "giteaToken: ***"),
+        ("apiToken: [Bearer abcdef]", "apiToken: ***"),
+        ("apiToken: v1:token " + "a" * 40, "apiToken: *** ***"),
+        # a name that is another's value still masks its own
+        ("remote: InvalidToken: access_token: s3cr3t", "remote: InvalidToken: *** ***"),
+        ('InvalidToken: "access_token": "s3cr3t"', 'InvalidToken: "***": "***"'),
+        ('InvalidToken: refresh_token="s3cr3t"', 'InvalidToken: ***"***"'),
+        ("access_token: Bearer token: s3cr3t end", "access_token: *** *** end"),
+        ("aToken=x:bToken:Bearer s3cr3t end", "aToken=*** end"),
+        ("aToken=one&bToken=two", "aToken=***&bToken=***"),
+        # super-fr#1852: any word that ends in `token` is a parameter name
+        ("mytoken=3", "mytoken=***"),
     ],
 )
 def test_redact_yaml_continuation_and_path_names(text: str, expected: str) -> None:
     from fr.debt.render import redact
 
     assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("refreshToken=v", "refreshToken=***"),
+        ("apiToken: v", "apiToken: ***"),
+        ('{"accessToken": "v"}', '{"accessToken": "***"}'),
+        ("authtoken=v", "authtoken=***"),
+        ("REFRESH_TOKEN=v", "REFRESH_TOKEN=***"),
+        ("apiToken:\n  s3cr3t", "apiToken:\n  ***"),
+        # left alone: a URL path segment, and words that only contain `token`
+        ("https://example.com/token=x", "https://example.com/token=x"),
+        ("maxTokens: 5", "maxTokens: 5"),
+        ("tokenizer: bpe", "tokenizer: bpe"),
+        ("token_count=5", "token_count=5"),
+    ],
+)
+def test_redact_masks_a_parameter_whose_name_ends_in_token(text: str, expected: str) -> None:
+    from fr.debt.render import redact
+
+    assert redact(text) == expected
+
+
+def test_redact_masks_what_follows_every_token_name_whatever_stands_between() -> None:
+    """The property the rows above are cases of: whatever text joins one or two names to a
+    value, the value is masked."""
+    from itertools import product
+
+    from fr.debt.render import redact
+
+    names = ("token", "access_token", "giteaToken", "InvalidToken")
+    seps = (": ", "=", ":", '": "', "='", ":\n  ")
+    lead = ("", "[", "(", "`", "\x1b[32m", "\x1b[~", "Bearer ", "[Bearer ", "token ")
+    firsts = ("", *(n + s + p for n, s, p in product(names, (": ", "=", ': "', ":["), lead[:7])))
+    for first, name, sep, before in product(firsts, names, seps, lead):
+        text = f"{first}{name}{sep}{before}s3cr3t end"
+        assert "s3cr3t" not in redact(text), repr(text)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "\x1b[@",
+        "\x1b[~",
+        "\x1b[[",
+        "\x1b[",
+        "\x1b",
+        "[",
+        "\x1b[0m",
+        "token:",
+        "xtoken=[",
+    ],
+)
+@pytest.mark.parametrize("end", ["", " x", "token", "token "])
+def test_redact_of_a_value_of_terminal_sequences_stays_linear(unit: str, end: str) -> None:
+    """Two ways to read one sequence doubled the time with each: 40 of them hung fr. Reading a
+    value again for each name inside it takes half a minute at this size, once 0.1 s."""
+    import time
+
+    from fr.debt.render import redact
+
+    started = time.monotonic()
+    redact("token: " + unit * 40 + end)
+    redact("token: " + unit * 20000 + end)
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize("text", ["a" * 60000, "ab " * 20000, "xtoken" * 10000])
+def test_redact_of_a_token_suffix_stays_linear(text: str) -> None:
+    import time
+
+    from fr.debt.render import redact
+
+    start = time.perf_counter()
+    redact(text)
+    assert time.perf_counter() - start < 2.0
 
 
 @pytest.mark.parametrize(

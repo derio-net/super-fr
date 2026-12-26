@@ -409,7 +409,21 @@ def _evidence_root(repo: str) -> Path | None:
     return root if origin is not None and origin.lower() == repo.lower() else None
 
 
-def _check_keep(client: Any, repo: str, pr: int, gate: str, keep: list[str]) -> TrackerRead | None:
+def _pr_authors(client: Any, repo: str, root: Path | None) -> frozenset[str]:
+    """*repo*'s `pr_authors`, read once per command (`trusted_accounts`): their trackers and
+    comments are fr's own beside the viewer's (2026-12-batch-forge-writes R7). Configuration
+    that cannot be read is said in one line, and then only the viewer counts."""
+    from fr.triage.config_trust import trusted_accounts
+
+    authors, unread = trusted_accounts(client, repo, root, None)
+    if unread is not None:
+        typer.echo(f"warning: {unread}", err=True)
+    return authors
+
+
+def _check_keep(
+    client: Any, repo: str, pr: int, gate: str, keep: list[str], authors: frozenset[str]
+) -> TrackerRead | None:
     """R11: refuse a `--keep` key no tracker of this PR and gate holds, before any write. A tracker
     already in the tracked-only form holds its key, so a retry passes this. Returns what it read,
     for the pass to reuse."""
@@ -418,7 +432,7 @@ def _check_keep(client: Any, repo: str, pr: int, gate: str, keep: list[str]) -> 
     if not keep:
         return None
     try:
-        read = read_trackers(client, repo)
+        read = read_trackers(client, repo, authors)
         held = held_keys(read, pr, gate)
     except _FORGE_FAILURES as exc:
         _refuse(f"cannot read the trackers of PR #{pr} to check --keep: {exc}")
@@ -634,7 +648,7 @@ def pass_command(
             return CloseReport(dry_run=dry_run)
         return close_gate_trackers(
             client, repo, pr, gate, notes,
-            root=root, dry_run=dry_run, keep=frozenset(kept), read=read,
+            root=root, dry_run=dry_run, keep=frozenset(kept), read=read, authors=authors,
         )  # fmt: skip
 
     try:
@@ -645,6 +659,7 @@ def pass_command(
         _refuse(f"cannot read PR #{pr} of {repo} on {forge_host}: {exc}")
         return
     comment, trackers_off = _forge_policy(repo, client)
+    authors = _pr_authors(client, repo, root) if trackers_off is None else frozenset[str]()
     state = str(view.get("state") or "UNKNOWN")
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
@@ -666,7 +681,7 @@ def pass_command(
         # Under forge.comments off no pass leaves a comment, so there is none to ask for.
         if comment:
             _require_fr_pass(client, repo, pr, gate, passed)
-        read = _check_keep(client, repo, pr, gate, kept)
+        read = _check_keep(client, repo, pr, gate, kept, authors)
         typer.echo(f"gate {gate} already passed on #{pr}; closing its trackers")
         report = close(not yes, read)
         _echo_close(report)
@@ -705,7 +720,7 @@ def pass_command(
     out_of_order = order_refusal(labels, envs, gate, run=run_id, planless=planless, pr=pr)
     if out_of_order is not None:
         _refuse(out_of_order)
-    read = _check_keep(client, repo, pr, gate, kept)
+    read = _check_keep(client, repo, pr, gate, kept, authors)
     life, qualifier = _typed_pass(client, repo, pr, gate, pr_run, view, walks=walks)
     left = sorted(held_gates((labels - {held}) | {passed}))
     typer.echo(f"PR #{pr} ({repo}): {held} -> {passed}")
@@ -1050,15 +1065,16 @@ def backfill_command(
             refuse(f"plan file {path} names {previous.repo}, not {identity}")
         client = client_for_target(identity, forge_host, root)
         forge = ClientBackfillForge(client, cwd=root, repo=identity)
+        authors = _pr_authors(client, identity, root)
         now = datetime.now(UTC)
         evidence = merge_evidence(root, fetch=False)
         cands, notes = collect_candidates(
             root, forge=forge, now=now, manifest=manifest, previous=previous,
-            stale_days=stale_days, evidence=evidence,
+            stale_days=stale_days, evidence=evidence, authors=authors,
         )  # fmt: skip
     except (BackfillError, DebtConfigError, OSError, *_FORGE_FAILURES) as exc:  # type: ignore[misc]
         refuse(str(exc))
-    listing = list_closes(root, forge, evidence=evidence, manifest=manifest)
+    listing = list_closes(root, forge, evidence=evidence, manifest=manifest, authors=authors)
     trackers_here = {c.key for c in cands if c.key.removeprefix("issue:") in listing.adopted_refs}
     cands = [c for c in cands if c.key not in trackers_here]
     notes += [f"{key}: a tracker, not a candidate" for key in sorted(trackers_here)]
@@ -1079,8 +1095,9 @@ def backfill_command(
             typer.echo(note)
         try:
             report = apply_plan(
-                root, previous, fresh, client, repo=identity, issues=issues, comments=comments
-            )
+                root, previous, fresh, client, repo=identity, issues=issues, comments=comments,
+                authors=authors,
+            )  # fmt: skip
         except ApplyRefusedError as exc:
             refuse(str(exc))
         trackers = "trackers" if issues else "no trackers (forge.issues off)"

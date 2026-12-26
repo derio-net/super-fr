@@ -53,6 +53,7 @@ from fr.triage.batch_preflight import (
     refuse_workflow_release,
 )
 from fr.triage.batch_version import read_source, reserve
+from fr.triage.claim_sync import checkout_policy
 from fr.triage.driver import HOST, Driver
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
@@ -809,6 +810,7 @@ def dispatch_batch(
             )
         return
     checkout = ports.open_checkout(checkout_path, owner_repo)
+    env.policy_of = checkout_policy(checkout.path)  # its claims obey this clone (R1)
     try:
         resolved = resolve_launch(
             _with_runner(batch, to),

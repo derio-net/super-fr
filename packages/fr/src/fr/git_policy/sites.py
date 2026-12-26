@@ -87,7 +87,9 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         {("fr.triage.batch_adopt", "adopt_batch"): "terminal-ask"},
     ),
     ("fr.triage.batch_adopt", "adopt_batch._create"): Posture(
-        "terminal-ask", "`fr triage batch adopt --yes` approves its publish and PR first (R5)"
+        "terminal-ask",
+        "`fr triage batch adopt --yes` approves its publish and PR, the old PR's close and the "
+        "old branch's deletion first, in one question (R5)",
     ),
     ("fr.commands.debt_cmd", "_push"): Posture(
         "terminal-ask", "`fr debt archive-pr --yes` approves its push first (R6)"

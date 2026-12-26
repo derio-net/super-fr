@@ -9,13 +9,14 @@ tracker. Nothing here writes; the forge is a read-only port.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from fr.archive_followups import owned_owed_key
+from fr.archive_followups import owned_owed_key, owners
 from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.gatebackfill import features
@@ -340,9 +341,11 @@ def collect_candidates(
     previous: PlanFile | None = None,
     stale_days: int | None = None,
     evidence: MergeEvidence | None = None,
+    authors: Collection[str] = (),
 ) -> tuple[list[Candidate], list[str]]:
     """`(candidates, notes)` for the whole repo, sorted by key. *notes* are degradations that
-    stay out of the candidates (an unreadable issue list, a dropped tracker)."""
+    stay out of the candidates (an unreadable issue list, a dropped tracker). A tracker of the
+    viewer or of one of *authors* (the repo's `pr_authors`, R7) is fr's own."""
     from fr.acceptance.fold import load_effective
     from fr.acceptance.model import AcceptanceError
     from fr.archive import merge_evidence
@@ -378,10 +381,11 @@ def collect_candidates(
             me = forge.viewer_login()
         except Exception as exc:  # noqa: BLE001 — no identity: no issue is trusted as ours
             notes.append(f"viewer login not read: {type(exc).__name__}: {exc}")
+    trusted = owners(me, authors)
     owned_trackers = {
-        k: str(i.get("ref")) for i in issues if (k := owned_owed_key(_as_issue(i), me))
+        k: str(i.get("ref")) for i in issues if (k := owned_owed_key(_as_issue(i), trusted))
     }
-    ours = {str(i.get("ref")) for i in issues if is_ours(i, me)}
+    ours = {str(i.get("ref")) for i in issues if is_ours(i, trusted)}
     adopted = {r for e in (previous.entries if previous else []) if (r := e.adopt_ref)}
     by_ref = {str(i.get("ref")): i for i in issues}
     man = {m.key: m for m in (manifest.items if manifest else [])}

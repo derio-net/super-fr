@@ -1367,3 +1367,69 @@ def test_suggest_create_and_edit_name_the_plan_side_of_a_dispatched_batch(
     code, out = _run(tmp_path, "edit", "b", "--wave", "1")
     assert code == 0, out
     assert "`a` (plan)" in " ".join(out.split())
+
+
+# ---- 2026-12-batch-forge-writes R1: cancel's claim releases follow the command's policy ----
+
+COMMENTS_OFF = "forge:\n  comments: 'off'\n"
+
+
+def _dispatched_with_own_claim(tmp_path: Path, gh: FakeGhClient) -> None:
+    ids = ["super-fr#577"]
+    _with6(
+        tmp_path, {"id": "lifecycle", "title": "t", "ids": ids, "wave": 1, "events": [_DISPATCH]}
+    )
+    put_marker(gh, REPO, 577, marker(_me(), "lifecycle", expires=FAR), 7)
+
+
+def test_cancel_of_a_dispatched_batch_whose_clone_forbids_comments_releases_nothing(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _dispatched_with_own_claim(tmp_path, gh)
+    read = clone_policy(monkeypatch, COMMENTS_OFF)  # the forge's own settings allow comments
+    code, out = _run(tmp_path, "cancel", "lifecycle", "--yes")
+    assert code == 1, out
+    assert "no claim is written — forge.comments: off" in " ".join(out.split())
+    assert read == [triage_batch_cmd.make_checkout(None).path]
+    assert markers(gh, REPO, 577)[0].released is None
+    assert ("read_file", {"repo": REPO, "path": ".fr/settings.yaml"}) not in gh.calls
+    assert _batches(tmp_path)[0].events[-1].kind == "dispatch"
+
+
+def test_cancel_of_a_dispatched_batch_releases_by_its_clone_though_the_forge_forbids(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.triage_claim_fixtures import clone_policy
+
+    _dispatched_with_own_claim(tmp_path, gh)
+    clone_policy(monkeypatch, "")
+    gh.remote_tree[(REPO, ".fr/settings.yaml")] = COMMENTS_OFF
+    code, out = _run(tmp_path, "cancel", "lifecycle", "--yes")
+    assert code == 0, out
+    assert markers(gh, REPO, 577)[0].released is not None
+    assert ("read_file", {"repo": REPO, "path": ".fr/settings.yaml"}) not in gh.calls
+    assert [e.kind for e in _batches(tmp_path)[0].events][-2:] == ["cancel", "claims_released"]
+
+
+@pytest.mark.parametrize("forge", ["", COMMENTS_OFF])
+def test_cancel_of_a_never_dispatched_batch_reads_the_policy_through_the_forge(
+    tmp_path: Path, gh: FakeGhClient, monkeypatch: pytest.MonkeyPatch, forge: str
+) -> None:
+    def no_clone(path: object) -> object:
+        raise AssertionError("a never-dispatched cancel needs no clone")
+
+    monkeypatch.setattr(triage_batch_cmd, "make_checkout", no_clone)
+    _with6(tmp_path, {"id": "lifecycle", "title": "t", "ids": ["super-fr#577"], "wave": 1})
+    put_marker(gh, REPO, 577, marker(_me(), "lifecycle", expires=FAR), 7)
+    if forge:
+        gh.remote_tree[(REPO, ".fr/settings.yaml")] = forge
+    code, out = _run(tmp_path, "cancel", "lifecycle", "--yes")
+    assert ("read_file", {"repo": REPO, "path": ".fr/settings.yaml"}) in gh.calls
+    if forge:
+        assert code == 1 and "forge.comments: off" in " ".join(out.split()), out
+        assert markers(gh, REPO, 577)[0].released is None
+    else:
+        assert code == 0, out
+        assert markers(gh, REPO, 577)[0].released is not None

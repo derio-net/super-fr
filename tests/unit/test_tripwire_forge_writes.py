@@ -27,10 +27,11 @@ WRITE_METHODS = frozenset({
     "comment_issue", "comment_pr", "edit_issue_comment", "edit_issue_labels", "edit_pr_labels",
     "swap_issue_labels", "ensure_labels", "ensure_label", "delete_label", "create_issue",
     "close_issue", "comment_close_issue", "edit_issue_state", "edit_issue_body", "edit_issue",
-    "create_pr", "pr_create", "attach_sub_issue",
+    "create_pr", "pr_create", "attach_sub_issue", "close_pr", "delete_branch",
 })  # fmt: skip
-"""The adapters' issue/PR comment, label and issue writes (the `forge.*` kinds), and PR
-creation (`git.pr`, R11/R12: `fr pr create` for the skills, the internal openers listed)."""
+"""The adapters' issue/PR comment, label and issue writes (the `forge.*` kinds), PR creation
+(`git.pr`, R11/R12: `fr pr create` for the skills, the internal openers listed), and a PR's
+close and a remote branch's deletion (`git.pr`, `git.push`: 2026-12-batch-forge-writes R5)."""
 
 ADAPTERS = frozenset({
     "fr/src/fr/gh.py", "fr/src/fr/glab.py", "fr/src/fr/tea.py", "fr/src/fr/ghclient.py",
@@ -41,6 +42,13 @@ ADAPTERS = frozenset({
 _VERBS = frozenset({"comment", "edit", "create", "close"})
 _ARGV_VERBS = {"issue": _VERBS, "pr": _VERBS}
 _API_WRITES = {"POST", "PATCH", "DELETE", "PUT"}
+
+CLAIM_GATE = (
+    "_gate: quiet_block (labels, comments) over the caller's policy: ClaimEnv.policy_of, "
+    "the driver's WaveDriver.policy, dispatch's / a dispatched cancel's checkout_policy "
+    "(local_policy); none given: client_policy (2026-12-batch-forge-writes R1)"
+)
+"""What decides a claim write: the policy of the command that makes it."""
 
 GATED: dict[str, str] = {
     # -- tracker writes on this checkout's repo --------------------------------------------
@@ -74,6 +82,12 @@ GATED: dict[str, str] = {
         "callers dispatch_batch / adopt_batch run _tracking_gate (labels, comments) first",
     "fr/src/fr/triage/batch_adopt.py::adopt_batch._comment":
         "adopt_batch runs _tracking_gate (labels, comments) before any forge call",
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch":
+        "the old PR's close: git.pr, asked in adopt_batch's one RemoteWriteGate.approve "
+        "(2026-12-batch-forge-writes R5), after _tracking_gate (labels, comments)",
+    "fr/src/fr/triage/batch_adopt.py::adopt_batch._delete_old":
+        "the old remote branch's deletion: git.push, asked in adopt_batch's one "
+        "RemoteWriteGate.approve (2026-12-batch-forge-writes R5); never the default branch",
     "fr/src/fr/triage/queue_comment.py::upsert":
         "queue_comment.sync(allowed=...): the driver's _queue_comments returns before any "
         "write unless WaveDriver.forge_off(comments) is None",
@@ -107,11 +121,11 @@ GATED: dict[str, str] = {
         "reached only from release/settle_closed, after _gate (quiet_block)",
     "fr/src/fr/triage/claim_writes.py::_drop_orphan_label":
         "reached only from claim, after _gate (quiet_block)",
-    "fr/src/fr/triage/claim_writes.py::claim": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::refresh": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::release": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::settle_closed": "_gate: quiet_block (labels, comments)",
-    "fr/src/fr/triage/claim_writes.py::take": "_gate: quiet_block (labels, comments)",
+    "fr/src/fr/triage/claim_writes.py::claim": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::refresh": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::release": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::settle_closed": CLAIM_GATE,
+    "fr/src/fr/triage/claim_writes.py::take": CLAIM_GATE,
     # -- the PR gate ledger (forge.labels / forge.comments only) ---------------------------
     "fr/src/fr/verification/labels.py::sync_exit_labels": "ledger_block(labels)",
     "fr/src/fr/verification/labels.py::publish_obligations":

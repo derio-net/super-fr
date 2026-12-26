@@ -76,7 +76,8 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sample is a reason, never an exception), `sessions.py` (`RunnerAnswers`: present, absent,
     silent, elsewhere, server-gone; an `absent` counts only from the terminal server the slot
     was reserved from) and `ledger.py` (the `HostCapacity` port, `FileHostCapacity` under
-    `fr.file_lock`; runners are asked outside the lock, so an answer applies only to the same
+    `fr.file_lock`, whose `open_lock_file` opens only the user's own private regular file in a
+    directory the user owns, else `FileLockUnsafe`; runners are asked outside the lock, so an answer applies only to the same
     token and `launched_at` it was asked about). It imports no runner, no `fr.triage` and no
     console (`tests/unit/test_capacity_layering.py`); `commands/hosts_capacity_cmd.py` is a
     `fr_dispatch` soft point of its own. `fr hosts` is in `READ_ONLY_COMMANDS`. Operator doc:
@@ -477,7 +478,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     PR), `model.py` (strict plan file and manifest), `render.py` (summary and the repo-file
     commands), `forge.py` (the read port and `Git`), `trackers.py` (the two marker lines
     `fr_gate_marker` reads, the adopt/link markers, the printed `fr gate pass` command) and
-    `apply.py` (`apply_plan`: every forge write through the one `GhClient`, labels ensured
+    `apply.py` (`apply_plan`: every forge write through the one `GhClient`; the trackers and
+    comments of the viewer or of a `pr_authors` login, `config_trust.trusted_accounts`, are
+    fr's own; labels ensured
     lazily, idempotent, only `owned_owed_key`-accepted trackers reused or closed; an adopted
     foreign issue gets a comment and labels only). Operator doc: `docs/gate-backfill.md`.
   - **`fr/record`** (2026-09-25 spec, `lean-cost-aware-process` §5.C) — step
