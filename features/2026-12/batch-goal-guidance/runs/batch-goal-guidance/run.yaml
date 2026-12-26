@@ -3,11 +3,11 @@ run: 2026-12-batch-goal-guidance
 workflow: fr-debugging@2
 branch: fix/batch-goal-guidance
 started: '2026-12-26T11:51:28+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-26T22:36:43+00:00'
+    state: done
+    at: '2026-12-26T22:37:20+00:00'
     emitted:
       debug: debug/goal-guidance.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: ce11f630c7108e58f091b801a6118f6cb434e82f7dbf33742c2ac19fe4dec180
             revision: 0f019c33664f51bc940fc9477eb5cd840a892a60e2d31d6cfa8ec03f6bbeb2af
             transitions: []
+            receipt: fd27a191b021df29e9cf5a2331c30a46d4bf6a0223fdde2a7fb3fae630f37168
+            results: {}
           harness: omp
           session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+          returned: '2026-12-26T22:37:20+00:00'
+          outcome: done
+        evidence:
+          followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
   review:
     state: pending
   deliver:
