@@ -317,7 +317,19 @@ NO_PASS = {
     "unittest-all-skipped": (  # captured
         f"sssss\n{'-' * 70}\nRan 5 tests in 0.000s\n\nOK (skipped=5)\n"
     ),
+    "unittest-no-tests-ran": f"\n{'-' * 70}\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n",  # captured
     "unittest-failed": UNITTEST_FAIL,  # captured
+    "unittest-failed-then-passed": (
+        UNITTEST_FAIL + f"....\n{'-' * 70}\nRan 4 tests in 0.001s\n\nOK\n"
+    ),
+    "passed-then-collected": PASSING_RUN + "\n3 tests collected in 0.00s\n",
+    "passed-then-no-tests-ran": PASSING_RUN + "\nno tests ran in 0.00s\n",
+    "an-error": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n",
+    "an-error-then-passed": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n" + PASSING_RUN,
+    "errors-section-then-passed": (
+        f"{HEADER}\ntest_a.py E [100%]\n==== ERRORS ====\n____ ERROR at setup ____\n" + PASSING_RUN
+    ),
+    "ra-passed-then-q-failed": (PASSING_RUN_RA + f"F{DOTS} [100%]\n1 failed, 72 passed in 0.02s\n"),
     "failed-then-passed": FAILING_RUN + PASSING_RUN,
     "ra-passed-then-failed-then-passed": (
         PASSING_RUN_RA + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n" + PASSING_RUN
@@ -338,6 +350,15 @@ def test_a_finished_log_that_shows_no_pass_is_refused(tmp_path: Path, text: str,
     (tmp_path / "suite.log").write_text(text + end)
 
     with pytest.raises(RunRefusal):
+        read_suite_log("deliver", "suite.log", tmp_path)
+
+
+def test_a_failed_run_is_refused_with_its_count(tmp_path: Path) -> None:
+    """The report heading comes first, but the summary says how many failed."""
+    log = FAILING_RUN_WITH_SECTION + "==== 1 failed, 72 passed in 1.02s ====\n"
+    (tmp_path / "suite.log").write_text(log + PASSING_RUN)
+
+    with pytest.raises(RunRefusal, match="1 failed, 72 passed"):
         read_suite_log("deliver", "suite.log", tmp_path)
 
 
@@ -388,6 +409,16 @@ PASSES = {
         + 2 * ("____ test_x ____\n" + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n")
         + "==== short test summary info ====\nPASSED test_a.py::test_a\n==== 2 passed in 0.13s ===="
         "\nexit=0\n"
+    ),
+    "one-test-quotes-two-failing-logs": (
+        f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n____ test_a ____\n"
+        "---- Captured stdout call ----\n"
+        + 2
+        * (
+            f"{HEADER}\ntest_i.py F [100%]\n==== FAILURES ====\nE   assert 0\n"
+            "==== 1 failed in 0.01s ====\n"
+        )
+        + "==== 1 passed in 0.13s ====\nexit=0\n"
     ),
     "quoted-q-run-then-quoted-failing-log": (
         f"{HEADER}\ntest_a.py .. [100%]\n==== PASSES ====\n____ test_q ____\n"

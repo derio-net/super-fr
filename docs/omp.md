@@ -155,7 +155,8 @@ most are these.
 - **No `ask`.** A session that is not interactive cannot use `ask`. Then follow the Hermes rule:
   label each question in the reply, and end the turn. A message that omp attributes to you, sent
   after the gate opened, counts as the answer. It counts only when no `ask` has an answer since
-  then.
+  then. Such a message cannot approve a push or a pull request. It cannot choose `Grow` or
+  `Hand off`. Those need an `ask` with the request id in the question.
 - **Idle guard.** omp keeps each session in the base clone. On the default branch there, fr finds
   no run. So the extension asks `fr run check --idle` in the workspace that the session is bound
   to, as the Claude Code hook does. The binding is the file `~/.cache/fr/sessions/<session-id>.json`.

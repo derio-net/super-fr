@@ -56,7 +56,9 @@ def reserved_marker_id(fid: str) -> bool:
 
 
 def exit_record_id(fid: str) -> bool:
-    """An id `fr.verification.baseline` reads the run's exit from: the baseline, or a change."""
+    """A decision id `fr.verification.baseline` reads the run's exit from: `exit-baseline`,
+    which fr writes when the spec review resolves, or `exit-change-<n>`, which
+    `fr verification set` writes."""
     return fid == "exit-baseline" or fid.startswith("exit-change-")
 
 

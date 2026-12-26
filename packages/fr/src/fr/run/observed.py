@@ -1004,4 +1004,19 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
         )
     if harness != "claude-code":
         return f"fr has no transcript reader for {harness}'s {what}"
+    if answer:
+        from fr.run.telemetry import CLAUDE_CODE_PROJECTS, session_id_from
+
+        found = session_id_from(env, harness)
+        if found is None:
+            return (
+                "no readable transcript for this session: CLAUDE_CODE_SESSION_ID is unset, so fr "
+                "is not running inside a Claude Code shell"
+            )
+        sid, key = found
+        return (
+            f"no readable transcript for this session: fr looks for {key} ({sid}) in "
+            f"~/{CLAUDE_CODE_PROJECTS}, Claude Code's own place, and found no single "
+            f"{sid}.jsonl it could read there"
+        )
     return "no readable transcript for this session"

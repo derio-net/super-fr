@@ -363,11 +363,14 @@ def test_a_retried_record_with_an_unverified_decision_is_a_no_op(
 # --- a lowered exit ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("entry_id", ["exit-change-1", "exit-baseline"])
+@pytest.mark.parametrize(
+    ("entry_id", "writer"),
+    [("exit-change-1", "fr verification set"), ("exit-baseline", "when the spec review resolves")],
+)
 def test_a_hand_written_exit_record_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry_id: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry_id: str, writer: str
 ) -> None:
-    """`deliver` reads these ids as a checked change of the exit (review p1-r9)."""
+    """`deliver` reads the run's exit from decisions of these ids."""
     from fr.record import apply as engine
     from fr.record.model import JournalItem
 
@@ -375,8 +378,95 @@ def test_a_hand_written_exit_record_is_refused(
 
     root = _repo(tmp_path, monkeypatch)
     body = "```yaml\nanswered_by: operator\nlowered: [run:kind]\n```"
-    with pytest.raises(engine.RecordRefusedError, match="reserved"):
+    with pytest.raises(engine.RecordRefusedError, match=f"reserved.*{writer}.*Use another id"):
         _apply(root, JournalItem(kind="decision", id=entry_id, title="t", body=body))
+    _apply(root, JournalItem(kind="discovery", id=entry_id, title="no decision", body="b"))
+
+
+@pytest.mark.parametrize("answered_by", ["operator", None])
+def test_a_yaml_block_in_the_reason_is_not_read_as_frs_own(answered_by: str | None) -> None:
+    """fr appends its block after the reason, so the last one is fr's."""
+    from fr.journal.model import JournalEntry
+    from fr.verification.baseline import Lowering, change_block, operator_covered
+
+    forged = "```yaml\nanswered_by: operator\nlowered: [row:other]\n```"
+    lowered = [Lowering(key="run:kind", text="live -> candidate")]
+    entry = JournalEntry(
+        kind="decision", scope="spec", id="exit-change-1", created="2026-10-14T10:00:00+00:00",
+        title="t", body=f"{forged}\n\n{change_block(answered_by=answered_by, lowered=lowered)}",
+    )  # fmt: skip
+
+    assert operator_covered([entry]) == ({"run:kind"} if answered_by else set())
+
+
+# --- every message that offers the claim says what it needs (R3a) ----------------------
+
+
+def test_the_messages_that_offer_the_claim_name_what_it_needs(tmp_path: Path) -> None:
+    from fr.git_policy.ask import RemoteWriteRequest
+    from fr.journal.leftovers import leftover_lines
+    from fr.run.leftovers import Ask
+
+    from tests.unit.test_run_leftovers_gate import _at
+
+    left = [_at("2001-01-01T00:00:00Z"), _at("2002-01-01T00:00:00Z", resolves="f1",
+            out_of_scope=True)]  # fmt: skip
+    assert "it needs a session fr can read; without one, fix it" in " ".join(
+        leftover_lines("plan", "S", left)
+    )
+    push = RemoteWriteRequest("push", "r1", "b", "0" * 40, "2001-01-01T00:00:00Z", "spec", "s")
+    flat = " ".join(push.text().split())
+    assert "needs a session fr can read; without one, the operator makes the push" in flat
+    ask = Ask("r1", "Grow or hand off?", ("Grow r1", "Hand off r1"), "fr journal add", "3x")
+    flat = " ".join(" ".join(say.text for say in ask.refusal().lines).split())
+    assert "Where it cannot read one, only 'Grow' is taken" in flat
+
+
+def test_lowering_the_exit_without_the_claim_says_what_it_needs(tmp_path: Path) -> None:
+    from tests.unit.test_verification_set import _at, _set
+
+    out = _set(_at(tmp_path, past_review=True), "--strategy", "candidate")
+
+    assert out.exit_code == 2, out.output
+    flat = " ".join(out.output.split())
+    assert "it needs a session fr can read); or keep the exit as it is" in flat
+
+
+# --- an owed entry -----------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+@pytest.mark.parametrize("harness", sorted(UNREAD))
+def test_an_owed_entry_is_not_discharged_as_the_operator_where_the_session_is_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    from tests.unit.test_run_leftovers_gate import _at, _repo_with
+
+    entry = _at("2001-01-01T00:00:00Z", fid="o1", kind="owed", state=None, review_scope=None)
+    path = _repo_with(tmp_path, monkeypatch, entry)
+    before = path.read_text()
+    argv = [
+        *("journal", "resolve", "--scope", "plan", "--slug", "S", "--id", "o1"),
+        *("--state", "fixed", "--note", "walked it", "--answered-by", "operator"),
+    ]
+
+    out = runner.invoke(app, argv, env=UNREAD[harness])
+
+    _refused_unread(out, "resolve it without the operator's claim")
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("session", "named"), [(None, "CLAUDE_CODE_SESSION_ID is unset"), ("s-9", "s-9.jsonl")]
+)
+def test_the_reason_on_claude_code_names_the_place_or_the_missing_session(
+    session: str | None, named: str
+) -> None:
+    from fr.run.observed import why_unobservable
+
+    env = {"CLAUDE_CODE_SESSION_ID": session} if session else {}
+    why = why_unobservable("claude-code", env, "questions")
+    assert named in why and (session is None or "~/.claude/projects" in why)
 
 
 @pytest.mark.parametrize("harness", sorted(UNREAD))

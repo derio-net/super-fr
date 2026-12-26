@@ -186,21 +186,25 @@ feature at the point where it joins the whole.
 ### Why is the pipeline a manifest and not a script?
 
 Here are two steps from the shape that runs when you ask for `fr-goal` with no
-argument (`plugins/super-fr/defaults/workflows/fr-goal.yaml`):
+argument (`plugins/super-fr/defaults/workflows/fr-goal.yaml`), shortened: the
+shipped file also gives each step a `station`, the role that does it, and more:
 
 ```yaml
 workflow: fr-goal
+schema: 2
 unit: run
 requires: [git, tests, scm]
 
 steps:
   - id: brainstorm
+    station: product-owner
     kind: agent
     skill: super-fr:fr-brainstorming
     gate: operator
     emits: [spec, journal:spec, acceptance]
 
   - id: plan-review
+    station: engine
     kind: cli
     run: fr plan self-review {{ artifacts.plan }}
 ```
@@ -338,10 +342,11 @@ writes the plan; it is not a hope carried through the run
 
 ### What a session can prove
 
-fr reads the agent's session to check three things: that you answered a
-question, that a separate reviewer ran, and that the orchestrator ran the
-test suite. This catches a careless agent. It does not stop a hostile one.
-The agent runs as your user, so it can write the session store itself.
+fr reads the agent's session to check what the agent says it did. Did you
+answer the question? Did a separate reviewer run? Who ran the tests and the
+walk, and who opened the screenshots? This catches a careless agent. It does
+not stop a hostile one. The agent runs as your user, so it can write the session
+store itself.
 
 So fr limits what it trusts. It reads your answer only from the harness's own
 store. `FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB` and `FR_OMP_SESSIONS_DIR` move
@@ -363,10 +368,14 @@ the harness's usual place a link to the moved one: `~/.claude/projects`,
 Where fr cannot read the session at all (always on Hermes, with no harness,
 or with no readable session), it refuses a claim in your name that closes or
 loosens something. That is a resolution of a finding, a decision that narrows
-an issue, and a lowered exit. Fix the finding instead, or run the command from
-a session fr can read. Any other decision is still recorded as yours, with a
-note that fr could not verify it. A brainstorm gate is still cleared as
-claimed, and marked unverified.
+an issue, and a lowered exit. The message says what works without your claim.
+For a finding this run owes, reopen it, then fix it. For another change's
+finding, leave it out of scope and file the fix as its own finding. Record the
+narrowing without the claim. Keep the exit as it is. Or run the command from a
+session fr can read.
+
+Any other decision is still recorded as yours, with a note that fr could not
+verify it. A brainstorm gate is still cleared as claimed, and marked unverified.
 
 ### How does the run keep its place?
 

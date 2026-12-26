@@ -96,6 +96,17 @@ def test_a_store_argument_is_read_on_omp_with_every_variable_set(tmp_path: Path)
     assert answered_rounds_since(env, GATE, store=layout.root)
 
 
+def test_a_store_argument_is_read_from_an_omp_subagent_up_to_the_main_session(
+    tmp_path: Path,
+) -> None:
+    from tests.unit.omp_fixture import SUB_ID
+    from tests.unit.test_run_observed_omp_ask import GATE, _captured, _with
+
+    layout = lay_out(tmp_path, edit_main=_with(_captured()))
+    env = {**layout.env(SUB_ID, PI_SESSION_FILE=str(layout.sub)), **_all_moved(tmp_path)}
+    assert answered_rounds_since(env, GATE, store=layout.root)
+
+
 def test_a_store_argument_is_read_on_opencode_with_every_variable_set(tmp_path: Path) -> None:
     from tests.unit.opencode_fixture import opencode_env, shifted
 

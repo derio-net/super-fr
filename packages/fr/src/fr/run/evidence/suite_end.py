@@ -148,7 +148,7 @@ def _run_without_an_end(data: bytes) -> str | None:
                 last = (summary, end, passed)
         elif mark["report"]:
             if not quoting and mark["report"].strip(b"= ") != b"PASSES":
-                return f"the suite failed: `{mark['report'].decode(errors='replace').strip()}`"
+                return f"the suite failed: `{_counted(data, mark)}`"
             if not quoting:
                 quoted, closed = 0, False
             reporting = quoting = True  # captured output follows
@@ -190,6 +190,16 @@ def _failed(summary: bytes, data: bytes, end: int) -> bool:
     if _RAN.match(summary):
         return _UNITTEST_FAILED.match(_verdict(data, end)) is not None
     return _FAILURES.search(summary) is not None
+
+
+def _counted(data: bytes, heading: re.Match[bytes]) -> str:
+    """The last summary after a failed run's `heading` that counts a failure, else the
+    heading: a summary says how many failed, and one quoted in the report comes before it."""
+    shown = heading["report"].decode(errors="replace").strip()
+    for mark in _MARK.finditer(data, heading.end()):
+        if mark["summary"] and _failed(mark["summary"], data, mark.end()):
+            shown = _shown(mark["summary"], data, mark.end())
+    return shown
 
 
 def _verdict(data: bytes, end: int) -> bytes:
