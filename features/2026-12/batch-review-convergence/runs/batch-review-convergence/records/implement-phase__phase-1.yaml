@@ -1,0 +1,13 @@
+schema_version: 14
+run: 2026-12-batch-review-convergence
+step: implement-phase
+item: phase/1
+ticket: c52ab251af4ee62b7cb998b150f8bc1eaa58b097b83760d0d5ea3e18f1f80cd2
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
+refactor:
+  P1.T2: "The two properties and the stamp hop are new; the readers they replaced were one-line field reads, so nothing was left twice."
+  P1.T4: "The implementer reading moved into one function (evidence/review.implementers) and the refusals into who_counts_refusal while writing them; nothing else held them twice."
+journal: []
+resolves: []
+evidence: {}
