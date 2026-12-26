@@ -295,6 +295,11 @@ FAILING_RUN_WITH_SECTION = (
     "    def test_a(): assert 0\nE   assert 0\n\ntest_a.py:1: AssertionError\n"
 )
 PASSING_RUN = f"{HEADER}\ntest_a.py . [100%]\n==== 1 passed in 0.01s ====\n"
+PASSING_RUN_RA = (
+    f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n____ test_a ____\n"
+    "---- Captured stdout call ----\nhello\n==== short test summary info ====\n"
+    "PASSED test_a.py::test_a\n==== 1 passed in 0.01s ====\n"
+)
 
 NO_PASS = {
     "collect-only": (  # captured
@@ -314,6 +319,13 @@ NO_PASS = {
     ),
     "unittest-failed": UNITTEST_FAIL,  # captured
     "failed-then-passed": FAILING_RUN + PASSING_RUN,
+    "ra-passed-then-failed-then-passed": (
+        PASSING_RUN_RA + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n" + PASSING_RUN
+    ),
+    "ra-no-tb-failed-then-passed": (  # captured: --tb=no prints no PASSES section
+        f"{HEADER}\ntest_a.py F [100%]\n\n==== short test summary info ====\n"
+        "FAILED test_a.py::test_a - assert 0\n==== 1 failed in 0.01s ====\n" + PASSING_RUN
+    ),
     "failures-section-then-passed": (
         FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n" + PASSING_RUN
     ),
@@ -378,6 +390,7 @@ PASSES = {
         "\nexit=0\n"
     ),
     "a-linters-zero-errors": "0 errors, 0 warnings in 1.2s\n" + PASSING_RUN,
+    "two-ra-runs": PASSING_RUN_RA + PASSING_RUN_RA,
 }
 
 

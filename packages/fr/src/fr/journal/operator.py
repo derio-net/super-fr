@@ -12,7 +12,13 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
-from fr.journal.model import JournalEntry, effective_finding_states, journal_stamp_as_utc
+from fr.journal.model import (
+    JournalEntry,
+    effective_finding_states,
+    journal_stamp_as_utc,
+    leftover_ids,
+    unauthorized_fixes,
+)
 
 __all__ = ["OperatorClaimRefusedError", "verify_operator_answer", "verify_operator_claim"]
 
@@ -20,14 +26,23 @@ _WITHOUT_CLAIM = "without the operator's claim (`answered_by: operator`)"
 
 
 def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
-    """What a refused resolution can still do with no readable session: one text per case."""
+    """What a refused resolution can still do with no readable session: one text per case.
+
+    A leftover, or a finding flagged as an unauthorized fix, is still the run's own: only
+    reopening it first lets a fix stand without the operator."""
+    fid = claim.resolves or claim.id
+    flagged = fid in unauthorized_fixes(entries)
+    if flagged and any(e.id == fid and e.review_scope == "out" for e in entries):
+        return "resolve it out of scope again and file the fix as its own finding"
+    if flagged or fid in leftover_ids(entries):
+        return (
+            f"reopen the finding (`fr journal add --resolves {fid} --state open`), fix it, and "
+            f"resolve it as fixed {_WITHOUT_CLAIM}"
+        )
+    if effective_finding_states(entries).get(fid) == "out-of-scope":
+        return "leave it out of scope, and file a fix of it as its own finding"
     if claim.out_of_scope:
         return f"fix the finding, and resolve it as fixed {_WITHOUT_CLAIM}"
-    if (
-        claim.state == "fixed"
-        and effective_finding_states(entries).get(claim.resolves or "") == "out-of-scope"
-    ):
-        return "leave this finding out of scope and file the fix as its own finding"
     return f"resolve it {_WITHOUT_CLAIM}, when it is yours to close"
 
 

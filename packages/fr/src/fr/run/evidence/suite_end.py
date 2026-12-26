@@ -82,21 +82,21 @@ def unfinished(data: bytes) -> str | None:
     the killed line, an xdist worker that died, an internal error, the banner of an interrupted
     session and a run with no summary of its own. pytest and unittest: a summary that counts a
     failure, or a `FAILURES` or `ERRORS` heading, anywhere before a `PASSES` heading (after
-    one, a captured test may quote whole logs, so there only the last summary is judged); and a
-    last summary that shows no passing test (a
-    collection, `no tests ran`, only skipped, deselected or xfailed tests, `Ran 0 tests`, or
-    `OK` with every test skipped). A log with no such summary counts only when it ends in the
+    one, a captured test may quote whole logs, so a failure counts again only from the next run's
+    header, or in the last summary); and a last summary that shows no passing test (a collection,
+    `no tests ran`, only skipped, deselected or xfailed tests, `Ran 0 tests`, or `OK` with every
+    test skipped). A log with no such summary counts only when it ends in the
     suite's own `exit=0`, which is all fr can judge for another runner.
 
     Not seen, because the log does not show it: a `-q` run killed before another `-q` run in
     the same log, and a few dots followed by other text than the marks above, or by an
     `exit=0` that is not the suite's own (a pipeline's). Nor an empty run of another runner
     that ends in `exit=0` (`go test` with no test files, `jest --passWithNoTests`), or
-    `pytest --co -qq`, which prints no summary. Nor a failed run after a `PASSES` heading (or
-    whose own report has only one, `-rA --tb=no`) when a passing run follows it. The documented
-    command forms record the suite's own status for that reason. Refused though it passed: a
-    unittest run that prints the output of a failing one it drives, which the log cannot tell
-    from two runs (run it with `--buffer`)."""
+    `pytest --co -qq`, which prints no summary. Nor, after a run with a `PASSES` section, a
+    failed `-q` run (it prints no header that sets it apart from quoted text) when a passing run
+    follows it. The documented command forms record the suite's own status for that reason.
+    Refused though it passed: a unittest run that prints the output of a failing one it drives,
+    which the log cannot tell from two runs (run it with `--buffer`)."""
     data = _COLOUR.sub(b"", data)
     for match in _EXIT.finditer(data):
         if match[1] != b"0":
@@ -117,11 +117,23 @@ def _run_without_an_end(data: bytes) -> str | None:
     one starts, none may fail, and the last must show a pass."""
     running = reporting = quoting = False
     """`reporting`: inside a report section, up to the next summary. `quoting`: a `PASSES`
-    section has opened, and nothing in the log says where the text it quotes ends."""
+    section has opened and its run may still be printing what its tests captured."""
+    quoted = 0
+    closed = False
+    """While `quoting`: the quoted runs whose header was seen and whose summary was not, and
+    whether a summary outside them came. The next header then starts a run of its own."""
     percent = b""
     last: tuple[bytes, int, bool] | None = None
     """The last summary, where it ends, and whether it shows a pass."""
     for mark in _MARK.finditer(data):
+        if quoting and mark["start"]:
+            if closed:
+                quoting = reporting = closed = False
+            else:
+                quoted += 1
+        elif quoting and mark["summary"]:
+            closed = closed or not quoted
+            quoted = max(0, quoted - 1)
         if mark["summary"]:
             summary, end = mark["summary"], mark.end()
             if not quoting and _failed(summary, data, end):
@@ -132,6 +144,8 @@ def _run_without_an_end(data: bytes) -> str | None:
         elif mark["report"]:
             if not quoting and mark["report"].strip(b"= ") != b"PASSES":
                 return f"the suite failed: `{mark['report'].decode(errors='replace').strip()}`"
+            if not quoting:
+                quoted, closed = 0, False
             reporting = quoting = True  # captured output follows
         elif not reporting:
             if mark["start"] and running:

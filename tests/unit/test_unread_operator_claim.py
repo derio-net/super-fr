@@ -90,20 +90,64 @@ def test_a_resolution_as_the_operator_is_refused_where_the_session_is_unread(
     assert path.read_text() == before
 
 
-@pytest.mark.usefixtures("_no_orphan_check")
-def test_a_refused_fix_of_an_out_of_scope_finding_names_its_own_way_forward(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Without the claim that fix is an unauthorized one, so the text must not offer it."""
-    _plan_journal(tmp_path, monkeypatch)
-    moved = [
-        *("journal", "resolve", "--scope", "plan", "--slug", "S", "--id", "f1"),
-        *("--state", "out-of-scope", "--note", "another change's"),
-    ]
-    out = runner.invoke(app, moved, env=UNREAD["hermes"])
+def _agent(*args: str) -> str:
+    """A journal command of the agent's own on Hermes, which claims nobody else's word."""
+    argv = ["journal", args[0], "--scope", "plan", "--slug", "S", *args[1:]]
+    out = runner.invoke(app, argv, env=UNREAD["hermes"])
     assert out.exit_code == 0, out.output
+    return out.output
 
-    flat = _refused_unread(_resolve(UNREAD["hermes"], "fixed"), "file the fix as its own finding")
+
+def _flagged_or_left(path: Path) -> bool:
+    """What `journal check` and `deliver` refuse on, over the journal as it stands."""
+    from fr.journal.model import leftover_ids, parse_journal, unauthorized_fixes
+
+    entries = parse_journal(path.read_text())
+    return bool(unauthorized_fixes(entries) or leftover_ids(entries))
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+@pytest.mark.parametrize("flagged", [False, True], ids=["leftover", "unauthorized-fix"])
+@pytest.mark.parametrize("claim", ["out-of-scope", "fixed"])
+def test_the_way_forward_for_the_runs_own_finding_reopens_it_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flagged: bool, claim: str
+) -> None:
+    """A fix without the claim would be an unauthorized one, so the text says to reopen the
+    finding; following it leaves nothing behind."""
+    path = _plan_journal(tmp_path, monkeypatch)
+    _agent("resolve", "--id", "f1", "--state", "out-of-scope", "--note", "later")
+    if flagged:
+        _agent("resolve", "--id", "f1", "--state", "fixed", "--note", "done")
+    assert _flagged_or_left(path)
+
+    _refused_unread(_resolve(UNREAD["hermes"], claim), "--resolves f1 --state open")
+
+    _agent(
+        *("add", "--kind", "finding", "--phase", "1", "--title", "reopened"),
+        *("--resolves", "f1", "--state", "open"),
+    )
+    _agent("resolve", "--id", "f1", "--state", "fixed", "--note", "fixed with a test")
+    assert not _flagged_or_left(path)
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+@pytest.mark.parametrize("flagged", [False, True], ids=["out-of-scope", "unauthorized-fix"])
+def test_the_way_forward_for_a_true_out_of_scope_finding_files_the_fix_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flagged: bool
+) -> None:
+    from tests.unit.test_run_leftovers_gate import _at, _repo_with
+
+    entry = _at("2001-01-01T00:00:00Z", fid="p1-r1", review_scope="out")
+    _repo_with(tmp_path, monkeypatch, entry)
+    _agent("resolve", "--id", "p1-r1", "--state", "out-of-scope", "--note", "another change's")
+    if flagged:
+        _agent("resolve", "--id", "p1-r1", "--state", "fixed", "--note", "done")
+    argv = [
+        *("journal", "resolve", "--scope", "plan", "--slug", "S", "--id", "p1-r1"),
+        *("--state", "fixed", "--note", "done", "--answered-by", "operator"),
+    ]
+
+    flat = _refused_unread(runner.invoke(app, argv, env=UNREAD["hermes"]), "as its own finding")
 
     assert "without the operator's claim" not in flat
 
