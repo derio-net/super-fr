@@ -138,7 +138,9 @@ most are these.
   round. Then fr reads each question with its answer. The text of a question comes from its
   `<legend>`. Without a legend, omp takes other text of the form. So put the label in the legend,
   with any note that a second round may follow. Then a request id in a question, such as the one
-  for the git ask policy, is found.
+  for the git ask policy, is found. fr reads the answer only from omp's own sessions directory.
+  While `FR_OMP_SESSIONS_DIR` is set, it refuses to check an answer
+  ([What a session can prove](explainers/01-fr-goal.md#what-a-session-can-prove)).
 - **What is no answer.** An `ask` with an error, such as a cancel, is no answer. An `ask` that
   timed out is no answer. The `ask.timeout` setting of omp sends the form with the options that the
   model chose in advance, and fr refuses those. A project `.omp/config.yml` can set that timer. An
