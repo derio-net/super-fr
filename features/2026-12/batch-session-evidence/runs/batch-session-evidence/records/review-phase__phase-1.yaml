@@ -2,7 +2,7 @@ schema_version: 14
 run: 2026-12-batch-session-evidence
 step: review-phase
 item: phase/1
-ticket: 4740dc8e8ba9203dc8a9855872dc6c9b0aa609498dd6ae0ec3b4af6cf2b8666d
+ticket: 22b5485fce6eed79009de3d1ea6787a7bacdc97cf0844ca1b4c68bd59cd5301e
 outcome: done
 journal:
   - {kind: finding, id: p1-r1, phase: 1, review_scope: in, title: "A log quoting two failing logs under -rA, or a nested unittest failure, is refused though the run passed; a failing -rA --tb=no run before a passing one can be accepted", body: "suite_end.py: a quoted summary ended the report section, so the next quoted log was judged as the real run."}
@@ -14,7 +14,12 @@ journal:
   - {kind: finding, id: p1-r7, phase: 1, review_scope: in, title: "The gate notice says \"X and Y moves the session store\" when two variables are set", body: "run/provenance.py."}
   - {kind: finding, id: p1-r8, phase: 1, review_scope: in, title: "P1.T4.S2 is ticked but the four acceptance rows still have no levels and status not-implemented", body: "The step's record cannot carry an acceptance section, so the executor returned the levels instead."}
   - {kind: finding, id: p1-r9, phase: 1, review_scope: out, title: "deliver trusts the body of any exit-change-* decision, so a hand-written plain decision can cover a lowered exit", body: "verification/baseline.py operator_covered; older than this change."}
-  - {kind: review, id: review-phase-1, phase: 1, title: "Phase 1 review: nine findings, p1-r1 to p1-r9", body: "One independent reviewer over spec, plan and diff. It found no missed reader of an operator's answer. p1-r1 to p1-r8 are in scope, p1-r9 is older."}
+  - {kind: finding, id: p1-r10, phase: 1, review_scope: in, title: "The refused-claim way forward is wrong for a finding already out of scope or already flagged as an unauthorized fix; it must say to reopen first", body: "Second review. journal/operator.py _way_forward."}
+  - {kind: finding, id: p1-r11, phase: 1, review_scope: in, title: "After any PASSES heading `quoting` is never cleared, so a passing -rA run, a failed run and a passing run are accepted", body: "Second review. Brought in by the first fix of p1-r1."}
+  - {kind: finding, id: p1-r12, phase: 1, review_scope: in, title: "The suite_end docstring names a pytest log that does not occur (-rA --tb=no with only a PASSES heading)", body: "Second review."}
+  - {kind: finding, id: p1-r13, phase: 1, review_scope: in, title: "An honest -rA/-rP log is refused when one captured test quotes a header-less -q run and a later one a failing run with a header", body: "Third review. Brought in by the fix of p1-r11."}
+  - {kind: finding, id: p1-r14, phase: 1, review_scope: in, title: "_way_forward gives wrong advice for findings tagged out: an open one is told to be fixed, a flagged run-authored one is sent back to a leftover", body: "Third review."}
+  - {kind: review, id: review-phase-1, phase: 1, title: "Phase 1 review: fourteen findings over three rounds, none in the fourth", body: "Four independent reviewers, each over the spec and the diff at its time: PhaseReviewEvidence raised p1-r1 to p1-r9, PhaseReviewFixes p1-r10 to p1-r12, PhaseReviewThird p1-r13 and p1-r14, PhaseReviewFourth none. A change of the product code ends a review's ticket, so each round had a fresh reviewer."}
 resolves:
   - {id: p1-r1, state: fixed, body: "After a PASSES heading only the last summary is judged (`quoting`). Test two-quoted-failing-logs. The two cases a log cannot show, a nested failing unittest and a failed -rA --tb=no run before a passing one, are named in the docstring."}
   - {id: p1-r2, state: fixed, body: "_FAILURES needs a count above zero. Test a-linters-zero-errors."}
@@ -25,4 +30,9 @@ resolves:
   - {id: p1-r7, state: fixed, body: "moves_the_store words it once for the error and the notice. The notice test covers two variables."}
   - {id: p1-r8, state: fixed, body: "Levels and status set with fr acceptance set-status; the omp row cites its unit test and has strategy none."}
   - {id: p1-r9, state: fixed, body: "Fixed here because the brief asks for small findings to be fixed in this PR: the record engine refuses the ids exit-baseline and exit-change-* from anyone but fr verification set. Test test_a_hand_written_exit_record_is_refused."}
-evidence: {review: review-phase-1, reviewer: PhaseReviewEvidence, model: anthropic/claude-opus-5-6}
+  - {id: p1-r10, state: fixed, body: "The text says to reopen the run's own finding first. A test follows the advice and finds nothing left behind."}
+  - {id: p1-r11, state: fixed, body: "The next run's header clears `quoting`. Test ra-passed-then-failed-then-passed."}
+  - {id: p1-r12, state: fixed, body: "Sentence removed; the captured log is a refused case."}
+  - {id: p1-r13, state: fixed, body: "A section line after a summary shows that the summary was quoted. Test quoted-q-run-then-quoted-failing-log, and a real nested pytest log."}
+  - {id: p1-r14, state: fixed, body: "One rule, runs_own_finding, for leftover_ids and the text. Tests for both cases."}
+evidence: {review: review-phase-1, reviewer: PhaseReviewFourth, model: anthropic/claude-opus-5-6}
