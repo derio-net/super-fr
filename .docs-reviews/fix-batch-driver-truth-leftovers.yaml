@@ -1,0 +1,12 @@
+reviewed: 2026-12-26
+pages:
+  docs/explainers/01-fr-goal.md: "still true: the skill now sends an import into the wave driver's state to ops.yaml (#2254), which this page does not describe"
+  docs/explainers/fr-brainstorming-and-plan.md: "still true: the skill now sends an import into the wave driver's state to ops.yaml (#2254), which this page does not describe"
+  docs/explainers/fr-debugging.md: "still true: the skill now sends an import into the wave driver's state to ops.yaml (#2254), which this page does not describe"
+  docs/explainers/index.md: "still true: the skill now sends an import into the wave driver's state to ops.yaml (#2254), which this page does not describe"
+  docs/explainers/why-fr.md: "still true: the skill now sends an import into the wave driver's state to ops.yaml (#2254), which this page does not describe"
+  docs/explainers/fr-dispatch.md: "still true: a docstring of SessionMessenger alone changed (#2254); the page's account of the protocol holds"
+  docs/reference/dispatch-lifecycle.md: "still true: a docstring of SessionMessenger alone changed (#2254); the page's account of the protocol holds"
+  docs/explainers/fr-triage.md: "still true: the driver reads ci none from fr-config, holds a repo whose settings git did not give and says each cause (#2250, #2253, #2254); the page already says unread settings hold a repo"
+  docs/ops.md: "still true: the refusal text of ops/prose.py now says what this page says: no driver does a state import (#2254)"
+  docs/reference/cli.md: "still true: no command, option or help line changed (#2254)"
