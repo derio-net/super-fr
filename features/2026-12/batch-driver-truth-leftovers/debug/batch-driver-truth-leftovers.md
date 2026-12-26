@@ -10,3 +10,8 @@ Scratch repos with a bare origin. (1) super-fr#2253: git.push: ask on the defaul
 ### one-cause · ruled-out · One shared root cause for all four issues
 
 Refuted. #2253, #2250 and #2254 code 3 share one theme (an unread or unlooked-for setting is answered as a value). The other items of #2254 are separate small causes: once-only keys without the cause (1), dropped git words (2), a carried run stored as no plan (4), an uncaught decode error (5), an empty outcome printed as the detail (6), wording (7), dead code (8) and five texts. #2258 is a missing test, no defect: gatebackfill/apply.py already obeys forge.comments off.
+
+<!-- fr:journal kind=root-cause scope=debug id=cause-settings created=2026-12-26T09:13:18+00:00 -->
+### cause-settings · root-cause · load_settings, default_commit and read_at_default answer every GitUnavailableError as no settings
+
+fr.git raises one type for git missing and for git that did not answer (a timeout, an OSError). settings/load.py catches it as git unavailable: defaults. A failing rev-parse --git-dir for another reason than no repository reads as not a git repo too, and quiet._has_origin turns the same error into no quiet switch.
