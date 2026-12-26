@@ -316,6 +316,13 @@ class Evidence:
     op_entries: frozenset[str]
     steps: frozenset[int] = frozenset()
     """The Test Plan steps whose outcome there is left out (recorded, and not still owed)."""
+    pre_merge_ops: frozenset[str] = frozenset()
+    """The ops the delivered plan gives `phase: pre-merge`: their evidence belongs before the
+    merge, so none of it is left out."""
+
+    def op_entries_of(self, op: str) -> frozenset[str]:
+        """The entries left out for *op*: none for a pre-merge op."""
+        return frozenset() if op in self.pre_merge_ops else self.op_entries
 
     @property
     def every_walk(self) -> frozenset[Walk]:
@@ -359,27 +366,92 @@ def landed_evidence(
                 f"the acceptance fragments at {commit[:12]} cannot be read ({exc}); a walk "
                 "there cannot be told apart from one recorded after the landing"
             ) from exc
-        landed_spec, landed_plan = _names_at(checkout, view, baseline, branch)
+        landed_spec, landed_plans = _names_at(checkout, view, baseline, branch)
         specs = {spec_slug_of(Path(s)) for s in (landed_spec, spec) if s}
-        plans = {Path(p).name for p in (landed_plan, plan) if p}
+        plans = {Path(p).name for p in (*landed_plans[:1], plan) if p}
         told = [e for s in sorted(specs) for e in _journal_at(view, baseline, branch, "spec", s)]
         ops = [e for p in sorted(plans) for e in _journal_at(view, baseline, branch, "plan", p)]
+        nothing, pre_merge = _delivered(view, baseline, branch, landed_spec, landed_plans)
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
-    owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
+    kept = {e.id for n, e in latest.items() if kinds[n] != "discovery"}  # still owed there
+    kept |= {e.id for e in told if _na_of(e, nothing)}  # what deliver records (review p2-r12)
     return Evidence(
         {r: frozenset(w) for r, w in walks.items()},
-        frozenset(e.id for e in told if e.id not in owed),
+        frozenset(e.id for e in told if e.id not in kept),
         frozenset(e.id for e in ops),
-        frozenset(n for n, e in latest.items() if e.id not in owed),
+        frozenset(n for n, e in latest.items() if e.id not in kept),
+        pre_merge,
     )
+
+
+def _na_of(entry: JournalEntry, steps: frozenset[int]) -> bool:
+    """Whether *entry* records the outcome n/a of one of *steps*, as `fr closeout outcome --na`
+    and `deliver` title it."""
+    from fr.journal.model import STEP_OUTCOME_RE
+
+    found = STEP_OUTCOME_RE.match(entry.id)
+    if found is None or int(found.group(1)) not in steps or entry.kind != "discovery":
+        return False
+    return entry.resolves is None and entry.title == f"Test Plan step {found.group(1)}: n/a"
+
+
+def _delivered(
+    view: ArtifactView,
+    baseline: Baseline,
+    branch: str,
+    spec: str | None,
+    plans: tuple[str, ...],
+) -> tuple[frozenset[int], frozenset[str]]:
+    """What the delivered spec and plan, as *baseline*'s commit holds them, say belongs before
+    the merge (spec 2026-12-batch-landing-evidence R7): the Test Plan steps that declare nothing
+    to walk (`fr.spec.declares_nothing_to_walk`), whose n/a `deliver` records then, and the ops
+    of `phase: pre-merge` (reviews p2-r11, p2-r12). A spec with no Test Plan there declares
+    none; a plan whose ops cannot be read is a `TriageError`."""
+    import tempfile
+
+    from fr.acceptance.model import archive_twin
+    from fr.ops.load import OpsLoadError, load_ops
+    from fr.placement.view import PlacementView
+    from fr.spec import TestPlanHeadingError, declares_nothing_to_walk, test_plan_steps
+    from fr.triage.errors import TriageError
+
+    own = (
+        view.of_feature(baseline.feature)
+        if isinstance(view, PlacementView) and baseline.feature
+        else view
+    )
+    specs = [s for s in (spec, archive_twin(spec) if spec else None) if s]
+    with tempfile.TemporaryDirectory(prefix="fr-delivered-") as tmp:
+        root = Path(tmp)
+        own.snapshot([*specs, *plans], root, branch=branch, commit=baseline.commit)
+        nothing: frozenset[int] = frozenset()
+        text = next(((root / s).read_text() for s in specs if (root / s).is_file()), None)
+        if text is not None:
+            try:
+                steps = test_plan_steps(text)
+            except TestPlanHeadingError:
+                steps = []
+            nothing = frozenset(s.n for s in steps if declares_nothing_to_walk(s))
+        found = next((root / p for p in plans if (root / p).is_dir()), None)
+        if found is None:
+            return nothing, frozenset()
+        try:
+            ops = load_ops(found, root).ops
+        except OpsLoadError as exc:
+            raise TriageError(
+                f"the plan's ops at {baseline.commit[:12]} cannot be read ({exc}); which of "
+                "them belong before the merge cannot be told"
+            ) from exc
+    return nothing, frozenset(lo.op.id for lo in ops if lo.op.phase == "pre-merge")
 
 
 def _names_at(
     checkout: Checkout, view: ArtifactView, baseline: Baseline, branch: str
-) -> tuple[str | None, str | None]:
-    """`(spec, plan directory)` the baseline's run names in its cursor at the baseline's commit:
-    the journals of the landing are those, whatever the run names at the tip (review p2-r5)."""
+) -> tuple[str | None, tuple[str, ...]]:
+    """`(spec, plan directories)` the baseline's run names in its cursor at the baseline's
+    commit, the plan's live place then its archived one: the journals of the landing are those,
+    whatever the run names at the tip (review p2-r5)."""
     from fr.placement.view import PlacementView
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -395,8 +467,7 @@ def _names_at(
                 state = parse_run_state(text)
             except RunStateError as exc:
                 raise TriageError(f"the cursor of run {run} at {commit[:12]}: {exc}") from exc
-            plans = _plan_paths(state)
-            return run_spec(state), plans[0] if plans else None
+            return run_spec(state), _plan_paths(state)
     raise TriageError(f"the cursor of run {run} is not at {commit[:12]}, where it landed")
 
 

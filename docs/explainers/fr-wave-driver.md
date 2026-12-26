@@ -833,7 +833,9 @@ We built the driver around the few moments that are yours:
   request. A walk, a Test Plan outcome or an operation's evidence that this commit already
   holds counts for nothing, so evidence recorded before the merge does not pass the gate by
   itself: when that alone would have passed it, the driver reports `gate-held`, once, naming
-  those rows, what else is open and the walker; walk it after the merge. When it cannot tell
+  those rows, what else is open and the walker; walk it after the merge. The evidence of a
+  `pre-merge` operation and the n/a of a step the merged spec declares as nothing to walk
+  belong before the merge and count. When it cannot tell
   that commit, it passes none of the pull request's gates and reports `gate-held` with the
   reason and `fr gate pass --pr <n> --gate <gate>`. An ops-post
   gate that the plan's operations hold is never the

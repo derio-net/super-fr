@@ -726,11 +726,10 @@ def _landed_blockers(
     from fr.ops.holds import EXCLUDED_OP, NO_OUTCOME, gate_items
 
     every = evidence.every_walk
-    ops = evidence.op_entries
     items = gate_items(
         root, state, instance, exit_=exit_,
         exclude_walks={r.id: every for r in exit_.gated_rows},
-        exclude_outcomes=evidence.outcomes, exclude_op_entries=lambda _op: ops,
+        exclude_outcomes=evidence.outcomes, exclude_op_entries=evidence.op_entries_of,
     )  # fmt: skip
     lines: list[str] = []
     for item in items:

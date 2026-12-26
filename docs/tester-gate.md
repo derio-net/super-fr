@@ -170,7 +170,8 @@ carries. The PR controls its own head, so those records prove nothing.
 The wave driver, which passes a tester gate by itself, counts nothing recorded before the
 merge either: an outcome or a walk that was there when the PR merged does not pass the gate,
 even one you recorded. Walk the gate after the merge. An outcome recorded `owed` before the
-merge counts once you settle it after.
+merge counts once you settle it after. The n/a that `deliver` records for a step the merged
+spec declares as nothing to walk counts: it belongs before the merge.
 
 A rerun resumes. It skips a step recorded `ran` or `n/a`. It walks a step recorded `owed`
 again. fr keeps each step's start time in your own state directory. A rerun keeps the first

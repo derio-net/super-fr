@@ -36,7 +36,7 @@ from tests.unit.settings_repo import git
 from tests.unit.test_triage_exit_gates_drive import ISSUE
 from tests.unit.test_triage_landing_routes import MERGED, _judgements, _read
 from tests.unit.test_triage_ledger_baseline import OTHER_WALK, STEP, WALK, _push
-from tests.unit.test_triage_ledger_quiet import BRANCH, SECTION, SPEC, quiet_feature
+from tests.unit.test_triage_ledger_quiet import BRANCH, PLAN, SECTION, SPEC, quiet_feature
 
 __all__ = ["_home", "quiet"]
 
@@ -76,14 +76,16 @@ class Landed:
     root: Path
 
 
-def _held(route: str, landed: Landed, tmp_path: Path) -> tuple[LedgerRead, list[Any]]:
+def _held(
+    route: str, landed: Landed, tmp_path: Path, labels: frozenset[str] = LABELS
+) -> tuple[LedgerRead, list[Any]]:
     """What one pass of *route* reads of PR #9, and the actions it plans from that."""
     pr = merged_pr(9, BRANCH, landed.merged_at)
     driver = LandingDriver(landed.checkout, landed.forge, tmp_path)
     read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
     assert isinstance(read, LedgerRead), driver.reported
     owner = "b1" if route == "batch" else ""
-    return read, gate_actions(owner, "t/t", read_into(GateLedger(9, LABELS), read), (), set())
+    return read, gate_actions(owner, "t/t", read_into(GateLedger(9, labels), read), (), set())
 
 
 # --- quiet ---------------------------------------------------------------------------------
@@ -125,6 +127,7 @@ def _quiet_landed(
     walk: bool,
     outcome: JournalEntry | None,
     before: Callable[[], None] = lambda: None,
+    test_plan: str = STEP,
 ) -> Landed:
     """Feature `a`'s PR lands with a Test Plan step, its row walked when *walk*, and *outcome*
     recorded for the step; *before* runs before it lands."""
@@ -132,7 +135,7 @@ def _quiet_landed(
     before()
     root = product.feature_root("a")
     spec = root / SPEC
-    spec.write_text(spec.read_text() + STEP)
+    spec.write_text(spec.read_text() + test_plan)
     if walk:
         (frag,) = (root / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
         doc = yaml.safe_load(frag.read_text())
@@ -182,6 +185,7 @@ def _repo_landed(
     walk: bool,
     outcome: JournalEntry | None,
     extra: Callable[[Path], None] = lambda repo: None,
+    test_plan: str = STEP,
 ) -> Landed:
     """`feat/a` under `repo` brings the run, its spec with a Test Plan step and the row (walked
     when *walk*) and *outcome*, and lands on `main` by *how*."""
@@ -192,7 +196,7 @@ def _repo_landed(
     git(repo, "checkout", "-q", BRANCH)
     (repo / SPEC).parent.mkdir(parents=True, exist_ok=True)
     (repo / SPEC).write_text(
-        f"# Spec\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{SECTION}{STEP}"
+        f"# Spec\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{SECTION}{test_plan}"
     )
     live: dict[str, object] = {**row(SPEC, rid="r-live"), "issues": [ISSUE], "status": "walk-owed"}
     if walk:
@@ -809,3 +813,129 @@ def test_what_a_row_of_two_harnesses_gives_the_gate(
     assert (LEFT_OUT in action.detail) == (kind == "left-out"), action
     assert ("rows walked but" in action.detail) == (kind == "held"), action
     assert "fr tester gate" in action.detail
+
+
+# --- review p2-r11, p2-r12: what belongs before the merge counts ---------------------------
+
+OPS_POST = frozenset({"gate:ops-post"})
+
+
+def _pre_merge_op(closed: bool) -> tuple[str, JournalEntry | None]:
+    """`ops.yaml` with one pre-merge op, and its evidence when *closed*."""
+    from fr.ops.evidence import op_body
+
+    ops = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: pre-merge\n"
+    body = op_body(op="k", result="attested", identity=None, reason=None, phase="pre-merge",
+                   attested_by="operator")  # fmt: skip
+    entry = JournalEntry(kind="op", scope="plan", id="op-k-1", title="op k: attested",
+                         created="2026-12-20T00:00:00+00:00", body=body)  # fmt: skip
+    return ops, entry if closed else None
+
+
+def _ops_post_row(spec: Path) -> None:
+    spec.write_text(spec.read_text().replace(SECTION, SECTION + "gate: r-live=ops-post\n"))
+
+
+def _landed_with_pre_merge_op(how: str, quiet: Product, tmp_path: Path, closed: bool) -> Landed:
+    """r-live gated ops-post; the plan's one op is pre-merge, closed before the landing when
+    *closed*; the row is walked after it."""
+    ops, entry = _pre_merge_op(closed)
+    if how == "quiet":
+        root = quiet.feature_root("a")
+
+        def before() -> None:
+            _ops_post_row(root / SPEC)
+            (root / PLAN / "ops.yaml").write_text(ops)
+            if entry is not None:
+                append_journal_entry(journal_path(root, "plan", "p"), "p", entry)
+
+        landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+    else:
+
+        def extra(repo: Path) -> None:
+            _with_op(repo)
+            (repo / KIND_DIRS["plan"] / "p" / "ops.yaml").write_text(ops)
+            journal_path(repo, "plan", "p").unlink()  # drop _with_op's post-merge record
+            if entry is not None:
+                append_journal_entry(journal_path(repo, "plan", "p"), "p", entry)
+            _ops_post_row(repo / SPEC)
+
+        landed = _repo_landed(tmp_path / "repo", how, walk=False, outcome=None, extra=extra)
+    landed.walk(LATER)
+    return landed
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+def test_a_pre_merge_ops_evidence_from_before_the_landing_counts(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r11: a pre-merge op is closed before the merge, where it belongs."""
+    landed = _landed_with_pre_merge_op(how, quiet, tmp_path, closed=True)
+
+    read, actions = _held(route, landed, tmp_path, OPS_POST)
+
+    assert read.blockers["ops-post"] == (), read.blockers
+    assert _passes(actions) == ["ops-post"], actions
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+def test_an_open_pre_merge_op_still_holds_the_gate(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    landed = _landed_with_pre_merge_op(how, quiet, tmp_path, closed=False)
+
+    read, actions = _held(route, landed, tmp_path, OPS_POST)
+
+    (line,) = read.blockers["ops-post"]
+    assert line.startswith("op k [pre-merge]") and "before the PR merged" not in line, line
+    assert _passes(actions) == []
+
+
+NOTHING = "\n## Test Plan\n\n- [tester] (rows: r-live) click it\n- Nothing to walk: covered by CI\n"
+BY_HAND = "\n## Test Plan\n\n- [tester] (rows: r-live) click it\n- Check it by hand\n"
+
+
+def _step_2(label: str) -> JournalEntry:
+    return _entry("test-plan-step-2", title=f"Test Plan step 2: {label}")
+
+
+@ROUTES
+@pytest.mark.parametrize("how", ["quiet", "squash"])
+@pytest.mark.parametrize(("label", "passes"), [("n/a", True), ("ran", False)])
+def test_the_na_of_a_step_that_declares_nothing_to_walk_counts_from_before_the_landing(
+    route: str, how: str, label: str, passes: bool, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r12: deliver records it then; a `ran` typed there is still left out."""
+    landed = _landed(how, quiet, tmp_path, walk=False, outcome=_step_2(label), test_plan=NOTHING)
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1"))
+
+    read, actions = _held(route, landed, tmp_path)
+
+    if passes:
+        assert _passes(actions) == ["tester"], (actions, read.blockers)
+    else:
+        (line,) = read.blockers["tester"]
+        assert line.startswith("Test Plan step 2 (tester): its outcome was recorded only"), line
+
+
+@ROUTES
+def test_the_spec_at_the_landing_says_whether_a_step_declares_nothing_to_walk(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r12: a step the delivered spec asks to walk, worded `Nothing to walk` since,
+    keeps its n/a from before the landing left out."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=_step_2("n/a"),
+                          test_plan=BY_HAND)  # fmt: skip
+    spec = landed.root / SPEC
+    spec.write_text(spec.read_text().replace(BY_HAND, NOTHING))
+    _repo_commit(landed.root, "chore: the step declares nothing to walk now")
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1"))
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    assert "Test Plan step 2" in " ".join(read.blockers["tester"]), read.blockers
