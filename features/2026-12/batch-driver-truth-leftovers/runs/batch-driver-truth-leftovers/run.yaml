@@ -3,442 +3,454 @@ run: 2026-12-batch-driver-truth-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-driver-truth-leftovers
 started: '2026-12-26T09:10:40+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-26T10:24:33+00:00'
+    state: pending
     emitted:
       debug: debug/batch-driver-truth-leftovers.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-26T09:11:14+00:00'
-          ticket:
-            id: 3f362651e279d70ba34b8a0eee34b2be3410c9e77ca5da71854a536a6753580d
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
-            code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
-            changes: []
-            predecessor: f532197bfc68fccc4d3bb689006279b7c90bbd90c571d07e70d4b776c3928dc5
-            revision: eb53ec1d3d8036292869a1f35fed0e983ef90ec14c27cd9d2245d6f8dbb3ff85
-            transitions: []
-            receipt: a2cc88a447723e2ef73f5c34de9b3af965313516314f3a848a18a19067bebf88
-            results: {}
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T10:24:33+00:00'
-          outcome: done
-        evidence:
-          followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
   review:
-    state: done
-    at: '2026-12-26T20:02:30+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-26T10:24:57+00:00'
-          ticket:
-            id: 32e2888a441f5ee43eb4d9a19465a363b7dfca3117cfa145d37737bd2a9be88b
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: 22cf21ab0f62479965943cf3dbd1a4b0016660660d2d4f503e2f9579622f5039
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: 752e7808780531f0d18ce2af7a236ed10fb3b160
-            code_tree: 2dbd081fbd1c74da565cca48ecd8f8473aacfcca9fcc4ae3161979b4fc563cfc
-            changes: []
-            predecessor: dce97c829e89f8455b3a3458b3e99ef8a5ab3ee9f18b81b2c1e93d75fc9b9c3c
-            revision: 7bfa5d8cf82c279e86d3fca88585936ecb2071c1d5fe09cc9aec0d9fb59f01da
-            transitions: []
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T11:54:22+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T18:00:47+00:00'
-          ticket:
-            id: 523e5d97174a401ac7af93aa1eac302b9fcc0b6eb51f05dcfa3a643394fea9a8
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: a36adfdc3c66837050c05b65298ef60afc915e9613f34e7b7cff4d47f9eb4270
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: fcfcad4d7e2b1739b97acae786600d2cf8d78d84
-            code_tree: 3f886de66f82d626055d62a21d42334df5dfec62201022c64b49c391b05e4b5d
-            changes: []
-            predecessor: 8eb342a7651f06a222564d71109bec6b199f8309a5c764d0ef6afc0bd7f63726
-            revision: 6f29c5e72a25e003ee8fe18fb4e2255370ea8e910bcb1ccfd8a7bd31a0249b99
-            transitions: []
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T18:36:44+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T18:39:55+00:00'
-          ticket:
-            id: b420a0e0af4c42e0b8cdcb4f3e51f66b77190c3089293c8d90859f4a92d0f86e
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: f7180cc76102a12b37a85646c84af22d9d449e6fd1fc1c50790630dd2cb165b7
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: f111915ffe3d33d150164843b1ec91f5b4abf6e3
-            code_tree: 11b5dd6fa8a2b312ef825db0781b02dfe07cda7c0eb45ed3704441d9d5203830
-            changes: []
-            predecessor: fb169bfb94202b814bdf7abff3e210a7c7bfd8e98206698d9d0bb98b5f6daf80
-            revision: fedac678308dff3f7226812f8f010bf5186cc925d829ec370d779521f8cf2aef
-            transitions: []
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T18:58:49+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T19:00:29+00:00'
-          ticket:
-            id: e2e815a9345434972be7017670e9902eb101c818ed106a61ac07d1341c59bf77
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: 894c30a19b95007cbdbe06affede301c5e2765e61cb50ae67eb2abcf30a7310f
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: a6fc6f52aa0a00c62c25d72b5b88fe8077482490
-            code_tree: d528fac72bdaaeb25181aa957ffedd827f6b1bee47fcb22bb33429609b78d4f5
-            changes: []
-            predecessor: 72a14cddc1fe3e19b5ff8c18d367657e5965be91791badfaefd6a859ef727cbe
-            revision: 1a38e62b71e19cc8a0a797895f188a8a69a6f729338806a1f5691df99b23bab8
-            transitions: []
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T19:35:23+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T19:39:13+00:00'
-          ticket:
-            id: 40416616d769f45f256238f686ee05e86073e7bb5636a36158798e9c889287c3
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: 850be446fd2975b13a025f93b0e367beb8443c85746c145ac942cf2313a23e2c
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: 9478d0213dcce2d3b91ba9f0f0ac275b145affb8
-            code_tree: 1b4500d967a94e7549b92752cfcf34ccb3d2fb97d2e5e87fc083e13d8d027b09
-            changes: []
-            predecessor: 50588e3b423486f1b1960e2b0f3d9390e49b9f216987d0da31d10e0c668bc988
-            revision: d52bdbc5a23ca1a54f79cb507f1dd9208cff385fa97c6a0539895196d3c408d8
-            transitions: []
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T19:53:53+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T19:55:08+00:00'
-          ticket:
-            id: 7e3d4e3785633edd69d73248d351db3c8aec969134ee6c53d4641e7ae833e8c5
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: 1a9c04877cd509bda50c8ae05a954df13384c0b1ef479763f16d9cee0bdfab6f
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: 25ae5ea7b2d2bffb94672f1f981f4da9e9d571df
-            code_tree: cef6d7ee2de9b68927fce4383ebaefda2d09fb8ba26bcfda487b45f9c7601033
-            changes: []
-            predecessor: 10d0405c289687c1c0ef48cf7ce7b0e54e7625300cc27c174e6ced7d3c0fb8bb
-            revision: ec78bea564331748456f2f400705c41c53b68d6d9204be5af26dc58c39eff850
-            transitions: []
-            receipt: befbec5797802fcf7ccc06cd715723de1e9f5ba0f78bc2d9174e3a35ceef3893
-            results:
-              debug: de5bbfabece6a0c7f697b1d194f26228ee5888c985386cbafb841d34fc76312f
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T20:02:30+00:00'
-          outcome: done
-        evidence:
-          review: review-head
-          reviewer: DriverTruthHeadReview
-          findings: fix-settings,fix-ci-none,fix-leftovers,fix-backfill-test,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-26T20:03:11+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-26T20:03:11+00:00'
-          ticket:
-            id: 477ff8a02ae958a8b8b962d7cfea907bc2ad4dce9739ca8af9039ee8f1a03b7a
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-driver-truth-leftovers
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
-              followup: followup:2026-12-batch-driver-truth-leftovers
-            effect: agent
-            inputs:
-              debug: de5bbfabece6a0c7f697b1d194f26228ee5888c985386cbafb841d34fc76312f
-              followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
-            product_head: 25ae5ea7b2d2bffb94672f1f981f4da9e9d571df
-            code_tree: cef6d7ee2de9b68927fce4383ebaefda2d09fb8ba26bcfda487b45f9c7601033
-            changes: []
-            predecessor: 7c997a625f3e59b026f269e0bc6f102847f37d3a496e6d2d52a582815d4acca2
-            revision: ef070a8922a2d55c47ab2ee8590ca6fb30d5f00723f4174ecb4c0b79bec9ed00
-            transitions:
-            - predecessor: 0711a6fc9fa5963206ce05a08d04bae18229557e9f66e319f4ea24caede044e4
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-26T10:24:33+00:00'
+      emitted:
+        debug: debug/batch-driver-truth-leftovers.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-26T09:11:14+00:00'
+            ticket:
+              id: 3f362651e279d70ba34b8a0eee34b2be3410c9e77ca5da71854a536a6753580d
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
+              code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
+              changes: []
+              predecessor: f532197bfc68fccc4d3bb689006279b7c90bbd90c571d07e70d4b776c3928dc5
+              revision: eb53ec1d3d8036292869a1f35fed0e983ef90ec14c27cd9d2245d6f8dbb3ff85
+              transitions: []
+              receipt: a2cc88a447723e2ef73f5c34de9b3af965313516314f3a848a18a19067bebf88
+              results: {}
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T10:24:33+00:00'
+            outcome: done
+          evidence:
+            followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+    review:
+      state: done
+      at: '2026-12-26T20:02:30+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-26T10:24:57+00:00'
+            ticket:
+              id: 32e2888a441f5ee43eb4d9a19465a363b7dfca3117cfa145d37737bd2a9be88b
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: 22cf21ab0f62479965943cf3dbd1a4b0016660660d2d4f503e2f9579622f5039
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: 752e7808780531f0d18ce2af7a236ed10fb3b160
+              code_tree: 2dbd081fbd1c74da565cca48ecd8f8473aacfcca9fcc4ae3161979b4fc563cfc
+              changes: []
+              predecessor: dce97c829e89f8455b3a3458b3e99ef8a5ab3ee9f18b81b2c1e93d75fc9b9c3c
+              revision: 7bfa5d8cf82c279e86d3fca88585936ecb2071c1d5fe09cc9aec0d9fb59f01da
+              transitions: []
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T11:54:22+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T18:00:47+00:00'
+            ticket:
+              id: 523e5d97174a401ac7af93aa1eac302b9fcc0b6eb51f05dcfa3a643394fea9a8
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: a36adfdc3c66837050c05b65298ef60afc915e9613f34e7b7cff4d47f9eb4270
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: fcfcad4d7e2b1739b97acae786600d2cf8d78d84
+              code_tree: 3f886de66f82d626055d62a21d42334df5dfec62201022c64b49c391b05e4b5d
+              changes: []
+              predecessor: 8eb342a7651f06a222564d71109bec6b199f8309a5c764d0ef6afc0bd7f63726
+              revision: 6f29c5e72a25e003ee8fe18fb4e2255370ea8e910bcb1ccfd8a7bd31a0249b99
+              transitions: []
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T18:36:44+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T18:39:55+00:00'
+            ticket:
+              id: b420a0e0af4c42e0b8cdcb4f3e51f66b77190c3089293c8d90859f4a92d0f86e
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: f7180cc76102a12b37a85646c84af22d9d449e6fd1fc1c50790630dd2cb165b7
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: f111915ffe3d33d150164843b1ec91f5b4abf6e3
+              code_tree: 11b5dd6fa8a2b312ef825db0781b02dfe07cda7c0eb45ed3704441d9d5203830
+              changes: []
+              predecessor: fb169bfb94202b814bdf7abff3e210a7c7bfd8e98206698d9d0bb98b5f6daf80
+              revision: fedac678308dff3f7226812f8f010bf5186cc925d829ec370d779521f8cf2aef
+              transitions: []
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T18:58:49+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T19:00:29+00:00'
+            ticket:
+              id: e2e815a9345434972be7017670e9902eb101c818ed106a61ac07d1341c59bf77
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: 894c30a19b95007cbdbe06affede301c5e2765e61cb50ae67eb2abcf30a7310f
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: a6fc6f52aa0a00c62c25d72b5b88fe8077482490
+              code_tree: d528fac72bdaaeb25181aa957ffedd827f6b1bee47fcb22bb33429609b78d4f5
+              changes: []
+              predecessor: 72a14cddc1fe3e19b5ff8c18d367657e5965be91791badfaefd6a859ef727cbe
+              revision: 1a38e62b71e19cc8a0a797895f188a8a69a6f729338806a1f5691df99b23bab8
+              transitions: []
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T19:35:23+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T19:39:13+00:00'
+            ticket:
+              id: 40416616d769f45f256238f686ee05e86073e7bb5636a36158798e9c889287c3
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: 850be446fd2975b13a025f93b0e367beb8443c85746c145ac942cf2313a23e2c
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: 9478d0213dcce2d3b91ba9f0f0ac275b145affb8
+              code_tree: 1b4500d967a94e7549b92752cfcf34ccb3d2fb97d2e5e87fc083e13d8d027b09
+              changes: []
+              predecessor: 50588e3b423486f1b1960e2b0f3d9390e49b9f216987d0da31d10e0c668bc988
+              revision: d52bdbc5a23ca1a54f79cb507f1dd9208cff385fa97c6a0539895196d3c408d8
+              transitions: []
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T19:53:53+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T19:55:08+00:00'
+            ticket:
+              id: 7e3d4e3785633edd69d73248d351db3c8aec969134ee6c53d4641e7ae833e8c5
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: 1a9c04877cd509bda50c8ae05a954df13384c0b1ef479763f16d9cee0bdfab6f
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: 25ae5ea7b2d2bffb94672f1f981f4da9e9d571df
+              code_tree: cef6d7ee2de9b68927fce4383ebaefda2d09fb8ba26bcfda487b45f9c7601033
+              changes: []
+              predecessor: 10d0405c289687c1c0ef48cf7ce7b0e54e7625300cc27c174e6ced7d3c0fb8bb
+              revision: ec78bea564331748456f2f400705c41c53b68d6d9204be5af26dc58c39eff850
+              transitions: []
+              receipt: befbec5797802fcf7ccc06cd715723de1e9f5ba0f78bc2d9174e3a35ceef3893
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2268
-          harness: omp
-          session: 3e2f350b-3112-4e44-8146-85750899ff8b
-          returned: '2026-12-26T20:48:07+00:00'
-          outcome: abandoned
+                debug: de5bbfabece6a0c7f697b1d194f26228ee5888c985386cbafb841d34fc76312f
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T20:02:30+00:00'
+            outcome: done
+          evidence:
+            review: review-head
+            reviewer: DriverTruthHeadReview
+            findings: fix-settings,fix-ci-none,fix-leftovers,fix-backfill-test,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19
+    deliver:
+      state: running
+      at: '2026-12-26T20:03:11+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-26T20:03:11+00:00'
+            ticket:
+              id: 477ff8a02ae958a8b8b962d7cfea907bc2ad4dce9739ca8af9039ee8f1a03b7a
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-driver-truth-leftovers
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-driver-truth-leftovers--batch-driver-truth-leftovers
+                followup: followup:2026-12-batch-driver-truth-leftovers
+              effect: agent
+              inputs:
+                debug: de5bbfabece6a0c7f697b1d194f26228ee5888c985386cbafb841d34fc76312f
+                followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
+              product_head: 25ae5ea7b2d2bffb94672f1f981f4da9e9d571df
+              code_tree: cef6d7ee2de9b68927fce4383ebaefda2d09fb8ba26bcfda487b45f9c7601033
+              changes: []
+              predecessor: 7c997a625f3e59b026f269e0bc6f102847f37d3a496e6d2d52a582815d4acca2
+              revision: ef070a8922a2d55c47ab2ee8590ca6fb30d5f00723f4174ecb4c0b79bec9ed00
+              transitions:
+              - predecessor: 0711a6fc9fa5963206ce05a08d04bae18229557e9f66e319f4ea24caede044e4
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2268
+            harness: omp
+            session: 3e2f350b-3112-4e44-8146-85750899ff8b
+            returned: '2026-12-26T20:48:07+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -485,5 +497,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.7.9
 pr: https://github.com/derio-net/super-fr/pull/2268
