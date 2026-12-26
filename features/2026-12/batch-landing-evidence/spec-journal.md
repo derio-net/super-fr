@@ -356,3 +356,6 @@ row_kinds:
 run_gate: developer
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-landing-evidence--landing-evidence-p2 created=2026-12-26T09:30:58+00:00 -->
+### phase-split-2026-12-batch-landing-evidence--landing-evidence-p2 · decision · ask: super-fr#1885 is an ask of its own, reviewable once the baseline of #1954 exists
