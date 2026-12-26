@@ -42,7 +42,7 @@ the review was issued over when there is none.
 | R9 | A lens that a fix makes necessary is still owed: the lens set is computed again at the resolve, and a lens in it without a reviewer is refused as today. One fix check covers all lenses whose findings it names, and the checker is given the text of each of those lenses. |
 | R10 | The agent that wrote the phase, any phase executor, and an agent that was sent to write the fix can never be a checker. |
 | R11 | Every brief for a review or a fix check says, before the dispatch, who counts: a fresh agent, or also a resumed one on this harness. A whole review always needs a fresh agent, first dispatched after the review opened, on every harness. |
-| R12 | Only a first reviewer or an earlier checker of the same review may be resumed for a fix check, and only when fr sees that it did nothing between its last answer and the opening of that check, so that it cannot have written the fix. It counts only when fr reads an answer it gave after that check was opened, and that answer names that check's commits. fr offers this only on a harness for which a real recorded resume is in the test fixtures. |
+| R12 | Only a first reviewer or an earlier checker of the same review may be resumed for a fix check, and only when fr sees that from the issue of the review to the opening of that check it made no call that may have written a file, and did nothing at all after its last answer, so that it cannot have written the fix. What fr cannot tell counts as a write. It counts only when fr reads an answer it gave after that check was opened, and that answer names that check's commits. fr offers this only on a harness for which a real recorded resume is in the test fixtures. |
 | R13 | The refusals tell four cases apart and say what to do in each: this session never dispatched that agent; it was dispatched before the review and gave no new answer; it answered, but about another commit; resuming cannot be read on this harness. |
 | R14 | Finding ids are never used twice. Every review and fix-check brief gives the next free number, counted over the journal and over everything the reviewers and checkers of this unit returned, in this attempt and in abandoned ones. |
 | R15 | When a held review is abandoned or issued again, the findings its reviewers returned are kept in the journal. One is kept as fixed only when a fix check said so; any other is kept as open, whatever the driver's draft says. Nothing already recorded is changed. |
@@ -121,7 +121,8 @@ because OpenCode records a resume as another dispatch of the same child and woul
 A fresh checker must be first dispatched after the round was opened. The fix is committed before
 that, so an agent that wrote it is never fresh. A resumed one must be a first reviewer or an earlier
 checker of this attempt whose own transcript shows no activity after its last answer and before the
-round was opened. Reading a resume starts, per harness, with a transcript of a real one
+round was opened, and only read-only calls since the review was issued. Most reviewers run tests or
+scripts, so in practice most checkers are fresh, and the brief says so. Reading a resume starts, per harness, with a transcript of a real one
 captured into the fixtures; a harness without one says "fresh agent only" (R12). Hermes cannot be
 read, so R3's last sentence applies there.
 
@@ -168,7 +169,7 @@ block: `<id> | fixed | <evidence>`.
 
 | Kind | Version | Why |
 |---|---|---|
-| `run` | 14 to 15 | the `fix-check` and `fix-checked` transitions, and the answered request |
+| `run` | 14 to 15 | the transitions `fix-check`, `fix-checked` and `fix-unread` (a round whose answer can no longer be read counts, and nothing is taken as checked), and the answered request |
 | `journal` | 6 to 7 | `same-as` on a finding |
 | `record` | 14 to 15 | `same_as` on a finding item |
 
