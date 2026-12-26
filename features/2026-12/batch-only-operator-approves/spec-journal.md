@@ -363,3 +363,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-only-operator-approves--only-operator-approves-p1 created=2026-12-26T11:32:54+00:00 -->
 ### tier-2026-12-batch-only-operator-approves--only-operator-approves-p1 · decision · The approval verdict is a gate every merge relies on; a mistake lets a session approve or blocks every merge
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-only-operator-approves--only-operator-approves-p2 created=2026-12-26T11:33:11+00:00 -->
+### tier-2026-12-batch-only-operator-approves--only-operator-approves-p2 · decision · The pass rule is read by the release, the queue and the close-out; a mistake releases too early or never
