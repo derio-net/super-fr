@@ -359,3 +359,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-batch-landing-evidence--landing-evidence-p2 created=2026-12-26T09:30:58+00:00 -->
 ### phase-split-2026-12-batch-landing-evidence--landing-evidence-p2 · decision · ask: super-fr#1885 is an ask of its own, reviewable once the baseline of #1954 exists
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-batch-landing-evidence--landing-evidence-p1 created=2026-12-26T09:31:05+00:00 -->
+### tier-2026-12-batch-landing-evidence--landing-evidence-p1 · decision · Phase 1 changes which commit every automatic gate pass is judged at, a gate path both routes rely on
