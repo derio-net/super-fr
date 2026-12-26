@@ -1000,8 +1000,12 @@ steps:
             code_tree: 08a9b1374295072d342f901dbe421babd882f022b4a5db8d6a96aea2e877277f
             changes: []
             predecessor: 64ebbcbb9753dc8663f01f630df6ff8492c589dc0d2dab82b4ce273bc7e9e6ba
-            revision: 8bd6f253b1da403541bf7b736cb01626edb2e77faccdfc56cdcf2150c13b8560
-            transitions: []
+            revision: 3b65b4b1f2cd80a733b18a7fc9563217a1c95fe8d145ce50375affc2011eb8e7
+            transitions:
+            - predecessor: 8bd6f253b1da403541bf7b736cb01626edb2e77faccdfc56cdcf2150c13b8560
+              event: claim
+              results: {}
+          agent: FilmProof
           agent_type: super-fr:fr-phase-executor
           harness: omp
           tier: hard
