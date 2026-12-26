@@ -761,3 +761,8 @@ The operator asked for the fix in this PR: the lock file is opened for reading a
 ### fw-omp-batch-dispatch-resolved-2 · finding [out-of-scope] · resolves fw-omp-batch-dispatch: On omp fr sees only a reviewer dispatched alone: a task call with several tasks prints another line than _SPAWNED in run/omp_store.py reads, so their review is refused as never dispatched
 
 The operator: file a follow-up issue, leave this PR as it is.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t29-resolved-2 created=2026-12-26T06:51:11+00:00 state=open resolves=fw-lens-t29 out_of_scope=true answered_by=operator -->
+### fw-lens-t29-resolved-2 · finding [out-of-scope] · resolves fw-lens-t29: No command test checks that gate backfill --yes obeys forge.comments: off
+
+The operator's standing answer (fw-later-out-findings), not a question of its own: a later lens finding outside this change goes to a follow-up issue.
