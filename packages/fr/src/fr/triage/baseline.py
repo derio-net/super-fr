@@ -19,6 +19,7 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from fr.artifacts import paths
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.view import ArtifactView
 from fr.ghclient import HeadChange, UnsupportedForgeOperation
 from fr.placement.pushlog import At, PushLog, PushLogReadError
@@ -27,7 +28,7 @@ from fr.triage.gitseam import Checkout, repo_of_url
 from fr.triage.model import BaselineRecord
 from fr.triage.timestamps import parse_aware
 
-RETIRED_MATRIX = "docs/acceptance/matrix.yaml"
+RETIRED_MATRIX = repo_rel("acceptance", "matrix.yaml")
 """The single acceptance matrix file of before the fragments: a ledger no longer reads it."""
 
 
@@ -179,7 +180,9 @@ def _read_at(
                 return Cannot(f"no feature owned branch {pr.branch} at {commit[:12]}", True)
         docs = [d for _, d in read_cursors(checkout, commit, branch=pr.branch, view=view,
                                            landed=commit)]  # fmt: skip
-        retired = view.placement == paths.REPO and checkout.show(commit, RETIRED_MATRIX) is not None
+        retired = view.placement == paths.REPO and (
+            view.show("acceptance", "matrix.yaml", branch=pr.branch, commit=commit) is not None
+        )
     except (SettingsError, TriageError) as exc:
         return Cannot(f"what was there at {commit[:12]} cannot be read ({exc})", False)
     if retired:

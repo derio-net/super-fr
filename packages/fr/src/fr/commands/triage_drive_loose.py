@@ -72,7 +72,8 @@ def _read(
         )
         return None
     checkout, tip, texts = got
-    pr = next(p for p in facts.gated_prs if (p.repo, p.number) == (repo, loose.number))
+    pr = facts.find_pr(repo, loose.number)
+    assert pr is not None  # `loose_prs` took it from the collected gated PRs
     try:
         landing = driver._landing(facts, judgements, checkout, pr)
         if isinstance(landing, Unknown):

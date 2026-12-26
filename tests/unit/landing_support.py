@@ -108,8 +108,12 @@ def merged_pr(number: int, branch: str, merged_at: str | None, repo: str = "t/t"
                        merged_at=merged_at, labels=["gate:tester"], cross_repo=False)  # fmt: skip
 
 
-def facts_of(*prs: PullRequest, unread: tuple[str, ...] = ()) -> Any:
+def facts_of(*prs: Any, unread: tuple[str, ...] = ()) -> Any:
+    """The facts a landing read asks: the collected PRs (`collected_prs`, `find_pr`) and which
+    repos' gated lists were not read."""
     return SimpleNamespace(
-        gated_prs=list(prs), skipped=[], warnings=[],
+        collected_prs=lambda repo=None: list(prs),
+        find_pr=lambda repo, n: next((p for p in prs if (p.repo, p.number) == (repo, n)), None),
+        skipped=[], warnings=[],
         gated_unread=[SimpleNamespace(repo=r, why="cut") for r in unread],
     )  # fmt: skip

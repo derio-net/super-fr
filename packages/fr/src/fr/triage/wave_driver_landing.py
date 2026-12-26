@@ -101,7 +101,11 @@ class LandingMixin(DriverState):
         unread = {s.repo for s in facts.skipped} | {u.repo for u in facts.gated_unread}
         unread |= {w.target for w in facts.warnings if w.source == "gated-prs"}
         unread |= set(self._unread)
-        held = {(p.repo, p.number) for p in facts.gated_prs if gate_held(p.labels)}
+        held = {
+            (p.repo, p.number)
+            for p in facts.collected_prs()
+            if p.state == "MERGED" and gate_held(p.labels)
+        }
         kept = [b for b in judgements.baselines if (b.repo, b.pr) in held or b.repo in unread]
         new = [r for k, r in sorted(self._found_baselines.items()) if k in held or k[0] in unread]
         if kept + new == list(judgements.baselines):

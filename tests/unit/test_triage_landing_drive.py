@@ -19,6 +19,7 @@ from fr.triage.ledger import LedgerRead
 from fr.triage.model import BaselineRecord, load_judgements
 from fr.triage.wave_driver_landing import LandingMixin
 
+from tests.unit.landing_support import facts_of
 from tests.unit.test_triage_batch_drive_cmd import REPO, _drive, _lines
 from tests.unit.test_triage_drive_loose import LOOSE, WALKED, _loose, lworld_fixture
 from tests.unit.test_triage_exit_gates_drive import (
@@ -162,15 +163,14 @@ def _record(pr: int, repo: str = REPO) -> BaselineRecord:
 
 
 def _gated_pr(pr: int, labels: list[str], repo: str = REPO) -> Any:
-    return SimpleNamespace(repo=repo, number=pr, labels=labels)
+    return SimpleNamespace(repo=repo, number=pr, labels=labels, state="MERGED")
 
 
 def test_a_record_goes_once_its_pr_holds_no_gate_and_stays_while_its_repo_was_not_read() -> None:
     driver = _Driver()
     other = "example-org/other"
-    facts = SimpleNamespace(
-        skipped=[], warnings=[], gated_unread=[SimpleNamespace(repo=other)],
-        gated_prs=[_gated_pr(1, ["gate:tester"]), _gated_pr(2, ["gate:tester-passed"])],
+    facts = facts_of(
+        _gated_pr(1, ["gate:tester"]), _gated_pr(2, ["gate:tester-passed"]), unread=(other,),
     )  # fmt: skip
     kept = [_record(1), _record(2), _record(3, other)]
     driver._found_baselines[REPO, 4] = _record(4)  # a PR the facts no longer hold gated
@@ -183,8 +183,7 @@ def test_a_record_goes_once_its_pr_holds_no_gate_and_stays_while_its_repo_was_no
 
 def test_nothing_is_written_when_nothing_changed() -> None:
     driver = _Driver()
-    facts = SimpleNamespace(skipped=[], warnings=[], gated_unread=[],
-                            gated_prs=[_gated_pr(1, ["gate:tester"])])  # fmt: skip
+    facts = facts_of(_gated_pr(1, ["gate:tester"]))
 
     driver._keep_baselines(facts, SimpleNamespace(baselines=[_record(1)]))  # type: ignore[arg-type]
 
