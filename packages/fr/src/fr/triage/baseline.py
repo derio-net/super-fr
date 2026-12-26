@@ -12,10 +12,10 @@ Pure of the CLI: no `typer`, no `fr.commands`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 from fr.artifacts import paths
@@ -27,6 +27,10 @@ from fr.settings import SettingsError
 from fr.triage.gitseam import Checkout, repo_of_url
 from fr.triage.model import BaselineRecord
 from fr.triage.timestamps import parse_aware
+
+if TYPE_CHECKING:
+    from fr.acceptance.model import Walk
+    from fr.journal.model import JournalEntry
 
 RETIRED_MATRIX = repo_rel("acceptance", "matrix.yaml")
 """The single acceptance matrix file of before the fragments: a ledger no longer reads it."""
@@ -294,3 +298,118 @@ def find_baseline(
         return Unknown(read.why, kept_reason, runs=read.runs)
     feature, run = read
     return Baseline(record(commit, feature, run), pr.branch)
+
+
+# --- what the baseline holds already (R7) ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """What a landing baseline holds already, which an automatic pass counts for nothing (spec
+    2026-12-batch-landing-evidence R7): each row's walks, from every acceptance fragment; the ids
+    of the run's spec-journal entries, but not the latest entry of a Test Plan step that is still
+    owed there, so a later record that settles it counts; and the ids of its plan-journal
+    entries, which hold the ops' evidence."""
+
+    walks: Mapping[str, frozenset[Walk]]
+    outcomes: frozenset[str]
+    op_entries: frozenset[str]
+
+
+def landed_evidence(
+    checkout: Checkout,
+    view: ArtifactView,
+    baseline: Baseline,
+    *,
+    branch: str,
+    spec: str | None,
+    plan: str | None,
+) -> Evidence:
+    """What *baseline*'s commit holds already for the run on *branch*, whose spec is *spec* and
+    whose plan directory is *plan* (repo-relative, None when it has none). Under quiet and
+    stealth: the walks of every feature's fragments at that commit, `after-merge/` included,
+    and the run's journals in its feature's own root and its `after-merge/`. Under `repo`: the
+    same at the merge commit. A fragment or journal that cannot be read there is a
+    `TriageError`, never an empty set; the one exception is a fragment in an `after-merge/`,
+    which the fold skips too (`fr.acceptance.walks.view_walks`)."""
+    from fr.acceptance.model import AcceptanceError
+    from fr.acceptance.walks import fragment_walks, view_walks
+    from fr.archive import spec_slug_of
+    from fr.ops.holds import effective_step_entries, fold_step_outcomes
+    from fr.triage.errors import TriageError
+    from fr.triage.runview import triage_errors
+
+    commit = baseline.commit
+    with triage_errors():
+        try:
+            if view.placement == paths.REPO:
+                walks = fragment_walks(_repo_fragments(checkout, commit))
+            else:
+                walks = view_walks(replace(view, ref=commit))
+        except AcceptanceError as exc:
+            raise TriageError(
+                f"the acceptance fragments at {commit[:12]} cannot be read ({exc}); a walk "
+                "there cannot be told apart from one recorded after the landing"
+            ) from exc
+        told = _journal_at(
+            view, baseline, branch, "spec", spec_slug_of(Path(spec)) if spec else None
+        )
+        ops = _journal_at(view, baseline, branch, "plan", Path(plan).name if plan else None)
+    latest = effective_step_entries(told)
+    kinds = fold_step_outcomes(told)
+    owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
+    return Evidence(
+        {r: frozenset(w) for r, w in walks.items()},
+        frozenset(e.id for e in told if e.id not in owed),
+        frozenset(e.id for e in ops),
+    )
+
+
+def _repo_fragments(checkout: Checkout, commit: str) -> list[tuple[str, str]]:
+    """`(path, text)` of every acceptance fragment of a `repo` checkout at *commit*."""
+    from fr.artifacts.layout import repo_rels
+
+    out: list[tuple[str, str]] = []
+    for folder in repo_rels("acceptance-fragment"):
+        for name in checkout.list_dir(commit, folder):
+            if name.endswith(".yaml") and (text := checkout.show(commit, f"{folder}/{name}")):
+                out.append((f"{folder}/{name}", text))
+    return out
+
+
+def _journal_at(
+    view: ArtifactView, baseline: Baseline, branch: str, scope: str, slug: str | None
+) -> list[JournalEntry]:
+    """The entries of the run's *scope* journal at *baseline*'s commit, live and archived, then
+    what its feature recorded after its merge (none under `repo`)."""
+    import tempfile
+
+    from fr.journal.model import JournalParseError, journal_kinds, journal_read_rels, parse_journal
+    from fr.placement.view import PlacementView
+    from fr.triage.errors import TriageError
+
+    if slug is None:
+        return []
+    commit = baseline.commit
+    rels = [r.as_posix() for r in journal_read_rels(scope, slug)]  # type: ignore[arg-type]
+    own = (
+        view.of_feature(baseline.feature)
+        if isinstance(view, PlacementView) and baseline.feature
+        else view
+    )
+    with tempfile.TemporaryDirectory(prefix="fr-landed-") as tmp:
+        own.snapshot(rels, Path(tmp), branch=branch, commit=commit)
+        texts = [(r, (Path(tmp) / r).read_text()) for r in rels if (Path(tmp) / r).is_file()]
+    if baseline.feature:
+        kind = journal_kinds(scope)[0]
+        texts += view.ledger(kind, feature=baseline.feature, commit=commit).items()
+    entries: list[JournalEntry] = []
+    for where, text in texts:
+        try:
+            entries += parse_journal(text)
+        except JournalParseError as exc:
+            raise TriageError(
+                f"the {scope} journal {where} at {commit[:12]} cannot be read ({exc}); what it "
+                "held at the landing cannot be told apart from what came after"
+            ) from exc
+    return entries
