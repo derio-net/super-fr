@@ -27,6 +27,7 @@ __all__ = [
     "marker_qids",
     "parse_qualified_id",
     "qualified_id",
+    "reopen_command",
 ]
 
 Kind = Literal["phase", "lens"]
@@ -52,6 +53,14 @@ def reserved_marker_id(fid: str) -> bool:
     """A marker id, or a `<marker>-<k>` form of one: written only by
     `fr.run.leftovers.generate`, never through the record engine."""
     return any(names_id(fid, marker) for marker in LEFTOVERS_MARKERS.values())
+
+
+def exit_record_id(fid: str) -> bool:
+    """An id `fr.verification.baseline` reads the run's exit from: `exit-baseline`, which fr
+    writes when the spec review resolves, or `exit-change-<n>`, which `fr verification set`
+    writes. Reserved for an entry of any kind: one that holds the id keeps fr from writing
+    its own."""
+    return fid == "exit-baseline" or fid.startswith("exit-change-")
 
 
 def phase_digest(text: str) -> str:
@@ -189,9 +198,9 @@ def reopen_id(fid: str, entries: list[JournalEntry]) -> str:
     return f"{fid}-reopen-{max(taken, default=0) + 1}"
 
 
-def _reopen_command(
-    scope: str, slug: str, entry: JournalEntry | None, fid: str, entries: list[JournalEntry]
-) -> str:
+def reopen_command(scope: str, slug: str, fid: str, entries: list[JournalEntry]) -> str:
+    """The whole command that reopens finding `fid` of that journal."""
+    entry = next((e for e in entries if e.id == fid and e.resolves is None), None)
     where = ""
     if scope == "plan":
         where = f" --phase {entry.phase}" if entry and entry.phase is not None else " --global"
@@ -217,7 +226,7 @@ def leftover_lines(
         title = f" — {entry.title}" if entry is not None else ""
         lines.append(f"{qualified_id(scope, slug, fid)}{title}")
         lines.append(
-            f"    fix it: {_reopen_command(scope, slug, entry, fid, entries)}; "
+            f"    fix it: {reopen_command(scope, slug, fid, entries)}; "
             "fix it in this change; then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state fixed "
             '--note "<the evidence>"'
@@ -225,6 +234,7 @@ def leftover_lines(
         lines.append(
             "    or let it stand: ask the operator, then "
             f"fr journal resolve --scope {scope} --slug {slug} --id {fid} --state out-of-scope "
-            '--answered-by operator --note "<the operator\'s answer>"'
+            '--answered-by operator --note "<the operator\'s answer>" '
+            "(it needs a session fr can read; without one, fix it)"
         )
     return lines

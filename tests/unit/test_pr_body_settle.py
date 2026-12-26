@@ -88,7 +88,7 @@ def test_deliver_refuses_a_malformed_override_and_keeps_the_cursor(
     spec.write_text(spec.read_text() + "\n## Verification\n\nsettle.ci: report\n")
     commit_all(root, "bad override")
     reissue(root)  # the spec changed under the open deliver (spec 2026-12-batch-workflow-solo §C)
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     cursor = root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml"
     before = cursor.read_bytes()
 

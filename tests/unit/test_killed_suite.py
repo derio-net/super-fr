@@ -237,14 +237,14 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         f"bringing up nodes...\n{DOTS} [100%]\n{SUMMARY}",
         f"{DOTS} [100%]\n===== 72 passed in 1.02s =====\nexit=0\n",
         f"{DOTS} [100%]\nexit=0\n",
-        "ok  \texample.org/pkg\t0.012s\n",
+        "ok  \texample.org/pkg\t0.012s\nexit=0\n",
         "....\n------\nRan 4 tests in 0.001s\n\nOK\n",
         "bringing up nodes...\n\x1b[32m.\x1b[0m\x1b[32m.\x1b[0m [100%]\n"
         "\x1b[32m\x1b[1m2 passed\x1b[0m\x1b[32m in 0.51s\x1b[0m\n",
         f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n{HEADER}\ntest_inner.py F [100%]\n"
         f"==== 1 failed in 0.01s ====\n{HEADER}\n==== 1 passed in 0.02s ====\n"
         "==== 1 passed in 0.13s ====\n",
-        "[ 50%] Building CXX object\n[100%] Built target tests\n",
+        "[ 50%] Building CXX object\n[100%] Built target tests\nexit=0\n",
         f"{HEADER}\n==== 1 passed in 0.1s ====\n{HEADER}\n==== 70 passed, 1 xfailed in 3.1s ====\n",
         "PASSED test_x - asserted 'replacing crashed worker gw1'\n72 passed in 1.02s\n",
         f"{HEADER}\n==== 1/2 tests collected (1 deselected) in 0.01s ====\n"
@@ -252,7 +252,7 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
         "..Traceback (most recent call last):\nValueError: expected\n..\n"
         "------\nRan 4 tests in 0.001s\n\nOK\n",
         f"{DOTS} [ 88%]\n.....-y.u. [100%]\n\nexit=0\n",
-        "all tests are fine\n----------\n",
+        "all tests are fine\n----------\nexit=0\n",
         "." * 200_000 + "\n200000 passed in 90.00s\n",  # hours, if a pattern turns quadratic
     ],
     ids=[
@@ -274,6 +274,170 @@ def test_a_log_of_a_run_that_did_not_finish_is_refused(tmp_path: Path, text: str
     ],
 )
 def test_a_finished_log_is_read(tmp_path: Path, text: str) -> None:
+    (tmp_path / "suite.log").write_text(text)
+
+    assert read_suite_log("deliver", "suite.log", tmp_path)[1] == text.encode()
+
+
+# --- super-fr#1574 (R5): a finished log counts only when it shows a pass -------------
+#
+# pytest 9.0.3 and Python 3.14's unittest wrote the logs marked "captured" (host paths
+# redacted); the others are what each runner prints, written out.
+
+UNITTEST_FAIL = (
+    "F\n" + "=" * 70 + "\nFAIL: test_a (test_bad.T.test_a)\n" + "-" * 70 + "\n"
+    'Traceback (most recent call last):\n  File "test_bad.py", line 3, in test_a\n'
+    "AssertionError: 1 != 2\n\n" + "-" * 70 + "\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n"
+)
+FAILING_RUN = f"{DOTS}F [100%]\n==== 1 failed, 72 passed in 1.02s ====\n"
+FAILING_RUN_WITH_SECTION = (
+    f"{HEADER}\ntest_a.py F [100%]\n==== FAILURES ====\n____ test_a ____\n\n"
+    "    def test_a(): assert 0\nE   assert 0\n\ntest_a.py:1: AssertionError\n"
+)
+PASSING_RUN = f"{HEADER}\ntest_a.py . [100%]\n==== 1 passed in 0.01s ====\n"
+PASSING_RUN_RA = (
+    f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n____ test_a ____\n"
+    "---- Captured stdout call ----\nhello\n==== short test summary info ====\n"
+    "PASSED test_a.py::test_a\n==== 1 passed in 0.01s ====\n"
+)
+
+NO_PASS = {
+    "collect-only": (  # captured
+        f"{HEADER}\ncollected 3 items\n\n<Dir p>\n  <Module test_a.py>\n"
+        "    <Function test_one>\n\n==== 3 tests collected in 0.01s ====\n"
+    ),
+    "collect-only-q": (  # captured
+        "test_a.py::test_one\ntest_a.py::test_skip\n\n3 tests collected in 0.00s\n"
+    ),
+    "no-tests-ran": f"{HEADER}\ncollected 0 items\n\n==== no tests ran in 0.01s ====\n",
+    "only-skipped": "s [100%]\n1 skipped, 2 deselected in 0.00s\n",  # captured
+    "only-deselected": "\n3 deselected in 0.00s\n",  # captured
+    "only-xfailed": "x [100%]\n2 deselected, 1 xfailed in 0.01s\n",  # captured
+    "unittest-ran-0": f"\n{'-' * 70}\nRan 0 tests in 0.000s\n\nOK\n",
+    "unittest-all-skipped": (  # captured
+        f"sssss\n{'-' * 70}\nRan 5 tests in 0.000s\n\nOK (skipped=5)\n"
+    ),
+    "unittest-no-tests-ran": f"\n{'-' * 70}\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n",  # captured
+    "unittest-failed": UNITTEST_FAIL,  # captured
+    "unittest-failed-then-passed": (
+        UNITTEST_FAIL + f"....\n{'-' * 70}\nRan 4 tests in 0.001s\n\nOK\n"
+    ),
+    "passed-then-collected": PASSING_RUN + "\n3 tests collected in 0.00s\n",
+    "passed-then-no-tests-ran": PASSING_RUN + "\nno tests ran in 0.00s\n",
+    "an-error": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n",
+    "an-error-then-passed": f"{DOTS}E [100%]\n69 passed, 1 error in 1.02s\n" + PASSING_RUN,
+    # cut off inside the report, then a run with no header: only the heading tells
+    "errors-heading-then-passed": (
+        f"{HEADER}\ntest_a.py E [100%]\n==== ERRORS ====\n. [100%]\n1 passed in 0.01s\n"
+    ),
+    "failures-heading-then-passed": (
+        f"{HEADER}\ntest_a.py F [100%]\n==== FAILURES ====\n. [100%]\n1 passed in 0.01s\n"
+    ),
+    "ra-passed-then-q-failed": (PASSING_RUN_RA + f"F{DOTS} [100%]\n1 failed, 72 passed in 0.02s\n"),
+    "failed-then-passed": FAILING_RUN + PASSING_RUN,
+    "ra-passed-then-failed-then-passed": (
+        PASSING_RUN_RA + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n" + PASSING_RUN
+    ),
+    "ra-no-tb-failed-then-passed": (  # captured: --tb=no prints no PASSES section
+        f"{HEADER}\ntest_a.py F [100%]\n\n==== short test summary info ====\n"
+        "FAILED test_a.py::test_a - assert 0\n==== 1 failed in 0.01s ====\n" + PASSING_RUN
+    ),
+    "failures-section-then-passed": (
+        FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n" + PASSING_RUN
+    ),
+}
+
+
+@pytest.mark.parametrize("text", NO_PASS.values(), ids=NO_PASS)
+@pytest.mark.parametrize("end", ["", "exit=0\n"], ids=["bare", "exit-0"])
+def test_a_finished_log_that_shows_no_pass_is_refused(tmp_path: Path, text: str, end: str) -> None:
+    (tmp_path / "suite.log").write_text(text + end)
+
+    with pytest.raises(RunRefusal):
+        read_suite_log("deliver", "suite.log", tmp_path)
+
+
+def test_a_failed_run_is_refused_with_its_count(tmp_path: Path) -> None:
+    """The report heading comes first, but the summary says how many failed."""
+    log = FAILING_RUN_WITH_SECTION + "==== 1 failed, 72 passed in 1.02s ====\n"
+    (tmp_path / "suite.log").write_text(log + PASSING_RUN)
+
+    with pytest.raises(RunRefusal, match="1 failed, 72 passed"):
+        read_suite_log("deliver", "suite.log", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ok  \texample.org/pkg\t0.012s\n",
+        "the build is green\n",
+        f"{'-' * 70}\nRan 5 tests in 0.1s\n\nPASSED (successes=5)\n",
+    ],
+    ids=["go", "plain-text", "twisted"],
+)
+def test_a_log_with_no_summary_and_no_exit_0_is_refused_naming_the_form(
+    tmp_path: Path, text: str
+) -> None:
+    (tmp_path / "suite.log").write_text(text)
+
+    with pytest.raises(RunRefusal) as refused:
+        read_suite_log("deliver", "suite.log", tmp_path)
+
+    shown = " ".join(" ".join(s.text for s in refused.value.lines).split())
+    assert SUITE_FORM in shown
+
+
+PASSES = {
+    "unittest-ok": f"....\n{'-' * 70}\nRan 4 tests in 0.001s\n\nOK\n",
+    "unittest-ok-skipped": (  # captured
+        f"....s\n{'-' * 70}\nRan 5 tests in 0.000s\n\nOK (skipped=1)\n"
+    ),
+    "django": (
+        "Creating test database for alias 'default'...\n....\n"
+        f"{'-' * 70}\nRan 4 tests in 0.020s\n\nOK\nDestroying test database for alias "
+        "'default'...\n"
+    ),
+    "trial": f"{'-' * 70}\nRan 5 tests in 0.1s\n\nPASSED (successes=5)\nexit=0\n",
+    "go": "ok  \texample.org/pkg\t0.012s\nexit=0\n",
+    "cargo": "running 3 tests\n...\ntest result: ok. 3 passed; 0 failed; 0 ignored\nexit=0\n",
+    "jest": "PASS  src/a.test.js\nTests:       3 passed, 3 total\nexit=0\n",
+    "collected-then-passed": "\n3 tests collected in 0.00s\n" + PASSING_RUN,
+    "quoted-failing-log": (
+        f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n____ test_a ____\n"
+        "---- Captured stdout call ----\n"
+        + FAILING_RUN_WITH_SECTION
+        + "==== 1 failed in 0.01s ====\n==== 1 passed in 0.13s ====\n"
+    ),
+    "two-quoted-failing-logs": (
+        f"{HEADER}\ntest_a.py .. [100%]\n==== PASSES ====\n"
+        + 2 * ("____ test_x ____\n" + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n")
+        + "==== short test summary info ====\nPASSED test_a.py::test_a\n==== 2 passed in 0.13s ===="
+        "\nexit=0\n"
+    ),
+    "one-test-quotes-two-failing-logs": (
+        f"{HEADER}\ntest_a.py . [100%]\n==== PASSES ====\n____ test_a ____\n"
+        "---- Captured stdout call ----\n"
+        + 2
+        * (
+            f"{HEADER}\ntest_i.py F [100%]\n==== FAILURES ====\nE   assert 0\n"
+            "==== 1 failed in 0.01s ====\n"
+        )
+        + "==== 1 passed in 0.13s ====\nexit=0\n"
+    ),
+    "quoted-q-run-then-quoted-failing-log": (
+        f"{HEADER}\ntest_a.py .. [100%]\n==== PASSES ====\n____ test_q ____\n"
+        "---- Captured stdout call ----\nF [100%]\n1 failed in 0.01s\n____ test_h ____\n"
+        "---- Captured stdout call ----\n"
+        + FAILING_RUN_WITH_SECTION
+        + "==== 1 failed in 0.01s ====\n==== 2 passed in 0.13s ====\nexit=0\n"
+    ),
+    "a-linters-zero-errors": "0 errors, 0 warnings in 1.2s\n" + PASSING_RUN,
+    "two-ra-runs": PASSING_RUN_RA + PASSING_RUN_RA,
+}
+
+
+@pytest.mark.parametrize("text", PASSES.values(), ids=PASSES)
+def test_a_finished_log_that_shows_a_pass_is_read(tmp_path: Path, text: str) -> None:
     (tmp_path / "suite.log").write_text(text)
 
     assert read_suite_log("deliver", "suite.log", tmp_path)[1] == text.encode()

@@ -149,7 +149,8 @@ def deliver_exit_guard(repo_root: Path, state: RunState) -> None:
                     "resolved, and no operator-answered `fr verification set` covers it: "
                     + "; ".join(lowered)
                     + ". Restore it, or have the operator answer it with `fr verification set "
-                    "... --answered-by operator`",
+                    "... --answered-by operator` (it needs a session fr can read; without one, "
+                    "restore it)",
                     markup=False,
                     soft_wrap=True,
                 ),

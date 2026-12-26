@@ -3,7 +3,9 @@
 # OpenCode 2's store (`session_v2` / `session_message`) and refuses a 1.x session
 # by name (spec 2026-10-20-opencode-2-support R13, R14). The store is the
 # committed fixture tests/fixtures/opencode/two-sessions.db (built, shape captured
-# live, identity redacted), copied so nothing writes the committed file.
+# live, identity redacted), copied to OpenCode's own place under the scenario's HOME so
+# nothing writes the committed file. No FR_OPENCODE_DB: the operator gate reads an answer only
+# from the harness's own store.
 #   fr usage collect/report, a 2.x session  -> its dollars, model and tool calls
 #   fr usage report, a 1.x-only session     -> unavailable, naming 1.x and the upgrade
 #   fr run advance on an operator gate      -> 2.x: observed (no notice);
@@ -15,10 +17,11 @@ branch=feat/opencode-store
 
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
-export HOME="$world/home" FR_HARNESS=opencode FR_OPENCODE_DB="$world/opencode.db"
-mkdir -p "$HOME"
-unset FR_OPENCODE_SESSION_ID OPENCODE_SESSION_ID CLAUDE_CODE_SESSION_ID
-cp "$here/../fixtures/opencode/two-sessions.db" "$FR_OPENCODE_DB" || fail "copy the store"
+export HOME="$world/home" FR_HARNESS=opencode
+store="$HOME/.local/share/opencode/opencode.db"
+mkdir -p "$(dirname "$store")"
+unset FR_OPENCODE_SESSION_ID OPENCODE_SESSION_ID CLAUDE_CODE_SESSION_ID FR_OPENCODE_DB XDG_DATA_HOME
+cp "$here/../fixtures/opencode/two-sessions.db" "$store" || fail "copy the store"
 
 # --- usage: one adapter, both answers -----------------------------------------
 run_fr out usage collect --harness opencode --session ses_v2demo --session ses_v1only

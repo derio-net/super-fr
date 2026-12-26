@@ -455,7 +455,7 @@ surfaces:
 
   - id: out-of-scope-operator-guard
     kind: interaction
-    summary: A finding resolved `out-of-scope` may be moved to `fixed` only by the operator — the `fixed` record must carry `answered_by=operator`, else `fr journal check` and the review-phase findings gate report an unauthorized fix (the rule is in the journal fold, so it holds on every harness and for both `fr journal resolve` and `fr journal add --resolves`). What differs is the CLAIM. On claude-code `--answered-by operator` is verified against the session transcript — no answered question since the out-of-scope record, and the write is refused; an unreadable transcript records it with a warning (spec 2026-09-24 §A).
+    summary: A finding resolved `out-of-scope` may be moved to `fixed` only by the operator — the `fixed` record must carry `answered_by=operator`, else `fr journal check` and the review-phase findings gate report an unauthorized fix (the rule is in the journal fold, so it holds on every harness and for both `fr journal resolve` and `fr journal add --resolves`). What differs is the CLAIM. On claude-code `--answered-by operator` is verified against the session transcript — no answered question since the out-of-scope record, and the write is refused (spec 2026-09-24 §A). Where fr cannot read the session, a resolution claimed as the operator's is refused on every harness (spec 2026-12-batch-session-evidence R3), and a set FR_TRANSCRIPT_ROOT, FR_OPENCODE_DB or FR_OMP_SESSIONS_DIR refuses it too (R1).
     harnesses:
       claude-code:
         state: enforced
@@ -477,10 +477,10 @@ surfaces:
           accepted with one; the round reader:
           tests/unit/test_run_observed_opencode.py); until the post-merge row
           `opencode-observe-take10-rerun` runs live it stays `partial`, and an
-          unreadable store records the claim as stated
+          unreadable store refuses the claim
       hermes:
         state: advisory
-        scope_note: delegate_task has no operator-question primitive — `--answered-by operator` is recorded as stated; the fold still refuses a fix that does not carry it
+        scope_note: delegate_task has no operator-question primitive, so fr cannot read the operator's answer and refuses `--answered-by operator` on a resolution; the fold still refuses a fix that does not carry it
       omp:
         state: partial
         scope_note: >-
@@ -492,8 +492,9 @@ surfaces:
           values, so a pre-checked `Approve <id>` never approves), and a declined one was not
           captured. A user-attributed message after the decision
           opened counts as an answered round only while no `ask` was answered, and carries no
-          question text. An unreadable store is advisory. Whether extension-sent messages or
-          skill expansions are attributed `user` was not captured.
+          question text. An unreadable store refuses a resolution claimed as the operator's.
+          Whether extension-sent messages or skill expansions are attributed `user` was not
+          captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 

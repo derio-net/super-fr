@@ -223,7 +223,7 @@ def _fresh_suite_log(root: Path) -> str:
     sandboxed in tests, so fr takes the unobservable path: fresh, recorded,
     and said to be unverified."""
     log = root / "suite.log"
-    log.write_text("n passed\n")
+    log.write_text("1 passed in 0.01s\n")
     return "suite.log"
 
 

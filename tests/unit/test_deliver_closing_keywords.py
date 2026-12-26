@@ -665,7 +665,7 @@ def _really_held(tmp_path: Path, row_id: str) -> Path:
     # The origin moved under the open deliver: a new attempt pins the repository it
     # delivers to (spec 2026-12-batch-workflow-solo §C), and the suite runs after it opens.
     reissue(root)
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     return root
 
 

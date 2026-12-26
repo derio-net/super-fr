@@ -66,7 +66,7 @@ fr journal add --scope epic --slug "$slug" --kind decision \
 
 fr checks only for an answered question since the latest disk entry. Verify yourself that it matches. On refusal keep the Q and stop.
 **When fr cannot read answers**, keep the Q too. Hermes never can: record the exchange there as a `discovery`, without `--answered-by`.
-Elsewhere an `advisory` or `recorded unverified` notice comes with an entry that already says `decided_by=operator`. As a `decision-orphan` it fails
+Elsewhere a `recorded unverified` notice comes with an entry that says `decided_by=operator` and that fr could not verify it. As a `decision-orphan` it fails
 every check, `--ready` and quiet/stealth save until superseded. Never clear that by adding its D row: append a `discovery` with its id and the notice,
 then ask again in a session fr can read and supersede it. Never invent headers, reattribute an entry or use an unrelated answer.
 Only after a verified match point the D row to the entry, remove the resolved Q and save. These writes are not atomic.

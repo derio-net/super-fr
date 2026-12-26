@@ -11,7 +11,6 @@ guard.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +41,7 @@ __all__ = [
 ]
 
 BASELINE_ID = "exit-baseline"
-_BLOCK = re.compile(r"```yaml\n(.*?)```", re.DOTALL)
+_FENCE = "```yaml\n"
 
 
 class _HasExit(Protocol):
@@ -125,11 +124,13 @@ def change_block(*, answered_by: str | None, lowered: Iterable[Lowering]) -> str
 
 
 def _block(body: str) -> dict[str, Any] | None:
-    m = _BLOCK.search(body)
-    if m is None:
+    """fr's own block: the LAST one. fr appends it, after a reason that may hold another."""
+    _, fence, rest = body.rpartition(_FENCE)
+    block, end, _ = rest.partition("```")
+    if not fence or not end:
         return None
     try:
-        data = yaml.safe_load(m.group(1))
+        data = yaml.safe_load(block)
     except yaml.YAMLError:
         return None
     return data if isinstance(data, dict) else None

@@ -66,7 +66,7 @@ def _at_deliver(tmp_path: Path, *, phase_log: bool = False) -> Path:
     evidence = None
     if phase_log:
         log = tmp_path / "phase.log"  # outside the checkout: never a code path
-        log.write_text("1 passed\n")
+        log.write_text("1 passed in 1.00s\n")
         evidence = {"tests": str(log)}
     impl = implement_record(evidence=evidence)
     step = ["run", "resolve", RUN, "--step"]
@@ -87,7 +87,7 @@ def _at_deliver(tmp_path: Path, *, phase_log: bool = False) -> Path:
     commit_all(root, "at deliver")
     keep_suite_log_out(root)
     if not phase_log:
-        (root / "suite.log").write_text("n passed\n")
+        (root / "suite.log").write_text("1 passed in 0.01s\n")
     return root
 
 
@@ -754,7 +754,9 @@ def test_a_fresh_log_older_than_a_committed_code_change_is_refused(
     commit_all(root, "test: after the suite ran")
     reissue(root)  # a code change under the open deliver
     log = root / "suite.log"
-    log.write_text("n passed\n")  # after the unit opened, so only its age to the code counts
+    log.write_text(
+        "1 passed in 0.01s\n"
+    )  # after the unit opened, so only its age to the code counts
     later = log.stat().st_mtime + 5
     os.utime(root / TEST, (later, later))
 
@@ -779,7 +781,7 @@ def test_a_fresh_log_written_after_the_last_code_change_is_accepted(
     commit_all(root, "test: before the suite ran")
     reissue(root)  # a code change under the open deliver
     log = root / "suite.log"
-    log.write_text("n passed\n")
+    log.write_text("1 passed in 0.01s\n")
     later = (root / TEST).stat().st_mtime + 5
     os.utime(log, (later, later))
 
