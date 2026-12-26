@@ -717,7 +717,7 @@ def test_a_landing_that_cannot_make_the_combination_again_waits_and_halts_nothin
     lines = d.one_pass()
     assert d.w.main() == base and d.events(QueueHaltEvent) == []
     assert d.events(QueueTrainEndEvent) == []
-    assert any("disk full" in line and "next pass" in line for line in lines)
+    assert any("disk full" in line and "later pass" in line for line in lines)
     assert set(lines) <= d.executor.quiet  # review d-r4: such a pass has not acted
     assert d.executor.cut_short
     monkeypatch.setattr(Checkout, "add_worktree", real)

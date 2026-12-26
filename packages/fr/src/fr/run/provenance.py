@@ -229,11 +229,23 @@ def gate_degradation_notice() -> str | None:
     so the caller surfaces it as a command error rather than guessing.
     """
     from fr.run.observed import why_unobservable
-    from fr.run.telemetry import operator_answered_since
+    from fr.run.telemetry import (
+        moved_store,
+        moves_the_store,
+        operator_answered_since,
+        without_them,
+    )
 
     harness = detect_harness(os.environ)
     matrix = load_matrix()
     surface = next(s for s in matrix.surfaces if s.id == "operator-gate")
+    if moved := moved_store(os.environ):
+        return (
+            f"gate: {moves_the_store(moved)}, so the resolve of this gate will refuse "
+            "an operator's answer: fr reads one only from the harness's own store. "
+            f"{without_them(moved)} "
+            '`--no-questions --reason "…"` clears the gate without an answer.'
+        )
     if harness is not None:
         hstate = surface.harnesses[harness]
         # Observed is a claim about a MECHANISM — `resolve` reading answered
@@ -473,8 +485,17 @@ def queue_gate_decision(
         )
     except JournalParseError:
         existing = None
+    entry = JournalEntry(
+        kind="decision",
+        scope="spec",
+        id=entry_id,
+        # `fr journal add`'s own stamp (UTC with its offset, second precision).
+        created=journal_now(),
+        title=title,
+        body=body,
+    )
     if existing is not None:
-        if existing.body.strip() == body.strip():
+        if existing.body.strip() == entry.body.strip():
             return
         shown = (
             target.relative_to(repo_root).as_posix()
@@ -499,15 +520,6 @@ def queue_gate_decision(
     if queued is None:
         queued = []
         GATE_DECISIONS.set(queued)
-    entry = JournalEntry(
-        kind="decision",
-        scope="spec",
-        id=entry_id,
-        # `fr journal add`'s own stamp (UTC with its offset, second precision).
-        created=journal_now(),
-        title=title,
-        body=body,
-    )
     queued.append((target, slug, entry))
 
 
@@ -549,7 +561,11 @@ def derive_gate_answer(
 ) -> GateAnswer:
     """The answer `gate_provenance` records, without its refusals or writes:
     `--no-questions` → agent; answered rounds observed → operator; observed and
-    none → `None` (the gate refuses); not observable → the claim, unverified."""
+    none → `None` (the gate refuses); not observable → the claim, unverified.
+
+    The one refusal it does not swallow is `fr.run.telemetry.MovedStoreError`: a
+    moved session store is never read for an answer, and the caller (the record
+    engine) refuses the whole record on it."""
     if no_questions:
         return GateAnswer("agent", observed=False)
     rounds = observed_gate_rounds(record)
@@ -636,7 +652,15 @@ def gate_provenance(
                 ),
             )
         )
-    rounds = observed_gate_rounds(record)
+    from fr.run.telemetry import MovedStoreError
+
+    # R1: `--no-questions` reads no answer, so a moved store does not stop it.
+    try:
+        rounds = None if no_questions else observed_gate_rounds(record)
+    except MovedStoreError as e:
+        raise RunRefusal(
+            (Say(f"{step_id}: {e}", markup=False, soft_wrap=True, style="red"),)
+        ) from e
     observed = None if rounds is None else bool(rounds)
     if observed is True and not no_questions:
         assert rounds is not None

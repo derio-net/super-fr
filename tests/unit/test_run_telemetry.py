@@ -251,11 +251,19 @@ def test_orchestrator_model_ignores_sidechain_records(tmp_path: Path) -> None:
 
 
 def _question_env(root: Path, session_id: str) -> dict[str, str]:
+    """A Claude Code session whose transcripts lie under `root`, named by
+    `FR_TRANSCRIPT_ROOT`: enough for dispatches, commands and the model."""
     return {
         "FR_TRANSCRIPT_ROOT": str(root),
         "CLAUDE_CODE_SESSION_ID": session_id,
         "CLAUDECODE": "1",
     }
+
+
+def _session_env(session_id: str) -> dict[str, str]:
+    """A Claude Code session with no store variable: an operator's answer is read
+    only from a store the caller passes (`store=`) or the harness's own (R2)."""
+    return {"CLAUDE_CODE_SESSION_ID": session_id, "CLAUDECODE": "1"}
 
 
 def test_an_answered_question_after_the_gate_blocked_counts(tmp_path: Path) -> None:
@@ -267,7 +275,10 @@ def test_an_answered_question_after_the_gate_blocked_counts(tmp_path: Path) -> N
 
     root = tmp_path / "projects"
     asked_at(root, "2026-09-21T16:05:00.000Z", session_id="s-q")
-    assert operator_answered_since(_question_env(root, "s-q"), "2026-09-21T16:00:00+00:00") is True
+    assert (
+        operator_answered_since(_session_env("s-q"), "2026-09-21T16:00:00+00:00", store=root)
+        is True
+    )
 
 
 def test_a_question_asked_before_the_gate_blocked_does_not_count(tmp_path: Path) -> None:
@@ -278,7 +289,10 @@ def test_a_question_asked_before_the_gate_blocked_does_not_count(tmp_path: Path)
 
     root = tmp_path / "projects"
     asked_at(root, "2026-09-21T15:00:00.000Z", session_id="s-q")
-    assert operator_answered_since(_question_env(root, "s-q"), "2026-09-21T16:00:00+00:00") is False
+    assert (
+        operator_answered_since(_session_env("s-q"), "2026-09-21T16:00:00+00:00", store=root)
+        is False
+    )
 
 
 def test_a_declined_question_does_not_count(tmp_path: Path) -> None:
@@ -288,7 +302,10 @@ def test_a_declined_question_does_not_count(tmp_path: Path) -> None:
 
     root = tmp_path / "projects"
     asked_at(root, "2026-09-21T16:05:00.000Z", session_id="s-q", answered=False)
-    assert operator_answered_since(_question_env(root, "s-q"), "2026-09-21T16:00:00+00:00") is False
+    assert (
+        operator_answered_since(_session_env("s-q"), "2026-09-21T16:00:00+00:00", store=root)
+        is False
+    )
 
 
 def test_a_session_with_no_question_is_observed_false(tmp_path: Path) -> None:
@@ -298,7 +315,8 @@ def test_a_session_with_no_question_is_observed_false(tmp_path: Path) -> None:
     root = tmp_path / "projects"
     write_session(root, session_id="s-none")
     assert (
-        operator_answered_since(_question_env(root, "s-none"), "2020-01-01T00:00:00+00:00") is False
+        operator_answered_since(_session_env("s-none"), "2020-01-01T00:00:00+00:00", store=root)
+        is False
     )
 
 
@@ -308,7 +326,9 @@ def test_unobservable_is_none_never_false(tmp_path: Path) -> None:
     from fr.run.telemetry import operator_answered_since
 
     assert (
-        operator_answered_since(_question_env(tmp_path, "missing"), "2026-09-21T16:00:00+00:00")
+        operator_answered_since(
+            _session_env("missing"), "2026-09-21T16:00:00+00:00", store=tmp_path
+        )
         is None
     )
     assert operator_answered_since({"FR_HARNESS": "opencode"}, "2026-09-21T16:00:00+00:00") is None
@@ -326,7 +346,7 @@ def _rounds(tmp_path: Path, rows: list[dict]) -> list | None:
 
     root = tmp_path / "projects"
     conversation_at(root, rows, session_id="s-r")
-    return answered_rounds_since(_question_env(root, "s-r"), _SINCE)
+    return answered_rounds_since(_session_env("s-r"), _SINCE, store=root)
 
 
 def test_one_answered_call_is_one_round(tmp_path: Path) -> None:
@@ -497,7 +517,7 @@ def test_rounds_are_unobservable_on_another_harness_or_without_a_transcript(
     from fr.run.telemetry import answered_rounds_since
 
     assert answered_rounds_since({"FR_HARNESS": "opencode"}, _SINCE) is None
-    assert answered_rounds_since(_question_env(tmp_path, "missing"), _SINCE) is None
+    assert answered_rounds_since(_session_env("missing"), _SINCE, store=tmp_path) is None
 
 
 # --- separate-context review and orchestrator-run tests (debug C6 / C5) ---
@@ -1201,7 +1221,7 @@ def test_a_backgrounded_suite_passes_the_deliver_gate_end_to_end(
             cwd=tmp_path, check=True, capture_output=True,
         )  # fmt: skip
     log = tmp_path / "suite.log"
-    log.write_text("1 passed\n")
+    log.write_text("1 passed in 1.00s\n")
     root = tmp_path / "projects"
     rows = background_rows(
         "2026-09-21T16:05:00.000Z",

@@ -355,7 +355,11 @@ PLANLESS_UNREAD = (
     "git could not tell whether the planless fix's review covers the PR's head; it is read again "
     "on a later pass"
 )
-PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD})
+PLANLESS_CHANGED = (
+    "the planless fix's run names a plan since it was collected, so that answer is out of date; "
+    "it is read again on a later pass"
+)
+PLANLESS_HELD = frozenset({PLANLESS_MOVED, PLANLESS_UNREAD, PLANLESS_CHANGED})
 """The doubts `fr ops gate` cannot settle: whoever prints a hold says these instead."""
 
 

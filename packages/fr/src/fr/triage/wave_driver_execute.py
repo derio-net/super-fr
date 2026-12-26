@@ -32,7 +32,7 @@ from fr.triage.batch_drive import (
     summary_line,
     unfinished_waves,
 )
-from fr.triage.batch_drive_types import QUIET_WHEN_DONE, Action
+from fr.triage.batch_drive_types import SAYS_NOTHING_TWICE, Action
 from fr.triage.batch_merge import MergeStopError
 from fr.triage.claim_sync import ClaimOp, SyncResult, execute, record_releases
 from fr.triage.claims import held_line
@@ -74,6 +74,7 @@ _REPORTED_AS = {"queue-held": "held", "queue-need": "blocked", "queue-warn": "wa
 _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeOperation)
 """What a gate-ledger write (`awaiting-live`, `gate-pass`) may fail with: reported and
 planned again later, never fatal to the pass."""
+
 
 _LIVE_READ_ACTIONS = frozenset({"closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"})
 
@@ -329,11 +330,10 @@ class ExecuteMixin(DriverState):
                 self._cap_refused = False
                 if (
                     outcome
-                    or action.kind not in QUIET_WHEN_DONE
+                    or action.kind not in SAYS_NOTHING_TWICE
                     and not (action.kind == "warn" and action.red)
                 ):
-                    # a close or a held gate reported already stays quiet, as does a claim
-                    # write that wrote nothing, and a red PR the recovery has nothing new to say
+                    # and a red PR the recovery has nothing new to say about stays quiet too
                     self.ports.say(action_line(action, outcome))
                 for extra in self._after_lines:
                     self.ports.say(extra)

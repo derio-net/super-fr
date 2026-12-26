@@ -117,7 +117,7 @@ def _with(*groups: list[dict[str, Any]]) -> Callable[[list[dict[str, Any]]], Non
 
 
 def _env(tmp_path: Path, *groups: list[dict[str, Any]]) -> dict[str, str]:
-    return lay_out(tmp_path, edit_main=_with(*groups)).env()
+    return lay_out(tmp_path, edit_main=_with(*groups), at_home=True).env()
 
 
 # --- the captured round ----------------------------------------------------------

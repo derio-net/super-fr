@@ -149,6 +149,10 @@ MIGRATIONS.register(rerender_migration(12, 13))
 """12 -> 13: `fr-phase-executor` runs a suite in a form that keeps the suite's exit status and
 records it outside the log, and never under `timeout` (super-fr#1942)."""
 
+MIGRATIONS.register(rerender_migration(13, 14))
+"""13 -> 14: `fr-spec-reviewer` sends an import into the wave driver's own state to `ops.yaml`
+too: no driver does it (super-fr#2254)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,

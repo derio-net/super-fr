@@ -96,7 +96,7 @@ def _at_deliver_with_leftovers(tmp_path: Path) -> Path:
     resolve_empty_lens_review(root)  # no lens added, no path rule: an empty set
     commit_all(root, "at deliver")
     keep_suite_log_out(root)
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     return root
 
 
@@ -134,7 +134,7 @@ def test_deliver_refuses_leftovers_then_passes_after_journal_file(
     )
     assert row.exit_code == 0, row.output
     commit_all(root, "accounted")
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
 
     _deliver(root)  # renders the PR body fr owns; the live one is not it yet
     live["body"] = _body(root).read_text()
@@ -165,7 +165,7 @@ def test_p3_r9_under_tracking_none_an_unfiled_out_of_scope_finding_delivers_and_
     assert row.exit_code == 0, row.output
     commit_all(root, "tracking none")
     reissue(root)  # the profile changed the code tree under the open deliver (§C)
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
 
     live["body"] = "not yet"
     _rec, out = _deliver(root)  # renders the body: the live one is not it

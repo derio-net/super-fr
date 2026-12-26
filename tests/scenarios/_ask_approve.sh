@@ -8,9 +8,10 @@
 # answers the request in a Claude Code transcript built from the CAPTURED
 # `AskUserQuestion` exchange (tests/fixtures/transcripts/claude-code-askuserquestion.jsonl,
 # claude-code-session.NOTE.md says how it was taken). Only the question text, the answer, the ids and the
-# timestamps are edited; the shape is the capture's.
+# timestamps are edited; the shape is the capture's. The transcript lies where Claude Code keeps
+# it, under the scenario's own HOME (`~/.claude/projects`), read when it is written: fr reads an
+# operator's answer only from the harness's own store, never through FR_TRANSCRIPT_ROOT.
 
-ASK_ROOT="$(mktemp -d)"
 ASK_SESSION="scenario-ask-session"
 ASK_FIXTURE="$here/../fixtures/transcripts/claude-code-askuserquestion.jsonl"
 
@@ -19,8 +20,8 @@ ASK_FIXTURE="$here/../fixtures/transcripts/claude-code-askuserquestion.jsonl"
 ask_transcript() {
   local py
   py="$(candidate_python)"
-  mkdir -p "$ASK_ROOT/scenario"
-  "$py" -P - "$ASK_FIXTURE" "$ASK_ROOT/scenario/$ASK_SESSION.jsonl" "$1" "$ASK_SESSION" <<'PY' \
+  mkdir -p "$HOME/.claude/projects/scenario"
+  "$py" -P - "$ASK_FIXTURE" "$HOME/.claude/projects/scenario/$ASK_SESSION.jsonl" "$1" "$ASK_SESSION" <<'PY' \
     || fail "write the approval transcript for $1"
 import datetime
 import json
@@ -78,9 +79,9 @@ fr_approved() {
     __cmd="$(printf '%s\n' "$__out" | sed -n 's/^ *\(fr journal add .*\)$/\1/p' | head -1)"
     [ -n "$__cmd" ] || [ -z "$__journal" ] || fail "the request names no journal line: $__out"
     ask_transcript "$__rid"
-    [ -z "$__cmd" ] || ( export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" FR_TRANSCRIPT_ROOT="$ASK_ROOT"
+    [ -z "$__cmd" ] || ( unset FR_TRANSCRIPT_ROOT FR_OPENCODE_DB FR_OMP_SESSIONS_DIR; export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION"
       eval "$__cmd" ) >/dev/null 2>&1 || fail "record the approval: $__cmd"
-    __out="$(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" FR_TRANSCRIPT_ROOT="$ASK_ROOT" \
+    __out="$(unset FR_TRANSCRIPT_ROOT FR_OPENCODE_DB FR_OMP_SESSIONS_DIR; CLAUDECODE=1 CLAUDE_CODE_SESSION_ID="$ASK_SESSION" \
       fr "$@" 2>&1)"; RC=$?
   fi
   printf -v "$__var" '%s' "$__out"

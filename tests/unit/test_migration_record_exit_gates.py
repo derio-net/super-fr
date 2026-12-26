@@ -16,6 +16,7 @@ from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 from fr.record.model import RECORD_SCHEMA_VERSION, JournalItem, parse_record
 
 from tests.unit.record_helpers import write_record
+from tests.unit.session_store import claude_projects
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -125,9 +126,8 @@ def _answered(tmp_path: Path, monkeypatch, *, question: str, answer: str | None 
     )
     if answer is not None:
         rows[1]["toolUseResult"]["answers"] = {question: answer}
-    write_session(tmp_path / "projects", session_id="s-q", rows=[*records(ORCHESTRATOR), *rows])
+    write_session(claude_projects(), session_id="s-q", rows=[*records(ORCHESTRATOR), *rows])
     monkeypatch.setenv("FR_HARNESS", "claude-code")
-    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-q")
 
 

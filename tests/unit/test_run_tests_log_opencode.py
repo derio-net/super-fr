@@ -333,7 +333,7 @@ def test_on_opencode_an_agent_written_log_is_refused(tmp_path: Path) -> None:
     orchestrator's wrote it (the agent composed it with its edit tool)."""
     repo, shipped, opened = _at_deliver(tmp_path)
     time.sleep(0.01)
-    (repo / "full-suite.log").write_text("Result: 5,458 passed, 1 failed\n")
+    (repo / "full-suite.log").write_text("5458 passed in 1.00s\n")
     db = _db(tmp_path / "o.db", [("s-top", _bash("git status", _ms(opened)))])
 
     result = _opencode_deliver(repo, shipped, db, "tests=full-suite.log")
@@ -345,7 +345,7 @@ def test_on_opencode_an_agent_written_log_is_refused(tmp_path: Path) -> None:
 def test_on_opencode_a_log_the_orchestrator_wrote_is_accepted(tmp_path: Path) -> None:
     repo, shipped, opened = _at_deliver(tmp_path)
     log = repo / "full-suite.log"
-    log.write_text("5458 passed\n")
+    log.write_text("5458 passed in 1.00s\n")
     # The command starts as the unit opens and runs 5 s, which the log's mtime
     # (moments later) falls inside.
     start = _ms(opened)
@@ -364,7 +364,7 @@ def test_on_opencode_the_suite_log_is_found_under_xdg_data_home(tmp_path: Path) 
     orchestrator's own redirect is found there and `deliver` resolves."""
     repo, shipped, opened = _at_deliver(tmp_path)
     log = repo / "full-suite.log"
-    log.write_text("5458 passed\n")
+    log.write_text("5458 passed in 1.00s\n")
     start = _ms(opened)
     data = tmp_path / "xdg-data"
     (data / "opencode").mkdir(parents=True)
@@ -389,7 +389,7 @@ def test_on_opencode_a_database_without_the_run_does_not_refuse_the_log(tmp_path
     that nobody wrote the log."""
     repo, shipped, opened = _at_deliver(tmp_path)
     time.sleep(0.01)
-    (repo / "full-suite.log").write_text("5458 passed\n")
+    (repo / "full-suite.log").write_text("5458 passed in 1.00s\n")
     db = _db(tmp_path / "o.db", [("s-top", _bash("git status", _ms(opened) - 3_600_000))])
 
     result = _opencode_deliver(repo, shipped, db, "tests=full-suite.log")
@@ -405,7 +405,7 @@ def test_a_tests_log_inside_the_runs_records_dir_is_refused(tmp_path: Path) -> N
     records = repo / ARTIFACT_ROOT / "runs" / "r1.records"
     records.mkdir(parents=True, exist_ok=True)
     time.sleep(0.01)
-    (records / "full-suite.log").write_text("ok\n")
+    (records / "full-suite.log").write_text("1 passed in 0.01s\n")
 
     result = _opencode_deliver(
         repo,
@@ -435,7 +435,7 @@ def test_the_records_refusal_matches_exactly_the_runs_records_dirs(
     log = repo / rel
     log.parent.mkdir(parents=True, exist_ok=True)
     time.sleep(0.01)
-    log.write_text("ok\n")
+    log.write_text("1 passed in 0.01s\n")
 
     result = _opencode_deliver(repo, shipped, tmp_path / "absent.db", f"tests={rel}")
 
@@ -445,7 +445,7 @@ def test_the_records_refusal_matches_exactly_the_runs_records_dirs(
 def test_validate_flags_a_file_in_a_records_dir_that_is_not_a_record(tmp_path: Path) -> None:
     records = tmp_path / ARTIFACT_ROOT / "runs" / "r1.records"
     records.mkdir(parents=True)
-    (records / "full-suite.log").write_text("ok\n")
+    (records / "full-suite.log").write_text("1 passed in 0.01s\n")
     (records / "pr-body.md").write_text("fr's own render\n")
 
     report = validate_repo(tmp_path)
@@ -484,7 +484,7 @@ def test_an_unverifiable_log_says_why_by_harness(tmp_path: Path, harness: str, s
     parity row, not a missing reader."""
     repo, shipped, _ = _at_deliver(tmp_path)
     time.sleep(0.01)
-    (repo / "full-suite.log").write_text("ok\n")
+    (repo / "full-suite.log").write_text("1 passed in 0.01s\n")
     argv = ["run", "resolve", "r1", "--step", "deliver", "--state", "done"]
     env = {"FR_HARNESS": harness, "FR_OPENCODE_DB": str(tmp_path / "absent.db")}
 

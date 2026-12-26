@@ -271,18 +271,6 @@ def test_p2_r4_the_answer_window_opens_at_the_later_of_review_and_last_change() 
     assert _window_start([], None) is None
 
 
-def test_p2_r5_an_unverified_claim_is_marked_in_the_decision(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _at(tmp_path, past_review=True)
-    monkeypatch.setattr(
-        "fr.journal.operator.verify_operator_answer", lambda *a, **k: "could not verify the claim"
-    )
-    assert _set(root, "--strategy", "candidate", "--answered-by", "operator").exit_code == 0
-    (decision,) = _decisions(root)
-    assert "UNVERIFIED: could not verify the claim" in decision.body
-
-
 def test_p2_r8_replacing_one_post_merge_gate_with_another_needs_the_operator(
     tmp_path: Path,
 ) -> None:

@@ -516,12 +516,14 @@ question open.
 
 fr can check an operator answer only where it can read the session's questions. On
 Hermes it never can, so record the exchange there as a `discovery` and keep the
-question open. Elsewhere, fr still writes an answer it could not read as a decision,
-and prints an `advisory` or `recorded unverified` notice once. No row should name that
-entry, so `fr epic check` reports a `decision-orphan`. Every check, `--ready` and quiet
+question open. Elsewhere, fr still writes an answer it could not read as a decision.
+It prints a `recorded unverified` notice, and the entry says that fr could not verify
+it. While `FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB` or `FR_OMP_SESSIONS_DIR` is set, fr
+refuses the claim and writes nothing. No row should name an unverified entry, so
+`fr epic check` reports a `decision-orphan`. Every check, `--ready` and quiet
 or stealth save then fails until a verified answer supersedes it. A decision row that
 names the entry would silence the check, but the answer would still be unverified.
-Append a `discovery` that names the entry and the notice, so a later session knows.
+Append a `discovery` that names the entry and says that the question is still open.
 Then ask again.
 
 An import proves only that its source entry exists. Say in the import who decided it,

@@ -138,7 +138,9 @@ most are these.
   round. Then fr reads each question with its answer. The text of a question comes from its
   `<legend>`. Without a legend, omp takes other text of the form. So put the label in the legend,
   with any note that a second round may follow. Then a request id in a question, such as the one
-  for the git ask policy, is found.
+  for the git ask policy, is found. The answer must be in omp's own sessions directory.
+  While `FR_OMP_SESSIONS_DIR` is set, fr refuses to check an answer
+  ([What a session can prove](explainers/01-fr-goal.md#what-a-session-can-prove)).
 - **What is no answer.** An `ask` with an error, such as a cancel, is no answer. An `ask` that
   timed out is no answer. The `ask.timeout` setting of omp sends the form with the options that the
   model chose in advance, and fr refuses those. A project `.omp/config.yml` can set that timer. An
@@ -153,7 +155,8 @@ most are these.
 - **No `ask`.** A session that is not interactive cannot use `ask`. Then follow the Hermes rule:
   label each question in the reply, and end the turn. A message that omp attributes to you, sent
   after the gate opened, counts as the answer. It counts only when no `ask` has an answer since
-  then.
+  then. Such a message cannot approve a push or a pull request. It cannot choose `Grow` or
+  `Hand off`. Those need an `ask` with the request id in the question.
 - **Idle guard.** omp keeps each session in the base clone. On the default branch there, fr finds
   no run. So the extension asks `fr run check --idle` in the workspace that the session is bound
   to, as the Claude Code hook does. The binding is the file `~/.cache/fr/sessions/<session-id>.json`.

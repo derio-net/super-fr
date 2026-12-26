@@ -14,6 +14,8 @@ from fr.journal.model import (
     resolution_entry,
 )
 
+from tests.unit.session_store import claude_projects
+
 
 def test_an_empty_journal_folds_to_nothing() -> None:
     assert effective_finding_states([]) == {}
@@ -189,7 +191,6 @@ def _out_with_operator(env: dict[str, str]):  # type: ignore[no-untyped-def]
 def _claude(tmp_path: Path, session: str) -> dict[str, str]:
     return {
         "FR_HARNESS": "claude-code",
-        "FR_TRANSCRIPT_ROOT": str(tmp_path / "projects"),
         "CLAUDE_CODE_SESSION_ID": session,
     }
 
@@ -210,7 +211,7 @@ class TestOutOfScopeOperatorClaim:
             _at("2050-01-01T00:00:00Z", resolves="f1", out_of_scope=True),
             _at("2051-01-01T00:00:00Z", resolves="f1"),
         )
-        asked_at(tmp_path / "projects", "2030-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2030-01-01T00:00:00.000Z", session_id="s-q")
         before = path.read_text()
         res = _out_with_operator(_claude(tmp_path, "s-q"))
         assert res.exit_code == 2, res.output
@@ -223,7 +224,7 @@ class TestOutOfScopeOperatorClaim:
         from tests.unit.transcript_sessions import asked_at
 
         path = _repo_with(tmp_path, monkeypatch, _at("2001-01-01T00:00:00Z"))
-        asked_at(tmp_path / "projects", "2000-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2000-01-01T00:00:00.000Z", session_id="s-q")
         before = path.read_text()
         res = _out_with_operator(_claude(tmp_path, "s-q"))
         assert res.exit_code == 2, res.output
@@ -237,20 +238,23 @@ class TestOutOfScopeOperatorClaim:
         from tests.unit.transcript_sessions import asked_at
 
         path = _repo_with(tmp_path, monkeypatch, _at("2001-01-01T00:00:00Z"))
-        asked_at(tmp_path / "projects", "2030-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2030-01-01T00:00:00.000Z", session_id="s-q")
         res = _out_with_operator(_claude(tmp_path, "s-q"))
         assert res.exit_code == 0, res.output
         assert "answered_by=operator" in path.read_text()
         assert leftover_ids(parse_journal(path.read_text())) == []
 
-    def test_an_unobservable_answer_is_recorded_with_the_advisory_line(
+    def test_an_unobservable_answer_is_refused_and_the_leftover_stays(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """R3 (super-fr#1908): letting a leftover stand closes it in the operator's
+        name, so a session fr cannot read refuses it."""
         path = _repo_with(tmp_path, monkeypatch, _at("2001-01-01T00:00:00Z"))
+        before = path.read_text()
         res = _out_with_operator(_claude(tmp_path, "no-such-session"))
-        assert res.exit_code == 0, res.output
-        assert "could not verify" in res.output
-        assert "answered_by=operator" in path.read_text()
+        assert res.exit_code == 2, res.output
+        assert "cannot read the operator's answer" in " ".join(res.output.split())
+        assert path.read_text() == before
 
 
 # --- R1a: the reverse reviewer-return check ---------------------------------

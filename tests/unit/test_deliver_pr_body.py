@@ -81,7 +81,7 @@ def _build_at_deliver(tmp_path: Path, **inputs: str) -> None:
     assert load_run_state(root, RUN).steps["deliver"].state == "running"
     account_seeded_row(root)
     commit_all(root, "at deliver")
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     # the self-check: a template built wrong fails here, naming itself (review p2-r1)
     from fr.run.code_tree import newest_code_mtime
 

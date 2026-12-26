@@ -50,6 +50,10 @@ class Driver:
                  method: str = "squash") -> None:  # fmt: skip
         self.records, self.land, self.method, self.clone = records, land, method, Clone()
         self._queue_again: set[str] = set()
+        self.reported: dict[str, str] = {}
+
+    def _report_once(self, key: str, message: str) -> bool:
+        return self.reported.setdefault(key, message) is message
 
     def _queue_block(self, facts: Any, repo: str) -> QueueBlock:
         return QueueBlock(ci="push", land=self.land)  # type: ignore[arg-type]
@@ -155,6 +159,8 @@ def test_a_git_error_is_none_and_never_cached() -> None:
     assert out["queue_carries"][REPO] == {"b": None}
     assert out["queue_leads"][REPO] == {"b": None}
     assert driver._queue_again == {REPO}  # R14a: the next pass reads the repo again
+    said = "\n".join(driver.reported.values())  # super-fr#2254: git's words are kept
+    assert said.count("bad object") == 2 and "head-b" in said and ONTO[:12] in said
     driver.clone.broken = set()
     again = _read(driver, onto=ONTO)
     assert again["queue_carries"][REPO] == {"b": ()} and again["queue_leads"][REPO] == {"b": True}

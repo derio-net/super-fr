@@ -139,11 +139,12 @@ def _wrong_base(live: LivePr, default: str) -> str:
     return f"is based on {live.base or 'an unknown branch'}, not {default or 'the default branch'}"
 
 
-QUIET_WHEN_DONE = frozenset(
-    {"close", "claim", "refresh", "release", "settle", "conflict-probe", "gate-held"}
-)
-"""The kinds of action a pass prints nothing for when acting on it says nothing: one reported
-already (a close, a held gate, once per cause) or a write that wrote nothing."""
+SAYS_NOTHING_TWICE = frozenset({
+    "close", "claim", "refresh", "release", "settle", "conflict-probe",
+    "gate-held", "gate-pass", "eject-handback",
+})  # fmt: skip
+"""The actions whose empty outcome is "nothing new to say", an earlier pass having said it: no
+line then, where any other kind's empty outcome prints the action's detail."""
 
 
 @dataclass(frozen=True)

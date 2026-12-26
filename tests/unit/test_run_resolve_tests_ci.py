@@ -198,7 +198,7 @@ def test_a_local_log_is_still_accepted(tmp_path: Path, monkeypatch: pytest.Monke
     repo, shipped, _ = _at_code(tmp_path)
     _raising(monkeypatch, AssertionError("a log never reads CI"))
     log = tmp_path / "suite.log"
-    log.write_text("4051 passed\n")
+    log.write_text("4051 passed in 1.00s\n")
 
     result = _invoke(
         repo, shipped, [*_FAILED_CODE, "--agent", "impl-1", "--evidence", f"tests={log}"]

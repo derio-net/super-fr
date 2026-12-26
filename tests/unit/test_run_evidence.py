@@ -651,7 +651,7 @@ def _at_deliver(
         assert selected.exit_code == 0, selected.output
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0  # deliver
     # Written after the unit opened, so the unobservable `tests` path accepts it.
-    (repo / "suite.log").write_text("1 passed\n")
+    (repo / "suite.log").write_text("1 passed in 1.00s\n")
     return repo, shipped
 
 
@@ -841,7 +841,7 @@ def _redelivered(repo: Path, shipped: Path):
     fresh = _invoke(repo, shipped, ["run", "advance", "r1", "--redispatch"])
     assert fresh.exit_code == 0, fresh.output
     token = _brief_of(fresh.output)["unit"]["ticket"]
-    (repo / "suite.log").write_text("1 passed\n")
+    (repo / "suite.log").write_text("1 passed in 1.00s\n")
     return _invoke(
         repo,
         shipped,
@@ -982,7 +982,7 @@ def test_every_derived_witness_is_evaluated_and_every_refusal_reported(
     _git(repo, "add", ARTIFACT_ROOT)
     _git(repo, "commit", "-qm", "plan")
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
-    (repo / "suite.log").write_text("1 passed\n")
+    (repo / "suite.log").write_text("1 passed in 1.00s\n")
 
     result = _deliver(repo, shipped, "tests=suite.log")
 

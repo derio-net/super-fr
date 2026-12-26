@@ -219,6 +219,19 @@ class JournalEntry(BaseModel):
     supersedes: str | None = None
     imported: str | None = None
 
+    @field_validator("title", "body")
+    @classmethod
+    def _no_embedded_header(cls, text: str) -> str:
+        """Indent a line that opens like a journal header (a pasted entry). At the start of a
+        line it would be read back as an entry of its own, with whatever id and operator claim
+        it names. Here, because many writers append entries."""
+        if _DELIM_PREFIX not in text:
+            return text
+        return "".join(
+            f" {line}" if line.startswith(_DELIM_PREFIX) else line
+            for line in text.splitlines(keepends=True)
+        )
+
     @field_validator("gate", mode="before")
     @classmethod
     def _old_gate_name(cls, v: object) -> object:
@@ -963,6 +976,12 @@ def _reviewer_returned(fid: str) -> bool:
     return any(rx.match(fid) is not None for rx in reviewer_id_grammars())
 
 
+def runs_own_finding(fid: str, review_scope: str | None) -> bool:
+    """Is finding `fid` this run's to fix: a reviewer tagged it `in`, or the run wrote it
+    itself (an id outside every reviewer grammar)?"""
+    return review_scope == "in" or not _reviewer_returned(fid)
+
+
 def leftover_ids(entries: list[JournalEntry]) -> list[str]:
     """The run's own LEFTOVERS, in first-appearance order (spec
     2026-12-01-run-leftovers-phase R1): findings whose effective state is
@@ -978,7 +997,7 @@ def leftover_ids(entries: list[JournalEntry]) -> list[str]:
         for fid in fold.order
         if fold.states.get(fid) == "out-of-scope"
         and not fold.out_by_operator.get(fid, False)
-        and (fold.review_scope.get(fid) == "in" or not _reviewer_returned(fid))
+        and runs_own_finding(fid, fold.review_scope.get(fid))
     ]
 
 
