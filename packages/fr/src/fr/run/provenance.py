@@ -485,8 +485,17 @@ def queue_gate_decision(
         )
     except JournalParseError:
         existing = None
+    entry = JournalEntry(
+        kind="decision",
+        scope="spec",
+        id=entry_id,
+        # `fr journal add`'s own stamp (UTC with its offset, second precision).
+        created=journal_now(),
+        title=title,
+        body=body,
+    )
     if existing is not None:
-        if existing.body.strip() == body.strip():
+        if existing.body.strip() == entry.body.strip():
             return
         shown = (
             target.relative_to(repo_root).as_posix()
@@ -511,15 +520,6 @@ def queue_gate_decision(
     if queued is None:
         queued = []
         GATE_DECISIONS.set(queued)
-    entry = JournalEntry(
-        kind="decision",
-        scope="spec",
-        id=entry_id,
-        # `fr journal add`'s own stamp (UTC with its offset, second precision).
-        created=journal_now(),
-        title=title,
-        body=body,
-    )
     queued.append((target, slug, entry))
 
 

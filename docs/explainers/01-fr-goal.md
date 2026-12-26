@@ -363,8 +363,10 @@ move the harness and fr together. It does not follow these:
 
 - Claude Code: `CLAUDE_CONFIG_DIR`.
 - OpenCode: `OPENCODE_DB`.
-- omp: `PI_CODING_AGENT_DIR`, `PI_CONFIG_DIR`, and `XDG_DATA_HOME`, which moves
-  omp's sessions too once omp is set up for it.
+- omp: `OMP_PROFILE` or `PI_PROFILE` (also `--profile`),
+  `PI_CODING_AGENT_SESSION_DIR` (also `--session-dir`), `PI_CODING_AGENT_DIR`,
+  `PI_CONFIG_DIR`, and `XDG_DATA_HOME`, which moves omp's sessions too once omp
+  is set up for it.
 
 Each would be one more variable that can supply an answer. If you use one, make
 the harness's usual place a link to the moved one: `~/.claude/projects`,

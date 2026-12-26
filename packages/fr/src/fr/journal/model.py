@@ -219,6 +219,19 @@ class JournalEntry(BaseModel):
     supersedes: str | None = None
     imported: str | None = None
 
+    @field_validator("title", "body")
+    @classmethod
+    def _no_embedded_header(cls, text: str) -> str:
+        """Indent a line that opens like a journal header (a pasted entry). At the start of a
+        line it would be read back as an entry of its own, with whatever id and operator claim
+        it names. Here, because many writers append entries."""
+        if _DELIM_PREFIX not in text:
+            return text
+        return "".join(
+            f" {line}" if line.startswith(_DELIM_PREFIX) else line
+            for line in text.splitlines(keepends=True)
+        )
+
     @field_validator("gate", mode="before")
     @classmethod
     def _old_gate_name(cls, v: object) -> object:
@@ -598,19 +611,6 @@ _HEADER_FIELDS = (
     "supersedes",
     "imported",
 )
-
-
-def embedded_header(title: str, body: str) -> str | None:
-    """Why an entry with this text cannot be written, or `None`: a line that opens like a
-    journal header would be read back as an entry of its own (a pasted entry, or an issue's
-    marker), with whatever id and operator claim it names."""
-    for line in f"{title}\n{body}".splitlines():
-        if line.startswith(_DELIM_PREFIX):
-            return (
-                f"a line of its text starts with `{_DELIM_PREFIX.strip()}`, which reads as a "
-                "journal entry of its own; indent that line or leave it out"
-            )
-    return None
 
 
 def serialize_entry(entry: JournalEntry) -> str:

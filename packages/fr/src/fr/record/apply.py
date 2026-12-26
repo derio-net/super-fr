@@ -51,7 +51,6 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     appended_journal_text,
-    embedded_header,
     journal_files,
     journal_stamp_as_utc,
     journal_write_path,
@@ -377,7 +376,8 @@ the session (R3): the claim stands, and the journal says it was not checked."""
 
 
 def _with_note(entry: JournalEntry, note: str) -> JournalEntry:
-    return entry.model_copy(update={"body": f"{entry.body.rstrip()}\n\n{note}".lstrip()})
+    # only newlines: `JournalEntry` may have indented the first line, and a copy is not validated
+    return entry.model_copy(update={"body": f"{entry.body.rstrip()}\n\n{note}".lstrip("\n")})
 
 
 def _round_names_every_ref(
@@ -500,8 +500,6 @@ def _journal_writes(
             raise RecordRefusedError(
                 f"journal id {entry.id!r} is reserved: {writer}. Use another id"
             )
-        if why := embedded_header(entry.title, entry.body):
-            raise RecordRefusedError(f"journal entry {entry.id!r}: {why}")
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
             if there is not None and (
