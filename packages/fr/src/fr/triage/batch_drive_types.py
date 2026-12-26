@@ -181,6 +181,8 @@ class GateLedger:
     # Why the commit the PR landed with cannot be told (spec 2026-12-batch-landing-evidence
     # R6): its gates then stay with their walkers, and `rows` is None.
     unknown: str | None = None
+    unknown_runs: tuple[str, ...] = ()  # the runs that could be the PR's, when more than one
+    by_hand: bool = True  # whether `fr gate pass` passes it here (not under stealth)
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 import yaml
@@ -248,3 +249,144 @@ def test_a_branch_used_again_reads_the_feature_that_landed_not_the_later_one(
 
     assert today.run != "r1"  # with no baseline the tip's feature of `feat/a` is the later one
     assert landed == at_landing and landed.run == "r1"
+
+
+# --- review p1-r1, p1-r9: the fold reads the run's own feature as it stood at the landing ----
+
+OTHER_WALK = {"strategy": "live", "harness": "operator", "model": "human", "outcome": "pass",
+              "at": "2026-12-12T10:00:00Z", "evidence": "it spun"}  # fmt: skip
+
+
+def _other_feature(product: Product) -> None:
+    """Feature `b`, merged before the landing, defines `r-other`, a gated row citing a's spec."""
+    product.feature("b")
+    other = {**row(SPEC, rid="r-other"), "issues": [ISSUE], "status": "walk-owed",
+             "verify": "live"}  # fmt: skip
+    write_fragments(product.feature_root("b"), [other], repo="t/t", feature="b")
+    product.fr_commit("b", "chore(fr): b's rows")
+    product.merge("b")
+
+
+def _back_dated(
+    product: Product, monkeypatch: pytest.MonkeyPatch, edit: Callable[[], None]
+) -> None:
+    """*edit* a's own files, committed with a committer date long before every merge."""
+    from tests.unit.settings_repo import git
+
+    edit()
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "1000000000 +0000")
+    git(product.wt, "add", "-A")
+    git(product.wt, "commit", "-qm", "chore(fr): back-dated")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=product.root, check=True)
+
+
+def _walked(read: ledger.LedgerRead) -> dict[str, bool]:
+    return {r.id: r.walked for r in read.rows}
+
+
+@pytest.mark.parametrize("clean", [False, True], ids=["old-layout", "clean-tip"])
+def test_a_back_dated_amendment_of_another_features_row_in_the_own_fragment_counts_nothing(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, clean: bool
+) -> None:
+    from tests.unit.clean_product import to_clean
+
+    _other_feature(quiet)
+    checkout, baseline = _landed(quiet)
+    quiet.merge("a")
+    at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    assert _walked(at_landing) == {"r-live": False, "r-other": False}
+    if clean:
+        to_clean(quiet)
+        subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
+    frags = [
+        p for p in quiet.feature_root("a").rglob("*.yaml")
+        if "rows" in (yaml.safe_load(p.read_text()) or {})
+    ]  # fmt: skip
+    assert len(frags) == 1
+
+    def amend() -> None:
+        doc = yaml.safe_load(frags[0].read_text())
+        doc["amendments"] = [{"row": "r-other", "op": "set-status", "base": 0, "status": "walked",
+                              "notes": "n", "why": "w", "walk": OTHER_WALK}]  # fmt: skip
+        frags[0].write_text(yaml.safe_dump(doc, sort_keys=False))
+
+    _back_dated(quiet, monkeypatch, amend)
+
+    today = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert _walked(today)["r-other"] is True  # the date-frozen fold takes it in
+    assert _walked(landed) == {"r-live": False, "r-other": False}
+
+
+def test_a_back_dated_own_row_that_a_later_commit_drops_is_not_read(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _other_feature(quiet)
+    checkout, baseline = _landed(quiet)
+    quiet.merge("a")
+    _back_dated(quiet, monkeypatch, lambda: _add_row(quiet))
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    from tests.unit.placement_product import tick
+
+    tick()
+    _rows(quiet, _live())
+    _push(quiet, "chore(fr): r-new dropped")
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert sorted(_walked(landed)) == ["r-live", "r-other"]
+
+
+def test_a_row_added_later_with_another_features_id_leaves_the_ledger_readable(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _other_feature(quiet)
+    checkout, baseline = _landed(quiet)
+    quiet.merge("a")
+    clash = {**row(SPEC, rid="r-other"), "issues": [ISSUE], "status": "walk-owed"}
+    _back_dated(quiet, monkeypatch, lambda: _rows(quiet, _live(), clash))
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert sorted(_walked(landed)) == ["r-live", "r-other"]
+
+
+# --- review p1-r6: the baseline's own run is read ---------------------------------------------
+
+
+def test_the_baselines_run_is_read_and_its_absence_is_an_error(quiet: Product) -> None:
+    checkout, baseline = _landed(quiet)
+    other = Baseline(baseline.record.model_copy(update={"run": "zz-new"}))
+
+    with pytest.raises(TriageError, match="zz-new"):
+        ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=other)
+
+
+def test_under_repo_a_branch_used_again_reads_the_run_that_landed(tmp_path: Path) -> None:
+    """r1 landed and was archived; `zz-new` took the branch again on the default branch."""
+    from tests.unit.test_triage_baseline import _land, _repo_product
+
+    repo = _repo_product(tmp_path)
+    merge = _land(repo, "merge")
+    from tests.unit.settings_repo import git
+
+    run = repo / KIND_DIRS["run"] / "r1.yaml"
+    archived = repo / KIND_DIRS["run-archived"] / "r1.yaml"
+    archived.parent.mkdir(parents=True, exist_ok=True)
+    run.rename(archived)
+    state = RunState(run="zz-new", workflow="fr-goal@1", branch=BRANCH,
+                     started="2026-12-21T00:00:00Z", cursor="deliver", steps={})  # fmt: skip
+    run.with_name("zz-new.yaml").write_text(dump_run_state(state))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "chore: zz-new")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "fetch", "-q", "origin")
+    record = BaselineRecord(repo="t/t", pr=9, head="h" * 40, merge_commit=merge,
+                            merged_at="2026-12-20T10:00:00Z", placement="repo", commit=merge,
+                            run="r1")  # fmt: skip
+
+    read = ledger.gated_rows_at(Checkout(repo), "origin/main", BRANCH, baseline=Baseline(record))
+
+    assert read.run == "r1"

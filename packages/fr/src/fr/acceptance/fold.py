@@ -707,17 +707,21 @@ def fold_of_space(
     *,
     forge: object = None,
     only: frozenset[str] | None = None,
+    pins: Mapping[str, str] | None = None,
 ) -> Effective:
     """The quiet/stealth fold of the MERGED features below *space* (a placement root with
     no feature of its own, or the layout over one), judged against *root*'s default ref: what `fr
     placement move` verifies a destination with before its switch makes it the placement (R27), and
     what the wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
     whose fragments are folded, for a caller that wants the rows no other feature names; which
-    features merged, and which gate holds a row, is still judged among them all."""
+    features merged, and which gate holds a row, is still judged among them all. *pins*: feature
+    id -> the placement commit its fragments are read at instead of the one its merge is frozen
+    at by commit dates (the commit its pull request landed with, spec
+    2026-12-batch-landing-evidence R1); its `after-merge/` is read at the tip as for any other."""
     from fr.artifacts.paths import ArtifactSpace
 
     layout = layout_of(space, root) if isinstance(space, ArtifactSpace) else space
-    return _outside_fold(root, layout=layout, forge=forge, only=only)
+    return _outside_fold(root, layout=layout, forge=forge, only=only, pins=pins)
 
 
 def _outside_fold(
@@ -728,6 +732,7 @@ def _outside_fold(
     ledger: dict[str, dict[str, str]] | None = None,
     forge: object = None,
     only: frozenset[str] | None = None,
+    pins: Mapping[str, str] | None = None,
 ) -> Effective:
     """The fold under quiet and stealth (R17's clause): every MERGED feature's fragments,
     their amendments in the order `fr.placement.merged` gives the features (the
@@ -751,7 +756,7 @@ def _outside_fold(
     from fr.acceptance.ledger_fold import UNSET, Admission, read_ledgers
 
     layout = layout if layout is not None else layout_for(root, read_only=True)
-    found = _merged_outside(root, layout, only)
+    found = _merged_outside(root, layout, only, pins)
     view, frozen, notices = found.view, found.frozen, found.notices
     read = view if only is None else _narrowed(view, only)
 
@@ -946,10 +951,15 @@ def _adopted_fragment(key: str, original: str, adopted: str | None) -> int:
     return len(before.amendments)
 
 
-def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = None) -> _Merged:
-    """What the merged features hold. *only* limits whose texts are read, never the view. Git
-    is asked once for all the features, as `_fold` asks it once for all the fragments
-    (gh#2024)."""
+def _merged_outside(
+    root: Path,
+    layout: Layout,
+    only: frozenset[str] | None = None,
+    pins: Mapping[str, str] | None = None,
+) -> _Merged:
+    """What the merged features hold. *only* limits whose texts are read, never the view; *pins*
+    are `fold_of_space`'s. Git is asked once for all the features, as `_fold` asks it once for
+    all the fragments (gh#2024)."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import merged_features
     from fr.placement.refhistory import ShallowHistory, whole
@@ -966,6 +976,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         view = layout.rows_merged(judged)
         notices = list(view.notices)
         found = layout.frozen_commits(view.features, KIND)
+        found = {**found, **{f: (c, None) for f, c in (pins or {}).items() if f in found}}
         read = (view if only is None else _narrowed(view, only)).features
         late = [f.feature for f in read if f.rows_untold]
         versions = layout.versions(late, KIND) if late else {}

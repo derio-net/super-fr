@@ -194,6 +194,11 @@ class PlacementView(ArtifactView):
     def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
         return self._feature(branch, commit)
 
+    def clean_commit(self, commit: str) -> str:
+        """The commit that holds in the clean layout what *commit* holds: itself, or its
+        conversion when it is in the old layout."""
+        return self._clean(commit)
+
     def feature_at_tip(self, fid: str, commit: str) -> str:
         """The id at the tip of the feature that is *fid* at *commit*: *fid* itself when that
         commit is in the clean layout; else the one feature at the tip whose `formerly` names
