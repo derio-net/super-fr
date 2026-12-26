@@ -892,20 +892,25 @@ fr_bound_worktree() {
 }
 
 # fr_effective_dir <command> <cwd>
-#   Prints the directory a Hermes command runs in: the target of a `cd <target> [&& | ;]` that
-#   leads its first line, when it resolves (a relative one against <cwd>), else <cwd>. Hermes
-#   reports no session state, so its shell guards judge a command by where it runs.
+#   Prints the directory a Hermes command runs in: <cwd>, moved by each `cd <target> [&& | ;]` that
+#   leads a line and resolves (a relative target against where the lines before it left off, or
+#   the hook's own directory when <cwd> is empty). Hermes reports no session state, so its shell
+#   guards judge a command by where it runs.
 fr_effective_dir() {
-  _fr_cd=$(printf '%s\n' "$1" | sed -nE '1s/^[[:space:]]*cd[[:space:]]+("([^"]+)"|'\''([^'\'']+)'\''|([^[:space:];&|]+)).*/\2\3\4/p')
-  if [ -n "$_fr_cd" ]; then
-    case "$_fr_cd" in "~"*) _fr_cd="$HOME${_fr_cd#\~}" ;; esac
-    case "$_fr_cd" in /*) ;; *) _fr_cd="$2/$_fr_cd" ;; esac
-    if _fr_rcd=$(cd "$_fr_cd" 2>/dev/null && pwd -P); then
-      printf '%s\n' "$_fr_rcd"
-      return 0
-    fi
-  fi
-  printf '%s\n' "$2"
+  _fr_dir=$2
+  _fr_cds=$(printf '%s\n' "$1" | sed -nE 's/^[[:space:]]*cd[[:space:]]+("([^"]+)"|'\''([^'\'']+)'\''|([^[:space:];&|]+)).*/\2\3\4/p')
+  while IFS= read -r _fr_cd; do
+    case "$_fr_cd" in
+      '') continue ;;
+      "~"*) _fr_cd="$HOME${_fr_cd#\~}" ;;
+      /*) ;;
+      *) _fr_cd="${_fr_dir:-.}/$_fr_cd" ;;
+    esac
+    if _fr_rcd=$(cd "$_fr_cd" 2>/dev/null && pwd -P); then _fr_dir=$_fr_rcd; fi
+  done <<EOF
+$_fr_cds
+EOF
+  printf '%s\n' "$_fr_dir"
 }
 
 # fr_sentinel_lock <sentinel-path> [max-attempts]  -> 0 held, 1 not held

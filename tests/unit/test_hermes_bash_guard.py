@@ -127,6 +127,45 @@ def test_cd_into_worktree_transition_allows(tmp_path: Path) -> None:
     assert allowed(run_hook(payload(f"cd {wt} && git push", repo)))
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "set -e\ncd {wt}\ngit push",
+        "# to the workspace\ncd {wt} && git commit -m x",
+        "\ncd {wt} && git push",
+        "cd ../repo-wt && git push",
+    ],
+)
+def test_a_cd_on_any_line_into_the_worktree_allows(tmp_path: Path, command: str) -> None:
+    repo = fr_repo(tmp_path)
+    wt = linked_worktree(repo)
+    assert allowed(run_hook(payload(command.format(wt=wt), repo)))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo hi\ncd {repo} && git push",
+        "cd {wt} && git status\ncd {repo} && git push",
+        "cd {wt}\ncd ../repo && git push",
+        "cd repo && git push",
+    ],
+)
+def test_a_cd_on_any_line_into_the_base_clone_blocks(tmp_path: Path, command: str) -> None:
+    repo = fr_repo(tmp_path)
+    wt = linked_worktree(repo)
+    assert blocked(run_hook(payload(command.format(wt=wt, repo=repo), tmp_path)))
+
+
+def test_a_relative_cd_with_no_payload_directory_reads_the_hooks_own(tmp_path: Path) -> None:
+    repo = fr_repo(tmp_path)
+    p = {**payload("cd repo && git push", repo), "cwd": ""}
+    result = subprocess.run(
+        ["bash", str(SCRIPT)], input=json.dumps(p), capture_output=True, text=True, cwd=tmp_path
+    )
+    assert blocked(result)
+
+
 def test_fr_base_ok_allows(tmp_path: Path) -> None:
     repo = fr_repo(tmp_path)
     assert allowed(run_hook(payload("git commit -m x", repo), env={"FR_BASE_OK": "1"}))
