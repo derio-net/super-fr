@@ -126,7 +126,54 @@ steps:
           reviewer: SpecReviewer
           findings: ooa-hold-label-removed,ooa-fold-pass-label,s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
-    state: pending
+    state: running
+    at: '2026-12-26T11:28:36+00:00'
+    units:
+      step/plan:
+        attempts:
+        - dispatched: '2026-12-26T11:28:36+00:00'
+          ticket:
+            id: b9b7c8f706b20ba87b7daac4f61bf0aab018dc0a8fcd918d12d142476fa3224a
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-only-operator-approves
+            station: architect
+            terms:
+              step: plan
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - super-fr:fr-plan
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              emits:
+              - plan
+              - journal:plan
+              evidence: []
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-only-operator-approves
+            effect: agent
+            inputs:
+              spec: 4ba2846b5fa686cad0fcbc4d1f80da4afab1fbc599b4a063ecaac9b85a76551e
+            product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
+            code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
+            changes: []
+            predecessor: 540fd28bf9a2ab658c33eb9ef5cd29f86577ca80a1ea8de74eaa08d55b0c155a
+            revision: 858aed4faa2939fe523fc6585f40000b4a12ccc5311cd1ef9344b98f2acfa252
+            transitions: []
+          harness: omp
+          session: 57e5a845-1af2-4e24-aabe-305f339d7c15
   plan-review:
     state: pending
   implement:
