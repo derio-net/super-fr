@@ -90,9 +90,9 @@
       "truncated": false
     },
     "session-evidence": {
-      "column": "running",
-      "column_since": "2026-12-26T09:09:52.275182Z",
-      "column_first_seen": true,
+      "column": "pr-open",
+      "column_since": "2026-12-26T09:42:45.630239Z",
+      "column_first_seen": false,
       "wait": "agent",
       "wait_since": "2026-12-26T09:32:09.638535Z",
       "wait_first_seen": false,
@@ -109,6 +109,13 @@
           "wait": "you",
           "start": "2026-12-26T09:14:50.156715Z",
           "end": "2026-12-26T09:32:09.638535Z",
+          "first_seen": false
+        },
+        {
+          "column": "running",
+          "wait": "agent",
+          "start": "2026-12-26T09:32:09.638535Z",
+          "end": "2026-12-26T09:42:45.630239Z",
           "first_seen": false
         }
       ],
