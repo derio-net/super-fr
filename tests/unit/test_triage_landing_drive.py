@@ -163,7 +163,9 @@ def _record(pr: int, repo: str = REPO) -> BaselineRecord:
 
 
 def _gated_pr(pr: int, labels: list[str], repo: str = REPO) -> Any:
-    return SimpleNamespace(repo=repo, number=pr, labels=labels, state="MERGED")
+    from tests.unit.landing_support import merged_pr
+
+    return merged_pr(pr, f"feat/{pr}", "2026-12-20T10:00:00Z", repo=repo, labels=labels)
 
 
 def test_a_record_goes_once_its_pr_holds_no_gate_and_stays_while_its_repo_was_not_read() -> None:

@@ -43,7 +43,9 @@ class LandingMixin(DriverState):
     ) -> Baseline | Unknown:
         """*pr*'s landing baseline (R5): the record kept for it when it still holds, else
         found and remembered for `_keep_baselines`. A forge, a clone or a view that cannot say
-        what was merged is a reason that may pass."""
+        what was merged is a reason that may pass. The merge time and the head branch are
+        the gate-labelled copy's (`_gated_copy`)."""
+        pr = _gated_copy(facts, pr)
         kept = next((b for b in judgements.baselines if (b.repo, b.pr) == (pr.repo, pr.number)),
                     None)  # fmt: skip
         try:
@@ -101,11 +103,8 @@ class LandingMixin(DriverState):
         unread = {s.repo for s in facts.skipped} | {u.repo for u in facts.gated_unread}
         unread |= {w.target for w in facts.warnings if w.source == "gated-prs"}
         unread |= set(self._unread)
-        held = {
-            (p.repo, p.number)
-            for p in facts.collected_prs()
-            if p.state == "MERGED" and gate_held(p.labels)
-        }
+        # the gate-labelled merged set itself: another copy of a PR (an issue's) has no labels
+        held = {(p.repo, p.number) for p in facts.gated_prs if gate_held(p.labels)}
         kept = [b for b in judgements.baselines if (b.repo, b.pr) in held or b.repo in unread]
         new = [r for k, r in sorted(self._found_baselines.items()) if k in held or k[0] in unread]
         if kept + new == list(judgements.baselines):
@@ -116,6 +115,13 @@ class LandingMixin(DriverState):
             )
         except TriageError as exc:
             raise ForgeReadError(str(exc), code=2) from exc
+
+
+def _gated_copy(facts: Facts, pr: PullRequest) -> PullRequest:
+    """*pr* as the gate-labelled merged set holds it, else *pr*: the first copy collect filed of
+    a PR (an issue's, a judgement's) may lack its labels or its merge time."""
+    key = (pr.repo.lower(), pr.number)
+    return next((p for p in facts.gated_prs if (p.repo.lower(), p.number) == key), pr)
 
 
 def _no_forge(remote: str) -> Callable[[], Iterator[Any]]:

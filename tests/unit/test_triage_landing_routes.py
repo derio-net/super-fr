@@ -230,3 +230,42 @@ def test_under_stealth_a_failed_read_names_the_walker_alone(
     )
 
     assert isinstance(got, Unknown) and "HTTP 502" in got.why and got.by_hand is False
+
+
+# --- review p1-r21: the gate-labelled copy of a PR decides ------------------------------------
+
+
+def test_a_gated_pr_also_filed_under_an_issue_keeps_its_landing(
+    quiet: Product, tmp_path: Path
+) -> None:
+    """Collect files an issue's linked PR first, with no labels: the gated copy still holds."""
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    linked = pr.model_copy(update={"labels": None})
+    facts = facts_of(pr, linked=(linked,))
+    path = _judgements(tmp_path)
+    driver = LandingDriver(checkout, SandboxForge(quiet.root, "origin/fr", {9: MERGED}), tmp_path)
+
+    driver._landing(facts, load_judgements(path), checkout, linked)
+    driver._keep_baselines(facts, load_judgements(path))
+    (kept,) = load_judgements(path).baselines
+    LandingDriver(checkout, driver.forge, tmp_path)._keep_baselines(facts, load_judgements(path))
+
+    assert load_judgements(path).baselines == [kept]
+
+
+@ROUTES
+def test_the_merge_time_is_the_gated_copys_when_another_copy_lacks_it(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """A judgement's copy of a merged PR may carry no `mergedAt`; it is filed before the gated."""
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    facts = facts_of(pr, judged=(pr.model_copy(update={"merged_at": None, "labels": None}),))
+    driver = LandingDriver(checkout, SandboxForge(quiet.root, "origin/fr", {9: MERGED}), tmp_path)
+    first = facts.find_pr("t/t", 9)
+    assert first is not None and first.merged_at is None
+
+    read = _read(route, driver, facts, load_judgements(_judgements(tmp_path)), first)
+
+    assert isinstance(read, LedgerRead) and read.rows == LIVE, read

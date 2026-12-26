@@ -13,7 +13,7 @@ from typing import Any
 
 from fr.ghclient import HeadChange
 from fr.triage.batch import save_baselines
-from fr.triage.model import PullRequest
+from fr.triage.model import Facts, GatedUnread, Issue, PullRequest
 from fr.triage.wave_driver_landing import LandingMixin
 from fr.triage.wave_driver_snapshot import SnapshotMixin
 
@@ -102,18 +102,34 @@ class LandingDriver(LandingMixin, SnapshotMixin):
         return True
 
 
-def merged_pr(number: int, branch: str, merged_at: str | None, repo: str = "t/t") -> PullRequest:
+def merged_pr(
+    number: int,
+    branch: str,
+    merged_at: str | None,
+    repo: str = "t/t",
+    labels: list[str] | None = None,
+) -> PullRequest:
     return PullRequest(repo=repo, number=number, title="t", state="MERGED", is_draft=False,
                        url=f"https://github.com/{repo}/pull/{number}", head_ref=branch,
-                       merged_at=merged_at, labels=["gate:tester"], cross_repo=False)  # fmt: skip
+                       merged_at=merged_at, labels=["gate:tester"] if labels is None else labels,
+                       cross_repo=False)  # fmt: skip
 
 
-def facts_of(*prs: Any, unread: tuple[str, ...] = ()) -> Any:
-    """The facts a landing read asks: the collected PRs (`collected_prs`, `find_pr`) and which
-    repos' gated lists were not read."""
-    return SimpleNamespace(
-        collected_prs=lambda repo=None: list(prs),
-        find_pr=lambda repo, n: next((p for p in prs if (p.repo, p.number) == (repo, n)), None),
-        skipped=[], warnings=[],
-        gated_unread=[SimpleNamespace(repo=r, why="cut") for r in unread],
+def facts_of(
+    *gated: PullRequest,
+    unread: tuple[str, ...] = (),
+    linked: tuple[PullRequest, ...] = (),
+    judged: tuple[PullRequest, ...] = (),
+) -> Facts:
+    """Facts as collect files them: the gate-labelled merged PRs *gated*, the same PRs (or
+    others) as an issue's links (*linked*, which collect files with no labels) and as a
+    judgement's (*judged*), both filed first, and the repos whose gated lists were not read."""
+    issues = [
+        Issue(repo=p.repo, number=1000 + n, title="t", state="open", url="u", prs=[p])
+        for n, p in enumerate(linked)
+    ]
+    return Facts(
+        scope="t/t", kind="repo", collected_at="2026-12-20T00:00:00Z", repos=["t/t"],
+        issues=issues, judged_prs=list(judged), gated_prs=list(gated),
+        gated_unread=[GatedUnread(repo=r, why="cut") for r in unread],
     )  # fmt: skip
