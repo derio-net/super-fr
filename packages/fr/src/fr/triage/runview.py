@@ -36,10 +36,11 @@ def view_of(checkout: HasView, view: ArtifactView | None = None) -> ArtifactView
         raise TriageError(f"the artifacts of the clone cannot be located: {exc}") from exc
 
 
-def commit_for(view: ArtifactView, ref: str) -> str | None:
+def commit_for(view: ArtifactView, ref: str, landed: str | None = None) -> str | None:
     """The `commit=` of a read the caller asked at the product *ref*: that ref under
-    `repo`, None (the placement's own tip) elsewhere."""
-    return ref if view.placement == paths.REPO else None
+    `repo`; elsewhere *landed*, the placement's commit a merged PR landed with (spec
+    2026-12-batch-landing-evidence R1), else None (the placement's own tip)."""
+    return ref if view.placement == paths.REPO else landed
 
 
 def placement_tip(checkout: HasView) -> str:

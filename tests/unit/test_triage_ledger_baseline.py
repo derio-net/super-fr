@@ -1,0 +1,205 @@
+"""A merged PR's gates are read as its feature stood when the PR landed (spec
+2026-12-batch-landing-evidence R1, R2): under quiet the run cursor, spec, plan and rows at the
+`fr` commit of the landing, what was recorded after the merge at the tip. Every repo here is a
+local sandbox with a bare origin; nothing reaches a network."""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable
+
+import pytest
+import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
+from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+from fr.run.model import RunState, StepRecord, dump_run_state
+from fr.triage import ledger
+from fr.triage.baseline import Baseline
+from fr.triage.errors import TriageError
+from fr.triage.gitseam import Checkout
+from fr.triage.model import BaselineRecord
+
+from tests.unit.acceptance_helpers import write_fragments
+from tests.unit.placement_product import Product, _amend, _home, _ledger_write, quiet
+from tests.unit.requirements_support import row
+from tests.unit.test_triage_exit_gates_drive import ISSUE
+from tests.unit.test_triage_ledger_quiet import BRANCH, PLAN, SPEC, _put, quiet_feature
+
+__all__ = ["_home", "quiet"]
+
+STEP = "\n## Test Plan\n\n- [tester] (rows: r-live) click it\n"
+
+
+def _push(product: Product, message: str = "chore(fr): after the landing") -> None:
+    product.fr_commit("a", message, push=True)
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=product.root, check=True)
+
+
+def _landed(product: Product, *, step: bool = False) -> tuple[Checkout, Baseline]:
+    """Feature `a` as its PR landed: its `fr` commit then, as the baseline."""
+    checkout = quiet_feature(product)
+    if step:
+        spec = product.feature_root("a") / SPEC
+        spec.write_text(spec.read_text() + STEP)
+        _push(product, "chore(fr): a Test Plan step")
+    commit = checkout.rev_parse("origin/fr")
+    feature = checkout.view().feature_of(BRANCH, commit=commit)
+    record = BaselineRecord(
+        repo="t/t", pr=9, head="h" * 40, merge_commit="m" * 40, merged_at="2026-12-20T10:00:00Z",
+        placement="quiet", commit=commit, feature=feature, run="r1",
+    )  # fmt: skip
+    return checkout, Baseline(record)
+
+
+def _rows(product: Product, *rows: dict[str, object]) -> None:
+    for old in (product.feature_root("a") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml"):
+        old.unlink()
+    write_fragments(product.feature_root("a"), list(rows), repo="t/t", feature="s")
+
+
+def _live(**over: object) -> dict[str, object]:
+    return {**row(SPEC, rid="r-live"), "issues": [ISSUE], "status": "walk-owed", **over}
+
+
+WALK = {"strategy": "live", "harness": "claude-code", "model": "m", "outcome": "pass",
+        "at": "2026-12-21", "evidence": "log"}  # fmt: skip
+
+
+def _add_step(p: Product) -> None:
+    spec = p.feature_root("a") / SPEC
+    spec.write_text(spec.read_text() + STEP)
+
+
+def _drop_step(p: Product) -> None:
+    spec = p.feature_root("a") / SPEC
+    spec.write_text(spec.read_text().replace(STEP, ""))
+
+
+def _add_op(p: Product) -> None:
+    ops = "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+    _put(p, "a", f"{PLAN}/ops.yaml", ops)
+
+
+def _add_row(p: Product) -> None:
+    _rows(p, _live(), {**row(SPEC, rid="r-new"), "issues": [ISSUE], "status": "walk-owed",
+                       "verify": "live"})  # fmt: skip
+
+
+def _drop_row(p: Product) -> None:
+    _rows(p)
+
+
+def _walk_row(p: Product) -> None:
+    _rows(p, _live(status="walked", walks=[WALK]))
+
+
+def _other_spec(p: Product) -> None:
+    """The cursor names another spec, whose Verification section names another gate."""
+    other = f"{ARTIFACT_ROOT}/specs/t.md"
+    _put(p, "a", other, "# T\n\n## Requirements\n\nR1. x\n\n## Verification\n\ngate: developer\n")
+    steps = {"brainstorm": StepRecord(state="done", emitted={"spec": other}),
+             "plan": StepRecord(state="done", emitted={"plan": PLAN})}  # fmt: skip
+    state = RunState(run="r1", workflow="fr-goal@1", branch=BRANCH,
+                     started="2026-10-01T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
+    _put(p, "a", f"{KIND_DIRS['run']}/r1.yaml", dump_run_state(state))
+
+
+@pytest.mark.parametrize(
+    ("edit", "step"),
+    [
+        (_add_step, False),
+        (_drop_step, True),
+        (_add_op, False),
+        (_add_row, False),
+        (_drop_row, False),
+        (_walk_row, False),
+        (_other_spec, False),
+    ],
+    ids=[
+        "step-added",
+        "step-dropped",
+        "op-added",
+        "row-added",
+        "row-dropped",
+        "row-walked",
+        "cursor-moved",
+    ],  # fmt: skip
+)
+def test_an_edit_after_the_landing_changes_nothing_the_gate_asks_for(
+    quiet: Product, edit: Callable[[Product], None], step: bool
+) -> None:
+    checkout, baseline = _landed(quiet, step=step)
+    at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    edit(quiet)
+    _push(quiet)
+
+    today = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert landed == at_landing
+    assert today != at_landing  # with no baseline the tip is read, as before
+
+
+def test_a_row_pushed_later_with_an_earlier_committer_date_is_not_read(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, baseline = _landed(quiet)
+    at_landing = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True)
+    quiet.merge("a")
+    # a ledger line of its own row: the fold of the feature as it merged is read too
+    _ledger_write(quiet, "a", [_amend("r-live", 0, "walk-owed")])
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "1000000000 +0000")
+    _add_row(quiet)
+    from tests.unit.settings_repo import git
+
+    git(quiet.wt, "add", "-A")
+    git(quiet.wt, "commit", "-qm", "chore(fr): back-dated")
+    git(quiet.wt, "push", "-q", "origin", "HEAD:fr")
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert [r.id for r in landed.rows] == [r.id for r in at_landing.rows] == ["r-live"]
+
+
+def test_an_outcome_recorded_after_the_merge_is_read_at_the_tip(quiet: Product) -> None:
+    checkout, baseline = _landed(quiet, step=True)
+    held = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+    assert any("step" in line for line in held.blockers["tester"]), held.blockers
+    after = quiet.space.root / "ledger" / "feat__a"
+    entry = JournalEntry(
+        kind="discovery",
+        scope="spec",
+        id="test-plan-step-1",  # fmt: skip
+        created="2026-12-21T00:00:00+00:00",
+        title="ran",
+        body="ran it",
+    )
+    append_journal_entry(journal_path(after, "spec", "s"), "s", entry)
+    quiet.wt_commit(after, "chore(fr): an outcome after the merge")
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=quiet.root, check=True)
+
+    got = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+
+    assert not any("step" in line for line in got.blockers["tester"]), got.blockers
+
+
+def test_a_landing_whose_feature_the_tip_does_not_hold_is_a_triage_error(
+    quiet: Product,
+) -> None:
+    checkout, baseline = _landed(quiet)
+    gone = Baseline(baseline.record.model_copy(update={"feature": "2026-12-nobody"}))
+
+    with pytest.raises(TriageError, match="cannot be told"):
+        ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=gone)
+
+
+def test_a_cursor_read_at_the_landing_ignores_the_tip(quiet: Product) -> None:
+    checkout, baseline = _landed(quiet)
+    _other_spec(quiet)
+    _push(quiet)
+
+    docs = ledger.read_cursors(checkout, "origin/main", branch=BRANCH, landed=baseline.commit)
+
+    assert [d["steps"]["brainstorm"]["emitted"]["spec"] for _, d in docs] == [SPEC]  # type: ignore[index]
+    assert yaml.safe_load(docs[0][0])["run"] == "r1"

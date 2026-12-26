@@ -194,6 +194,31 @@ class PlacementView(ArtifactView):
     def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
         return self._feature(branch, commit)
 
+    def feature_at_tip(self, fid: str, commit: str) -> str:
+        """The id at the tip of the feature that is *fid* at *commit*: *fid* itself when that
+        commit is in the clean layout; else the one feature at the tip whose `formerly` names
+        an old directory that *fid* was converted from (spec 2026-12-batch-landing-evidence),
+        and its old spec too when one old directory held more than one. None of them, or more
+        than one, is `ViewUnreachable`."""
+        if self._clean(commit) == self._commit(commit):
+            return fid
+        entry = self.layout(commit).index.entries.get(fid)
+        formerly = entry.file.formerly if entry is not None and entry.file is not None else None
+        index = self.layout().index
+        found = {
+            now for old in (formerly.features if formerly is not None else ())
+            for now, _ in index.old("features", old)
+        }  # fmt: skip
+        if len(found) > 1 and formerly is not None and formerly.spec is not None:
+            found &= {now for now, _ in index.old("spec", formerly.spec)}
+        if len(found) != 1:
+            named = ", ".join(sorted(found)) or "none"
+            raise ViewUnreachable(
+                f"the feature {fid} of {commit[:12]} is in the old layout, and which feature it "
+                f"is at the tip cannot be told ({named})"
+            )
+        return found.pop()
+
     def _artifact(self, fid: str, kind: str, name: str, commit: str | None) -> str | None:
         """The id of the artifact that *name* names among those *fid* has of *kind*: an id, a
         folder's own name, or an id from before; None when it has none of that name."""

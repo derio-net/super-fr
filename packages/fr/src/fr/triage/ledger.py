@@ -38,6 +38,7 @@ from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
 from fr.run.cursors import check_cursor_run
+from fr.triage.baseline import Baseline
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
     from fr.acceptance.model import Row, Walk
     from fr.placement.merged import MergedPr
+    from fr.placement.view import PlacementView
     from fr.run.model import RunState
     from fr.verification.exit import Exit
 
@@ -133,7 +135,12 @@ Cursors = list[tuple[str, object]]
 
 
 def read_cursors(
-    checkout: Checkout, ref: str, *, branch: str | None = None, view: ArtifactView | None = None
+    checkout: Checkout,
+    ref: str,
+    *,
+    branch: str | None = None,
+    view: ArtifactView | None = None,
+    landed: str | None = None,
 ) -> Cursors:
     """Every live and archived run cursor at *ref* (gh#1399: the close-out archives a run
     before its post-merge gate passes, and the rows it gates still owe). A caller reading
@@ -143,10 +150,11 @@ def read_cursors(
     A cursor's `run` in the parsed document is its checked id (`fr.run.cursors.checked_run_id`,
     #2052): its own field where the layout files that id at the cursor's path, else the name the
     layout serves it by. A cursor that names another run (two features of one branch, #2045) is
-    never read as that run, so no reader dedupes it into one."""
+    never read as that run, so no reader dedupes it into one. *landed*: under quiet and
+    stealth, the placement's commit to read at instead of its tip (`commit_for`)."""
     texts: Cursors = []
     view = view_of(checkout, view)
-    commit = commit_for(view, ref)
+    commit = commit_for(view, ref, landed)
     with triage_errors():
         for kind in ("run", "run-archived"):
             if branch is None:
@@ -193,9 +201,12 @@ def _run_text(
     pr: int | None = None,
     repo: str | None = None,
     texts: Cursors | None = None,
+    view: ArtifactView | None = None,
+    landed: str | None = None,
 ) -> tuple[str, str] | None:
     """`(run id, cursor text)` of the cursor at *ref* naming *branch*; None when none does.
-    *texts*: `read_cursors(checkout, ref)`, when the caller already holds it.
+    *texts*: `read_cursors(checkout, ref)`, when the caller already holds it; *view* and
+    *landed* are `read_cursors`'.
 
     With *pr* (a merged PR outside a batch, spec 2026-11-28-tester-gate-auto-pass R5) the
     cursor must be the ONE run naming the branch (a run's live and archived copies are one),
@@ -203,7 +214,7 @@ def _run_text(
     when given): more than one run, or a cursor recording another PR (or a `pr` that is not
     a url), raises `TriageError`, so the read is reported and nothing is planned from it."""
     if texts is None:
-        texts = read_cursors(checkout, ref, branch=branch)
+        texts = read_cursors(checkout, ref, branch=branch, view=view, landed=landed)
     if pr is not None:
         named = list({
             str(doc.get("run")): (str(doc.get("run")), text, doc)
@@ -246,8 +257,10 @@ def _snapshot(
     artifacts: tuple[str, ...],
     runbook: tuple[str, ...],
     root: Path,
+    landed: str | None = None,
 ) -> None:
-    """One directory laid out as under `repo`: the run's *artifacts* from the view, the
+    """One directory laid out as under `repo`: the run's *artifacts* from the view (at
+    *landed*, as `commit_for` says), the
     repo's configuration from where its placement keeps it (the product *ref* under `repo`,
     the configuration branch's tip under quiet and stealth, review p2-r1), and the *runbook*
     files from the product *ref*; the snapshot's own git repository is made last, so it holds
@@ -255,7 +268,7 @@ def _snapshot(
     from fr.config.space import config_space
 
     with triage_errors():
-        view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref))
+        view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref, landed))
         space = config_space(checkout.path)
         if space.ref is not None:
             space.snapshot(root)
@@ -290,11 +303,12 @@ def _recorded_rows(
     checkout: Checkout,
     ref: str,
     view: ArtifactView,
-    branch: str,
+    own: str,
     spec: str,
     root: Path,
     *,
     offline: bool,
+    landed: bool = False,
 ) -> Effective | None:
     """The copy *root*'s own rows with what was recorded elsewhere about the rows citing
     *spec*, or None when no ledger and no other feature ever named one: the copy then says
@@ -305,14 +319,18 @@ def _recorded_rows(
     other roots, and re-judges a row of the copy only by what a ledger or another merged
     feature said of that very row (`_rejudged`). So a fold that misses something, such as a
     feature git finds no merge of, can hide no row. What is said of a row the fold does not
-    know cannot be judged: that row is unwalked."""
+    know cannot be judged: that row is unwalked.
+
+    *own* is the run's feature, by its id at the tip. *landed*: the copy holds what that
+    feature held when its PR landed (spec 2026-12-batch-landing-evidence R1), so a row of it
+    that the fold found and the copy does not hold is left out: the fold freezes the feature
+    by commit dates, which say nothing of when a commit was pushed."""
     from fr.acceptance.fold import effective, fold_of_space
     from fr.placement.merged import merged_features
     from fr.placement.view import PlacementView
 
     if not isinstance(view, PlacementView):
         return None
-    own = _feature(view, branch) or ""
     said = _said_elsewhere(view, spec, own)
     others = frozenset(s.feature for s in said)
     if not others:
@@ -322,7 +340,7 @@ def _recorded_rows(
     if key not in _FOLDS:
         for old in [k for k in _FOLDS if k[:3] != tips]:
             del _FOLDS[old]
-        layout = view.on_disk()
+        layout = view.on_disk(feature=own or None)
         _FOLDS[key] = (
             fold_of_space(
                 checkout.path, layout, forge=_Offline() if offline else None,
@@ -343,7 +361,8 @@ def _recorded_rows(
         own = own_rows.get(read.id)
         return read if own is None else _rejudged(own, read, heard.get(read.id))
 
-    rows = [judged(r) for r in found.matrix.rows]
+    later = _own_rows(view, own) - own_rows.keys() if landed and own else set()
+    rows = [judged(r) for r in found.matrix.rows if r.id not in later]
     rows += [
         r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in heard else r
         for r in copy.matrix.rows
@@ -447,14 +466,21 @@ def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | Non
         return None
 
 
-def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:
-    """Append the spec journal of *branch*'s `after-merge/` directory to the copy's own: the Test
-    Plan outcomes recorded after the merge, the last entry of a step being the one that counts."""
+def _own_rows(view: PlacementView, own: str) -> set[str]:
+    """The ids of the rows feature *own*'s fragments define at the view's tip."""
+    with triage_errors():
+        texts = view.of_feature(own).files("acceptance-fragment", branch="")
+    return {rid for t in texts.values() for rid in (_rows_and_amended(t) or ({}, ()))[0]}
+
+
+def _append_outcomes(view: ArtifactView, fid: str | None, spec: str, root: Path) -> None:
+    """Append the spec journal of feature *fid*'s `after-merge/` directory to the copy's own:
+    the Test Plan outcomes recorded after the merge, the last entry of a step being the one that
+    counts."""
     from fr.archive import spec_slug_of
     from fr.journal.model import journal_read_rels
 
     rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
-    fid = _feature(view, branch)
     text = next(iter(view.ledger("journal-specs", feature=fid).values()), None) if fid else None
     if text is None:
         return
@@ -474,6 +500,7 @@ def gated_rows_at(
     texts: Cursors | None = None,
     blockers: bool = False,
     offline: bool = False,
+    baseline: Baseline | None = None,
 ) -> LedgerRead:
     """The ledger read for the run on *branch* at *ref* (the default branch's tip). No
     cursor naming the branch (a debug batch, a run that left none) is no row and no run
@@ -483,8 +510,15 @@ def gated_rows_at(
     exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the
     same exit. A row reads walked with a walk that waits only for its own gate's passed label,
     as that gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*: ask no forge for
-    a label."""
+    a label.
+
+    *baseline*: the commit the merged PR landed with (spec 2026-12-batch-landing-evidence R1,
+    R2). Under quiet and stealth the cursor, spec, plan, journals and rows are read there, as
+    the feature that owned the branch then held them, and what was recorded after the merge
+    (its `after-merge/`, what other features say of its rows) at the tip, for that same
+    feature. Under `repo` the read is at *ref*, as without one."""
     from fr.acceptance.model import AcceptanceError, archive_twin
+    from fr.placement.view import PlacementView
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
     from fr.settings import SettingsError
@@ -492,11 +526,21 @@ def gated_rows_at(
     from fr.verification.rows import spec_section_at
     from fr.verification.spec_section import SectionError
 
-    found = _run_text(checkout, ref, branch, pr=pr, repo=repo, texts=texts)
+    view = view_of(checkout)
+    landed = baseline.commit if baseline is not None else None
+    at: ArtifactView = view
+    own: str | None
+    with triage_errors():
+        if baseline is not None and isinstance(view, PlacementView) and baseline.feature:
+            at = view.of_feature(baseline.feature)
+            own = view.feature_at_tip(baseline.feature, baseline.commit)
+        else:
+            own = _feature(view, branch)
+    found = _run_text(checkout, ref, branch, pr=pr, repo=repo, texts=texts, view=at, landed=landed)
     if found is None:
         return NO_RUN
     run, text = found
-    view = view_of(checkout)
+    tip = view.of_feature(own) if isinstance(view, PlacementView) and own else view
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
@@ -509,11 +553,14 @@ def gated_rows_at(
         runbook = _runbook_paths(checkout, ref) if blockers else ()
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
-            _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
+            _snapshot(checkout, ref, at, branch, artifacts, runbook, root, landed)
             recorded = None
             if spec:
-                _append_outcomes(view, branch, spec, root)
-                recorded = _recorded_rows(checkout, ref, view, branch, spec, root, offline=offline)
+                _append_outcomes(tip, own, spec, root)
+                recorded = _recorded_rows(
+                    checkout, ref, tip, own or "", spec, root, offline=offline,
+                    landed=baseline is not None,
+                )  # fmt: skip
             exit_ = run_exit(root, state, rows=recorded)
             section = spec_section_at(root, spec)
             held: dict[str, tuple[str, ...]] = {}
