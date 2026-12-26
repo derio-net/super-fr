@@ -24,6 +24,9 @@ answered_rounds_since(env, since, store=None)      # fr/run/telemetry.py
     journal/operator.py          # which claims bind, and the way forward for each case
     journal/leftovers.py
 +     exit_record_id             # ids only `fr verification set` may write
+    journal/model.py
++     runs_own_finding           # one rule for a leftover and for what a refusal advises
+    run/leftovers.py            # a refused choice prints a command with a free id
     record/apply.py              # refuses, or notes an unverified decision
     run/evidence/suite_end.py    # a log must show a pass, or end in exit=0
 +     _passes, _failed, _verdict, _shown
