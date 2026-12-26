@@ -278,8 +278,8 @@ def _real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **cursor: Any) -> Any
     )
     monkeypatch.setattr(triage_drive_loose.pr_gates, "loose_prs", lambda facts, batches: [loose])
     merge = checkout.rev_parse("origin/main")
-    forge = SandboxForge(checkout.path, "origin/main", {9: {"head_oid": "h" * 40,
-                                                           "merge_commit": merge}})  # fmt: skip
+    view = {"head_oid": "h" * 40, "merge_commit": merge, "head_repo": REPO}
+    forge = SandboxForge(checkout.path, "origin/main", {9: view})
     driver = LandingDriver(checkout, forge, tmp_path)
     facts = facts_of(merged_pr(9, "feat/batch-b1", NOW.isoformat(), repo=REPO))
     got = triage_drive_loose.loose_ledgers(driver, facts, _Judgements(), ())  # type: ignore[arg-type]

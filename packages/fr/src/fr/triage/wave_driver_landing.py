@@ -44,7 +44,9 @@ class LandingMixin(DriverState):
         """*pr*'s landing baseline (R5): the record kept for it when it still holds, else
         found and remembered for `_keep_baselines`. A forge, a clone or a view that cannot say
         what was merged is a reason that may pass. The merge time is the gate-labelled copy's
-        (`_merged_at`), the head branch `pr_view`'s: the REST client's gated copy names none."""
+        (`_merged_at`), the head branch `pr_view`'s: the REST client's gated copy names none. A
+        PR whose head repository is another one (a fork, or one that is gone) is never this
+        repository's run, whatever its branch is called: a reason that may pass."""
         kept = next((b for b in judgements.baselines if (b.repo, b.pr) == (pr.repo, pr.number)),
                     None)  # fmt: skip
         try:
@@ -53,7 +55,10 @@ class LandingMixin(DriverState):
             return Unknown(f"the landing of PR #{pr.number} cannot be read ({exc})")
         by_hand = view.placement != paths.STEALTH  # a stealth target's forge takes no pass
         try:
-            head, merge, branch = self._merged_of(facts, pr)
+            head, merge, branch, source = self._merged_of(facts, pr)
+            if head and merge and source.lower() != pr.repo.lower():  # else: nothing named
+                where = f"fork {source}" if source else "fork that is gone"
+                return replace(Unknown(f"PR #{pr.number} comes from the {where}"), by_hand=by_hand)
             landed = LandedPr(pr.repo, pr.number, branch, head, merge, _merged_at(facts, pr))
             got = find_baseline(
                 checkout, view, landed, kept=kept, log=lambda: self._push_log(facts, pr.repo, view)
@@ -67,9 +72,10 @@ class LandingMixin(DriverState):
             self._found_baselines[pr.repo, pr.number] = found
         return got if isinstance(got, Baseline) else replace(got, by_hand=by_hand)
 
-    def _merged_of(self, facts: Facts, pr: PullRequest) -> tuple[str, str, str]:
-        """`(merged head, merge commit, head branch)` of merged *pr*, read once in the process:
-        none changes after the merge. The branch is *pr*'s own when the forge names none."""
+    def _merged_of(self, facts: Facts, pr: PullRequest) -> tuple[str, str, str, str]:
+        """`(merged head, merge commit, head branch, head repository)` of merged *pr*, read once
+        in the process: none changes after the merge. The branch is *pr*'s own when the forge
+        names none; the head repository is "" for a fork that is gone."""
         key = (pr.repo, pr.number)
         if key not in self._merged_prs:
             live = self.client(facts, pr.repo).pr_view(pr.repo, pr.number)
@@ -77,6 +83,7 @@ class LandingMixin(DriverState):
                 str(live.get("head_oid") or ""),
                 str(live.get("merge_commit") or ""),
                 str(live.get("head_ref") or pr.head_ref),
+                str(live.get("head_repo") or ""),
             )
             if not all(got):
                 return got  # not remembered: the forge may name them on a later read

@@ -33,7 +33,7 @@ from tests.unit.test_triage_ledger_quiet import BRANCH, quiet_feature
 
 __all__ = ["_home", "quiet", "stealthy"]
 
-MERGED = {"head_oid": "h" * 40, "merge_commit": "m" * 40}
+MERGED = {"head_oid": "h" * 40, "merge_commit": "m" * 40, "head_repo": "t/t"}
 LIVE = (GatedRow("r-live", "tester", walked=False, issues=(ISSUE,)),)
 
 
@@ -177,7 +177,9 @@ def test_under_repo_the_merge_commit_is_the_landing_and_no_log_is_read(
 
     repo = _repo_product(tmp_path)
     merge = _land(repo, "merge")
-    forge = SandboxForge(repo, "origin/main", {9: {"head_oid": "h" * 40, "merge_commit": merge}})
+    forge = SandboxForge(
+        repo, "origin/main", {9: {"head_oid": "h" * 40, "merge_commit": merge, "head_repo": "t/t"}}
+    )
     driver = LandingDriver(Checkout(repo), forge, tmp_path)
     pr = merged_pr(9, BRANCH, "2026-12-20T10:00:00Z")
 
@@ -308,3 +310,59 @@ def test_no_head_branch_anywhere_is_a_reason_that_may_pass(
 
     assert isinstance(got, Unknown) and got.record is None, got
     assert driver._found_baselines == {}
+
+
+# --- a merged PR from a fork is never this repository's run ----------------------------------
+
+
+@ROUTES
+@pytest.mark.parametrize(
+    ("head_repo", "word"),
+    [("someone/super-fr", "fork someone/super-fr"), ("", "fork that is gone")],
+    ids=["fork", "deleted-fork"],
+)
+def test_a_pr_from_another_repository_is_a_reason_that_may_pass(
+    route: str, head_repo: str, word: str, quiet: Product, tmp_path: Path
+) -> None:
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    view = {**MERGED, "head_ref": BRANCH, "head_repo": head_repo}
+    forge = SandboxForge(quiet.root, "origin/fr", {9: view})
+    driver = LandingDriver(checkout, forge, tmp_path)
+
+    got = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
+
+    assert isinstance(got, Unknown) and f"PR #9 comes from the {word}" in got.why, got
+    assert got.record is None and driver._found_baselines == {}
+    assert forge.asked("branch_moves") == []
+
+
+@ROUTES
+def test_the_head_repository_is_compared_without_regard_to_case(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    checkout = quiet_feature(quiet)
+    pr = merged_pr(9, BRANCH, merged_after(quiet.root, "origin/fr"))
+    view = {**MERGED, "head_ref": BRANCH, "head_repo": "T/T"}
+    driver = LandingDriver(checkout, SandboxForge(quiet.root, "origin/fr", {9: view}), tmp_path)
+
+    read = _read(route, driver, facts_of(pr), load_judgements(_judgements(tmp_path)), pr)
+
+    assert isinstance(read, LedgerRead) and read.rows == LIVE, read
+
+
+def test_both_github_clients_name_the_head_repository_of_a_merged_pr_whose_branch_is_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Captured: PR 2078 merged and its branch was deleted (tests/fixtures/gh/README.md)."""
+    import json
+
+    from fr.real_ghclient import _head_repo
+
+    from tests.unit.github_rest_support import FIXTURES
+
+    gh = json.loads((FIXTURES.parent / "gh" / "pr-view-2078-head.json").read_text())
+    rest = json.loads((FIXTURES / "repo_pulls_2078.json").read_text())
+
+    assert gh["state"] == "MERGED" and _head_repo(gh) == "derio-net/super-fr"
+    assert rest["merged_at"] and rest["head"]["repo"]["full_name"] == "derio-net/super-fr"

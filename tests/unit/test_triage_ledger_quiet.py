@@ -274,8 +274,8 @@ def test_the_drivers_loose_ledger_reads_the_quiet_row_and_holds_without_origin_f
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
     checkout = quiet_feature(quiet)
     pr = merged_pr(7, BRANCH, merged_after(quiet.root, "origin/fr"))
-    forge = SandboxForge(quiet.root, "origin/fr", {7: {"head_oid": "h" * 40,
-                                                       "merge_commit": "m" * 40}})  # fmt: skip
+    view = {"head_oid": "h" * 40, "merge_commit": "m" * 40, "head_repo": "t/t"}
+    forge = SandboxForge(quiet.root, "origin/fr", {7: view})
     loose = SimpleNamespace(repo="t/t", head_ref=BRANCH, number=7)
     judgements = SimpleNamespace(baselines=[])
     driver = LandingDriver(checkout, forge, tmp_path)
