@@ -104,14 +104,16 @@ def forge_url(remote: str) -> str | None:
 
 def push_log(read: Callable[[], Iterator[HeadChange]]) -> PushLog:
     """The push log *read* answers, every failure of the forge a reason that may pass."""
-    from fr.gh import GhError
+    from fr.hostclient import FORGE_ERRORS
 
     def moves() -> Iterator[HeadChange]:
         try:
             yield from read()
         except UnsupportedForgeOperation as exc:
             raise PushLogReadError(f"the forge keeps no push log: {exc}") from exc
-        except (GhError, OSError, ValueError) as exc:
+        except FORGE_ERRORS as exc:
+            raise PushLogReadError(str(exc)) from exc
+        except (OSError, ValueError) as exc:
             raise PushLogReadError(str(exc)) from exc
 
     return PushLog(moves())
