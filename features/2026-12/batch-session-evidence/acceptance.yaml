@@ -47,9 +47,12 @@ rows:
       by their own id and return, so their review is accepted
     origin:
     - spec:2026-12-batch-session-evidence#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_observed_omp.py#test_children_started_together_by_one_task_call_are_all_observed
+    status: ci
+    notes: Fixed on main by gh#2207 before this feature; no code here
+    verify: none
     scenario: tests/scenarios/session-evidence.sh
 amendments:
   - row: omp-session-store-evidence
