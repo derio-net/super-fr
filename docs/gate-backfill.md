@@ -77,8 +77,10 @@ A failure to list or close is reported, whatever its kind, and it never reverses
 stops the driver. A PR can already carry
 `gate:<g>-passed` and no `gate:<g>`. Then a re-run of `fr gate pass` prints "gate <g>
 already passed on #<pr>; closing its trackers" and does only the close. But it does this only when
-fr passed the gate. The PR must carry an `fr:gate-pass <g>` comment by the same account. If not,
-the retry does not accept the pass (exit 2).
+the pass label counts: a login with write access added it, and an `fr:gate-pass <g>` comment by
+such a login is on the PR, whichever login passed it ([what a pass label
+needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). If not, the retry passes nothing
+(exit 2) and names the steps that pass the gate again.
 
 The retry hint that fr prints is a complete command (`--notes`, `--repo`, `--host`). The driver
 route prints the same adopt `gh issue close` and discharge lines after its `gate-pass` line, when
@@ -319,7 +321,7 @@ ledger, so only `forge.labels` decides them:
 - **`forge.comments: off`**: stops every tracker close as well, because a close has a comment.
   An adopted issue gets its labels without the comment. A duplicate stays open, and a closed issue
   is not linked. Each of these shows up as a note. `fr gate pass` swaps the label without its
-  `fr:gate-pass` comment, so the retry no longer asks for one.
+  `fr:gate-pass` comment, so the retry no longer asks for one, and the label alone counts.
 
 `fr gate pass` reads these settings from the current checkout when its `origin` is the PR's repo.
 Otherwise it reads that repo's `.fr/settings.yaml` through the forge: on its `fr-config` branch
