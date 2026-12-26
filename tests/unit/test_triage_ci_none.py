@@ -100,6 +100,39 @@ def test_a_version_one_file_never_lifts_the_checks(
     assert ci_none_at(Checkout(root)) is False
 
 
+@pytest.mark.parametrize("enforced", [True, False])
+@pytest.mark.parametrize(
+    "declared",
+    [
+        "schema_version: 1\nbackend: gitlab\nhost: git.example.com\nprofiles: {}\n",
+        "schema_version: 3\nprofiles: {}\nforge: {type: gitlab, host: git.example.com}\n",
+        "",
+    ],
+)
+def test_a_ci_file_of_a_forge_fr_can_only_guess_is_ci(
+    root: Path, monkeypatch: pytest.MonkeyPatch, declared: str, enforced: bool
+) -> None:
+    """Review d-r5: an unknown host reads as github, whose CI files are not there."""
+    push_quiet_switch(root, QUIET)
+    _put(root, "main", {".gitlab-ci.yml": "test: {script: x}\n"})
+    if declared:
+        _put(root, "fr-config", {".fr/profiles.yaml": declared})
+    if enforced:
+        _enforce(monkeypatch)
+    else:
+        no_rule = protection.NotEnforced("o/r", "fr-config", "no rule")
+        monkeypatch.setattr(protection, "protection_of", lambda *a, **k: no_rule)
+    monkeypatch.setattr(protection, "fetch_tip", lambda *a, **k: None)
+    git(root, "remote", "set-url", "origin", "git@git.example.com:o/r.git")
+    assert ci_none_at(Checkout(root)) is False
+
+
+def test_another_forges_file_on_a_known_host_is_no_ci(root: Path) -> None:
+    _put(root, "main", {".gitlab-ci.yml": "test: {script: x}\n"})
+    git(root, "remote", "set-url", "origin", "git@github.com:o/r.git")
+    assert ci_none_at(Checkout(root)) is True
+
+
 def test_an_unread_protection_is_an_error(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     push_quiet_switch(root, QUIET)
     _put(root, "main", WORKFLOW)

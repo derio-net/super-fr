@@ -3,6 +3,7 @@ defaults (super-fr#2253). A missing git, and no repository, keep the defaults.""
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -142,8 +143,51 @@ def test_a_switch_ref_the_filesystem_will_not_give_is_refused(
     assert refuse_unattended_under_ask(asking) is not None
 
 
-def test_a_local_default_branch_whose_commit_is_gone_is_refused(tmp_path: Path) -> None:
-    """Review d-r4: with no remote the local default branch is the policy source."""
+@pytest.mark.parametrize("asking", ["quiet"], indirect=True)
+def test_an_empty_switch_ref_is_not_no_switch(asking: Path) -> None:
+    """Review d-r6: what a crash leaves behind."""
+    git(asking, "update-ref", "-d", "refs/remotes/origin/fr")
+    (asking / ".git" / "refs/remotes/origin/fr-config").write_text("")
+    quiet._CACHE.clear()
+    assert "fr-config" in str(refuse_unattended_under_ask(asking))
+
+
+@pytest.mark.parametrize("code", [-9, 128])
+def test_a_killed_read_of_a_reftables_ref_is_not_no_ref(
+    asking: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """Review d-r6."""
+    monkeypatch.setattr(quiet, "_reftable", lambda _common: True)
+    _answer_exit(monkeypatch, code, "refs/remotes/origin/fr-config")
+    with pytest.raises(SettingsError, match="reftable"):
+        load_settings(asking)
+
+
+@pytest.mark.parametrize("text", ["", "garbage\n", None], ids=["empty", "garbage", "unreadable"])
+def test_a_broken_local_default_branch_is_not_no_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    """Review d-r6: git itself answers "no such ref" for each of them."""
+    root = _alone(tmp_path)
+    ref = root / ".git" / "refs" / "heads" / "main"
+    if text is None:
+        ref.chmod(0)
+        if os.access(ref, os.R_OK):
+            pytest.skip("this user reads any file")
+    else:
+        ref.write_text(text)
+    settings_load._CACHE.clear()
+    assert "refs/heads/main" in str(refuse_unattended_under_ask(root))
+
+
+def test_an_unborn_repo_keeps_the_defaults(tmp_path: Path) -> None:
+    root = tmp_path / "new"
+    git(tmp_path, "init", "-q", "-b", "main", str(root))
+    assert load_settings(root).source == "defaults"
+
+
+def _alone(tmp_path: Path) -> Path:
+    """A repo with no remote whose local main says `ask`."""
     root = tmp_path / "alone"
     git(tmp_path, "init", "-q", "-b", "main", str(root))
     (root / ".fr").mkdir()
@@ -151,6 +195,12 @@ def test_a_local_default_branch_whose_commit_is_gone_is_refused(tmp_path: Path) 
     git(root, "add", "-A")
     git(root, "commit", "-qm", "settings")
     assert refuse_unattended_under_ask(root) is not None
+    return root
+
+
+def test_a_local_default_branch_whose_commit_is_gone_is_refused(tmp_path: Path) -> None:
+    """Review d-r4: with no remote the local default branch is the policy source."""
+    root = _alone(tmp_path)
     sha = git(root, "rev-parse", "HEAD").strip()
     (root / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
     settings_load._CACHE.clear()

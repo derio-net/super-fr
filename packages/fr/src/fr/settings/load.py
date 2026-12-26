@@ -148,10 +148,23 @@ def _commit_of(root: Path, qualified_ref: str) -> str | None:
     if done.returncode == 0 and done.stdout.strip():
         return done.stdout.strip()
     bare = git_answer(root, "rev-parse", "--verify", "--quiet", qualified_ref)
-    if (done.returncode, bare.returncode) == (1, 1):
+    if (done.returncode, bare.returncode) == (1, 1) and not _ref_file(root, qualified_ref):
         return None
     why = (done.stderr or bare.stderr).strip() or "its commit is not readable"
     raise SettingsError(f"cannot read {qualified_ref} in {root}: {why}")
+
+
+def _ref_file(root: Path, qualified_ref: str) -> bool:
+    """Whether the repository holds *qualified_ref* although git says there is none: a file
+    git calls broken (not a commit's name) or may not open. An unborn `HEAD` is no such ref."""
+    from fr.placement.quiet import _ref_sha
+
+    if not qualified_ref.startswith("refs/"):
+        return False
+    common = git_answer(root, "rev-parse", "--git-common-dir")
+    if common.returncode != 0:
+        raise SettingsError(f"cannot read the repository at {root}: {common.stderr.strip()}")
+    return _ref_sha(root / common.stdout.strip(), qualified_ref) is not None
 
 
 def _init_default(root: Path) -> str:

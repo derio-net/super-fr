@@ -142,6 +142,11 @@ def _git_ref_read(cwd: Path, *args: str) -> str | None:
         done = git_answer(cwd, *args, errors="surrogateescape")
     except GitUnavailableError as e:
         raise SettingsError(f"placement: cannot read the refs of a reftable repository: {e}") from e
+    if done.returncode not in (0, 1):  # 1 alone is git's "no such ref"
+        raise SettingsError(
+            "placement: cannot read the refs of a reftable repository: git exited "
+            f"{done.returncode}: {done.stderr.strip() or 'no output'}"
+        )
     return done.stdout if done.returncode == 0 else None
 
 
@@ -156,12 +161,15 @@ def _ref_sha(common: Path, ref: str) -> str | None:
     git under reftable. None only for a ref that is not there: one the filesystem will not
     give refuses, or a repo would lose its placement (super-fr#2253)."""
     if _reftable(common):
-        out = _git_ref_read(common, "rev-parse", "--verify", "--quiet", f"{ref}^{{object}}")
+        out = _git_ref_read(common, "rev-parse", "--verify", "--quiet", ref)
         return (out.strip() or None) if out is not None else None
     absent = (FileNotFoundError, NotADirectoryError, IsADirectoryError)
     try:
         try:
-            return (common / ref).read_text().strip() or None
+            loose = (common / ref).read_text().strip()
+            if not loose:  # git never writes one: a crash left it
+                raise SettingsError(f"placement: the ref {ref} is an empty file in {common}")
+            return loose
         except absent:
             pass  # packed, or not there
         for line in _packed_lines(common / "packed-refs"):

@@ -11,7 +11,8 @@ from pathlib import Path
 
 import yaml
 
-from fr.acceptance.ci import CI_CONFIG_PATHS
+from fr._hosts import DEFAULT_HOST_BACKENDS, origin_hostname
+from fr.acceptance.ci import CI_CONFIG_PATHS, ci_config
 from fr.config.space import LEGACY_PROFILES, PROFILES, config_space
 from fr.config.space import rel as space_rel
 from fr.git import GitUnavailableError
@@ -69,5 +70,14 @@ def _declare(product: Path, copy: Path) -> None:
 
 def ci_is_none(path: Path) -> bool:
     """Whether the repo at *path* declares `ci none` (R4: merge on non-draft alone). Raises
-    `ServicesError` on a declaration fr cannot honour."""
-    return resolve_services(path).ci.type == "none"
+    `ServicesError` on a declaration fr cannot honour. With nothing declared, on a host fr does
+    not know, the forge is a guess, so a CI file of any forge is CI."""
+    services = resolve_services(path)
+    if services.ci.type != "none":
+        return False
+    guessed = services.forge.source == "default" and (
+        origin_hostname(path) not in DEFAULT_HOST_BACKENDS
+    )
+    return services.ci.source != "default" or not (
+        guessed and any(ci_config(path, forge) for forge in CI_CONFIG_PATHS)
+    )
