@@ -140,3 +140,8 @@ fcfcad4d7e: only a declared ci skips the any-forge check. The operator chose to 
 ### d-r9 · finding [open] (reviewer: in scope) · A broken origin/main is passed over for origin/develop
 
 With no origin/HEAD, git's exit 1 for a broken ref read as absent, so another well-known branch, which may hold no settings, became the default and the ask hold was lost.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-26T18:37:48+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: A broken origin/main is passed over for origin/develop
+
+f111915ffe: a branch git passed over is looked for on disk before another is taken for the default; a file that is there refuses.
