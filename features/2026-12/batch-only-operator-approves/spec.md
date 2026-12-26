@@ -28,10 +28,10 @@ green commit, or one that controls the operator's browser. The docs say so.
 | R5 | In a repo without the list, approvals and `--preapproved` work exactly as before. |
 | R6 | The board, the queue list and `fr triage batch merge` never show or treat as approved a PR the driver would not count. Where a page did not read who added the label, it says so. |
 | R7 | A post-merge pass label counts only when a login with write access added it and a `fr:gate-pass` comment for the same gate, by a login with write access, is on the PR. With `forge.comments: off` the label alone is enough, as before. When the comments or the setting cannot be read, whether the gate passed is unknown, never passed. |
-| R8 | A pass label that does not count leaves its gate held, also when the `gate:…` label it replaced is gone. This holds for the release status, the release checker, the merge queue's waiting list, the driver's close-out and a batch that waits for another. `fr gate pass` on such a PR says how to pass it properly. |
-| R9 | On Claude Code, OpenCode, Hermes and omp, a shell command an agent issues is refused when it merges a PR, marks one ready, or adds `approved-fr`, `preapproved-fr` or a gate's pass label, through `gh pr`, `gh issue` or `gh api`. The refusal says that this is the operator's to do. fr's own commands, reading a PR, removing `approved-fr` and turning a PR back into a draft stay allowed. A command the operator types is not refused. PENDING `ooa-guard-reach`: where the guard acts. |
-| R10 | A test fails when a skill, agent, rule or brief that fr ships tells a session to merge a PR, mark one ready, or add one of R9's labels. The existing check for `approved-fr` stays. Every brief for a batch session says never to do any of these. |
-| R11 | The docs say who may approve and how to set it up, what `--preapproved` needs, what a pass label needs, what the shell guard refuses, and what none of this stops. They say that the list must wait until every host that drives the repo runs an fr that knows it, because an older fr ignores the key. |
+| R8 | A pass label that does not count leaves its gate held, also when the `gate:…` label it replaced is gone. This holds for the release status, the release checker, the merge queue's waiting list, the driver's close-out, a batch that waits for another, and the acceptance matrix where a change to a gated row waits for that gate. `fr gate pass` on such a PR says how to pass it properly. |
+| R9 | On Claude Code, OpenCode, Hermes and omp, a session that works on a run is refused a shell command that merges a PR, marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes the label of a post-merge gate, through `gh pr`, `gh issue` or `gh api`. A session works on a run while its fr pipeline is live or it holds an fr workspace; on Hermes, which records neither, while the command runs inside an fr workspace. The refusal says why, and that the operator or a session outside the run does this. Any other session may run these commands, so an orchestrator can merge when the operator asks. fr's own commands, reading a PR, removing `approved-fr` and turning a PR back into a draft stay allowed everywhere, and a command the operator types is never refused. |
+| R10 | A test fails when a skill, agent, rule or brief that fr ships tells a session to merge a PR, mark one ready, or add one of R9's labels, unless the sentence forbids it or leaves it to the operator. The existing check for `approved-fr` stays. Every brief for a batch session says never to do any of these. |
+| R11 | The docs say who may approve and how to set it up, what `--preapproved` needs, what a pass label needs, what the shell guard refuses and in which sessions, and what none of this stops. They say that an orchestrator with a login of its own can be put on the list, and that the list must wait until every host that drives the repo runs an fr that knows it, because an older fr ignores the key. |
 
 ## Design
 
@@ -93,10 +93,25 @@ pass label and are not closed out.
 which have a trusted comment, and `fr release status --from-json` applies the one rule with the
 repo's setting. A test holds the two readers to the same answers.
 
+`fr.acceptance.ledger_fold` lets a change to a gated row stand once the merged PR carries the
+gate's pass label. It asks the same rule, once per PR and only for a PR that carries one. A failed
+read is what an unread label is there today.
+
 `fr gate pass` refuses a pass label it did not set. The refusal now says: remove that label, put
 the `gate:…` label back, and pass the gate again.
 
 ### The shell guard (R9)
+
+The operator first decided that every harness shell refuses these commands. On 2026-12-26 he
+narrowed it: an orchestrator must be able to merge when asked, and a session working on a run must
+not merge or approve its own work. fr has no orchestrator station yet, so what it can tell apart
+is whether a session works on a run. Writing the permission down belongs to that station's design
+(super-fr#1730).
+
+"Works on a run" is read from what fr already keeps per session: the pipeline sentinel, and the
+session's binding to a workspace that still exists. A subagent counts as the session that started
+it, as the isolation guard has it. The refusal names the workspace. When neither can be read, the
+command is allowed: the guard is for a session fr knows is on a run.
 
 A new hook `fr-approval-guard.sh` for Claude Code, its Hermes sibling, and
 `fr-harness-core/src/approval.ts` for the OpenCode plugin and the omp extension. The bash hooks
@@ -111,7 +126,9 @@ mutations that merge, queue or ready a PR or add labels, and a write to a `label
 one of the labels. It is a guard against habit, not a boundary: a script file or another program
 can still call the forge.
 
-PENDING `ooa-guard-reach`: when the guard is on.
+Taking `gate:tester` or `gate:ops-post` off a merged PR opens the gate and leaves no pass to
+check, so the guard refuses that too. Outside a run's session, a removal still opens the gate of a
+run that published no obligations. The docs say so.
 
 On omp the operator's own `!` commands are not judged by it, because the operator typed them.
 
@@ -127,10 +144,6 @@ A push that changes the diff after an approval already voids it (`judge_approval
 patch-id). The history of the `fr` branch is protected by a ruleset the operator applied on
 2026-12-22. Neither needs code.
 
-### Not in this change
-
-PENDING the operator's answer on `ooa-hold-label-removed` and `ooa-fold-pass-label`.
-
 ## Design shape
 
 ```diff
@@ -145,6 +158,7 @@ PENDING the operator's answer on `ooa-hold-label-removed` and `ooa-fold-pass-lab
     triage/ops_pre_pass.py          # a pass label also needs fr's comment
     triage/wave_driver_*.py         # reader with the list; close-out reads counted passes
     release_status.py               # applies the pass rule to the checker's facts
+    acceptance/ledger_fold.py       # a gated row needs a pass that counts
     commands/gate_cmd.py            # says how to pass a hand-labelled gate
     harness/parity.yaml             # row fr-approval-guard
   scripts/release_forge.py          # reports adder and comment of each pass label
@@ -159,8 +173,9 @@ PENDING the operator's answer on `ooa-hold-label-removed` and `ooa-fold-pass-lab
 
 strategy: candidate
 
-PENDING the operator's answer.
+- approval-prose-check: none — it is a test over fr's own text, and CI runs it
+- approver-docs: none — the docs-accuracy lens and `fr docs check` judge the pages
 
 ## Test Plan
 
-Nothing to walk: PENDING the operator's answer.
+Nothing to walk: the scenarios run the built fr against a fake forge with two logins, and the operator sees the real thing when he switches the logins, which is not part of this change.
