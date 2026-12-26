@@ -4,6 +4,7 @@ defaults (super-fr#2253). A missing git, and no repository, keep the defaults.""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -194,7 +195,7 @@ def test_a_broken_sole_tracking_ref_is_not_a_remote_never_fetched(
     else:
         ref.write_text(text)
     settings_load._CACHE.clear()
-    assert "refs/remotes/origin/main" in str(refuse_unattended_under_ask(asking))
+    _follow_the_remedy(asking)
 
 
 def _beside(root: Path, *names: str) -> str:
@@ -213,7 +214,19 @@ def test_a_broken_main_is_not_passed_over_for_another_branch(asking: Path, text:
     git(asking, "remote", "set-head", "origin", "-d")
     assert load_settings(asking).ref == "refs/remotes/origin/main"
     (asking / ".git/refs/remotes/origin/main").write_text(text)
-    assert "refs/remotes/origin/main" in str(refuse_unattended_under_ask(asking))
+    _follow_the_remedy(asking)
+
+
+def _follow_the_remedy(root: Path) -> None:
+    """Review d-r13: a fetch alone fails on the broken file, so the refusal's own commands
+    are run, and the hold is read again."""
+    refusal = str(refuse_unattended_under_ask(root))
+    assert "refs/remotes/origin/main" in refusal
+    commands = re.findall(r"`((?:rm|git fetch) [^`]+)`", refusal)
+    assert len(commands) == 2, refusal
+    for command in commands:
+        subprocess.run(command, shell=True, cwd=root, check=True, capture_output=True)
+    assert load_settings(root).settings.git.push == "ask"
 
 
 @pytest.mark.parametrize("asking", ["repo"], indirect=True)
@@ -260,6 +273,18 @@ def test_a_directory_below_an_empty_dot_git_or_a_ceiling_is_no_repository(
     (asking / "sub").mkdir()
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(asking.resolve()))
     assert load_settings(asking / "sub").source == "defaults"
+
+
+def test_a_directory_below_a_linked_worktree_and_a_ceiling_is_no_repository(
+    asking: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r14: its `.git` is a file, and git reads the worktree well."""
+    linked = tmp_path / "linked"
+    git(asking, "worktree", "add", "-q", "--detach", str(linked), "origin/main")
+    (linked / "sub").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(linked.resolve()))
+    assert load_settings(linked / "sub").source == "defaults"
+    assert load_settings(linked).settings.git.push == "ask"
 
 
 def test_an_unborn_repo_keeps_the_defaults(tmp_path: Path) -> None:

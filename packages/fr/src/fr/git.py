@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import stat
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -422,6 +423,13 @@ def _default_ref_of(
     return default, consulted
 
 
+def broken_ref_remedy(common: Path, remote: str, refs: Iterable[str]) -> str:
+    """What to do about *remote*'s tracking *refs* whose files in *common* git cannot read. A
+    fetch fails on such a file, so it goes first."""
+    files = " ".join(shlex.quote(str(common.resolve() / ref)) for ref in refs)
+    return f"git cannot read {files}; delete it (`rm -f {files}`), then run `git fetch {remote}`"
+
+
 def _broken_ref(root: Path, remote: str, names: Iterable[str]) -> GitRefusal | None:
     """The refusal for the first of *remote*'s branches *names*, none of which git found, whose
     ref file is there all the same: empty, garbage, or not readable."""
@@ -437,7 +445,7 @@ def _broken_ref(root: Path, remote: str, names: Iterable[str]) -> GitRefusal | N
         except OSError as exc:
             return GitRefusal(f"cannot read {ref} in {root}: {exc}")
         if there:
-            return GitRefusal(f"git cannot read {ref} in {root}; run `git fetch {remote}`")
+            return GitRefusal(broken_ref_remedy(root / done.stdout.strip(), remote, [ref]))
     return None
 
 

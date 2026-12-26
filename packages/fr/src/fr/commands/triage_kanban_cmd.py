@@ -373,14 +373,18 @@ def local_ci_none(facts: Facts) -> tuple[frozenset[str], list[str]]:
     """The scope's repos known to declare `ci none` (R4), from the clone this command
     runs in when its origin is one of them: what the driver judges checks by, so the
     board asks for the approval label where the driver holds a PR (merge-train-safety
-    p1-r2), and a note when that repo's answer could not be read (super-fr#2254). Best
-    effort: with no clone, or the clone of another repo, none is known and nothing is owed."""
+    p1-r2), and a note when that answer, or whose clone this is, could not be read
+    (super-fr#2254). With no clone, no `origin`, or another repo's clone nothing is owed."""
     try:
         checkout = Checkout.at(None)
         origin = (checkout.origin_repo() or "").lower()
-        repo = next((r for r in facts.repos if r.lower() == origin), None)
-    except Exception:  # noqa: BLE001 — the board is a view; it never fails on this
+    except NotAClone:
         return frozenset(), []
+    except Exception as exc:  # noqa: BLE001 — the board is a view; it never fails on this
+        if "no such remote" in str(exc).lower():
+            return frozenset(), []
+        return frozenset(), [f"whether this clone's repo declares `ci none`: {one_line(exc)}"]
+    repo = next((r for r in facts.repos if r.lower() == origin), None)
     if repo is None:
         return frozenset(), []
     try:

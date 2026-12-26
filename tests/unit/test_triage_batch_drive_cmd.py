@@ -38,7 +38,7 @@ from fr.triage.batch_merge import MergeConflictError
 from fr.triage.claims import claims_from_comments, to_issue_claim
 from fr.triage.collect import CollectStats
 from fr.triage.errors import ForgeError
-from fr.triage.gitseam import Checkout, GitError
+from fr.triage.gitseam import Checkout, GitError, NotAClone
 from fr.triage.merge_stops import load_stops
 from fr.triage.model import (
     JUDGEMENTS_SCHEMA,
@@ -4516,6 +4516,27 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     none, notes = triage_kanban_cmd.local_ci_none(facts)
     assert none == frozenset() and len(notes) == 1
     assert REPO in notes[0] and "cannot read the `ci` service" in notes[0]
+
+
+@pytest.mark.parametrize(
+    ("failure", "said"),
+    [(GitError("git timed out"), True), (NotAClone("not inside a git clone"), False),
+     (GitError("error: No such remote 'origin'"), False)],
+)  # fmt: skip
+def test_a_clone_git_did_not_name_is_said_and_no_clone_is_not(
+    monkeypatch: pytest.MonkeyPatch, failure: Exception, said: bool
+) -> None:
+    """Review d-r15."""
+    from fr.commands import triage_kanban_cmd
+
+    def at(cls: type, path: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(triage_kanban_cmd.Checkout, "at", classmethod(at))
+    facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
+                  issues=[])  # fmt: skip
+    none, notes = triage_kanban_cmd.local_ci_none(facts)
+    assert none == frozenset() and bool(notes) is said
 
 
 # --------------------------- red recovery (merge-train-safety §C, R9-R11)

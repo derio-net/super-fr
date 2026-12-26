@@ -28,6 +28,7 @@ from fr.git import (
     GitMissingError,
     GitRefusal,
     GitUnavailableError,
+    broken_ref_remedy,
     git_answer,
     remote_default_ref,
     remote_name,
@@ -119,12 +120,12 @@ def _damaged_repository(root: Path) -> Path | None:
     here = Path(root).resolve()
     for folder in (here, *here.parents):
         try:
-            names = set(os.listdir(folder / ".git"))
+            found = bool({"HEAD", "objects", "refs"} & set(os.listdir(folder / ".git")))
         except FileNotFoundError:
             continue
-        except OSError:
-            return folder / ".git"
-        if names & {"HEAD", "objects", "refs"}:
+        except OSError:  # a linked worktree's `.git` file, or a directory nobody may list
+            found = True
+        if found:
             read = git_answer(folder, "rev-parse", "--git-dir").returncode == 0
             return None if read else folder / ".git"
     return None
@@ -234,9 +235,7 @@ def _has_tracking_refs(root: Path, remote: str) -> bool:
     if done.stdout.strip():
         return True
     if broken := _ref_files_below(root, f"refs/remotes/{remote}/"):
-        raise SettingsError(
-            f"git cannot read {', '.join(broken)} in {root}; run `git fetch {remote}`"
-        )
+        raise SettingsError(broken_ref_remedy(_common_dir(root), remote, broken))
     return False
 
 
