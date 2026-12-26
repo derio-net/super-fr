@@ -407,9 +407,14 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     on such a gate is of its own wave. A gate on a pull request merged before that release
     holds no final, so it parks no wave. When fr cannot read the last final release, no gated
     pull request joins, and the line says why. A pass label counts only when an account with
-    write permission that is not a bot added it, as for a release. If anyone else added it,
-    the gate still holds. When fr cannot check who added it, no gated pull request joins, and
-    the line says why. The board reads the same release and pass labels for the repo of the
+    write permission that is not a bot added it and a `fr:gate-pass` comment for the same gate
+    by such an account is on the pull request, as for a release
+    ([what a pass label needs](fr-exit-gates.md#what-a-pass-label-needs)). Otherwise the gate
+    still holds, also when its `gate:<g>` label is gone. So `collect` also lists the merged pull
+    requests that carry a pass label, newest first. When that list returns its limit before it
+    reaches the last final release, or fr cannot check a pass, no gated pull request joins, and
+    the line says why. A batch whose pass label does not count is not closed out, and a batch
+    that waits for it keeps waiting. The board reads the same release and pass labels for the repo of the
     clone it runs in. For another repo, it shows the gated pull requests as waiting and says
     that it did not read them. A merged pull request also waits when it merged before `gate:ops-pre` passed, or
     when it carries a gate label fr cannot read, as `fr release status` counts it. When none waits, the lowest wave with a gated pull request ready goes first. A pull

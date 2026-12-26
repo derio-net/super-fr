@@ -60,7 +60,8 @@ the older `fr-queue:release` is read as the same pass).
 forge's own UI, which is why the label is the ledger and not a lock. A pull request that
 merged while its `ops-pre` was not passed holds the final release, and `fr release status`
 names it. A pass counts only when a person with write access added the label and wrote the
-marker: a label on its own holds the release too.
+marker: a label on its own holds the release too. A post-merge pass label needs the same,
+[below](#what-a-pass-label-needs).
 
 These two gates replace the one `devops` gate of earlier versions. fr still reads that old
 name everywhere it was written, as `ops-post`: in a spec, a journal, a strategy, a label, a
@@ -206,6 +207,24 @@ print the accepted form. A spec that already merged is not asked again: record i
 `fr:owed` trackers fr filed for that pull request and gate. **The recorded pass stands
 even if a tracker stays open.** It does not authorize closing a GitHub parent while
 a child is open or the child list cannot be verified.
+
+### What a pass label needs
+
+A post-merge pass label, such as `gate:tester-passed` or `gate:ops-post@prod-passed`, counts
+only when two things are true. A login with write access, and no bot, added the label last.
+And a comment by such a login opens with the `fr:gate-pass` marker of the same gate instance.
+`fr gate pass` and both walkers write that comment. A label that someone swapped in by hand has
+none, so it passes nothing. Its gate still holds, also when the `gate:<g>` label is gone. Every
+reader of the gates applies this rule: `fr release status`, the release check, the train's
+release, the merge queue's list of gated pull requests, the driver's close-out, a batch that
+waits for another, the board, both walkers and the acceptance matrix. When fr cannot read the
+comments, who added the label or the repo's settings, whether the gate passed is unknown, and
+nothing treats it as passed. With `forge.comments: off`, no pass leaves a comment, so the label
+alone counts.
+
+To pass a gate whose label does not count, remove the pass label, put the `gate:<g>` label
+back, and pass the gate again with its walker or `fr gate pass`. Run on such a pull request,
+`fr gate pass` names these steps and passes nothing.
 
 After the pull request's last gate, fr reads `queue.release` from the fetched default
 branch of `origin` (under quiet, `origin/fr-config`). With `train`, the driver

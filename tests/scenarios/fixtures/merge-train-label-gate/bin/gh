@@ -31,6 +31,10 @@ Two logins (spec 2026-12/batch-only-operator-approves): `viewer` is the login fr
 the PR's `adders` and `added_at` name who added a label last and when, each written over the
 captured record. A label fr adds is `viewer`'s. `labels_made` lists the labels the repo has
 beside `approved-fr`; with it the PR's own comments and label writes are served too.
+
+Two more for gate-pass-comment.sh: `merged_listed` lists the merged PR among the closed ones
+(`fr release status` reads merged PRs), and `settings` is served as `.fr/settings.yaml`
+in place of the captured 404.
 """
 
 from __future__ import annotations
@@ -176,6 +180,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
     open_pr = not world["pr"]["merged"]
     if page == 1 and (own := two_logins(world, method, path, fields)) is not None:
         return own
+    if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml" and "settings" in world:
+        return world["settings"]
     if method == "GET" and path == f"{REPO}/contents/.fr/settings.yaml":
         # No `.fr/settings.yaml` on the default branch: the contents API's captured 404
         # for a missing path (R9: absent means the defaults).
@@ -201,7 +207,8 @@ def answer(world: dict, method: str, route: str, fields: dict[str, str]) -> obje
             return world["comments"]
         if path == f"{REPO}/pulls":
             state = query.get("state", ["open"])[0]
-            return [pull(world)] if page == 1 and (state == "all" or open_pr) else []
+            merged = state == "closed" and not open_pr and world.get("merged_listed")
+            return [pull(world)] if page == 1 and (state == "all" or open_pr or merged) else []
         if path == f"{REPO}/pulls/1080":
             return pull(world)
         if path == f"{REPO}/pulls/1080/files":

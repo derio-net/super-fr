@@ -459,7 +459,13 @@ its `check` job runs `scripts/release_check.py` and nothing else: no suite, no p
 these conditions are all true. The tip is a release commit that changes only the version
 values. It names an `fr-commit` that `origin/fr` contains. Its number follows from its
 recorded inputs. For a final, no gate waits that holds it. A gate's pass label counts only when an account
-with write access, and no bot, added it last. Otherwise it keeps one issue open that says why.
+with write access, and no bot, added it last, and a `fr:gate-pass` comment for that gate by such
+an account is on the pull request ([what a pass label
+needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)). It reads `forge.comments` from
+`.fr/settings.yaml` on `origin/fr-config` when that file says `placement: quiet`, else from the
+checkout; under `forge.comments: off` the label alone counts. When `origin/fr-config` is missing
+or the setting cannot be read, the gate state is unknown. When a check fails, it keeps one issue
+open that says why.
 Once the tip is tagged, it checks the `fr_version` floors added since the previous final.
 Each floor above that final must name the released final, also for an RC. A mismatch never
 blocks the tag. The job fails once and files one issue for that release naming each floor.
@@ -522,7 +528,10 @@ The list helps only when the sessions do not use your login. Do these steps in t
    [owner grant](#trust-one-quiet-configuration-commit), and a grant ends when the driver stops
    running as the owner. Then nothing merges. If your GitHub plan allows no such rule, the driver
    must keep the owner's login: move only the sessions in step 6, and renew the grant after each
-   change to `fr-config`.
+   change to `fr-config`. The rule asks for one approval and does not say whose: any login with
+   write access approves, so the sessions' login from step 2 could approve a change to
+   `approvers:`. Read [a change to the list](#what-the-list-does-not-stop) for what to do about
+   it.
 2. Create a second forge login for the sessions and give it write access to the repo.
 3. Install an fr that knows the list on every host that drives the repo. An older fr ignores the
    key, so a driver on it still accepts a label from any login with write access.
@@ -560,7 +569,17 @@ pass compared. If that pass did not read the repo, they do not show it as counte
 - **A change to the list.** The list is only as safe as the review rule on the branch that holds
   it. Anyone who can change that branch without a review can add a login. fr obeys the list also
   when the branch has no such rule, because ignoring it would let every login with write access
-  approve.
+  approve. The rule that `scripts/setup-config-app.sh` makes takes an approval from any login with
+  write access other than the one that pushed last. The sessions' login has write access, so it
+  can approve a change to `approvers:` that another login opened, for example one that fr opens
+  through the configuration app. GitHub's usual answer, a `CODEOWNERS` file that names you owner
+  of `/.fr/` and "Require review from Code Owners" in the ruleset, does not work here: GitHub
+  reads `CODEOWNERS` only from the root, `.github/` or `docs/` of the branch, and `fr-config`
+  holds only `.fr/`, so fr refuses to adopt or push a `fr-config` that holds anything else. In an
+  organization, add a required reviewer to the `pull_request` rule of the `fr-config` ruleset
+  instead: a team that holds only you, for the files `.fr/**`. `setup-config-app.sh` keeps that
+  setting when it runs again. In a repo that a person owns, GitHub has no way to keep a login with
+  write access from approving: read every change to `fr-config` before it merges.
 - **A direct push.** An agent whose login may push to the default branch can still push a commit
   that passed the required checks. Only the branch's rulesets stop that.
 - **Your own browser or token.** An agent that controls a browser where you are logged in, or

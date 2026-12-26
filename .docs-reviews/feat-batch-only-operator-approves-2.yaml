@@ -1,0 +1,3 @@
+reviewed: 2026-12-26
+pages:
+  docs/exit-gates-release-walk.md: "release_forge.py now also asks for fr's gate-pass comment before a pass label counts; the rehearsal steps and what they hash still hold"

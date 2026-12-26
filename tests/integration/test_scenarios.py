@@ -333,6 +333,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "cloud-triage-cloud-remedy",
         "merge-train-label-gate",
         "approver-list",
+        "gate-pass-comment",
         "triage-board-truth",
         "triage-issue-ref",
         "merge-train-red-recovery",
@@ -788,6 +789,10 @@ def test_merge_train_label_gate(installed: Path, tmp_path: Path) -> None:
 
 def test_approver_list(installed: Path, tmp_path: Path) -> None:
     _scenario("approver-list", installed, tmp_path)
+
+
+def test_gate_pass_comment(installed: Path, tmp_path: Path) -> None:
+    _scenario("gate-pass-comment", installed, tmp_path)
 
 
 def test_triage_board_truth(installed: Path, tmp_path: Path) -> None:
