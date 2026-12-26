@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:9905842f827eb46652e43c698d811ae60c740f80c47f58523eaa280d8a6f1688 body:a0995ed76ebcb5341303a31539018b553c57a961771f55aec5c340746c461664
+// fr-omp-extension sha256:0d6496201cb9669e9c58fec790b26c1bac0ba22f26d50e457442465853433aff body:539fee8e32c4f97de20d9904bcaa4f14381a04e888a4f45ac9fa42d8c5694a1d
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -1261,7 +1261,7 @@ function judge(cmd, queue) {
       break;
   }
   const rest = words.slice(i + 1);
-  if (alone && i === words.length - 1)
+  if (alone && /[\x01\x02]/.test(words[i] ?? ""))
     queue.push(show(words[i]));
   else if (word === "eval")
     queue.push(rest.map(show).join(" "));
@@ -1338,9 +1338,12 @@ function livePipeline(id) {
   const sentinel = sentinelPath(id);
   const repoRoot = readRepoRoot(sentinel);
   const listed = readWorkspaces(sentinel);
-  if (!repoRoot || listed.length === 0)
-    return repoRoot || undefined;
-  return listed.map((entry) => join7(frHome(), ".cache", "fr", entry)).find(isDir3);
+  if (!repoRoot)
+    return;
+  if (listed.length === 0)
+    return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
+  const ws = listed.map((entry) => join7(frHome(), ".cache", "fr", entry)).find(isDir3);
+  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
 }
 function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {
@@ -1351,7 +1354,7 @@ function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {
     const live = livePipeline(id);
     if (live)
-      return `its fr pipeline is live in ${live}`;
+      return live;
   }
   return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
 }

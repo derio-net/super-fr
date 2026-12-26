@@ -2,11 +2,11 @@
 # Hermes Agent pre_tool_call hook (terminal|execute_code), the sibling of fr-approval-guard.sh
 # (spec 2026-12-batch-only-operator-approves R9): a command that merges a PR, marks one ready,
 # adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes a gate's label through
-# `gh` is refused while it runs inside an fr workspace (a valid `.fr-isolation` marker), also
-# after a leading `cd`. Hermes records no pipeline or binding per session, so where the command
-# runs is what tells a session on a run. Run from outside any checkout, the command passes: that
-# is how an orchestrator merges when the operator asks, since hermes/fr-isolation-guard.sh refuses
-# `gh pr merge` in an fr base clone.
+# `gh` is refused when the payload's directory, or the target of a `cd` that leads any line of the
+# command, lies in an fr workspace (a valid `.fr-isolation` marker). Hermes records no pipeline or
+# binding per session, so where the command runs is what tells a session on a run. Run from
+# outside any checkout, the command passes: that is how an orchestrator merges when the operator
+# asks, since hermes/fr-isolation-guard.sh refuses `gh pr merge` in an fr base clone.
 #
 # A broken hook (no library, no JSON parser, a payload that is not JSON) refuses, as the other
 # Hermes hooks do. Everything about the context it cannot read (no git) allows.
@@ -59,10 +59,21 @@ fi
 matched=$(fr_approval_match "$command") || exit 0
 
 fr_git_resolve || exit 0
-here=$(fr_effective_dir "$command" "$cwd")
-[ -n "$here" ] || exit 0
-fr_isolation_marker_valid "$here" || exit 0
-top=$(_fr_toplevel_of "$here") || exit 0
-
-emit_block "$(fr_approval_refusal "$matched" "the command runs in workspace $top")"
+# One workspace among the payload's directory and the target of each `cd` that leads a line is
+# enough: which of them a `gh` runs in is not worked out.
+cd_targets=$(printf '%s\n' "$command" | sed -nE 's/^[[:space:]]*cd[[:space:]]+("([^"]+)"|'\''([^'\'']+)'\''|([^[:space:];&|]+)).*/\2\3\4/p')
+while IFS= read -r dir; do
+  case "$dir" in
+    '') continue ;;
+    "~"*) dir="$HOME${dir#\~}" ;;
+    /*) ;;
+    *) dir="${cwd:-.}/$dir" ;;
+  esac
+  fr_isolation_marker_valid "$dir" || continue
+  emit_block "$(fr_approval_refusal "$matched" "the command runs in, or changes into, workspace $(_fr_toplevel_of "$dir")")"
+  exit 0
+done <<EOF
+$cwd
+$cd_targets
+EOF
 exit 0

@@ -85,17 +85,19 @@ describe("which sessions work on a run", () => {
 
   test("a live sentinel, named by the workspace it lists, else by its repo", () => {
     arm("s1", { repo_root: "/r/repo", skill: "fr-goal" });
-    expect(runWorkspace(["s1"], root)).toBe("its fr pipeline is live in /r/repo");
+    expect(runWorkspace(["s1"], root)).toBe("its fr pipeline is live in /r/repo and lists no workspace; a new session works on no run");
     const ws = workspace();
     arm("s1", { repo_root: "/r/repo", skill: "fr-goal", workspaces: ["worktrees/gone", "worktrees/repo/feat__x"] });
-    expect(runWorkspace(["s1"], root)).toBe(`its fr pipeline is live in ${ws}`);
+    expect(runWorkspace(["s1"], root)).toBe(
+      `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`
+    );
   });
 
   test("a sentinel whose workspaces are all gone is none; one that lists none is armed", () => {
     arm("s1", { repo_root: "/r/repo", workspaces: ["worktrees/gone", "worktrees/gone2"] });
     expect(runWorkspace(["s1"], root)).toBeUndefined();
     arm("s1", { repo_root: "/r/repo", workspaces: [] });
-    expect(runWorkspace(["s1"], root)).toBe("its fr pipeline is live in /r/repo");
+    expect(runWorkspace(["s1"], root)).toBe("its fr pipeline is live in /r/repo and lists no workspace; a new session works on no run");
   });
 
   test("an unbound session that sits in a valid workspace", () => {

@@ -89,6 +89,9 @@ _ASKS = tuple(
         r"\bmerges?\s+(?:it|them|one|PR|(?:the|your|this|that|a|each)\s+(?:PR|(?:pull|merge)\s+request))\b"
         r".{0,30}\bby hand\b",
         r"\bmarks?\b.{0,30}\bready\b",
+        r"\bout of draft\b",
+        r"\byou, by hand\b",
+        r"\bapproval label\b.{0,20}\badd\b",
     )
 )
 # a gate's hold removed by a command or by hand
@@ -202,6 +205,9 @@ def _shipped() -> list[Path]:
         "Give the PR the approved-fr label.",
         "It stops naming the label: add it by hand, then re-run.",
         "Run `gh pr --repo o/r merge 5`.",
+        "Assign yourself; take the PR out of draft for `fr:pr-ready`.",
+        "It is done once merged, which the queue brings about (or you, by hand, with no queue).",
+        "The diff changed; remove the approval label and add it again at the current head.",
         "Run `gh -R o/r pr ready 5`.",
     ],
 )

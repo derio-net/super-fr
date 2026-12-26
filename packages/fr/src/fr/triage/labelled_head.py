@@ -25,7 +25,7 @@ from fr.triage.label_trust import Unread, label_added_at
 from fr.triage.timestamps import parse_aware
 
 MOVED_WHY = "head moved after the approval"
-RELABEL = "remove the approval label and add it again at the current head"
+RELABEL = "an approver removes the approval label and adds it again at the current head"
 """What the approver does about a head that moved after the label: the label stays on the PR
 and counts for the head it named, so it is removed and added again (cf. `label_trust.REMEDY`)."""
 

@@ -593,21 +593,26 @@ Which sessions work on a run:
 - **Claude Code, OpenCode and omp:** a session is on a run in three cases. A subagent counts as the
   session that started it. When fr cannot read any of the three, the command passes.
   - Its pipeline is live: it loaded fr-goal, fr-brainstorming or fr-execute. This ends when every
-    workspace the pipeline made is gone.
+    workspace the pipeline made is gone. A pipeline that made none stays live for the session.
   - It is bound to an fr workspace that still exists. `fr isolation up`, `fr isolation exec`,
     `fr isolation attach` and `fr run start` bind the session that runs them, even when `exec`
     runs a single read. A subagent's `fr isolation up` on Claude Code binds the session that
     started it. `fr isolation status` binds nothing.
   - Its own directory is inside an fr workspace.
-- **Hermes:** Hermes records no pipeline and no binding, so the guard refuses the command while it
-  runs inside an fr workspace, also after a `cd` into one at the start of a line.
+- **Hermes:** Hermes records no pipeline and no binding, so the guard refuses the command when the
+  session's directory lies in an fr workspace, or when any line of the command starts with a `cd`
+  into one. It does not work out which of these directories the `gh` runs in.
 
-The refusal says which case it is, and that the step is yours, or a session's outside the run.
-`fr isolation detach --session <id>` unbinds a session whose work in the workspace is over; the
-refusal of a bound session names the command with its id. It does not end a live pipeline.
+The refusal says which case it is, and that the step is yours, or a session's outside the run. It
+also names the way out, for a session whose work in the workspace is over:
+
+- **Bound:** `fr isolation detach --session <id>` unbinds it. This does not end a live pipeline.
+- **Pipeline live:** `fr isolation down --branch <branch>`, for each workspace the pipeline made,
+  removes the workspace and ends the pipeline with the last one.
+- **Pipeline live with no workspace:** use a new session.
 
 When you ask an orchestrator to merge, run it in a session that works on no run. On Hermes, run
-the command from outside any checkout: in a base clone, Hermes' isolation guard refuses a plain
+the command from outside any checkout, with no `cd` into a workspace: in a base clone, Hermes' isolation guard refuses a plain
 `gh pr merge` or `gh pr ready`. omp never refuses a command that you type yourself with `!`.
 
 The guard catches a habit. It is no boundary. It does not see:
@@ -616,6 +621,9 @@ The guard catches a habit. It is no boundary. It does not see:
 - a command sent elsewhere or through another program: `ssh`, `docker exec`, `find -exec`,
   `echo … | bash`, `bash <<< …`, or a heredoc for a program other than `sh`, `bash` and `zsh`;
 - a `$(…)` in a heredoc that no shell reads;
+- a label held in a shell variable (`gh pr edit 5 --add-label "$L"`), a `gh` behind a wrapper option
+  that takes a value (`timeout -s KILL 30`, `xargs -d`, `uv run --package`), or a shell's heredoc
+  with a redirect or a `-` before it (`bash 2>&1 <<EOF`, `bash - <<EOF`);
 - through `gh api`: a change of a label's definition, or of the labels as a field of the issue
   itself (`PATCH …/issues/5`), or a body that comes from a file.
 

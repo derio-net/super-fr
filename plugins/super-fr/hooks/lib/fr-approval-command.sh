@@ -81,7 +81,7 @@ function judge(cmd,    W, n, i, w, wrapped, alone, t) {
     else if (wrapped && W[i] ~ /^(-[Iu]|--project|--repo|--branch)$/) i++
     else if (!wrapped || W[i] !~ /^(-|[0-9.]+[smh]?$)/) break
   }
-  if (alone && i == n) QUEUE[++QUEUED] = show(W[n])
+  if (alone && W[i] ~ /[\001\002]/) QUEUE[++QUEUED] = show(W[i])
   else if (w == "eval") { t = ""; while (++i <= n) t = t " " show(W[i]); QUEUE[++QUEUED] = t }
   else if (w ~ /^(sh|bash|zsh)$/) {
     while (++i < n && W[i] ~ /^([-+]|pipefail$)/) if (W[i] ~ /^-[a-z]*c[a-z]*$/) { QUEUE[++QUEUED] = show(W[i + 1]); break }
@@ -152,30 +152,28 @@ fr_approval_run_workspace() {
     printf 'bound to workspace %s; once that work is over, `fr isolation detach --session %s` unbinds it\n' "$_fr_where" "$1"
     return 0
   fi
-  if _fr_where=$(_fr_live_pipeline "$1"); then
-    printf 'its fr pipeline is live in %s\n' "$_fr_where"
-    return 0
-  fi
+  _fr_live_pipeline "$1" && return 0
   [ -n "$2" ] || return 1
   fr_git_resolve || return 1
   fr_isolation_marker_valid "$2" || return 1
   printf 'it sits in workspace %s\n' "$(_fr_toplevel_of "$2")"
 }
 
-# Prints the first workspace the session's sentinel lists that exists, or its repo when it lists
-# none; non-zero when the session has no live pipeline.
+# Prints that the session's pipeline is live and what ends it, naming the first workspace its
+# sentinel lists that exists, or its repo when it lists none; non-zero when it has none live.
 _fr_live_pipeline() {
   _fr_file=$(fr_sentinel_of "$1") || return 1
   _fr_root=$(fr_jq -r 'if type == "object" then (.repo_root | strings) else empty end' "$_fr_file" 2>/dev/null) || return 1
   [ -n "$_fr_root" ] || return 1
   _fr_listed=$(fr_jq -r '.workspaces | arrays | .[] | strings' "$_fr_file" 2>/dev/null) || _fr_listed=""
   if [ -z "$_fr_listed" ]; then
-    printf '%s\n' "$_fr_root"
+    printf 'its fr pipeline is live in %s and lists no workspace; a new session works on no run\n' "$_fr_root"
     return 0
   fi
   while IFS= read -r _fr_entry; do
     if [ -n "$_fr_entry" ] && [ -d "$HOME/.cache/fr/$_fr_entry" ]; then
-      printf '%s\n' "$HOME/.cache/fr/$_fr_entry"
+      # shellcheck disable=SC2016 # the backticks are text
+      printf 'its fr pipeline is live in %s; once that work is over, `fr isolation down --branch <branch>` ends it\n' "$HOME/.cache/fr/$_fr_entry"
       return 0
     fi
   done <<EOF

@@ -1030,7 +1030,7 @@ def test_a_head_that_changed_the_diff_after_the_label_is_unapproved() -> None:
     assert got == {
         "a": Unlabelled(
             "head moved after the approval: the diff changed; "
-            "remove the approval label and add it again at the current head"
+            "an approver removes the approval label and adds it again at the current head"
         )
     }
     assert any("head moved after the approval" in line for line in said)

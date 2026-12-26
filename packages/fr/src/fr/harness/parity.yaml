@@ -75,8 +75,9 @@ surfaces:
         state: partial
         scope_note: >-
           Hermes records no pipeline or binding per session, so
-          hermes/fr-approval-guard.sh refuses while the command runs inside an
-          fr workspace (a valid marker, also after a `cd` that leads a line). An
+          hermes/fr-approval-guard.sh refuses when the payload's directory, or the
+          target of a `cd` that leads any line, lies in an fr workspace (a
+          valid marker). An
           orchestrator runs these commands from outside a checkout, since in
           a base clone hermes/fr-isolation-guard.sh refuses the plain
           `gh pr merge`, `gh pr ready` and `gh pr edit` (not `gh api`,

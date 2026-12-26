@@ -99,7 +99,7 @@ function judge(cmd: string, queue: string[]): string | undefined {
     else if (!wrapped || !/^(-|[0-9.]+[smh]?$)/.test(w)) break;
   }
   const rest = words.slice(i + 1);
-  if (alone && i === words.length - 1) queue.push(show(words[i]));
+  if (alone && /[\x01\x02]/.test(words[i] ?? "")) queue.push(show(words[i]));
   else if (word === "eval") queue.push(rest.map(show).join(" "));
   else if (/^(sh|bash|zsh)$/.test(word)) {
     const c = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
@@ -172,15 +172,17 @@ function isDir(path: string): boolean {
   }
 }
 
-/** The first workspace the session's sentinel lists that exists, or its repo when it lists none;
- * undefined when the session has no live pipeline. */
+/** That the session's pipeline is live and what ends it, naming the first workspace its sentinel
+ * lists that exists, or its repo when it lists none; undefined when it has none live. */
 function livePipeline(id: string): string | undefined {
   if (!id || id.includes("/")) return undefined;
   const sentinel = sentinelPath(id);
   const repoRoot = readRepoRoot(sentinel);
   const listed = readWorkspaces(sentinel);
-  if (!repoRoot || listed.length === 0) return repoRoot || undefined;
-  return listed.map((entry) => join(frHome(), ".cache", "fr", entry)).find(isDir);
+  if (!repoRoot) return undefined;
+  if (listed.length === 0) return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
+  const ws = listed.map((entry) => join(frHome(), ".cache", "fr", entry)).find(isDir);
+  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
 }
 
 /** What makes the session work on a run, or undefined: a binding of one of `sessionIDs` to a
@@ -194,7 +196,7 @@ export function runWorkspace(sessionIDs: readonly string[], directory: string): 
   }
   for (const id of sessionIDs) {
     const live = livePipeline(id);
-    if (live) return `its fr pipeline is live in ${live}`;
+    if (live) return live;
   }
   return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
 }

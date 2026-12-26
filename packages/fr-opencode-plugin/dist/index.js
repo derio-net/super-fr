@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:28c22948bb3851351dc17fa85c63458c63d58887f852f223771d0a3cacf84b12 body:1beb75852bb3f0aa72fe35a9063af23d4a42469ef5f272429977d149107c3472
+// fr-opencode-plugin sha256:dadb771e175d45f174672f203f9409734ff95448dadc73b5e79c95d75a35ece8 body:7a75b402f0339e31f93dcd47c13e6bacbbc838c748f2514506f82804a75e748d
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
@@ -1329,7 +1329,7 @@ function judge(cmd, queue) {
       break;
   }
   const rest = words.slice(i + 1);
-  if (alone && i === words.length - 1)
+  if (alone && /[\x01\x02]/.test(words[i] ?? ""))
     queue.push(show(words[i]));
   else if (word === "eval")
     queue.push(rest.map(show).join(" "));
@@ -1406,9 +1406,12 @@ function livePipeline(id) {
   const sentinel = sentinelPath(id);
   const repoRoot = readRepoRoot(sentinel);
   const listed = readWorkspaces(sentinel);
-  if (!repoRoot || listed.length === 0)
-    return repoRoot || undefined;
-  return listed.map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
+  if (!repoRoot)
+    return;
+  if (listed.length === 0)
+    return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
+  const ws = listed.map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
+  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
 }
 function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {
@@ -1419,7 +1422,7 @@ function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {
     const live = livePipeline(id);
     if (live)
-      return `its fr pipeline is live in ${live}`;
+      return live;
   }
   return markerValid(directory) ? `it sits in workspace ${toplevelOf(directory)}` : undefined;
 }

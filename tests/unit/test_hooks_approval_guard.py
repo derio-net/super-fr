@@ -120,16 +120,19 @@ def test_a_bound_session_is_refused_naming_its_workspace_and_the_operator(world:
 
 def test_a_session_with_a_live_sentinel_is_refused(world: dict) -> None:
     _arm(world, {"repo_root": "/r/repo", "skill": "fr-goal"})
-    assert "(its fr pipeline is live in /r/repo)" in (_claude(world, "gh pr ready 5") or "")
+    reason = _claude(world, "gh pr ready 5") or ""
+    assert "(its fr pipeline is live in /r/repo and lists no workspace; a new session" in reason
     _arm(world, {"repo_root": "/r/repo", "workspaces": ["worktrees/gone", "worktrees/repo/feat"]})
-    assert f"(its fr pipeline is live in {world['ws']})" in (_claude(world, "gh pr ready 5") or "")
+    reason = _claude(world, "gh pr ready 5") or ""
+    assert f"(its fr pipeline is live in {world['ws']}; once that work is over" in reason
+    assert "`fr isolation down --branch <branch>`" in reason
 
 
 def test_a_pipeline_whose_workspaces_are_all_gone_is_no_run(world: dict) -> None:
     _arm(world, {"repo_root": "/r/repo", "workspaces": ["worktrees/gone", "worktrees/gone2"]})
     assert _claude(world, "gh pr merge 5") is None
     _arm(world, {"repo_root": "/r/repo", "workspaces": []})
-    assert "(its fr pipeline is live in /r/repo)" in (_claude(world, "gh pr merge 5") or "")
+    assert "(its fr pipeline is live in /r/repo " in (_claude(world, "gh pr merge 5") or "")
 
 
 def test_an_unbound_session_that_sits_in_a_workspace_is_refused(
@@ -211,7 +214,7 @@ def _hermes(command: str, cwd: Path) -> str | None:
 def test_hermes_refuses_inside_an_fr_workspace(workspace: Path) -> None:
     reason = _hermes("gh pr merge 5", workspace)
     assert reason is not None and "operator" in reason
-    assert f"(the command runs in workspace {workspace})" in reason
+    assert f"(the command runs in, or changes into, workspace {workspace})" in reason
 
 
 def test_hermes_refuses_after_a_leading_cd_into_one(workspace: Path, tmp_path: Path) -> None:
@@ -219,6 +222,9 @@ def test_hermes_refuses_after_a_leading_cd_into_one(workspace: Path, tmp_path: P
     assert _hermes("cd wt && gh pr ready 5", tmp_path) is not None
     assert _hermes(f"\ncd {workspace} && gh pr merge 5", tmp_path) is not None
     assert _hermes(f"set -e\ncd {workspace}\ngh pr merge 5", tmp_path) is not None
+    away = f"cd {workspace} && gh pr merge 5\ncd {tmp_path} && ls"
+    assert _hermes(away, tmp_path) is not None
+    assert _hermes(f"cd {tmp_path} && gh pr merge 5", workspace) is not None
 
 
 def test_hermes_allows_outside_any_checkout_and_reads_inside(
@@ -228,4 +234,4 @@ def test_hermes_allows_outside_any_checkout_and_reads_inside(
     outside.mkdir()
     assert _hermes("gh pr merge 5", outside) is None
     assert _hermes("gh pr view 5", workspace) is None
-    assert _hermes(f"cd {outside} && gh pr merge 5", workspace) is None
+    assert _hermes(f"cd {outside} && gh pr merge 5", tmp_path) is None
