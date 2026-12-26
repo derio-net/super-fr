@@ -160,3 +160,8 @@ f111915ffe: a .git that holds a repository's parts, or that cannot be listed, re
 ### d-r11 · finding [open] (reviewer: in scope) · The board and queue list show an unread ci none as a repo with CI, with no reason
 
 local_ci_none swallowed the TriageError.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-26T18:39:01+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: The board and queue list show an unread ci none as a repo with CI, with no reason
+
+f111915ffe: it returns a note too, which the pages, queue list and queue add print.
