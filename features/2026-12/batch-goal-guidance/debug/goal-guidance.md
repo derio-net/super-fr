@@ -25,3 +25,8 @@ The skill writes <plan> without a source. Under quiet the id (_meta.yaml plan:) 
 ### rc-2266 · root-cause · The let-it-stand prompt never says an accepted finding still needs a tracking issue at deliver
 
 fr.record.pr_body.unaccounted requires every out-of-scope finding that is not a leftover to be deferred to an issue wherever a tracker exists; an operator-answered leftover stops being a leftover and becomes one of those. leftover_lines and the skill ask for acceptance without saying so. Inferred from the source.
+
+<!-- fr:journal kind=decision scope=debug id=four-causes created=2026-12-26T17:43:19+00:00 -->
+### four-causes · decision · Operator: fix all four causes in this one PR; followup none
+
+Asked because the batch rules stop on more than one root cause. Operator chose fix-all-four, and followup: nothing before merge or after landing, tests and CI are enough.
