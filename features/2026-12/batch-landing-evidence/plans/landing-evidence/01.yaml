@@ -1,0 +1,157 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'A merged gate asks for what landed (#1954: R1-R6, R8, R10-R12)'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - gates-ask-for-what-landed
+  - an-unknown-landing-holds-the-gate
+  - the-landing-is-kept
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/ghclient.py
+  - packages/fr/src/fr/real_ghclient.py
+  - packages/fr/src/fr/real_ghrestclient.py
+  - packages/fr/src/fr/archive_preview.py
+  - packages/fr/src/fr/placement/*.py
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/commands/triage_drive_loose.py
+  - tests/unit/*.py
+  - tests/fixtures/github_rest/*
+  - docs/**
+  - plugins/super-fr/skills/fr-triage/SKILL.md
+  - .opencode/skills/fr-triage/SKILL.md
+  - .hermes/skills/fr/fr-triage/SKILL.md
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: The push log reader (R3, R4, R11)
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      SMOKE and fixtures: `uv run pytest tests/unit/test_smoke_cli.py -q --no-cov -n 2` is green on the branch as cut. Capture, never construct, activity pages of this repository's `fr` branch with `gh api -i "repos/derio-net/super-fr/activity?ref=refs/heads/fr&per_page=<small>"`: the first page, a middle page and the last page (follow the Link cursor with per_page=100 to the oldest entry and note in tests/fixtures/github_rest/README.md whether the log ends with `branch_creation` and how far it goes back). This is a public repository of the derio-net org; keep no e-mail address or token. Record what the log's end looks like as a discovery in the step record.
+  - id: P1.T1.S2
+    text: |-
+      RED: in tests/unit/test_real_ghrestclient.py and the twin for `real_ghclient`, `branch_moves(repo, "fr")` yields `HeadChange`s newest first over the captured pages, reads the second page only when the caller goes past the first, counts pushes, forced pushes, creations, deletions and merges (`pr_merge`, `merge_queue_merge`), ends after the creation, and raises `PushLogCutError` at `ACTIVITY_PAGE_CAP`, on a repeated page and on an end with no creation. glab and tea raise `UnsupportedForgeOperation`. The `head_changes` tests stay as they are.
+  - id: P1.T1.S3
+    text: |-
+      RED: new tests/unit/test_pushlog.py for `fr.placement.pushlog.PushLog(moves).at(when, tip)`, moves given as plain lists. The last move before *when* answers `At(after)`. `Untold` with a distinct sentence and the right `final` for: a log cut before *when* (final), a branch created after *when* (final), a deleted branch at *when* (final), a move at the very time of *when* (final), a gap between two neighbouring moves (`before` is not the older `after`; not final), a tip that is not among the moves from the answer on (not final), an unreadable time (not final), *when* None (not final). A forced push after the answer still answers. A second `at` for an older time pages further and re-reads nothing; one for a newer time reads nothing.
+  - id: P1.T1.S4
+    text: |-
+      GREEN: `branch_moves` on the `GhClient` protocol, both GitHub clients, the unsupported base and `archive_preview.READS`; one page walk in `ghclient.py` that `head_changes_of` and `branch_moves` share, `head_changes_of`'s behaviour unchanged. `placement/pushlog.py` with `At`, `Untold`, `PushLog`; it imports no client, no triage module but `timestamps.parse_aware`, and no gate name. Tests of S2, S3 and the existing `head_changes` tests green. Commit.
+  - id: P1.T1.S5
+    text: |-
+      REFACTOR: read the two clients' route builders side by side and leave one place that builds the activity route. Same tests green. Commit when anything changed.
+- number: 2
+  title: The baseline, and where it is kept (R5, R6, R10)
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: new tests/unit/test_triage_judgements_schema19.py, after the schema 16 and 17 ones: `baselines:` needs schema 19, 1 to 18 still load, `save_baselines` keeps every other byte, refuses when the list changed since it was read, and refuses two records for one (repo, PR). A record has either a commit or a reason. `test_triage_batch_model.py` pins 19.
+  - id: P1.T2.S2
+    text: |-
+      RED: new tests/unit/test_triage_baseline.py over sandbox repositories (tests/unit/placement_product.py's `Product`, as test_triage_ledger_quiet.py uses it) and a fake `branch_moves`. Under quiet the baseline is the fr commit before the merge time; a later commit with an earlier committer date changes nothing. Each reason of R4 is `unknown`, with its own sentence, and keeps the final ones only. Under stealth the log asked is the tracking repository's, for the tracking branch. Under `repo` it is the merge commit, for a squash, a rebase and a merge commit; one not on the default branch, one with no cursor of the run and one that keeps `docs/acceptance/matrix.yaml` are unknown. A kept record is used with no forge read; one that names another merged head, merge time or merge commit, or a commit that is no ancestor of the fetched tip, is unknown with a reason and is not overwritten silently. A missing `mergedAt` is unknown and never the first-seen time.
+  - id: P1.T2.S3
+    text: |-
+      GREEN: `BaselineRecord` and `Judgements.baselines` in `triage/model.py` (schema 19, its comment and the reads range), `save_baselines` in `triage/batch.py`, `triage/baseline.py` with `find_baseline`. It takes the clone, the view, a log per repository and the PR's facts; it imports no command module and no `typer`. The skill fr-triage, docs/explainers/fr-triage.md and the mirrors (`scripts/sync-opencode.py`, `scripts/sync-hermes.py`) name schema 19 and the engine-only `baselines:` list. Same tests, test_fr_triage_skill_schema.py and test_fr_triage_skill_example.py green. Commit.
+- number: 3
+  title: The ledger reads what landed (R1, R2, R8, R12)
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: in tests/unit/test_triage_ledger_quiet.py (or a new test_triage_ledger_baseline.py beside it). After the landing, on `origin/fr`: the spec gains a Test Plan step and loses one, the plan gains an op, a row is added, dropped, marked walked, the cursor names another gate. `gated_rows_at(..., blockers=True, baseline=...)` answers as at the landing, and `gated_rows_at` with no baseline as today. A row added to the run's own fragment by a commit pushed later with an earlier committer date is not in the answer. An outcome and a walk recorded in `after-merge/` at the tip are read. A branch used again: the later feature is not read. A landing in the old layout with a tip in the clean one: the feature is found through `formerly`; one that matches none or two is a `TriageError`.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: `gated_rows_at(baseline=)`, with `read_cursors`, `_snapshot` and the feature lookup at its commit under quiet and stealth and at the tip under `repo`; `runview.commit_for` answers it. `ledger._feature` gives way to one feature id that `_append_outcomes`, `_recorded_rows` (also its `on_disk`) and the fold's key take. With a baseline, the fold's rows of the run's own feature that the copy does not hold are left out. `LedgerRead` carries the feature id for the record. Do not touch `_ledger_owed`, a finding outside this change. Same tests, test_triage_gate_blockers.py, test_gate_reads_the_branch_once.py and test_fold_git_calls.py green. Commit.
+- number: 4
+  title: Both routes of the driver, and what they say (R5, R6, R8)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: driver tests for a batch's PR and for a PR outside every batch, the same cases for each. An unknown baseline: no awaiting-live label, no gate pass, one `gate-held` line per held gate and reason, naming the walker and `fr gate pass --pr <n> --gate <gate>`, said once. A known one reaches `gated_rows_at` and the `_ledger_rows` key. The push log of a repository is read once for all its PRs in a pass, and only for PRs with no kept record. With `--yes` the records are in `judgements.yaml` after the pass and pushed with the state; a plan-only pass writes nothing; the next pass reads no log. A record goes once its PR holds no post-merge gate, and stays while the repository's gated PRs were not read whole. The board's phrase for `gate-held` is true for both causes.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: `GateLedger.unknown`, looked at first in `pr_gates.gate_actions`; the baseline asked in `wave_driver_snapshot._ledgers` and `triage_drive_loose.loose_ledgers` (each loose PR's cursors read at its own commit under quiet and stealth); the write in `run_pass` right after the snapshot, with `--yes`, through the ports. `triage/batch_drive.py` is at its line budget: add nothing there. Same tests, test_triage_driver_layering.py, test_triage_drive_loose.py and test_tripwire_module_budget.py green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      REFACTOR: the two routes copy the same fields of `LedgerRead` onto a `GateLedger`. Make that one function, since `unknown` would be a third copy to keep. Same tests green. Commit.
+- number: 5
+  title: Pages and the change fragment
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      docs/explainers/fr-exit-gates.md ("Who passes a gate?") and docs/explainers/fr-wave-driver.md ("Pass a gate") say what the driver now reads and when it holds, in plain words. docs/fr-writer-trust.md says what the push log and a kept record prove and do not prove, with the ruleset of #2006 as the precondition, and no longer lists #1954 as open. AGENTS.md: the ledger's and the judgements' paragraphs. Write the change fragment `$FR_FEATURE_DIR/change.yaml` (`schema_version: 1`, `bump: patch`, one `summary`), and check it with `uv run --no-project python scripts/check-change-fragment.py origin/main`. Stamp a covered page that is still true in `.docs-reviews/feat-batch-landing-evidence.yaml`. `uv run fr docs check --base origin/main` is clean. Commit.
+  - id: P1.T5.S2
+    text: |-
+      Quality gate: `uv run ruff format packages/ tests/`, `uv run ruff check packages/ tests/`, the repo's mypy command, `scripts/sync-opencode.py --check`, `scripts/sync-hermes.py --check`, then the brief's fast tier last. All green. Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S4:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S5:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

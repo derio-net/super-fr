@@ -1,0 +1,87 @@
+schema_version: 2
+phase:
+  number: 2
+  title: 'Evidence from before the landing passes nothing (#1885: R7, R9, R10)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - evidence-from-before-the-merge-passes-nothing
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/*.py
+  - packages/fr/src/fr/ops/placement.py
+  - packages/fr/src/fr/acceptance/walks.py
+  - packages/fr/src/fr/placement/*.py
+  - packages/fr/src/fr/commands/triage_drive_loose.py
+  - tests/unit/*.py
+  - docs/**
+  - .docs-reviews/*
+  - AGENTS.md
+  estimate_lines: 700
+tasks:
+- number: 1
+  title: What the baseline holds already (R7)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests over sandbox repositories for the evidence of a baseline. Under quiet: the walks of every feature's fragments, own and `after-merge/`, rows and set-status amendments; the entry ids of the run's spec and plan journals, own and `after-merge/`. An outcome that is owed there is not in the set; one that was owed and settled there is. Under `repo` the same from the merge commit, live and archived journals. An unreadable own fragment or journal is a `TriageError`; an unreadable `after-merge/` fragment is skipped. The DevOps stage's exclusion tests (test_ops_gate_artifact_pin.py) stay as they are.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: move the part of `ops/placement._pin_walks` that takes a view and answers walks out of it, into a module both may import, and call it from both. The evidence reader in `triage/baseline.py`. Same tests green. Commit.
+- number: 2
+  title: Both routes count only what came after (R7, R9, R10)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: end to end through `gated_rows_at` and `pr_gates.gate_actions`, for a batch's PR and for one outside every batch, under quiet and under `repo` (squash, rebase and merge commit). The PR brought a walk and every outcome: no `gate-pass`, a held gate that names the row or step. The same person records a walk and the outcomes after the landing, pushed: `gate-pass`. An outcome owed at the landing and settled later: passes. Only the row re-walked, or only the step recorded: held. A row marked `walked` at the landing with no walk after it: not walked. A later failing walk over a later passing one: held. A walk recorded before the landing in ANOTHER feature's fragment: does not count. `gate_cmd`'s `fr gate pass --run` on the same repository passes and refuses as before.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: `gated_rows_at` hands the evidence to `row_walked` for each `GatedRow` and to `gate_blockers` as `exclude_walks`, `exclude_outcomes` and `exclude_op_entries`. `ops/holds.py` does not change. Same tests, test_triage_gate_blockers.py, test_ops_holds_gate_items.py and test_gate_cmd.py green. Commit.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: read `gated_rows_at` whole. If the baseline's branches are spread over it, gather them so the function with no baseline reads as it did before this run. Same tests green. Commit when anything changed.
+- number: 3
+  title: Pages and the quality gate
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      docs/explainers/fr-exit-gates.md, docs/explainers/fr-wave-driver.md and docs/tester-gate.md: evidence recorded before the merge does not pass the gate by itself, so walk after it. AGENTS.md's ledger paragraph. The change fragment's summary covers both halves. `uv run fr docs check --base origin/main` is clean. Commit.
+  - id: P2.T3.S2
+    text: |-
+      Quality gate: ruff format, ruff check, the repo's mypy command, then the brief's fast tier last. All green. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
