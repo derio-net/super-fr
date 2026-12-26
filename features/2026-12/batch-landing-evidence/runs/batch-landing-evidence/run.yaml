@@ -3,7 +3,7 @@ run: 2026-12-batch-landing-evidence
 workflow: fr-goal@2
 branch: feat/batch-landing-evidence
 started: '2026-12-26T09:09:42+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -60,8 +60,8 @@ steps:
           returned: '2026-12-26T09:15:48+00:00'
           outcome: done
   spec-review:
-    state: running
-    at: '2026-12-26T09:16:16+00:00'
+    state: done
+    at: '2026-12-26T09:27:44+00:00'
     units:
       step/spec-review:
         attempts:
@@ -112,12 +112,22 @@ steps:
             - predecessor: 0f90ebc000ebba5d1fd7a1ca34f255374d610d78af412344add729c2fdcea3d2
               event: claim
               results: {}
+            receipt: bcffbd87a0347d18eff3c5223d54ea9baca717383b1de5357841ef2d4a0bb5d2
+            results:
+              spec: bb5a797092391924d4049c0301bc49ad2e03bbefb3004d4e37afeee955962993
           agent: SpecReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
+          model: anthropic/claude-opus-5-5
           tier: hard
           bound: anthropic/claude-opus-5-5
           session: 7efaf00e-26b5-4933-8935-cfd785ee75e5
+          returned: '2026-12-26T09:27:26+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: SpecReviewer
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16
   plan:
     state: pending
   plan-review:

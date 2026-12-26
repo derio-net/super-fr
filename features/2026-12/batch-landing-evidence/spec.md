@@ -27,9 +27,9 @@ placement branch's tip when the PR landed, under `repo` the merge commit on the 
 | R2 | What was recorded after the merge is still read at the placement branch's current tip: the feature's own `after-merge/` directory, and what other features say of the run's rows, as today. |
 | R3 | The commit of R1 comes from the forge's push log of the placement branch, whose times the server sets: the commit the last push before the PR's merge time left the branch at. A date written in a commit decides nothing. |
 | R4 | The commit is known only when the log proves it. It is unknown, with a reason that says which, when: the forge has no such log or the read fails; the log does not reach back to the merge; the branch did not exist then; a push has the same time as the merge; two neighbouring pushes do not join up; the log does not yet hold the fetched tip; the commit is not here or is no ancestor of the fetched tip; or the merge time is not known. |
-| R5 | The driver keeps what it found, once per merged PR, in the triage state: the repo, the PR, its merged head, its merge commit and merge time, the placement, and the commit, or the reason when no later read can find it. A reason that may pass (a failed read, a log that lags) is not kept. A pass that only prints its plan keeps nothing. A kept commit is checked against the PR and the branch's history each time it is used. |
+| R5 | The driver keeps what it found, once per merged PR, in the triage state: the repo, the PR, its merged head, its merge commit and merge time, the placement, the commit, and the feature and run read there, or the reason when no later read can find the commit. A reason that may pass (a failed read, a log that lags) is not kept. A pass that only prints its plan keeps nothing. A kept record is checked against the PR, the branch's history and what is read at the commit each time it is used; one that disagrees makes the baseline unknown. It is dropped once the PR holds no post-merge gate. |
 | R6 | While the baseline is unknown, the driver passes none of the PR's gates and plans nothing from its rows. It says so once per PR, gate and reason, and names the command that passes the gate by hand. It never reads the current tip instead. |
-| R7 | An automatic pass counts no evidence that is already in the landing baseline: a walk of any row, a Test Plan outcome, an op's evidence. The evidence is taken out before the rows and the blockers are judged, and a row's status counts for nothing without a walk that remains. |
+| R7 | An automatic pass counts no evidence that is already in the landing baseline: a walk of any row, a Test Plan outcome, an op's evidence. What is only recorded as owed there is no evidence, so a later record that settles it counts. The evidence is taken out before the rows and the blockers are judged, and a row's status counts for nothing without a walk that remains. |
 | R8 | R1 to R7 hold for a batch's PR and for a merged PR outside every batch. |
 | R9 | A result recorded and pushed after the landing counts, also when the same person recorded an earlier one. |
 | R10 | Under `repo` the baseline is the PR's merge commit, which must be on the default branch. The artifacts are read at the default branch's tip, as today, and R7 takes out what the merge commit holds. When that commit holds no cursor of the run, or keeps its acceptance rows in the retired single matrix file, the baseline is unknown (R6). |
@@ -57,22 +57,34 @@ repository, client or gate.
 
 ### The landing baseline (R5, R6, R10)
 
-`fr.triage.landing` finds the baseline of one merged PR. `Landing` is the kept record, in a new
-`landings:` list of `judgements.yaml` (schema 19), written by the driver alone through a
-`save_landings` beside `save_queues`. The run and the feature are not in it: they are read at the
-commit it names, which cannot change.
+`fr.triage.baseline` finds the baseline of one merged PR. `BaselineRecord` is the kept record, in a
+new `baselines:` list of `judgements.yaml` (schema 19), written by the driver alone through a
+`save_baselines` beside `save_queues`. ("Landing" already means a PR's merged head in this code, so
+the new names avoid it.) The record binds what the operator's contract names: the PR and its merged
+head, which is the head the queue checked the approval for; the merge commit; the feature and the
+run; and the obligations, by the commit that holds the spec and the plan, which cannot change. The
+obligations a run published on the PR stay bound by their own digest, as today.
 
-`find_landing(...)` answers the kept record when it names this PR's merge time and merge commit, else
-reads: under `repo` the merge commit, else the placement branch's log. The log's repository is the
-one the placement branch is fetched from: the product under quiet, the tracking repository under
-stealth. Whichever it was, the commit must exist in the clone and be an ancestor of the fetched tip.
+`find_baseline(...)` answers the kept record when it names this PR's merged head, merge time and
+merge commit, else reads: under `repo` the merge commit, else the placement branch's log. The merge
+time is the forge's own `mergedAt` as `collect` read it, never the first-seen time that the driver's
+close-out deadline falls back to; the merge commit is `pr_view`'s. The log is asked for the branch
+the placement's ref names, in the repository that ref is fetched from: `fr` of the product under
+quiet, the tracking branch of the tracking repository under stealth, through a client for that
+repository's own host. A forge that cannot answer is a reason that may pass. Whichever it was, the
+commit must exist in the clone and be an ancestor of the fetched tip.
 
 The driver asks for it for each merged PR whose gate it is about to read, in `_ledgers` and in
 `loose_ledgers`, and writes the new records after the snapshot, before the pass acts, only with
-`--yes`. So a PR's commit is kept on the first pass after it lands, while the log is short.
+`--yes`. So a PR's commit is kept on the first pass after it lands, while the log is short. The same
+write drops the records of PRs that hold no post-merge gate any more, for a repository whose merged
+gated PRs this pass read whole.
 
-`GateLedger` gains `unknown`, the reason. `gate_actions` turns it into one `gate-held` report per
-held gate. The report names `fr gate pass --pr <n> --gate <gate>`.
+`GateLedger` gains `unknown`, the reason. `gate_actions` looks at it first, before the rows, which
+are then None, and turns it into one `gate-held` report per held gate. The report names the walker
+(`walker_command`) and `fr gate pass --pr <n> --gate <gate>`, with `--run` when more than one run is
+on the branch. The board's phrase for `gate-held`, which says the rows are walked, is reworded to
+hold for both causes.
 
 ### Reading at the baseline (R1, R2, R7 to R10)
 
@@ -83,15 +95,28 @@ call it; `fr release status` and the close-out pass none and read as before. Wit
   stealth. The loose route no longer shares one read of every cursor there, since each PR has its own
   commit.
 - The feature is the one that owns the branch at that commit, and the tip is asked for that same
-  feature, by the name it has now. A branch used again names another feature at the tip, which must
-  not be read. A feature the tip no longer knows is an unreadable ledger.
-- `_append_outcomes` and `_recorded_rows` keep reading the tip (R2).
+  feature. A branch used again names another feature at the tip, which must not be read, so
+  `ledger._feature`, which asks by branch, gives way to one id that every tip read takes
+  (`_append_outcomes`, `_recorded_rows` with its `on_disk`). The id is the same when the commit was
+  in the clean layout. When it was in the old one, its feature is matched by the old directories its
+  `formerly` names, through the tip index's own `formerly`. No match, or more than one, is an
+  unreadable ledger.
+- `_append_outcomes` and `_recorded_rows` keep reading the tip (R2). The fold in `_recorded_rows`
+  freezes the run's own feature by commit dates, which R3 rejects, so a row of that feature that the
+  commit does not hold is left out of its answer: the baseline alone says which rows the run has.
 - `Baseline.evidence` holds what is there already: each row's walks from every acceptance fragment,
   and the entry ids of the run's spec and evidence journals, in each feature's own files and in its
-  `after-merge/`. `ops/placement.py` reads the same three sets at the DevOps stage's pin. The part
-  that takes a view and answers walks moves out of it, and both call it. One that cannot be read
-  makes the ledger unreadable, never an empty set.
+  `after-merge/`. An outcome that is still owed there is left out of the set, so a later record that
+  settles it counts. fr never gives a new entry an id in use; a hand-written one that repeats an id
+  of the baseline does not count, and the gate stays held.
+- `ops/placement.py` reads the same three sets at the DevOps stage's pin. The part that takes a view
+  and answers walks moves out of it, and both call it, so it keeps its one exception: an unreadable
+  fragment in an `after-merge/` is skipped, because the fold counts no walk of it either. Any other
+  fragment or journal that cannot be read makes the ledger unreadable, never an empty set.
 - `row_walked` and `gate_blockers` get them through the arguments they already have.
+
+A planless debug run's gates stay with their walkers on this route, as today: the copy holds neither
+its declaration nor its debug journal, and this change adds neither.
 
 The driver's memo of a ledger read, `_ledger_rows`, is keyed on the baseline too.
 
@@ -103,7 +128,7 @@ existed is held for good: only `fr gate pass` settles it. Both were agreed on 20
 
 ### What stays open
 
-The triage state is not reviewed, so a writer who plants a `landings:` record chooses the baseline,
+The triage state is not reviewed, so a writer who plants a `baselines:` record chooses the baseline,
 as one who plants an approval does today. The push log proves something only while old commits of `fr`
 cannot be removed: that is the ruleset of super-fr#2006, which the operator applies. `docs/fr-writer-trust.md`
 says both.
@@ -111,7 +136,22 @@ says both.
 ### Not in this change
 
 The release's own choice of a fragment (super-fr#1971), who may add a pass label (super-fr#2006), and
-`fr release status`, whose row list is only printed.
+`fr release status`, whose row list is only printed. The configuration (`.fr/`) and the runbook that
+an op may need are still read at the tip of the branch that holds them: they are reviewed there.
+
+### Tests
+
+Sandbox repositories with a bare origin, on both routes, with the same cases for each:
+
+- after the landing the spec gains a step, the plan an op, a row is added, dropped or marked walked,
+  the cursor names another gate: the answer is the one of the landing;
+- a commit of `fr` pushed after the landing with an earlier committer date changes nothing;
+- a walk and an outcome from before the landing hold the gate; the same, recorded after it by the
+  same person, pass it; an outcome owed at the landing and settled after it passes it;
+- a squash, a rebase and a merge commit under `repo`; a merge commit that is not on the default
+  branch;
+- each reason of R4, a missing `mergedAt` among them; a kept record used when the log is gone; a kept
+  record that names another head; a branch used again; a landing from before the layout's conversion.
 
 ## Design shape
 
@@ -125,23 +165,26 @@ The release's own choice of a fragment (super-fr#1971), who may add a pass label
 +     pushlog.py                  # PushLog.at(when, tip): the commit, or why not
     ops/placement.py              # the pin's walks, through the shared reader
     triage/
-+     landing.py                  # a merged PR's baseline: kept, found or unknown
-      model.py                    # Landing, landings:, judgements schema 19
-      batch.py                    # save_landings
++     baseline.py                 # a merged PR's baseline: kept, found or unknown
+      model.py                    # BaselineRecord, baselines:, judgements schema 19
+      batch.py                    # save_baselines
+      kanban.py                   # the phrase for a held gate
       ledger.py                   # gated_rows_at(baseline=...)
       runview.py                  # which commit a read is made at
       batch_drive_types.py        # GateLedger.unknown
       pr_gates.py                 # an unknown baseline is a gate-held report
       wave_driver_snapshot.py     # the batch route
-      wave_driver_execute.py      # keeps the new landings before it acts
+      wave_driver_execute.py      # keeps the new records before it acts
     commands/triage_drive_loose.py # the route of a PR outside every batch
+  docs/fr-writer-trust.md         # what a kept record and the push log prove
 ```
 
 ```text
 merged PR, gate held
-  kept landing?  no → push log of fr: last push before the merge time
+  kept record?   no → quiet, stealth: the push log, last push before the merge time
+                      repo: the merge commit, when it is on the default branch
   unknown        → gate-held, with the reason; nothing passes
-  known (L)      → cursor, spec, plan, rows at L
+  known (L)      → cursor, spec, plan, rows at L (repo: at today's tip)
                    + after-merge/ at today's tip
                    - walks, outcomes, op evidence already at L
                    → rows walked and no blockers → gate-pass
