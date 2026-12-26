@@ -15,3 +15,8 @@ fr.run.returns.before_pr refuses an open ticketed attempt without both. fr-goal 
 ### rc-2264 · root-cause · A step record parses a new row's origin but never resolves it
 
 fr.record.apply._acceptance_writes calls parse_logical/split_ref (syntax only); resolution lives in fr.acceptance.check alone, which no gate of brainstorm runs. A spec anchor is checked nowhere.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2265 created=2026-12-26T11:57:28+00:00 -->
+### rc-2265 · root-cause · Neither fr-plan nor fr plan create names the plan id a decision needs
+
+The skill writes <plan> without a source. Under quiet the id (_meta.yaml plan:) is <feature>--<folder>, neither the --slug typed nor a path part. The skill also derives the spec-journal slug from the file stem, which under quiet is 'spec'.
