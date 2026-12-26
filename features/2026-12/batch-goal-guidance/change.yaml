@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: fr refuses a new acceptance row whose origin names no spec or requirement, prints the plan id its decisions need, and says what a draft PR and an accepted finding require
