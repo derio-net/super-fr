@@ -30,3 +30,23 @@ fr.record.pr_body.unaccounted requires every out-of-scope finding that is not a 
 ### four-causes · decision · Operator: fix all four causes in this one PR; followup none
 
 Asked because the batch rules stop on more than one root cause. Operator chose fix-all-four, and followup: nothing before merge or after landing, tests and CI are enough.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2263 created=2026-12-26T17:58:34+00:00 state=fixed review_scope=in -->
+### fix-2263 · finding [fixed] (reviewer: in scope) · The draft PR commands name the ticket and revision
+
+fr-goal section 8, fr-debugging, fr-execute and both deliver refusals show them, as placeholders from the brief the caller holds. Pinned by tests/unit/test_goal_guidance.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2264 created=2026-12-26T17:58:34+00:00 state=fixed review_scope=in -->
+### fix-2264 · finding [fixed] (reviewer: in scope) · A run's step record refuses a new row with a wrong origin
+
+fr.acceptance.origin judges only the record's new rows: a wrong spec, plan, epic, requirement or path refuses the record and writes nothing; an unreadable one warns. fr acceptance add is unchanged. Pinned by tests/unit/test_record_origins.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2265 created=2026-12-26T17:58:34+00:00 state=fixed review_scope=in -->
+### fix-2265 · finding [fixed] (reviewer: in scope) · fr plan create prints the plan id, and self-review names a wrong one
+
+fr-plan has a worked quiet and repo example. Pinned by a quiet two-phase test in tests/unit/test_goal_guidance.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2266 created=2026-12-26T17:58:34+00:00 state=fixed review_scope=in -->
+### fix-2266 · finding [fixed] (reviewer: in scope) · The let-it-stand prompt says a tracking issue is still needed
+
+leftover_lines and fr-goal section 8 separate accepting, tracking and opening an issue. Sections 6 to 7a are untouched. Pinned by tests/unit/test_goal_guidance.py.

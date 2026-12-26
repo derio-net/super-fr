@@ -1,0 +1,3 @@
+schema_version: 1
+none: Skill text, printed messages and one refusal, all covered by tests and CI; the
+  operator confirmed nothing is owed before merge or after landing.
