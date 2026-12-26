@@ -240,3 +240,8 @@ local_ci_none and gitseam match git's English words, and gitseam did not ask for
 ### d-r19 · finding [open] (reviewer: in scope) · A branch name that is not UTF-8 crashes the scan for broken refs
 
 broken_tracking_refs decoded every tracking ref strictly, in a healthy clone whose default is not main and which has no origin/HEAD, where main works.
+
+<!-- fr:journal kind=finding scope=debug id=d-r19-resolved created=2026-12-26T19:54:43+00:00 state=fixed resolves=d-r19 -->
+### d-r19-resolved · finding [fixed] · resolves d-r19: A branch name that is not UTF-8 crashes the scan for broken refs
+
+25ae5ea7b2: both listings of tracking refs decode names with surrogateescape.
