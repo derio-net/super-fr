@@ -368,3 +368,93 @@ The label check is per pass. Test: test_a_list_added_while_the_driver_runs_creat
 ### earlier-round-14-resolved · finding [fixed] · resolves earlier-round-14: The setup steps do not say that approved-fr labels the sessions added earlier under the operator's login still count (phase 1)
 
 docs/merge-protection.md: a last step to check every open PR that already carries one of the labels (45ec71bc63).
+
+<!-- fr:journal kind=decision scope=plan id=ooa2-one-helper created=2026-12-26T15:34:40+00:00 phase=2 -->
+### ooa2-one-helper · decision · Close-out, `after` and the board read a batch PR's gates through one helper over what collect judged (phase 2)
+
+`collect` counts the pass labels of each merged batch PR of a batch not closed out
+(`PullRequest.passes_counted`, through `ClientForge.vouched_passes`), and
+`PullRequest.gate_labels` puts a pass that does not count back as its hold.
+`batch_drive.settled_labels` is the one helper the ledger, the unknown-ledger set and
+`dependency_labels` ask. A closed-out batch keeps its labels as read: a close-out starts
+only once no gate holds the batch, so no pass is read again for it. A pass whose count
+was not read makes the ledger unknown, which holds the close-out. `known_settled_labels`
+carries a PR without a read only when its counted labels hold nothing.
+
+<!-- fr:journal kind=decision scope=plan id=ooa2-walkers-walk-again created=2026-12-26T15:34:40+00:00 phase=2 -->
+### ooa2-walkers-walk-again · decision · The walkers read a pass that does not count as its hold, so their own pass is the remedy (phase 2)
+
+`Gate.labels` returns `counted_labels`, cached per view. A hand-swapped pass therefore
+reads as held, the walker walks the gate again, and its pass writes the `fr:gate-pass`
+comment, which makes the label count. A pass whose count cannot be read is a refusal
+(exit 2), as an unread label set already was.
+
+<!-- fr:journal kind=decision scope=plan id=ooa2-checker-settings created=2026-12-26T15:34:40+00:00 phase=2 -->
+### ooa2-checker-settings · decision · The release checker reads forge.comments from origin/fr-config's quiet switch, else the checkout; a missing branch is unknown (phase 2)
+
+`release_forge.forge_comments_off` follows the spec's reader table literally: no
+`origin/fr-config` is unknown (the gate state is unknown and the check refuses), a
+branch whose `.fr/settings.yaml` says `placement: quiet` decides, anything else defers to
+the checkout's `.fr/settings.yaml` (absent: on). It is read only when a merged PR in the
+window carries a post-merge pass label.
+
+<!-- fr:journal kind=finding scope=plan id=ooa2-cut-by-creation created=2026-12-26T15:34:40+00:00 phase=2 state=open review_scope=in -->
+### ooa2-cut-by-creation · finding [open] (reviewer: in scope) · The pass-label list is ordered by creation, so a PR opened before the last final and merged after it can sit past a cut list (phase 2)
+
+`collect` lists the merged PRs carrying a pass label newest first, as the forge orders
+them: by creation. When such a list returns its limit, the waiting list is unread unless
+the oldest PR it returned was created at or before the last final. A PR created before
+the final, merged after it, and beyond the limit is not in the list, so a hand-swapped
+pass on it is not held by the merge queue's waiting list. `fr release status` and the
+release check read every merged PR of the window themselves, so a final is not cut over
+it. Closing it needs a read ordered by merge time, or one scoped to the window, which
+the label lists do not offer.
+
+<!-- fr:journal kind=finding scope=plan id=ooa2-config-codeowners created=2026-12-26T15:34:40+00:00 phase=3 state=open review_scope=out -->
+### ooa2-config-codeowners · finding [open] (reviewer: out of scope) · fr-config cannot hold a CODEOWNERS file, so a personal repo cannot require the operator's own review of a change to approvers (phase 3)
+
+GitHub reads CODEOWNERS only from the root, `.github/` or `docs/` of the base branch,
+and fr refuses to adopt or push an `fr-config` whose tree holds anything outside `.fr/`
+(`placement.quiet.config_tree_problem`, the hooks' `_fr_config_tree_ok`, marker.ts
+`configTreeOk`). The protection check (`config/protection.py`) would accept a rule with
+code owners on. docs/merge-protection.md now tells the operator that the review rule
+takes any write login's approval, to use a required-reviewer team for `.fr/**` in an
+organization, and to read every change to `fr-config` himself in a personal repo.
+Allowing `.github/CODEOWNERS` on the configuration branch would close it for personal
+repos; it changes the configuration branch's shape in Python, the bash hooks and
+fr-harness-core.
+
+<!-- fr:journal kind=finding scope=plan id=ooa2-cut-by-creation-resolved created=2026-12-26T15:34:40+00:00 phase=2 state=fixed resolves=ooa2-cut-by-creation -->
+### ooa2-cut-by-creation-resolved · finding [fixed] · resolves ooa2-cut-by-creation: The pass-label list is ordered by creation, so a PR opened before the last final and merged after it can sit past a cut list (phase 2)
+
+collect reads the pass-label lists newest update first (gh `--search sort:updated-desc`
+with `updatedAt`, REST `issues?...&sort=updated&direction=desc`), and `passed_cut` is the
+oldest update a cut list reached. A PR merged after the last final was updated after it,
+so a cut list covers the window exactly when it reached back to the final; otherwise the
+repo is unread. Hold-label lists are unchanged. Tests:
+test_gate_pass_readers.py::test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed,
+test_list_merged_prs_by_label.py::test_the_cli_path_lists_by_last_update_newest_first_when_asked
+and ::test_the_rest_path_lists_by_last_update_newest_first_when_asked.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-26T15:34:40+00:00 phase=2 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: The setup docs do not say that the sessions' new write login can itself approve a change to fr-config, so a session can add an approver despite the review rule (phase 2)
+
+docs/merge-protection.md, step 1 of "Set up two logins" and "A change to the list", now
+say that the review rule on fr-config takes an approval from any login with write access
+other than the last pusher, so the sessions' login could approve a change to approvers:
+(for example one fr opens through the configuration app). A CODEOWNERS file cannot live
+on fr-config (it holds only .fr/, and GitHub reads CODEOWNERS only from the root, .github/
+or docs/), so the page says what to do instead: a required-reviewer team holding only the
+operator for .fr/** in an organization (setup-config-app.sh keeps it, and fr's protection
+check accepts it), and reading every change to fr-config in a personal repo. Filed as
+ooa2-config-codeowners.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-26T15:34:40+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+the rule went in as one function (vouched_passes) plus counted_labels over it, and the script's copy is held to it by the shared table; nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-26T15:34:40+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the scenario reuses merge-train-label-gate's fake forge with two world switches, and the docs link one section of the exit-gates page; nothing was left to clean
