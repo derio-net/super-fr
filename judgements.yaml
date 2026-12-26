@@ -51098,6 +51098,12 @@ batches:
     runner: herdr-core
     harness: omp
     model: anthropic/claude-opus-5-6
+  events:
+  - kind: dispatch
+    at: '2026-12-26T11:48:00.769111Z'
+    runner: herdr-core
+    handle: t1n3
+    branch: fix/batch-goal-guidance
 - id: review-convergence
   title: A review ends after its fixes are checked
   ids:
