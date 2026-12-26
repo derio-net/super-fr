@@ -653,3 +653,8 @@ The operator found the first cut a bit too slow and the voice without emotion. B
 ### operator-recut · finding [open] (reviewer: in scope) · The first cut is too slow and its voice has no emotion (phase 3)
 
 34 of its 91 seconds have no voice. Re-cut to about 65 seconds on the approved narration, with the new line in shot 11 and a longer pause before it.
+
+<!-- fr:journal kind=finding scope=plan id=opencode-tui-red-on-host-resolved-2 created=2026-12-26T10:29:39+00:00 phase=3 state=open resolves=opencode-tui-red-on-host out_of_scope=true answered_by=operator -->
+### opencode-tui-red-on-host-resolved-2 · finding [out-of-scope] · resolves opencode-tui-red-on-host: test_opencode_tui_renders_the_delivered_status_line fails on this host, on main too (phase 3)
+
+Also fails at the merge base on this Mac; the film touches no OpenCode code. The operator chose to leave it out of this pull request and list it.
