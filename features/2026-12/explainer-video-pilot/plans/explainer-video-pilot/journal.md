@@ -668,3 +668,13 @@ A blog-craft fault with no visible effect on this site: no page has an .rv eleme
 ### operator-recut-resolved · finding [fixed] · resolves operator-recut: The first cut is too slow and its voice has no emotion (phase 3)
 
 Re-cut to 63.3 s (it was 91) on the narration the operator approved by ear. The new line is in shot 11, with 1.2 s of silence before it. Every beat, effect and caption is timed again. make.py voice makes the approved WAV files byte for byte with Qwen3-TTS. Loudness is -17.4 LUFS and true peak -1.3 dBTP. What holds it: tests/unit/test_site_videos.py (clips inside their shots, captions made from the committed timings), the hashes in scripts/site/media.sha256, and REVIEW.md, which lists what was measured.
+
+<!-- fr:journal kind=review scope=plan id=phase-3-review-1 created=2026-12-26T20:14:28+00:00 phase=3 -->
+### phase-3-review-1 · review · The reviewer would publish the re-cut; one wrong count in REVIEW.md (phase 3)
+
+RecutReviewer watched the cut, measured the sound, ran the voice step again (byte for byte the same), opened all captions at two widths and read the code. One finding.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-26T20:14:28+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · REVIEW.md gives the wrong number of captions (phase 3)
+
+It says 28 cues; the VTT has 29.
