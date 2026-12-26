@@ -338,6 +338,58 @@ def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_mar
     assert known_open_defects(flow.journal()) == [flow.first]
 
 
+# --- one question per review -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("new", [False, True])
+def test_an_answer_given_at_advance_holds_for_the_review_issued_after_it(
+    tmp_path: Path, monkeypatch, one_round, new: bool
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    second = commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    flow.abandon()
+    rid = flow.answer(_refused(flow, lambda: _advance(flow), flow.first), MARK)
+    _refused(flow, lambda: _advance(flow), "the operator chose", "issued again over that code")
+    git(flow.repo, "revert", "--no-edit", second)
+    _next_second()
+    out = _advance(flow)
+    assert out.exit_code == 0, out.output
+    assert flow.issue().extra_round == {"request": rid, "allowed": MARK}
+    # A reviewer lost once more, and the session of the answer with it, changes nothing.
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    found = flow.first.replace("r1", "r2") if new else flow.first
+    flow.review("reviewer-2", f"{found} | in | y")
+    third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+    _refused(flow, lambda: flow.fix_check(found), f"the operator chose '{MARK} {rid}'")
+    git(flow.repo, "revert", "--no-edit", third)
+    out = flow.resolve(findings=((found, "in", "open"),), reviewer="reviewer-2")
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [found]
+
+
+def test_one_more_round_answered_at_advance_is_kept_when_the_code_is_brought_back(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    second = commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    flow.abandon()
+    rid = flow.answer(_refused(flow, lambda: _advance(flow)), MORE)
+    git(flow.repo, "revert", "--no-edit", second)
+    out = _advance(flow)
+    assert out.exit_code == 0, out.output
+    assert flow.issue().extra_round == {"request": rid, "allowed": MORE}
+    flow.review("reviewer-2")
+    flow.checked(2)
+    out = flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first]
+
+
 # --- the count belongs to the unit --------------------------------------------------------------
 
 

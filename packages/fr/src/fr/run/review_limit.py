@@ -189,6 +189,31 @@ def _answer(
     raise LimitReachedError(_question(key, rid, used, still, choice.why if choice.said else ""))
 
 
+def _answered_before(
+    root: Path, state: RunState, key: str, since: str, env: Mapping[str, str]
+) -> dict[str, str]:
+    """The operator's answer to the question fr asked about this review since `since`, for the
+    ticket that is about to replace the one it was asked over; empty when there is none, or fr
+    cannot read one."""
+    from fr.git_policy import ask
+    from fr.journal.model import journal_stamp_as_utc
+    from fr.run.telemetry import MovedStoreError, parse_timestamp
+
+    home = ask.request_home(root)
+    request = ask.stored(home[0], "review-rounds", f"{state.run}--{key}") if home else None
+    if request is None:
+        return {}
+    asked, opened = parse_timestamp(journal_stamp_as_utc(request.at)), parse_timestamp(since)
+    if asked is None or opened is None or asked < opened.replace(microsecond=0):
+        return {}  # about a review of this unit that was completed since
+    try:
+        rounds = ask.answered_rounds_since(env, journal_stamp_as_utc(request.at))
+    except MovedStoreError:
+        return {}
+    chosen = ask.newest_choice(rounds or [], request.id, (MARK, ONE_MORE)).label
+    return {"request": request.id, "allowed": chosen} if chosen else {}
+
+
 # --- one round more -----------------------------------------------------------------
 
 
@@ -289,7 +314,9 @@ def before_issue(
     if not before or before[-1].ticket is None:
         return state, {}
     if fix_check.counted(before[-1].ticket, ticket.code_tree):
-        return state, {}
+        if {MARK, ONE_MORE} & set(grants(state, owner, key).values()):
+            return state, {}
+        return state, _answered_before(root, state, key, before[0].dispatched, env)
     return state, allow(root, state, owner, key, env)
 
 
