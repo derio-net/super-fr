@@ -359,11 +359,8 @@ def test_in_a_stealth_workspace_each_refused_write_is_said_once_and_ends_nothing
     checkout, else the real forge guard: the awaiting-live label is refused, then the gate."""
     from fr.commands import triage_batch_cmd
     from fr.placement.forge_guard import guard
-    from fr.triage.wave_driver import WaveDriver
 
     _route(route, lworld, tmp_path, monkeypatch)
-    # the batch's claim is another writer, with its own refusals
-    monkeypatch.setattr(WaveDriver, "_claim_write", lambda *a: ("", False))
     monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: guard(lworld))
     monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
     driver = _pass_driver(tmp_path)
@@ -378,7 +375,11 @@ def test_in_a_stealth_workspace_each_refused_write_is_said_once_and_ends_nothing
     (label,), (gate,) = _lines(out, "awaiting-live"), _lines(out, "gate-pass")
     assert "not labelled" in label and why in label, out
     assert "gate:tester not passed" in gate and why in gate, out
-    assert not first[0] and not second[0] and not driver.failed_write, out
+    assert not first[0] and not second[0], out
+    # only the claim a batch owes is a failed write, reported for its member on each pass
+    claims = _lines(out, "claim")
+    assert len(claims) == (2 if route == "batch" else 0) and driver.failed_write == bool(claims)
+    assert all("failed: " in c and why in c for c in claims), out
     assert not [c for c in lworld.calls if c.startswith(("pr labels", "pr comment", "issue lab"))]
 
 
