@@ -239,8 +239,8 @@ class ReadsMixin(DriverState):
                 if cause := unfetched or why:
                     self._report_once(
                         f"patch-id\0{repo}\0{pr}\0{head}\0{cause}",
-                        f"{repo}#{pr}: git could not judge its diff at {head[:12]}, so an "
-                        f"approval waits: {cause}",
+                        f"{repo}#{pr}: git could not judge its diff at {head[:12]}, and an "
+                        f"approval that needs it waits: {cause}",
                     )
 
             self._patch_ids[repo] = _NotedPatchIds(reader, noted)
