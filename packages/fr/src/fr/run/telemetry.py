@@ -87,13 +87,17 @@ class MovedStoreError(Exception):
     def __init__(self, variables: tuple[str, ...]) -> None:
         self.variables = variables
         names = " and ".join(variables)
-        verb = "moves" if len(variables) == 1 else "move"
         super().__init__(
-            f"{names} {verb} the session store, and fr reads an operator's answer only "
+            f"{moves_the_store(variables)}, and fr reads an operator's answer only "
             "from the harness's own store: any process can set "
             f"{'it' if len(variables) == 1 else 'them'}. Unset {names} "
             f"(`unset {' '.join(variables)}`) and run this again."
         )
+
+
+def moves_the_store(variables: tuple[str, ...]) -> str:
+    verb = "moves" if len(variables) == 1 else "move"
+    return f"{' and '.join(variables)} {verb} the session store"
 
 
 def moved_store(env: Mapping[str, str]) -> tuple[str, ...]:

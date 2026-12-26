@@ -119,6 +119,8 @@ class Ask:
             f"  Offer exactly these two options: {self.options[0]!r} and {self.options[1]!r}.",
             "  Record the answer as the decision's title, then run this command again:",
             f"    {self.record_line}",
+            f"  fr checks the answer in the session. Where it cannot read one, only {GROW!r} is "
+            "taken.",
         ]
         return RunRefusal(tuple(_say(line) for line in lines), 2)
 

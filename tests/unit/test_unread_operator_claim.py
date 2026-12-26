@@ -80,9 +80,44 @@ def test_a_resolution_as_the_operator_is_refused_where_the_session_is_unread(
     path = _plan_journal(tmp_path, monkeypatch)
     before = path.read_text()
 
-    _refused_unread(_resolve(UNREAD[harness], state), "fix the finding")
+    way = (
+        "fix the finding" if state == "out-of-scope" else "resolve it without the operator's claim"
+    )
+    _refused_unread(_resolve(UNREAD[harness], state), way)
 
     assert path.read_text() == before
+
+
+@pytest.mark.usefixtures("_no_orphan_check")
+def test_a_refused_fix_of_an_out_of_scope_finding_names_its_own_way_forward(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without the claim that fix is an unauthorized one, so the text must not offer it."""
+    _plan_journal(tmp_path, monkeypatch)
+    moved = [
+        *("journal", "resolve", "--scope", "plan", "--slug", "S", "--id", "f1"),
+        *("--state", "out-of-scope", "--note", "another change's"),
+    ]
+    out = runner.invoke(app, moved, env=UNREAD["hermes"])
+    assert out.exit_code == 0, out.output
+
+    flat = _refused_unread(_resolve(UNREAD["hermes"], "fixed"), "file the fix as its own finding")
+
+    assert "without the operator's claim" not in flat
+
+
+def test_the_reason_on_hermes_fits_a_plain_decision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.unit.test_journal_decision_tokens import _add_decision, _repo
+
+    _repo(tmp_path, monkeypatch)
+    out = _add_decision(UNREAD["hermes"], "--answered-by", "operator")
+    flat = " ".join(out.output.split())
+    assert (
+        "recorded unverified on hermes: fr has no transcript reader for hermes's questions" in flat
+    )
+    assert "resolution" not in flat
 
 
 @pytest.mark.usefixtures("_no_orphan_check")
@@ -230,6 +265,22 @@ def test_a_retried_record_with_an_unverified_decision_is_a_no_op(
 
 
 # --- a lowered exit ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("entry_id", ["exit-change-1", "exit-baseline"])
+def test_a_hand_written_exit_record_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry_id: str
+) -> None:
+    """`deliver` reads these ids as a checked change of the exit (review p1-r9)."""
+    from fr.record import apply as engine
+    from fr.record.model import JournalItem
+
+    from tests.unit.test_journal_decision_tokens import _repo
+
+    root = _repo(tmp_path, monkeypatch)
+    body = "```yaml\nanswered_by: operator\nlowered: [run:kind]\n```"
+    with pytest.raises(engine.RecordRefusedError, match="reserved"):
+        _apply(root, JournalItem(kind="decision", id=entry_id, title="t", body=body))
 
 
 @pytest.mark.own_artifacts

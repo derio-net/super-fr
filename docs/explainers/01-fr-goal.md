@@ -355,8 +355,10 @@ answer. Usage, dispatches and test logs still follow the three variables.
 Some variables of the harness itself still move its store. `HOME` moves every
 store, and `XDG_DATA_HOME` moves OpenCode's. fr follows them, because they move
 the harness and fr together. fr does not follow Claude Code's
-`CLAUDE_CONFIG_DIR`: it would be one more variable that can supply an answer.
-If you use it, link `~/.claude/projects` to the moved directory.
+`CLAUDE_CONFIG_DIR`, OpenCode's `OPENCODE_DB` or omp's `PI_CODING_AGENT_DIR`:
+each would be one more variable that can supply an answer. If you use one, make
+the harness's usual place a link to the moved one: `~/.claude/projects`,
+`~/.local/share/opencode/opencode.db` or `~/.omp/agent/sessions`.
 
 Where fr cannot read the session at all (always on Hermes, with no harness,
 or with no readable session), it refuses a claim in your name that closes or

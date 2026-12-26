@@ -46,7 +46,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import emitted_path, outside_repo, plan_id
 from fr.git import git_argv, git_env
-from fr.journal.leftovers import reserved_marker_id
+from fr.journal.leftovers import exit_record_id, reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -99,6 +99,9 @@ class RecordTarget:
     phase: int | None = None
     message: str | None = None
     """The commit subject a verb record commits under."""
+    writes_exit_change: bool = False
+    """Only `fr verification set`, which checked the operator's answer, writes an
+    `exit-change-<n>` decision."""
     discharges_owed: bool = False
     """`fr journal resolve`'s and `fr closeout outcome`'s target: a `fixed` resolution
     may name an `owed` entry (review p3-r6; closeout-across-release R7). Every other
@@ -205,6 +208,7 @@ class _Context:
     phase: int | None
     completes_phase: bool
     emits_ticks: bool
+    writes_exit_change: bool = False
     discharges_owed: bool = False
     """Only `fr journal resolve` and `fr closeout outcome` (R7) discharge an owed entry:
     they close the issue the entry was filed as, which a step record's `resolves:`
@@ -485,6 +489,11 @@ def _journal_writes(
                 f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
                 "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
             )
+        if exit_record_id(entry.id) and not ctx.writes_exit_change:
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: `deliver` reads it as a checked change of "
+                "the exit, so only `fr verification set` writes one"
+            )
         if entry.id in taken:
             there = next((e for e in existing if e.id == entry.id), None)
             if there is not None and (
@@ -519,7 +528,7 @@ def _journal_writes(
 
         try:
             if entry.resolves is not None:
-                advisory = verify_operator_claim([*existing, *new], entry.resolves)
+                advisory = verify_operator_claim([*existing, *new], entry)
             else:
                 # A decision answers what was asked since the journal last moved ON
                 # DISK; an empty journal opens the window at the session's start. Never
@@ -1975,6 +1984,7 @@ def _apply_record(
             phase=target.phase,
             completes_phase=False,
             emits_ticks=target.plan_dir is not None,
+            writes_exit_change=target.writes_exit_change,
             discharges_owed=target.discharges_owed,
             feature=target.feature,
             review_grammars=target.review_grammars,

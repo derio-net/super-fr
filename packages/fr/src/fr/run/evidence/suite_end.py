@@ -54,7 +54,7 @@ _MARK = re.compile(
 """What a pytest log shows of its runs, in order. A quiet line has no percentage until it is
 full, so a line of dots alone counts only where the log stops at it, or where a crash or a
 timeout writes on it. A summary may be a collection's, or unittest's."""
-_FAILURES = re.compile(rb"\b\d+ (?:failed|errors?)\b")
+_FAILURES = re.compile(rb"\b[1-9]\d* (?:failed|errors?)\b")
 _PASSED = re.compile(rb"\b[1-9]\d* passed\b")
 _RAN = re.compile(rb"(?:=+ )?Ran (\d+) tests?")
 _VERDICT = re.compile(rb"[ \t\r\n]*([^\r\n]*)")
@@ -81,8 +81,9 @@ def unfinished(data: bytes) -> str | None:
     Any runner: a recorded `exit=` other than 0. pytest only, by its own lines:
     the killed line, an xdist worker that died, an internal error, the banner of an interrupted
     session and a run with no summary of its own. pytest and unittest: a summary that counts a
-    failure, or a `FAILURES` or `ERRORS` heading, anywhere outside a report section (where a
-    captured test may quote a whole log); and a last summary that shows no passing test (a
+    failure, or a `FAILURES` or `ERRORS` heading, anywhere before a `PASSES` heading (after
+    one, a captured test may quote whole logs, so there only the last summary is judged); and a
+    last summary that shows no passing test (a
     collection, `no tests ran`, only skipped, deselected or xfailed tests, `Ran 0 tests`, or
     `OK` with every test skipped). A log with no such summary counts only when it ends in the
     suite's own `exit=0`, which is all fr can judge for another runner.
@@ -91,8 +92,11 @@ def unfinished(data: bytes) -> str | None:
     the same log, and a few dots followed by other text than the marks above, or by an
     `exit=0` that is not the suite's own (a pipeline's). Nor an empty run of another runner
     that ends in `exit=0` (`go test` with no test files, `jest --passWithNoTests`), or
-    `pytest --co -qq`, which prints no summary. The documented command forms record the
-    suite's own status for that reason."""
+    `pytest --co -qq`, which prints no summary. Nor a failed run after a `PASSES` heading (or
+    whose own report has only one, `-rA --tb=no`) when a passing run follows it. The documented
+    command forms record the suite's own status for that reason. Refused though it passed: a
+    unittest run that prints the output of a failing one it drives, which the log cannot tell
+    from two runs (run it with `--buffer`)."""
     data = _COLOUR.sub(b"", data)
     for match in _EXIT.finditer(data):
         if match[1] != b"0":
@@ -111,22 +115,24 @@ def unfinished(data: bytes) -> str | None:
 def _run_without_an_end(data: bytes) -> str | None:
     """Walk the runs a pytest or unittest log shows: each needs its summary before the next
     one starts, none may fail, and the last must show a pass."""
-    running = reporting = False
+    running = reporting = quoting = False
+    """`reporting`: inside a report section, up to the next summary. `quoting`: a `PASSES`
+    section has opened, and nothing in the log says where the text it quotes ends."""
     percent = b""
     last: tuple[bytes, int, bool] | None = None
     """The last summary, where it ends, and whether it shows a pass."""
     for mark in _MARK.finditer(data):
         if mark["summary"]:
             summary, end = mark["summary"], mark.end()
-            if not reporting and _failed(summary, data, end):
+            if not quoting and _failed(summary, data, end):
                 return f"the suite failed: `{_shown(summary, data, end)}`"
             running, reporting, percent = False, False, b""
             if (passed := _passes(summary, data, end)) is not None:
                 last = (summary, end, passed)
         elif mark["report"]:
-            if not reporting and mark["report"].strip(b"= ") in (b"FAILURES", b"ERRORS"):
+            if not quoting and mark["report"].strip(b"= ") != b"PASSES":
                 return f"the suite failed: `{mark['report'].decode(errors='replace').strip()}`"
-            reporting = True  # captured output follows, which may quote a whole pytest log
+            reporting = quoting = True  # captured output follows
         elif not reporting:
             if mark["start"] and running:
                 return _CUT_OFF

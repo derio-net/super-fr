@@ -236,7 +236,10 @@ def test_the_degradation_notice_says_the_resolve_will_refuse(
     notice = gate_degradation_notice()
     assert notice is not None
     flat = " ".join(notice.split())
-    assert "FR_OMP_SESSIONS_DIR" in flat and "will refuse" in flat and "--no-questions" in flat
+    assert "FR_OMP_SESSIONS_DIR moves" in flat and "will refuse" in flat
+    assert "--no-questions" in flat
+    monkeypatch.setenv("FR_OPENCODE_DB", str(tmp_path / "db"))
+    assert "FR_OPENCODE_DB and FR_OMP_SESSIONS_DIR move " in (gate_degradation_notice() or "")
 
 
 # --- journal claims ----------------------------------------------------------

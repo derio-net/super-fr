@@ -1178,7 +1178,8 @@ def check(
             + ", ".join(unauthorized)
             + " — fixed out of out-of-scope without `answered_by=operator`. Ask the "
             "operator, then `fr journal resolve --id <id> --state fixed --answered-by "
-            "operator --note …`; or resolve it out-of-scope again.",
+            "operator --note …` (it needs a session fr can read; without one, resolve it "
+            "out-of-scope again and file the fix as its own finding).",
             soft_wrap=True,
         )
         failed = True

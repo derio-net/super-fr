@@ -54,6 +54,11 @@ def reserved_marker_id(fid: str) -> bool:
     return any(names_id(fid, marker) for marker in LEFTOVERS_MARKERS.values())
 
 
+def exit_record_id(fid: str) -> bool:
+    """An id `fr.verification.baseline` reads the run's exit from: the baseline, or a change."""
+    return fid == "exit-baseline" or fid.startswith("exit-change-")
+
+
 def phase_digest(text: str) -> str:
     """sha256 of a phase file's header and tasks — what its author wrote. The `state`
     section (ticks, completion) and `tracking_issue` move as the phase runs, so they are

@@ -229,17 +229,17 @@ def gate_degradation_notice() -> str | None:
     so the caller surfaces it as a command error rather than guessing.
     """
     from fr.run.observed import why_unobservable
-    from fr.run.telemetry import moved_store, operator_answered_since
+    from fr.run.telemetry import moved_store, moves_the_store, operator_answered_since
 
     harness = detect_harness(os.environ)
     matrix = load_matrix()
     surface = next(s for s in matrix.surfaces if s.id == "operator-gate")
     if moved := moved_store(os.environ):
-        names = " and ".join(moved)
         return (
-            f"gate: {names} moves the session store, so the resolve of this gate will refuse "
-            "an operator's answer: fr reads one only from the harness's own store. Unset "
-            f'{names} before you resolve; `--no-questions --reason "…"` clears it without '
+            f"gate: {moves_the_store(moved)}, so the resolve of this gate will refuse "
+            "an operator's answer: fr reads one only from the harness's own store. "
+            f"`unset {' '.join(moved)}` before you resolve; "
+            '`--no-questions --reason "…"` clears it without '
             "an answer."
         )
     if harness is not None:

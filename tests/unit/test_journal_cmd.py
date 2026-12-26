@@ -2278,16 +2278,11 @@ class TestOperatorGuard:
             self._claude(tmp_path, "no-such-session"), "--answered-by", "operator"
         )
         assert res.exit_code == 2, res.output
-        assert "transcript is not readable" in " ".join(res.output.split())
+        assert "no readable transcript for this session" in " ".join(res.output.split())
         assert _journal_file(root, "S").read_text() == before
 
 
-def test_the_operator_guard_owns_a_parity_row_and_its_notice_quotes_it(
-    tmp_path: Path, monkeypatch
-) -> None:
-    """Where fr cannot read the operator's answer, the refusal says why with the
-    row's own `scope_note`, so it cannot drift from what `fr harness parity`
-    declares."""
+def test_the_operator_guard_owns_a_parity_row() -> None:
     from fr.harness import load_matrix
 
     (row,) = [s for s in load_matrix().surfaces if s.id == "out-of-scope-operator-guard"]
@@ -2301,13 +2296,6 @@ def test_the_operator_guard_owns_a_parity_row_and_its_notice_quotes_it(
         "codex": "unsupported",
         "copilot-cli": "unsupported",
     }
-    root = _init_repo(tmp_path)
-    guard = TestOperatorGuard()
-    guard._out_of_scope(root, monkeypatch)
-    res = guard._fix_by_resolve({"FR_HARNESS": "hermes"}, "--answered-by", "operator")
-    assert res.exit_code == 2, res.output
-    note = row.harnesses["hermes"].scope_note
-    assert note and " ".join(note.split()) in " ".join(res.output.split())
 
 
 # --- gh#610 §3.C: fr journal commits its own writes ---------------------------

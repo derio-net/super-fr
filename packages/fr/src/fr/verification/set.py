@@ -191,6 +191,7 @@ def exit_change(
                 target=engine.RecordTarget(
                     journal_scope="spec",
                     journal_slug=slug,
+                    writes_exit_change=True,
                     message=f"chore(fr): verification set — {decision_id} ({spec_rel})",
                 ),
             )

@@ -371,6 +371,13 @@ PASSES = {
         + FAILING_RUN_WITH_SECTION
         + "==== 1 failed in 0.01s ====\n==== 1 passed in 0.13s ====\n"
     ),
+    "two-quoted-failing-logs": (
+        f"{HEADER}\ntest_a.py .. [100%]\n==== PASSES ====\n"
+        + 2 * ("____ test_x ____\n" + FAILING_RUN_WITH_SECTION + "==== 1 failed in 0.01s ====\n")
+        + "==== short test summary info ====\nPASSED test_a.py::test_a\n==== 2 passed in 0.13s ===="
+        "\nexit=0\n"
+    ),
+    "a-linters-zero-errors": "0 errors, 0 warnings in 1.2s\n" + PASSING_RUN,
 }
 
 

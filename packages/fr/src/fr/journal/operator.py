@@ -12,15 +12,23 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
-from fr.journal.model import JournalEntry, journal_stamp_as_utc
+from fr.journal.model import JournalEntry, effective_finding_states, journal_stamp_as_utc
 
 __all__ = ["OperatorClaimRefusedError", "verify_operator_answer", "verify_operator_claim"]
 
-FIX_INSTEAD = (
-    "fix the finding instead, or, for one filed out of scope and fixed since, file the fix "
-    "as its own finding"
-)
-"""The way forward from a refused resolution that needs no readable session."""
+_WITHOUT_CLAIM = "without the operator's claim (`answered_by: operator`)"
+
+
+def _way_forward(entries: list[JournalEntry], claim: JournalEntry) -> str:
+    """What a refused resolution can still do with no readable session: one text per case."""
+    if claim.out_of_scope:
+        return f"fix the finding, and resolve it as fixed {_WITHOUT_CLAIM}"
+    if (
+        claim.state == "fixed"
+        and effective_finding_states(entries).get(claim.resolves or "") == "out-of-scope"
+    ):
+        return "leave this finding out of scope and file the fix as its own finding"
+    return f"resolve it {_WITHOUT_CLAIM}, when it is yours to close"
 
 
 class OperatorClaimRefusedError(Exception):
@@ -30,10 +38,11 @@ class OperatorClaimRefusedError(Exception):
 
 def verify_operator_claim(
     entries: Iterable[JournalEntry],
-    finding_id: str,
+    claim: JournalEntry,
     env: Mapping[str, str] | None = None,
 ) -> str | None:
-    """Check an `answered_by: operator` claim on a resolution of `finding_id`.
+    """Check the `answered_by: operator` claim of `claim`, a resolution of the finding it
+    names; `entries` are the journal's so far, without it.
 
     The window opens at the finding's LAST out-of-scope record (else the
     finding itself): an operator answer from before the orchestrator moved it
@@ -45,10 +54,11 @@ def verify_operator_claim(
     forward that needs no readable session.
     """
     env = os.environ if env is None else env
+    entries, finding_id = list(entries), claim.resolves or claim.id
     since = next(
         (
             e.created
-            for e in reversed(list(entries))
+            for e in reversed(entries)
             if e.id == finding_id or (e.resolves == finding_id and e.out_of_scope)
         ),
         None,
@@ -59,7 +69,7 @@ def verify_operator_claim(
         journal_stamp_as_utc(since) if since else None,
         env,
         binding=True,
-        instead=FIX_INSTEAD,
+        instead=_way_forward(entries, claim),
     )
 
 
@@ -70,7 +80,7 @@ def verify_operator_answer(
     env: Mapping[str, str] | None = None,
     *,
     binding: bool,
-    instead: str = FIX_INSTEAD,
+    instead: str = "",
 ) -> str | None:
     """The check under every operator claim: did the operator ANSWER a question in
     this session at or after `since_utc` (shown to the reader as `since`)?
@@ -84,6 +94,7 @@ def verify_operator_answer(
     store (`fr.run.telemetry.MovedStoreError`) is refused whatever the claim."""
     from fr.harness.detect import detect_harness
     from fr.harness.model import HarnessError
+    from fr.run.observed import why_unobservable
     from fr.run.telemetry import MovedStoreError, operator_answered_since
 
     env = os.environ if env is None else env
@@ -104,7 +115,7 @@ def verify_operator_answer(
         harness = detect_harness(env)
     except HarnessError as e:
         raise OperatorClaimRefusedError(str(e)) from e
-    why = _why_unread(harness, env)
+    why = why_unobservable(harness, env, "questions")
     if binding:
         raise OperatorClaimRefusedError(
             f"{subject}: fr cannot read the operator's answer on "
@@ -116,24 +127,3 @@ def verify_operator_answer(
         f"{subject}: `answered_by: operator` recorded unverified on "
         f"{harness or 'an unrecognised harness'}: {why}"
     )
-
-
-def _why_unread(harness: str | None, env: Mapping[str, str]) -> str:
-    """Why fr could not read an operator's answer on `harness`."""
-    if harness == "claude-code":
-        return "the session transcript is not readable here"
-    if harness in ("opencode", "omp"):
-        # fr HAS a reader here, and the row's scope_note describes the
-        # verification — quoting it now would claim a check that did not run
-        # (p3-r3). Say what could not be read, as every gate does.
-        from fr.run.observed import why_unobservable
-
-        return why_unobservable(harness, env, "questions")
-    from fr.harness import load_matrix
-
-    # No reader: the reason is the parity row's own `scope_note`, never a
-    # second hand-typed copy of it (the same rule the brainstorm gate
-    # follows).
-    row = next(s for s in load_matrix().surfaces if s.id == "out-of-scope-operator-guard")
-    cell = row.harnesses.get(harness) if harness is not None else None
-    return (cell.scope_note if cell else None) or "fr cannot read an operator answer here"
