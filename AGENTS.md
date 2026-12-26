@@ -408,10 +408,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     R9): `baseline.landed_evidence` reads the walks of every feature's fragments there
     (`after-merge/` too, through `acceptance.walks.view_walks`, which the DevOps stage's
     artifact pin shares) and the run's spec- and plan-journal entry ids (under `repo` at the
-    merge commit), less a Test Plan step's outcome still owed there; `gated_rows_at` judges
-    each row head-free with them (`row_walked(row, walks)`: a `walked` status with no later
-    walk is not walked) and hands them to `gate_blockers` as its exclusions. A read that fails
-    is a `TriageError`, never an empty set. An unknown baseline is `GateLedger.unknown`: the
+    merge commit, below either artifact root), less a Test Plan step's outcome still owed
+    there; `gated_rows_at` reads a row walked only when it reads walked as it stands and by a
+    walk that remains once every walk of the landing is left out, whichever row it was on
+    (`GatedRow.walked_before` marks one walked only by those, which `pr_gates` reports as
+    `gate-held`), and words a step or op open only for that as recorded before the PR merged.
+    A read that fails is a `TriageError`, never an empty set. An unknown baseline is `GateLedger.unknown`: the
     driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
     `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held

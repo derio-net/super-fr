@@ -314,6 +314,13 @@ class Evidence:
     walks: Mapping[str, frozenset[Walk]]
     outcomes: frozenset[str]
     op_entries: frozenset[str]
+    steps: frozenset[int] = frozenset()
+    """The Test Plan steps whose outcome there is left out (recorded, and not still owed)."""
+
+    @property
+    def every_walk(self) -> frozenset[Walk]:
+        """Every walk there, whichever row it was on: a row may have another id since."""
+        return frozenset(w for each in self.walks.values() for w in each)
 
 
 def landed_evidence(
@@ -363,6 +370,7 @@ def landed_evidence(
         {r: frozenset(w) for r, w in walks.items()},
         frozenset(e.id for e in told if e.id not in owed),
         frozenset(e.id for e in ops),
+        frozenset(n for n, e in latest.items() if e.id not in owed),
     )
 
 
@@ -393,6 +401,8 @@ def _journal_at(
         return []
     commit = baseline.commit
     rels = [r.as_posix() for r in journal_read_rels(scope, slug)]  # type: ignore[arg-type]
+    if not isinstance(view, PlacementView):  # a merge commit may hold them below the old root
+        rels += [old for r in rels if (old := paths.to_old_root(r)) is not None]
     own = (
         view.of_feature(baseline.feature)
         if isinstance(view, PlacementView) and baseline.feature

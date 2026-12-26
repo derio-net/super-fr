@@ -155,6 +155,10 @@ class GateItem:
         return f"{self.what}: {self.why}"
 
 
+EXCLUDED_OP = "closed only by evidence the PR head carries, or from before a refresh"
+"""Why an op whose latest evidence `exclude_op_entries` names stays open (`_op_items`)."""
+
+
 def _row_reason(row: Row, exclude: Collection[Walk] | None) -> str:
     """Why *row* is (or is not) walked (R10); with *exclude* (the PR head's walks, R12)
     judged head-free over the walks that remain, its status never counting."""
@@ -310,8 +314,7 @@ def _op_items(
         what = f"op {lo.op.id} [{lo.op.phase}]"
         ev = journal.latest(lo.op.id, runbook=False)
         if ev is not None and exclude_op_entries and ev.entry_id in exclude_op_entries(lo.op.id):
-            why = "closed only by evidence the PR head carries, or from before a refresh"
-            out.append(GateItem(what, False, why))
+            out.append(GateItem(what, False, EXCLUDED_OP))
             continue
         closed = recorded_close(lo, ev) is not None
         state_why = recorded_state(lo, ev)

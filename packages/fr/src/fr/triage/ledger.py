@@ -28,7 +28,7 @@ import tempfile
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import yaml
 
@@ -629,12 +629,13 @@ def _landed_feature(
 
 
 def _gated_row(row: Row, gate: str, evidence: Evidence | None) -> GatedRow:
-    """*row* as the gate reads it; with *evidence*, walked only by the walks recorded after
-    the landing, and `walked_before` when what the landing held alone would walk it."""
+    """*row* as the gate reads it; with *evidence*, walked only when it reads walked as it
+    stands AND by a walk recorded after the landing (whichever row a walk there was on: a row
+    may have another id since), and `walked_before` when only what the landing held walks it."""
     walked = row_walked(row)
     if evidence is None:
         return GatedRow(row.id, gate, walked, tuple(row.issues))
-    after = row_walked(row, evidence.walks.get(row.id, frozenset()))
+    after = walked and row_walked(row, evidence.every_walk)
     return GatedRow(row.id, gate, after, tuple(row.issues), walked_before=walked and not after)
 
 
@@ -695,14 +696,13 @@ def _blockers(
 
     held: dict[str, tuple[str, ...]] = {}
     unknown: dict[str, str] = {}
-    excluded: dict[str, Any] = {}
-    if evidence is not None:
-        ops = evidence.op_entries
-        excluded = {"exclude_walks": evidence.walks, "exclude_outcomes": evidence.outcomes,
-                    "exclude_op_entries": lambda _op: ops}  # fmt: skip
     for instance in sorted(i for i in exit_.gates if gate_of(i) in POST_MERGE_GATES):
         try:
-            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_, **excluded))
+            held[instance] = tuple(
+                gate_blockers(root, state, instance, exit_=exit_)
+                if evidence is None
+                else _landed_blockers(root, state, instance, exit_, evidence)
+            )
         except (
             OpsLoadError,
             TestPlanHeadingError,
@@ -714,6 +714,43 @@ def _blockers(
         ) as exc:
             unknown[instance] = str(exc).replace(f"{root}/", "").replace(str(root), ".")
     return held, unknown
+
+
+def _landed_blockers(
+    root: Path, state: RunState, instance: str, exit_: Exit, evidence: Evidence
+) -> list[str]:
+    """`gate_blockers` with what *evidence* holds left out, every walk there from every row
+    (review p2-r3), and an item open only because of that said so: a step whose outcome, or an
+    op whose evidence, was recorded only before the PR merged (review p2-r4)."""
+    from fr.ops.holds import EXCLUDED_OP, _gated_steps, gate_items
+
+    every = evidence.every_walk
+    ops = evidence.op_entries
+    items = gate_items(
+        root, state, instance, exit_=exit_,
+        exclude_walks={r.id: every for r in exit_.gated_rows},
+        exclude_outcomes=evidence.outcomes, exclude_op_entries=lambda _op: ops,
+    )  # fmt: skip
+    unrecorded = {
+        step.n: step.text
+        for step, kind in _gated_steps(
+            root, state, instance, exit_.gates, evidence.outcomes, exit_.envs
+        )
+        if kind is None and step.n in evidence.steps
+    }
+    lines: list[str] = []
+    for item in items:
+        if item.discharged:
+            continue
+        if item.step in unrecorded:
+            lines.append(f"{item.what}: its outcome was recorded only before the PR merged, "
+                         f"which counts for nothing — {unrecorded[item.step]}")  # fmt: skip
+        elif item.why == EXCLUDED_OP:
+            lines.append(f"{item.what}: closed only by evidence recorded before the PR merged, "
+                         "which counts for nothing")  # fmt: skip
+        else:
+            lines.append(item.line)
+    return lines
 
 
 def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:

@@ -174,7 +174,14 @@ def _repo_outcome(repo: Path, entry: JournalEntry) -> None:
     _repo_commit(repo, "chore: an outcome after the merge")
 
 
-def _repo_landed(tmp_path: Path, how: str, *, walk: bool, outcome: JournalEntry | None) -> Landed:
+def _repo_landed(
+    tmp_path: Path,
+    how: str,
+    *,
+    walk: bool,
+    outcome: JournalEntry | None,
+    extra: Callable[[Path], None] = lambda repo: None,
+) -> Landed:
     """`feat/a` under `repo` brings the run, its spec with a Test Plan step and the row (walked
     when *walk*) and *outcome*, and lands on `main` by *how*."""
     from tests.unit.test_triage_baseline import _land, _repo_product
@@ -196,6 +203,7 @@ def _repo_landed(tmp_path: Path, how: str, *, walk: bool, outcome: JournalEntry 
     (repo / KIND_DIRS["run"] / "r1.yaml").write_text(dump_run_state(state))
     if outcome is not None:
         append_journal_entry(journal_path(repo, "spec", "s"), "s", outcome)
+    extra(repo)
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "feat(a): what the PR brought")
     git(repo, "checkout", "-q", "main")
@@ -404,3 +412,168 @@ def test_gate_pass_with_a_run_decides_on_the_same_repository_as_before(
             gate_cmd._refuse_on_blockers(landed.root, state, "tester")
     else:
         gate_cmd._refuse_on_blockers(landed.root, state, "tester")
+
+
+# --- review p2-r1 to p2-r4 ------------------------------------------------------------------
+
+
+def _take_back(how: str, product: Product, landed: Landed) -> None:
+    """The row put back in debt after its later walk, with no new walk: under quiet a
+    `set-status` amendment in a's `after-merge/`, under `repo` the fragment's status."""
+    if how == "quiet":
+        path = _after(product) / KIND_DIRS["acceptance-fragment"] / "s.yaml"
+        doc = yaml.safe_load(path.read_text())
+        doc["amendments"].append({"row": "r-live", "op": "set-status",
+                                  "base": len(doc["amendments"]), "status": "walk-owed",
+                                  "notes": "n", "why": "it broke again"})  # fmt: skip
+        path.write_text(yaml.safe_dump(doc))
+        product.wt_commit(path.parent, "chore(fr): taken back")
+        _fetch(product)
+        return
+    (frag,) = (landed.root / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+    doc = yaml.safe_load(frag.read_text())
+    doc["rows"][0]["status"] = "walk-owed"
+    frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _repo_commit(landed.root, "chore: taken back")
+
+
+@ROUTES
+@LANDINGS
+@pytest.mark.parametrize("walk", [True, False], ids=["walked-in-the-pr", "unwalked-in-the-pr"])
+def test_a_row_taken_back_after_its_later_walk_holds_the_gate(
+    route: str, how: str, walk: bool, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r1: a status of debt counts, also with a walk recorded after the landing; and
+    the gate is not reported as walked only before the merge."""
+    landed = _landed(how, quiet, tmp_path, walk=walk, outcome=None)
+    landed.walk(LATER)
+    landed.outcome(_entry("test-plan-step-1-2"))
+    _take_back(how, quiet, landed)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, False)], read.rows
+    assert _passes(actions) == [] and not any("before the PR merged" in a.detail for a in actions)
+
+
+def _old_root_land(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PR's artifacts land below the old root, `docs/superpowers/`."""
+    import tests.unit.test_triage_baseline as tb
+
+    real = tb._land
+
+    def land(repo: Path, how: str) -> str:
+        git(repo, "checkout", "-q", BRANCH)
+        git(repo, "mv", "docs/fr", "docs/superpowers")
+        for p in (repo / "docs").rglob("*"):
+            if p.is_file():
+                p.write_text(p.read_text().replace("docs/fr/", "docs/superpowers/"))
+        (frag,) = (repo / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")
+        doc = yaml.safe_load(frag.read_text())
+        doc["rows"][0]["origin"] = ["spec:s"]  # its spec by name, wherever the root is
+        frag.write_text(yaml.safe_dump(doc, sort_keys=False))
+        _repo_commit_branch(repo)
+        return real(repo, how)
+
+    monkeypatch.setattr(tb, "_land", land)
+
+
+def _repo_commit_branch(repo: Path) -> None:
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "chore: below the old root")
+    git(repo, "checkout", "-q", "main")
+
+
+@ROUTES
+def test_a_landing_below_the_old_root_holds_what_it_brought_after_the_rename(
+    route: str, quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r2: the merge commit keeps the cursor, the fragment and the journals below
+    `docs/superpowers/`; `main` renamed the root since."""
+    from fr.artifacts import root_rename
+
+    _old_root_land(monkeypatch)
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=RAN)
+    rename = root_rename.plan_at([landed.root])
+    root_rename.apply(rename)
+    _repo_commit(landed.root, "chore: the artifacts move to docs/fr")
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert read.run == "r1", read
+    assert [(r.walked, r.walked_before) for r in read.rows] == [(False, True)], read
+    assert "Test Plan step 1" in " ".join(read.blockers["tester"]), read.blockers
+    assert _passes(actions) == []
+
+
+@ROUTES
+def test_a_walk_from_before_the_landing_counts_nothing_on_a_renamed_row(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r3: under `repo` the row is read at the tip, where it has another id."""
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=True, outcome=None)
+    landed.outcome(RAN)
+    for f in (landed.root / "docs").rglob("*"):
+        if f.is_file() and "r-live" in f.read_text():
+            f.write_text(f.read_text().replace("r-live", "r-new"))
+    _repo_commit(landed.root, "chore: the row has another id")
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert [(r.id, r.walked) for r in read.rows] == [("r-new", False)]
+    assert _passes(actions) == []
+    assert "row r-new" in " ".join(read.blockers["tester"]), read.blockers
+
+
+@ROUTES
+@LANDINGS
+def test_an_outcome_recorded_only_before_the_merge_is_named_so(
+    route: str, how: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r4: never "no recorded outcome" for a step whose outcome the PR brought."""
+    landed = _landed(how, quiet, tmp_path, walk=True, outcome=RAN)
+    landed.walk(LATER)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    (line,) = read.blockers["tester"]
+    assert line.startswith("Test Plan step 1 (tester): its outcome was recorded only before the "
+                           "PR merged"), line  # fmt: skip
+    assert "click it" in line and "no recorded outcome" not in line
+    (held,) = actions
+    assert line in held.detail
+
+
+def _with_op(repo: Path) -> None:
+    """A plan with one post-merge op, closed by evidence recorded on the PR's branch."""
+    from fr.ops.evidence import record_op
+
+    plan = repo / KIND_DIRS["plan"] / "p"
+    plan.mkdir(parents=True)
+    (plan / "_prose.md").write_text("# p\n")
+    (plan / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+    )
+    steps = {
+        "brainstorm": StepRecord(state="done", emitted={"spec": SPEC}),
+        "plan": StepRecord(state="done", emitted={"plan": f"{KIND_DIRS['plan']}/p"}),
+    }
+    state = RunState(run="r1", workflow="fr-goal@1", branch=BRANCH,
+                     started="2026-10-01T00:00:00Z", cursor="deliver", steps=steps)  # fmt: skip
+    (repo / KIND_DIRS["run"] / "r1.yaml").write_text(dump_run_state(state))
+    record_op(repo, "p", op="k", result="attested", phase="post-merge", attested_by="operator")
+
+
+@ROUTES
+def test_op_evidence_recorded_only_before_the_merge_is_named_so(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """The sibling of p2-r4: an op closed only by evidence the landing held."""
+    landed = _repo_landed(tmp_path / "repo", "merge", walk=False, outcome=None, extra=_with_op)
+
+    read, _ = _held(route, landed, tmp_path)
+
+    assert read.blockers["ops-post"] == (
+        "op k [post-merge]: closed only by evidence recorded before the PR merged, which "
+        "counts for nothing",
+    ), read.blockers
