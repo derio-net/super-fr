@@ -205,7 +205,8 @@ searchable. `fr journal render --scope debug --slug <slug>` prints it as Markdow
    still true, add a stamp file of the fix's own in `.docs-reviews/` instead. See
    [the docs-currency guide](../docs-currency.md).
 3. **One PR, through fr.** The skill pushes with `fr push` and opens the draft with
-   `fr pr create`, never `git push` or the forge's CLI. Both commands apply the repo's
+   `fr pr create`, never `git push` or the forge's CLI. In a run, `fr pr create` also takes
+   the ticket and the revision that the `deliver` brief names. Both commands apply the repo's
    git policy (`git.*` in `fr settings show`). Under `push: ask` or `pr: ask`, each one
    refuses once and prints a request id. The agent asks you, records your approval in the
    debug journal, and runs the command again. `fr push` also checks commit subjects
