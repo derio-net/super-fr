@@ -125,3 +125,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r6-resolved · finding [fixed] · resolves d-r6: Broken refs still read as absent
 
 0016b1faab: a failed git, and an empty, garbage or unreadable ref file, raise SettingsError.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-26T18:00:22+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: A broken sole origin/main reads as never fetched
+
+fcfcad4d7e: when git lists no tracking ref but a ref file is there, the settings refuse and name it.
