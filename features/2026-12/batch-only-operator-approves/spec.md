@@ -55,7 +55,7 @@ snapshot both use, so a verdict cannot differ between them. With a list and the 
 
 | Who last added `approved-fr` | What else | Result |
 |---|---|---|
-| anyone | `preapproved-fr` counts and a live record exists | judged by the record, as today |
+| anyone | `preapproved-fr` counts and a live record exists | judged by the record, as today; before a void, the next row is tried |
 | a listed login | the label was added to the live diff | counts, as the recorded approval or a first one |
 | a listed login | it was added to another diff, but a record says the live one is approved | the record is ended; not approved |
 | another login | | a live record is ended; not approved |
