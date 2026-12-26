@@ -99,11 +99,11 @@ call it; `fr release status` and the close-out pass none and read as before. Wit
   `ledger._feature`, which asks by branch, gives way to one id that every tip read takes
   (`_append_outcomes`, `_recorded_rows` with its `on_disk`). The id is the same when the commit was
   in the clean layout. When it was in the old one, its feature is matched by the old directories its
-  `formerly` names, through the tip index's own `formerly`. No match, or more than one, is an
-  unreadable ledger.
+  `formerly` names, through the tip index's own `formerly`. No match, more than one, or a match that
+  has another id at the tip, is an unreadable ledger.
 - `_append_outcomes` and `_recorded_rows` keep reading the tip (R2). The fold in `_recorded_rows`
-  freezes the run's own feature by commit dates, which R3 rejects, so a row of that feature that the
-  commit does not hold is left out of its answer: the baseline alone says which rows the run has.
+  freezes the run's own feature by commit dates, which R3 rejects, so with a baseline it is given that
+  feature's fragments as the commit holds them.
 - `Baseline.evidence` holds what is there already: each row's walks from every acceptance fragment,
   and the entry ids of the run's spec and evidence journals, in each feature's own files and in its
   `after-merge/`. An outcome that is still owed there is left out of the set, so a later record that
