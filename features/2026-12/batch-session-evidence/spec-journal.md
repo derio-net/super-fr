@@ -285,3 +285,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=se-one-phase created=2026-12-26T09:41:10+00:00 -->
+### se-one-phase · decision · One agentic phase: the asks share their files and one review can judge them
