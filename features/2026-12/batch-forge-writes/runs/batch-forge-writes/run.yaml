@@ -1676,7 +1676,7 @@ steps:
           lenses: docs-accuracy=31:none;errors=41:none;security=38:none;tests=61:none
   deliver:
     state: running
-    at: '2026-12-25T21:00:43+00:00'
+    at: '2026-12-26T07:17:01+00:00'
     units:
       step/deliver:
         attempts:
@@ -1734,6 +1734,60 @@ steps:
               event: evidence
               results:
                 pr: https://github.com/derio-net/super-fr/pull/2257
+          harness: omp
+          session: bc452028-dbc8-40ee-b6de-2faff192ef45
+          returned: '2026-12-26T07:17:01+00:00'
+          outcome: abandoned
+        - dispatched: '2026-12-26T07:17:01+00:00'
+          ticket:
+            id: 94a704ccaeedfd694cc84d18e9e145d6e724e9c834d3192743592f85db4dfb9e
+            number: 2
+            contract: f424e271177ae38e0f09df09458411b2b4768d260991cfdad31bd11120fced8a
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-forge-writes
+            station: developer
+            terms:
+              step: deliver
+              kind: agent
+              agent: null
+              tier: null
+              skills:
+              - superpowers:verification-before-completion
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits:
+              - pr
+              - acceptance
+              evidence:
+              - tests
+              - proportionality
+              - docs
+              - visual
+              - walk
+              - settle
+              executor: driver
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-forge-writes
+              plan: plan:2026-12-batch-forge-writes--forge-writes
+            effect: agent
+            inputs:
+              spec: 10fd7849210d267bf67b4e83bf96ad4f1b7e7f149deb5a3dc07f9765fd8f2401
+              plan: 550933e4cfa680ca2e0612c1bbd00c255cbe025d8c0a34df3559719727259f2e
+            product_head: 7f27886bce4054872f00d869a8e3634fc0af3974
+            code_tree: 19b0ace78359ffc95c81041c1711d407ede0103603246852580ff9c36eb0205e
+            changes: []
+            predecessor: 3f50d5f1bf99b51fcdc9d05d06d258cc6b12a2bfa8beed428b19faaa4bfcf0a3
+            revision: 6a1dcb47ea8f04b52673ed08c3127ec6ce18aeca945548bf21ac42373b02a3da
+            transitions: []
           harness: omp
           session: bc452028-dbc8-40ee-b6de-2faff192ef45
 execution:
