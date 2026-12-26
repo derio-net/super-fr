@@ -3,7 +3,7 @@ run: 2026-12-batch-session-evidence
 workflow: fr-goal@2
 branch: feat/batch-session-evidence
 started: '2026-12-26T09:08:27+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -777,8 +777,8 @@ steps:
           returned: '2026-12-26T14:01:06+00:00'
           outcome: done
   lens-review:
-    state: running
-    at: '2026-12-26T14:01:22+00:00'
+    state: done
+    at: '2026-12-26T15:32:38+00:00'
     units:
       step/lens-review:
         attempts:
@@ -1038,8 +1038,17 @@ steps:
             predecessor: c93504546f1e0bbf4f7305f3b3d1fbe26651c8abe7c027d296e383ecb3486c94
             revision: 9831a1077fdd231745c05010358dad29c393a4da5a11fd811d9c56c704e31bbc
             transitions: []
+            receipt: 0dc9a9807e4f5f730b1e3565a7fc30ac27c0ee26c4eb929fffe3f004c3d10bae
+            results: {}
           harness: omp
           session: 5abbed41-5bd0-4bf5-b7ab-11326f44f8ff
+          returned: '2026-12-26T15:32:36+00:00'
+          outcome: done
+        evidence:
+          review: lens-review-1
+          reviewer: docs-accuracy=LensDocsFive,errors=LensErrorsFive,security=LensSecurityFive,tests=LensTestsFive
+          findings: none
+          lenses: docs-accuracy=27:none;errors=20:none;security=28:none;tests=38:none
   deliver:
     state: pending
 execution:

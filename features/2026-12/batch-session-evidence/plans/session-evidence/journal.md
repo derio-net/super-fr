@@ -225,3 +225,298 @@ _record_line names an id the journal does not hold. A test runs the printed line
 ### se-review-18-resolved · finding [fixed] · resolves se-review-18: The reopen command in the way forward fails as printed: it leaves out --kind, --scope, --slug, --title and --phase (phase 1)
 
 The text uses reopen_command, the whole line. A test runs it as printed.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-1 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-1 · finding [open] (reviewer: in scope) · 01-fr-goal.md says fr reads the session for three things, but it also checks screenshots, the walk and a phase holder's test log
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-2 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-2 · finding [open] (reviewer: in scope) · 01-fr-goal.md advises "Fix the finding instead" for every refused claim, which fits neither an out-of-scope finding, a narrowing nor a lowered exit
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-3 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-3 · finding [open] (reviewer: in scope) · docs/epics.md and the fr-wayfinding skill still describe an `advisory` notice this change removed
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-4 created=2026-12-26T15:32:29+00:00 state=open review_scope=out -->
+### se-lens-4 · finding [open] (reviewer: out of scope) · docs/omp.md says a typed message counts as the answer without `ask`, but push and PR approvals and Grow or Hand off refuse it
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-5 created=2026-12-26T15:32:29+00:00 state=open review_scope=out -->
+### se-lens-5 · finding [open] (reviewer: out of scope) · 01-fr-goal.md quotes fr-goal.yaml without saying that the excerpt is shortened
+
+Round 1, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-6 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-6 · finding [open] (reviewer: in scope) · On Claude Code the refusal of an unread claim names neither ~/.claude/projects nor a missing session id
+
+Round 1, errors. run/observed.py why_unobservable.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-7 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-7 · finding [open] (reviewer: in scope) · A failed pytest log with no recorded exit is refused quoting only the FAILURES heading, not the summary with the count
+
+Round 1, errors. run/evidence/suite_end.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-8 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-8 · finding [open] (reviewer: in scope) · The reserved exit-id refusal names the wrong writer for exit-baseline and never says to use another id
+
+Round 1, errors. record/apply.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-9 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-9 · finding [open] (reviewer: in scope) · A fenced yaml block in `fr verification set --reason` is read by `deliver` instead of fr's own block
+
+Round 1, security. verification/baseline.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-10 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-10 · finding [open] (reviewer: in scope) · The shape file and the reserved-id refusal say only `fr verification set` writes these ids, but fr writes exit-baseline itself
+
+Round 1, security.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-11 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-11 · finding [open] (reviewer: in scope) · No test has a passing run followed by a collect-only or empty run
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-12 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-12 · finding [open] (reviewer: in scope) · No test log counts a pytest error
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-13 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-13 · finding [open] (reviewer: in scope) · The unittest cases miss Python 3.14's `NO TESTS RAN` and a failed run followed by a passing one
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-14 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-14 · finding [open] (reviewer: in scope) · No test covers a failing last run after a PASSES section
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-15 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-15 · finding [open] (reviewer: in scope) · The quoted-run counter is not pinned for one captured test that prints two failing logs in a row
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-16 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-16 · finding [open] (reviewer: in scope) · No test claims an owed entry as the operator on an unread session
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-17 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-17 · finding [open] (reviewer: in scope) · Four R3a messages have no test for the readable-session sentence and the way forward
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-18 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-18 · finding [open] (reviewer: in scope) · The omp `store` argument is tested only for a main session, not for a subagent
+
+Round 1, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-19 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-19 · finding [open] (reviewer: in scope) · The exit ids are reserved for decisions only, so a discovery named exit-baseline turns the lowered-exit guard off
+
+Round 2, security. record/apply.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-20 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-20 · finding [open] (reviewer: in scope) · The moved-store text says to unset the variable and run again, which has no effect where each command gets a new shell
+
+Round 2, errors. run/telemetry.py and run/provenance.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-21 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-21 · finding [open] (reviewer: in scope) · fr docs check fails: fr-brainstorming-and-plan.md covers the edited fr-wayfinding skill
+
+Round 2, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-22 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-22 · finding [open] (reviewer: in scope) · 01-fr-goal.md says to reopen every finding the run owes before fixing it, though only one filed out of scope needs that
+
+Round 2, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-23 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-23 · finding [open] (reviewer: in scope) · No test pins that a FAILURES or ERRORS heading refuses a log
+
+Round 2, tests.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-24 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-24 · finding [open] (reviewer: in scope) · The printed `unset X; <this command>` is denied by fr's shell guard when the command leads with `cd <worktree>`
+
+Round 3, errors. Brought in by the fix of se-lens-20.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-25 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-25 · finding [open] (reviewer: in scope) · 01-fr-goal.md leaves out omp's XDG_DATA_HOME and PI_CONFIG_DIR
+
+Round 3, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-26 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-26 · finding [open] (reviewer: in scope) · 01-fr-goal.md leaves out omp's OMP_PROFILE, PI_PROFILE and PI_CODING_AGENT_SESSION_DIR
+
+Round 4, docs-accuracy.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-27 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-27 · finding [open] (reviewer: in scope) · The refusal of a pasted journal header says to indent the line, but the unverified note strips that indent, so a second operator entry is written
+
+Round 4, errors. record/apply.py. The refusal came in round 3, for a weakness the security lens mentioned.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-28 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-28 · finding [open] (reviewer: in scope) · Gate decisions skip the pasted-header check, so a --no-questions reason can write an exit-change entry decided by the operator
+
+Round 4, errors. run/provenance.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-29 created=2026-12-26T15:32:29+00:00 state=open review_scope=in -->
+### se-lens-29 · finding [open] (reviewer: in scope) · No test covers the gate reason as a writer of a pasted journal header
+
+Round 4, tests.
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-26T15:32:29+00:00 -->
+### lens-review-1 · review · Lens review: 29 findings over four rounds, all fixed; none in the fifth
+
+The four lenses docs-accuracy, errors, security and tests, started together in one `task` call each round: 18 findings, 5, 2, 4, then none. A finding l-<lens>-r<k> of an earlier round is se-lens-<k> here, because fr matches reviewer ids with the last round only. Two weaknesses the security lens mentioned without raising were closed too: a session id that is a path or a pattern, and a pasted journal header read back as an entry.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-1-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-1 -->
+### se-lens-1-resolved · finding [fixed] · resolves se-lens-1: 01-fr-goal.md says fr reads the session for three things, but it also checks screenshots, the walk and a phase holder's test log
+
+The page names every use.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-2-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-2 -->
+### se-lens-2-resolved · finding [fixed] · resolves se-lens-2: 01-fr-goal.md advises "Fix the finding instead" for every refused claim, which fits neither an out-of-scope finding, a narrowing nor a lowered exit
+
+The page has one way forward per case.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-3-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-3 -->
+### se-lens-3-resolved · finding [fixed] · resolves se-lens-3: docs/epics.md and the fr-wayfinding skill still describe an `advisory` notice this change removed
+
+Both say that the entry itself notes an unverified answer.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-4-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-4 -->
+### se-lens-4-resolved · finding [fixed] · resolves se-lens-4: docs/omp.md says a typed message counts as the answer without `ask`, but push and PR approvals and Grow or Hand off refuse it
+
+The page names the exceptions. Fixed here because the brief asks for small findings to be fixed in this PR.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-5-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-5 -->
+### se-lens-5-resolved · finding [fixed] · resolves se-lens-5: 01-fr-goal.md quotes fr-goal.yaml without saying that the excerpt is shortened
+
+The page says that the excerpt is shortened. Fixed here for the same reason.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-6-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-6 -->
+### se-lens-6-resolved · finding [fixed] · resolves se-lens-6: On Claude Code the refusal of an unread claim names neither ~/.claude/projects nor a missing session id
+
+The reason names the place, or the unset session id. The captured gate notice follows.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-7-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-7 -->
+### se-lens-7-resolved · finding [fixed] · resolves se-lens-7: A failed pytest log with no recorded exit is refused quoting only the FAILURES heading, not the summary with the count
+
+The refusal quotes the summary where the log has one.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-8-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-8 -->
+### se-lens-8-resolved · finding [fixed] · resolves se-lens-8: The reserved exit-id refusal names the wrong writer for exit-baseline and never says to use another id
+
+The text names the writer per id and says to use another id.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-9-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-9 -->
+### se-lens-9-resolved · finding [fixed] · resolves se-lens-9: A fenced yaml block in `fr verification set --reason` is read by `deliver` instead of fr's own block
+
+fr reads the last block, which is its own. Test test_a_yaml_block_in_the_reason_is_not_read_as_frs_own.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-10-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-10 -->
+### se-lens-10-resolved · finding [fixed] · resolves se-lens-10: The shape file and the reserved-id refusal say only `fr verification set` writes these ids, but fr writes exit-baseline itself
+
+Both name fr's own write at the spec review.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-11-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-11 -->
+### se-lens-11-resolved · finding [fixed] · resolves se-lens-11: No test has a passing run followed by a collect-only or empty run
+
+Cases added in test_killed_suite.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-12-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-12 -->
+### se-lens-12-resolved · finding [fixed] · resolves se-lens-12: No test log counts a pytest error
+
+Cases an-error and an-error-then-passed, and a heading case.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-13-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-13 -->
+### se-lens-13-resolved · finding [fixed] · resolves se-lens-13: The unittest cases miss Python 3.14's `NO TESTS RAN` and a failed run followed by a passing one
+
+Cases added in test_killed_suite.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-14-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-14 -->
+### se-lens-14-resolved · finding [fixed] · resolves se-lens-14: No test covers a failing last run after a PASSES section
+
+Case added in test_killed_suite.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-15-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-15 -->
+### se-lens-15-resolved · finding [fixed] · resolves se-lens-15: The quoted-run counter is not pinned for one captured test that prints two failing logs in a row
+
+Case added in test_killed_suite.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-16-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-16 -->
+### se-lens-16-resolved · finding [fixed] · resolves se-lens-16: No test claims an owed entry as the operator on an unread session
+
+Test added in test_unread_operator_claim.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-17-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-17 -->
+### se-lens-17-resolved · finding [fixed] · resolves se-lens-17: Four R3a messages have no test for the readable-session sentence and the way forward
+
+Tests added in test_unread_operator_claim.py.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-18-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-18 -->
+### se-lens-18-resolved · finding [fixed] · resolves se-lens-18: The omp `store` argument is tested only for a main session, not for a subagent
+
+Test test_a_store_argument_is_read_from_an_omp_subagent_up_to_the_main_session.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-19-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-19 -->
+### se-lens-19-resolved · finding [fixed] · resolves se-lens-19: The exit ids are reserved for decisions only, so a discovery named exit-baseline turns the lowered-exit guard off
+
+Every kind of entry is refused. Test test_a_hand_written_exit_record_is_refused.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-20-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-20 -->
+### se-lens-20-resolved · finding [fixed] · resolves se-lens-20: The moved-store text says to unset the variable and run again, which has no effect where each command gets a new shell
+
+The text puts the removal on the call itself, `env -u X fr`.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-21-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-21 -->
+### se-lens-21-resolved · finding [fixed] · resolves se-lens-21: fr docs check fails: fr-brainstorming-and-plan.md covers the edited fr-wayfinding skill
+
+The page is stamped in the docs review file; the check passes.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-22-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-22 -->
+### se-lens-22-resolved · finding [fixed] · resolves se-lens-22: 01-fr-goal.md says to reopen every finding the run owes before fixing it, though only one filed out of scope needs that
+
+Reworded: fix it, and reopen first only if it was filed out of scope.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-23-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-23 -->
+### se-lens-23-resolved · finding [fixed] · resolves se-lens-23: No test pins that a FAILURES or ERRORS heading refuses a log
+
+Cases failures-heading-then-passed and errors-heading-then-passed.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-24-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-24 -->
+### se-lens-24-resolved · finding [fixed] · resolves se-lens-24: The printed `unset X; <this command>` is denied by fr's shell guard when the command leads with `cd <worktree>`
+
+`env -u X fr` works after a leading cd. The fourth round ran it through the real guard.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-25-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-25 -->
+### se-lens-25-resolved · finding [fixed] · resolves se-lens-25: 01-fr-goal.md leaves out omp's XDG_DATA_HOME and PI_CONFIG_DIR
+
+Both are on the page's list.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-26-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-26 -->
+### se-lens-26-resolved · finding [fixed] · resolves se-lens-26: 01-fr-goal.md leaves out omp's OMP_PROFILE, PI_PROFILE and PI_CODING_AGENT_SESSION_DIR
+
+All three are on the page's list, with the flags --profile and --session-dir.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-27-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-27 -->
+### se-lens-27-resolved · finding [fixed] · resolves se-lens-27: The refusal of a pasted journal header says to indent the line, but the unverified note strips that indent, so a second operator entry is written
+
+The refusal is gone: JournalEntry indents such a line itself, and the note keeps the indent. Test test_a_pasted_entry_that_opens_an_unverified_decision_stays_text.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-28-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-28 -->
+### se-lens-28-resolved · finding [fixed] · resolves se-lens-28: Gate decisions skip the pasted-header check, so a --no-questions reason can write an exit-change entry decided by the operator
+
+Fixed at the same place, for every writer of an entry.
+
+<!-- fr:journal kind=finding scope=plan id=se-lens-29-resolved created=2026-12-26T15:32:29+00:00 state=fixed resolves=se-lens-29 -->
+### se-lens-29-resolved · finding [fixed] · resolves se-lens-29: No test covers the gate reason as a writer of a pasted journal header
+
+Test test_a_pasted_entry_in_a_gate_reason_stays_text.
