@@ -95,3 +95,8 @@ ci_none.py ci_is_none skips the any-forge check there (the CI answer has source 
 ### fix-d-r8-here · decision · Fix d-r8 in this PR
 
 Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts a guessed forge) is outside the four issues; fix it here or file it? Answered: fix d-r8 in this PR.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-26T17:59:12+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A killed or briefly missing git reads as no origin, and the answer is cached
+
+8c58512e28: only git's own not-found answer means no origin; anything else raises and is not cached.
