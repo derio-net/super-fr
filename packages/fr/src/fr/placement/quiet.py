@@ -215,6 +215,10 @@ def _origin_configured(root: Path) -> bool:
             "placement: cannot read this repository's origin: git config exited "
             f"{done.returncode}: {done.stderr.strip() or 'no output'}"
         )
+    if done.returncode == 1:
+        from fr.settings.load import _in_repo
+
+        _in_repo(root)  # git answers 1 for a repository it cannot read too: that one refuses
     return done.returncode == 0
 
 

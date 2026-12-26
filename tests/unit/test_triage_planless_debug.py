@@ -483,6 +483,25 @@ def test_a_carried_proof_that_cannot_be_read_again_never_names_ops_gate(
     assert "read again" in held.reason
 
 
+def test_a_carried_proof_whose_run_names_a_plan_now_claims_no_op(
+    clean_quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r12: the plan read now has no pre-merge op, so the hold never names one."""
+    _delivered(clean_quiet)
+    before = _collect(clean_quiet)
+    real = read_cursor
+
+    def planned(*args: Any, **kwargs: Any) -> Any:
+        got = real(*args, **kwargs)
+        plan = {"pre_ops": False, "pre_ops_unread": None, "planless_debug": None}
+        return got._replace(position=got.position.model_copy(update=plan))
+
+    monkeypatch.setattr(f"{__name__}.read_cursor", planned)
+    held = _queue(_collect(clean_quiet, previous=before)).readiness["a"]
+    assert not held.admits and "pre-merge op" not in held.reason, held
+    assert "names a plan" in held.reason and "ops gate" not in held.reason
+
+
 def test_flat_step_history_must_agree_with_delivery(clean_quiet: CleanProduct) -> None:
     doc = _delivered(clean_quiet)
     attempt = {"dispatched": AT.isoformat(), "returned": NOW.isoformat(), "outcome": "done"}

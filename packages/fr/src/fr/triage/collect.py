@@ -48,6 +48,7 @@ from fr.triage.model import (
     BATCH_MARKER_PREFIX,
     FACTS_SCHEMA,
     NO_PLAN_EMITTED,
+    PLANLESS_CHANGED,
     PLANLESS_UNREAD,
     CursorReader,
     Facts,
@@ -1312,7 +1313,9 @@ def _ledger_reads(
                 doubt = pr.cursor.pre_ops_unread
                 if doubt == NO_PLAN_EMITTED:
                     again = checked.position if checked and checked.read == "read" else None
-                    doubt = again.pre_ops_unread if again else PLANLESS_UNREAD
+                    doubt = PLANLESS_UNREAD
+                    if again is not None:  # a plan with no pre-merge op holds nothing itself
+                        doubt = again.pre_ops_unread if again.pre_ops else PLANLESS_CHANGED
                 held = pr.cursor.model_copy(
                     update={"planless_debug": None, "pre_ops_unread": doubt}
                 )

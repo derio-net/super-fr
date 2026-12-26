@@ -4495,6 +4495,7 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.commands import triage_kanban_cmd
+    from fr.triage.errors import TriageError
 
     class Clone:
         def origin_repo(self) -> str:
@@ -4504,9 +4505,17 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: True)
     facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
                   issues=[])  # fmt: skip
-    assert triage_kanban_cmd.local_ci_none(facts) == frozenset({REPO})
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset({REPO}), [])
     monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", lambda checkout: False)
-    assert triage_kanban_cmd.local_ci_none(facts) == frozenset()
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
+
+    def unread(checkout: object) -> bool:  # review d-r11: said, never a silent "it has CI"
+        raise TriageError("cannot read the `ci` service")
+
+    monkeypatch.setattr(triage_kanban_cmd, "ci_none_at", unread)
+    none, notes = triage_kanban_cmd.local_ci_none(facts)
+    assert none == frozenset() and len(notes) == 1
+    assert REPO in notes[0] and "cannot read the `ci` service" in notes[0]
 
 
 # --------------------------- red recovery (merge-train-safety §C, R9-R11)

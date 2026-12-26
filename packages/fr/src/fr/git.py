@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -380,7 +381,9 @@ def _default_ref_of(
 
     `symbolic-ref --quiet` and `rev-parse --verify --quiet` say "not there" with
     exit 1. Any other non-zero exit (128: git itself failed) is a `GitRefusal`,
-    never read as an absent ref, and so never cached (l-errors-r3)."""
+    never read as an absent ref, and so never cached (l-errors-r3). It says exit 1 for a
+    broken ref too, so one it passed over is looked for on disk before another branch is
+    taken for the default (super-fr#2253)."""
     head = git_answer(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD")
     if head.returncode not in (0, _GIT_NOT_FOUND):
         return _git_failed(head, f"symbolic-ref refs/remotes/{remote}/HEAD"), ()
@@ -404,13 +407,38 @@ def _default_ref_of(
             return found, ()
         if found:
             return f"{remote}/{ci_name}", consulted
+    default: str | None = None
+    passed_over = list(consulted)
     for name in WELL_KNOWN_DEFAULTS:
         found = _verified(root, f"refs/remotes/{remote}/{name}")
         if isinstance(found, GitRefusal):
             return found, ()
         if found:
-            return f"{remote}/{name}", consulted
-    return None, consulted
+            default = f"{remote}/{name}"
+            break
+        passed_over.append(name)
+    if passed_over and (broken := _broken_ref(root, remote, passed_over)):
+        return broken, ()
+    return default, consulted
+
+
+def _broken_ref(root: Path, remote: str, names: Iterable[str]) -> GitRefusal | None:
+    """The refusal for the first of *remote*'s branches *names*, none of which git found, whose
+    ref file is there all the same: empty, garbage, or not readable."""
+    done = git_answer(root, "rev-parse", "--git-common-dir")
+    if done.returncode != 0:
+        return _git_failed(done, "rev-parse --git-common-dir")
+    for name in names:
+        ref = f"refs/remotes/{remote}/{name}"
+        try:
+            there = stat.S_ISREG((root / done.stdout.strip() / ref).stat().st_mode)
+        except FileNotFoundError, NotADirectoryError:
+            continue
+        except OSError as exc:
+            return GitRefusal(f"cannot read {ref} in {root}: {exc}")
+        if there:
+            return GitRefusal(f"git cannot read {ref} in {root}; run `git fetch {remote}`")
+    return None
 
 
 def _event_default_branch(path: str) -> str:

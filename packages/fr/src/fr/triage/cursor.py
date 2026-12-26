@@ -37,6 +37,7 @@ from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.model import (
     NO_PLAN_EMITTED,
+    PLANLESS_CHANGED,
     PLANLESS_MOVED,
     PLANLESS_UNREAD,
     CursorAnswer,
@@ -460,10 +461,11 @@ READ_FAILED = "a read failed"
 
 
 def plan_read_failed(position: CursorPosition | None) -> bool:
-    """Whether *position* holds the merge only because a read behind it failed, of its plan or
-    of what a planless fix's review covers: the next one may pass, so nobody keeps the answer."""
+    """Whether *position* holds the merge only because a read behind it failed (of its plan, or
+    of what a planless fix's review covers) or is out of date: the next one may pass, so nobody
+    keeps the answer."""
     doubt = (position.pre_ops_unread if position is not None else None) or ""
-    return doubt == PLANLESS_UNREAD or doubt.startswith(READ_FAILED)
+    return doubt in (PLANLESS_UNREAD, PLANLESS_CHANGED) or doubt.startswith(READ_FAILED)
 
 
 def _has_pre_op(

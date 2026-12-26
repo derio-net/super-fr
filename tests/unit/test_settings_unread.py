@@ -197,6 +197,71 @@ def test_a_broken_sole_tracking_ref_is_not_a_remote_never_fetched(
     assert "refs/remotes/origin/main" in str(refuse_unattended_under_ask(asking))
 
 
+def _beside(root: Path, *names: str) -> str:
+    """Older remote branches *names*, whose commit has no settings file; their commit."""
+    old = git(root, "commit-tree", "-m", "old", git(root, "mktree").strip()).strip()
+    for name in names:
+        git(root, "update-ref", f"refs/remotes/origin/{name}", old)
+    return old
+
+
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
+@pytest.mark.parametrize("text", ["", "garbage\n"], ids=["empty", "garbage"])
+def test_a_broken_main_is_not_passed_over_for_another_branch(asking: Path, text: str) -> None:
+    """Review d-r9: with no `origin/HEAD`, `develop` would be taken for the default."""
+    _beside(asking, "develop", "master")
+    git(asking, "remote", "set-head", "origin", "-d")
+    assert load_settings(asking).ref == "refs/remotes/origin/main"
+    (asking / ".git/refs/remotes/origin/main").write_text(text)
+    assert "refs/remotes/origin/main" in str(refuse_unattended_under_ask(asking))
+
+
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
+def test_a_repo_whose_only_well_known_branch_is_the_last_one_is_read(asking: Path) -> None:
+    _beside(asking, "develop")
+    git(asking, "remote", "set-head", "origin", "-d")
+    git(asking, "update-ref", "-d", "refs/remotes/origin/main")
+    assert load_settings(asking).ref == "refs/remotes/origin/develop"
+
+
+@pytest.mark.parametrize("part", ["HEAD", "refs", "objects", ""])
+@pytest.mark.parametrize("below", [False, True])
+def test_a_repository_git_does_not_recognise_is_not_no_repository(
+    asking: Path, part: str, below: bool
+) -> None:
+    """Review d-r10: git says "not a git repository" of each, and nothing wrong is kept."""
+    quiet_repo = config_space(asking).placement == "quiet"
+    quiet._CACHE.clear()
+    broken = asking / ".git" / part
+    mode = broken.stat().st_mode
+    (asking / "sub").mkdir()
+    at = asking / "sub" if below else asking
+    broken.chmod(0)
+    try:
+        if os.access(broken, os.R_OK):
+            pytest.skip("this user reads any file")
+        assert refuse_unattended_under_ask(at) is not None
+        assert refuse_unattended_under_ask(asking) is not None
+        if quiet_repo:  # under `repo` no ref names another placement, whatever git says
+            with pytest.raises(SettingsError):
+                config_space(asking)
+    finally:
+        broken.chmod(mode)
+    assert load_settings(asking).settings.git.push == "ask"
+
+
+def test_a_directory_below_an_empty_dot_git_or_a_ceiling_is_no_repository(
+    asking: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = tmp_path / "plain" / "sub"
+    plain.mkdir(parents=True)
+    (tmp_path / "plain" / ".git").mkdir()
+    assert load_settings(plain).source == "defaults"
+    (asking / "sub").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(asking.resolve()))
+    assert load_settings(asking / "sub").source == "defaults"
+
+
 def test_an_unborn_repo_keeps_the_defaults(tmp_path: Path) -> None:
     root = tmp_path / "new"
     git(tmp_path, "init", "-q", "-b", "main", str(root))

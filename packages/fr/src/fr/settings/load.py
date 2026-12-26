@@ -95,8 +95,8 @@ def _present(data: object, dotted: str) -> bool:
 
 
 _NO_REPOSITORY: Final = "not a git repository (or any"
-"""git's words for "no repository here". A `.git` that names a missing directory, and one git
-cannot read, are other words: a repository that did not answer."""
+"""git's words for "no repository here". They are its words for a damaged `.git` directory
+too, so `_damaged_repository` looks before they are believed."""
 
 
 def _in_repo(root: Path) -> bool:
@@ -106,8 +106,28 @@ def _in_repo(root: Path) -> bool:
     if done.returncode == 0:
         return True
     if _NO_REPOSITORY in done.stderr:
+        if damaged := _damaged_repository(root):
+            raise SettingsError(f"git cannot read the repository at {damaged}")
         return False
     raise SettingsError(f"cannot read the repository at {root}: {done.stderr.strip()}")
+
+
+def _damaged_repository(root: Path) -> Path | None:
+    """The `.git` git passed over at *root* or above it, although it holds a repository's parts
+    or cannot be listed. An empty `.git` directory is no repository, and one git reads when
+    asked there is above where it was told to stop looking."""
+    here = Path(root).resolve()
+    for folder in (here, *here.parents):
+        try:
+            names = set(os.listdir(folder / ".git"))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return folder / ".git"
+        if names & {"HEAD", "objects", "refs"}:
+            read = git_answer(folder, "rev-parse", "--git-dir").returncode == 0
+            return None if read else folder / ".git"
+    return None
 
 
 def _unanswered(exc: GitUnavailableError) -> SettingsError:

@@ -30,6 +30,12 @@ REPO = "derio-net/super-fr"
 FACTS_SCOPE = "derio-net--super-fr"
 
 
+@pytest.fixture(autouse=True)
+def _no_local_clone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The commands read `ci none` from the clone they run in, here the suite's own."""
+    monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: (frozenset(), []))
+
+
 def _pr(number: int, head_ref: str, *, author: str = "operator", cross: bool = False,
         **over: Any) -> PullRequest:  # fmt: skip
     return PullRequest(
@@ -554,6 +560,16 @@ def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path
     assert client.reads == []  # read-only, from facts alone
     assert (tmp_path / "judgements.yaml").read_bytes() == before
     assert state_kind(f"red at {'h' * 12}: checks failing") == "red"
+
+
+def test_an_unread_ci_none_is_said_by_add_and_list(monkeypatch: Any, tmp_path: Path) -> None:
+    """Review d-r11: the PR is judged as one with CI, and the command says that it guessed."""
+    _state(tmp_path)
+    why = f"{REPO}: judged as a repo with CI: cannot read the `ci` service"
+    monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: (frozenset(), [why]))
+    for words in (("list",), ("add", "--pr", "10")):
+        code, out = _run(monkeypatch, tmp_path, FakeClient(), *words)
+        assert code == 0 and f"note: {why}" in out, out
 
 
 def test_list_with_no_queue_says_so(monkeypatch: Any, tmp_path: Path) -> None:
