@@ -25,3 +25,8 @@ The copy is no git checkout, so its configuration space is always repo and fr-co
 ### cause-leftovers · root-cause · The separate causes of super-fr#2254, each confirmed on main at v11.7.9
 
 Code 1, 2, 4, 5, 6 and 7 are as described. 8: post_merge_repos and the queue's runs_post_merge are host only, so the cloud driver never reaches fast_forward(switch=True), and the host's owns_checkout is always False. Texts 1 to 5 are as described; the state import is the operator's (docs/ops.md).
+
+<!-- fr:journal kind=decision scope=debug id=fix-all-causes created=2026-12-26T09:48:18+00:00 decided_by=operator -->
+### fix-all-causes · decision · Fix all four issues in this one PR, with nothing to do by hand
+
+Asked because the batch was dispatched as one root cause and there are several (one-cause). The operator chose to fix all of them here, and that nobody must check or change anything by hand before the merge or after it lands.
