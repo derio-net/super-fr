@@ -141,7 +141,7 @@ def _wrong_base(live: LivePr, default: str) -> str:
 
 SAYS_NOTHING_TWICE = frozenset({
     "close", "claim", "refresh", "release", "settle", "conflict-probe",
-    "gate-held", "gate-pass", "eject-handback",
+    "gate-held", "gate-pass", "awaiting-live", "eject-handback",
 })  # fmt: skip
 """The actions whose empty outcome is "nothing new to say", an earlier pass having said it: no
 line then, where any other kind's empty outcome prints the action's detail."""

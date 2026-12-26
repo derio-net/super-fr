@@ -99,6 +99,8 @@ class LedgerRead:
     (spec 2026-12-01-gate-blockers-shared R1); an empty tuple holds nothing."""
     blockers_unknown: Mapping[str, str] = field(default_factory=dict)
     """The instances whose blockers could not be computed, each with the reason."""
+    by_hand: bool = True
+    """Whether `fr gate pass` may pass its gates here (`Unknown.by_hand`: not under stealth)."""
 
 
 NO_RUN = LedgerRead((), "none", False, envs=None)
@@ -123,6 +125,7 @@ def read_into(ledger: GateLedger, read: LedgerRead | Unknown) -> GateLedger:
         envs=read.envs,
         blockers=read.blockers,
         blockers_unknown=read.blockers_unknown,
+        by_hand=read.by_hand,
     )
 
 
@@ -504,7 +507,7 @@ def _append_after_merge(
 
     rels = journal_read_rels(scope, slug)  # type: ignore[arg-type]
     kind = journal_kinds(scope)[0]
-    text = view.ledger_of(kind, slug, feature=fid) if fid else None
+    text = view.ledger_of(kind, f"{slug}.md", feature=fid) if fid else None
     if text is None:
         return
     path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
@@ -641,6 +644,7 @@ def gated_rows_at(
         envs=exit_.envs,
         blockers=held,
         blockers_unknown=unknown,
+        by_hand=view.placement != paths.STEALTH,
     )
 
 

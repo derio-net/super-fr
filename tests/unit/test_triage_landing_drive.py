@@ -20,6 +20,7 @@ from fr.triage.model import BaselineRecord, load_judgements
 from fr.triage.wave_driver_landing import LandingMixin
 
 from tests.unit.landing_support import facts_of
+from tests.unit.placement_product import Product, _home, stealthy
 from tests.unit.test_triage_batch_drive_cmd import REPO, _drive, _lines
 from tests.unit.test_triage_drive_loose import LOOSE, WALKED, _loose, lworld_fixture
 from tests.unit.test_triage_exit_gates_drive import (
@@ -30,7 +31,7 @@ from tests.unit.test_triage_exit_gates_drive import (
     landed_at,
 )
 
-__all__ = ["gworld_fixture", "lworld_fixture"]
+__all__ = ["_home", "gworld_fixture", "lworld_fixture", "stealthy"]
 
 WHY = "the push log does not reach back to the merge"
 
@@ -345,30 +346,58 @@ def test_two_repositories_read_two_push_logs() -> None:
     assert one is not two and driver.asked == [(REPO, "fr"), ("example-org/other", "fr")]
 
 
-def test_a_pass_the_stealth_guard_refuses_is_reported_once_and_ends_nothing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """l-docs-accuracy-r11: inside a stealth workspace the forge refuses the driver's own pass;
-    that is the operator's to settle, said once, and the pass goes on to its next action."""
-    from types import SimpleNamespace
+# --- l-errors-r12, l-docs-accuracy-r13, l-security-r8, l-tests-r17, l-tests-r18: refused writes
 
-    from fr.placement.forge_guard import StealthForgeWriteError
-    from fr.triage import wave_driver_execute as execute
-    from fr.triage.batch_drive_types import Action
-    from fr.verification.lifecycle import Lifecycle
 
-    def refused(*a: object, **kw: object) -> None:
-        raise StealthForgeWriteError("labels are not available under placement stealth")
+@pytest.mark.parametrize("route", ["batch", "loose"])
+@pytest.mark.parametrize("checkout", [True, False], ids=["labels-off", "guard"])
+def test_in_a_stealth_workspace_each_refused_write_is_said_once_and_ends_nothing(
+    route: str, checkout: bool, stealthy: Product, tmp_path: Path, lworld: GatedWorld,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """The real policy of a stealth workspace (`forge.labels: off`) when the driver is given its
+    checkout, else the real forge guard: the awaiting-live label is refused, then the gate."""
+    from fr.commands import triage_batch_cmd
+    from fr.placement.forge_guard import guard
+    from fr.triage.wave_driver import WaveDriver
 
-    monkeypatch.setattr(execute, "pass_gate", refused)
-    driver = SimpleNamespace(
-        warned=set(), client=lambda *a: None, ledger_off=lambda *a: None,
-        pr_lifecycle=lambda *a: Lifecycle({}, (), ()), failed_write=False,
-    )  # fmt: skip
-    action = Action("gate-pass", "b", "pass: walked", pr=1, gate="tester")
+    _route(route, lworld, tmp_path, monkeypatch)
+    # the batch's claim is another writer, with its own refusals
+    monkeypatch.setattr(WaveDriver, "_claim_write", lambda *a: ("", False))
+    monkeypatch.setattr(triage_batch_cmd, "make_client", lambda url: guard(lworld))
+    monkeypatch.setattr(triage_batch_cmd, "_checkout_refusal", lambda path, repo: None)
+    driver = _pass_driver(tmp_path)
+    if checkout:
+        driver.checkout_paths[REPO.lower()] = stealthy.root
 
-    said = [execute.ExecuteMixin._pass_gate(driver, action, None, "t/t") for _ in range(2)]  # type: ignore[arg-type]
+    first, second = driver.run_pass(), driver.run_pass()
 
-    assert said[0] == ("PR #1: gate:tester not passed: labels are not available under "
-                       "placement stealth", False)  # fmt: skip
-    assert said[1] == ("", False) and not driver.failed_write
+    seen = capsys.readouterr()
+    out = seen.out + seen.err
+    why = "forge.labels: off" if checkout else "placement stealth: refusing the forge write"
+    (label,), (gate,) = _lines(out, "awaiting-live"), _lines(out, "gate-pass")
+    assert "not labelled" in label and why in label, out
+    assert "gate:tester not passed" in gate and why in gate, out
+    assert not first[0] and not second[0] and not driver.failed_write, out
+    assert not [c for c in lworld.calls if c.startswith(("pr labels", "pr comment", "issue lab"))]
+
+
+@pytest.mark.parametrize("route", ["batch", "loose"])
+def test_a_refusal_whose_reason_changes_is_said_again(
+    route: str, tmp_path: Path, lworld: GatedWorld, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from fr.triage.wave_driver import WaveDriver
+
+    _route(route, lworld, tmp_path, monkeypatch)
+    now = ["forge.labels: off"]
+    monkeypatch.setattr(WaveDriver, "forge_off", lambda *a: now[0])
+    monkeypatch.setattr(WaveDriver, "ledger_off", lambda *a: now[0])
+    driver = _pass_driver(tmp_path)
+    for why in ("forge.labels: off", "forge.labels: off", "its forge policy is unknown"):
+        now[0] = why
+        driver.run_pass()
+
+    out = capsys.readouterr().out
+    assert len(_lines(out, "gate-pass")) == len(_lines(out, "awaiting-live")) == 2, out
+    assert "its forge policy is unknown" in _lines(out, "gate-pass")[1], out

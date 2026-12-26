@@ -62,19 +62,21 @@ def gate_actions(
     # check would refuse is not planned ahead of the one that unblocks it.
     for gate in ordered_instances(held, ledger.envs or ()) if not mistyped else ():
         # a mistyped hold refuses every pass's order check (super-fr#1833): plan none
+        devops = GateInstance.parse(gate).gate == OPS
+        if devops and ledger.promotion_unknown:
+            # every ops-post instance may be the ops' (l-errors-r4), the run's own gate too
+            # (l-security-r6): each is reported. The reason may name only the unscoped one, which
+            # is all an exit with unreadable ops holds (l-errors-r11)
+            unread = ledger.blockers_unknown
+            why = unread.get(gate) or unread.get(OPS) or "the run's operations cannot be read"
+            out.append(Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not passed: "
+                              f"{why}; {_by_hand(ledger, gate)}", pr=ledger.pr, gate=gate,
+                              repo=where, run=ledger.run))  # fmt: skip
+            continue
         if gate == ledger.run_gate and not ledger.run_gate_inherited:
             continue  # p4-r3: no row stands for the run gate, so no walk passes it
-        devops = GateInstance.parse(gate).gate == OPS
-        unknown = ledger.promotion_unknown or (ledger.ops_promoted and not ledger.promoted)
-        if gate in ledger.promoted or (devops and unknown):
-            # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a); with
-            # the ops unreadable, every ops-post instance may be one (l-errors-r4), said
-            # with the reason (l-errors-r8)
-            if devops and ledger.promotion_unknown and gate in ledger.blockers_unknown:
-                out.append(Action("gate-held", owner, f"PR #{ledger.pr}: gate:{gate} not "
-                                  f"passed: {ledger.blockers_unknown[gate]}; pass it with "
-                                  f"`{walker_command(gate, ledger.run)}`", pr=ledger.pr,
-                                  gate=gate, repo=where, run=ledger.run))  # fmt: skip
+        if gate in ledger.promoted or (devops and ledger.ops_promoted and not ledger.promoted):
+            # fr-ops R13: the ops' evidence passes it, through `fr gate pass` (R2a)
             continue
         mine = [r for r in rows if r.gate == gate]
         left_out = [r.id for r in mine if r.left_out]
@@ -127,11 +129,11 @@ def _mistyped(owner: str, where: str, ledger: GateLedger, mistyped: dict[str, st
 
 
 def _by_hand(ledger: GateLedger, gate: str) -> str:
-    """How to settle *gate* while its PR's landing is unknown, as commands that run as printed
-    once the placeholders are filled: its walker, then `fr gate pass` with the notes it needs
-    and the run when the branch has more than one. Under stealth `fr gate pass` and the
-    walkers' pass are refused in the workspace (R24), so the walker records the walk and a
-    person changes the label (review l-errors-r9)."""
+    """How to settle *gate* while its PR's landing is unknown, or its run's ops cannot be read,
+    as commands that run as printed once the placeholders are filled: its walker, then `fr gate
+    pass` with the notes it needs and the run when the branch has more than one. Under stealth
+    `fr gate pass` and the walkers' pass are refused in the workspace (R24), so the walker
+    records the walk and a person changes the label (review l-errors-r9)."""
     runs = ledger.unknown_runs
     run = ledger.run or (f"<{' or '.join(runs)}>" if len(runs) > 1 else None)
     walker = walker_command(gate, run)

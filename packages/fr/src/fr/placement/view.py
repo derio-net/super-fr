@@ -394,8 +394,9 @@ class PlacementView(ArtifactView):
         self, kind: str, name: str, *, feature: str, commit: str | None = None
     ) -> tuple[str, str] | None:
         fid = self._fid(feature, commit)
-        asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
-        artifact = self._artifact(fid, kind, asked, commit)
+        # only the kind's own suffix: a bare name may have a dot in it (review l-errors-r10)
+        suffix = PurePosixPath(repo_rel(kind, "x")).suffix if is_one_file(kind) else ""
+        artifact = self._artifact(fid, kind, name.removesuffix(suffix), commit)
         if artifact is None:
             return None
         found = self._texts(kind, fid, commit, after=True, artifact=artifact)

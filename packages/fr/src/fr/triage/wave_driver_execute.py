@@ -748,17 +748,25 @@ class ExecuteMixin(DriverState):
         repo, _, number = action.key.rpartition("#")
         off = self.forge_off(facts, repo, "labels")
         if off is not None:
-            return f"not labelled {action.key}: {off}", True
+            return self._refused(repo, f"not labelled {action.key}: {off}")
         try:
             client = self.client(facts, repo)
             client.ensure_labels(repo, [FR_AWAITING_LIVE])
             client.edit_issue_labels(
                 repo, int(number), add=frozenset({FR_AWAITING_LIVE.name}), remove=frozenset()
             )
+        except StealthForgeWriteError as exc:  # a stealth workspace's guard (l-errors-r12)
+            return self._refused(repo, f"not labelled {action.key}: {exc}")
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"label failed, retried later: {exc}", False
         return f"labelled {action.key} {FR_AWAITING_LIVE.name}", True
+
+    def _refused(self, repo: str, line: str) -> tuple[str, bool]:
+        """A gate-ledger write that may not be made did nothing, so it is no progress, and it
+        is the operator's to settle: *line*, which names the PR or issue, the gate and the
+        reason, is said once, not on every pass (reviews p2-r2, l-errors-r2, l-security-r8)."""
+        return self._once(f"refused\0{repo}\0{line}", line), False
 
     def _pass_gate(self, action: Action, facts: Facts, repo: str) -> tuple[str, bool]:
         """R14's rows-walked route: swap the merged PR's gate label and comment why."""
@@ -766,7 +774,7 @@ class ExecuteMixin(DriverState):
         why = action.detail.partition(": ")[2] or action.detail
         off = self.ledger_off(facts, repo, "labels")  # the PR's gate ledger
         if off is not None:
-            return f"PR #{action.pr}: gate:{action.gate} not passed: {off}", True
+            return self._refused(repo, f"PR #{action.pr}: gate:{action.gate} not passed: {off}")
         comments_off = self.ledger_off(facts, repo, "comments")
         client = self.client(facts, repo)
         try:  # §D: a typed instance passes only through its walker, bound to its run
@@ -779,22 +787,10 @@ class ExecuteMixin(DriverState):
                 client, repo, action.pr, action.gate, why=why,
                 comment=comments_off is None, envs=action.envs, run=action.run, life=life,
             )  # fmt: skip
-        except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
-            # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
-            # per PR, instance and reason, not on every pass.
-            line = f"PR #{action.pr}: gate:{action.gate} not passed: {exc}"
-            key = f"gate-order\0{repo}\0{action.pr}\0{action.gate}\0{exc}"
-            if key in self.warned:
-                return "", False
-            self.warned.add(key)
-            return line, False
-        except (ValueError, StealthForgeWriteError) as exc:  # no label fr may write (l-errors-r2,
-            # a stealth workspace's guard: l-docs-accuracy-r11): the operator's, once
-            key = f"gate-spelling\0{repo}\0{action.pr}\0{action.gate}"
-            if key in self.warned:
-                return "", False
-            self.warned.add(key)
-            return f"PR #{action.pr}: gate:{action.gate} not passed: {exc}", False
+        except (GateOrderRefused, ValueError, StealthForgeWriteError) as exc:
+            # R6: an earlier instance still holds; or no label fr may write (l-errors-r2, a
+            # stealth workspace's guard: l-docs-accuracy-r11). Nothing was written.
+            return self._refused(repo, f"PR #{action.pr}: gate:{action.gate} not passed: {exc}")
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried later: {exc}", False

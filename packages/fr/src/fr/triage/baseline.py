@@ -470,8 +470,10 @@ def _landed(
             view.of_feature(baseline.feature).snapshot(rels, root, branch=branch, commit=commit)
             for scope, each in (("spec", slugs), ("plan", names)):
                 kind = journal_kinds(scope)[0]  # by name: one plan journal per plan (l-errors-r7)
-                found = (view.ledger_named(kind, n, feature=baseline.feature, commit=commit)
-                         for n in sorted(each))  # fmt: skip
+                found = (
+                    view.ledger_named(kind, f"{n}.md", feature=baseline.feature, commit=commit)
+                    for n in sorted(each)
+                )
                 write_below(root / AFTER / scope, dict(f for f in found if f is not None))
         else:
             rels.append(repo_rel("acceptance-fragment"))

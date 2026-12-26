@@ -30,7 +30,7 @@ from tests.unit.landing_support import (
     merged_after,
     merged_pr,
 )
-from tests.unit.placement_product import Product, _home, quiet
+from tests.unit.placement_product import Product, _home, quiet, stealthy
 from tests.unit.requirements_support import row
 from tests.unit.settings_repo import git
 from tests.unit.test_triage_exit_gates_drive import ISSUE
@@ -38,7 +38,7 @@ from tests.unit.test_triage_landing_routes import MERGED, _judgements, _read
 from tests.unit.test_triage_ledger_baseline import OTHER_WALK, STEP, WALK, _push
 from tests.unit.test_triage_ledger_quiet import BRANCH, PLAN, SECTION, SPEC, quiet_feature
 
-__all__ = ["_home", "quiet"]
+__all__ = ["_home", "quiet", "stealthy"]
 
 LABELS = frozenset({"gate:tester"})
 LATER = {**WALK, "at": "2026-12-22T10:00:00Z", "evidence": "walked after the landing"}
@@ -1006,44 +1006,58 @@ def test_a_journal_below_the_old_root_beside_one_at_the_present_root_is_read_too
     assert line.startswith("Test Plan step 1 (tester): its outcome was recorded only"), line
 
 
-TESTER_AND_OPS = frozenset({"gate:tester", "gate:ops-post"})
 BROKEN_OPS = "schema_version: 1\nops:\n  - id: k\n    phase: pre-merge\n"  # no summary
 
 
 @ROUTES
-@pytest.mark.parametrize("how", ["quiet", "squash"])
-def test_ops_unreadable_at_the_landing_stop_only_the_ops_gate_and_say_so_alike(
-    route: str, how: str, quiet: Product, tmp_path: Path
-) -> None:
-    """Review p2-r14: the tester gate still passes; the ops gate's reason names no temporary
-    directory, so two passes say the same."""
-    if how == "quiet":
-        root = quiet.feature_root("a")
-        landed = _quiet_landed(
-            quiet,
-            walk=False,
-            outcome=None,
-            before=lambda: (root / PLAN / "ops.yaml").write_text(BROKEN_OPS),
-        )
-    else:
+@pytest.mark.parametrize("how", ["quiet", "stealth", "squash"])
+@pytest.mark.parametrize("held_by", ["ops-post", "ops-post@prod", "run-level"])
+def test_ops_unreadable_at_the_landing_report_the_ops_gate_and_stop_no_tester_gate(
+    route: str, how: str, held_by: str, request: pytest.FixtureRequest, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Review p2-r14, l-errors-r8, l-errors-r11, l-security-r6, l-security-r7: whatever holds
+    the ops gate, its report gives the reason and a way out that this placement has, with no
+    temporary directory, so two passes say the same."""
+    gate = "ops-post" if held_by == "run-level" else held_by
+
+    def broken(root: Path, plan: str = PLAN) -> None:
+        (root / plan / "ops.yaml").write_text(BROKEN_OPS)
+        if held_by == "run-level":
+            spec = root / SPEC
+            spec.write_text(spec.read_text().replace(SECTION, f"gate: ops-post\n{SECTION}"))
+
+    if how == "squash":
 
         def extra(repo: Path) -> None:
             _with_op(repo)
-            (repo / KIND_DIRS["plan"] / "p" / "ops.yaml").write_text(BROKEN_OPS)
+            broken(repo)
 
         landed = _repo_landed(tmp_path / "repo", how, walk=False, outcome=None, extra=extra)
+    else:
+        product = request.getfixturevalue("quiet" if how == "quiet" else "stealthy")
+        landed = _quiet_landed(product, walk=False, outcome=None,
+                               before=lambda: broken(product.feature_root("a")))  # fmt: skip
     landed.walk(LATER)
     landed.outcome(RAN)
+    if how == "stealth":
+        from tests.unit.test_triage_landing_lenses import _online
 
-    read, actions = _held(route, landed, tmp_path, TESTER_AND_OPS)
-    again, _ = _held(route, landed, tmp_path, TESTER_AND_OPS)
+        _online(product, monkeypatch)
 
+    labels = frozenset({"gate:tester", f"gate:{gate}"})
+    read, actions = _held(route, landed, tmp_path, labels)
+    again, _ = _held(route, landed, tmp_path, labels)
+
+    assert (read.run_gate == "ops-post") == (held_by == "run-level"), read
     assert _passes(actions) == ["tester"], (actions, read)
-    assert "ops-post" in read.blockers_unknown, read
-    # l-errors-r8: the ops gate is reported, with its reason and the way to pass it
     (held,) = [a for a in actions if a.kind == "gate-held"]
-    assert held.gate == "ops-post" and read.blockers_unknown["ops-post"] in held.detail, held
+    assert held.gate == gate and read.blockers_unknown["ops-post"] in held.detail, held
     assert "fr ops gate --run r1" in held.detail, held
+    by_hand, relabel = f"fr gate pass --pr 9 --gate {gate} ", f"`gate:{gate}` to `gate:{gate}-pas"
+    assert (by_hand in held.detail, relabel in held.detail) == (
+        (False, True) if how == "stealth" else (True, False)
+    ), held
     assert read == again and "fr-landed-" not in str(read) and "fr-ledger-" not in str(read)
 
 
@@ -1224,3 +1238,94 @@ def test_a_sibling_plans_entry_at_the_landing_leaves_out_nothing_of_this_runs(
     read, _ = _held(route, landed, tmp_path, OPS_POST)
 
     assert read.blockers["ops-post"] == (), read.blockers
+
+
+# --- l-errors-r10, l-docs-accuracy-r12: a name with a dot -----------------------------------
+
+
+def _cursor_names(root: Path, step: str, kind: str, path: str) -> None:
+    cursor = root / KIND_DIRS["run"] / "r1.yaml"
+    doc = yaml.safe_load(cursor.read_text())
+    doc["steps"][step]["emitted"][kind] = path
+    cursor.write_text(yaml.safe_dump(doc))
+
+
+@ROUTES
+@pytest.mark.parametrize(
+    ("journal", "at_the_landing", "passes"),
+    [("p.2", False, True), ("p", False, False), ("p.2", True, False)],
+    ids=["own-after", "stem-sibling-after", "own-at-the-landing"],
+)
+def test_a_plan_with_a_dotted_name_is_judged_by_its_own_journal(
+    route: str, journal: str, at_the_landing: bool, passes: bool, quiet: Product, tmp_path: Path
+) -> None:
+    """The run's plan `p.2` beside its sibling `p`: only `p.2`'s evidence closes its op, and
+    only when it was recorded after the landing."""
+    import shutil
+
+    root = quiet.feature_root("a")
+
+    def record() -> None:
+        append_journal_entry(journal_path(_after(quiet), "plan", journal), journal,
+                             _attested("op-k-1", "k", "post-merge"))  # fmt: skip
+        quiet.wt_commit(_after(quiet), "chore(fr): op k closed")
+        _fetch(quiet)
+
+    def before() -> None:
+        _ops_post_row(root / SPEC)
+        (root / PLAN / "ops.yaml").write_text(
+            "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
+        )
+        shutil.copytree(root / PLAN, root / f"{PLAN}.2")
+        _cursor_names(root, "plan", "plan", f"{PLAN}.2")
+        if at_the_landing:
+            record()
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+    if not at_the_landing:
+        record()
+
+    read, _ = _held(route, landed, tmp_path, OPS_POST)
+
+    lines = [x for x in read.blockers["ops-post"] if x.startswith("op k")]
+    assert (lines == []) == passes, read.blockers
+    assert any("before the PR merged" in x for x in lines) == at_the_landing, lines
+    view = landed.checkout.view()  # a bare name is the plan's own too, never its stem's
+    fid = view.layout().feature_of_branch(BRANCH)
+    named = [view.ledger_named("journal-plans", n, feature=fid) for n in ("p.2", "p.2.md")]
+    assert named[0] == named[1] and (named[0] is not None) == (journal == "p.2"), named
+
+
+@ROUTES
+@pytest.mark.parametrize("at_the_landing", [False, True], ids=["after", "at-the-landing"])
+def test_a_spec_with_a_dotted_name_is_judged_by_its_own_journal(
+    route: str, at_the_landing: bool, quiet: Product, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    import sys
+
+    from tests.unit import test_triage_ledger_quiet as builder
+
+    dotted = SPEC.replace("s.md", "s.2.md")
+    monkeypatch.setattr(builder, "SPEC", dotted)
+    monkeypatch.setattr(sys.modules[__name__], "SPEC", dotted)
+
+    def record() -> None:
+        append_journal_entry(journal_path(_after(quiet), "spec", "s.2"), "s.2", RAN)
+        quiet.wt_commit(_after(quiet), "chore(fr): the step's outcome")
+        _fetch(quiet)
+
+    def before() -> None:
+        _cursor_names(quiet.feature_root("a"), "brainstorm", "spec", dotted)
+        if at_the_landing:
+            record()
+
+    landed = _quiet_landed(quiet, walk=False, outcome=None, before=before)
+    if not at_the_landing:
+        record()
+
+    read, _ = _held(route, landed, tmp_path)
+
+    lines = [x for x in read.blockers["tester"] if x.startswith("Test Plan step 1")]
+    assert (lines != []) == at_the_landing, read.blockers
+    assert all("recorded only before the PR merged" in x for x in lines), lines
