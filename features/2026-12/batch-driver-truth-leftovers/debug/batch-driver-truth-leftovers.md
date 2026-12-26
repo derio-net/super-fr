@@ -80,3 +80,8 @@ ci_none.py drops the forge of a version-1 file, and of any file on an unprotecte
 ### d-r6 · finding [open] (reviewer: in scope) · Broken refs still read as absent
 
 A failed git under reftable, an empty fr-config ref file, and an empty, garbage or unreadable local main each dropped the ask hold.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-26T11:56:57+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · A broken sole origin/main reads as never fetched
+
+settings/load.py _has_tracking_refs trusts for-each-ref, which skips a ref it cannot read and exits 0, so a repo-placement repo with a remote got the defaults.
