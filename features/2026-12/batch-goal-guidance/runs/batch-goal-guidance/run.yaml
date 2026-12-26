@@ -3,493 +3,505 @@ run: 2026-12-batch-goal-guidance
 workflow: fr-debugging@2
 branch: fix/batch-goal-guidance
 started: '2026-12-26T11:51:28+00:00'
-cursor: deliver
+cursor: debug
 steps:
   debug:
-    state: done
-    at: '2026-12-26T17:58:37+00:00'
+    state: pending
     emitted:
       debug: debug/goal-guidance.md
-    units:
-      step/debug:
-        attempts:
-        - dispatched: '2026-12-26T11:51:49+00:00'
-          ticket:
-            id: 29a4be078fcff78bb962b0c9a306096e3b314db84d46a0d0fe71a71c5eac2d88
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: developer
-            terms:
-              step: debug
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - super-fr:fr-debugging
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites: []
-              emits:
-              - debug
-              - journal:debug
-              - followup
-              evidence: []
-              executor: driver
-              station_defaulted: false
-            references: {}
-            effect: agent
-            inputs: {}
-            product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
-            code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
-            changes: []
-            predecessor: 209367d680f694fcad79c190434ac88874aa26b2d0159f0e3e6270626e14f929
-            revision: e3d8779a0cada5fd2873c09321b4db36c3dc0c84d430a26019d4de64e2265500
-            transitions: []
-            receipt: dc235d3e42accb2e131f9a7741f0e7612739755f5599c0a40b32a150fdca3078
-            results: {}
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T17:58:37+00:00'
-          outcome: done
-        evidence:
-          followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
   review:
-    state: done
-    at: '2026-12-26T22:01:27+00:00'
-    units:
-      step/review:
-        attempts:
-        - dispatched: '2026-12-26T17:59:00+00:00'
-          ticket:
-            id: b2f15912790d8299dbc68a0db5d1007854f82628ff2dbbb16e58ba05cbc9844f
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: 0db0c4e15e34601899c210478ef1dc387460aac2
-            code_tree: 7e415534d45d3c3d695ab1aed4d043d7b67d73df7bc436b37c721011313f6033
-            changes: []
-            predecessor: 7e7d719c793c540d12d291009f3f863810081204af559b7a80bb420e46a91426
-            revision: 6c0ecd30ba4205c597c1708bacde2dc8b7d8b934d622db941f044b2c84e8c236
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T18:27:00+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T18:27:22+00:00'
-          ticket:
-            id: b6ed4cb0fae46ad9d9b3d9100660273a36dbeda477684e25a123595332c0b109
-            number: 2
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: 873e0b3c3b0372216f539991c609d8a4e921c5ca
-            code_tree: fce1847262ade075d1c658a091a9993b2801cb2f6c887e7871743f04011e3b86
-            changes: []
-            predecessor: d95ad6739d5b8bb11c1b37dd48b0313d22b06de9b2e2e19315a949d0a4cac74a
-            revision: 971bc836509d3728ea4a06c60a5541e7cc9c21f8f4fe57c8bddbdf5657bbc1c9
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T18:41:23+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T18:41:46+00:00'
-          ticket:
-            id: 37bf5fcadf270dfe0245649c2c9d9955b3edba9096d49f33b4518bbd8a94d70a
-            number: 3
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: ff108d1473b1cfa408c2c4c36120276e15ede56a
-            code_tree: 2a0d9fe8f17434f4443214f82d552e4654e1e41258cbe37c6d4f5c421deffd85
-            changes: []
-            predecessor: 79c25eacf3bdfb7642158f09b2e442cde8718f33dcfc10d3b5160a87850bf56f
-            revision: d589cf1b28d5792b5721d461eef2fbda90bb0e63c5a134089f70eb55e61e3120
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T18:57:05+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T18:57:24+00:00'
-          ticket:
-            id: 7a4a112e1d1d54aadf7e6f492f6e71c93629a37cf43d636c458e594b93416aac
-            number: 4
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: b6150c76a62ad51dfc56033c214444e4a5eb0cb7
-            code_tree: 8fbed738e607819c0c8f33530681fcc094207898530efec043839dac6af5b578
-            changes: []
-            predecessor: 9eb9c3c05f5852642007279d8ab9d8e03d55d1ab756d40893117ed6e0f5bfbf9
-            revision: 9824c6a92069b9a7b10aac238a4b436e725e81b9a55c26b0cae11243fc89daba
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T21:31:41+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T21:31:56+00:00'
-          ticket:
-            id: 7c81dab389b0121d6c65b72572f7e22f9db1c5a0331490883c0056602f9feb67
-            number: 5
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: b01cea6b1f5482d3757fbe9e6a13380076761323
-            code_tree: caf7d4458f0f2d5cbad10b5286d12b2e1cc625041997adbc0b213121e06a1cb0
-            changes: []
-            predecessor: 0e6a0be02e12d1ae63917ee0fc79d2febaedf5c23aa249ed99693c36d11fbaad
-            revision: 64dcca91d081c5d15e9a3b1b02549344154e30ffeef8ada7c0dd880c916c0250
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T21:50:30+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T21:50:50+00:00'
-          ticket:
-            id: 1f74f055285299710d01a038dac085e3397ba6b42221c7f9e5ceef5a1fdacfbe
-            number: 6
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: 3454639e8d829f2dee98eeed2252811f9b685dc8
-            code_tree: 5a6cd052c2db64a07720b91757bb1edc5dc07db4cae6bc893f4f9899bf5d473b
-            changes: []
-            predecessor: d78dab7704c5c48d39ec42683f51c73e15c538617be4f5e45354d194009c31cc
-            revision: 0c8c9f58ae8a8b6b74c22bdc3a020535bbdc7468192c5610c9709287108f43a4
-            transitions: []
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T21:52:13+00:00'
-          outcome: abandoned
-        - dispatched: '2026-12-26T21:52:28+00:00'
-          ticket:
-            id: 81e193f5ed9cedcdebb642458012fc6f4b90d0293614598017b8d8226ba06517
-            number: 7
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: reviewer
-            terms:
-              step: review
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:requesting-code-review
-              - superpowers:receiving-code-review
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - journal:debug
-              evidence:
-              - review
-              - reviewer
-              - findings
-              executor: dispatch
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: 63240fd582309d3d68e281e574d799de019bf01b
-            code_tree: 0a6e1f567d8b8415bd41adedfea5720e91c7c0150c492bfe330de0cc1e997c82
-            changes: []
-            predecessor: 77bd736b4835cc49c3f16d9976b454ca15e8360bfd539f9af7cacc0fa584abf0
-            revision: 5a52a4d4fa98ca2462f612d00a4ddec219b54f3c00958f8fd3d19707a22302d7
-            transitions: []
-            receipt: 2f12de2f251d3d38c3af4ae382c6db2781f9759c823a73c9e69d39766d49618f
-            results:
-              debug: 4b1f55f8462e2598628df50efec1583e55897727cb75b4654f649e70d3ebf33e
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T22:01:27+00:00'
-          outcome: done
-        evidence:
-          review: review-goal-guidance
-          reviewer: GoalGuidanceReview6
-          findings: fix-2263,fix-2264,fix-2265,fix-2266,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14,review-note-15
+    state: pending
   deliver:
-    state: running
-    at: '2026-12-26T22:01:46+00:00'
-    units:
-      step/deliver:
-        attempts:
-        - dispatched: '2026-12-26T22:01:46+00:00'
-          ticket:
-            id: 57c09d6f646a382076f568428b55e554dc09e24ac2fb37d7f0ecb125cb10862a
-            number: 1
-            contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
-            space: quiet
-            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
-            feature: 2026-12-batch-goal-guidance
-            station: developer
-            terms:
-              step: deliver
-              kind: agent
-              agent: null
-              tier: null
-              skills:
-              - superpowers:verification-before-completion
-              requires:
-              - git
-              - tests
-              - scm
-              gate: null
-              coordinator: null
-              prerequisites:
-              - debug
-              - followup
-              emits:
-              - pr
-              evidence:
-              - tests
-              - docs
-              - settle
-              executor: driver
-              station_defaulted: false
-            references:
-              debug: debug:2026-12-batch-goal-guidance--goal-guidance
-              followup: followup:2026-12-batch-goal-guidance
-            effect: agent
-            inputs:
-              debug: 4b1f55f8462e2598628df50efec1583e55897727cb75b4654f649e70d3ebf33e
-              followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
-            product_head: 63240fd582309d3d68e281e574d799de019bf01b
-            code_tree: 0a6e1f567d8b8415bd41adedfea5720e91c7c0150c492bfe330de0cc1e997c82
-            changes: []
-            predecessor: a47d750e00eb4ee39d41854188160f2ff9f5c101ddc6b7e72299f2c653f0cc74
-            revision: e02a7b03c703b5a58c88dc536ff8bd3bd58b0fbba479f2534a1d8dd9c4164a06
-            transitions:
-            - predecessor: 8e03798cab7e4117d2ad2075caa835a536fa3e7b9f8565c4a6db5d36468ace78
-              event: evidence
+    state: pending
+reshape_history:
+- workflow: fr-debugging@2
+  cursor: deliver
+  steps:
+    debug:
+      state: done
+      at: '2026-12-26T17:58:37+00:00'
+      emitted:
+        debug: debug/goal-guidance.md
+      units:
+        step/debug:
+          attempts:
+          - dispatched: '2026-12-26T11:51:49+00:00'
+            ticket:
+              id: 29a4be078fcff78bb962b0c9a306096e3b314db84d46a0d0fe71a71c5eac2d88
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: developer
+              terms:
+                step: debug
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - super-fr:fr-debugging
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites: []
+                emits:
+                - debug
+                - journal:debug
+                - followup
+                evidence: []
+                executor: driver
+                station_defaulted: false
+              references: {}
+              effect: agent
+              inputs: {}
+              product_head: bcf91c3ff8c23919a3721a8a9c6bc67e19ada7cb
+              code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
+              changes: []
+              predecessor: 209367d680f694fcad79c190434ac88874aa26b2d0159f0e3e6270626e14f929
+              revision: e3d8779a0cada5fd2873c09321b4db36c3dc0c84d430a26019d4de64e2265500
+              transitions: []
+              receipt: dc235d3e42accb2e131f9a7741f0e7612739755f5599c0a40b32a150fdca3078
+              results: {}
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T17:58:37+00:00'
+            outcome: done
+          evidence:
+            followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+    review:
+      state: done
+      at: '2026-12-26T22:01:27+00:00'
+      units:
+        step/review:
+          attempts:
+          - dispatched: '2026-12-26T17:59:00+00:00'
+            ticket:
+              id: b2f15912790d8299dbc68a0db5d1007854f82628ff2dbbb16e58ba05cbc9844f
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: 0db0c4e15e34601899c210478ef1dc387460aac2
+              code_tree: 7e415534d45d3c3d695ab1aed4d043d7b67d73df7bc436b37c721011313f6033
+              changes: []
+              predecessor: 7e7d719c793c540d12d291009f3f863810081204af559b7a80bb420e46a91426
+              revision: 6c0ecd30ba4205c597c1708bacde2dc8b7d8b934d622db941f044b2c84e8c236
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T18:27:00+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T18:27:22+00:00'
+            ticket:
+              id: b6ed4cb0fae46ad9d9b3d9100660273a36dbeda477684e25a123595332c0b109
+              number: 2
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: 873e0b3c3b0372216f539991c609d8a4e921c5ca
+              code_tree: fce1847262ade075d1c658a091a9993b2801cb2f6c887e7871743f04011e3b86
+              changes: []
+              predecessor: d95ad6739d5b8bb11c1b37dd48b0313d22b06de9b2e2e19315a949d0a4cac74a
+              revision: 971bc836509d3728ea4a06c60a5541e7cc9c21f8f4fe57c8bddbdf5657bbc1c9
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T18:41:23+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T18:41:46+00:00'
+            ticket:
+              id: 37bf5fcadf270dfe0245649c2c9d9955b3edba9096d49f33b4518bbd8a94d70a
+              number: 3
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: ff108d1473b1cfa408c2c4c36120276e15ede56a
+              code_tree: 2a0d9fe8f17434f4443214f82d552e4654e1e41258cbe37c6d4f5c421deffd85
+              changes: []
+              predecessor: 79c25eacf3bdfb7642158f09b2e442cde8718f33dcfc10d3b5160a87850bf56f
+              revision: d589cf1b28d5792b5721d461eef2fbda90bb0e63c5a134089f70eb55e61e3120
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T18:57:05+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T18:57:24+00:00'
+            ticket:
+              id: 7a4a112e1d1d54aadf7e6f492f6e71c93629a37cf43d636c458e594b93416aac
+              number: 4
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: b6150c76a62ad51dfc56033c214444e4a5eb0cb7
+              code_tree: 8fbed738e607819c0c8f33530681fcc094207898530efec043839dac6af5b578
+              changes: []
+              predecessor: 9eb9c3c05f5852642007279d8ab9d8e03d55d1ab756d40893117ed6e0f5bfbf9
+              revision: 9824c6a92069b9a7b10aac238a4b436e725e81b9a55c26b0cae11243fc89daba
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T21:31:41+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T21:31:56+00:00'
+            ticket:
+              id: 7c81dab389b0121d6c65b72572f7e22f9db1c5a0331490883c0056602f9feb67
+              number: 5
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: b01cea6b1f5482d3757fbe9e6a13380076761323
+              code_tree: caf7d4458f0f2d5cbad10b5286d12b2e1cc625041997adbc0b213121e06a1cb0
+              changes: []
+              predecessor: 0e6a0be02e12d1ae63917ee0fc79d2febaedf5c23aa249ed99693c36d11fbaad
+              revision: 64dcca91d081c5d15e9a3b1b02549344154e30ffeef8ada7c0dd880c916c0250
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T21:50:30+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T21:50:50+00:00'
+            ticket:
+              id: 1f74f055285299710d01a038dac085e3397ba6b42221c7f9e5ceef5a1fdacfbe
+              number: 6
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: 3454639e8d829f2dee98eeed2252811f9b685dc8
+              code_tree: 5a6cd052c2db64a07720b91757bb1edc5dc07db4cae6bc893f4f9899bf5d473b
+              changes: []
+              predecessor: d78dab7704c5c48d39ec42683f51c73e15c538617be4f5e45354d194009c31cc
+              revision: 0c8c9f58ae8a8b6b74c22bdc3a020535bbdc7468192c5610c9709287108f43a4
+              transitions: []
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T21:52:13+00:00'
+            outcome: abandoned
+          - dispatched: '2026-12-26T21:52:28+00:00'
+            ticket:
+              id: 81e193f5ed9cedcdebb642458012fc6f4b90d0293614598017b8d8226ba06517
+              number: 7
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: reviewer
+              terms:
+                step: review
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:requesting-code-review
+                - superpowers:receiving-code-review
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - journal:debug
+                evidence:
+                - review
+                - reviewer
+                - findings
+                executor: dispatch
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 18afc064bb2e063f5709c966be6dc7d19438ad8fe126b8af79840bbcd5e8acf6
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: 63240fd582309d3d68e281e574d799de019bf01b
+              code_tree: 0a6e1f567d8b8415bd41adedfea5720e91c7c0150c492bfe330de0cc1e997c82
+              changes: []
+              predecessor: 77bd736b4835cc49c3f16d9976b454ca15e8360bfd539f9af7cacc0fa584abf0
+              revision: 5a52a4d4fa98ca2462f612d00a4ddec219b54f3c00958f8fd3d19707a22302d7
+              transitions: []
+              receipt: 2f12de2f251d3d38c3af4ae382c6db2781f9759c823a73c9e69d39766d49618f
               results:
-                pr: https://github.com/derio-net/super-fr/pull/2269
-          harness: omp
-          session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
-          returned: '2026-12-26T22:36:01+00:00'
-          outcome: abandoned
+                debug: 4b1f55f8462e2598628df50efec1583e55897727cb75b4654f649e70d3ebf33e
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T22:01:27+00:00'
+            outcome: done
+          evidence:
+            review: review-goal-guidance
+            reviewer: GoalGuidanceReview6
+            findings: fix-2263,fix-2264,fix-2265,fix-2266,review-note-1,review-note-2,review-note-3,review-note-4,review-note-5,review-note-6,review-note-7,review-note-8,review-note-9,review-note-10,review-note-11,review-note-12,review-note-13,review-note-14,review-note-15
+    deliver:
+      state: running
+      at: '2026-12-26T22:01:46+00:00'
+      units:
+        step/deliver:
+          attempts:
+          - dispatched: '2026-12-26T22:01:46+00:00'
+            ticket:
+              id: 57c09d6f646a382076f568428b55e554dc09e24ac2fb37d7f0ecb125cb10862a
+              number: 1
+              contract: 452d73ab08f15dbf7c07afb5d0de35aee29a3849e4fde7a16fc8f0ea961a16bf
+              space: quiet
+              repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+              feature: 2026-12-batch-goal-guidance
+              station: developer
+              terms:
+                step: deliver
+                kind: agent
+                agent: null
+                tier: null
+                skills:
+                - superpowers:verification-before-completion
+                requires:
+                - git
+                - tests
+                - scm
+                gate: null
+                coordinator: null
+                prerequisites:
+                - debug
+                - followup
+                emits:
+                - pr
+                evidence:
+                - tests
+                - docs
+                - settle
+                executor: driver
+                station_defaulted: false
+              references:
+                debug: debug:2026-12-batch-goal-guidance--goal-guidance
+                followup: followup:2026-12-batch-goal-guidance
+              effect: agent
+              inputs:
+                debug: 4b1f55f8462e2598628df50efec1583e55897727cb75b4654f649e70d3ebf33e
+                followup: 45140644dd9a507ed8208bea10159f2365a5794b708ba2d61c967338cb073899
+              product_head: 63240fd582309d3d68e281e574d799de019bf01b
+              code_tree: 0a6e1f567d8b8415bd41adedfea5720e91c7c0150c492bfe330de0cc1e997c82
+              changes: []
+              predecessor: a47d750e00eb4ee39d41854188160f2ff9f5c101ddc6b7e72299f2c653f0cc74
+              revision: e02a7b03c703b5a58c88dc536ff8bd3bd58b0fbba479f2534a1d8dd9c4164a06
+              transitions:
+              - predecessor: 8e03798cab7e4117d2ad2075caa835a536fa3e7b9f8565c4a6db5d36468ace78
+                event: evidence
+                results:
+                  pr: https://github.com/derio-net/super-fr/pull/2269
+            harness: omp
+            session: 32dff41f-7201-4f93-94d5-dea9d9c582e1
+            returned: '2026-12-26T22:36:01+00:00'
+            outcome: abandoned
 execution:
   workflow: d87b4c2071517d7f67fa79782bddbf00695b4498ed6afa4857d6f8b2071f3958
   schema_version: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
@@ -536,5 +548,6 @@ execution:
   2.0.for_each: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b
   2.0.skills: 05cbd823eb45be748fe2f2c9a1ccf054fd419857893e16c62ce9675387e47408
   2.0.station: 7e6c779e88ca6c81e3c66dbffce42d804c8f90ed1a97ca2c0f11d40771f93e20
+declaration_only: true
 fr_version: 11.7.9
 pr: https://github.com/derio-net/super-fr/pull/2269
