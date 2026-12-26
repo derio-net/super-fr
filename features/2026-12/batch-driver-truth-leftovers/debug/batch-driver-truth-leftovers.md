@@ -220,3 +220,8 @@ It named only the first broken ref. With a second one the fetch still failed aft
 ### d-r17 · finding [open] (reviewer: in scope) · A usual clone with a broken origin/main gets no remedy
 
 With origin/HEAD set, git blames origin/HEAD, and neither a fetch nor set-head repairs that.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17-resolved created=2026-12-26T19:37:26+00:00 state=fixed resolves=d-r17 -->
+### d-r17-resolved · finding [fixed] · resolves d-r17: A usual clone with a broken origin/main gets no remedy
+
+9478d0213d: that failure looks for broken tracking refs first and names them with the same remedy.
