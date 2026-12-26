@@ -21,6 +21,7 @@ Where each part of the change lives:
       ledger.py                    # gated_rows_at(baseline=)
       pr_gates.py                  # gate-held: unknown landing, evidence left out
       wave_driver_snapshot.py      # the route of a batch's PR
+      wave_driver_execute.py       # a held gate is printed once per cause
     commands/triage_drive_loose.py # the route of a PR outside every batch
 ```
 
@@ -29,7 +30,8 @@ How a held gate is judged now:
 ```text
 merged PR  → kept record? else: quiet, stealth: push log, last push before the merge
                                 repo: the merge commit
-  unknown  → gate-held, with the reason and the command; nothing passes
+  unknown  → gate-held, with the reason and the way out by hand; nothing passes
+             (the same when what the commit holds cannot be read)
   known    → run, spec, plan, rows as that commit holds them (repo: today's tip)
              + after-merge/ and other features' amendments at today's tip
              - walks, outcomes and op evidence that commit holds already
