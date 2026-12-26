@@ -28,7 +28,7 @@ green commit, or one that controls the operator's browser. The docs say so.
 | R5 | In a repo without the list, approvals and `--preapproved` work exactly as before. |
 | R6 | The board, the queue list and `fr triage batch merge` never show or treat as approved a PR the driver would not count. Where a page did not read who added the label, it says so. |
 | R7 | A post-merge pass label counts only when a login with write access added it and a `fr:gate-pass` comment for the same gate, by a login with write access, is on the PR. With `forge.comments: off` the label alone is enough, as before. When the comments or the setting cannot be read, whether the gate passed is unknown, never passed. |
-| R8 | A pass label that does not count leaves its gate held, also when the `gate:…` label it replaced is gone. This holds for every reader of the gates: the release status, the release checker, the train's release, the merge queue's waiting list, the driver's close-out, a batch that waits for another, the board, the tester and DevOps walkers, and the acceptance matrix where a change to a gated row waits for that gate. `fr gate pass` on such a PR says how to pass it properly. |
+| R8 | A pass label that does not count leaves its gate held, also when the `gate:…` label it replaced is gone. This holds for every reader of the gates: the release status, the release checker, the train's release, the merge queue's waiting list, the driver's close-out, a batch that waits for another, the board, the tester and DevOps walkers, and the acceptance matrix where a change to a gated row waits for that gate. `fr gate pass` treats such a gate as held: it makes its usual checks and passes it properly. |
 | R9 | On Claude Code, OpenCode, Hermes and omp, a session that works on a run is refused a shell command that merges a PR, marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's pass label, or removes a gate's label, through `gh`. A session works on a run while its fr pipeline is live or it holds an fr workspace; on Hermes, which records neither, while the command runs inside an fr workspace. The refusal says why, and that the operator or a session outside the run does this. Any other session may run these commands, so an orchestrator can merge when the operator asks. Hermes' isolation guard already refuses these commands in the base clone, so there an orchestrator runs them from outside a checkout. fr's own commands, reading a PR, removing `approved-fr` and turning a PR back into a draft stay allowed everywhere, and a command the operator types is never refused. |
 | R10 | A test fails when a skill, agent, rule or brief that fr ships, or a message fr prints, tells a session to merge a PR, mark one ready, or add one of R9's labels with a forge command or by hand, unless the sentence forbids it or leaves it to the operator. Telling a session to run fr's own command for a step is fine. The existing check for `approved-fr` stays. Every brief for a batch session says never to do any of these. |
 | R11 | The docs say who may approve and how to set it up, what `--preapproved` needs, what a pass label needs, what the shell guard refuses and in which sessions, and what none of this stops. They say that the list is only as safe as the review rule on the branch that holds it, that an orchestrator with a login of its own can be put on the list, and that the list must wait until every host that drives the repo runs an fr that knows it, because an older fr ignores the key. |
@@ -100,22 +100,26 @@ One rule, in `ops_pre_pass`: `vouched_passes` also asks for the comment, through
 and the write-access rule markers already have. An old gate name matches its new one, as
 everywhere. `labels.without_unvouched_passes` puts the hold back in place of a pass it drops.
 Today it only drops the pass, so a PR whose hold label was swapped by hand reads as holding
-nothing. `counted_labels` is the two together: a PR's labels as every reader should see them.
+nothing. A pass label that names no gate instance is still dropped. `counted_labels` is the two
+together: a PR's labels as every reader should see them.
 
 | Reader | How it applies the rule |
 |---|---|
 | `fr release status`, the train's `release_facts.py` and `queue_release.py` | through `vouched_passes`, as now; the record key `passesVouched` keeps its shape and means "passes that count" |
 | `scripts/release_forge.py`, which cannot import fr | reads the comments it already fetches, and `forge.comments` from the reviewed settings (`origin/fr-config` under quiet, else the checkout) as `release_check.py` reads its key; a missing branch is unknown |
-| the waiting list | `collect` also lists the merged PRs that carry a pass label, newest first; when that read hits its limit before it reaches the last final, the repo is unread |
-| close-out, `after`, the board | `collect` judges the pass labels of each merged batch PR that is not closed out and keeps the answer beside its labels; these readers ask one helper for the gate labels |
-| the tester and DevOps walkers | their `labels()` returns `counted_labels` |
+| the waiting list | `collect` also lists the merged PRs that carry a pass label, last updated first; when that read hits its limit before it reaches the last final, the repo is unread. A repo with no final yet is not held by such a cut |
+| the waiting list, close-out, `after`, the board, the driver's own pass | `collect` judges the pass labels of the listed PRs and of each merged batch PR, keeps the answer beside the labels, and carries it while the PR has not changed; these readers ask one helper for the gate labels, and an answer that was not read is unknown |
+| the tester and DevOps walkers, the DevOps landing order | their labels are `counted_labels` |
+| `fr gate backfill` | through `vouched_passes`; a gate whose pass does not count is held |
 | the acceptance matrix and every other reader of `MergedPr.labels` | `ClientMergedPrs` fills it with `counted_labels`; a failed read is None, "not read", as today |
 
 A test holds the script and fr to the same answers over the same PRs.
 
 `fr gate pass` on an already passed gate asks the same rule instead of looking for the viewer's
-own comment, so a pass another login made is accepted. For one that does not count it says: remove
-that label, put the `gate:…` label back, and pass the gate again.
+own comment, so a pass another login made is accepted. One that does not count is a held gate: the
+command makes its usual checks and passes it. Adding a label that is already on leaves no trace of
+who did it, so `pass_gate` first puts the hold back in place of the uncounted pass, and then
+passes. A failure between the two leaves the gate held.
 
 ### The shell guard (R9)
 
