@@ -133,8 +133,8 @@ its path form, `<repo>:<path>#<test>`.
 A run's step record is refused when a new row's origin is wrong: no such spec, plan or epic,
 or a requirement that its spec does not list. fr does not judge a code path there. Nothing is
 written and the step stays open, so you correct the origin and resolve again. An origin that fr
-cannot read gives a warning only, as does a spec with no `## Requirements` list. `fr acceptance
-check` does not check the requirement number, because a merged row keeps its origin when its spec changes.
+cannot read gives a warning only. So does a spec with no `## Requirements` list, and an artifact that
+is on the branch last fetched but not yet in your checkout. `fr acceptance check` does not check the requirement number, because a merged row keeps its origin when its spec changes.
 
 A repo can turn the matrix off with `artifacts.acceptance: off` in `.fr/settings.yaml`. That
 file is in its configuration space: on `fr-config` under quiet, and `fr settings show` names it.

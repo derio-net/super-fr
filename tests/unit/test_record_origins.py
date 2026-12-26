@@ -16,7 +16,7 @@ from tests.integration.test_fr_goal_shape import _workspace
 from tests.unit.clean_product import clean_quiet as quiet
 from tests.unit.record_support import RUN, commit_all, fr, snapshot, write_record
 from tests.unit.requirements_support import seed_requirements
-from tests.unit.settings_repo import make_repo
+from tests.unit.settings_repo import git, make_repo
 
 __all__ = ["quiet"]
 
@@ -130,6 +130,57 @@ def test_a_broken_feature_file_hides_a_spec_and_never_refuses(quiet) -> None:
     book.write_text("<<<<<<< ours\n")
     found = origin_problems(["spec:2026-12-01-old#R1"], quiet.root)
     assert found.invalid == [] and "feature fr cannot read" in found.unread[0]
+
+
+def _another_host_pushes(quiet, files: dict[str, str]) -> None:
+    """*files* on the fetched `origin/fr`, while the local worktree has a commit of its own."""
+    wt = quiet.space.root
+    before = git(wt, "rev-parse", "HEAD").strip()
+    for rel, text in files.items():
+        (wt / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wt / rel).write_text(text)
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "theirs")
+    git(wt, "push", "-q", "origin", "HEAD:fr")
+    git(wt, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    git(wt, "reset", "-q", "--hard", before)
+    git(wt, "commit", "-q", "--allow-empty", "-m", "ours")
+
+
+def test_a_spec_only_the_fetched_branch_holds_is_said_and_never_refused(quiet) -> None:
+    here = "features/2026-12/theirs"
+    book = "fr_schema: 1\nbranch: feat/theirs\n"
+    spec = "# theirs\n\n## Requirements\n\nR1. It shows.\n"
+    _another_host_pushes(quiet, {f"{here}/feature.yaml": book, f"{here}/spec.md": spec})
+    found = origin_problems(["spec:2026-12-theirs#R1"], quiet.root)
+    assert found.invalid == [] and "`fr push`" in found.unread[0]
+    # What that branch does not hold either is wrong all the same.
+    refs = ["spec:2026-12-theirs#R2", "spec:2026-12-nobodys#R1"]
+    found = origin_problems(refs, quiet.root)
+    assert found.unread == [] and len(found.invalid) == 2
+
+
+def test_an_epic_decision_only_the_fetched_branch_holds_is_never_refused(quiet) -> None:
+    from tests.unit.epic_helpers import EPIC
+
+    _another_host_pushes(quiet, {"epics/shop/epic.md": EPIC})
+    found = origin_problems(["epic:shop#D1", "epic:shop#D99"], quiet.root)
+    assert len(found.unread) == 1 and "epic:shop#D1" in found.unread[0]
+    assert len(found.invalid) == 1
+
+
+def test_a_spec_only_the_default_branch_holds_is_said_and_never_refused(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    git(root, "branch", "feat/behind")
+    (root / SPEC).parent.mkdir(parents=True)
+    (root / SPEC).write_text("# w\n\n## Requirements\n\nR1. It shows.\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "their spec")
+    git(root, "push", "-q", "origin", "main")
+    git(root, "checkout", "-q", "feat/behind")
+    found = origin_problems(["spec:2026-12-01-w#R1", "spec:2026-12-01-x#R1"], root)
+    assert len(found.unread) == 1 and "merge the default branch" in found.unread[0]
+    assert len(found.invalid) == 1 and "2026-12-01-x" in found.invalid[0]
 
 
 def test_a_path_origin_is_left_to_the_check(tmp_path: Path) -> None:

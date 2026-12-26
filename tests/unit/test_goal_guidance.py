@@ -146,8 +146,9 @@ def test_the_printed_plan_id_is_the_one_a_quiet_decision_needs(
         (feature / "feature.yaml").read_text().replace("feat/book", "feat/other")
     )
     decide("phase-split", f"{fid[:8]}other--web", "ask: its own")
+    decide("phase-split", "web", "ask: its own")  # its folder's name, which it also goes by
     said = review()
-    assert "--api-p2" not in said and "--web-p2" not in said
+    assert "--api-p2" not in said and "web-p2" not in said
     assert "phase-split-2026-12-26-pages-p2 does not count" in said
     decide("phase-split", printed[1], "ask: its own")
     decide("tier", printed[1], "a gate every caller relies on")
