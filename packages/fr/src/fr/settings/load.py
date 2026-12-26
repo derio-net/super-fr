@@ -28,7 +28,8 @@ from fr.git import (
     GitMissingError,
     GitRefusal,
     GitUnavailableError,
-    broken_ref_remedy,
+    broken_refs_refusal,
+    broken_tracking_refs,
     git_answer,
     remote_default_ref,
     remote_name,
@@ -194,23 +195,6 @@ def _common_dir(root: Path) -> Path:
     return root / done.stdout.strip()
 
 
-def _ref_files_below(root: Path, prefix: str) -> list[str]:
-    """The loose ref files below *prefix*, a remote's symbolic `HEAD` and git's locks aside."""
-
-    def refuse(exc: OSError) -> None:
-        raise SettingsError(f"cannot list {prefix}* in {root}: {exc}") from exc
-
-    top = _common_dir(root) / prefix
-    if not top.exists():
-        return []
-    return sorted(
-        f"{prefix}{(Path(where) / name).relative_to(top).as_posix()}"
-        for where, _dirs, names in os.walk(top, onerror=refuse)
-        for name in names
-        if name != "HEAD" and not name.endswith(".lock")
-    )
-
-
 def _init_default(root: Path) -> str:
     """git's `init.defaultBranch`, "" when it is not configured (exit 1, and no other)."""
     done = git_answer(root, "config", "init.defaultBranch")
@@ -234,8 +218,11 @@ def _has_tracking_refs(root: Path, remote: str) -> bool:
         )
     if done.stdout.strip():
         return True
-    if broken := _ref_files_below(root, f"refs/remotes/{remote}/"):
-        raise SettingsError(broken_ref_remedy(_common_dir(root), remote, broken))
+    broken = broken_tracking_refs(root, remote)
+    if isinstance(broken, GitRefusal):
+        raise SettingsError(broken.reason)
+    if broken:
+        raise SettingsError(broken_refs_refusal(remote, broken).reason)
     return False
 
 

@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import shlex
-import stat
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -387,6 +386,10 @@ def _default_ref_of(
     taken for the default (super-fr#2253)."""
     head = git_answer(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD")
     if head.returncode not in (0, _GIT_NOT_FOUND):
+        # it exits 128 when the branch it names is broken, blaming HEAD itself
+        broken = broken_tracking_refs(root, remote)
+        if isinstance(broken, list) and broken:
+            return broken_refs_refusal(remote, broken), ()
         return _git_failed(head, f"symbolic-ref refs/remotes/{remote}/HEAD"), ()
     consulted: tuple[str, ...] = ()
     if head.returncode == 0 and head.stdout.strip():
@@ -418,35 +421,49 @@ def _default_ref_of(
             default = f"{remote}/{name}"
             break
         passed_over.append(name)
-    if passed_over and (broken := _broken_ref(root, remote, passed_over)):
-        return broken, ()
+    if passed_over:
+        broken = broken_tracking_refs(root, remote)
+        if isinstance(broken, GitRefusal):
+            return broken, ()
+        ends = tuple(f"/refs/remotes/{remote}/{name}" for name in passed_over)
+        if any(f.as_posix().endswith(ends) for f in broken):
+            return broken_refs_refusal(remote, broken), ()
     return default, consulted
 
 
-def broken_ref_remedy(common: Path, remote: str, refs: Iterable[str]) -> str:
-    """What to do about *remote*'s tracking *refs* whose files in *common* git cannot read. A
-    fetch fails on such a file, so it goes first."""
-    files = " ".join(shlex.quote(str(common.resolve() / ref)) for ref in refs)
-    return f"git cannot read {files}; delete it (`rm -f {files}`), then run `git fetch {remote}`"
+def broken_tracking_refs(root: Path, remote: str) -> list[Path] | GitRefusal:
+    """The files below *remote*'s tracking refs that git reads as no ref at all: empty,
+    garbage, or not readable. git lists none of them and says nothing in its exit code."""
+    common = git_answer(root, "rev-parse", "--git-common-dir")
+    if common.returncode != 0:
+        return _git_failed(common, "rev-parse --git-common-dir")
+    prefix = f"refs/remotes/{remote}/"
+    listed = git_answer(root, "for-each-ref", "--format=%(refname)", prefix)
+    if listed.returncode != 0:
+        return _git_failed(listed, f"for-each-ref {prefix}")
+    base = (root / common.stdout.strip()).resolve()
+    known = {base / ref for ref in listed.stdout.splitlines()}
+    failed: list[OSError] = []
+    files = [
+        Path(where) / name
+        for where, _dirs, names in os.walk(base / prefix, onerror=failed.append)
+        for name in names
+        # not refs: the symbolic HEAD, git's locks, what a file manager leaves
+        if name != "HEAD" and not name.endswith(".lock") and not name.startswith(".")
+    ]
+    if unread := [e for e in failed if not isinstance(e, FileNotFoundError | NotADirectoryError)]:
+        return GitRefusal(f"cannot list {prefix}* in {root}: {unread[0]}")
+    return sorted(f for f in files if f not in known)
 
 
-def _broken_ref(root: Path, remote: str, names: Iterable[str]) -> GitRefusal | None:
-    """The refusal for the first of *remote*'s branches *names*, none of which git found, whose
-    ref file is there all the same: empty, garbage, or not readable."""
-    done = git_answer(root, "rev-parse", "--git-common-dir")
-    if done.returncode != 0:
-        return _git_failed(done, "rev-parse --git-common-dir")
-    for name in names:
-        ref = f"refs/remotes/{remote}/{name}"
-        try:
-            there = stat.S_ISREG((root / done.stdout.strip() / ref).stat().st_mode)
-        except FileNotFoundError, NotADirectoryError:
-            continue
-        except OSError as exc:
-            return GitRefusal(f"cannot read {ref} in {root}: {exc}")
-        if there:
-            return GitRefusal(broken_ref_remedy(root / done.stdout.strip(), remote, [ref]))
-    return None
+def broken_refs_refusal(remote: str, files: Iterable[Path]) -> GitRefusal:
+    """What to do about *remote*'s broken tracking ref *files*: every one of them, since a
+    fetch fails while any is there and would then restore none that was deleted."""
+    named = " ".join(shlex.quote(str(f)) for f in files)
+    return GitRefusal(
+        f"git cannot read {named}: delete what is named (`rm -f {named}`), "
+        f"then run `git fetch {remote}`"
+    )
 
 
 def _event_default_branch(path: str) -> str:

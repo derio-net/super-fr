@@ -94,7 +94,8 @@ def _run(
     if exact_env:
         full_env = dict(env or {})
     elif argv[0] == "git":
-        full_env = git_env(env)
+        # untranslated: callers tell "not a git repository" and "no such remote" by git's words
+        full_env = git_env({"LANGUAGE": "C", **(env or {})})
     else:
         full_env = {**os.environ, **env} if env else None
     pipe = subprocess.PIPE

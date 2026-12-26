@@ -208,13 +208,44 @@ def _beside(root: Path, *names: str) -> str:
 
 @pytest.mark.parametrize("asking", ["repo"], indirect=True)
 @pytest.mark.parametrize("text", ["", "garbage\n"], ids=["empty", "garbage"])
-def test_a_broken_main_is_not_passed_over_for_another_branch(asking: Path, text: str) -> None:
-    """Review d-r9: with no `origin/HEAD`, `develop` would be taken for the default."""
+@pytest.mark.parametrize("other", [False, True])
+def test_a_broken_main_is_not_passed_over_for_another_branch(
+    asking: Path, text: str, other: bool
+) -> None:
+    """Review d-r9: with no `origin/HEAD`, `develop` would be taken for the default. Review
+    d-r16: nor once the remedy was followed while *other* broken ref still stopped the fetch."""
     _beside(asking, "develop", "master")
     git(asking, "remote", "set-head", "origin", "-d")
     assert load_settings(asking).ref == "refs/remotes/origin/main"
     (asking / ".git/refs/remotes/origin/main").write_text(text)
+    if other:
+        _beside(asking, "feature/x")
+        (asking / ".git/refs/remotes/origin/feature/x").write_text("")
     _follow_the_remedy(asking)
+
+
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
+def test_a_usual_clones_broken_main_is_named_with_its_remedy(asking: Path) -> None:
+    """Review d-r17: git blames `origin/HEAD`, which no fetch or `set-head` repairs."""
+    _beside(asking, "develop")
+    git(asking, "remote", "set-head", "origin", "main")
+    (asking / ".git/refs/remotes/origin/main").write_text("")
+    _follow_the_remedy(asking)
+
+
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
+def test_what_is_no_ref_or_no_candidate_refuses_nothing(asking: Path) -> None:
+    """A file manager's file, and a broken branch that could not be the default."""
+    remote = asking / ".git/refs/remotes/origin"
+    (remote / ".DS_Store").write_text("x")
+    _beside(asking, "master", "feature/x")
+    git(asking, "remote", "set-head", "origin", "-d")
+    git(asking, "update-ref", "-d", "refs/remotes/origin/main")
+    (remote / "feature/x").write_text("")
+    assert load_settings(asking).ref == "refs/remotes/origin/master"
+    for name in ("master", "feature/x"):
+        (remote / name).unlink()
+    assert load_settings(asking).source == "defaults"
 
 
 def _follow_the_remedy(root: Path) -> None:

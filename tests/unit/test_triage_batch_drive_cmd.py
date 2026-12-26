@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import replace
@@ -4516,6 +4517,22 @@ def test_a_local_clone_tells_the_board_its_repo_is_ci_none(
     none, notes = triage_kanban_cmd.local_ci_none(facts)
     assert none == frozenset() and len(notes) == 1
     assert REPO in notes[0] and "cannot read the `ci` service" in notes[0]
+
+
+def test_no_clone_and_no_origin_are_silent_under_a_translated_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r18 (where git has no German words, this is the untranslated case)."""
+    from fr.commands import triage_kanban_cmd
+
+    for name in ("LC_ALL", "LANG", "LANGUAGE"):
+        monkeypatch.setenv(name, "de_DE.UTF-8")
+    monkeypatch.chdir(tmp_path)
+    facts = Facts(scope="s", kind="repo", collected_at="2026-10-11T00:00:00Z", repos=[REPO],
+                  issues=[])  # fmt: skip
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
+    subprocess.run(["git", "init", "-q"], check=True)
+    assert triage_kanban_cmd.local_ci_none(facts) == (frozenset(), [])
 
 
 @pytest.mark.parametrize(
