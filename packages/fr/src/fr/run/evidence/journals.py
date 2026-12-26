@@ -60,12 +60,14 @@ def plan_journal_path(state: RunState, repo_root: Path) -> tuple[str, Path]:
 
 
 def review_journal_entries(
-    repo_root: Path, state: RunState, target: EvidenceTarget
+    repo_root: Path, state: RunState, target: EvidenceTarget, *, missing_ok: bool = False
 ) -> tuple[str, list[JournalEntry]]:
     """`(slug, entries)` of the journal `target` names — the plan journal, or
     the spec journal of the spec this run emitted. Fail-closed like the plan
-    one: no spec recorded is a refusal, not an empty journal."""
-    if target.feature:
+    one: no spec recorded is a refusal, not an empty journal. `missing_ok`: a plan
+    journal nobody wrote yet holds nothing (a fix check asks before the review's return
+    writes it)."""
+    if target.feature or (missing_ok and target.scope == "plan"):
         # The lens review: a plan journal that does not exist holds no lens finding
         # and no review, exactly as `lens_set` reads it (no lens added).
         slug, path = plan_journal_path(state, repo_root)

@@ -944,10 +944,9 @@ def _journal(
     """The entries of journal *scope*/*slug* of *branch*'s feature at the view's ref, live
     then archived, and the kind it was read from; None when neither exists.
     `JournalParseError` for one that does not parse: never "no entries"."""
-    from fr.journal.model import parse_journal
+    from fr.journal.model import journal_kinds, parse_journal
 
-    dirs = {"spec": "specs", "plan": "plans"}[scope]
-    for kind in (f"journal-{dirs}", f"journal-archived-{dirs}"):
+    for kind in journal_kinds(scope):
         text = view.show(kind, f"{slug}.md", branch=branch)
         if text is not None:
             return parse_journal(text), kind
@@ -1051,7 +1050,7 @@ def _read_feature(
     with no recorded outcome, per declared post-merge tester step of a planless run with no
     outcome for *landing* (read once, when asked: `_merged_landing`), and per thing that
     cannot be read (fail closed), and the
-    out-of-scope findings of each run's spec and plan journals (R11), each naming its
+    out-of-scope findings of each run's spec, plan and debug journals (R11), each naming its
     journal below *froot*, where the write-back goes.
 
     A run is named by its cursor's own `run:` field only where the layout files that id at the
@@ -1069,7 +1068,7 @@ def _read_feature(
     )
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
-    from fr.journal.model import JournalParseError, spec_journal_slug
+    from fr.journal.model import JournalParseError, journal_kinds, spec_journal_slug
     from fr.run.followup import is_planless
     from fr.run.model import RunState, RunStateError, validate_run_id
     from fr.settings import disabled
@@ -1207,6 +1206,11 @@ def _read_feature(
                 ))  # fmt: skip
         if plan is not None:
             journals.append(("plan", plan[1]))
+        # A planless run's one journal: what the operator marked in it waits for this
+        # (spec 2026-12-batch-review-convergence R8).
+        debug = _kind_name(emitted.get("debug", ""), journal_kinds("debug"))
+        if debug is not None:
+            journals.append(("debug", debug[1].removesuffix(".md")))
         for scope, slug in journals:
             if (scope, slug) in seen_journals:
                 continue
@@ -1288,7 +1292,9 @@ def _named_but_absent(
 ) -> None:
     """Note why the journal *slug* recorded after *fid*'s merge, which run *run_id* names, is
     not read: the journal it continues is not in the feature (review d-r1)."""
-    kind = {"spec": "journal-specs", "plan": "journal-plans"}[scope]
+    from fr.journal.model import journal_kinds
+
+    kind = journal_kinds(scope)[0]
     found = view.ledger_named(kind, f"{slug}.md", feature=fid)
     if found is not None:
         out.unread_why.setdefault(

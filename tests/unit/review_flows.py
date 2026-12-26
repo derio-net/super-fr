@@ -7,6 +7,7 @@ no test reads the operator's sessions."""
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -161,6 +162,54 @@ class Flow:
         body = "\n".join([f"from: {start}", f"to: {end}", *lines, f"unrelated: {unrelated}"])
         return f"Checked.\n\n```fix-check\n{body}\n```\n\n```review-findings\n{new}\n```\n"
 
+    def checked(self, n: int, line: str = "{first} | open | src/fix.py", **kw: str) -> str:
+        """One whole round: a commit, `fr run fix-check`, and checker `n`'s return. The commit."""
+        end = commit(self.repo, {"src/fix.py": f"fix = {n}\n"})
+        out = self.fix_check(self.first)
+        assert out.exit_code == 0, out.output
+        pending = self.issue().pending_round
+        assert pending is not None
+        self.session.dispatch(f"checker-{n}", "general-purpose")
+        self.session.answer(
+            f"checker-{n}",
+            self.check_return(pending.results["from"], end, [line.format(first=self.first)], **kw),
+        )
+        return end
+
+    def issue(self) -> Any:
+        """The held (or last) ticket."""
+        attempt = units.last_attempt(load_run_state(self.repo, self.run), self.key)
+        assert attempt is not None and attempt.ticket is not None
+        return attempt.ticket
+
+    def abandon(self) -> None:
+        token, revision = self.ticket()
+        where = self.where()
+        out = self.cli(
+            "run", "claim", self.run, *where, "--abandoned", "--ticket", token,
+            "--revision", revision,
+        )  # fmt: skip
+        assert out.exit_code == 0, out.output
+
+    def answer(self, output: str, option: str, *, at: str | None = None) -> str:
+        """The operator chooses `option` of the question `output` prints; its request id."""
+        rid = request_of(output)
+        self.session.operator(f"Request {rid}: what now?", f"{option} {rid}", at=at)
+        return rid
+
+    def journal(self) -> list[Any]:
+        """The review's own journal."""
+        from fr.journal.model import parse_journal
+        from fr.run.evidence.target import EvidenceTarget
+        from fr.run.fix_check import journal_of
+
+        state = load_run_state(self.repo, self.run)
+        if self.kind == "debug":
+            from fr.artifacts.layout import repo_rel
+
+            return parse_journal((self.repo / repo_rel("journal-debug", "bug")).read_text())
+        return journal_of(self.repo, state, EvidenceTarget("plan", None))
+
     def resolve(
         self, *, findings: tuple[tuple[str, str, str], ...] = (), reviewer: str = "reviewer-1"
     ):
@@ -205,6 +254,14 @@ class Flow:
         )
 
 
+def request_of(output: str) -> str:
+    found = re.search(
+        r"request (review-rounds-[A-Za-z0-9._-]*[A-Za-z0-9])", " ".join(output.split())
+    )
+    assert found is not None, output
+    return found.group(1)
+
+
 def _claude(monkeypatch: Any) -> None:
     monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SESSION)
@@ -212,15 +269,23 @@ def _claude(monkeypatch: Any) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-def held(kind: Kind, tmp_path: Path, monkeypatch: Any, *, implementer: str | None = None) -> Flow:
+def held(
+    kind: Kind,
+    tmp_path: Path,
+    monkeypatch: Any,
+    *,
+    implementer: str | None = None,
+    debug_shape: str | None = None,
+    lens_config: str | None = None,
+) -> Flow:
     """A review of `kind` issued and held, its session laid out, no reviewer dispatched. A
     phase's `implementer` is dispatched in the session and holds its code unit."""
     _claude(monkeypatch)
     if kind == "lens":
-        return _lens(tmp_path)
+        return _lens(tmp_path, lens_config)
     if kind == "phase":
         return _phase(tmp_path, implementer)
-    return _debug(tmp_path, monkeypatch)
+    return _debug(tmp_path, monkeypatch, debug_shape)
 
 
 def _cli(repo: Path, shipped: Path) -> Callable[..., Any]:
@@ -229,10 +294,10 @@ def _cli(repo: Path, shipped: Path) -> Callable[..., Any]:
     return lambda *args: _invoke(repo, shipped, list(args))
 
 
-def _lens(tmp_path: Path) -> Flow:
+def _lens(tmp_path: Path, config: str | None = None) -> Flow:
     from tests.unit.lens_review_support import at_lens_review
 
-    repo, shipped, _opened = at_lens_review(tmp_path, lenses=("tests",))
+    repo, shipped, _opened = at_lens_review(tmp_path, lenses=("tests",), config=config)
     return Flow("lens", repo, shipped, _cli(repo, shipped), "lens-review", None, "l-tests-r1")
 
 
@@ -267,7 +332,7 @@ def _phase(tmp_path: Path, implementer: str | None = None) -> Flow:
     return Flow("phase", repo, shipped, cli, "review-phase", "phase/1", "p1-r1")
 
 
-def _debug(tmp_path: Path, monkeypatch: Any) -> Flow:
+def _debug(tmp_path: Path, monkeypatch: Any, shape: str | None = None) -> Flow:
     from fr.artifacts.layout import repo_rel
     from fr.journal.model import append_journal_entry
     from fr.record.model import RECORD_SCHEMA_VERSION, record_path
@@ -279,7 +344,7 @@ def _debug(tmp_path: Path, monkeypatch: Any) -> Flow:
 
     root, shipped = _repo(tmp_path), tmp_path / "shipped"
     monkeypatch.chdir(root)
-    _write_shape(shipped, "fr-debugging", SHAPE)
+    _write_shape(shipped, "fr-debugging", shape or SHAPE)
     monkeypatch.setenv("FR_SHIPPED_DEFAULTS_DIR", str(defaults_root(shipped, "workflows")))
     cli = _cli(root, shipped)
 

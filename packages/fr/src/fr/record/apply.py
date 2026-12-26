@@ -48,6 +48,7 @@ from fr.artifacts.paths import emitted_path, outside_repo, plan_id
 from fr.git import git_argv, git_env
 from fr.journal.leftovers import exit_record_id, reserved_marker_id
 from fr.journal.model import (
+    MARKED_PREFIX,
     JournalEntry,
     JournalParseError,
     appended_journal_text,
@@ -490,6 +491,11 @@ def _journal_writes(
                 f"journal id {entry.id!r} is reserved: fr writes the leftovers-phase markers "
                 "itself, when it generates the phase (spec 2026-12-01-run-leftovers-phase R7)"
             )
+        if entry.id.startswith(MARKED_PREFIX):
+            raise RecordRefusedError(
+                f"journal id {entry.id!r} is reserved: fr writes it itself, for the findings the "
+                "operator had marked at a review's limit of rounds. Use another id"
+            )
         if exit_record_id(entry.id) and not ctx.writes_exit_change:
             writer = (
                 "fr writes the run's exit under it when the spec review resolves"
@@ -839,6 +845,30 @@ def _justified_tasks(entries: Iterable[JournalEntry]) -> set[str]:
         if "no-refactor-because" in hay:
             found.update(m.group(0).upper() for m in re.finditer(r"p\d+\.t\d+", hay))
     return found
+
+
+def _marking_writes(
+    ctx: _Context, state: Any, permit: Permit, overlay: _Overlay, repo_root: Path
+) -> list[JournalEntry]:
+    """A review's return at the limit of its rounds: what the operator had marked, appended
+    to the review's own journal in memory (spec 2026-12-batch-review-convergence R8)."""
+    from fr.run.review_limit import marking_entries
+
+    if ctx.scope is None or ctx.slug is None:
+        return []
+    path = journal_write_path(repo_root, ctx.scope, ctx.slug)  # type: ignore[arg-type]
+    entries = [
+        e
+        for p in dict.fromkeys([*journal_files(repo_root, ctx.scope, ctx.slug), path])  # type: ignore[arg-type]
+        for e in _load_entries(overlay.read(p), p)
+    ]
+    new = marking_entries(repo_root, state, permit, entries)
+    text = overlay.read(path)
+    for entry in new:
+        text = appended_journal_text(text, ctx.slug, entry)
+    if new and text is not None:
+        overlay.put(path, text)
+    return new
 
 
 # --- plan ---------------------------------------------------------------------
@@ -2038,6 +2068,11 @@ def _apply_record(
             raise RecordRefusedError(str(exc)) from exc
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
+    if permit is not None and record.outcome == "done":
+        marked = _marking_writes(ctx, state, permit, overlay, repo_root)
+        if marked:
+            entries = [*entries, *marked]
+            counts["marked"] = len(marked) - 1
     counts.update(_plan_writes(ctx, record, overlay))
     ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
               if run_id is None else None)  # fmt: skip

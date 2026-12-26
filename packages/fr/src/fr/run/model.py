@@ -82,8 +82,9 @@ class Transition(BaseModel):
 
     `fix-check` opens a round of a held review over a fix (spec
     2026-12-batch-review-convergence R1): `round`, `from`, `to` (commits), `tree` (the code
-    tree at `to`), `findings`, `opened`, `session`. `fix-checked` records the answer fr read
-    for it: `round`, `checker`, `answers`. Run version 15 (`fr.artifacts.run_fix_check`)."""
+    tree at `to`), `findings`, `opened`, `session`, and beyond the limit the operator's
+    `request` and what it `allowed` (R7). `fix-checked` records the answer fr read for it:
+    `round`, `checker`, `answers`. Run version 15 (`fr.artifacts.run_fix_check`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     predecessor: str
@@ -120,6 +121,9 @@ class Ticket(BaseModel):
     refusal: Literal["blocked", "failed"] | None = None
     reason: str | None = None
     reported: dict[str, str] | None = None
+    extra_round: dict[str, str] | None = None
+    """A whole review issued beyond the limit of rounds: the operator's `request`, and what it
+    `allowed` (spec 2026-12-batch-review-convergence R7). Run version 15."""
 
     @property
     def pins_product(self) -> bool:

@@ -1001,6 +1001,36 @@ def leftover_ids(entries: list[JournalEntry]) -> list[str]:
     ]
 
 
+MARKED_PREFIX = "review-rounds-"
+"""The id of the decision fr writes for findings the operator had marked at a review's limit
+of rounds: the request he answered (spec 2026-12-batch-review-convergence R8). Reserved: only
+the review's return writes it (`fr.run.review_limit.marking_entries`)."""
+
+
+def known_open_defects(entries: list[JournalEntry]) -> list[str]:
+    """The findings the operator marked as follow-ups at a review's limit of rounds, in
+    first-appearance order: named by such a decision, one `- <id>` line each, and still out
+    of scope by his answer. `deliver` does not ask for them to be filed, the PR body lists
+    them, and close-out files each."""
+    named = {
+        line.removeprefix("- ").strip()
+        for e in entries
+        if e.kind == "decision" and e.id.startswith(MARKED_PREFIX) and e.decided_by == "operator"
+        for line in e.body.splitlines()
+        if line.startswith("- ")
+    }
+    if not named:
+        return []
+    fold = _fold_full(entries)
+    return [
+        fid
+        for fid in fold.order
+        if fid in named
+        and fold.states.get(fid) == "out-of-scope"
+        and fold.out_by_operator.get(fid, False)
+    ]
+
+
 def open_finding_ids(entries: list[JournalEntry]) -> list[str]:
     """Findings whose EFFECTIVE state is open, in first-appearance order.
 

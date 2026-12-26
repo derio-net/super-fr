@@ -255,6 +255,7 @@ def test_a_return_that_does_not_cover_the_change_is_refused_and_writes_nothing(
     kw: dict[str, str],
     expected: str,
 ) -> None:
+    kw = dict(kw)  # the parameters are shared by the three reviews
     start, end = _reviewed_and_fixed(flow, files)
     _opened(flow)
     flow.session.dispatch("checker-1", "general-purpose")
@@ -373,3 +374,63 @@ def test_uncommitted_files_never_enter_the_comparison_of_two_commits(flow: Flow)
         assert out.exit_code == 2, said
     else:
         assert out.exit_code == 0, said
+
+
+def test_a_new_finding_recorded_fixed_without_a_check_of_its_own_is_refused(flow: Flow) -> None:
+    """R5: the record never says that a finding is fixed; only a further round does."""
+    start, end = _reviewed_and_fixed(flow)
+    _opened(flow)
+    new = flow.first.replace("r1", "r2")
+    _check(flow, start, end, new=f"{new} | in | still wrong")
+    cursor = flow.cursor_bytes()
+    out = flow.resolve(findings=(*_fixed(flow), (new, "in", "fixed")))
+    assert out.exit_code == 2, out.output
+    assert f"{new} recorded fixed, but no fix check" in " ".join(str(out.output).split())
+    assert flow.cursor_bytes() == cursor
+
+
+def test_a_voided_round_is_not_replaced_by_the_next_one(flow: Flow) -> None:
+    start, end = _reviewed_and_fixed(flow)
+    _opened(flow)
+    _check(flow, start, end, f"{flow.first} | fixed | ", unrelated=FIX)
+    commit(flow.repo, {FIX: "fixed = 2\n"})
+    cursor = flow.cursor_bytes()
+    out = flow.fix_check(flow.first)
+    assert out.exit_code == 2, out.output
+    assert "voids the review" in " ".join(str(out.output).split())
+    assert flow.cursor_bytes() == cursor
+
+
+def test_a_lens_the_fix_makes_necessary_is_still_owed(tmp_path: Path, monkeypatch) -> None:
+    """R9: the set is computed again at the resolve, over the checked fix."""
+    rule = f"require:\n  - paths: ['{FIX}']\n    lenses: [security]\n"
+    flow = held("lens", tmp_path, monkeypatch, lens_config=rule)
+    start, end = _reviewed_and_fixed(flow)
+    _opened(flow)
+    _check(flow, start, end)
+    out = flow.resolve(findings=_fixed(flow))
+    assert out.exit_code == 2, out.output
+    assert "security" in " ".join(str(out.output).split())
+
+
+@pytest.mark.parametrize("kind", ["phase", "debug"])
+def test_a_review_held_across_the_upgrade_checks_a_fix_and_resolves(
+    kind, tmp_path: Path, monkeypatch
+) -> None:
+    """R18: version 14 held it, fr migrates the stamp alone, and the seal still verifies."""
+    from fr.artifacts import run_migrations
+    from fr.run.model import run_path
+
+    flow = held(kind, tmp_path, monkeypatch)
+    cursor = run_path(flow.repo, flow.run)
+    now = cursor.read_text()
+    cursor.write_text(now.replace("schema_version: 15", "schema_version: 14", 1))
+    git(flow.repo, "commit", "-qam", "held by an older fr", "--no-verify")
+    assert run_migrations(flow.repo, dry_run=False).failed == ()
+    assert cursor.read_text() == now
+    git(flow.repo, "commit", "-qam", "migrated", "--no-verify")
+    start, end = _reviewed_and_fixed(flow)
+    _opened(flow)
+    _check(flow, start, end)
+    out = flow.resolve(findings=_fixed(flow))
+    assert out.exit_code == 0, out.output

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import chain
@@ -193,6 +194,8 @@ class Decision:
     drift: Drift
     """How the inputs read now differ from what the held unit was issued over; with nothing
     held, only those that cannot be read."""
+    root: Path
+    """The checkout the unit was decided from."""
     ineligible: bool = False
     """The held phase is no longer one the plan in force selects."""
 
@@ -266,6 +269,13 @@ class Decision:
             changes=self.changes,
             revision="",
         )
+        from fr.run.review_limit import before_issue
+
+        # A review issued again over changed code is a round (spec
+        # 2026-12-batch-review-convergence R6): refused here, before anything is written.
+        state, extra = before_issue(self.root, state, self.owner.id, self.key, ticket, os.environ)
+        if extra:
+            ticket = ticket.model_copy(update={"extra_round": extra})
         return sealed(
             state.model_copy(update={"execution": self.execution}), self.key, attempt, ticket
         )
@@ -497,7 +507,9 @@ def decide(
             terms["remote_ready"] = False
         if supplied:
             terms["publication"] = "external inputs: " + ", ".join(supplied)
-    return Decision(owner, step, key, item, inputs, fields, changes, terms, drift, ineligible)
+    return Decision(
+        owner, step, key, item, inputs, fields, changes, terms, drift, source.root, ineligible
+    )
 
 
 def capability(

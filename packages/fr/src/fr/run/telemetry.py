@@ -446,8 +446,9 @@ def answer_events(records: list[dict[str, Any]]) -> list[tuple[Any, _dt.datetime
     """A subagent's own file as turns, for `fr.run.observed.answers_after`. A `user` record
     that is not a tool result sets it to work: the dispatch prompt, a system notification,
     or the message `SendMessage` resumed it with (captured on Claude Code 2.1.336,
-    `tests/fixtures/transcripts/claude-code-resume/`). An answer is each `HANDBACK_TOOL`
-    call of an agent that reports through it, else each `end_turn` assistant text."""
+    `tests/fixtures/transcripts/claude-code-resume/`). Any other tool call is work. An
+    answer is each `HANDBACK_TOOL` call of an agent that reports through it, else each
+    `end_turn` assistant text."""
     hands_back = any(block.get("name") == HANDBACK_TOOL for _, block in _tool_uses(records))
     events: list[tuple[Any, _dt.datetime | None, str]] = []
     for record in records:
@@ -463,6 +464,8 @@ def answer_events(records: list[dict[str, Any]]) -> list[tuple[Any, _dt.datetime
             continue
         if record.get("type") != "assistant":
             continue
+        if any(b.get("type") == "tool_use" and b.get("name") != HANDBACK_TOOL for b in blocks):
+            events.append(("work", stamp, ""))
         if hands_back:
             for block in blocks:
                 tool_input = block.get("input")

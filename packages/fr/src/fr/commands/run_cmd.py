@@ -143,6 +143,7 @@ from fr.artifacts.layout import layout_for
 from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.run import fix_check as _fix_check
 from fr.run import leftovers as _leftovers
+from fr.run import review_limit as _review_limit
 from fr.run.evidence.derived import docs_witness as _docs_witness
 from fr.run.evidence.derived import proportionality_witness as _proportionality_witness
 from fr.run.evidence.derived import single_phase_witness as _single_phase_witness
@@ -633,11 +634,12 @@ def _verified_evidence(
 
         def findings_witness() -> str | None:
             with _refusals():
-                _fix_check.refuse_fixed_but_open(key, entries, state)
+                _fix_check.refuse_unchecked(key, entries, state, findings_target)
                 if checks_return:
                     _check_returned_findings(
                         key, entries, findings_target, since, offered.get("reviewer"), warn=_say
                     )
+                _review_limit.refuse_unmarked(repo_root, state, key, entries, findings_target)
                 carried = _leftovers.carried_of(repo_root, state, findings_target.phase)
             return _settle(_closed_findings_witness(key, slug, entries, findings_target, carried))
 

@@ -140,6 +140,30 @@ def test_claude_code_first_started_is_the_agent_call(tmp_path: Path) -> None:
     assert found.first_started == found.started == _at("2026-12-07T21:43:28.514Z")
 
 
+def test_a_tool_call_after_an_answer_begins_the_next_turn(tmp_path: Path) -> None:
+    """An agent that answered and went on working was not idle until it was resumed (R12)."""
+    from fr.run.telemetry import _read_records, answer_events
+
+    path = lay_out_claude(tmp_path).transcript
+    records = _read_records(observed_child(path)) or []
+    handback = next(
+        i for i, r in enumerate(records) if '"name": "SubagentHandback"' in json.dumps(r)
+    )
+    edit = json.loads(json.dumps(records[handback]).replace("SubagentHandback", "Edit"))
+    edit["timestamp"] = "2026-12-07T23:10:00.000Z"
+    events = answer_events([*records[: handback + 1], edit, *records[handback + 1 :]])
+    _first, second = observed.answers_after(events, EPOCH)
+    assert second.began == _at("2026-12-07T23:10:00Z")
+
+
+def observed_child(transcript: Path) -> Path:
+    from fr.run.telemetry import witness_transcript
+
+    found = witness_transcript(transcript, CLAUDE_AGENT)
+    assert isinstance(found, Path)
+    return found
+
+
 # --- OpenCode --------------------------------------------------------------------
 
 TR = 1790332111802

@@ -207,7 +207,7 @@ def test_the_frozen_v14_reader_holds_a_live_v14_cursor_and_not_a_fix_check() -> 
     held = yaml.safe_load(V14)
     attempt = held["steps"]["implement"]["units"]["phase/1/implement-phase"]["attempts"][0]
     attempt["ticket"] = {
-        **_ticket(_opened(1, HEAD0, HEAD1, TREE1)).model_dump(mode="json"),
+        **_ticket(_opened(1, HEAD0, HEAD1, TREE1)).model_dump(mode="json", exclude_none=True),
     }
     with pytest.raises(ValueError):
         RunStateV14.model_validate(held)

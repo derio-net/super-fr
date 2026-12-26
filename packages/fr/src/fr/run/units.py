@@ -64,6 +64,7 @@ __all__ = [
     "unit_states",
     "with_unit_record",
     "with_attempt_appended",
+    "with_attempt_replaced",
     "with_evidence",
     "with_last_attempt_replaced",
     "with_unit_state",
@@ -251,6 +252,15 @@ def with_attempt_appended(record: StepRecord, key: str, attempt: UnitAttempt) ->
     one caller that does that: a flat step's `step/<step-id>` unit (§4.B).
     """
     return _with_attempts(record, key, (*attempts(record, key), attempt))
+
+
+def with_attempt_replaced(
+    record: StepRecord, key: str, index: int, attempt: UnitAttempt
+) -> StepRecord:
+    """`record` with the attempt at `index` (as `attempts` lists them) replaced: the closed
+    review whose checked round is read when the next one is issued."""
+    recorded = attempts(record, key)
+    return _with_attempts(record, key, (*recorded[:index], attempt, *recorded[index + 1 :]))
 
 
 def with_last_attempt_replaced(record: StepRecord, key: str, attempt: UnitAttempt) -> StepRecord:

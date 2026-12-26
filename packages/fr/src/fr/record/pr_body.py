@@ -26,6 +26,7 @@ from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     effective_finding_states,
+    known_open_defects,
     leftover_ids,
     parse_journal,
     read_journal,
@@ -166,6 +167,11 @@ HEADING_RELEASE_NOTE = "## Release note"
 """The bump and summary of the feature's change fragment (spec 2026-12-09-quiet-cutover R54);
 never required, like the lenses: an older live body that lacks it still passes."""
 
+HEADING_KNOWN_DEFECTS = "## Known open defects"
+"""The findings the operator marked as follow-ups at a review's limit of rounds (spec
+2026-12-batch-review-convergence R8), ahead of the other findings and never cut for size.
+Rendered only when there is one, so never required."""
+
 HEADING_REVIEW_LENSES = "## Review lenses"
 """Rendered after the findings sections, never required: a live body older than the
 section must still pass `missing_sections` (spec 2026-11-12-review-lenses R12)."""
@@ -229,6 +235,7 @@ def _rendered_headings() -> frozenset[str]:
     return frozenset(
         (
             *REQUIRED_SECTIONS,
+            HEADING_KNOWN_DEFECTS,
             HEADING_REVIEW_LENSES,
             HEADING_OWED_DISCHARGED,
             HISTORICAL_HEADING,
@@ -1124,7 +1131,8 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
     """R9's unaccounted leftovers, in journal then matrix order. Each kind has
     its own accounting rule:
 
-    - an out-of-scope finding in either journal → deferred `--tracked-by`;
+    - an out-of-scope finding in either journal → deferred `--tracked-by`, unless the
+      operator marked it at a review's limit of rounds: close-out files that one;
     - an `owed` journal entry → `filed_as`;
     - an owed row citing the spec (`OWED_ROW_STATUSES`) → gated by a post-merge
       gate of this run, or carrying `issues:`;
@@ -1155,7 +1163,7 @@ def unaccounted(repo_root: Path, state: RunState, exit: Exit | None) -> list[Lef
             states = effective_finding_states(entries)
             # A leftover is fixed or answered, never filed (spec 2026-12-01 R4): the
             # leftover gate asks for it, so this one does not.
-            leftovers = set(leftover_ids(entries))
+            leftovers = {*leftover_ids(entries), *known_open_defects(entries)}
             for e in entries:
                 if (
                     e.kind == "finding"
@@ -1258,24 +1266,30 @@ def _finding_line(scope: str, entry: JournalEntry, state: str, where: str | None
     return f"- `{entry.id}` ({scope}{phase}) — {entry.title} — **{state}**{tail}"
 
 
-def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str]]:
+def _findings(repo_root: Path, state: RunState) -> tuple[list[str], list[str], list[str]]:
+    """The findings' lines: this change's, the out-of-scope ones, and the known open defects."""
     inside: list[str] = []
     outside: list[str] = []
+    defects: list[str] = []
     for scope, _slug, entries in _journals(repo_root, state):
         states = effective_finding_states(entries)
         tracked = {e.resolves: e.tracked_by for e in entries if e.resolves and e.tracked_by}
         # A leftover is the run's own work, never out of scope (spec
         # 2026-12-01-run-leftovers-phase R4): listed among the change's findings.
         leftovers = set(leftover_ids(entries))
+        known = set(known_open_defects(entries))
         for e in entries:
             if e.kind != "finding" or e.resolves is not None:
+                continue
+            if e.id in known:
+                defects.append(_finding_line(scope, e, "open", "filed at close-out"))
                 continue
             verdict: str = states.get(e.id, e.state or "open")
             if e.id in leftovers:
                 verdict = "leftover"
             line = _finding_line(scope, e, verdict, tracked.get(e.id))
             (outside if verdict in _CLOSED_OUT else inside).append(line)
-    return inside, outside
+    return inside, outside, defects
 
 
 def render_out_of_scope(lines: Sequence[str]) -> str:
@@ -2241,7 +2255,7 @@ def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | Non
     from fr.shape import shape_section
 
     required = set(required_sections(_body_settings(repo_root)))
-    inside, outside = _findings(repo_root, state)
+    inside, outside, defects = _findings(repo_root, state)
     parts = [
         f"{_RENDER_MARKER}{state.run}; edit above this line only -->",
         HEADING_REQUIREMENTS,
@@ -2250,6 +2264,7 @@ def render_pr_body(repo_root: Path, state: RunState, checks: ClosureChecks | Non
         _test_plan(repo_root, state),
         HEADING_PLAN,
         _plan_phases(repo_root, state),
+        *([HEADING_KNOWN_DEFECTS, "\n".join(defects)] if defects else []),
         "## Findings",
         "\n".join(inside) if inside else "None.",
         "## Out-of-scope findings",

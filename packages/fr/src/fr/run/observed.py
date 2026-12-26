@@ -74,16 +74,17 @@ class ChildDispatch:
 @dataclass(frozen=True)
 class AgentAnswer:
     """One answer an agent gave: when it gave it (`at`), when the turn that ended in it
-    began (`began`: the message that set it to work, its dispatch prompt or the message
-    that resumed it), and its text."""
+    began (`began`: its first activity after the answer before, the message that set it to
+    work or a tool call of its own), and its text."""
 
     at: _dt.datetime
     began: _dt.datetime | None
     text: str
 
 
-TurnEvent = tuple[Literal["prompt", "answer"], _dt.datetime | None, str]
-"""One event of an agent's own transcript: a message that set it to work, or an answer."""
+TurnEvent = tuple[Literal["prompt", "work", "answer"], _dt.datetime | None, str]
+"""One event of an agent's own transcript: a message that set it to work, work of its own (a
+tool call), or an answer."""
 
 RESUME_READABLE: Mapping[str, str] = {
     "claude-code": "tests/fixtures/transcripts/claude-code-resume",
@@ -96,14 +97,13 @@ resume, and fr reads no Hermes session at all."""
 
 
 def answers_after(events: Iterable[TurnEvent], since: _dt.datetime) -> list[AgentAnswer]:
-    """The answers at or after `since`, each with the start of its turn: the first message
-    that set the agent to work after its previous answer. The reading of "text after a
-    moment" every backend shares; a turn with no answer yet (an agent still at work)
-    gives none."""
+    """The answers at or after `since`, each with the start of its turn: the agent's first
+    activity after its previous answer. The reading of "text after a moment" every backend
+    shares; a turn with no answer yet (an agent still at work) gives none."""
     found: list[AgentAnswer] = []
     began: _dt.datetime | None = None
     for kind, at, text in events:
-        if kind == "prompt":
+        if kind != "answer":
             began = at if began is None else began
             continue
         if at is not None and at >= since:
@@ -563,6 +563,8 @@ class OpenCodeSession:
                 events.append(("prompt", at, ""))
             elif message.type == "assistant" and last.get("type") == "text" and text:
                 events.append(("answer", at, str(text)))
+            elif message.type == "assistant":
+                events.append(("work", at, ""))
         return answers_after(events, since)
 
     def child(self, agent_id: str) -> OpenCodeSession | Literal[False] | None:

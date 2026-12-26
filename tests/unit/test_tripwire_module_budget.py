@@ -30,9 +30,9 @@ BUDGETS: dict[str, int] = {
     # asks for a subagent's bound model (spec 2026-12-15-omp-harness); its logic lives in
     # fr/run/dispatch_model.py, run_cmd keeps the command shell. The module is 4134 lines.
     # 4170 (review-convergence, +35): `fr run fix-check` opens a round of a held review over a
-    # fix (spec 2026-12-batch-review-convergence R1); the round, its return and the limit live
-    # in fr/run/fix_check.py, run_cmd keeps the command shell, its import and the one call of
-    # the findings witness. The module is 4167 lines.
+    # fix (spec 2026-12-batch-review-convergence R1); the round and its return
+    # live in fr/run/fix_check.py, the limit in fr/run/review_limit.py; run_cmd keeps the
+    # command shell, two imports and two calls of the findings witness. The module is 4169 lines.
     f"{SRC}commands/run_cmd.py": 4170,
     # +25 each: batch closeout-truth (gh#1494/#1496/#1497/#1569) changes the close-out steps
     # these modules hold; the split they need is #1516 (hand-back and close-out leaves).

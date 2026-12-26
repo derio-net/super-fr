@@ -111,16 +111,25 @@ def answers_of(ticket: Ticket) -> dict[str, str]:
     return found
 
 
+class ReviewVoidedError(RunStateError):
+    """A checked change holds more than the named findings (R4): no further round mends it."""
+
+
+def attempts_since_done(state: RunState, owner: str, key: str) -> list[Attempt]:
+    """The unit's attempts since its last completed one that fr issued a ticket for."""
+    record = state.steps.get(owner)
+    if record is None:
+        return []
+    held = units.attempts(record, key)
+    last_done = max((i for i, a in enumerate(held) if a.outcome == "done"), default=-1)
+    return [a for a in held[last_done + 1 :] if a.ticket is not None]
+
+
 def rounds_used(state: RunState, owner: str, key: str) -> int:
     """The rounds the unit took since its last completed attempt (R6): every answered fix
     check, and every abandoned (or failed) attempt whose successor was issued over code
     other than its checked tree. A reviewer lost over unchanged code costs nothing."""
-    record = state.steps.get(owner)
-    if record is None:
-        return 0
-    held = units.attempts(record, key)
-    last_done = max((i for i, a in enumerate(held) if a.outcome == "done"), default=-1)
-    issued = [a for a in held[last_done + 1 :] if a.ticket is not None]
+    issued = attempts_since_done(state, owner, key)
     used = sum(len(a.ticket.answered_rounds) for a in issued if a.ticket)
     for before, after in zip(issued, issued[1:], strict=False):
         assert before.ticket is not None and after.ticket is not None
@@ -151,6 +160,11 @@ class CheckBlock:
 
     def answers(self) -> str:
         return ",".join(f"{fid}={state}" for fid, state, _files in self.lines)
+
+    def said(self) -> tuple[frozenset[tuple[str, str, frozenset[str]]], frozenset[str]]:
+        """What it says, whatever order it lists findings and files in."""
+        lines = frozenset((fid, state, frozenset(files)) for fid, state, files in self.lines)
+        return lines, frozenset(self.unrelated)
 
 
 def _same_commit(given: str, full: str) -> bool:
@@ -281,8 +295,32 @@ def check_block(text: str) -> CheckBlock | None:
         return None
 
 
-def checkers_of(ticket: Ticket) -> set[str]:
-    return {answered.results.get("checker", "") for _o, answered in ticket.answered_rounds}
+def _last_answer(
+    agent: str, answers: list[AgentAnswer], attempt: Attempt, grammar: re.Pattern[str]
+) -> AgentAnswer | None:
+    """The answer after which `agent` may have done nothing before it is resumed to check a
+    fix (R12): the one of the last round it checked, else its review of this attempt. Never
+    a later one, which may report work on the fix. None: neither reviewer nor checker."""
+    from fr.run.telemetry import parse_timestamp
+
+    assert attempt.ticket is not None
+    for opened, answered in reversed(attempt.ticket.answered_rounds):
+        if answered.results.get("checker") == agent:
+            checked = Round.of(opened)
+            return next(
+                (
+                    a
+                    for a in answers
+                    if a.at >= checked.opened_at
+                    and (b := check_block(a.text)) is not None
+                    and b.names(checked.start, checked.end)
+                ),
+                None,
+            )
+    issued = parse_timestamp(attempt.dispatched) or _EPOCH
+    return next(
+        (a for a in answers if a.at >= issued and review_rows(a.text, grammar) is not None), None
+    )
 
 
 def read_round(
@@ -297,8 +335,8 @@ def read_round(
 ) -> RoundRead:
     """Who answered `round_` (R10 to R13). A fresh checker is first dispatched after the
     round opened; a resumed one is a first reviewer or an earlier checker of this attempt
-    whose turn that answered began after the round opened, its previous answer being its
-    review or its check, on a harness whose resume fr reads."""
+    that did nothing between that review or check (`_last_answer`) and the opening of the
+    round, on a harness whose resume fr reads."""
     from fr.run.evidence.review import implementers, who_counts_refusal
     from fr.run.observed import RESUME_READABLE
     from fr.run.telemetry import parse_timestamp
@@ -310,8 +348,6 @@ def read_round(
     if children is None:
         return RoundRead((), (), f"session {view.session} cannot be read")
     grammar = _grammar(target)
-    assert attempt.ticket is not None
-    earlier_checkers = checkers_of(attempt.ticket)
     doing = implementers(state, key, target)
     opened = round_.opened_at
     claims: list[Claim] = []
@@ -354,20 +390,16 @@ def read_round(
                 who_counts_refusal("unreadable-resume", agent, check=True, detail=view.harness)
             )
             continue
-        reviewed = (
-            first is not None
-            and first >= review_opened
-            and any(review_rows(a.text, grammar) is not None for a in before)
+        anchor = (
+            _last_answer(agent, before, attempt, grammar)
+            if first is not None and first >= review_opened
+            else None
         )
-        if not reviewed and agent not in earlier_checkers:
+        if anchor is None:
             refused.append(who_counts_refusal("not-a-reviewer", agent, check=True))
             continue
-        anchor = before[-1] if before else None
-        turn = next(a for a in answers if a.at >= opened)
-        anchor_ok = anchor is not None and (
-            review_rows(anchor.text, grammar) is not None or check_block(anchor.text) is not None
-        )
-        if not anchor_ok or turn.began is None or turn.began < opened:
+        turn = next(a for a in answers if a.at > anchor.at)
+        if turn.began is None or turn.began < opened:
             refused.append(who_counts_refusal("busy", agent, check=True))
             continue
         claims.append(Claim(agent, answer, block))
@@ -390,7 +422,14 @@ def _view(session: str, env: Mapping[str, str]) -> ObservedSession | None:
     return observed_session(env, session or None) if session else None
 
 
-def _target_of(root: Path, state: RunState, key: str) -> EvidenceTarget:
+def journal_of(root: Path, state: RunState, target: EvidenceTarget) -> list[JournalEntry]:
+    """The review's own journal; empty while nothing was written to it."""
+    from fr.run.evidence.journals import review_journal_entries
+
+    return review_journal_entries(root, state, target, missing_ok=True)[1]
+
+
+def target_of(root: Path, state: RunState, key: str) -> EvidenceTarget:
     from fr.run.evidence.target import evidence_target
 
     shape = steps.resolve_manifest_for_state(root, state)
@@ -423,7 +462,7 @@ def settled_round(
     if pending is None:
         return ticket
     round_ = Round.of(pending)
-    target = _target_of(root, state, key)
+    target = target_of(root, state, key)
     read = read_round(_view(round_.session, env), state, key, attempt, round_, target)
     head = f"{key}: refused — fix check round {round_.number} ({round_.commits()})"
     if read.unreadable:
@@ -435,24 +474,26 @@ def settled_round(
         lines = [f"{head} has no answer yet: no checker returned a {FENCE} block naming it."]
         lines += [f"- {why}" for why in read.refused]
         raise RunStateError("\n".join(lines))
-    blocks = {(c.block.lines, c.block.unrelated) for c in read.claims}
-    if len(blocks) > 1:
+    if len({c.block.said() for c in read.claims}) > 1:
         raise RunStateError(
-            f"{head}: two checkers differ ({', '.join(c.agent for c in read.claims)}). "
-            "Have the round checked again by one agent."
+            f"{head}: two checkers differ ({', '.join(c.agent for c in read.claims)}). fr "
+            "takes each one's last answer: send the one that is wrong back to the round until "
+            "both say the same, or abandon and reissue the review."
         )
     claim = read.claims[0]
     changed = changed_code_paths(root, round_.start, round_.end)
     merges = merges_between(root, round_.start, round_.end)
     void, malformed = return_problems(claim.block, round_, changed, merges)
     if void:
-        raise RunStateError(
+        raise ReviewVoidedError(
             "\n".join(
                 [
                     f"{head}: the change holds more than the named findings, which voids the "
                     "review (abandon and reissue it: `fr run claim ... --abandoned`, then "
                     "`fr run advance`):",
                     *(f"- {why}" for why in void + malformed),
+                    f"Only when {claim.agent} forgot to give a file to its finding: send it "
+                    "back to the round, and fr takes its last answer.",
                 ]
             )
         )
@@ -490,7 +531,7 @@ def require_checked(key: str, ticket: Ticket, tree: str) -> None:
         f"{ticket.checked_head[:12]}. A fix of a finding this review returned: commit it and "
         "open a fix check "
         "(`fr run fix-check <run> --step <step> [--item <unit>] --ticket <t> --revision <r> "
-        "--fixes <ids>`). Any other change: abandon and reissue the review."
+        "--fixes <ids>`), or undo it. Any other change: abandon and reissue the review."
     )
 
 
@@ -521,30 +562,56 @@ def witness(ticket: Ticket) -> str | None:
     )
 
 
-def refuse_fixed_but_open(key: str, entries: list[JournalEntry], state: RunState) -> None:
-    """`RunRefusal` while a finding is recorded fixed and its checker's last answer is
-    `open` (R3): only the checker's return says a fix is checked, never the record."""
+def unchecked_fixes(
+    key: str, entries: list[JournalEntry], state: RunState, target: EvidenceTarget
+) -> str | None:
+    """Why a finding recorded fixed is not (R3, R5): in a review that went through a fix
+    check, only a checker's last answer `fixed` says so, never the record. A review without
+    one is judged as before."""
     from fr.journal.model import effective_finding_states
+    from fr.run.evidence.review import created_since
+    from fr.run.review_return import owned_id_grammars
+
+    attempt = units.last_attempt(state, key)
+    if attempt is None or attempt.ticket is None or not attempt.ticket.answered_rounds:
+        return None
+    states = effective_finding_states(entries)
+    answers = answers_of(attempt.ticket)
+    left_open = sorted(f for f, a in answers.items() if a == "open" and states.get(f) == "fixed")
+    if left_open:
+        return (
+            f"{key}: refused — {', '.join(left_open)} recorded fixed, but the fix check's last "
+            "answer says open. Fix it and open a fix check for it, or record it as the checker "
+            "said."
+        )
+    grammars = owned_id_grammars(target)
+    unread = sorted(
+        e.id
+        for e in created_since(entries, attempt.dispatched)
+        if e.kind == "finding"
+        and e.resolves is None
+        and states.get(e.id) == "fixed"
+        and e.id not in answers
+        and any(g.match(e.id) for g in grammars)
+    )
+    if unread:
+        return (
+            f"{key}: refused — {', '.join(unread)} recorded fixed, but no fix check of this "
+            "review named it. Name it in the next one (`fr run fix-check ... --fixes`), or "
+            "record it open."
+        )
+    return None
+
+
+def refuse_unchecked(
+    key: str, entries: list[JournalEntry], state: RunState, target: EvidenceTarget
+) -> None:
+    """`unchecked_fixes` as the refusal of the findings witness."""
     from fr.run.evidence import refusal
     from fr.run.verdict import RunRefusal
 
-    attempt = units.last_attempt(state, key)
-    if attempt is None or attempt.ticket is None:
-        return
-    states = effective_finding_states(entries)
-    claimed = sorted(
-        fid
-        for fid, answer in answers_of(attempt.ticket).items()
-        if answer == "open" and states.get(fid) == "fixed"
-    )
-    if claimed:
-        raise RunRefusal(
-            refusal(
-                f"[red]{key}: refused — {', '.join(claimed)} recorded fixed, but the fix "
-                "check's last answer says open. Fix it and open a fix check for it, or record "
-                "it as the checker said.[/red]"
-            )
-        )
+    if why := unchecked_fixes(key, entries, state, target):
+        raise RunRefusal(refusal(f"[red]{why}[/red]"))
 
 
 # --- opening a round ----------------------------------------------------------------
@@ -572,7 +639,7 @@ def open_round(
     """`fr run fix-check`: open a round over the change since the checked commit, print the
     pending round again, or replace a pending round the code moved past. Every refusal is
     a `RunStateError`, before anything is written."""
-    from fr.run import returns
+    from fr.run import returns, review_limit
     from fr.run.code_tree import code_tree, dirty_code_paths
 
     env = os.environ if env is None else env
@@ -608,9 +675,8 @@ def open_round(
     tree = code_tree(root, head)
     if not fixes:
         raise RunStateError(f"{key}: name the findings the fix is for (--fixes <ids>)")
-    target = _target_of(root, state, key)
-    view = _view(tickets_session(env) or "", env)
-    returned = returned_findings(view, held, target)
+    target = target_of(root, state, key)
+    returned = returned_findings(held, target, env)
     if returned is None:
         raise RunStateError(
             f"{key}: fr cannot read what this review's reviewers returned here, so no fix "
@@ -630,6 +696,8 @@ def open_round(
             return Opened(None, brief(root, state, key, ticket, prior, target, returned, env))
         try:
             ticket = settled_round(root, state, key, held, ticket, env)
+        except ReviewVoidedError:
+            raise  # a new round would only hide the change that belongs to no finding
         except RunStateError:
             pass  # no answer: the round is replaced, and it counts for nothing
     replacing = ticket.pending_round is not None
@@ -638,12 +706,13 @@ def open_round(
             f"{key}: no code changed since the checked commit {ticket.checked_head[:12]}: "
             "there is nothing to check"
         )
+    settled = tickets.replace(state, key, held.model_copy(update={"ticket": ticket}))
+    allowed = review_limit.allow(root, settled, owner.id, key, env)
     if replacing:
         assert pending is not None
         number, start = Round.of(pending).number, Round.of(pending).start
     else:
-        settled_now = len(ticket.answered_rounds) - len(ticket_rounds(held))
-        number = rounds_used(state, owner.id, key) + settled_now + 1
+        number = rounds_used(settled, owner.id, key) + 1
         start = ticket.checked_head
     round_ = Round(
         number=number,
@@ -652,9 +721,11 @@ def open_round(
         tree=tree,
         findings=tuple(fixes),
         opened=_dt.datetime.now(_dt.UTC).isoformat(),
-        session=tickets_session(env) or "",
+        session=_session(env) or "",
     )
-    opened = Transition(event="fix-check", predecessor=ticket.revision, results=round_.results())
+    opened = Transition(
+        event="fix-check", predecessor=ticket.revision, results={**round_.results(), **allowed}
+    )
     updated = ticket.model_copy(update={"transitions": (*ticket.transitions, opened)})
     written = tickets.sealed(state, key, held, updated)
     sealed_ticket = units.open_attempt(written.steps[owner.id], key)
@@ -663,39 +734,46 @@ def open_round(
     return Opened(written, lines)
 
 
-def ticket_rounds(attempt: Attempt) -> tuple[tuple[Transition, Transition], ...]:
-    return attempt.ticket.answered_rounds if attempt.ticket else ()
-
-
-def tickets_session(env: Mapping[str, str]) -> str | None:
+def _session(env: Mapping[str, str]) -> str | None:
     from fr.run.telemetry import current_session
 
     return current_session(env)
 
 
 def returned_findings(
-    view: ObservedSession | None, attempt: Attempt, target: EvidenceTarget
+    attempt: Attempt, target: EvidenceTarget, env: Mapping[str, str]
 ) -> dict[str, tuple[str, str]] | None:
     """`id -> (scope, summary)` of every finding a reviewer or checker of this attempt
-    returned, from every answer of every child dispatched since the review opened; None
-    when the session cannot be read."""
+    returned, from every answer of every child dispatched since the review opened, in this
+    session, the one the review was issued in and those its rounds were opened in; None when
+    none of them can be read."""
     from fr.run.telemetry import parse_timestamp
 
     since = parse_timestamp(attempt.dispatched)
-    if view is None or since is None:
+    if since is None:
         return None
-    children = view.dispatches(since)
-    if children is None:
-        return None
+    rounds = attempt.ticket.transitions if attempt.ticket else ()
+    sessions = dict.fromkeys(
+        s
+        for s in (_session(env), attempt.session, *(c.results.get("session") for c in rounds))
+        if s
+    )
     grammar = _grammar(target)
     found: dict[str, tuple[str, str]] = {}
-    for child in children:
-        answers = view.answers(child.agent_id, since)
-        texts = [a.text for a in answers] if answers else [child.returned or ""]
-        for text in texts:
-            for fid, scope, summary in review_rows(text, grammar) or ():
-                found.setdefault(fid, (scope, summary))
-    return found
+    readable = False
+    for session in sessions:
+        view = _view(session, env)
+        children = view.dispatches(since) if view is not None else None
+        if view is None or children is None:
+            continue
+        readable = True
+        for child in children:
+            answers = view.answers(child.agent_id, since)
+            texts = [a.text for a in answers] if answers else [child.returned or ""]
+            for text in texts:
+                for fid, scope, summary in review_rows(text, grammar) or ():
+                    found.setdefault(fid, (scope, summary))
+    return found if readable else None
 
 
 # --- the brief ----------------------------------------------------------------------
@@ -738,14 +816,13 @@ def brief(
     """What `fr run fix-check` prints: the round, who counts, and the checker's prompt."""
     from fr.harness.detect import detect_harness
     from fr.harness.model import HarnessError
-    from fr.run.evidence.journals import review_journal_entries
     from fr.run.evidence.review import who_counts
 
     try:
         harness = detect_harness(env)
     except HarnessError:
         harness = None
-    _slug, entries = review_journal_entries(root, state, target)
+    entries = journal_of(root, state, target)
     titles = {e.id: e.title for e in entries if e.kind == "finding"}
     taken = [e.id for e in entries] + list(returned)
     new_ids = next_ids(target, taken, round_.findings)
@@ -772,8 +849,9 @@ def brief(
         "unrelated: none",
         "```",
     ]
+    of = f"of {MAX_ROUNDS}" if round_.number <= MAX_ROUNDS else f"(beyond the {MAX_ROUNDS})"
     return (
-        f"{key}: fix check round {round_.number} of {MAX_ROUNDS} — {round_.commits()}, "
+        f"{key}: fix check round {round_.number} {of} — {round_.commits()}, "
         f"findings {', '.join(round_.findings)} (ticket {ticket.id}, revision {ticket.revision})",
         who_counts(harness, check=True),
         "Give the checker this text, word for word:",

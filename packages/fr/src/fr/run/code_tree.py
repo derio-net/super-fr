@@ -208,7 +208,12 @@ def changed_code_paths(repo: Path, since: str | None, end: str | None = None) ->
     listed as any other change; only what the placement calls bookkeeping is left out."""
     if end is not None:
         assert since is not None, "an end commit is compared with a start commit"
-        committed = _nul_split(_out(repo, "diff", "-z", "--no-renames", "--name-only", since, end))
+        committed = _nul_split(
+            _out(
+                repo, "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only",
+                since, end,
+            )
+        )  # fmt: skip
         prefixes = _artifact_prefixes(repo)
         return sorted({p for p in committed if is_code_path(p, prefixes)})
     if since is None:

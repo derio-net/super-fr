@@ -1,0 +1,315 @@
+"""The limit of a review's rounds and the operator's answer at it (spec
+2026-12-batch-review-convergence R6 to R8), and what follows a marking. The limit is lowered
+to one round where its number is not what is tested: a round is slow to walk."""
+
+from __future__ import annotations
+
+import datetime as _dt
+from pathlib import Path
+
+import pytest
+from fr.journal.model import effective_finding_states, known_open_defects, leftover_ids
+from fr.run import units
+from fr.run.fix_check import rounds_used
+from fr.run.model import load_run_state
+
+from tests.unit.review_flows import KINDS, Flow, commit, git, held, request_of, sessions
+from tests.unit.test_solo_debug import _PLAIN_DELIVER
+
+pytestmark = pytest.mark.own_artifacts
+
+MARK, MORE = "Mark follow-ups", "One more round"
+
+
+@pytest.fixture
+def one_round(monkeypatch) -> None:
+    monkeypatch.setattr("fr.run.fix_check.MAX_ROUNDS", 1)
+
+
+def _held(kind, tmp_path: Path, monkeypatch) -> Flow:
+    return held(kind, tmp_path, monkeypatch, debug_shape=_PLAIN_DELIVER)
+
+
+def _said(out) -> str:
+    return " ".join(str(out.output).split())
+
+
+def _refused(flow: Flow, run, *expected: str) -> str:
+    """`run()` is refused, names each of `expected`, and leaves cursor and tree as they were."""
+    cursor, tree = flow.cursor_bytes(), git(flow.repo, "status", "--porcelain")
+    out = run()
+    assert out.exit_code == 2, out.output
+    for text in expected:
+        assert text in _said(out), _said(out)
+    assert flow.cursor_bytes() == cursor
+    # The record under test is written before the command, by the driver.
+    after = git(flow.repo, "status", "--porcelain")
+    assert [x for x in after.splitlines() if "records" not in x] == [
+        x for x in tree.splitlines() if "records" not in x
+    ]
+    return str(out.output)
+
+
+def _open(flow: Flow):
+    return flow.resolve(findings=((flow.first, "in", "open"),))
+
+
+def _advance(flow: Flow, *args: str):
+    return flow.cli("run", "advance", flow.run, *args)
+
+
+# --- the question ---------------------------------------------------------------------
+
+
+def test_three_rounds_pass_and_a_fourth_asks_the_operator(tmp_path: Path, monkeypatch) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    for n in (1, 2, 3):
+        end = flow.checked(n)
+    fourth = commit(flow.repo, {"src/fix.py": "fix = 4\n"})
+    said = _refused(flow, lambda: flow.fix_check(flow.first), flow.first, "took its 3 rounds")
+    rid = request_of(said)
+    lines = [line.strip() for line in said.splitlines()]
+    assert f"{MARK} {rid}" in lines and f"{MORE} {rid}" in lines
+
+    flow.answer(said, MARK)
+    _refused(flow, lambda: flow.fix_check(flow.first), "the operator chose", end[:12])
+    _refused(flow, lambda: _open(flow), "issued product code changed", "or undo it")
+    git(flow.repo, "revert", "--no-edit", fourth)
+    out = _open(flow)
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_open_findings_after_the_last_round_are_marked_by_the_operators_answer(
+    kind, tmp_path: Path, monkeypatch, one_round
+) -> None:
+    """R7, R8 and what follows: the review resolves, its own journal holds the decision and
+    the records, journal-check and deliver pass without filing, the PR body names the
+    finding, and close-out files one issue and defers it."""
+    flow = _held(kind, tmp_path, monkeypatch)
+    flow.review()
+    new = flow.first.replace("r1", "r2")
+    flow.checked(1, new=f"{new} | in | also wrong")
+    findings = ((flow.first, "in", "open"), (new, "in", "open"))
+    before = flow.journal()
+    said = _refused(flow, lambda: flow.resolve(findings=findings), flow.first, new)
+    assert flow.journal() == before
+    rid = flow.answer(said, MARK)
+    out = flow.resolve(findings=findings)
+    assert out.exit_code == 0, out.output
+
+    entries = flow.journal()
+    (decision,) = [e for e in entries if e.id == rid]
+    assert decision.kind == "decision" and decision.decided_by == "operator"
+    records = [e for e in entries if e.resolves in (flow.first, new)]
+    assert [(e.out_of_scope, e.answered_by) for e in records] == [(True, "operator")] * 2
+    assert known_open_defects(entries) == [flow.first, new] and leftover_ids(entries) == []
+    _what_follows(flow, monkeypatch, [flow.first, new])
+
+
+def _what_follows(flow: Flow, monkeypatch, marked: list[str]) -> None:
+    from fr.archive_followups import file_open_ends, open_ends, write_back
+    from fr.record.pr_body import HEADING_KNOWN_DEFECTS, render_pr_body, unaccounted
+    from fr.run import deliver
+
+    from tests.unit.fakes import FakeGhClient
+    from tests.unit.lens_review_support import PLAN
+
+    scope, slug = {
+        "phase": ("plan", "2026-05-09-fixture-minimal"),
+        "lens": ("plan", PLAN),
+        "debug": ("debug", "bug"),
+    }[flow.kind]
+    out = flow.cli("journal", "check", "--scope", scope, "--slug", slug)
+    assert out.exit_code == 0, out.output
+    if flow.kind == "debug":
+        out = _advance(flow)
+        assert out.exit_code == 0, out.output
+        ticket = units.last_attempt(load_run_state(flow.repo, "r"), "step/deliver").ticket
+        out = flow.cli(
+            "run", "resolve", "r", "--step", "deliver", "--ticket", ticket.id, "--state", "done"
+        )
+        assert out.exit_code == 0, out.output
+    state = load_run_state(flow.repo, flow.run)
+    assert [x for x in unaccounted(flow.repo, state, None) if x.kind == "finding"] == []
+    deliver.deliver_run_leftovers_gate(flow.repo, state)
+    deliver.deliver_leftovers_gate(flow.repo, state)
+    if flow.kind != "debug":  # the plain debug shape declares no follow-up a body can render
+        body = render_pr_body(flow.repo, state)
+        section = body.split(f"{HEADING_KNOWN_DEFECTS}\n\n")[1].split("\n\n## ")
+        assert all(f"`{fid}`" in section[0] for fid in marked)
+        assert section[1].startswith("Findings") and body.count(f"`{marked[0]}`") == 1
+    forge = FakeGhClient()
+    filed = file_open_ends(flow.repo, open_ends(flow.repo, [(scope, slug)]), forge, "t/t")
+    assert [name for name, _ in forge.calls].count("create_issue") == len(marked)
+    for one in filed:
+        write_back(one)
+    states = effective_finding_states(flow.journal())
+    assert {states[fid] for fid in marked} == {"deferred"}
+
+
+# --- the answers that do not count ------------------------------------------------------
+
+
+def test_only_the_exact_answer_to_this_request_counts(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    said = _refused(flow, lambda: _open(flow))
+    rid = request_of(said)
+    hour_ago = sessions.stamp(_dt.datetime.now(_dt.UTC) - _dt.timedelta(hours=1))
+    flow.session.operator(f"Request {rid}?", f"{MARK} {rid}", at=hour_ago)
+    assert request_of(_refused(flow, lambda: _open(flow))) == rid
+    other = rid[:-12] + "0" * 12
+    flow.session.operator(f"Request {other}?", f"{MARK} {other}")
+    _refused(flow, lambda: _open(flow))
+    flow.session.operator(f"Request {rid}?", "Mark them, sure")
+    _refused(flow, lambda: _open(flow), "'Mark them, sure'")
+    flow.answer(said, MARK)
+    # Answered, and then a finding of the run's own is open too: other findings, another ask.
+    more = ((flow.first, "in", "open"), ("own-note", "in", "open"))
+    again = _refused(flow, lambda: flow.resolve(findings=more), "own-note")
+    assert request_of(again) != rid
+
+
+def test_the_marking_decisions_id_is_reserved(tmp_path: Path, monkeypatch) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    out = flow.cli(
+        "journal", "add", "--scope", "plan", "--slug", "2026-05-09-fixture-minimal",
+        "--kind", "decision", "--phase", "1", "--id", "review-rounds-b-0123456789ab",
+        "--title", "mark", "--body", "- p1-r1",
+    )  # fmt: skip
+    assert out.exit_code == 2, out.output
+    assert "is reserved" in _said(out)
+
+
+def test_a_resolve_without_a_record_asks_too(tmp_path: Path, monkeypatch, one_round) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    add = ("journal", "add", "--scope", "plan", "--slug", "2026-05-09-fixture-minimal",
+           "--phase", "1")  # fmt: skip
+    for args in (
+        ("--kind", "review", "--id", "rev", "--title", "review"),
+        ("--kind", "finding", "--id", flow.first, "--title", "x", "--state", "open",
+         "--review-scope", "in"),
+    ):  # fmt: skip
+        out = flow.cli(*add, *args)
+        assert out.exit_code == 0, out.output
+    flow.checked(1)
+
+    def bare():
+        return flow.cli(
+            "run", "resolve", flow.run, *flow.where(), "--ticket", flow.ticket()[0],
+            "--state", "done", "--evidence", "review=rev", "--evidence", "reviewer=reviewer-1",
+        )  # fmt: skip
+
+    said = _refused(flow, bare, "took its 1 rounds")
+    flow.answer(said, MARK)
+    _refused(flow, bare, "resolve it with --record")
+
+
+# --- one more round ---------------------------------------------------------------------
+
+
+def test_one_more_round_is_one_and_what_is_open_after_it_is_marked(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    rid = flow.answer(_refused(flow, lambda: _open(flow)), MORE)
+    _refused(flow, lambda: _open(flow), "allowed one more round", "fr run fix-check")
+    end = flow.checked(2)
+    pending = flow.issue().pending_round.results
+    assert (pending["request"], pending["allowed"], pending["round"]) == (rid, MORE, "2")
+    third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+    _refused(flow, lambda: flow.fix_check(flow.first), "is used", end[:12])
+    git(flow.repo, "revert", "--no-edit", third)
+    out = _open(flow)
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first]
+
+
+@pytest.mark.parametrize("kind", ["phase", "debug"])
+def test_abandoning_does_not_pass_the_limit(kind, tmp_path: Path, monkeypatch, one_round) -> None:
+    """The unsettled third answer counts, and so does a whole new review over changed code,
+    with --redispatch and after `claim --abandoned` alike."""
+    flow = _held(kind, tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    said = _refused(flow, lambda: _advance(flow, "--redispatch"), flow.first)
+    flow.abandon()
+    rid = request_of(_refused(flow, lambda: _advance(flow), flow.first))
+    assert rid == request_of(said)  # one question, however the round is asked for
+    flow.answer(said, MORE)
+    out = _advance(flow)
+    assert out.exit_code == 0, out.output
+    assert flow.issue().extra_round == {"request": rid, "allowed": MORE}
+    # A reviewer lost over the same code costs nothing, the next change does.
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    fixed = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+    _refused(flow, lambda: _advance(flow, "--redispatch"), "is used")
+    git(flow.repo, "revert", "--no-edit", fixed)
+    flow.review("reviewer-2")
+    out = flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first]
+
+
+def test_a_lost_reviewer_costs_nothing_and_a_done_review_starts_anew(
+    tmp_path: Path, monkeypatch
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    for _ in range(4):
+        out = _advance(flow, "--redispatch")
+        assert out.exit_code == 0, out.output
+    state = load_run_state(flow.repo, flow.run)
+    assert rounds_used(state, "implement", flow.key) == 0
+    commit(flow.repo, {"src/fix.py": "1\n"})
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    state = load_run_state(flow.repo, flow.run)
+    assert rounds_used(state, "implement", flow.key) == 1
+    last = units.last_attempt(state, flow.key)
+    done = last.model_copy(update={"returned": last.dispatched, "outcome": "done"})
+    record = units.with_last_attempt_replaced(state.steps["implement"], flow.key, done)
+    state = state.model_copy(update={"steps": {**state.steps, "implement": record}})
+    assert rounds_used(state, "implement", flow.key) == 0
+
+
+# --- no readable session ----------------------------------------------------------------
+
+
+def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_marked(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    with monkeypatch.context() as blind:
+        blind.setattr("fr.git_policy.ask.answered_rounds_since", lambda env, since: None)
+        _refused(flow, lambda: _open(flow), "it marks nothing", "stays held")
+        commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+        out = _advance(flow, "--redispatch")
+        assert out.exit_code == 0, out.output
+        assert "warning:" in out.output and "once" in out.output
+        assert flow.issue().extra_round["allowed"] == "unread"
+        flow.review("reviewer-2")
+        third = commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+        _refused(flow, lambda: _advance(flow, "--redispatch"), "a second is refused")
+        git(flow.repo, "revert", "--no-edit", third)
+
+        def again():
+            return flow.resolve(findings=((flow.first, "in", "open"),), reviewer="reviewer-2")
+
+        _refused(flow, again, "it marks nothing")
+    flow.answer(_refused(flow, again), MARK)
+    out = again()
+    assert out.exit_code == 0, out.output
+    assert known_open_defects(flow.journal()) == [flow.first]

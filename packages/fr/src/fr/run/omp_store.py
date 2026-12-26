@@ -427,7 +427,8 @@ class OmpFile:
         """This (child) file as turns, for `fr.run.observed.answers_after`: a `user`
         message or a `custom_message` (omp 19.8.14 writes the message that resumes a
         child as `custom_message`, `customType: irc:incoming`) sets it to work; an
-        assistant message that stopped (`stopReason: stop`) with text is an answer."""
+        assistant message that stopped (`stopReason: stop`) with text is an answer, and one
+        that went on to a tool call is work."""
         events: list[tuple[Any, _dt.datetime | None, str]] = []
         for record in self.records:
             at = parse_stamp(record.get("timestamp"))
@@ -438,9 +439,11 @@ class OmpFile:
                 continue
             elif message.get("role") == "user":
                 events.append(("prompt", at, ""))
-            elif message.get("role") == "assistant" and message.get("stopReason") == "stop":
+            elif message.get("role") == "assistant":
                 text = _text(message)
-                if text:
+                if message.get("stopReason") != "stop":
+                    events.append(("work", at, ""))
+                elif text:
                     events.append(("answer", at, text))
         return events
 

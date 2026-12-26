@@ -1,4 +1,5 @@
-"""Lay out a Claude Code session under a HOME: subagents dispatched, answering and resumed.
+"""Lay out a Claude Code session under a HOME: subagents dispatched, answering and resumed,
+and the operator's answers.
 
 Shared by the review scenarios (`_sessions.sh` runs it with the candidate's python) and the
 unit tests (`tests/unit/review_flows.py` imports it). Every record is a copy of one CAPTURED
@@ -11,6 +12,7 @@ it, `<HOME>/.claude/projects/scenario/<session>.jsonl`, each subagent under
     python _sessions.py <home> <session> dispatch <agent> <agent-type>
     python _sessions.py <home> <session> answer <agent> <text>
     python _sessions.py <home> <session> resume <agent> <message>
+    python _sessions.py <home> <session> operator <question> <answer>
 
 Each command appends its records stamped now (or at `--at <iso>`).
 """
@@ -24,6 +26,8 @@ import sys
 from pathlib import Path
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "transcripts" / "claude-code-resume"
+ASKED = FIXTURE.parent / "claude-code-askuserquestion.jsonl"
+"""The captured `AskUserQuestion` exchange: how an operator's answer is recorded."""
 _CAPTURED_SESSION = "77261dce-ad64-43c5-9e1c-4a7a286f3342"
 _CAPTURED_AGENT = "a466e2c9a48423537"
 
@@ -126,6 +130,31 @@ class Session:
         woken.update(agentId=agent, timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
         self._append(self._child(agent), woken)
 
+    def operator(self, question: str, answer: str, *, at: str | None = None) -> None:
+        """The operator asked `question` in the main thread, and his `answer`."""
+        when = at or stamp()
+        call, said = (copy.deepcopy(row) for row in _rows(ASKED)[:2])
+        tool_id = self._id("toolu")
+        asked = {
+            "question": question,
+            "header": "Review",
+            "multiSelect": False,
+            "options": [
+                {"label": answer, "description": ""},
+                {"label": "Other", "description": ""},
+            ],
+        }
+        call["message"]["content"][0].update(id=tool_id, input={"questions": [asked]})
+        call.update(timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
+        said["message"]["content"][0].update(
+            tool_use_id=tool_id,
+            content=f'Your questions have been answered: "{question}"="{answer}"',
+        )
+        said["toolUseResult"] = {"questions": [asked], "answers": {question: answer}}
+        said.update(timestamp=when, sessionId=self.session, uuid=self._id("uuid"))
+        said["sourceToolAssistantUUID"] = call["uuid"]
+        self._append(self.stream, call, said)
+
 
 def main(argv: list[str]) -> int:
     at = None
@@ -141,6 +170,8 @@ def main(argv: list[str]) -> int:
         view.answer(agent, value, at=at)
     elif verb == "resume":
         view.resume(agent, value, at=at)
+    elif verb == "operator":
+        view.operator(agent, value, at=at)
     else:
         print(f"unknown verb {verb}", file=sys.stderr)
         return 2
