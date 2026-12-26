@@ -107,8 +107,12 @@ steps:
             code_tree: d83a9c7b2e02d54834425a9c13ee249aebcc907d82d9b9f80f604ce4dcb5348d
             changes: []
             predecessor: b4c90f1d2f7861461ef7cd36a22083180f667fdbecdd4a5f4f8a8d0e2010c88c
-            revision: 0f90ebc000ebba5d1fd7a1ca34f255374d610d78af412344add729c2fdcea3d2
-            transitions: []
+            revision: d624eb21dff97d7edbee39ce83a2cb47b651c616f2e7eebd8e07dc62a52b42ee
+            transitions:
+            - predecessor: 0f90ebc000ebba5d1fd7a1ca34f255374d610d78af412344add729c2fdcea3d2
+              event: claim
+              results: {}
+          agent: SpecReviewer
           agent_type: super-fr:fr-spec-reviewer
           harness: omp
           tier: hard
