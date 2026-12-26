@@ -14,9 +14,12 @@ rows:
       settings differ from the ones on the forge
     origin:
     - spec:2026-12-batch-forge-writes#R1
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_claim_writes.py#test_a_given_policy_that_forbids_claims_writes_nothing_and_reads_no_settings
+      - super-fr:tests/unit/test_triage_claim_sync.py#test_every_kind_of_write_obeys_the_policy_of_the_command
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: lock-files-are-private
     capability: Triage driver
@@ -27,9 +30,13 @@ rows:
     - spec:2026-12-batch-forge-writes#R2
     - spec:2026-12-batch-forge-writes#R3
     - spec:2026-12-batch-forge-writes#R4
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_file_lock.py
+      - super-fr:tests/unit/test_triage_state_write_lock.py#test_an_unsafe_lock_is_unenforced_at_once_naming_the_directory
+      - super-fr:tests/unit/test_capacity_ledger.py#test_an_unsafe_lock_is_refused_at_once_and_left_as_it_is
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: adopt-asks-before-close-and-delete
     capability: Triage batches
@@ -38,9 +45,12 @@ rows:
       question, and a no writes nothing
     origin:
     - spec:2026-12-batch-forge-writes#R5
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_batch_adopt_push_gate.py#test_the_preview_and_the_question_name_the_close_and_the_delete
+      - super-fr:tests/unit/test_batch_adopt_push_gate.py#test_only_the_close_and_the_delete_left_still_ask_and_a_refusal_writes_nothing
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: debt-writes-trust-pr-authors
     capability: Debt and gate backfill
@@ -51,9 +61,13 @@ rows:
     - spec:2026-12-batch-forge-writes#R6
     - spec:2026-12-batch-forge-writes#R7
     - spec:2026-12-batch-forge-writes#R8
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_issue.py#test_a_debt_issue_by_a_pr_authors_login_is_refreshed
+      - super-fr:tests/unit/test_gatebackfill_apply.py#test_a_tracker_by_another_pr_authors_login_is_reused_never_filed_twice
+      - super-fr:tests/unit/test_gate_close_trackers.py#test_a_gate_pass_closes_a_tracker_by_another_pr_authors_login_only
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: debt-bot-is-known-by-account-type
     capability: Debt and gate backfill
@@ -61,9 +75,12 @@ rows:
       bot, while the bot is recognised in every spelling the forge gives it
     origin:
     - spec:2026-12-batch-forge-writes#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_issue.py#test_the_workflow_bot_is_known_by_its_account_type
+      - super-fr:tests/unit/test_triage_login_sites.py#test_the_debt_digest_knows_the_workflow_bot_by_its_type
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
   - id: camel-case-tokens-are-masked
     capability: Redaction
@@ -71,7 +88,9 @@ rows:
       everything fr prints or publishes from a forge or a subprocess
     origin:
     - spec:2026-12-batch-forge-writes#R9
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_render.py#test_redact_masks_a_parameter_whose_name_ends_in_token
+    status: ci
+    notes: The named tests run in CI and fail without the change.
     verify: none
