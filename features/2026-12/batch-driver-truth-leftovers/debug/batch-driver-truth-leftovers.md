@@ -5,3 +5,8 @@
 ### repro-unread · repro · A setting fr could not read is taken as not set
 
 Scratch repos with a bare origin. (1) super-fr#2253: git.push: ask on the default branch; refuse_unattended_under_ask answers the hold, and None when every git call times out. (2) super-fr#2250: placement quiet with ci type none on fr-config and a workflow on main; ci_none_at answers False. (3) super-fr#2254 code 3: a .fr/profiles.yaml that does not parse; ci_none_at answers False with no error.
+
+<!-- fr:journal kind=ruled-out scope=debug id=one-cause created=2026-12-26T09:13:09+00:00 -->
+### one-cause · ruled-out · One shared root cause for all four issues
+
+Refuted. #2253, #2250 and #2254 code 3 share one theme (an unread or unlooked-for setting is answered as a value). The other items of #2254 are separate small causes: once-only keys without the cause (1), dropped git words (2), a carried run stored as no plan (4), an uncaught decode error (5), an empty outcome printed as the detail (6), wording (7), dead code (8) and five texts. #2258 is a missing test, no defect: gatebackfill/apply.py already obeys forge.comments off.
