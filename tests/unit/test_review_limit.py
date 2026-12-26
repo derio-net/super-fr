@@ -475,3 +475,48 @@ def test_a_reviewer_that_returned_none_leaves_no_older_finding_open(
     said = " ".join(_refused(flow, lambda: _advance(flow, "--redispatch")).split())
     assert (f"- {flow.first}:" in said) is lost
     assert ("fr cannot read what reviewer-2 returned" in said) is lost
+
+
+# --- the guards of the answer --------------------------------------------------------------------
+
+
+def test_an_answer_over_another_checked_commit_is_none(tmp_path: Path, monkeypatch) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    monkeypatch.setattr("fr.run.fix_check.MAX_ROUNDS", 1)
+    flow.review()
+    flow.checked(1)
+    before = _refused(flow, lambda: _open(flow))
+    monkeypatch.setattr("fr.run.fix_check.MAX_ROUNDS", 2)
+    flow.checked(2)
+    flow.answer(before, MARK)
+    after = _refused(flow, lambda: _open(flow), flow.first)  # the same finding is open
+    assert request_of(after) != request_of(before)
+
+
+def test_an_answer_is_never_read_from_a_moved_session_store(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    flow.answer(_refused(flow, lambda: _open(flow)), MARK)
+    with monkeypatch.context() as moved:
+        moved.setenv("FR_TRANSCRIPT_ROOT", str(flow.session.root.parent))
+        _refused(flow, lambda: _open(flow), "FR_TRANSCRIPT_ROOT")
+    out = _open(flow)
+    assert out.exit_code == 0, out.output
+
+
+def test_an_answer_fr_cannot_pair_with_its_question_marks_nothing(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    from fr.run.telemetry import Round
+
+    flow = _held("phase", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    rid = request_of(_refused(flow, lambda: _open(flow)))
+    unpaired = Round(question_texts=(f"Request {rid}?",), answer_texts=(f"{MARK} {rid}",))
+    assert unpaired.answer_pairs is None
+    monkeypatch.setattr("fr.git_policy.ask.answered_rounds_since", lambda env, since: [unpaired])
+    _refused(flow, lambda: _open(flow), "cannot read the operator's answer here", "marks nothing")
