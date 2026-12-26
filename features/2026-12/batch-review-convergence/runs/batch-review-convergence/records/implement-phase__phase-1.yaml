@@ -2,104 +2,168 @@ schema_version: 14
 run: 2026-12-batch-review-convergence
 step: implement-phase
 item: phase/1
-ticket: c52ab251af4ee62b7cb998b150f8bc1eaa58b097b83760d0d5ea3e18f1f80cd2
-outcome: blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2]
+ticket: 1b814ef78be48de133e1bcadd61271ef72e88fbfb98854dbf090dea9f5c50253
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T1.S3, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2, P1.T3.S3, P1.T4.S1, P1.T4.S2, P1.T5.S1, P1.T5.S2, P1.T5.S3, P1.T6.S1]
 refactor:
-  P1.T2: "The two properties and the stamp hop are new; the readers they replaced were one-line field reads, so nothing was left twice."
-  P1.T4: "The implementer reading moved into one function (evidence/review.implementers) and the refusals into who_counts_refusal while writing them; nothing else held them twice."
+  P1.T2: "The two properties replace one-line field reads and the stamp hop is new, so nothing was left twice."
+  P1.T4: "Written shared from the start: one implementers() and one who_counts_refusal() serve the reviewer check and the checker check."
 journal:
-  - kind: discovery
-    id: p1-stopped-at-t5
-    phase: 1
-    title: Phase 1 stopped after Task 4 on the executor's request budget; Tasks 5 and 6 are not started
-    body: |
-      Done and committed on feat/batch-review-convergence (59fb7c42d3..39e7456c14): captured resumes
-      (omp 19.8.14, Claude Code 2.1.336), ObservedSession.answers and ChildDispatch.first_started,
-      Ticket.checked_head/checked_tree, run 15, fr run fix-check with its return check, who counts.
-      Open: P1.T5.S1-S3 (MAX_ROUNDS is defined but nothing asks the operator yet: no `review-rounds`
-      kind in git_policy/ask.py, no check in Decision.issue for a reissue over changed code, no marking,
-      no PR body or close-out change) and P1.T6.S1 (the five scenarios, the shared shell helper over
-      tests/scenarios/_sessions.py, acceptance levels, sync-readme). The fast tier was not run.
-      A continuing executor resumes this record. Planned T5 shape: the request kind `review-rounds`
-      with options `Mark follow-ups <id>` / `One more round <id>`, its id bound to the checked head and
-      the open findings; open_round asks once rounds_used >= MAX_ROUNDS; the advance call sites
-      (run_cmd 1019, 2275, 2342) ask before `decision.issue` over code other than the abandoned
-      attempt's checked tree; marking writes operator out-of-scope records (answered_by=operator)
-      into the review's journal through the record engine, before the permit's prepare.
-  - kind: decision
-    id: p1-seal-without-stamp
-    phase: 1
-    title: A ticket's seal is computed under schema_version 14 whatever the cursor's stamp
-    body: |
-      tickets.cursor_digest digested the whole dump, stamp included, so the stamp-only 14 -> 15 hop
-      broke the seal of every review held across it (resolve: "cursor differs from the issued
-      revision"). SEALED_STAMP = 14 (the version tickets first appeared in) keeps every seal already
-      written valid and makes later stamp-only hops harmless. Test: test_fix_check.py.
-  - kind: decision
-    id: p1-round-by-tree
-    phase: 1
-    title: A round is the same round when its code tree is, not its commit
-    body: |
-      Under the repo placement fr's own cursor commit moves HEAD after `fr run fix-check`; running it
-      again then saw new commits and replaced the round. The reprint compares the round's tree.
-      `to` is still the HEAD commit at open, and `from..to` excludes fr's bookkeeping paths.
-  - kind: decision
-    id: p1-rounds-count-failed-too
-    phase: 1
-    title: rounds_used counts a failed attempt like an abandoned one
-    body: A failed review reissued over other code would otherwise pass the limit; only `done` resets.
-  - kind: decision
-    id: p1-whole-answers
-    phase: 1
-    title: Reviewer-return checks read every answer of a child, not only its last
-    body: |
-      A first reviewer resumed to check a fix answers twice; its review ids are in the first answer.
-      check_returned_findings and the lens return check read earlier answers too (earlier_answers),
-      and the lens review accepts the lens ids a checker returned (an answer with a fix-check block).
-      The fakes in test_run_leftovers_gate.py and test_run_verdict_evidence.py gained `answers`.
-  - kind: decision
-    id: p1-who-counts-prefix
-    phase: 1
-    title: The never-dispatched refusal keeps its old sentence and adds R13's case
-    body: |
-      verify_reviewer's refusal still starts "names no subagent this session dispatched since the
-      review opened", which many tests and scenarios read, then adds the case (never, stale,
-      resumed-review). Two run_verdict golden files were updated for it.
-  - kind: discovery
-    id: p1-readers-of-the-ticket-code
-    phase: 1
-    title: Every reader of a ticket's code_tree and product_head, decided
-    body: |
-      To the checked commit: Ticket.product_changed (so Inputs.drift, tickets.check_supersession and
-      boundary.prepare follow), followup.reviewed_product (so the ops gate's review_covers), followup.pinned,
-      triage/cursor._proven_heads (the review's head). Kept as issued: tickets.decide's projected
-      product_head/code_tree terms (what the unit was issued over), ticket_inputs publication's
-      ancestry check of the issued head (the checked head descends from it), followup.delivered,
-      tester/pre.py and triage/cursor line 383 (all the deliver ticket's, which has no rounds).
-  - kind: discovery
-    id: p1-opencode-fresh-only
-    phase: 1
-    title: No OpenCode resume is captured, so OpenCode offers fresh checkers only
-    body: |
-      tests/fixtures/opencode is constructed and holds no resume; RESUME_READABLE names claude-code
-      and omp only, each tied to its fixture by test_agent_answers.py. On omp a resume is a
-      `custom_message` (irc:incoming) in the child's file and writes no second job_result.
-  - kind: discovery
-    id: p1-acceptance-levels
-    phase: 1
-    title: Acceptance levels the five rows can take once Task 6 lands (not written by this step)
-    body: |
-      review-fix-check-resolves: unit=tests/unit/test_fix_check_round.py (passing now), scenario owed.
-      review-unrelated-change-voids: unit=tests/unit/test_fix_check_round.py and test_who_counts.py.
-      review-who-counts-before-dispatch: unit=tests/unit/test_who_counts.py, test_agent_answers.py.
-      review-upgrade-keeps-runs: unit=tests/unit/test_fix_check.py (stamp hop, seal) — no scenario yet.
-      review-rounds-end-with-the-operator: none yet (Task 5 not started).
   - kind: finding
-    id: p1-n1
+    id: exec1-resumed-fixer
     phase: 1
+    state: fixed
     review_scope: in
-    title: The rounds limit (R6-R8) is not enforced yet; a review can still take unlimited fix checks
-    body: Task 5 of phase 1 is owed; see p1-stopped-at-t5.
+    title: An agent that wrote the fix could pass as a resumed first reviewer
+    body: |
+      Two ways through the code of tasks 1 to 4. A reviewer sent to write the fix whose report ended with a
+      review-findings block was idle "since its last answer", and an agent dispatched only to fix, reporting
+      with such a block, was read as a first reviewer. Now the activity is measured from the agent's review
+      (or the check of its last round), a tool call after an answer is activity even with no new message, and
+      only an agent first dispatched before the review's first finding came back is a first reviewer.
+      Tests: test_who_counts (reviewer-that-fixed, fixer-with-a-review-block), test_agent_answers.
+  - kind: finding
+    id: exec1-record-says-fixed
+    phase: 1
+    state: fixed
+    review_scope: in
+    title: A checker's new finding, or one no round named, could be recorded fixed without a check
+    body: |
+      Only an answer `open` was compared with the record. In a review that went through a fix check, every
+      finding of its grammar journaled since it opened now needs a checker's last answer `fixed`
+      (fix_check.unchecked_fixes). A review without a fix check is judged as before.
+  - kind: finding
+    id: exec1-void-replaced
+    phase: 1
+    state: fixed
+    review_scope: in
+    title: A voided round could be replaced by moving the code once more
+    body: |
+      `fr run fix-check` treated a round whose checker named an unrelated change as unanswered. It now
+      refuses with the void. The one cure short of a reissue is the same checker correcting its own block,
+      because fr takes each agent's last answer; that is also the way out when two checkers differ.
+  - kind: finding
+    id: exec1-debug-closeout
+    phase: 1
+    state: fixed
+    review_scope: in
+    title: The quiet close-out never read a debug journal, so a marked finding there would not be filed
+    body: |
+      It did not matter while `deliver` had every such finding filed first. closeout._read_feature now reads
+      the debug journal a planless run names, beside the spec and plan journals.
+  - kind: decision
+    id: exec1-limit-module
+    phase: 1
+    title: The limit lives in run/review_limit.py, the count in run/fix_check.py
+    body: |
+      fix_check.py was near its thousand lines. rounds_used and MAX_ROUNDS stay there; the question, the
+      permission for one more round and the marking are the sibling. Three callers: open_round,
+      tickets.Decision.issue (so every way `advance` issues a review passes it) and the record engine.
+  - kind: decision
+    id: exec1-budget
+    phase: 1
+    title: An allowed round raises the limit by one, and is recorded where it was used
+    body: |
+      The round's fix-check transition, or the new ticket's `extra_round`, keeps the request id and what was
+      allowed (`One more round`, or `unread` where fr could not read the session). grants() collects them over
+      the unit's attempts since its last completed one, so abandoning neither resets nor doubles them. After
+      an unread round the operator, once readable, is still offered both options: that is the first time he
+      is really asked.
+  - kind: decision
+    id: exec1-settled-at-issue
+    phase: 1
+    title: A check that was answered before its review was abandoned still counts
+    body: |
+      A round is settled when the next one opens or the review resolves, so abandoning right after an answer
+      lost its count. Decision.issue now reads such a round and writes its `fix-checked` into the closed
+      attempt, in the write that issues the next review. rounds_used counts a failed attempt like an
+      abandoned one.
+  - kind: decision
+    id: exec1-request-binding
+    phase: 1
+    title: The request id is a digest of the run, the unit, the checked commit and the open findings
+    body: |
+      It is the same at `fix-check`, `advance` and `resolve`, so one answer serves whichever command is run
+      again. The request is kept in the git dir under its kind `review-rounds`, never committed. Its answer is
+      the newest one that names it (ask.newest_choice, now also what run/leftovers.py reads). Answers fr
+      cannot pair with their question count as an unreadable session; a moved session store is refused.
+  - kind: decision
+    id: exec1-marking
+    phase: 1
+    title: Marking happens inside the review's own step record, and its decision id is reserved
+    body: |
+      The record engine adds the decision (id = the request id, one `- <finding>` line each) and an
+      out-of-scope record per finding, answered by the operator, before anything lands on disk; a refusal
+      restores all of it. A resolve by flags at the limit asks too, then points to --record. No journal verb
+      or record may write an id starting `review-rounds-`. journal.model.known_open_defects is the one
+      reader: `deliver` skips those findings, and the PR body lists them under `## Known open defects`, ahead
+      of the findings and never cut for size.
+  - kind: decision
+    id: exec1-seal-without-stamp
+    phase: 1
+    title: A ticket's seal is computed as if the cursor were version 14
+    body: |
+      Confirmed from the earlier attempt. The seal covered the version stamp, so the stamp-only hop to 15 would
+      have broken every review held across the upgrade. Tested end to end for a phase and a debug review.
+  - kind: decision
+    id: exec1-round-by-tree
+    phase: 1
+    title: Two rounds are the same when their code tree is
+    body: |
+      Confirmed from the earlier attempt. fr's own commits move HEAD but no code, so a reprint compares trees.
+  - kind: decision
+    id: exec1-every-answer
+    phase: 1
+    title: Checks of a reviewer's return read every answer it gave, not only the last
+    body: |
+      Confirmed from the earlier attempt. A reviewer resumed to check a fix answers twice, and its findings are
+      in the first answer. fix_check.returned_findings also reads the sessions the review and its rounds were
+      opened in, so a run handed to another session can still open a round.
+  - kind: discovery
+    id: exec1-readers-of-the-ticket-code
+    phase: 1
+    title: Which readers of a ticket's code follow the checked commit
+    body: |
+      Checked commit: Ticket.product_changed (so input drift, check_supersession and boundary.prepare),
+      followup.reviewed_product (so the ops gate's review_covers), followup.pinned, triage/cursor._proven_heads.
+      As issued: the projected product_head and code_tree of tickets.decide, the publication ancestry check,
+      followup.delivered, tester/pre.py and the deliver ticket in triage/cursor, which has no rounds.
+  - kind: discovery
+    id: exec1-resume-per-harness
+    phase: 1
+    title: A resume is readable on Claude Code and omp only
+    body: |
+      observed.RESUME_READABLE names the two, each tied by a test to a captured resume. OpenCode records a
+      resume as another dispatch of the same child and has no capture, so it offers fresh checkers only.
+  - kind: discovery
+    id: exec1-acceptance-levels
+    phase: 1
+    title: The levels the five acceptance rows can take (this step may not write them)
+    body: |
+      - review-fix-check-resolves: unit tests/unit/test_fix_check_round.py; scenario
+        tests/integration/test_scenarios.py#test_review_fix_check
+      - review-unrelated-change-voids: unit tests/unit/test_fix_check_round.py, tests/unit/test_who_counts.py;
+        scenario #test_review_fix_check_refused
+      - review-rounds-end-with-the-operator: unit tests/unit/test_review_limit.py,
+        tests/unit/test_closeout_planless_post.py; scenario #test_review_rounds_limit
+      - review-who-counts-before-dispatch: unit tests/unit/test_who_counts.py, tests/unit/test_agent_answers.py;
+        scenario #test_review_resumed_reviewer
+      - review-upgrade-keeps-runs: unit tests/unit/test_fix_check.py, tests/unit/test_fix_check_round.py;
+        scenario #test_review_upgrade_in_flight
+  - kind: discovery
+    id: exec1-for-phase-2
+    phase: 1
+    title: What phase 2 builds on
+    body: |
+      - review_limit.open_findings takes the findings of the newest attempt that returned any, plus what the
+        journal holds open. Once abandoning keeps findings in the journal (R15), those arrive by the second way;
+        a linked pair (same-as) must then count once there, in known_open_defects and in ends_of.
+      - before_issue already reads the abandoned attempt's returns at the next issue; R15's writer wants the
+        same returned_findings and answers_of, at the abandon itself.
+      - fix_check.next_ids counts this attempt and the journal only, and the phase review's brief still says
+        "k from 1" (R14).
+      - The refusal of closed_findings_witness still tells the driver to resolve an open finding as fixed, and
+        the skills say nothing of fix checks or the limit yet (R17).
+      - tests/unit/review_flows.py and tests/scenarios/_sessions.sh hold a review of each kind with its session.
 resolves: []
 evidence: {}
