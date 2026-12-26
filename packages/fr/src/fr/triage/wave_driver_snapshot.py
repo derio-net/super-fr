@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Mapping
-from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -67,7 +66,7 @@ from fr.triage.dedupe import candidates
 from fr.triage.errors import TriageError
 from fr.triage.gated_merged import gated_reads
 from fr.triage.intake import rejected_by_batch
-from fr.triage.ledger import LedgerRead, gated_rows_at
+from fr.triage.ledger import LedgerRead, gated_rows_at, read_into
 from fr.triage.model import Batch, CancelEvent, Facts, Judgements, PullRequest
 from fr.triage.operator_entries import lineage_reads, operator_reads
 from fr.triage.queue_requests import reader_repos
@@ -470,22 +469,8 @@ class SnapshotMixin(DriverState):
             pr = batch_pr(batch, facts)
             assert pr is not None  # `fact_ledgers` gave it a ledger
             read = self._gated_rows(facts, judgements, pr, recorded_branch(batch), batch.id)
-            if isinstance(read, Unknown):
-                ledgers[batch.id] = replace(ledger, unknown=read.why)
-            elif read is not None:
-                ledgers[batch.id] = replace(
-                    ledger,
-                    rows=read.rows,
-                    run_gate=read.run_gate,
-                    run_gate_inherited=read.run_gate_inherited,
-                    ops_promoted=read.ops_promoted,
-                    promoted=read.promoted,
-                    promotion_unknown=read.promotion_unknown,
-                    run=read.run,
-                    envs=read.envs,
-                    blockers=read.blockers,
-                    blockers_unknown=read.blockers_unknown,
-                )
+            if read is not None:
+                ledgers[batch.id] = read_into(ledger, read)
         return ledgers
 
     def _gated_rows(

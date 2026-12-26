@@ -15,7 +15,7 @@ from fr.triage.baseline import Unknown
 from fr.triage.batch_drive_types import Action, LooseLedger
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.ledger import LedgerRead, gated_rows_at
+from fr.triage.ledger import LedgerRead, gated_rows_at, read_into
 from fr.triage.model import Facts, Judgements
 
 if TYPE_CHECKING:
@@ -103,23 +103,7 @@ def loose_ledgers(
         if read is None:
             out.append(loose)
             continue
-        if isinstance(read, Unknown):
-            out.append(replace(loose, ledger=replace(loose.ledger, unknown=read.why)))
-            continue
-        ledger = replace(
-            loose.ledger,
-            rows=read.rows,
-            run_gate=read.run_gate,
-            run_gate_inherited=read.run_gate_inherited,
-            ops_promoted=read.ops_promoted,
-            promoted=read.promoted,
-            promotion_unknown=read.promotion_unknown,
-            run=read.run,
-            envs=read.envs,
-            blockers=read.blockers,
-            blockers_unknown=read.blockers_unknown,
-        )
-        out.append(replace(loose, ledger=ledger))
+        out.append(replace(loose, ledger=read_into(loose.ledger, read)))
     return tuple(out)
 
 

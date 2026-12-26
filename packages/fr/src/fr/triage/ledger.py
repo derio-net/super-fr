@@ -38,9 +38,9 @@ from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
 from fr.run.cursors import check_cursor_run
-from fr.triage.baseline import Baseline
+from fr.triage.baseline import Baseline, Unknown
 from fr.triage.batch_drive import find_run
-from fr.triage.batch_drive_types import GatedRow
+from fr.triage.batch_drive_types import GatedRow, GateLedger
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.runview import commit_for, triage_errors, view_of
@@ -100,6 +100,27 @@ class LedgerRead:
 
 
 NO_RUN = LedgerRead((), "none", False, envs=None)
+
+
+def read_into(ledger: GateLedger, read: LedgerRead | Unknown) -> GateLedger:
+    """*ledger* with what *read* says of its PR's gates: the rows and what holds them, or why
+    the commit the PR landed with cannot be told (spec 2026-12-batch-landing-evidence R6). The
+    one copy both routes of the driver make."""
+    if isinstance(read, Unknown):
+        return replace(ledger, unknown=read.why)
+    return replace(
+        ledger,
+        rows=read.rows,
+        run_gate=read.run_gate,
+        run_gate_inherited=read.run_gate_inherited,
+        ops_promoted=read.ops_promoted,
+        promoted=read.promoted,
+        promotion_unknown=read.promotion_unknown,
+        run=read.run,
+        envs=read.envs,
+        blockers=read.blockers,
+        blockers_unknown=read.blockers_unknown,
+    )
 
 
 def _within(path: str, kinds: tuple[str, ...], what: str) -> str:
