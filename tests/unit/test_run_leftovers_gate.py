@@ -789,7 +789,7 @@ def test_unaccounted_asks_no_filing_for_a_leftover(
 def test_the_pr_bodys_out_of_scope_section_holds_no_leftover(tmp_path: Path) -> None:
     from fr.record.pr_body import _findings
 
-    inside, outside = _findings(tmp_path, _run_state(_three_journals(tmp_path)))  # type: ignore[arg-type]
+    inside, outside, _defects = _findings(tmp_path, _run_state(_three_journals(tmp_path)))  # type: ignore[arg-type]
     assert any("`p1-r1`" in line for line in outside)
     for fid in ("note-spec", "note-plan", "note-debug"):
         assert not any(f"`{fid}`" in line for line in outside)

@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.own_artifacts
 
 ROOT = Path(__file__).resolve().parents[2]
-KNOWN_NON_SCRIPTS = {"_fr_branch_says.py"}
+KNOWN_NON_SCRIPTS = {"_fr_branch_says.py", "_sessions.py"}
 
 
 def _tracked(prefix: str) -> list[str]:

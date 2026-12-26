@@ -252,7 +252,7 @@ def test_the_pr_body_lists_the_debug_journals_findings(tmp_path: Path) -> None:
     from fr.record.pr_body import _findings
 
     _finding_journal(tmp_path)
-    inside, outside = _findings(tmp_path, _debug_state({"debug": JOURNAL_REL}))  # type: ignore[arg-type]
+    inside, outside, _defects = _findings(tmp_path, _debug_state({"debug": JOURNAL_REL}))  # type: ignore[arg-type]
     assert any("`d-r1`" in line and "(debug" in line for line in inside)
     assert any("`d-r2`" in line for line in outside)
 

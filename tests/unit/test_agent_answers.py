@@ -20,6 +20,8 @@ from fr.run import observed
 from tests.unit.opencode_fixture import DB
 from tests.unit.opencode_v2 import to_v2
 
+pytestmark = pytest.mark.own_artifacts
+
 ROOT = Path(__file__).resolve().parents[2]
 OMP = ROOT / "tests" / "fixtures" / "omp" / "resume"
 CLAUDE = ROOT / "tests" / "fixtures" / "transcripts" / "claude-code-resume"
