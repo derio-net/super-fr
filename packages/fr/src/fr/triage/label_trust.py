@@ -218,6 +218,12 @@ def self_trusted(reader: TrustReader) -> Trust:
     return login if isinstance(login, Unread) else author_trusted(reader, login)
 
 
+def own_approves(reader: TrustReader) -> bool:
+    """Whether the login fr acts as is on the repo's `approvers:` list itself."""
+    login = reader.own_login()
+    return isinstance(login, str) and matches(login, None, reader.approvers or ())
+
+
 def label_trusted(reader: TrustReader, number: int, label: str) -> Trust:
     """Whether the account that most recently added *label* to PR #*number* holds write
     permission (R1); `Unread` when no event added it or a read failed (R3)."""

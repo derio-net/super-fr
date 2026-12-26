@@ -329,6 +329,7 @@ def _preapprove(
         Trusted,
         Uncounted,
         approval_adder,
+        own_approves,
         preapproval,
         self_trusted,
     )
@@ -416,9 +417,9 @@ def _preapprove(
     ensure_approval_label(client, repo, driver.ports.say, seen=ensured, listed=listed)
     command = " ".join(["fr", "triage", "queue", "remove", "--pr", str(n),
                         *getattr(driver, "scope_args", ())])  # fmt: skip
-    own_listed = matches(mine.login, None, trust.approvers or ())
     client.comment_pr(repo, n, preapproval_comment(
-        head, patch_id, by, command, listed=listed, own_listed=own_listed, replaced=replaces,
+        head, patch_id, by, command, listed=listed, own_listed=own_approves(trust),
+        replaced=replaces,
     ))  # fmt: skip
     record(head, patch_id)
     label = frozenset({APPROVED_FR.name})
