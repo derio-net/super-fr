@@ -115,3 +115,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r4-resolved · finding [fixed] · resolves d-r4: An unreadable local default branch reads as absent
 
 8c58512e28: the ref file is looked for before a branch counts as absent.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-26T17:59:58+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: A self-hosted GitLab repo with a real .gitlab-ci.yml reads as ci none
+
+0016b1faab: on an unknown host with no declared ci, a CI file of any forge is CI.
