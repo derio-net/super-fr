@@ -338,6 +338,46 @@ def test_without_a_readable_session_one_round_goes_ahead_once_and_nothing_is_mar
     assert known_open_defects(flow.journal()) == [flow.first]
 
 
+# --- the count belongs to the unit --------------------------------------------------------------
+
+
+def test_a_debug_restart_keeps_the_rounds_and_the_grant(
+    tmp_path: Path, monkeypatch, one_round
+) -> None:
+    flow = _held("debug", tmp_path, monkeypatch)
+    flow.review()
+    flow.checked(1)
+    commit(flow.repo, {"src/fix.py": "fix = 2\n"})
+    flow.abandon()
+    rid = request_of(_refused(flow, lambda: _advance(flow), flow.first))
+    flow.restart_debug()
+    said = _refused(flow, lambda: _advance(flow), flow.first, "took its 1 rounds")
+    assert request_of(said) == rid
+    flow.answer(said, MORE)
+    out = _advance(flow)
+    assert out.exit_code == 0, out.output
+    state = load_run_state(flow.repo, flow.run)
+    assert rounds_used(state, "review", flow.key) == 2  # the check, and this whole review
+    flow.abandon()
+    commit(flow.repo, {"src/fix.py": "fix = 3\n"})
+    flow.restart_debug()
+    _refused(flow, lambda: _advance(flow), "is used")
+
+
+def test_a_reshape_that_keeps_the_steps_counts_a_round_once(tmp_path: Path, monkeypatch) -> None:
+    from fr.run.model import ShapeHistory
+
+    flow = _held("phase", tmp_path, monkeypatch)
+    commit(flow.repo, {"src/fix.py": "1\n"})
+    out = _advance(flow, "--redispatch")
+    assert out.exit_code == 0, out.output
+    state = load_run_state(flow.repo, flow.run)
+    before = ShapeHistory(workflow=state.workflow, cursor=state.cursor, steps=state.steps)
+    kept = state.model_copy(update={"reshape_history": (before,)})
+    assert rounds_used(state, "implement", flow.key) == 1
+    assert rounds_used(kept, "implement", flow.key) == 1
+
+
 # --- unreadable is not empty --------------------------------------------------------------------
 
 

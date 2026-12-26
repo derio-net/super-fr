@@ -84,7 +84,7 @@ def attempts_since_done(state: RunState, owner: str, key: str) -> list[Attempt]:
     step anew; any other reshape keeps them in the step and copies them there, so each is
     taken once, as it was recorded last."""
     found: dict[str, Attempt] = {}
-    for records in (state.steps,):
+    for records in (*(h.steps for h in state.reshape_history or ()), state.steps):
         if (record := records.get(owner)) is not None:
             for a in units.attempts(record, key):
                 found[a.ticket.id if a.ticket else a.dispatched] = a
