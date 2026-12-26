@@ -442,6 +442,44 @@ def _is_async_ack(record: Mapping[str, Any]) -> bool:
     )
 
 
+def answer_events(records: list[dict[str, Any]]) -> list[tuple[Any, _dt.datetime | None, str]]:
+    """A subagent's own file as turns, for `fr.run.observed.answers_after`. A `user` record
+    that is not a tool result sets it to work: the dispatch prompt, a system notification,
+    or the message `SendMessage` resumed it with (captured on Claude Code 2.1.336,
+    `tests/fixtures/transcripts/claude-code-resume/`). An answer is each `HANDBACK_TOOL`
+    call of an agent that reports through it, else each `end_turn` assistant text."""
+    hands_back = any(block.get("name") == HANDBACK_TOOL for _, block in _tool_uses(records))
+    events: list[tuple[Any, _dt.datetime | None, str]] = []
+    for record in records:
+        message = record.get("message")
+        if not isinstance(message, Mapping):
+            continue
+        stamp = parse_timestamp(record.get("timestamp"))
+        content = message.get("content")
+        blocks = [b for b in content if isinstance(b, Mapping)] if isinstance(content, list) else []
+        if record.get("type") == "user":
+            if isinstance(content, str) or not any(b.get("type") == "tool_result" for b in blocks):
+                events.append(("prompt", stamp, ""))
+            continue
+        if record.get("type") != "assistant":
+            continue
+        if hands_back:
+            for block in blocks:
+                tool_input = block.get("input")
+                text = tool_input.get("message") if isinstance(tool_input, Mapping) else None
+                if block.get("name") == HANDBACK_TOOL and isinstance(text, str):
+                    events.append(("answer", stamp, text))
+        elif message.get("stop_reason") == "end_turn":
+            text = "".join(
+                b["text"]
+                for b in blocks
+                if b.get("type") == "text" and isinstance(b.get("text"), str)
+            )
+            if text:
+                events.append(("answer", stamp, text))
+    return events
+
+
 def handback_message(records: list[dict[str, Any]]) -> str | None:
     """The `input.message` of the LAST `HANDBACK_TOOL` call in a subagent's own
     file, or `None` when it made none."""

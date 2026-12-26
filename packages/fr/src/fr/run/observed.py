@@ -18,8 +18,8 @@ import datetime as _dt
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -64,6 +64,52 @@ class ChildDispatch:
     returned: str | None
     """The child's final message as the dispatcher received it; `None` while it
     runs, or when it cannot be read."""
+    first_started: _dt.datetime | None = None
+    """When this session FIRST dispatched the child, whatever `since` was asked: OpenCode
+    records a resume as another dispatch of the same child session, so `started` (the
+    latest) would pass a resumed child as fresh (spec 2026-12-batch-review-convergence
+    R11). `None` where it cannot be read; a reader then takes `started`."""
+
+
+@dataclass(frozen=True)
+class AgentAnswer:
+    """One answer an agent gave: when it gave it (`at`), when the turn that ended in it
+    began (`began`: the message that set it to work, its dispatch prompt or the message
+    that resumed it), and its text."""
+
+    at: _dt.datetime
+    began: _dt.datetime | None
+    text: str
+
+
+TurnEvent = tuple[Literal["prompt", "answer"], _dt.datetime | None, str]
+"""One event of an agent's own transcript: a message that set it to work, or an answer."""
+
+RESUME_READABLE: Mapping[str, str] = {
+    "claude-code": "tests/fixtures/transcripts/claude-code-resume",
+    "omp": "tests/fixtures/omp/resume",
+}
+"""The harnesses on which fr reads what a RESUMED agent answered, each with the captured
+resume that shows how (spec 2026-12-batch-review-convergence R12; a test ties every entry
+to its fixture). Every other harness offers fresh agents only: OpenCode has no captured
+resume, and fr reads no Hermes session at all."""
+
+
+def answers_after(events: Iterable[TurnEvent], since: _dt.datetime) -> list[AgentAnswer]:
+    """The answers at or after `since`, each with the start of its turn: the first message
+    that set the agent to work after its previous answer. The reading of "text after a
+    moment" every backend shares; a turn with no answer yet (an agent still at work)
+    gives none."""
+    found: list[AgentAnswer] = []
+    began: _dt.datetime | None = None
+    for kind, at, text in events:
+        if kind == "prompt":
+            began = at if began is None else began
+            continue
+        if at is not None and at >= since:
+            found.append(AgentAnswer(at, began, text))
+        began = None
+    return found
 
 
 class ObservedSession(Protocol):
@@ -80,6 +126,12 @@ class ObservedSession(Protocol):
     def answered_rounds(self, since: _dt.datetime) -> list[Round] | None: ...
 
     def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None: ...
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """Every answer the child `agent_id` gave at or after `since`, oldest first; `[]`
+        for a child this session never dispatched, `None` when its transcript cannot be
+        read."""
+        ...
 
     def child(self, agent_id: str) -> ObservedSession | Literal[False] | None: ...
 
@@ -163,9 +215,20 @@ class ClaudeCodeSession:
                     agent_type=d.agent_type,
                     started=d.started,
                     returned=handback if handback is not None else results.get(d.tool_use_id),
+                    # One `Agent` call per child: a resume is `SendMessage`, never a dispatch.
+                    first_started=d.started,
                 )
             )
         return found
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        from fr.run.telemetry import _read_records, answer_events, witness_transcript
+
+        found = witness_transcript(self.transcript, agent_id)
+        if found is False:
+            return []
+        records = _read_records(found) if found is not None else None
+        return None if records is None else answers_after(answer_events(records), since)
 
     def child(self, agent_id: str) -> ClaudeCodeSession | Literal[False] | None:
         from fr.run.telemetry import witness_transcript
@@ -441,20 +504,24 @@ class OpenCodeSession:
             return None
         # One child per SESSION (review p2-r1): OpenCode resumes a subagent by
         # reusing its session, so sending a reviewer back is a second dispatch
-        # item for the same child. Keyed by child, the latest dispatch wins.
+        # item for the same child. Keyed by child, the latest dispatch wins, and
+        # the first one, before `since` too, is its `first_started`.
         found: dict[str, ChildDispatch] = {}
+        first: dict[str, _dt.datetime] = {}
         for part in parts:
             child = dispatch_child(part)
             if (
                 part.tool != DISPATCH_TOOL
                 or part.began is None
-                or part.began < since
                 or child is None
                 # Both keys must agree: the item's parent AND the child
                 # session's row.
                 or dispatch_parent(part) != self.session
                 or child not in children
             ):
+                continue
+            first[child] = min(first.get(child, part.began), part.began)
+            if part.began < since:
                 continue
             returned: str | None = None
             if part.status != "running":
@@ -469,7 +536,34 @@ class OpenCodeSession:
                 started=part.began,
                 returned=returned,
             )
-        return list(found.values())
+        return [replace(d, first_started=first[d.agent_id]) for d in found.values()]
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """The child session's answers: an assistant message whose last item is a text.
+        Read, not offered for a resume: no OpenCode resume is captured (`RESUME_READABLE`)."""
+        children = self._children()
+        if children is None:
+            return None
+        if agent_id not in children:
+            return []
+        messages = _messages(self.db, MESSAGES_OF, (agent_id,))
+        if messages is None:
+            return None
+        events: list[TurnEvent] = []
+        for message in messages:
+            at = (
+                _dt.datetime.fromtimestamp(message.created_ms / 1000, tz=_dt.UTC)
+                if message.created_ms is not None
+                else None
+            )
+            items = message.content
+            last = items[-1] if items else {}
+            text = last.get("text")
+            if message.type == "user":
+                events.append(("prompt", at, ""))
+            elif message.type == "assistant" and last.get("type") == "text" and text:
+                events.append(("answer", at, str(text)))
+        return answers_after(events, since)
 
     def child(self, agent_id: str) -> OpenCodeSession | Literal[False] | None:
         children = self._children()
@@ -650,7 +744,14 @@ class OmpSession:
         if file is None:
             return None
         found: list[ChildDispatch] = []
-        for dispatch in file.dispatches():
+        dispatched = file.dispatches()
+        first: dict[str, _dt.datetime] = {}
+        for dispatch in dispatched:
+            if dispatch.started is not None:
+                first[dispatch.child] = min(
+                    first.get(dispatch.child, dispatch.started), dispatch.started
+                )
+        for dispatch in dispatched:
             if dispatch.started is None or dispatch.started < since:
                 continue
             returned: str | None = None
@@ -664,9 +765,22 @@ class OmpSession:
                     agent_type=dispatch.agent,
                     started=dispatch.started,
                     returned=returned,
+                    first_started=first.get(dispatch.child),
                 )
             )
         return found
+
+    def answers(self, agent_id: str, since: _dt.datetime) -> list[AgentAnswer] | None:
+        """The child's own file, turn by turn (`omp_store.OmpFile.answer_events`): a resume
+        is a `custom_message` in it (captured on omp 19.8.14), never a second `task`."""
+        file = self._file()
+        if file is None:
+            return None
+        if all(d.child != agent_id for d in file.dispatches()):
+            return []
+        path = file.child_file(agent_id)
+        loaded = omp.load(path) if path is not None else None
+        return None if loaded is None else answers_after(loaded.answer_events(), since)
 
     def child(self, agent_id: str) -> OmpSession | Literal[False] | None:
         file = self._file()
