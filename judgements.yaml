@@ -14,6 +14,51 @@ tiers:
   title: Improve or investigate
   description: Friction, observability, compatibility, or work needing new live evidence.
 issues:
+  "super-fr#2250":
+    tier: 4
+    theme: triage-queue
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "Under quiet the merge queue ignores a repository's no-CI setting on the configuration branch and waits for checks that never come."
+    note: "Wave 38, driver-truth-leftovers."
+  "super-fr#2253":
+    tier: 2
+    theme: settings
+    cx: S
+    severity: high
+    kind: defect
+    verified: true
+    detail: "A slow git call while settings are read gives the defaults, so for one pass the driver may push in a repository set to ask first."
+    note: "Wave 38, driver-truth-leftovers. The first one to fix in that batch."
+  "super-fr#2254":
+    tier: 4
+    theme: triage-drive
+    cx: M
+    severity: low
+    kind: defect
+    verified: false
+    detail: "Thirteen small driver leftovers: a failure's cause lost or repeated, and outdated text."
+    note: "Wave 38, driver-truth-leftovers."
+  "super-fr#2258":
+    tier: 4
+    theme: gates
+    cx: XS
+    severity: low
+    kind: defect
+    verified: true
+    detail: "No command test checks that the gate backfill writes no comment when comments are switched off."
+    note: "Wave 38, driver-truth-leftovers."
+  "super-fr#2259":
+    tier: 3
+    theme: harness
+    cx: S
+    severity: med
+    kind: defect
+    verified: true
+    detail: "On omp, reviewers started together in one call are not recognised, so a real review is refused as never dispatched."
+    note: "Wave 38, session-evidence."
   "super-fr#2237":
     tier: 4
     theme: isolation
@@ -50653,6 +50698,31 @@ batches:
     keys:
     - super-fr#2237
     - super-fr#2243
+- id: session-evidence
+  title: fr accepts only evidence it can trust from a session
+  ids:
+  - super-fr#2040
+  - super-fr#1768
+  - super-fr#1908
+  - super-fr#1574
+  - super-fr#2259
+  rationale: 'PR 1 of the plan. Refuse a moved transcript store (FR_TRANSCRIPT_ROOT, FR_OPENCODE_DB, FR_OMP_SESSIONS_DIR)
+    when an operator answer is checked; tests pass the store as an argument. State in the docs that observed
+    evidence catches a careless agent, not a hostile one. #1574: a tests log must show a finished, passing
+    run. #2259: recognise several reviewers sent in one omp call, each by its own id. The design is decided:
+    read the operator decisions of 2026-12-22 in the last comments of each issue and in ~/.cache/fr/bug-plan-2026-12-22/approval-decisions.md,
+    and do not reopen them. Its line numbers are from v11.1.0, so confirm each defect on main first; one
+    that is gone gets evidence, not code. Fix small findings in this PR instead of filing them. Ask the
+    operator only for a real product decision, in one round, after the finding is on record. pytest -n
+    4 at most, one run at a time; CI is the suite evidence. New sessions on Opus only. Change no login,
+    token, role or ruleset. Leave the PR draft; never approve or merge.'
+  order: 1
+  wave: 38
+  bump: minor
+  launch:
+    runner: herdr-core
+    harness: omp
+    model: anthropic/claude-opus-5-6
 features:
 - rank: 7
   title: "Deliver on GitLab end to end"
