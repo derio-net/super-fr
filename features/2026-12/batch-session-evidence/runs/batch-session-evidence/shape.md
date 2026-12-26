@@ -23,8 +23,8 @@ answered_rounds_since(env, since, store=None)      # fr/run/telemetry.py
     run/omp_store.py             # sessions_dir and find_session_file, given a store
     journal/operator.py          # which claims bind, and the way forward for each case
     journal/leftovers.py
-+     exit_record_id             # decision ids only fr itself writes
-    journal/model.py
++     exit_record_id             # ids only fr itself writes
+    journal/model.py             # indents a pasted journal header, so it stays text
 +     runs_own_finding           # one rule for a leftover and for what a refusal advises
     run/leftovers.py            # a refused choice prints a command with a free id
     record/apply.py              # refuses, or notes an unverified decision
