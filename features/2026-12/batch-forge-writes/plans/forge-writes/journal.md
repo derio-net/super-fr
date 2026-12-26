@@ -766,3 +766,13 @@ The operator: file a follow-up issue, leave this PR as it is.
 ### fw-lens-t29-resolved-2 · finding [out-of-scope] · resolves fw-lens-t29: No command test checks that gate backfill --yes obeys forge.comments: off
 
 The operator's standing answer (fw-later-out-findings), not a question of its own: a later lens finding outside this change goes to a follow-up issue.
+
+<!-- fr:journal kind=finding scope=plan id=fw-lens-t29-resolved-3 created=2026-12-26T06:51:34+00:00 state=open resolves=fw-lens-t29 tracked_by=https://github.com/derio-net/super-fr/issues/2258 -->
+### fw-lens-t29-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2258] · resolves fw-lens-t29: No command test checks that gate backfill --yes obeys forge.comments: off
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2258.
+
+<!-- fr:journal kind=finding scope=plan id=fw-omp-batch-dispatch-resolved-3 created=2026-12-26T06:51:34+00:00 state=open resolves=fw-omp-batch-dispatch tracked_by=https://github.com/derio-net/super-fr/issues/2259 -->
+### fw-omp-batch-dispatch-resolved-3 · finding [deferred → https://github.com/derio-net/super-fr/issues/2259] · resolves fw-omp-batch-dispatch: On omp fr sees only a reviewer dispatched alone: a task call with several tasks prints another line than _SPAWNED in run/omp_store.py reads, so their review is refused as never dispatched
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2259.
