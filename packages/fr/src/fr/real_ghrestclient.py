@@ -999,10 +999,15 @@ class RealGhRestClient:
         names = {str(lb.get("name") or "") for lb in raw if isinstance(lb, dict)}
         return sorted(n for n in names if n and n.startswith(prefix))
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         """The `issues` route filtered to merged pulls, in `fr.gh.PR_LIST_FIELDS` plus
-        `labels`. The route carries no head ref or closing references, so those read empty."""
+        `labels`. The route carries no head ref or closing references, so those read empty.
+        With *by_update*, newest update first, each with its `updatedAt`."""
         route = f"repos/{repo}/issues?state=closed&labels={urllib.parse.quote(label, safe='')}"
+        if by_update:
+            route += "&sort=updated&direction=desc"
         raw = self._paged(
             route,
             limit=limit,
@@ -1022,6 +1027,7 @@ class RealGhRestClient:
                 "author": _author(i.get("user")),
                 "isCrossRepository": False,
                 "labels": [{"name": lb.get("name") or ""} for lb in i.get("labels") or []],
+                **({"updatedAt": i.get("updated_at")} if by_update else {}),
             }
             for i in raw
         ]

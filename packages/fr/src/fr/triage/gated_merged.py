@@ -15,7 +15,7 @@ A post-merge pass counts only by `fr.triage.ops_pre_pass.vouched_passes` (review
 2026-12-batch-only-operator-approves R7): the caller's `vouch` reads that, for a PR inside the
 window carrying a pass label and for no other (bounded forge reads). A pass that does not count
 holds its gate, also when its hold label is gone; a failed read, or no reader, leaves the repo
-unread with its reason. `collect` lists the merged PRs that carry a pass label newest first
+unread with its reason. `collect` lists the merged PRs that carry a pass label newest update first
 (`facts.passed_prs`); where such a list returned its limit before it reached the last final
 (`facts.passed_cut`), a PR in the window may be missing from it, so the repo is unread.
 

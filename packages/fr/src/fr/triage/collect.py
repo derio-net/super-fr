@@ -120,7 +120,7 @@ class Forge(Protocol):
     def list_prs(self, *, repo: str, state: str, limit: int) -> list[dict[str, Any]]: ...
     def list_open_prs(self, *, repo: str, limit: int) -> list[dict[str, Any]]: ...
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]: ...
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]: ...
@@ -226,10 +226,10 @@ class ClientForge:
             return self._client.list_open_prs(repo, limit)
 
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]:
         with _forge_errors():
-            return self._client.list_merged_prs_by_label(repo, label, limit)
+            return self._client.list_merged_prs_by_label(repo, label, limit, by_update=by_update)
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
         with _forge_errors():
@@ -1285,9 +1285,11 @@ def _gated_prs(
     label, a PR holding both kept once, only those `release_holds` says hold a final; apart,
     those that carry a post-merge pass label and hold nothing by their labels (review t8-a2,
     only-operator-approves R8: the waiting list holds one again when its pass does not
-    count), from the same reads and one read per pass label, newest first; and the creation
-    time a pass-label read that returned its limit reached back to (the latest of them,
-    `unknown` when a record has none), None when none did. A hold read that returns its
+    count), from the same reads and one read per pass label, newest update first; and the
+    update time a pass-label read that returned its limit reached back to (the latest of them,
+    `unknown` when a record has none), None when none did. A PR merged after a time was updated
+    after it, so a cut list holds every such PR exactly when it reached back to that time.
+    A hold read that returns its
     limit is a truncation; a failed read (or a backend without it) is recorded as unread,
     never fatal and never an empty answer."""
     found: dict[int, PullRequest] = {}
@@ -1310,11 +1312,12 @@ def _gated_prs(
             if len(raw) == limit:
                 warnings.append(Truncation(source="gated-prs", target=repo, limit=limit))
             keep(raw)
-        for label in passes:
-            raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit)
-            listed = keep(raw)
+        for label in passes:  # newest update first: a PR merged later was updated later
+            raw = forge.list_merged_prs_by_label(repo=repo, label=label, limit=limit,
+                                                 by_update=True)  # fmt: skip
+            keep(raw)
             if len(raw) == limit:
-                times = [pr.created_at or "" for pr in listed]
+                times = [str(r.get("updatedAt") or "") for r in raw]
                 cuts.append(min(times) if all(times) else UNKNOWN_CUT)
     except ForgeError as exc:
         cause = exc.__cause__
@@ -1326,7 +1329,7 @@ def _gated_prs(
 
 
 UNKNOWN_CUT = "unknown"
-"""`Facts.passed_cut` for a pass-label read at its limit with a record of no creation time."""
+"""`Facts.passed_cut` for a pass-label read at its limit with a record of no update time."""
 
 
 def _ledger_reads(

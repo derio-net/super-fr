@@ -492,7 +492,9 @@ class FakeGhClient(TrustAnswers):
         names = {lb["name"] for p in self.merged_prs.get(repo, []) for lb in p.get("labels", [])}
         return sorted(n for n in names if n.startswith(prefix))
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         self.calls.append(
             ("list_merged_prs_by_label", {"repo": repo, "label": label, "limit": limit})
         )

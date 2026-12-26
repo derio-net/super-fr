@@ -735,9 +735,12 @@ class GhClient(Protocol):
         2026-11-29-tester-gate-walker R5). glab and tea raise `UnsupportedForgeOperation`."""
         ...
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         """The MERGED PRs of *repo* carrying *label*: `fr.gh.PR_LIST_FIELDS` plus `labels`
-        (spec 2026-11-01-gate-backfill §I). glab and tea raise `UnsupportedForgeOperation`."""
+        (spec 2026-11-01-gate-backfill §I); with *by_update*, newest update first, each with
+        its `updatedAt`. glab and tea raise `UnsupportedForgeOperation`."""
         ...
 
     def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:
@@ -991,7 +994,9 @@ class UnsupportedBatchOps:
     def list_label_names(self, repo: str, prefix: str) -> list[str]:
         raise self._unsupported("list_label_names")
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         raise self._unsupported("list_merged_prs_by_label")
 
     def read_file_at_ref(self, repo: str, path: str, ref: str) -> str:

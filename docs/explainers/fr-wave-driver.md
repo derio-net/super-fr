@@ -411,7 +411,8 @@ without `--yes`, read every repo. In order, a pass that is not quiet:
     by such an account is on the pull request, as for a release
     ([what a pass label needs](fr-exit-gates.md#what-a-pass-label-needs)). Otherwise the gate
     still holds, also when its `gate:<g>` label is gone. So `collect` also lists the merged pull
-    requests that carry a pass label, newest first. When that list returns its limit before it
+    requests that carry a pass label, the last updated first. A pull request merged after the
+    last final release was updated after it too. When that list returns its limit before it
     reaches the last final release, or fr cannot check a pass, no gated pull request joins, and
     the line says why. A batch whose pass label does not count is not closed out, and a batch
     that waits for it keeps waiting. The board reads the same release and pass labels for the repo of the

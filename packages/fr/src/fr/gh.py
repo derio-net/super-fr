@@ -733,17 +733,22 @@ def list_open_prs(*, repo: str, limit: int) -> list[dict[str, object]]:
     return json.loads(out) if out else []
 
 
-def list_merged_prs_by_label(*, repo: str, label: str, limit: int) -> list[dict[str, object]]:
-    """The MERGED PRs of *repo* carrying *label*: `PR_LIST_FIELDS` plus `labels`."""
+def list_merged_prs_by_label(
+    *, repo: str, label: str, limit: int, by_update: bool = False
+) -> list[dict[str, object]]:
+    """The MERGED PRs of *repo* carrying *label*: `PR_LIST_FIELDS` plus `labels`. With
+    *by_update*, newest update first and with `updatedAt`, so a list cut at *limit* says how
+    far back it reached."""
     import json
 
     if (rest := _rest()) is not None:
-        return _records(rest.list_merged_prs_by_label(repo, label, limit))
+        return _records(rest.list_merged_prs_by_label(repo, label, limit, by_update=by_update))
+    order = ("--search", "sort:updated-desc") if by_update else ()
     out = _run_gh(
         [
             *("pr", "list", "--repo", repo, "--state", "merged"),
-            *("--label", label, "--limit", str(limit)),
-            *("--json", PR_LIST_FIELDS + ",labels"),
+            *("--label", label, *order, "--limit", str(limit)),
+            *("--json", PR_LIST_FIELDS + ",labels" + (",updatedAt" if by_update else "")),
         ]
     )
     return json.loads(out) if out else []

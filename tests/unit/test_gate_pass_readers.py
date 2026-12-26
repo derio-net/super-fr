@@ -145,25 +145,32 @@ def test_known_settled_labels_read_a_swapped_or_unjudged_pass_again() -> None:
 
 
 class LabelForge:
-    """`collect`'s gate-labelled merged PR lists, newest first, cut at *limit*."""
+    """`collect`'s gate-labelled merged PR lists, cut at *limit*: a hold label's as given, a
+    pass label's newest update first, as the forge sorts it when asked (`by_update`)."""
 
     def __init__(self, by_label: dict[str, list[dict[str, Any]]]) -> None:
         self.by_label = by_label
+        self.ordered: list[str] = []
 
     def list_label_names(self, *, repo: str, prefix: str) -> list[str]:
         return ["gate:tester", "gate:tester-passed", "gate:ops-post@prod-passed", "gate:ops-pre"]
 
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]:
-        return self.by_label.get(label, [])[:limit]
+        records = self.by_label.get(label, [])
+        if by_update:
+            self.ordered.append(label)
+            records = sorted(records, key=lambda r: r["updatedAt"], reverse=True)
+        return records[:limit]
 
 
-def _record(number: int, labels: list[str], created: str) -> dict[str, Any]:
+def _record(number: int, labels: list[str], created: str, updated: str = "") -> dict[str, Any]:
     return {"number": number, "title": "t", "state": "MERGED", "isDraft": False,
-            "createdAt": created, "mergedAt": created, "url": "", "headRefName": "",
+            "createdAt": created, "mergedAt": updated or created, "url": "", "headRefName": "",
             "closingIssuesReferences": [], "author": {"login": "op"},
-            "isCrossRepository": False, "labels": [{"name": n} for n in labels]}  # fmt: skip
+            "isCrossRepository": False, "labels": [{"name": n} for n in labels],
+            "updatedAt": updated or created}  # fmt: skip
 
 
 def test_collect_lists_a_pr_by_its_pass_label_and_says_how_far_back_a_cut_list_reached() -> None:
@@ -175,6 +182,30 @@ def test_collect_lists_a_pr_by_its_pass_label_and_says_how_far_back_a_cut_list_r
     assert [p.number for p in passed] == [2, 3]
     _, _, _, cut = _gated_prs(forge, REPO, 2, warnings)  # type: ignore[arg-type]
     assert cut == "2026-10-02T00:00:00Z" and warnings == []
+    assert set(forge.ordered) == {"gate:tester-passed", "gate:ops-post@prod-passed"}
+
+
+def test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed() -> None:
+    """A creation-ordered cut would stop at #1 (created before the final, so "reached") and
+    miss #3, opened before the final too but merged after it and created later than #1. Cut
+    by last update, the list stops short of the final, so the repo is unread."""
+    swapped = [
+        _record(1, ["gate:tester-passed"], "2026-09-01T00:00:00Z", "2026-10-06T00:00:00Z"),
+        _record(2, ["gate:tester-passed"], "2026-10-04T00:00:00Z", "2026-10-05T00:00:00Z"),
+        _record(3, ["gate:tester-passed"], "2026-09-15T00:00:00Z", "2026-10-03T00:00:00Z"),
+    ]
+    forge = LabelForge({"gate:tester-passed": swapped})
+    _, _, passed, cut = _gated_prs(forge, REPO, 2, [])  # type: ignore[arg-type]
+    assert [p.number for p in passed] == [1, 2] and cut == "2026-10-05T00:00:00Z"
+
+    def vouch(repo: str, number: int, labels: Any) -> tuple[str, ...]:
+        return ()
+
+    window = {REPO: "2026-10-02T00:00:00+00:00"}  # the last final, before #3 merged
+    _, unread = gated_reads(_waiting_facts(passed_cut={REPO: cut}), [], since=window, vouch=vouch)
+    assert unread == {REPO: PASSED_CUT}
+    _, _, passed, cut = _gated_prs(forge, REPO, 3, [])  # type: ignore[arg-type]
+    assert 3 in [p.number for p in passed] and cut == "2026-10-03T00:00:00Z"
 
 
 # -- the waiting list ---------------------------------------------------------------------------

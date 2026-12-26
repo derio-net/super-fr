@@ -86,3 +86,42 @@ def test_client_forge_maps_the_failure_to_a_forge_error() -> None:
     forge = ClientForge(client_for_backend("gitlab"))  # type: ignore[arg-type]
     with pytest.raises(ForgeError, match="list_merged_prs_by_label"):
         forge.list_merged_prs_by_label(repo=REPO, label="gate:tester", limit=5)
+
+
+def test_the_cli_path_lists_by_last_update_newest_first_when_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """only-operator-approves R8: a pass-label list is cut by last update, so a PR merged after
+    the last final (updated after it) is in it unless the list stops before that time."""
+    seen: list[list[str]] = []
+
+    def fake(args: list[str]) -> str:
+        seen.append(args)
+        return json.dumps([{"number": 3, "updatedAt": "2026-10-02T00:00:00Z"}])
+
+    monkeypatch.setattr(gh, "_run_gh", fake)
+    got = gh.list_merged_prs_by_label(repo=REPO, label="gate:tester-passed", limit=40,
+                                      by_update=True)  # fmt: skip
+    assert got == [{"number": 3, "updatedAt": "2026-10-02T00:00:00Z"}]
+    assert seen == [
+        [
+            *("pr", "list", "--repo", REPO, "--state", "merged"),
+            *("--label", "gate:tester-passed", "--search", "sort:updated-desc", "--limit", "40"),
+            *("--json", gh.PR_LIST_FIELDS + ",labels,updatedAt"),
+        ]
+    ]
+
+
+def test_the_rest_path_lists_by_last_update_newest_first_when_asked() -> None:
+    calls: list[list[str]] = []
+
+    def run(argv: list[str]) -> str:
+        calls.append(argv)
+        return json.dumps([{**_issue(1, True, ["gate:tester-passed"]),
+                            "updated_at": "2026-10-03T00:00:00Z"}])  # fmt: skip
+
+    got = RealGhRestClient(run=run).list_merged_prs_by_label(
+        REPO, "gate:tester-passed", 10, by_update=True
+    )
+    assert [p["updatedAt"] for p in got] == ["2026-10-03T00:00:00Z"]
+    assert "sort=updated" in calls[0][1] and "direction=desc" in calls[0][1]

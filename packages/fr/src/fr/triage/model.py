@@ -1030,8 +1030,8 @@ class Facts(_Strict):
     # was swapped for its pass is found): the waiting list holds one again when its pass does
     # not count (`fr.triage.ops_pre_pass.vouched_passes`). No gated card shows them.
     passed_prs: list[PullRequest] = []
-    # OWNER/REPO -> the creation time the newest-first list of merged PRs carrying a pass label
-    # reached back to, where one such list returned its limit (only-operator-approves R8,
+    # OWNER/REPO -> the update time the newest-updated-first list of merged PRs carrying a pass
+    # label reached back to, where one such list returned its limit (only-operator-approves R8,
     # schema 27): the waiting list is unread there unless that is before the last final.
     passed_cut: dict[str, str] = {}
     # Claim markers ignored as untrusted, per issue (2026-11-22-triage-hardening R7, schema 17).

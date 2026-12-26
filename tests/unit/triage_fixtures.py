@@ -249,7 +249,7 @@ class FakeForge:
         return sorted(n for n in names if n.startswith(prefix))
 
     def list_merged_prs_by_label(
-        self, *, repo: str, label: str, limit: int
+        self, *, repo: str, label: str, limit: int, by_update: bool = False
     ) -> list[dict[str, Any]]:
         self.calls.append(
             ("list_merged_prs_by_label", {"repo": repo, "label": label, "limit": limit})
