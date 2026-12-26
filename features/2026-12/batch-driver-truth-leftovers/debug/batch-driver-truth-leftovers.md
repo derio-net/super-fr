@@ -252,3 +252,11 @@ broken_tracking_refs decoded every tracking ref strictly, in a healthy clone who
 Reviewed the whole diff against the four issues, last at the head 25ae5ea7b2: no finding.
 The earlier rounds raised d-r1 to d-r19, all recorded in this journal and fixed. Eighteen
 were this change's own; d-r8 was not, and the operator chose to fix it here.
+
+<!-- fr:journal kind=finding scope=debug id=fix-ci-tests created=2026-12-26T20:49:37+00:00 state=fixed review_scope=in -->
+### fix-ci-tests · finding [fixed] (reviewer: in scope) · The tests CI found are fixed at 144472e0b2
+
+CI failed on a scenario that pins the agents version, on a page test that read the
+suite's own clone and forge, and on a warning in a single-pass drive. The warning also
+said that an approval waits where a first approval is recorded; it now says that an
+approval that needs the diff waits. CI is green at 144472e0b2.

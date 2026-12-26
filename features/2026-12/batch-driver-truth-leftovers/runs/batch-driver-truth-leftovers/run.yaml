@@ -3,11 +3,11 @@ run: 2026-12-batch-driver-truth-leftovers
 workflow: fr-debugging@2
 branch: fix/batch-driver-truth-leftovers
 started: '2026-12-26T09:10:40+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-26T20:49:00+00:00'
+    state: done
+    at: '2026-12-26T20:49:42+00:00'
     emitted:
       debug: debug/batch-driver-truth-leftovers.md
     units:
@@ -52,8 +52,14 @@ steps:
             predecessor: 8e0099242e8a7f9b703fbaeb4044205a24b68de071b8e60f0b4f13d150a956f4
             revision: e00bcdf4059ecfffecdde78c737ffc39b85e5e826730cba7b95f0c9842aaa319
             transitions: []
+            receipt: dc6fd5a982b131415a806b4afdf328b7583ac95534609d4e7604d817f7167c50
+            results: {}
           harness: omp
           session: 3e2f350b-3112-4e44-8146-85750899ff8b
+          returned: '2026-12-26T20:49:42+00:00'
+          outcome: done
+        evidence:
+          followup: 72389b2d5747566179c5d4c24531959b7e1164d4ea51e2ea8cd32be8d49035c3
   review:
     state: pending
   deliver:
