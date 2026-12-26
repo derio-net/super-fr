@@ -231,7 +231,52 @@ steps:
           returned: '2026-12-26T18:21:47+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: running
+    at: '2026-12-26T18:22:57+00:00'
+    units:
+      step/plan-review:
+        attempts:
+        - dispatched: '2026-12-26T18:22:57+00:00'
+          ticket:
+            id: ba957fdc6db7b12ce6d2511a7f6030c7b10349c61ba55135d41a5c8f2344ccd7
+            number: 1
+            contract: 9304377d71a73a8f6c209b4bf4c51b4744a976f7d66d866a243e754572ac65ab
+            space: quiet
+            repo: a7261ef9bd6f28e96363010ccfe5fe2c257b0d45d0b0215c7078f484788a1c5e
+            feature: 2026-12-batch-review-convergence
+            station: engine
+            terms:
+              step: plan-review
+              kind: cli
+              agent: null
+              tier: null
+              skills: []
+              requires:
+              - git
+              - tests
+              - scm
+              gate: null
+              coordinator: null
+              prerequisites:
+              - spec
+              - plan
+              emits: []
+              evidence: []
+              executor: engine
+              station_defaulted: false
+            references:
+              spec: spec:2026-12-batch-review-convergence
+              plan: plan:2026-12-batch-review-convergence--review-convergence
+            effect: command
+            inputs:
+              spec: a5716630bd9b059d6d2ef32e8f03f2885ec1f7cb380853ec4ee8754fa58f0c66
+              plan: 1c5270bc942d57cebb4ef7e5bdf278c0648aecc1fafaecdacc5bf98b2061525c
+            product_head: 5c4e1244c6f311406a8cd1f1acc4cb98769051d9
+            code_tree: 9f0309caeeed5c030a2b7b091cf4afbcb3a13c15a92682c4453b7b185e670519
+            changes: []
+            predecessor: 960cc078b52bfab6570f3471c016771b1321193c359542759c151a647f150649
+            revision: 5bc35531ba400aa37bb56ddfe730f9f720751f5e4f314a7fe7b210c3e6086113
+            transitions: []
   implement:
     state: pending
     members:
