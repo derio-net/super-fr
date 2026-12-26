@@ -89,7 +89,7 @@ describe("which sessions work on a run", () => {
     const ws = workspace();
     arm("s1", { repo_root: "/r/repo", skill: "fr-goal", workspaces: ["worktrees/gone", "worktrees/repo/feat__x"] });
     expect(runWorkspace(["s1"], root)).toBe(
-      `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`
+      `its fr pipeline is live in ${ws}; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over`
     );
   });
 

@@ -66,6 +66,8 @@ while IFS= read -r dir; do
   case "$dir" in
     '') continue ;;
     "~"*) dir="$HOME${dir#\~}" ;;
+    \$HOME | \$HOME/*) dir="$HOME${dir#\$HOME}" ;;
+    \$\{HOME\}*) dir="$HOME${dir#\$\{HOME\}}" ;;
     /*) ;;
     *) dir="${cwd:-.}/$dir" ;;
   esac

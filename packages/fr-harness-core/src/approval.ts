@@ -182,7 +182,7 @@ function livePipeline(id: string): string | undefined {
   if (!repoRoot) return undefined;
   if (listed.length === 0) return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
   const ws = listed.map((entry) => join(frHome(), ".cache", "fr", entry)).find(isDir);
-  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
+  return ws && `its fr pipeline is live in ${ws}; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over`;
 }
 
 /** What makes the session work on a run, or undefined: a binding of one of `sessionIDs` to a

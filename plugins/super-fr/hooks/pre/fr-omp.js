@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:0d6496201cb9669e9c58fec790b26c1bac0ba22f26d50e457442465853433aff body:539fee8e32c4f97de20d9904bcaa4f14381a04e888a4f45ac9fa42d8c5694a1d
+// fr-omp-extension sha256:2fcc624fdff00e0722a6cf925de595f1610d991f6d2c0ed6e4ba10b30e3123be body:ff2b66e9e2c0f51399c37613450d265c93c42142961763b5b2b53b2bfa9ff088
 // @bun
 // packages/fr-harness-core/src/approval.ts
 import { statSync as statSync7 } from "fs";
@@ -1343,7 +1343,7 @@ function livePipeline(id) {
   if (listed.length === 0)
     return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
   const ws = listed.map((entry) => join7(frHome(), ".cache", "fr", entry)).find(isDir3);
-  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
+  return ws && `its fr pipeline is live in ${ws}; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over`;
 }
 function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {

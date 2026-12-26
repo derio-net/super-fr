@@ -170,29 +170,25 @@ def is_gated(batch: Batch, snap: Snapshot) -> bool:
 def fact_ledgers(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> dict[str, GateLedger]:
-    """Each landed batch's merged PR as the facts read it (labels only: rows need the
-    default branch), a pass label that does not count read as its hold (`gate_labels`). A
-    PR whose labels, or whose pass labels' count, were never read (facts before 12) has no
-    ledger."""
+    """Each landed batch's merged PR as the facts read it (its `gate_labels` only: rows need
+    the default branch). A PR with none read (facts before 12) has no ledger."""
     out: dict[str, GateLedger] = {}
     for b in batches:
         if stages.get(b.id) not in LANDED:
             continue
         pr = batch_pr(b, facts)
-        if pr is None or pr.state != "MERGED" or (labels := pr.gate_labels()) is None:
-            continue
-        out[b.id] = GateLedger(pr=pr.number, labels=frozenset(labels))
+        if pr and pr.state == "MERGED" and (labels := pr.gate_labels()) is not None:
+            out[b.id] = GateLedger(pr=pr.number, labels=frozenset(labels))
     return out
 
 
 def fact_ledger_unknown(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> frozenset[str]:
-    """The landed batches with no close-out event whose merged PR's labels collect could
-    not read (p4-r1), or whose pass labels' count it could not (only-operator-approves R8):
-    from facts 12 on, every such PR is read, so None is a failed read. Unknown is not
-    ungated: step 2 holds their close-out. A file below 12 never read them, and is upgraded
-    by the next collect."""
+    """The landed batches with no close-out event whose merged PR's labels, or whether its
+    pass labels count, collect could not read: from facts 12 on, None is a failed read.
+    Unknown is not ungated: step 2 holds their close-out. A file below 12 never read them,
+    and is upgraded by the next collect."""
     if facts.schema_ < 12:
         return frozenset()
     out: set[str] = set()

@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:dadb771e175d45f174672f203f9409734ff95448dadc73b5e79c95d75a35ece8 body:7a75b402f0339e31f93dcd47c13e6bacbbc838c748f2514506f82804a75e748d
+// fr-opencode-plugin sha256:184ca47339a056ae2f609e581d972c826da944170d13e99bd8d1c2332e48473a body:8acf96f22fb20df9a89565c050667167888f2de61c616509ada3d71f2dafa4dc
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute7, join as join12 } from "path";
@@ -1411,7 +1411,7 @@ function livePipeline(id) {
   if (listed.length === 0)
     return `its fr pipeline is live in ${repoRoot} and lists no workspace; a new session works on no run`;
   const ws = listed.map((entry) => join8(frHome(), ".cache", "fr", entry)).find(isDir3);
-  return ws && `its fr pipeline is live in ${ws}; once that work is over, \`fr isolation down --branch <branch>\` ends it`;
+  return ws && `its fr pipeline is live in ${ws}; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over`;
 }
 function runWorkspace(sessionIDs, directory) {
   for (const id of sessionIDs) {

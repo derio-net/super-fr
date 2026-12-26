@@ -65,7 +65,9 @@ marks one ready, adds `approved-fr`, `preapproved-fr` or a gate's pass label, or
 hold, when the session's directory lies in an fr workspace or any line of the command starts with a
 `cd` into one. Hermes records no pipeline or binding per session, so where a command runs is how the
 guard tells a session on a run. It does not work out which directory each line runs in: with one
-workspace among them, it refuses. These steps are the operator's. To have an orchestrator run one when you ask,
+workspace among them, it refuses. It reads a `cd` to a plain or quoted path, also with a leading `~`
+or `$HOME`. It does not see one with an option (`cd -P`, `cd --`), an escaped space or another
+variable, or one relative to an earlier `cd`. These steps are the operator's. To have an orchestrator run one when you ask,
 run it from outside any checkout, with no `cd` into a workspace. In a base clone the shell guard refuses the plain forms
 `gh pr merge`, `gh pr ready` and `gh pr edit`; it does not know `gh api`, `gh label` or a `gh` with
 an option before `pr`.

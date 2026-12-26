@@ -172,8 +172,7 @@ _fr_live_pipeline() {
   fi
   while IFS= read -r _fr_entry; do
     if [ -n "$_fr_entry" ] && [ -d "$HOME/.cache/fr/$_fr_entry" ]; then
-      # shellcheck disable=SC2016 # the backticks are text
-      printf 'its fr pipeline is live in %s; once that work is over, `fr isolation down --branch <branch>` ends it\n' "$HOME/.cache/fr/$_fr_entry"
+      printf "its fr pipeline is live in %s; a new session works on no run, and \`fr isolation down --branch <branch>\` only for a workspace that is this session's own and whose work is over\\n" "$HOME/.cache/fr/$_fr_entry"
       return 0
     fi
   done <<EOF

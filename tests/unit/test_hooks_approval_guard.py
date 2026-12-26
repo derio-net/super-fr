@@ -124,8 +124,8 @@ def test_a_session_with_a_live_sentinel_is_refused(world: dict) -> None:
     assert "(its fr pipeline is live in /r/repo and lists no workspace; a new session" in reason
     _arm(world, {"repo_root": "/r/repo", "workspaces": ["worktrees/gone", "worktrees/repo/feat"]})
     reason = _claude(world, "gh pr ready 5") or ""
-    assert f"(its fr pipeline is live in {world['ws']}; once that work is over" in reason
-    assert "`fr isolation down --branch <branch>`" in reason
+    assert f"(its fr pipeline is live in {world['ws']}; a new session works on no run" in reason
+    assert "`fr isolation down --branch <branch>` only for a workspace that is this" in reason
 
 
 def test_a_pipeline_whose_workspaces_are_all_gone_is_no_run(world: dict) -> None:
@@ -198,10 +198,14 @@ def workspace(tmp_path: Path) -> Path:
     return wt
 
 
-def _hermes(command: str, cwd: Path) -> str | None:
+def _hermes(command: str, cwd: Path, **env: str) -> str | None:
     payload = {"tool_name": "terminal", "tool_input": {"command": command}, "cwd": str(cwd)}
     res = subprocess.run(
-        ["bash", str(HERMES)], input=json.dumps(payload), capture_output=True, text=True
+        ["bash", str(HERMES)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        env={**os.environ, **env},
     )
     assert res.returncode == 0, res.stderr
     if not res.stdout.strip():
@@ -222,6 +226,8 @@ def test_hermes_refuses_after_a_leading_cd_into_one(workspace: Path, tmp_path: P
     assert _hermes("cd wt && gh pr ready 5", tmp_path) is not None
     assert _hermes(f"\ncd {workspace} && gh pr merge 5", tmp_path) is not None
     assert _hermes(f"set -e\ncd {workspace}\ngh pr merge 5", tmp_path) is not None
+    for home in ("$HOME/wt", "${HOME}/wt", '"$HOME/wt"', "~/wt"):
+        assert _hermes(f"cd {home} && gh pr merge 5", Path("/"), HOME=str(tmp_path)), home
     away = f"cd {workspace} && gh pr merge 5\ncd {tmp_path} && ls"
     assert _hermes(away, tmp_path) is not None
     assert _hermes(f"cd {tmp_path} && gh pr merge 5", workspace) is not None
