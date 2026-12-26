@@ -773,8 +773,9 @@ def ledger_branches(batches: Iterable[Batch]) -> list[tuple[str, str, datetime]]
 
 def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[str]]:
     """Merged PRs whose labels the previous facts read with no gate held (none, or every
-    one passed), by (repo, number) (p4-r7): a pass label is never taken back, so they are
-    carried rather than read again."""
+    one passed by a pass that counts, `PullRequest.gate_labels`), by (repo, number) (p4-r7):
+    a pass label is never taken back, so they are carried rather than read again. A pass
+    label that did not count, or whose count was not read, is read again."""
     from fr.labels import gate_held
     from fr.triage.collect import linked_prs_all
 
@@ -785,7 +786,10 @@ def known_settled_labels(previous: Facts | None) -> dict[tuple[str, int], list[s
     return {
         (p.repo, p.number): list(p.labels)
         for p in every
-        if p.state == "MERGED" and p.labels is not None and not gate_held(p.labels)
+        if p.state == "MERGED"
+        and p.labels is not None
+        and (counted := p.gate_labels()) is not None
+        and not gate_held(counted)
     }
 
 

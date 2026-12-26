@@ -212,6 +212,9 @@ class FakeClient:
     def repo_permission(self, repo: str, login: str) -> str:
         return "write"
 
+    def read_file(self, repo: str, path: str) -> str:
+        raise RuntimeError("HTTP 404: Not Found")  # no settings: forge.comments is on
+
 
 def _view(labels: list[str] | None, head: str = B) -> dict[str, object]:
     return {"labels": labels, "head_ref": "feat/x", "head_repo": "o/r", "head_oid": head}
@@ -364,8 +367,24 @@ def test_a_post_merge_pass_from_a_writer_releases_the_gate(
 ) -> None:
     labels = ["gate:ops-post@prod", "gate:ops-post@prod-passed"]
     client = TrustClient({42: _view(labels)}, "operator", {"operator": "write"})
+    client.comments = [{"body": "<!-- fr:gate-pass ops-post@prod -->", "author": "operator",
+                        "association": "MEMBER"}]  # fmt: skip
     got, facts = _waiting(monkeypatch, client)
     assert got.unknown is None and facts["waiting"] == []  # type: ignore[attr-defined,index]
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_a_hand_swapped_pass_holds_the_trains_release(
+    monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """R8: a writer's pass label with no `fr:gate-pass` comment counts for nothing, also when
+    the hold label it replaced is gone: the train cuts no final."""
+    labels = ["gate:tester", "gate:tester-passed"] if hold else ["gate:tester-passed"]
+    client = TrustClient({42: _view(labels)}, "operator", {"operator": "write"})
+    got, facts = _waiting(monkeypatch, client)
+    assert got.unknown is None  # type: ignore[attr-defined]
+    assert got.merged[0]["passesVouched"] == []  # type: ignore[attr-defined]
+    assert facts["waiting"] != [], facts  # type: ignore[index]
 
 
 def test_a_post_merge_pass_whose_adder_cannot_be_read_is_unknown_with_its_reason(

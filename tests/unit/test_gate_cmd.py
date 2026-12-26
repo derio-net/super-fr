@@ -32,6 +32,7 @@ def _fake(labels: list[str], state: str = "MERGED") -> FakeGhClient:
         "state": state, "draft": False, "head_ref": "feat/x", "base_ref": "main",
         "mergeable": "UNKNOWN", "title": "t", "body": "b", "labels": list(labels),
     }  # fmt: skip
+    fake.comment_association = "MEMBER"  # fr's comments are a collaborator's
     return fake
 
 
@@ -625,26 +626,42 @@ def test_the_retry_hint_is_a_valid_invocation(forge: Any) -> None:
 
 
 def test_a_hand_labelled_passed_gate_is_not_retried(forge: Any) -> None:
-    """p3-r3: `gate:<g>-passed` with no fr:gate-pass comment by us was not set by fr."""
+    """p3-r3, R7: `gate:<g>-passed` with no fr:gate-pass comment counts for nothing; the
+    refusal says how to pass the gate properly (R8)."""
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
 
     result = _pass("--gate", "tester", "--yes")
 
     assert result.exit_code == 2, result.output
-    assert "was not set by fr gate pass" in result.output
-    assert "no fr:gate-pass comment by fr-bot" in result.output
+    out = " ".join(result.output.split())
+    assert "gate:tester-passed on #5 does not count, so tester still holds" in out
+    assert "remove gate:tester-passed from the PR, put gate:tester back" in out
+    assert "fr gate pass --pr 5 --gate tester" in out and "fr tester gate" in out
     assert not [c for c in fake.calls if c[0] == "close_issue"]
 
 
-def test_a_foreign_authors_gate_pass_comment_does_not_count(forge: Any) -> None:
+def test_a_gate_pass_comment_by_a_login_without_write_access_does_not_count(forge: Any) -> None:
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
+    fake.trust_perms = {"someone-else": "triage"}
     fake.comment_author = "someone-else"
     fake.comment_pr(REPO, 5, gate_pass_comment("tester", "x"))
     fake.comment_author = "fr-bot"
 
     assert _pass("--gate", "tester", "--yes").exit_code == 2
+
+
+def test_a_pass_another_writer_made_is_accepted(forge: Any) -> None:
+    """R7: the retry asks the shared rule, not for the viewer's own comment."""
+    fake = forge(["gate:tester-passed"])
+    _with_tracker(fake)
+    fake.comment_author = "another-maintainer"
+    fake.comment_pr(REPO, 5, gate_pass_comment("tester", "x"))
+
+    result = _pass("--gate", "tester", "--yes")
+    assert result.exit_code == 0, result.output
+    assert "gate tester already passed on #5" in result.output
 
 
 def test_a_forge_without_pr_comment_reads_refuses_the_retry(forge: Any) -> None:
@@ -657,7 +674,8 @@ def test_a_forge_without_pr_comment_reads_refuses_the_retry(forge: Any) -> None:
 
     fake.list_issue_comments = nope  # type: ignore[method-assign]
     result = _pass("--gate", "tester", "--yes")
-    assert result.exit_code == 2 and "cannot read the comments" in result.output
+    assert result.exit_code == 2 and "comments could not be read" in result.output
+    assert "whether tester passed is unknown" in result.output
 
 
 # --- R9 (amended): the PR gate ledger, read from the PR's repo (p3-r1, p3-r2, p3-r5) -------
@@ -714,8 +732,8 @@ def test_p3_r5_comments_off_swaps_the_label_with_no_comment_and_closes_no_tracke
 
 
 def test_p3_r5_comments_off_retries_with_no_fr_gate_pass_comment_check(forge: Any) -> None:
-    """Under comments off no pass leaves a comment, so a retry does not ask for one
-    (`_require_fr_pass` is skipped) and closes no tracker (a close carries a comment)."""
+    """Under comments off no pass leaves a comment, so a retry does not ask for one (the
+    label alone counts, R7) and closes no tracker (a close carries a comment)."""
     fake = forge(["gate:tester-passed"])
     _with_tracker(fake)
     fake.remote_tree[(REPO, SETTINGS)] = "forge:\n  comments: 'off'\n"
@@ -1183,7 +1201,7 @@ def test_walks_owed_without_a_tracker_is_refused(forge: Any, held_row: None) -> 
 def test_a_retry_reads_the_new_marker_as_fr_s_own_pass(forge: Any) -> None:
     fake = forge(["gate:tester-passed"])
     fake.issue_comments[(REPO, 5)] = [
-        {"author": fake.comment_author,
+        {"author": fake.comment_author, "association": "MEMBER",
          "body": gate_pass_comment("tester", "n", walks="owed", tracker="derio-net/example#7")}
     ]  # fmt: skip
     result = _pass("--gate", "tester")

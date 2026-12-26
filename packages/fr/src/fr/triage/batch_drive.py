@@ -97,6 +97,7 @@ from fr.triage.model import (
     CursorRead,
     DispatchEvent,
     Facts,
+    PullRequest,
     QueueRecord,
 )
 from fr.triage.pr_gates import gate_actions
@@ -171,24 +172,36 @@ def fact_ledgers(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> dict[str, GateLedger]:
     """Each landed batch's merged PR as the facts read it (labels only: rows need the
-    default branch). A PR whose labels were never read (facts before 12) has no ledger."""
+    default branch), a pass label that does not count read as its hold (`settled_labels`). A
+    PR whose labels, or whose pass labels' count, were never read (facts before 12) has no
+    ledger."""
     out: dict[str, GateLedger] = {}
     for b in batches:
         if stages.get(b.id) not in LANDED:
             continue
         pr = batch_pr(b, facts)
-        if pr is not None and pr.state == "MERGED" and pr.labels is not None:
-            out[b.id] = GateLedger(pr=pr.number, labels=frozenset(pr.labels))
+        if pr is None or pr.state != "MERGED" or (labels := settled_labels(b, pr)) is None:
+            continue
+        out[b.id] = GateLedger(pr=pr.number, labels=frozenset(labels))
     return out
+
+
+def settled_labels(batch: Batch, pr: PullRequest) -> list[str] | None:
+    """The gate labels of *batch*'s merged *pr*, the one helper every reader of a batch's
+    gates asks (spec 2026-12-batch-only-operator-approves R8): `PullRequest.gate_labels`
+    while the batch is not closed out; once it is, its labels as read, which no pass read
+    judges again (a close-out starts only once no gate holds the batch). None: not read."""
+    return pr.labels if closeout_event(batch) is not None else pr.gate_labels()
 
 
 def fact_ledger_unknown(
     batches: Iterable[Batch], facts: Facts, stages: Mapping[str, str]
 ) -> frozenset[str]:
     """The landed batches with no close-out event whose merged PR's labels collect could
-    not read (p4-r1): from facts 12 on, every such PR is read, so None is a failed read.
-    Unknown is not ungated: step 2 holds their close-out. A file below 12 never read them,
-    and is upgraded by the next collect."""
+    not read (p4-r1), or whose pass labels' count it could not (only-operator-approves R8):
+    from facts 12 on, every such PR is read, so None is a failed read. Unknown is not
+    ungated: step 2 holds their close-out. A file below 12 never read them, and is upgraded
+    by the next collect."""
     if facts.schema_ < 12:
         return frozenset()
     out: set[str] = set()
@@ -196,7 +209,7 @@ def fact_ledger_unknown(
         if stages.get(b.id) not in LANDED or closeout_event(b) is not None:
             continue
         pr = batch_pr(b, facts)
-        if pr is not None and pr.state == "MERGED" and pr.labels is None:
+        if pr is not None and pr.state == "MERGED" and settled_labels(b, pr) is None:
             out.add(b.id)
     return frozenset(out)
 

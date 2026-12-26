@@ -11,10 +11,13 @@ not be read (`since_unread`) is unread, fail closed; one the caller has no windo
 every merged PR. The board passes the window it read (`GatedInputs`) and names every repo it
 has none for, so it holds and says so rather than guessing.
 
-A post-merge pass counts only when a write-access, non-bot account added it (review t8-a2):
-the caller's `vouch` reads that, for a PR inside the window carrying a pass label and for no
-other (bounded forge reads). An unvouched pass is no pass; a failed read, or no reader, leaves
-the repo unread with its reason.
+A post-merge pass counts only by `fr.triage.ops_pre_pass.vouched_passes` (review t8-a2, spec
+2026-12-batch-only-operator-approves R7): the caller's `vouch` reads that, for a PR inside the
+window carrying a pass label and for no other (bounded forge reads). A pass that does not count
+holds its gate, also when its hold label is gone; a failed read, or no reader, leaves the repo
+unread with its reason. `collect` lists the merged PRs that carry a pass label newest first
+(`facts.passed_prs`); where such a list returned its limit before it reached the last final
+(`facts.passed_cut`), a PR in the window may be missing from it, so the repo is unread.
 
 A schema-2 run's PR owes what its delivery published (spec 2026-12-batch-workflow-solo §D,
 R13): the caller's `typed` reads, for each PR above and each merged batch PR in the window not
@@ -35,8 +38,8 @@ from fr.triage.model import Batch, Facts
 from fr.triage.wave_queue import GatedMerged
 
 Vouch = Callable[[str, int, Sequence[str]], Sequence[str]]
-"""(repo, PR number, its labels) -> the post-merge pass labels a write-access, non-bot account
-added (`fr.triage.ops_pre_pass.vouched_passes`); raises when that cannot be read."""
+"""(repo, PR number, its labels) -> the post-merge pass labels that count
+(`fr.triage.ops_pre_pass.vouched_passes`); raises when that cannot be read."""
 
 Typed = Callable[[str, int], Sequence[str]]
 """(repo, merged PR number) -> the post-merge instances its schema-2 runs' published
@@ -44,6 +47,10 @@ obligations still owe at its landing (`fr.triage.ops_pre_pass.typed_waits`); rai
 cannot be read."""
 
 NO_VOUCH = "who added its pass labels is not read here"
+PASSED_CUT = (
+    "the list of merged PRs with a pass label returned its limit before it reached the last "
+    "final, so it may be cut"
+)
 
 
 @dataclass(frozen=True)
@@ -94,6 +101,11 @@ def gated_reads(
                                         "be cut")  # fmt: skip
     for repo, why in sorted((since_unread or {}).items()):  # t8-b1: never assumed open
         unread.setdefault(repo, f"its last final release could not be read: {safe_reason(why)}")
+    for repo, cut in sorted(facts.passed_cut.items()):  # R8: a cut list may miss a swapped pass
+        bound = parse_aware((since or {}).get(repo) or "")
+        reached = parse_aware(cut)
+        if bound is None or reached is None or reached > bound:
+            unread.setdefault(repo, PASSED_CUT)
     labelled = [*facts.gated_prs, *facts.passed_prs]
     seen = {(p.repo, p.number) for p in labelled}
     landed = [

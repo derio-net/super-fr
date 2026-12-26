@@ -171,7 +171,7 @@ def release_inputs(
                 unknown = unknown or (
                     f"PR #{number}'s ops-pre pass could not be verified ({safe_reason(exc)})"
                 )
-            try:  # t8-a2: a post-merge pass counts only from a write-access, non-bot adder
+            try:  # R7: a post-merge pass counts only with its adder and fr's comment
                 record["passesVouched"] = list(vouched_passes(client, repo, number,
                                                               record["labels"]))  # fmt: skip
             except _ERRORS as exc:

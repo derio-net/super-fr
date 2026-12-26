@@ -548,15 +548,18 @@ def merged_labels(
 
 
 def dependency_labels(dep: Batch, facts: Facts) -> list[str] | None:
-    """The labels of *dep*'s PR as collected; None when they cannot be told. A merged PR whose
-    own labels were never read is told by `gated_prs` (the merged PRs of its repo that still
+    """The labels of *dep*'s PR as collected, a pass label that does not count read as its
+    hold (`batch_drive.settled_labels`); None when they cannot be told. A merged PR whose own
+    labels were never read is told by `gated_prs` (the merged PRs of its repo that still
     hold a gate): its labels there, else none held, unless that read failed for its repo or
     returned its limit (a truncation, which may have cut this PR off)."""
     pr = batch_pr(dep, facts)
     if pr is None:
         return None
     if pr.labels is not None:
-        return pr.labels
+        from fr.triage.batch_drive import settled_labels
+
+        return settled_labels(dep, pr)
     gated = next((g for g in facts.gated_prs if (g.repo, g.number) == (pr.repo, pr.number)), None)
     if gated is not None:
         return gated.labels

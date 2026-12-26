@@ -120,8 +120,9 @@ def lane_of(
         return None
     if stage in LANDED and closeout_event(batch) is None:
         ledger = fact_ledgers([batch], facts, {batch.id: stage}).get(batch.id)
-        if ledger is not None and pr is not None:
-            return gated_pr_lane(pr, in_batch=True)  # the ledger is this very PR's labels
+        if ledger is not None and pr is not None:  # the ledger is this very PR's counted labels
+            counted = pr.model_copy(update={"labels": sorted(ledger.labels)})
+            return gated_pr_lane(counted, in_batch=True)
     return None
 
 

@@ -786,6 +786,7 @@ class Gate:
     # asks nothing (the one-unit runs refuse before the engine starts).
     serves: Callable[[str, bool], str | None] | None = field(default=None, repr=False)
     _view: dict[str, Any] | None = field(default=None, repr=False)
+    _counted: tuple[dict[str, Any], list[str]] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
     # -- reads ----------------------------------------------------------------
@@ -796,15 +797,29 @@ class Gate:
         return self._view
 
     def labels(self, *, fresh: bool = False) -> list[str]:
-        """The PR's label names. A label set the forge did not return is unread, never
-        "no labels": a refusal (exit 2), so no held instance reads as passed or released
+        """The PR's label names as every reader of its gates sees them: a pass label that does
+        not count read as its hold (`fr.triage.ops_pre_pass.counted_labels`, spec
+        2026-12-batch-only-operator-approves R8), so the walker walks that gate again. A label
+        set the forge did not return, or a pass label whose count cannot be read, is unread,
+        never "no labels": a refusal (exit 2), so no held instance reads as passed or released
         (l-errors-r1)."""
-        raw = self.view(fresh=fresh).get("labels")
+        from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+        view = self.view(fresh=fresh)
+        raw = view.get("labels")
         if raw is None:
             raise StageFailed(
                 f"PR #{self.target.pr}'s labels could not be read; nothing done", code=2
             )
-        return [str(n) for n in raw]
+        if self._counted is None or self._counted[0] is not view:
+            try:
+                counted = counted_labels(
+                    self.forge, self.target.repo, self.target.pr, [str(n) for n in raw]
+                )
+            except OpsPreUnreadError as exc:
+                raise StageFailed(f"{exc}; nothing done", code=2) from exc
+            self._counted = (view, counted)
+        return list(self._counted[1])
 
     def refreshed(self) -> Gate:
         """This gate with the PR re-read from the forge on its next `view`."""

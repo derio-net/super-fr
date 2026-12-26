@@ -45,6 +45,14 @@ class FakeForge:
         self.viewed.append(number)
         return self.label_map[number]
 
+    def vouched_passes(self, number: int) -> tuple[str, ...]:
+        """Every pass label counts, unless the PR is in `swapped` (R7)."""
+        from fr.labels import post_merge_passes
+
+        return () if number in self.swapped else post_merge_passes(self.label_map[number])
+
+    swapped: frozenset[int] = frozenset()
+
 
 def _pr(n: int, merged_at: str, branch: str = "") -> dict[str, Any]:
     return {
@@ -100,6 +108,20 @@ def test_only_prs_merged_since_the_last_final_with_an_unpassed_gate_wait() -> No
     assert status.waiting[1].gates == ("ops-post",)  # an old label reads as the new (R29b)
     assert status.waiting[1].owed_rows == {"ops-post": ()}
     assert 1 not in forge.viewed
+
+
+def test_a_pass_label_that_does_not_count_holds_its_gate_with_its_hold_label_gone() -> None:
+    """R8: a session swapped `gate:tester` for `gate:tester-passed` by hand; with no comment
+    the pass does not count, so the PR waits on tester."""
+    forge = FakeForge([_pr(3, "2026-10-03T01:00:00Z")], {3: ["gate:tester-passed"]})
+    forge.swapped = frozenset({3})
+    status = release_status(repo=REPO, last_final="v5.26.0", since="2026-10-02T00:00:00+00:00",
+                            forge=forge, owed_rows=lambda b: {})  # fmt: skip
+    assert [(w.number, w.gates) for w in status.waiting] == [(3, ("tester",))]
+    forge.swapped = frozenset()
+    status = release_status(repo=REPO, last_final="v5.26.0", since="2026-10-02T00:00:00+00:00",
+                            forge=forge, owed_rows=lambda b: {})  # fmt: skip
+    assert status.waiting == ()
 
 
 def test_with_no_final_tag_every_merged_pr_counts() -> None:
@@ -212,8 +234,20 @@ class FakeClient:
         return {"state": "MERGED", "labels": self._labels[number], "head_oid": f"{number:040x}"}
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        """No typed obligation was published on these PRs (§D)."""
-        return []
+        """No typed obligation was published on these PRs (§D); fr passed each gate whose
+        pass label the PR carries, unless the PR is in `swapped` (R7)."""
+        from fr.labels import post_merge_passes
+
+        if number in self.swapped:
+            return []
+        passes = post_merge_passes(self._labels[number])
+        return [{"body": f"<!-- fr:gate-pass {p[5:-7]} -->", "author": "operator",
+                 "association": "MEMBER"} for p in passes]  # fmt: skip
+
+    def read_file(self, repo: str, path: str) -> str:
+        raise RuntimeError("HTTP 404: Not Found")  # no settings: forge.comments is on
+
+    swapped: frozenset[int] = frozenset()
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         """Every label added by `operator`, a writer (review t8-a2)."""
@@ -314,7 +348,11 @@ def _facts(tmp: Path) -> Path:
                 "prs": [
                     {**_pr(7, "2026-10-03T00:00:00Z"), "labels": [{"name": "gate:tester"}]},
                     {**_pr(6, "2026-10-01T00:00:00Z"), "labels": ["gate:tester"]},
-                    {**_pr(8, "2026-10-04T00:00:00Z"), "labels": ["gate:tester-passed"]},
+                    {
+                        **_pr(8, "2026-10-04T00:00:00Z"),
+                        "labels": ["gate:tester-passed"],
+                        "passesVouched": ["gate:tester-passed"],
+                    },  # fmt: skip
                 ],
             }
         )
@@ -527,6 +565,20 @@ def test_the_facts_forge_counts_only_a_post_merge_pass_release_py_vouched_for() 
                             forge=FactsReleaseForge(prs), owed_rows=lambda b: {})  # fmt: skip
     assert [w.number for w in status.waiting] == [9]
     assert status.waiting[0].gates == ("tester",)
+
+
+def test_a_live_forge_with_a_hand_swapped_pass_leaves_the_gate_waiting(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R8: `fr release status` holds a PR whose hold label a session swapped for the pass."""
+    client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:tester-passed"]})
+    client.swapped = frozenset({7})
+    _install(monkeypatch, client)
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO, "--json"])
+    assert result.exit_code == 0, result.output
+    assert [(w["number"], w["gates"]) for w in json.loads(result.stdout)["waiting"]] == [
+        (7, ["tester"])
+    ]
 
 
 def test_a_live_forge_whose_label_adder_is_no_writer_leaves_the_gate_waiting(

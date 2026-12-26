@@ -72,7 +72,8 @@ class MergedPr:
     head: str | None
     merge_commit: str
     labels: tuple[str, ...] | None = None
-    """Its labels, the gate ledger (spec 2026-12-03 R6); None when they were not read."""
+    """Its labels, the gate ledger (spec 2026-12-03 R6), a pass label that does not count read
+    as its hold (only-operator-approves R8); None when they, or that count, were not read."""
 
 
 class MergedPrs(Protocol):
@@ -908,9 +909,19 @@ class ClientMergedPrs:
             if commit:
                 head = view.get("head_oid") or pr.get("headRefOid") or None
                 read = view.get("labels")
-                labels = tuple(str(n) for n in read) if isinstance(read, list) else None
+                labels = self._counted(number, read) if isinstance(read, list) else None
                 out.append(MergedPr(number, str(head) if head else None, commit, labels))
         return out
+
+    def _counted(self, number: int, read: list[object]) -> tuple[str, ...] | None:
+        """PR *number*'s labels *read* as `fr.triage.ops_pre_pass.counted_labels` sees them;
+        None when whether a pass label counts cannot be read."""
+        from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+
+        try:
+            return tuple(counted_labels(self._client, self._repo, number, [str(n) for n in read]))
+        except OpsPreUnreadError:
+            return None
 
 
 NO_FORGE = "not read (no origin remote names a forge repository)"

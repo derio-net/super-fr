@@ -469,7 +469,27 @@ class FakeForge:
             self.land()
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
-        return [dict(c) for c in self.comments]
+        """The PR's comments, and fr's `fr:gate-pass` comment for each post-merge pass label a
+        test put on the PR directly, unless it is in `swapped` (a pass label put on by hand,
+        which only-operator-approves R7 does not count)."""
+        from fr.verification.labels import gate_pass_comment
+
+        written = [dict(c) for c in self.comments]
+        for name in self._direct_passes():
+            body = gate_pass_comment(name[len("gate:") : -len("-passed")], "walked")
+            written.append({"association": "OWNER", "author": "operator", "body": body})
+        return written
+
+    swapped: frozenset[str] = frozenset()
+
+    def _direct_passes(self) -> list[str]:
+        """The post-merge pass labels on the PR that no `edit_pr_labels` or `hand_label` put
+        there and that are not `swapped`: a test's shorthand for a pass fr made."""
+        from fr.labels import post_merge_passes
+
+        logged = {e["label"] for e in self.label_log}
+        return [n for n in post_merge_passes(self.pr["labels"])
+                if n not in logged and n not in self.swapped]  # fmt: skip
 
     def comment_pr(self, repo: str, pr: int, body: str) -> None:
         self.calls.append(("comment", body))
@@ -494,12 +514,23 @@ class FakeForge:
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
         """Every label change `edit_pr_labels` made, as fr's login (`operator`); a test
-        adds one by another login to stand for a hand-added label."""
-        return list(self.label_log)
+        adds one by another login to stand for a hand-added label. A pass label a test put on
+        the PR directly was added by fr's login too (`_direct_passes`)."""
+        from fr.labels import post_merge_passes
+
+        logged = {e["label"] for e in self.label_log}
+        direct = [n for n in post_merge_passes(self.pr["labels"]) if n not in logged]
+        added = [{"event": "labeled", "label": n, "actor": "operator",
+                  "created_at": "2026-11-27T00:00:00Z"} for n in direct]  # fmt: skip
+        return [*added, *self.label_log]
 
     def repo_permission(self, repo: str, login: str) -> str:
         """The operator's own login holds admin (release-app-hardening-2 R2)."""
         return "admin" if login == "operator" else "read"
+
+    def read_file(self, repo: str, path: str) -> str:
+        """No `.fr/settings.yaml`: `forge.comments` is on (only-operator-approves R7)."""
+        raise FileNotFoundError(f"HTTP 404: Not Found: {repo}:{path}")
 
     def passed_at(self, head: str) -> None:
         """The pre-merge unit's pass as stage 2 leaves it: the label added by fr's login and

@@ -54,11 +54,13 @@ from fr.verification.labels import (
     close_gate_trackers,
     gate_pass_comment,
     order_refusal,
-    parse_gate_pass,
     pass_gate,
+    walker_command,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from fr.gatebackfill.close import TrackerRead
     from fr.run.model import RunState
 
@@ -331,27 +333,32 @@ def _repo_root() -> Path | None:
         return None
 
 
-def _require_fr_pass(client: Any, repo: str, pr: int, gate: str, passed: str) -> None:
-    """Refuse (exit 2) a retry unless we commented `fr:gate-pass <gate>` on the PR."""
+def _require_counted_pass(
+    client: Any, repo: str, pr: int, gate: str, held: str, labels: Iterable[str]
+) -> None:
+    """Refuse (exit 2) a retry unless the pass of *gate* on PR *pr* counts by the rule every
+    reader of the gates shares (`fr.triage.ops_pre_pass.vouched_passes`, spec
+    2026-12-batch-only-operator-approves R7): who passed it does not matter. A pass that does
+    not count is refused with the steps that redo it; one whose count cannot be read too."""
+    from fr.gates import read_old_gate
+    from fr.labels import post_merge_passes
+    from fr.triage.ops_pre_pass import OpsPreUnreadError, vouched_passes
+
     try:
-        me = client.viewer_login()
-        comments = client.list_issue_comments(repo, pr)  # a PR is an issue on GitHub
-    except UnsupportedForgeOperation as exc:
-        _refuse(f"cannot read the comments of PR #{pr} to confirm fr passed {gate}: {exc}")
+        counted = vouched_passes(client, repo, pr, sorted(labels))
+    except OpsPreUnreadError as exc:
+        _refuse(f"{exc}: whether {gate} passed is unknown, so nothing was done")
         return
-    except _FORGE_FAILURES as exc:
-        _refuse(f"cannot read the comments of PR #{pr} of {repo}: {exc}")
+    mine = [n for n in post_merge_passes(labels) if read_old_gate(n[5:-7]) == gate]
+    if any(n in counted for n in mine):
         return
-    if me and any(
-        c.get("author") == me
-        and (read := parse_gate_pass(str(c.get("body") or ""))) is not None
-        and read.gate == gate
-        for c in comments
-    ):
-        return
+    shown = ", ".join(mine) or f"gate:{gate}-passed"
     _refuse(
-        f"{passed} on #{pr} was not set by fr gate pass (no fr:gate-pass comment by "
-        f"{me or 'the viewer'}): nothing to retry"
+        f"{shown} on #{pr} does not count, so {gate} still holds: a pass label counts only when "
+        f"a login with write access added it and a `fr:gate-pass {gate}` comment by such a "
+        f"login is on the PR. To pass it: remove {shown} from the PR, put {held} back, and "
+        f"pass the gate again (`{walker_command(gate)}`, or `fr gate pass --pr {pr} --gate "
+        f'{gate} --notes "<what passed it>" --yes`)'
     )
 
 
@@ -677,10 +684,8 @@ def pass_command(
     owes = not is_held and _typed_owes(client, repo, pr, gate, run, view, walks)
     if not owes and not is_held and is_passed:
         # R12's retry: the gate already passed, so only the tracker close is owed. But only
-        # when fr passed it (p3-r3): a label set by hand proves nothing was recorded.
-        # Under forge.comments off no pass leaves a comment, so there is none to ask for.
-        if comment:
-            _require_fr_pass(client, repo, pr, gate, passed)
+        # when the pass counts (p3-r3, R7): a label set by hand proves nothing was recorded.
+        _require_counted_pass(client, repo, pr, gate, held, labels)
         read = _check_keep(client, repo, pr, gate, kept, authors)
         typer.echo(f"gate {gate} already passed on #{pr}; closing its trackers")
         report = close(not yes, read)

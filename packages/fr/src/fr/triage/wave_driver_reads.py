@@ -420,7 +420,7 @@ class ReadsMixin(DriverState):
 
     def _gate_vouch(self, facts: Facts) -> Vouch:
         """The waiting list's vouch reader (review t8-a2): a merged PR's post-merge pass labels
-        that a write-access, non-bot account added, through the one reader the release reads
+        that count, through the one reader the release reads
         (`fr.triage.ops_pre_pass.vouched_passes`) on the repo's client. `gated_reads` asks it
         only for a PR inside the window that carries a pass; a failed read raises, and the
         repo is then unread with its reason."""

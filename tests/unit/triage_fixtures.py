@@ -266,6 +266,13 @@ class FakeForge:
         self.calls.append(("pr_labels", {"repo": repo, "number": number}))
         return list(self.merged_labels.get((repo, number), []))
 
+    def vouched_passes(self, *, repo: str, number: int, labels: Any) -> list[str]:
+        """Every pass label counts: fr passed each gate (only-operator-approves R7)."""
+        from fr.labels import post_merge_passes
+
+        self.calls.append(("vouched_passes", {"repo": repo, "number": number}))
+        return list(post_merge_passes(labels))
+
     def view_pr(self, *, repo: str, number: int) -> dict[str, Any]:
         self.calls.append(("view_pr", {"repo": repo, "number": number}))
         got = self.pr_views[(repo, number)]

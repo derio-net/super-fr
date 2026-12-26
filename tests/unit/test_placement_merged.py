@@ -680,6 +680,20 @@ class _Client:
     def pr_view(self, repo: str, number: int) -> dict[str, Any]:
         return self.view
 
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return [{"event": "labeled", "label": n, "actor": "op", "created_at": "x"}
+                for n in self.view.get("labels") or []]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        return "write"
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """fr passed the tester gate (only-operator-approves R7)."""
+        return [{"body": "<!-- fr:gate-pass tester -->", "author": "op", "association": "MEMBER"}]
+
+    def read_file(self, repo: str, path: str) -> str:
+        raise RuntimeError("HTTP 404: Not Found")
+
 
 @pytest.mark.parametrize(
     ("labels", "read"), [(["gate:tester-passed"], ("gate:tester-passed",)), (None, None)]

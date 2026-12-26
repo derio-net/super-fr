@@ -32,8 +32,18 @@ class TrustAnswers:
     TRUST_LABELS = ("approved-fr", "gate:ops-pre-passed", "fr-queue:release")
 
     def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        """Each trust label, and each post-merge pass label the PR's view carries, added by
+        `trust_adder` (whether a pass counts asks its adder: only-operator-approves R7)."""
+        from fr.labels import post_merge_passes
+
+        view = getattr(self, "pr_view", None)
+        try:
+            passes = post_merge_passes((view(repo, number) if view else {}).get("labels"))
+        except Exception:  # noqa: BLE001 — a fake with no such PR has no pass label
+            passes = ()
         return [{"event": "labeled", "label": x, "actor": self.trust_adder,
-                 "created_at": "2026-11-29T00:00:00Z"} for x in self.TRUST_LABELS]  # fmt: skip
+                 "created_at": "2026-11-29T00:00:00Z"}
+                for x in (*self.TRUST_LABELS, *passes)]  # fmt: skip
 
     def head_changes(self, repo: str, number: int) -> list[HeadChange] | None:
         """The push record (gates-and-queue R33): the head `pr_view` reads, pushed once, the

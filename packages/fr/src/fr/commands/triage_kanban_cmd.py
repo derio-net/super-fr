@@ -414,7 +414,7 @@ def board_gated(facts: Facts) -> GatedInputs:
     """The waiting list's window and vouch reader for the scope repo the clone this command
     runs in belongs to, read as the driver reads them (review t8 leftovers B1, A2): the commit
     time of its last final tag (`fr.triage.release_facts.final_since`, fetched now), or why it
-    could not be read; and the pass labels a write-access, non-bot account added
+    could not be read; and the pass labels that count
     (`fr.triage.ops_pre_pass.vouched_passes`), read only for a merged PR inside that window
     that carries one. A repo with no answer here holds every gated PR on the board, which
     says so."""
