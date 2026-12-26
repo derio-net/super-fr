@@ -24,7 +24,7 @@ from tests.unit.acceptance_helpers import write_fragments
 from tests.unit.placement_product import Product, _amend, _home, _ledger_write, quiet
 from tests.unit.requirements_support import row
 from tests.unit.test_triage_exit_gates_drive import ISSUE
-from tests.unit.test_triage_ledger_quiet import BRANCH, PLAN, SPEC, _put, quiet_feature
+from tests.unit.test_triage_ledger_quiet import BRANCH, PLAN, SECTION, SPEC, _put, quiet_feature
 
 __all__ = ["_home", "quiet"]
 
@@ -390,3 +390,106 @@ def test_under_repo_a_branch_used_again_reads_the_run_that_landed(tmp_path: Path
     read = ledger.gated_rows_at(Checkout(repo), "origin/main", BRANCH, baseline=Baseline(record))
 
     assert read.run == "r1"
+
+
+# --- review p1-r17: the fold reads the run's own spec and cursors as they landed too --------
+
+
+def _far_feature(product: Product) -> None:
+    """Feature `z`, merged, defines `r-far`, a row only a's spec gates."""
+    product.feature("z")
+    far = {**row(SPEC, rid="r-far"), "issues": [ISSUE], "status": "walk-owed"}
+    write_fragments(product.feature_root("z"), [far], repo="t/t", feature="z")
+    product.fr_commit("z", "chore(fr): z's rows")
+    product.merge("z")
+
+
+def _spec_section(product: Product, section: str) -> None:
+    spec = product.feature_root("a") / SPEC
+    head = spec.read_text().split("## Verification", 1)[0]
+    spec.write_text(f"{head}## Verification\n\n{section}")
+
+
+def _walk_after_merge(product: Product, rid: str) -> None:
+    """A walk of *rid* in a's `after-merge/`, as `fr acceptance set-status --walk` records it."""
+    amend = {"row": rid, "op": "set-status", "base": 0, "status": "walked", "notes": "n",
+             "why": "w", "walk": OTHER_WALK}  # fmt: skip
+    path = product.space.root / "ledger" / "feat__a" / KIND_DIRS["acceptance-fragment"] / "s.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {"schema_version": 1, "feature": "s", "repo": "t/t", "amendments": [amend]}
+    path.write_text(yaml.safe_dump(doc))
+    product.wt_commit(path.parent, "chore(fr): a walk after the merge")
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=product.root, check=True)
+
+
+def test_a_back_dated_spec_edit_cannot_make_a_row_only_its_gate_holds_read_walked(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _far_feature(quiet)
+    checkout = quiet_feature(quiet)
+    _spec_section(quiet, SECTION + "- r-far: live — needs the merged build\n")
+    _push(quiet, "chore(fr): a's spec gates r-far")
+    baseline = _landed_now(quiet, checkout)
+    quiet.merge("a")
+    _walk_after_merge(quiet, "r-far")
+    held = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+    assert _walked(held).get("r-far") is False, _walked(held)
+
+    _back_dated(
+        quiet, monkeypatch, lambda: _spec_section(quiet, SECTION + "- r-far: ci — unit tests\n")
+    )
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+    assert _walked(landed) == _walked(held)
+    assert landed.blockers == held.blockers
+
+
+def test_a_back_dated_gate_line_cannot_unwalk_a_row_walked_after_the_merge(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, baseline = _landed(quiet)
+    quiet.merge("a")
+    _walk_after_merge(quiet, "r-live")
+    walked = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+    assert _walked(walked) == {"r-live": True}, walked
+
+    _back_dated(
+        quiet, monkeypatch, lambda: _spec_section(quiet, SECTION + "gate: r-live=ops-post\n")
+    )
+
+    landed = ledger.gated_rows_at(checkout, "origin/main", BRANCH, blockers=True, baseline=baseline)
+    assert _walked(landed) == {"r-live": True}
+
+
+def _landed_now(product: Product, checkout: Checkout) -> Baseline:
+    commit = checkout.rev_parse("origin/fr")
+    feature = checkout.view().feature_of(BRANCH, commit=commit)
+    record = BaselineRecord(
+        repo="t/t", pr=9, head="h" * 40, merge_commit="m" * 40, merged_at="2026-12-20T10:00:00Z",
+        placement="quiet", commit=commit, feature=feature, run="r1",
+    )  # fmt: skip
+    return Baseline(record)
+
+
+def test_the_fold_reads_the_pinned_features_spec_and_cursors_at_its_pin(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What every reader of the fold asks (`Admission`, `read_ahead`, `CleanAsMerged`): where a
+    merged feature's files froze. A back-dated spec edit moves the date's answer, not the pin's."""
+    from dataclasses import replace
+
+    from fr.placement.merged import merged_features
+
+    checkout, baseline = _landed(quiet)
+    quiet.merge("a")
+    _back_dated(quiet, monkeypatch, lambda: _spec_section(quiet, "strategy: none\n"))
+    view = checkout.view()
+    pin = view.clean_commit(baseline.commit)
+    layout = view.on_disk()
+    merged = layout.rows_merged(merged_features(layout, checkout.path))
+    (mine,) = [f for f in merged.features if f.feature == baseline.feature]
+
+    for kind in ("spec", "run", "acceptance-fragment"):
+        dated = layout.frozen_commits([mine], kind)[mine.feature][0]
+        pinned = replace(layout, pins={mine.feature: pin}).frozen_commits([mine], kind)
+        assert dated != pin and pinned == {mine.feature: (pin, None)}, kind

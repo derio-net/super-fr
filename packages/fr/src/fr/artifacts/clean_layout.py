@@ -789,6 +789,12 @@ class CleanLayout:
     """What makes this checkout's own directory, on a writer's layout alone (`start`)."""
     candidates: tuple[tuple[str, ...], ...] = ()
     """On a CI snapshot, the parts of each contributing feature, in landing order."""
+    pins: Mapping[str, str] = field(default_factory=dict)
+    """Feature id -> the placement commit (clean layout) its files are read at as it merged,
+    whatever the commit dates say: the commit its pull request landed with, which the triage
+    driver tells from the forge's push log (spec 2026-12-batch-landing-evidence R1, R3). For an
+    adopted feature's acceptance rows it stands for the adoption, and the first freeze stays
+    (`fr.acceptance.fold`)."""
     _given: set[str] = field(default_factory=set, init=False, repr=False)
     """The ids `feature_for_branch` gave: theirs may have no directory yet."""
 
@@ -1487,10 +1493,18 @@ class CleanLayout:
         `rows_merged` says they stand. What one call found the next one knows. One read of the
         branch's history for all of them, by `fr.placement.merged` and `RefHistory`, whose
         `features/<month>` and `<name>` are the `top` and `entry` they take from a root (git's
-        own `--before` answer)."""
+        own `--before` answer). A pinned feature (`pins`) froze at its pin, but for the first
+        freeze of an adopted feature's rows."""
         from fr.placement.merged import frozen_commits
 
         rows = kind == "acceptance-fragment"
+        features = list(features)
+        pinned = {
+            f.feature: self.pins[f.feature]
+            for f in features
+            if f.feature in self.pins and not (rows and f.adoption_commit)
+        }  # fmt: skip
+        features = [f for f in features if f.feature not in pinned]
         asked: dict[str, tuple[str, str, bool]] = {}  # id -> (itself, the merge, untold)
         new: dict[tuple[str, str, bool], MergedFeature] = {}
         for f in features:
@@ -1509,7 +1523,8 @@ class CleanLayout:
             )
             # rows whose merge nobody can tell are shown as they are now, never as none
             self._frozen[key] = (self._commit()[1], None) if untold and not answer[0] else answer
-        return {fid: self._frozen[key] for fid, key in asked.items()}
+        return {**{fid: self._frozen[key] for fid, key in asked.items()},
+                **{fid: (commit, None) for fid, commit in pinned.items()}}  # fmt: skip
 
     def _legacy_stood(self, merge: str) -> tuple[str | None, str | None]:
         """`frozen_commits` for the legacy rows, whose file is no feature's."""

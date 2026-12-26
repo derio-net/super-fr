@@ -222,11 +222,10 @@ def _run_text(
     repo: str | None = None,
     texts: Cursors | None = None,
     view: ArtifactView | None = None,
-    landed: str | None = None,
 ) -> tuple[str, str] | None:
     """`(run id, cursor text)` of the cursor at *ref* naming *branch*; None when none does.
-    *texts*: `read_cursors(checkout, ref)`, when the caller already holds it; *view* and
-    *landed* are `read_cursors`'.
+    *texts*: `read_cursors(checkout, ref)`, when the caller already holds it; *view* is
+    `read_cursors`'. A read with a landing baseline takes the run it names (`_baseline_run`).
 
     With *pr* (a merged PR outside a batch, spec 2026-11-28-tester-gate-auto-pass R5) the
     cursor must be the ONE run naming the branch (a run's live and archived copies are one),
@@ -234,7 +233,7 @@ def _run_text(
     when given): more than one run, or a cursor recording another PR (or a `pr` that is not
     a url), raises `TriageError`, so the read is reported and nothing is planned from it."""
     if texts is None:
-        texts = read_cursors(checkout, ref, branch=branch, view=view, landed=landed)
+        texts = read_cursors(checkout, ref, branch=branch, view=view)
     if pr is not None:
         named = list({
             str(doc.get("run")): (str(doc.get("run")), text, doc)
@@ -380,10 +379,12 @@ def _recorded_rows(
         for old in [k for k in _FOLDS if k[:3] != tips]:
             del _FOLDS[old]
         layout = view.on_disk()
+        if pin and own:  # its spec, cursors and rows as it landed, whatever the dates say
+            layout = replace(layout, pins={own: pin})
         _FOLDS[key] = (
             fold_of_space(
                 checkout.path, layout, forge=_Offline() if offline else None,
-                only=others | {own}, pins={own: pin} if pin and own else None,
+                only=others | {own},
             ),
             frozenset(f.feature for f in merged_features(layout, checkout.path).features),
         )  # fmt: skip
