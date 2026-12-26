@@ -195,3 +195,8 @@ Its .git is a file, so listing it failed and it counted as damaged.
 ### d-r14-resolved · finding [fixed] · resolves d-r14: A directory below a healthy linked worktree under a git ceiling is refused
 
 a6fc6f52aa: git is asked at that folder for a file too.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-26T18:59:59+00:00 state=open review_scope=in -->
+### d-r15 · finding [open] (reviewer: in scope) · A clone git failed to name leaves the board silent about ci none
+
+local_ci_none dropped every failure of Checkout.at and origin_repo.
