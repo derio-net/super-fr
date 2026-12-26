@@ -1,0 +1,6 @@
+schema_version: 14
+run: 2026-12-batch-session-evidence
+step: plan
+ticket: a83f78dd11b9cfd874015a09c87828a027742539ef68aa8a73124f2c48228bb7
+outcome: done
+emitted: {plan: features/2026-12/batch-session-evidence/plans/session-evidence}
