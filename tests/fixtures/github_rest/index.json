@@ -276,5 +276,17 @@
   },
   "repos/derio-net/super-fr/activity?ref=refs/heads/fix/omp-recover-no-brief&per_page=2&after=Y3Vyc29yOnYyOpK7MjAyNi0xMi0xNlQyMzo0ODoyOS4wMDAwMDBazwAAAAzTw1Es": {
     "file": "repo_activity_fix_omp-recover-no-brief-per_page-2-page-3.i.txt"
+  },
+  "repos/derio-net/super-fr/activity?ref=refs/heads/fr&per_page=3": {
+    "file": "repo_activity_fr-per_page-3-page-1.i.txt"
+  },
+  "repos/derio-net/super-fr/activity?ref=refs/heads/fr&per_page=3&after=Y3Vyc29yOnYyOpK7MjAyNi0xMi0yNlQwOTozMjoyOC4wMDAwMDBazwAAAA0274M7": {
+    "file": "repo_activity_fr-per_page-3-page-2.i.txt"
+  },
+  "repos/derio-net/super-fr/activity?ref=refs/heads/fr&per_page=3&after=Y3Vyc29yOnYyOpK7MjAyNi0xMi0xMVQxNTo1MzoxMi4wMDAwMDBazwAAAAyhf_Ij": {
+    "file": "repo_activity_fr-per_page-3-last-but-one.i.txt"
+  },
+  "repos/derio-net/super-fr/activity?ref=refs/heads/fr&per_page=3&after=Y3Vyc29yOnYyOpK7MjAyNi0xMi0xMVQxNTozNzozMy4wMDAwMDBazwAAAAyhX5ds": {
+    "file": "repo_activity_fr-per_page-3-last.i.txt"
   }
 }

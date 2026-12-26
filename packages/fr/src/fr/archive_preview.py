@@ -47,6 +47,7 @@ READS = frozenset(
         "label_exists",
         "label_events",
         "head_changes",
+        "branch_moves",
         "repo_permission",
         "pr_required_checks",
         "pr_checks",

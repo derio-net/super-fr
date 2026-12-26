@@ -1658,3 +1658,117 @@ def test_glab_and_tea_keep_no_push_record(backend: str) -> None:
     Stub.backend = backend  # type: ignore[attr-defined]
     with pytest.raises(UnsupportedForgeOperation):
         Stub().head_changes(REPO, 1)
+
+
+# --------------------------- the moves of a placement branch (batch-landing-evidence R3)
+
+# Captured byte for byte from this repository's `fr` branch at `per_page=3`: its first two
+# pages and its two oldest ones, the last ending with the branch's creation. See
+# tests/fixtures/github_rest/README.md.
+
+FR_ACTIVITY = f"{R}/activity?ref=refs/heads/fr&per_page=3"
+
+
+def _page_body(name: str) -> list[Any]:
+    from fr.ghclient import split_response
+
+    return json.loads(split_response((FIXTURES / name).read_text())[1])
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["rest", "gh"])
+def test_branch_moves_reads_a_page_only_when_the_caller_goes_past_the_last(
+    which: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.real_ghclient import RealGhClient
+
+    monkeypatch.setattr(RealGhRestClient, "PER_PAGE", 3)
+    monkeypatch.setattr(RealGhClient, "PER_PAGE", 3)
+    fake = FixtureGh()
+    moves = _both(fake, monkeypatch)[which].branch_moves(REPO, "fr")
+    first = [next(moves) for _ in range(3)]
+    assert fake.routes() == [FR_ACTIVITY]
+    fourth = next(moves)
+    routes = fake.routes()
+    assert len(routes) == 2 and routes[1].startswith(f"{FR_ACTIVITY}&after=")
+    got = [*first, fourth]
+    assert [m.at for m in got] == sorted((m.at for m in got), reverse=True)
+    assert all(newer.before == older.after for newer, older in zip(got, got[1:], strict=False))
+    assert not any(m.forced for m in got)
+    assert all(a[:2] == ["api", "-i"] for a in fake.calls)
+    _assert_rest_only(fake)
+
+
+def test_branch_moves_end_after_the_creation() -> None:
+    from fr.ghclient import branch_moves_of
+
+    pages = [_page_body(f"repo_activity_fr-per_page-3-{n}.i.txt") for n in ("last-but-one", "last")]
+    asked: list[str | None] = []
+
+    def fetch(cursor: str | None) -> tuple[list[Any], str | None]:
+        asked.append(cursor)
+        return pages[0 if cursor is None else 1], "next" if cursor is None else "never-read"
+
+    got = list(branch_moves_of(fetch))
+    assert asked == [None, "next"]
+    assert len(got) == 4
+    assert got[-1].before == "0" * 40 and got[-1].at == "2026-12-11T14:34:30Z"
+    assert all(newer.before == older.after for newer, older in zip(got, got[1:], strict=False))
+
+
+def test_branch_moves_count_every_kind_of_move() -> None:
+    from fr.ghclient import HeadChange, branch_moves_of
+
+    kinds = ["pr_merge", "merge_queue_merge", "force_push", "branch_deletion", "push",
+             "branch_creation"]  # fmt: skip
+    shas = [f"{n:040d}" for n in range(len(kinds) + 1)]
+    page = [
+        {"id": n, "activity_type": kind, "before": shas[n + 1], "after": shas[n],
+         "timestamp": f"2026-12-20T1{9 - n}:00:00Z"}
+        for n, kind in enumerate(kinds)
+    ]  # fmt: skip
+    got = list(branch_moves_of(_pager([page])))
+    assert got == [
+        HeadChange(f"2026-12-20T1{9 - n}:00:00Z", shas[n + 1], shas[n], kind == "force_push")
+        for n, kind in enumerate(kinds)
+    ]
+
+
+def test_a_push_log_that_cannot_be_followed_is_cut() -> None:
+    from fr.ghclient import ACTIVITY_PAGE_CAP, branch_moves_of
+    from fr.placement.pushlog import PushLogCutError
+
+    push = _page_body("repo_activity_fr-per_page-3-page-1.i.txt")
+    calls: list[str | None] = []
+
+    def same_page(cursor: str | None) -> tuple[list[Any], str | None]:
+        calls.append(cursor)
+        return push, "c"
+
+    with pytest.raises(PushLogCutError):
+        list(branch_moves_of(same_page))
+    assert len(calls) <= 3
+
+    def endless(cursor: str | None) -> tuple[list[Any], str | None]:
+        calls.append(cursor)
+        n = len(calls)
+        return [{**push[0], "id": n}], str(n)
+
+    calls.clear()
+    with pytest.raises(PushLogCutError):
+        list(branch_moves_of(endless))
+    assert len(calls) == ACTIVITY_PAGE_CAP
+    # a log that ends with no creation of the branch
+    with pytest.raises(PushLogCutError):
+        list(branch_moves_of(_pager([push])))
+
+
+@pytest.mark.parametrize("backend", ["glab", "tea"])
+def test_glab_and_tea_keep_no_branch_moves(backend: str) -> None:
+    from fr.ghclient import UnsupportedBatchOps, UnsupportedForgeOperation
+
+    class Stub(UnsupportedBatchOps):
+        pass
+
+    Stub.backend = backend  # type: ignore[attr-defined]
+    with pytest.raises(UnsupportedForgeOperation):
+        Stub().branch_moves(REPO, "fr")
