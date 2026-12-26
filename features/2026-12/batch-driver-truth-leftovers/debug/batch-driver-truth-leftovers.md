@@ -105,3 +105,8 @@ Asked: finding d-r8 (a version-1 profiles.yaml under repo placement still trusts
 ### d-r2-resolved · finding [fixed] · resolves d-r2: A version-1 profiles.yaml on an unprotected fr-config lifts the checks
 
 8c58512e28: only a version-2 or later file of the configuration space counts, so an older one never lifts the checks.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-26T17:59:35+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: An OSError on the fr-config ref reads as no quiet switch
+
+8c58512e28: an OSError on the ref raises SettingsError.
