@@ -94,7 +94,8 @@ The triage driver judges a merged pull request's gates by the `fr` commit it lan
 (#1954). The forge's push log of `fr` names that commit, and the forge sets its times, so a
 backdated commit date moves nothing. The log proves where the branch stood only while old
 commits of `fr` cannot be removed: that is the ruleset above (#2006). Without it a writer can
-rewrite the branch and the commit the log names may hold other text. The driver keeps the
+rewrite the branch so that the commit the log names is no longer in its history. The driver
+then cannot tell the landing, passes nothing and reports the gate as held. The driver keeps the
 commit it found in its triage state, which nobody reviews: a writer who plants a record there
 chooses the commit, as one who plants an approval chooses the approval. A kept record is
 checked against the pull request and the branch's history each time, and is not proof of review.

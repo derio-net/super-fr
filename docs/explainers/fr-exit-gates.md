@@ -158,7 +158,10 @@ A person passes a gate, or a record shows that the work the gate guards is done.
 
 - **Tester.** When the gate has acceptance rows and every one of them is walked in the
   merged rows and nothing recorded still holds the gate, the triage driver passes the gate
-  itself. It makes the check `fr gate pass` makes. A tester instance needs the recorded
+  itself. It checks the same steps, rows and operations as `fr gate pass`, but more
+  strictly: it leaves out what was recorded before the merge (below), and a row must be
+  walked on each harness it names. `fr gate pass` by hand judges the records as they stand.
+  A tester instance needs the recorded
   outcome of each Test Plan step it owns, and each of its rows must be walked. An ops-post
   instance that the operations do not take over also needs the evidence of each operation.
   When the rows are walked and something is still open, the driver passes nothing and says
@@ -183,8 +186,10 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   the spec judged now still has that very step: its words, its gate tag and its pointers.
   When that commit cannot be told (the log is cut short or cannot be read,
   the branch did not exist yet, the merge time is unknown), the driver passes none of the pull
-  request's gates and says `gate-held`, once, with the reason; walk the gate and pass it with
-  `fr gate pass`. The driver only adds to the run's own rows: only a
+  request's gates and says `gate-held`, once, with the reason. It does the same when what that
+  commit holds cannot be read. Under quiet, walk the gate and pass it with `fr gate pass`.
+  Under stealth the report names the walker alone, because `fr gate pass` cannot write to the
+  target's forge. The driver only adds to the run's own rows: only a
   retired row is left out. When it cannot judge what a ledger says of a row, that row
   counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo

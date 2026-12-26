@@ -836,8 +836,10 @@ We built the driver around the few moments that are yours:
   those rows, what else is open and the walker; walk it after the merge. The evidence of a
   `pre-merge` operation and the n/a of a step the merged spec declares as nothing to walk
   belong before the merge and count. When it cannot tell
-  that commit, it passes none of the pull request's gates and reports `gate-held` with the
-  reason and `fr gate pass --pr <n> --gate <gate>`. An ops-post
+  that commit, or cannot read what it holds, it passes none of the pull request's gates and
+  reports `gate-held` with the reason. Under quiet the report also names
+  `fr gate pass --pr <n> --gate <gate>`; under stealth it names the walker alone, because
+  `fr gate pass` cannot write to the target's forge. An ops-post
   gate that the plan's operations hold is never the
   driver's to pass or to report: `fr ops gate --run <id>` passes it.
 - **Unblock.** A stopped driver, a blocked batch, a conflict past its hand-backs, a failed

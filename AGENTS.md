@@ -416,8 +416,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     walk that remains once every walk of the landing is left out, whichever row it was on
     (`GatedRow.left_out` marks one that reads walked but not without those, which `pr_gates` reports as
     `gate-held`), and words a step or op open only for that as recorded before the PR merged.
-    A read that fails is a `TriageError`, never an empty set. An unknown baseline is `GateLedger.unknown`: the
-    driver passes none of the PR's gates and reports `gate-held` with the reason, the walker and
+    A read at the landing that fails is a `LandingReadError`, never an empty set, and
+    both routes turn it into an `Unknown` (`ledger.unread_landing`). An unknown baseline is `GateLedger.unknown`:
+    the driver passes none of the PR's gates and reports `gate-held` once per stable cause
+    (`Unknown.cause`, else the reason) with the reason, the walker and, under quiet only,
     `fr gate pass`. `fr gate pass`, the walkers, `fr release status` and the close-out pass no
     baseline and read as before. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
