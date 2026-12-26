@@ -1,0 +1,7 @@
+<!-- fr:journal-schema=6 -->
+# Journal: 2026-12-batch-goal-guidance--goal-guidance
+
+<!-- fr:journal kind=repro scope=debug id=repro-members created=2026-12-26T11:56:23+00:00 -->
+### repro-members · repro · All four member issues confirmed on main bcf91c3ff8 (11.7.9)
+
+#2264: a scratch run resolved brainstorm with origin spec:no-such-spec#R1 (exit 0, row added, step done), and fr acceptance check then exited 1 on that row; origin <own spec>#R99 also resolved and check stayed silent. #2265: fr plan create --slug 2026-12-26-pages under quiet made folder pages and plan id 2026-12-book--pages; it prints only the folder. self-review then names phase-split-2026-12-book--pages-p2. #2263 and #2266: read from the source, not run.
