@@ -663,7 +663,7 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-26T15:35:24+00:00'
           ticket:
@@ -826,8 +826,19 @@ steps:
             predecessor: 40a9282e32ef1d017b1e38be83242b54669028e042daaf75caeac0d3e69fbbdd
             revision: c2acbfc145a2278ea57cdf74cf47bb453b556cc7d49f334fe6a51645d57209ec
             transitions: []
+            receipt: 73fd9dce0d5d961825a65dc771fffa775bc173d55aaa988731cb9c7ffe73e87d
+            results:
+              journal:plan: 33b25855994573f0517d357e889631d2f3e4be1f6e2ab91f1b6964679775373f
           harness: omp
+          model: anthropic/claude-opus-5-5
           session: 57e5a845-1af2-4e24-aabe-305f339d7c15
+          returned: '2026-12-26T17:35:13+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: ReviewerPhase2E
+          visual: none
+          findings: p1-r1,ooa2-cut-by-creation,phase2-round-1,phase2-round-2,phase2-round-3,phase2-round-4,phase2-round-5,phase2-round-6,phase2-round-7,phase2-round-8,phase2-round-9,phase2-round-10,phase2-round-11,phase2-round-12,phase2-round-13,phase2-round-14,phase2-round-15,phase2-round-16,phase2-round-17,phase2-round-18,phase2-round-19,phase2-round-20,phase2-round-21,phase2-round-22,phase2-round-23,phase2-round-24,phase2-round-25,phase2-round-26,phase2-round-27
   journal-check:
     state: pending
   lens-review:

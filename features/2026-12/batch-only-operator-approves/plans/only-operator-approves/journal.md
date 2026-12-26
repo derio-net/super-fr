@@ -458,3 +458,535 @@ the rule went in as one function (vouched_passes) plus counted_labels over it, a
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 the scenario reuses merge-train-label-gate's fake forge with two world switches, and the docs link one section of the exit-gates page; nothing was left to clean
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-1 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-1 · finding [open] (reviewer: in scope) · The walkers walk an uncounted pass again, then `fr gate pass` refuses it (exit 2), against the docs and ooa2-walkers-walk-again (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r1.
+
+**p2a-r1 (P1): the walkers walk everything, then their own pass is refused**
+- **Where:** `packages/fr/src/fr/commands/gate_cmd.py:685-688`, reached from `tester/gate.py:466-474` and from `ops/gate.py` `stage_6` and `stage_7`.
+- **Case:** a PR carries only a hand-swapped `gate:tester-passed`, and the run is `fr-goal@1`.
+  - `Gate.labels` now reads it as held, so `fr tester gate` walks every step with the human.
+  - It then runs `fr gate pass --gate tester --run r1 --yes`. That command reads the raw labels, goes to `_require_counted_pass` and exits 2 with no writes.
+  - I ran that argv with `["gate:tester-passed"]` and with both labels on the PR. Both exit 2.
+- **Contradiction:** `docs/tester-gate.md` ("walks the steps again, and its pass writes the comment") and decision `ooa2-walkers-walk-again` both say this works. Only a schema-2 run that still owes the gate gets through.
+- **Why tests miss it:** `TTree.fr` fakes `gate pass` as a plain label swap.
+- **Fix:** have the walker put the hold back (remove the pass label, add `gate:<i>`) just before it calls `fr gate pass`. Otherwise it must refuse with the remedy before the first step, and the doc and decision must change. Test it against the real `gate pass`.
+- **Scope in:** this phase made the walkers see the gate as held.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-2 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-2 · finding [open] (reviewer: in scope) · `dependency_labels` reads a PR with unread labels as ungated though it is in passed_prs or its list was cut, so `after` is satisfied (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r2.
+
+**p2a-r2 (P1): a batch that waits for another is released when the label read fails**
+- **Where:** `packages/fr/src/fr/triage/batch.py:563-571`.
+- **Case:** the merged PR's `pr_labels` read fails, so `labels` is None, and the PR's `gate:ops-post-passed` was hand-swapped.
+  - The PR is in `facts.passed_prs`, not `gated_prs`, so the fallback returns `[]`.
+  - `dependency_state` then answers `satisfied`. It also answers `satisfied` when `passed_cut` says the list was cut.
+  - The same fallback serves closed-out batches, because collect no longer reads their labels.
+- **Fix:** return None (unknown) when the PR is in `passed_prs` or its repo is in `passed_cut`. Add a test for both.
+- **Scope in:** R8 names a batch that waits for another, and this phase added both lists without reading them here.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-3 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-3 · finding [open] (reviewer: in scope) · `earlier_open` ignores an earlier PR whose ops-post hold was hand-swapped, so later post-merge ops run ahead of it (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r3.
+
+**p2a-r3 (P1): the DevOps landing order ignores an earlier PR with a swapped pass**
+- **Where:** `packages/fr/src/fr/ops/order.py:98-123`, also used by `ops/post_ready.py`.
+- **Case:** #7 landed before #8.
+  - With `gate:ops-post` on #7, `earlier_open` returns `[(7, ('ops-post',))]`.
+  - After a hand swap to `gate:ops-post-passed` it returns `[]`, so #8's post-merge ops run ahead of #7's owed ones.
+  - The docstring still says a `-passed` label is "trusted as the ledger is".
+- **Fix:** also list the `ops-post` pass labels and judge each PR landed before this one with `counted_labels`. A failed read must raise `OrderReadError`.
+- **Scope in:** R8 covers every reader and names the DevOps walker.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-4 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-4 · finding [open] (reviewer: in scope) · A loose or closed-out PR held by an uncounted pass gets no board or Kanban card and no driver pass (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r4.
+
+**p2a-r4 (P2): the board shows no card for a held PR outside an open batch**
+- **Where:** `packages/fr/src/fr/triage/lanes.py:207`, and the same source in `triage/pr_gates.py:108-122`.
+- **Case:** a loose PR, or a closed-out batch's PR, carries only a hand-swapped `gate:tester-passed`.
+  - It holds the release and the waiting list, but `unlisted_gated_prs` returns `[]`. Neither the board nor Kanban's Needs-you says who must act.
+  - A PR in `gated_prs` that also has a swapped second gate shows only the first gate.
+  - `loose_prs` skips it too, so the driver never passes it when its rows are walked.
+- **Fix:** let collect judge the pass labels of these PRs as it does for batch PRs, and read them through `gate_labels()`. Show a "not read" need when the count is unknown.
+- **Scope in:** R8 names the board, and `passed_prs` already holds these PRs.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-5 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-5 · finding [open] (reviewer: in scope) · With no final release, every past pass costs about 5 forge reads per full pass, and at 200 PRs the waiting list is unread for good (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r5.
+
+**p2a-r5 (P2): a repo with no final release pays for every past pass on each full pass, then stops admitting gated PRs**
+- **Where:** `packages/fr/src/fr/triage/gated_merged.py:104-108` and `:119-140`; `triage/collect.py:1311-1318`.
+- **Case:** `queue.release: none` with no `v*` final tag, so `since` is None and every merged PR counts.
+  - **Cost:** properly passed PRs lose their hold label, so they were not in these lists before. With 50 of them, `gated_reads` made 251 forge calls on the first pass and 250 on the second (two comment reads, events, permission and view per PR).
+  - **Block:** at 200 PRs on one pass label the list is cut, and with no final to reach back to, the repo is unread on every pass. No gated PR is admitted again, and nothing the operator does to a PR clears it.
+- **Fix:** keep a counted verdict per PR, as `known_settled_labels` does for batches, and page the pass-label list until it is complete when there is no final.
+- **Scope in:** the pass-label lists and the cut rule are new. The second half follows the spec's literal wording, so the spec needs the case too.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-6 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-6 · finding [open] (reviewer: in scope) · A pass over a label an untrusted login added re-adds it without a new event, so it never counts and the driver repeats it (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r6.
+
+**p2a-r6 (P2): a pass over a label added by an untrusted login never counts, and the driver repeats it**
+- **Where:** `packages/fr/src/fr/verification/labels.py:546-550`.
+- **Case:** a login with triage access, or a bot, added `gate:tester-passed`, and every row is walked.
+  - Collect reads the gate as held, so the driver plans `gate-pass`. `pass_gate` comments and adds a label that is already there, which creates no new event.
+  - I called `pass_gate` twice. `vouched_passes` stayed `()` and the last adder stayed `guest`.
+  - The driver reports `gate:tester -> gate:tester-passed` each time, and the next collect holds it again.
+  - A schema-2 `fr gate pass` prints "passed" in the same situation.
+- **Fix:** when the pass label is on the PR but its adder does not count, remove it and add it again, as `ops/gate.py` `add_queue_label(readd=…)` already does for ops-pre.
+- **Scope in:** the driver saw this label as settled before this phase.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-7 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-7 · finding [open] (reviewer: in scope) · The acceptance refusal says the PR does not carry a pass label it has, and a failed count loses its reason (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r7.
+
+**p2a-r7 (P2): the acceptance refusal says the PR lacks a label it visibly has**
+- **Where:** `packages/fr/src/fr/acceptance/ledger_fold.py:456-461` and `:309-310`; `placement/merged.py:916-924`.
+- **Case:** with a hand-swapped `gate:tester-passed`, `_missing` returns `gate:tester-passed`, so the message reads "merged PR #9 does not carry gate:tester-passed".
+  - A failed event, comment, permission or settings read becomes None with its error dropped. The operator reads "PR #9's labels were not read", although they were.
+- **Fix:** say that the label is there but does not count, with the remedy. Carry the `OpsPreUnreadError` text on `MergedPr`.
+- **Scope in:** both wrong messages come from filling `MergedPr.labels` with counted labels.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-8 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-8 · finding [open] (reviewer: in scope) · `fr gate backfill` still trusts the raw pass label and reports a held gate as already passed (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r8.
+
+**p2a-r8 (P3): `fr gate backfill` still trusts the raw pass label**
+- **Where:** `packages/fr/src/fr/gatebackfill/apply.py:306-308`; `gatebackfill/delivery.py:272-276`.
+- **Case:** a PR with a hand-swapped pass label. The plan marks the gate passed. Apply prints "already passed on PR #n; tracked only, no relabel" and files the tracker in the passed form, while the release waits on that gate.
+- **Fix:** ask `vouched_passes`. For a pass that does not count, report it with the remedy and do not use the tracked-only form. An unreadable count is the entry's error.
+- **Scope in:** R8 says every reader of the gates.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-9 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-9 · finding [open] (reviewer: in scope) · A malformed pass label becomes a phantom hold on the release, while collect's waiting list does not find it (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r9.
+
+**p2a-r9 (P3): a mistyped pass label now holds a release, and the readers disagree**
+- **Where:** `packages/fr/src/fr/labels.py:278-289`; `triage/collect.py:1264-1277`.
+- **Case:** `gate:tester`, a counted `gate:tester-passed` and a stray `gate:ops-post@Prod-passed`.
+  - `release_holds` gave `()` for these labels. It now gives `('ops-post@Prod',)`, a label that is not on the PR, so "relabel it" cannot be followed.
+  - `_gate_label_names` skips that pass label, so the waiting list does not find such a PR while `fr release status` holds it.
+- **Fix:** choose one answer for a malformed pass. Either drop it as before, or hold it everywhere, list it in collect, and name the label that is really on the PR.
+- **Scope in:** turning a pass into its hold is new here.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-10 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=out -->
+### phase2-round-10 · finding [open] (reviewer: out of scope) · GitLab and Gitea lack the label-event and PR-by-head reads, so a pass label cannot be counted there (phase 2)
+
+Raised by ReviewerPhase2A as p2a-r10.
+
+**p2a-r10 (P3): on GitLab a hand-set pass label no longer clears an acceptance row through `ClientMergedPrs`**
+- **Where:** `packages/fr/src/fr/placement/merged.py:916-924`; `ghclient.py` `UnsupportedBatchOps`.
+- **Case:** by reading the code only, glab and tea have neither `label_events` nor `list_prs_by_head`.
+  - The merged-PR read already fails there before any label is judged, so this phase changes nothing today.
+  - A backend that gains only `list_prs_by_head` would read every passed PR as "not read".
+- **Fix:** none needed now. Note it where GitLab support is tracked.
+- **Scope out:** the missing reads are older than this change.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-11 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-11 · finding [open] (reviewer: in scope) · release.yml's check job has no PyYAML, so forge_comments_off crashes and nothing is tagged once a merged PR carries a pass label (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r1.
+
+**p2b-r1 · P0 · `scripts/release_forge.py:583` with `.github/workflows/release.yml` ("Check the tip of main and tag it")**
+- **Problem:** `forge_comments_off` does `import yaml`, but the `check` job runs `uv run --no-project python scripts/release_check.py check` with no PyYAML. Only the `mode` step has `--with pyyaml==6.0.3`.
+- **Case:** I ran the function under a clean uv-managed 3.14 on a quiet repo and got `ModuleNotFoundError: No module named 'yaml'`, exit 1. With `--with pyyaml==6.0.3` it returns `False`.
+- **Trigger:** any PR merged since the last final that carries a post-merge pass label.
+- **Impact:** under quiet, `expected_version` calls `merged_facts` for release candidates too, so RCs and finals both die. `check` and `main` catch only `ReleaseError` and `GateStateUnknownError`. The run ends in a traceback, tags nothing and files no issue.
+- **Why tests miss it:** they run in the project venv, which has yaml.
+- **Fix:** add `--with pyyaml==6.0.3` to the `check` step. Add a test that the step provides it, or run the script in an environment without the project.
+- **Scope, in:** the import is new in this change.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-12 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-12 · finding [open] (reviewer: in scope) · an uncounted pass at an environment with holds_final: false now holds the final, because release_status judges environments from the raw labels (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r2.
+
+**p2b-r2 · P1 · `packages/fr/src/fr/release_status.py:207`**
+- **Problem:** `gates` now comes from the counted labels, but `instances = held_gates(labels)` still reads the raw ones. A gate put back in place of its pass is not in `instances`, so its environment's `holds_final: false` is ignored.
+- **Case:** I ran it with `final_envs={"stage": False}`:
+
+| Labels | Before this change | Now |
+|---|---|---|
+| `gate:tester@stage` | close-out only | close-out only |
+| `gate:tester@stage-passed`, not counted | nothing waits | **holds the final** |
+
+- **Impact:** one uncounted pass on a staging environment blocks every final. `fr release status`, `--from-json` (the release check) and the train's `queue_release` all use this function. The merge queue's own rule (`wave_queue.py:416`) handles it correctly, so the two disagree.
+- **Fix:** keep the result of `_verified_pass` and compute both `release_holds` and `held_gates` from it. Add a test with an environment that holds no final.
+- **Scope, in:** putting the hold back is new. With both labels present, the bug existed before.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-13 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-13 · finding [open] (reviewer: in scope) · pass_gate re-adds a label that is already on, which makes no new event, so a pass first added by a login without write access never counts (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r3.
+
+**p2b-r3 · P1 · `packages/fr/src/fr/verification/labels.py:547-550` (`pass_gate`)**
+- **Problem:** a gate passed again does not count when the label's last adder has no write access (a triage login, a bot, or someone who lost access). `pass_gate` adds a label that is already there, and GitHub records no new `labeled` event for that. The old adder stays the last one.
+- **Case:** I ran `pass_gate` against a fake that models this. After the comment and the edit, `counted_labels` still returns `gate:tester`, and a second pass changes nothing. With a writer as the adder it works.
+- **Impact:**
+  - For a typed schema-2 run, `fr gate pass` prints "passed" while the release stays held.
+  - The tester walker then forgets the instance and walks it again on each rerun.
+  - The driver's rows-walked route plans the same pass on every pass (from reading `gate_actions`, not run).
+- **Fix:** when the pass label is on the PR but does not count, remove it first and then add it. Test it with a fake that records no event for a repeated add.
+- **Scope, in:** the readers now see that label as held, which sends fr down this path.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-14 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-14 · finding [open] (reviewer: in scope) · fr tester gate walks a hand-swapped gate again and its nested fr gate pass then refuses (exit 2) for a run with no typed obligation, against the docs (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r4.
+
+**p2b-r4 · P2 · `docs/tester-gate.md:22-26`, `packages/fr/src/fr/tester/gate.py:456-478`, decision `ooa2-walkers-walk-again`**
+- **Problem:** the page says that on a hand-swapped label `fr tester gate` walks the steps again "and its pass writes the comment". The walker runs `fr gate pass`, which reads the raw labels. For a run with no typed obligation it takes the retry branch and refuses.
+- **Case:** I ran that nested command for a `fr-goal@1` run with only `gate:tester-passed` on the PR. It exits 2 with "does not count … remove gate:tester-passed". So the operator walks every step and is refused at the end. A schema-2 run that still owes the gate does not take this branch.
+- **Same path:** `fr ops gate` calls the same command at stage 7, and its stage 6 is documented to run it too.
+- **Test gap:** the walker tests check only `labels()` and `tester_held`, never the pass.
+- **Fix:** let `fr gate pass` treat an uncounted pass as held when a walker calls it, together with r3's remove-then-add. Otherwise have the walker refuse before the first step, and correct the page.
+- **Scope, in:** the page text and the decision are from this change.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-15 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-15 · finding [open] (reviewer: in scope) · the release checker and fr disagree on comment association, a 404 login and event order, and the shared table has no such rows (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r5.
+
+**p2b-r5 · P2 · `scripts/release_forge.py:317` (`_writes`) and `:553-566`, `tests/unit/gate_pass_table.py`**
+- **Problem:** the checker and fr disagree on PRs the shared table does not hold. I ran both over the same data:
+
+| Case | fr | Checker |
+|---|---|---|
+| A writer's comment whose association is `CONTRIBUTOR` (GitHub can show this for a concealed org member) | does not count | counts |
+| A marker comment or label by a login the permission route answers 404 for | reads as no permission; a good comment beside it still counts | unknown, so the release is refused |
+| Events not in time order | newest by `created_at` | last in the list |
+
+- **Impact:** in the first row, fr holds a pass that the docs say counts ("a login with write access").
+- **Fix:** ask only for write access in `_passed_instances`, or state the association rule in the docs and add it to the script. Read a 404 as no permission in `_writes`, and order events by `created_at`. Add the three rows to the table, which today hard-codes `MEMBER`.
+- **Scope, in:** the spec asks for a test that holds both to the same answers.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-16 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-16 · finding [open] (reviewer: in scope) · the release checker reads each passed PR's comments twice (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r6.
+
+**p2b-r6 · P3 · `scripts/release_forge.py:554` and `:751`**
+- **Problem:** each PR with a pass label has its comments fetched twice, once in `gate_passes_vouched` and again in the obligations loop. My count for one PR was `issues/9/comments: 2`.
+- **Impact:** both reads are paginated, inside a 10-minute job. The two answers can also differ if a comment lands between them.
+- **Fix:** read the comments once per PR and pass them to both.
+- **Scope, in:** the spec says the script "reads the comments it already fetches".
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-17 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-17 · finding [open] (reviewer: in scope) · fr-writer-trust, ops, fr-devops-gate and fr-wave-driver still describe the old pass-label rule (phase 2)
+
+Raised by ReviewerPhase2B as p2b-r7.
+
+**p2b-r7 · P3 · docs that still describe the old rule**
+- `docs/fr-writer-trust.md:88` calls a hand-added pass label an open risk to "keep visible on #2006", which this change closes for repos with comments on.
+- `docs/ops.md:707` and `docs/explainers/fr-devops-gate.md:160` say an unrecorded `gate:ops-post-passed` label counts once the blockers are empty. It now also needs fr's comment. Both pages were stamped as unchanged.
+- `docs/explainers/fr-wave-driver.md:348` and `:869` say only "who added a pass label" is read. The comment is read too.
+- **Fix:** one sentence in each place, linking to "What a pass label needs".
+- **Scope, in:** this change made them wrong.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-18 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-18 · finding [open] (reviewer: in scope) · A carried "does not count" survives forge.comments going off or access being granted, so the waiting list, close-out and after stay held and no pass clears them (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r1.
+
+**p2c-r1 · P2 · a stored "does not count" outlives what caused it**
+- **Where:** `packages/fr/src/fr/triage/collect.py:1348-1361` (`_count`). `_ledger_reads` at `:1414` reuses the same answer.
+- **Problem:** the answer is carried while `updatedAt` and the labels are the same. Turning `forge.comments` off, or giving a login write access, changes neither.
+- **Case (run):**
+
+| What changed after the first collect | Carried | Live rule |
+|---|---|---|
+| `forge.comments: off` | `[]`, so `gate:tester` holds | passed |
+| the login that added the label gets write access | `[]`, so it holds | passed |
+| the passer loses write access | passed | does not count |
+
+- **Impact:** in the first two rows the waiting list, close-out, `after` and the board stay held, while `fr release status` reads the gate as passed.
+  - The remedy does not help. `fr gate pass` reads live, says "already passed" and leaves the PR unchanged, so the carried answer never moves.
+  - If the rows are walked, the driver plans the pass again. I called its `_pass_gate` three times on such a PR, and each call reported `gate:tester -> gate:tester-passed` as progress. With comments off, nothing it writes changes the PR.
+- **Fix:** carry an answer only when every pass label on the PR counts, and read the others again on each pass. They are few. Add a test that changes the setting and the permission with `updatedAt` fixed. The third row fails safe at release, which reads live; the docs should say that close-out and `after` keep a pass once counted.
+- **Scope, in:** the carried answer is new in this range.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-19 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-19 · finding [open] (reviewer: in scope) · The landing order re-judges every past ops-post pass on each ask: 3 reads per PR, a departed passer's old passes hold later ops, and it refuses at 1000 (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r2.
+
+**p2c-r2 · P2 · the landing order judges every past `ops-post` pass, each time it is asked**
+- **Where:** `packages/fr/src/fr/ops/order.py:117-143`.
+- **Problem:** it counts every earlier PR with an `ops-post` pass label. There is no window, no stored answer, and a new `TrustReader` for each PR. It counts PRs at environments that cannot order against this instance too.
+- **Case (run), 60 earlier PRs passed at `@stage`:**
+  - Asking for `ops-post@prod`, which none of them can hold, made 180 reads (60 events, 60 permission, 60 comments). Asking for `@stage` made another 180.
+  - When the person who passed them later loses write access, all 60 hold every later `@stage` op, although fr passed them properly. A planless run has no `--before` to skip them (`ops/post_ready.py:145`).
+  - One failed read on any old PR refuses the whole order.
+  - At 1000 PRs with one pass label it always refuses. That limit used to cover only labels that still hold.
+- **Today:** super-fr has 5 such PRs, so this grows with use.
+- **Fix:** first drop the PRs whose instances `orders_against` says cannot hold this one. Share one `TrustReader`, and keep the counted answers for the run. List pass labels newest update first with a bound, instead of refusing at the limit. Decide and document what a departed passer means here.
+- **Scope, in:** the order read no pass labels before the p2a-r3 fix.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-20 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-20 · finding [open] (reviewer: in scope) · A failed count inside pass_gate reaches the driver as a standing refusal: said once, failed_write unset, --once does not exit 1 (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r3.
+
+**p2c-r3 · P3 · the driver swallows a failed count when it passes a gate**
+- **Where:** `packages/fr/src/fr/verification/labels.py:540-543`, with `triage/wave_driver_execute.py:784-792`.
+- **Problem:** `pass_gate` turns `OpsPreUnreadError` into `GateOrderRefused`. The driver treats that as a standing refusal, says it once and does not set `failed_write`.
+- **Case (run), comments answer 502:** the first pass prints the reason and the next two print nothing. `failed_write` stays False, so `--once` does not exit 1 as it does for any other failed read there.
+- **Fix:** let the unread error reach the driver as "retried later" with `failed_write` set. `fr gate pass` counts before it calls `pass_gate`, so it is not affected.
+- **Scope, in:** this read inside `pass_gate` is new.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-21 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-21 · finding [open] (reviewer: in scope) · The board tells the operator to walk and pass a gate whose pass count was merely not read (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r4.
+
+**p2c-r4 · P3 · the board says "held, pass it" for a gate whose count was not read**
+- **Where:** `packages/fr/src/fr/triage/lanes.py:207-208`, `triage/model.py:1042-1055`.
+- **Case (run):** a loose PR with `gate:tester-passed` and an unread count gives "merged, held by gate:tester (record its Test Plan steps…; or `fr gate pass --pr 12 …`)". The gate may be passed. After one bad spell of the forge, each such PR asks the operator for a walk nobody owes. Batch PRs already get the honest "could not be read" line.
+- **Fix:** keep the card, but say that whether the pass counts was not read and that the next collect retries. Give no walk or pass command.
+- **Scope, in:** the p2a-r4 fix added these cards.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-22 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-22 · finding [open] (reviewer: in scope) · ClientMergedPrs counts passes for every merged PR of a branch though only the acceptance fold reads the labels (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r5.
+
+**p2c-r5 · P3 · every reader of merged PRs now pays for the count**
+- **Where:** `packages/fr/src/fr/placement/merged.py:919-937`.
+- **Problem:** `merged_prs` counts the passes of every merged PR of the branch, at three or more reads each. Only the acceptance fold uses the labels. The merge graph, plan dispatch, close-out, the in-flight check and the reshape check drop them. This is from reading the code.
+- **Fix:** keep the raw labels on `MergedPr` and count them when the fold asks, for the one PR it picked.
+- **Scope, in:** these reads are new.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-23 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-23 · finding [open] (reviewer: in scope) · No test pins the latest cut across several pass labels, nor the swap back to the hold when several typed runs owe the gate (phase 2)
+
+Raised by ReviewerPhase2C as p2c-r6.
+
+**p2c-r6 · P3 · two rules have no test**
+- **Where:** `packages/fr/src/fr/triage/collect.py:1338`, `verification/labels.py:552`.
+- **Cases (mutations on a copy in `/tmp`):**
+  - Replacing `max(cuts)` with `min(cuts)` leaves all 171 collect and reader tests green. With two pass labels cut at different depths, `min` says the list reached the last final when one did not, so a swapped pass could go unseen.
+  - Skipping the swap back to the hold when typed runs owe the gate leaves all 166 gate and lifecycle tests green. I ran the real code with two owners: after r1 the label is `gate:tester@prod`, and after r2 it is the pass. The code is right, but nothing pins it.
+- **Fix:** add one test for each.
+- **Scope, in:** both rules are from this range.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-24 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-24 · finding [open] (reviewer: in scope) · collect carries "does not count" while the PR is unchanged, so a pass that counts later (comments off, access granted, late events) stays held in the driver, and fr gate pass does not clear it (phase 2)
+
+Raised by ReviewerPhase2D as p2d-r1.
+
+**p2d-r1 · P2 · `packages/fr/src/fr/triage/collect.py:1351-1360` (`_count`), reused in `_ledger_reads` (~`:1414`)**
+- **Problem:** collect also carries the answer "this pass does not count" for as long as the PR's `updatedAt` and labels stay the same. That answer can become wrong without the PR changing:
+  - the operator sets `forge.comments: off`;
+  - the login that added the label or wrote the comment gets write access;
+  - the forge's event list lagged behind the label when collect first read it.
+- **Case (run):** I called `_gated_prs` three times on one unchanged PR.
+  - Pass 1: the rule said `[]`.
+  - Passes 2 and 3: the rule said `["gate:tester-passed"]`, but collect kept `[]`, `gate_labels()` stayed `['gate:tester']`, and there was still only one read.
+- **Impact (from reading the code):**
+  - `fr release status` and the release checker see the gate as passed. The waiting list, the board and `after` still see it as held, and so does close-out through `_ledger_reads`.
+  - `fr gate pass` does not clear it. It asks the live rule, prints "already passed" and leaves the PR's labels alone, so with no tracker to close, nothing changes on the PR.
+  - `known_settled_labels` promises that a pass that did not count "is read again". The carried answer defeats that.
+- **Why tests miss it:** the scenario's `comments: off` step asks only `fr release status`, never the driver.
+- **Fix:** carry an answer only when every pass label on the PR counted, and read the others again on each full pass. Change the last sentence of "What a pass label needs" to match. Add a test where the rule's answer changes and `updatedAt` does not.
+- **Scope, in:** the carried count is new in this range.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-25 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-25 · finding [open] (reviewer: in scope) · fr-exit-gates.md and ops.md still say a pass label is never removed, though pass_gate now removes an uncounted one; the ops.md paragraph is also garbled (phase 2)
+
+Raised by ReviewerPhase2D as p2d-r2.
+
+**p2d-r2 · P3 · `docs/explainers/fr-exit-gates.md:118-119`, `docs/ops.md:711-713`**
+- **Problem:** both pages still say a pass label is never removed. The first says "nothing removes it", the second "fr never removes the label". `pass_gate` now removes a pass label that does not count, and the same exit-gates page says so at lines 226-227.
+- **Also in `ops.md`:** the new sentence split the paragraph. "Stage 6 reads them itself. If one remains…" was about the blockers and now reads as if it were about labels.
+- **Fix:** say that fr removes only a pass label that does not count, just before it passes the gate again. In `ops.md`, move the new sentences after the one about the blockers.
+- **Scope, in:** this change made both sentences false.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-26 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-26 · finding [open] (reviewer: in scope) · fr-acceptance.md still says a hand-added passed label gets around the gated-row rule, and its stamp says the page holds (phase 2)
+
+Raised by ReviewerPhase2D as p2d-r3.
+
+**p2d-r3 · P3 · `docs/explainers/fr-acceptance.md:216`**
+- **Problem:** the page says anyone who can push "can rewrite it, or add the passed label by hand" to get around the row rule. A label alone no longer does that, because `MergedPr.labels` now holds counted labels. Lines 186-187 also give the bare label as enough.
+- **Stamp:** `.docs-reviews/feat-batch-only-operator-approves-2.yaml` says "what the page says of gated rows holds".
+- **Fix:** say that the label needs fr's comment, link to "What a pass label needs", and drop the stamp line, since the page is then edited.
+- **Scope, in:** this change made the sentence wrong and stamped the page as still true.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-27 created=2026-12-26T17:34:54+00:00 phase=2 state=open review_scope=in -->
+### phase2-round-27 · finding [open] (reviewer: in scope) · fr-writer-trust.md dropped the open-risk note and neither it nor fr-exit-gates.md says a login with write access can also write the gate-pass comment by hand (phase 2)
+
+Raised by ReviewerPhase2D as p2d-r4.
+
+**p2d-r4 · P3 · `docs/fr-writer-trust.md:88-91`, `docs/explainers/fr-exit-gates.md:211-223`**
+- **Problem:** the trust page dropped its open-risk note ("Keep this risk visible on #2006") and now says a hand-added label "passes nothing". Neither page says what remains possible. A session whose login has write access can write the `<!-- fr:gate-pass tester -->` comment by hand too, and then the pass counts.
+- **Evidence:** the shared table's row "label and comment" is exactly this case, because the rule cannot tell who typed the comment. #2006 is still open.
+- **Impact:** an operator would read this as protection against a session, but it only stops a careless one.
+- **Fix:** add one sentence in both places: this stops a careless swap, not a login with write access that also writes the comment. Keep the pointer to #2006.
+- **Scope, in:** this range removed the warning, and R11 asks the docs to say what this does not stop.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-26T17:34:54+00:00 phase=3 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · The landing order now needs `git fetch --tags origin`, so in an ops container without git credentials (an SSH origin) `fr ops apply --run` refuses every planless post-merge op, though the earlier passes count (phase 3)
+
+ops_cmd.py's order_window, through ops/order.py and release_facts.final_since. When the fetch fails, use the final tags the clone already has: an older final only makes fr judge more passes. With no final tag either, refuse only when a pass-label list came back at its limit. Fixed in phase 3, so that its review reads the fix.
+
+<!-- fr:journal kind=decision scope=plan id=p2-one-answer created=2026-12-26T17:34:54+00:00 phase=2 -->
+### p2-one-answer · decision · Collect judges each listed pass label, and every reader of the facts asks that one answer (replaces ooa2-one-helper) (phase 2)
+
+collect judges the pass labels of the listed merged PRs and of each merged batch PR, a closed-out one that another batch waits for included. It carries an answer only when every pass label on the PR counts and the PR is unchanged; the others are judged again on every full pass. An answer that was not read is unknown. The waiting list, the board, loose PRs, `after`, close-out and the driver read that answer.
+
+<!-- fr:journal kind=decision scope=plan id=p2-uncounted-is-held created=2026-12-26T17:34:54+00:00 phase=2 -->
+### p2-uncounted-is-held · decision · A pass that does not count is a held gate for the walkers and for `fr gate pass` (replaces ooa2-walkers-walk-again) (phase 2)
+
+`pass_gate` first puts the hold back in place of the uncounted pass, hold added before the pass is removed, then comments and passes. A new label event then exists, and a failure at any write leaves the gate held until the last one.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-26T17:34:54+00:00 phase=2 -->
+### review-p2 · review · Phase 2 review: 26 findings fixed over two rounds, one out of scope; the closing round raised one, fixed in phase 3 (phase 2)
+
+The closing round read 77d783b957 and raised p2-r1, which phase 3 fixes so that its review reads the fix. Two earlier rounds of two reviewers each (ReviewerPhase2A to 2D) raised 27, journaled as phase2-round-1 to phase2-round-27: 26 in scope and fixed, one out of scope. On derio-net/super-fr's real merged PRs every pass fr made still counts, and the release checker and fr give the same answer.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-1-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-1 -->
+### phase2-round-1-resolved · finding [fixed] · resolves phase2-round-1: The walkers walk an uncounted pass again, then `fr gate pass` refuses it (exit 2), against the docs and ooa2-walkers-walk-again (phase 2)
+
+`fr gate pass` treats an uncounted pass as a held gate. Tests: test_a_hand_swapped_pass_is_a_held_gate_and_passes_so_that_it_counts, test_the_walker_passes_a_hand_swapped_tester_gate_so_that_it_counts.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-2-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-2 -->
+### phase2-round-2-resolved · finding [fixed] · resolves phase2-round-2: `dependency_labels` reads a PR with unread labels as ungated though it is in passed_prs or its list was cut, so `after` is satisfied (phase 2)
+
+`after` asks the listed count, and an unread count or a cut list is unknown. Test: test_an_after_on_a_pr_whose_labels_were_not_read_asks_the_listed_count.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-3-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-3 -->
+### phase2-round-3-resolved · finding [fixed] · resolves phase2-round-3: `earlier_open` ignores an earlier PR whose ops-post hold was hand-swapped, so later post-merge ops run ahead of it (phase 2)
+
+An earlier PR's ops-post pass is counted before it is ruled out. Test: test_the_landing_order_holds_an_earlier_pr_whose_ops_post_pass_does_not_count.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-4-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-4 -->
+### phase2-round-4-resolved · finding [fixed] · resolves phase2-round-4: A loose or closed-out PR held by an uncounted pass gets no board or Kanban card and no driver pass (phase 2)
+
+Loose and closed-out PRs get a card and a driver ledger. Test: test_a_loose_pr_held_by_an_uncounted_pass_gets_a_card_and_a_driver_ledger.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-5-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-5 -->
+### phase2-round-5-resolved · finding [fixed] · resolves phase2-round-5: With no final release, every past pass costs about 5 forge reads per full pass, and at 200 PRs the waiting list is unread for good (phase 2)
+
+collect judges each listed pass and carries the answer while it counts; with no final a cut list holds nothing back. Test: test_collect_counts_each_listed_pass_once_and_carries_it_while_the_pr_is_unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-6-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-6 -->
+### phase2-round-6-resolved · finding [fixed] · resolves phase2-round-6: A pass over a label an untrusted login added re-adds it without a new event, so it never counts and the driver repeats it (phase 2)
+
+`pass_gate` first puts the hold back, so a new label event exists. Tested with a fake that records no event for a label already on.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-7-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-7 -->
+### phase2-round-7-resolved · finding [fixed] · resolves phase2-round-7: The acceptance refusal says the PR does not carry a pass label it has, and a failed count loses its reason (phase 2)
+
+The message says the label is there but does not count, and an unread count carries its reason. Test in test_placement_merged.py.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-8-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-8 -->
+### phase2-round-8-resolved · finding [fixed] · resolves phase2-round-8: `fr gate backfill` still trusts the raw pass label and reports a held gate as already passed (phase 2)
+
+Backfill counts the pass in its plan and in apply. Test: test_the_backfill_plan_counts_a_pass_label_and_says_when_it_cannot.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-9-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-9 -->
+### phase2-round-9-resolved · finding [fixed] · resolves phase2-round-9: A malformed pass label becomes a phantom hold on the release, while collect's waiting list does not find it (phase 2)
+
+A malformed pass is dropped, as before. Test: the last row of test_an_uncounted_pass_becomes_its_hold_again.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-10-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=open resolves=phase2-round-10 out_of_scope=true -->
+### phase2-round-10-resolved · finding [out-of-scope] · resolves phase2-round-10: GitLab and Gitea lack the label-event and PR-by-head reads, so a pass label cannot be counted there (phase 2)
+
+True and older than this change: GitLab and Gitea offer no label events and no merged PRs by head, so no pass label is judged there. Nothing changes there today.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-11-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-11 -->
+### phase2-round-11-resolved · finding [fixed] · resolves phase2-round-11: release.yml's check job has no PyYAML, so forge_comments_off crashes and nothing is tagged once a merged PR carries a pass label (phase 2)
+
+The check step has PyYAML. Test: test_the_check_step_runs_with_what_the_checker_imports.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-12-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-12 -->
+### phase2-round-12-resolved · finding [fixed] · resolves phase2-round-12: an uncounted pass at an environment with holds_final: false now holds the final, because release_status judges environments from the raw labels (phase 2)
+
+release_status takes both answers from one counted list. Test: test_an_uncounted_pass_at_an_environment_that_holds_no_final_holds_only_the_close_out.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-13-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-13 -->
+### phase2-round-13-resolved · finding [fixed] · resolves phase2-round-13: pass_gate re-adds a label that is already on, which makes no new event, so a pass first added by a login without write access never counts (phase 2)
+
+Same fix as phase2-round-6.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-14-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-14 -->
+### phase2-round-14-resolved · finding [fixed] · resolves phase2-round-14: fr tester gate walks a hand-swapped gate again and its nested fr gate pass then refuses (exit 2) for a run with no typed obligation, against the docs (phase 2)
+
+Same fix as phase2-round-1.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-15-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-15 -->
+### phase2-round-15-resolved · finding [fixed] · resolves phase2-round-15: the release checker and fr disagree on comment association, a 404 login and event order, and the shared table has no such rows (phase 2)
+
+Write access alone decides, a login the forge does not know has none, and the newest event is by time, in both readers; three rows in the shared table.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-16-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-16 -->
+### phase2-round-16-resolved · finding [fixed] · resolves phase2-round-16: the release checker reads each passed PR's comments twice (phase 2)
+
+One comments read per PR. Test: test_the_checker_reads_the_comments_it_is_given_and_none_itself.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-17-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-17 -->
+### phase2-round-17-resolved · finding [fixed] · resolves phase2-round-17: fr-writer-trust, ops, fr-devops-gate and fr-wave-driver still describe the old pass-label rule (phase 2)
+
+The sentences are corrected in every page named, and in fr-exit-gates.md, tester-gate.md and gate-backfill.md.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-18-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-18 -->
+### phase2-round-18-resolved · finding [fixed] · resolves phase2-round-18: A carried "does not count" survives forge.comments going off or access being granted, so the waiting list, close-out and after stay held and no pass clears them (phase 2)
+
+An answer is carried only when every pass label counts (46030a0437). Test: in test_gate_pass_collect.py, the rule's answer changes while the PR does not.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-19-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-19 -->
+### phase2-round-19-resolved · finding [fixed] · resolves phase2-round-19: The landing order re-judges every past ops-post pass on each ask: 3 reads per PR, a departed passer's old passes hold later ops, and it refuses at 1000 (phase 2)
+
+The landing order drops PRs that cannot hold the instance, shares one reader and judges only passes no final proved. A test pins the reads.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-20-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-20 -->
+### phase2-round-20-resolved · finding [fixed] · resolves phase2-round-20: A failed count inside pass_gate reaches the driver as a standing refusal: said once, failed_write unset, --once does not exit 1 (phase 2)
+
+An unread count is retried later with failed_write set. Test in test_gate_cmd.py.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-21-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-21 -->
+### phase2-round-21-resolved · finding [fixed] · resolves phase2-round-21: The board tells the operator to walk and pass a gate whose pass count was merely not read (phase 2)
+
+The card says the count was not read and names no command.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-22-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-22 -->
+### phase2-round-22-resolved · finding [fixed] · resolves phase2-round-22: ClientMergedPrs counts passes for every merged PR of a branch though only the acceptance fold reads the labels (phase 2)
+
+MergedPr keeps the raw labels; the acceptance fold asks for the one PR it picked.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-23-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-23 -->
+### phase2-round-23-resolved · finding [fixed] · resolves phase2-round-23: No test pins the latest cut across several pass labels, nor the swap back to the hold when several typed runs owe the gate (phase 2)
+
+One test for two cut lists, one for two typed runs that share a swapped label.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-24-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-24 -->
+### phase2-round-24-resolved · finding [fixed] · resolves phase2-round-24: collect carries "does not count" while the PR is unchanged, so a pass that counts later (comments off, access granted, late events) stays held in the driver, and fr gate pass does not clear it (phase 2)
+
+Same fix as phase2-round-18.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-25-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-25 -->
+### phase2-round-25-resolved · finding [fixed] · resolves phase2-round-25: fr-exit-gates.md and ops.md still say a pass label is never removed, though pass_gate now removes an uncounted one; the ops.md paragraph is also garbled (phase 2)
+
+Both pages say that only a pass label that does not count is removed.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-26-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-26 -->
+### phase2-round-26-resolved · finding [fixed] · resolves phase2-round-26: fr-acceptance.md still says a hand-added passed label gets around the gated-row rule, and its stamp says the page holds (phase 2)
+
+fr-acceptance.md is edited and links to the rule.
+
+<!-- fr:journal kind=finding scope=plan id=phase2-round-27-resolved created=2026-12-26T17:34:54+00:00 phase=2 state=fixed resolves=phase2-round-27 -->
+### phase2-round-27-resolved · finding [fixed] · resolves phase2-round-27: fr-writer-trust.md dropped the open-risk note and neither it nor fr-exit-gates.md says a login with write access can also write the gate-pass comment by hand (phase 2)
+
+Both pages say that this stops a careless swap, not a login with write access that also writes the comment.
