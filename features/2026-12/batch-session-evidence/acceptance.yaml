@@ -15,9 +15,15 @@ rows:
       changes nothing
     origin:
     - spec:2026-12-batch-session-evidence#R1
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_moved_store.py#test_a_set_variable_refuses_the_read_whichever_harness_runs
+      - super-fr:tests/unit/test_moved_store.py#test_the_brainstorm_gate_refuses_a_moved_store_and_changes_nothing
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_session_evidence
+    status: ci
+    notes: Built in phase 1 and reviewed; every caller is tested with a store that holds
+      the right answer
     scenario: tests/scenarios/session-evidence.sh
   - id: operator-claim-unread-session
     capability: An operator claim that closes something needs a session fr can read
