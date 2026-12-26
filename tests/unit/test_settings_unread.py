@@ -180,6 +180,23 @@ def test_a_broken_local_default_branch_is_not_no_branch(
     assert "refs/heads/main" in str(refuse_unattended_under_ask(root))
 
 
+@pytest.mark.parametrize("asking", ["repo"], indirect=True)
+@pytest.mark.parametrize("text", ["", "garbage\n", None], ids=["empty", "garbage", "unreadable"])
+def test_a_broken_sole_tracking_ref_is_not_a_remote_never_fetched(
+    asking: Path, text: str | None
+) -> None:
+    """Review d-r7: `for-each-ref` skips it and exits 0."""
+    ref = asking / ".git" / "refs" / "remotes" / "origin" / "main"
+    if text is None:
+        ref.chmod(0)
+        if os.access(ref, os.R_OK):
+            pytest.skip("this user reads any file")
+    else:
+        ref.write_text(text)
+    settings_load._CACHE.clear()
+    assert "refs/remotes/origin/main" in str(refuse_unattended_under_ask(asking))
+
+
 def test_an_unborn_repo_keeps_the_defaults(tmp_path: Path) -> None:
     root = tmp_path / "new"
     git(tmp_path, "init", "-q", "-b", "main", str(root))

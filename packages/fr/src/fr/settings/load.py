@@ -14,6 +14,7 @@ with one stderr notice.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,10 +162,32 @@ def _ref_file(root: Path, qualified_ref: str) -> bool:
 
     if not qualified_ref.startswith("refs/"):
         return False
-    common = git_answer(root, "rev-parse", "--git-common-dir")
-    if common.returncode != 0:
-        raise SettingsError(f"cannot read the repository at {root}: {common.stderr.strip()}")
-    return _ref_sha(root / common.stdout.strip(), qualified_ref) is not None
+    return _ref_sha(_common_dir(root), qualified_ref) is not None
+
+
+def _common_dir(root: Path) -> Path:
+    """The repository's common directory, asked of git: *root* may be below its toplevel."""
+    done = git_answer(root, "rev-parse", "--git-common-dir")
+    if done.returncode != 0:
+        raise SettingsError(f"cannot read the repository at {root}: {done.stderr.strip()}")
+    return root / done.stdout.strip()
+
+
+def _ref_files_below(root: Path, prefix: str) -> list[str]:
+    """The loose ref files below *prefix*, a remote's symbolic `HEAD` and git's locks aside."""
+
+    def refuse(exc: OSError) -> None:
+        raise SettingsError(f"cannot list {prefix}* in {root}: {exc}") from exc
+
+    top = _common_dir(root) / prefix
+    if not top.exists():
+        return []
+    return sorted(
+        f"{prefix}{(Path(where) / name).relative_to(top).as_posix()}"
+        for where, _dirs, names in os.walk(top, onerror=refuse)
+        for name in names
+        if name != "HEAD" and not name.endswith(".lock")
+    )
 
 
 def _init_default(root: Path) -> str:
@@ -179,6 +202,8 @@ def _init_default(root: Path) -> str:
 
 
 def _has_tracking_refs(root: Path, remote: str) -> bool:
+    """Whether anything was fetched from *remote*. git lists no ref it cannot read and still
+    exits 0, so a ref file it did not list refuses: that remote is not "never fetched"."""
     done = git_answer(
         root, "for-each-ref", "--count=1", "--format=%(refname)", f"refs/remotes/{remote}/"
     )
@@ -186,7 +211,13 @@ def _has_tracking_refs(root: Path, remote: str) -> bool:
         raise SettingsError(
             f"cannot list refs/remotes/{remote}/*: git for-each-ref failed: {done.stderr.strip()}"
         )
-    return bool(done.stdout.strip())
+    if done.stdout.strip():
+        return True
+    if broken := _ref_files_below(root, f"refs/remotes/{remote}/"):
+        raise SettingsError(
+            f"git cannot read {', '.join(broken)} in {root}; run `git fetch {remote}`"
+        )
+    return False
 
 
 def _head_source(root: Path) -> tuple[str | None, str | None, str, Source]:

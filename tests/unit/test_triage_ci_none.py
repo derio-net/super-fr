@@ -127,6 +127,21 @@ def test_a_ci_file_of_a_forge_fr_can_only_guess_is_ci(
     assert ci_none_at(Checkout(root)) is False
 
 
+@pytest.mark.parametrize("stamp", ["schema_version: 1\n", ""])
+def test_a_version_one_file_under_repo_declares_no_ci(root: Path, stamp: str) -> None:
+    """Review d-r8: its forge is a guess too, so another forge's CI file is still CI."""
+    _put(
+        root,
+        "main",
+        {
+            ".gitlab-ci.yml": "test: {script: x}\n",
+            ".fr/profiles.yaml": stamp + "profiles: {}\n",
+        },
+    )
+    git(root, "remote", "set-url", "origin", "git@git.example.com:o/r.git")
+    assert ci_none_at(Checkout(root)) is False
+
+
 def test_another_forges_file_on_a_known_host_is_no_ci(root: Path) -> None:
     _put(root, "main", {".gitlab-ci.yml": "test: {script: x}\n"})
     git(root, "remote", "set-url", "origin", "git@github.com:o/r.git")

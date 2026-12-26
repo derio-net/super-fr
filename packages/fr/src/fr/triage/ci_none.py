@@ -70,14 +70,15 @@ def _declare(product: Path, copy: Path) -> None:
 
 def ci_is_none(path: Path) -> bool:
     """Whether the repo at *path* declares `ci none` (R4: merge on non-draft alone). Raises
-    `ServicesError` on a declaration fr cannot honour. With nothing declared, on a host fr does
-    not know, the forge is a guess, so a CI file of any forge is CI."""
+    `ServicesError` on a declaration fr cannot honour. With no `ci` declared (a version-1 file
+    has none), on a host fr does not know, the forge is a guess, so a CI file of any forge is
+    CI."""
     services = resolve_services(path)
     if services.ci.type != "none":
         return False
     guessed = services.forge.source == "default" and (
         origin_hostname(path) not in DEFAULT_HOST_BACKENDS
     )
-    return services.ci.source != "default" or not (
+    return services.ci.source == "declared" or not (
         guessed and any(ci_config(path, forge) for forge in CI_CONFIG_PATHS)
     )
