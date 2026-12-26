@@ -2,7 +2,4 @@ reviewed: 2026-12-26
 pages:
   docs/exit-gates-release-walk.md: "release_forge.py now also asks for fr's gate-pass comment before a pass label counts; the rehearsal steps and what they hash still hold"
   docs/explainers/fr-devops-gate.md: "the walkers read a pass label without fr's comment as its hold and gate pass's retry asks the shared rule; the stages the page describes are unchanged"
-  docs/ops.md: "Gate.labels reads a pass label without fr's comment as its hold; the stage table and the op commands stay as described"
-  docs/explainers/fr-acceptance.md: "the fold's refusal now says when a pass label is on the PR but does not count; what the page says of gated rows holds"
-  docs/reference/acceptance-matrix.md: "ledger_fold only words its refusal for an uncounted pass label; the matrix's fields and statuses are unchanged"
-  docs/verification-strategies.md: "the merged-PR read names its uncounted passes; no strategy changed"
+  docs/verification-strategies.md: "the acceptance fold asks which pass labels of a merged PR count; no strategy changed"

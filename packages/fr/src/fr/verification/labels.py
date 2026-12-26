@@ -515,7 +515,8 @@ def pass_gate(
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     *labels* are the PR's counted labels (`fr.triage.ops_pre_pass.counted_labels`), *on_pr*
-    the ones on the PR; each is read when not given. A pass label on the PR that does not count
+    the ones on the PR; each is read when not given, and a count that cannot be read raises
+    `OpsPreUnreadError` before any write. A pass label on the PR that does not count
     (spec 2026-12-batch-only-operator-approves R8) is first swapped back for its hold: adding a
     label that is already on records nobody, so only a new add makes the pass count. The hold is
     added before the pass is removed, so a failure at any point leaves the gate held.
@@ -535,12 +536,9 @@ def pass_gate(
             )
         on_pr = [str(n) for n in read] if on_pr is None else on_pr
         if labels is None:
-            from fr.triage.ops_pre_pass import OpsPreUnreadError, counted_labels
+            from fr.triage.ops_pre_pass import counted_labels
 
-            try:
-                labels = counted_labels(client, repo, pr, list(on_pr))
-            except OpsPreUnreadError as exc:
-                raise GateOrderRefused(f"{exc}: nothing was passed; try again") from exc
+            labels = counted_labels(client, repo, pr, list(on_pr))  # a failed read propagates
     refused = order_refusal(labels, envs, gate, run=run, planless=planless, pr=pr)
     if refused is not None:
         raise GateOrderRefused(refused)

@@ -284,6 +284,19 @@ def test_without_yes_the_gate_actions_are_planned_and_nothing_is_written(
     assert _lines(out, "closeout") == []
 
 
+def test_a_pass_that_reads_every_repo_keeps_no_fold_of_an_earlier_one(
+    tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fold asks which pass labels count, and that answer changes with no tip moving."""
+    from fr.triage import ledger
+
+    _gated(gworld, tmp_path, monkeypatch, (GatedRow("row-a", "tester", False),))
+    monkeypatch.setitem(ledger._FOLDS, ("an earlier pass",), None)  # type: ignore[arg-type]
+    code, out = _drive(tmp_path)
+    assert code == 0, out
+    assert ("an earlier pass",) not in ledger._FOLDS
+
+
 def test_with_yes_the_driver_labels_the_issue_and_swaps_the_gate(
     tmp_path: Path, gworld: GatedWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -659,6 +659,15 @@ def test_a_pass_label_that_does_not_count_withholds_the_walk_and_the_notice_says
     client = _Client({"merge_commit": sha, "head_oid": None, "labels": [label]})
     client.list_issue_comments = lambda repo, number: []  # type: ignore[method-assign]
 
+    earlier = {"number": 6, "mergedAt": "2026-11-01T00:00:00Z", "headRefName": "feat/a"}
+    rows = client.list_prs_by_head(REPO, "feat/a")
+    views = {6: {**client.view, "merge_commit": "0" * 40}, 7: client.view}
+    client.list_prs_by_head = lambda repo, branch: [earlier, *rows]  # type: ignore[method-assign]
+    client.pr_view = lambda repo, number: views[number]  # type: ignore[method-assign]
+    asked: list[int] = []
+    events = client.label_events
+    client.label_events = lambda repo, n: (asked.append(n), events(repo, n))[1]  # type: ignore[method-assign,func-returns-value]
+
     def fold() -> str:
         folded = _fold(quiet.root, ClientMergedPrs(client, "derio-net/widgets"))  # type: ignore[arg-type]
         assert _st(folded) == "not-implemented"
@@ -668,13 +677,14 @@ def test_a_pass_label_that_does_not_count_withholds_the_walk_and_the_notice_says
     notice, instance = fold(), label.removeprefix("gate:").removesuffix("-passed")
     assert f"carries {label}, but it does not count" in notice and "does not carry" not in notice
     assert f"fr gate pass --gate {instance}`" in notice
+    assert set(asked) == {7}  # the branch's other merged PR is never counted
 
     def down(repo: str, number: int) -> list[dict[str, Any]]:
         raise RuntimeError("HTTP 502: bad gateway")
 
     client.list_issue_comments = down  # type: ignore[method-assign]
     notice = fold()
-    assert "PR #7's labels were not read" in notice and "HTTP 502" in notice
+    assert "PR #7's pass labels count was not read" in notice and "HTTP 502" in notice
 
 
 def test_a_gated_walk_in_the_ledger_does_not_count_with_no_forge(quiet: CleanProduct) -> None:

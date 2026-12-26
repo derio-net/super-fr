@@ -150,7 +150,7 @@ def test_a_second_full_collect_judges_only_the_passes_that_changed_or_were_not_r
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _state(tmp_path)
-    forge = CountingForge(passed={OPEN_BATCH, CLOSED_BATCH})
+    forge = CountingForge(passed=set(LABELS))
     forge.down = {CLOSED_BATCH}
     facts = _collect(monkeypatch, forge, tmp_path)
     assert {kind for _, kind in forge.reads} >= {"events", "permission", "comments"}
@@ -166,11 +166,34 @@ def test_a_second_full_collect_judges_only_the_passes_that_changed_or_were_not_r
     _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == set()  # nothing changed: no event, comment or permission read
 
-    forge.passed.add(LOOSE)
-    forge.updated[LOOSE] = "2026-10-03T00:00:00Z"  # fr's comment updated the PR
-    facts = _collect(monkeypatch, forge, tmp_path)
+    forge.updated[LOOSE] = "2026-10-03T00:00:00Z"
+    _collect(monkeypatch, forge, tmp_path)
     assert forge.judged() == {LOOSE}
+
+
+def test_a_pass_that_did_not_count_is_judged_again_while_the_pr_stays_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2c-r1, p2d-r1: `forge.comments: off`, or write access for the login that added the
+    label, makes the pass count and leaves the PR's `updatedAt` and labels alone. A partial
+    collect that carries the repo reads nothing."""
+    import fr.commands.triage_cmd as triage_cmd
+
+    _state(tmp_path)
+    forge = CountingForge(passed={CLOSED_BATCH})
+    facts = _collect(monkeypatch, forge, tmp_path)
+    assert _merged(facts, LOOSE) == [["gate:tester"]]
+    assert dependency_state("a", _judgements().batches, facts) == "waiting"
+    forge.judged()
+    triage_cmd.collect_into(SCOPE, tmp_path, only=[])
+    assert forge.judged() == set()
+
+    forge.passed = set(LABELS)
+    facts = _collect(monkeypatch, forge, tmp_path)
+    assert forge.judged() == {OPEN_BATCH, LOOSE}
     assert _merged(facts, LOOSE) == [["gate:tester", "gate:tester-passed"]]
+    assert dependency_state("a", _judgements().batches, facts) == "satisfied"
+    assert fact_ledger_unknown(_judgements().batches, facts, {"a": "merged"}) == set()
 
 
 # -- facts written before a pass was counted --------------------------------------------------
@@ -209,7 +232,7 @@ def _nothing_passed(facts: Facts) -> None:
     assert [dependency_state(b, jd.batches, facts) for b in "ac"] == ["waiting", "waiting"]
     found, unread = gated_reads(facts, jd.batches, since={REPO: None})
     assert found == {} and "not read" in unread[REPO]
-    assert [p.labels for p in unlisted_gated_prs(jd.batches, facts, {})] == [["gate:tester"]]
+    assert [p.labels for p in unlisted_gated_prs(jd.batches, facts, {})] == [LABELS[LOOSE]]
     assert loose_prs(facts, jd.batches) == []  # the driver passes nothing it cannot judge
     snap = drive_snapshot(facts, jd, gated=GatedInputs(since={REPO: None}))
     assert snap.ledger_unknown == {"a"}

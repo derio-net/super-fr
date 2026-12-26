@@ -7,6 +7,7 @@ comment, where today's answer stays. `fr release status` and the train's release
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -196,6 +197,21 @@ def test_a_pass_label_list_cut_before_the_last_final_leaves_the_repo_unread(
     assert unread == ({REPO: PASSED_CUT} if is_unread else {})
 
 
+def test_two_cut_pass_lists_reached_back_only_as_far_as_the_shorter_one() -> None:
+    """p2c-r6: a swapped pass older than the shorter list's end may be missing."""
+
+    def listed(label: str, first: int, days: tuple[int, int]) -> list[dict[str, Any]]:
+        return [_record(first + i, [label], f"2026-10-{d:02d}T00:00:00Z")
+                for i, d in enumerate(days)]  # fmt: skip
+
+    forge = LabelForge({
+        "gate:tester-passed": listed("gate:tester-passed", 1, (9, 8)),
+        "gate:ops-post@prod-passed": listed("gate:ops-post@prod-passed", 5, (7, 2)),
+    })  # fmt: skip
+    _, _, _, cut = _gated_prs(forge, REPO, 2, [], {})  # type: ignore[arg-type]
+    assert cut == "2026-10-08T00:00:00Z"
+
+
 def test_a_pr_opened_before_the_last_final_and_merged_after_it_is_never_missed() -> None:
     """A creation-ordered cut would stop at #1 (created before the final, so "reached") and
     miss #3, opened before the final too but merged after it and created later than #1. Cut
@@ -238,7 +254,7 @@ def test_an_after_on_a_pr_whose_labels_were_not_read_asks_the_listed_count() -> 
 
 def test_a_loose_pr_held_by_an_uncounted_pass_gets_a_card_and_a_driver_ledger() -> None:
     """p2a-r4: a PR outside every open batch, held only by a swapped pass, is listed."""
-    from fr.triage.lanes import unlisted_gated_prs
+    from fr.triage.lanes import gated_pr_lane, unlisted_gated_prs
     from fr.triage.pr_gates import loose_prs
 
     loose = pr(12, "feat/old", state="MERGED", labels=["gate:tester-passed"], passes_counted=[],
@@ -246,45 +262,169 @@ def test_a_loose_pr_held_by_an_uncounted_pass_gets_a_card_and_a_driver_ledger() 
     f = facts([], schema=27, passed_prs=[loose])
     (card,) = unlisted_gated_prs([], f, {})
     assert card.labels == ["gate:tester"]
+    lane = gated_pr_lane(card)
+    assert lane is not None and "held by gate:tester" in lane.reason
     (led,) = loose_prs(f, [])
     assert led.ledger.labels == frozenset({"gate:tester"})
     f = facts([], schema=27, passed_prs=[{**loose, "passes_counted": ["gate:tester-passed"]}])
     assert unlisted_gated_prs([], f, {}) == [] and loose_prs(f, []) == []
 
 
+def test_a_card_whose_count_was_not_read_says_so_and_asks_for_no_walk() -> None:
+    """p2c-r4: the gate may have passed, so the card names no walk and no pass command, except
+    for another gate that holds the PR whatever the count is."""
+    from fr.triage.lanes import gated_pr_lane, unlisted_gated_prs
+
+    def reason(*labels: str) -> tuple[str, str]:
+        p = pr(12, "feat/old", state="MERGED", labels=list(labels), passes_counted=None)
+        (card,) = unlisted_gated_prs([], facts([], schema=27, passed_prs=[p]), {})
+        lane = gated_pr_lane(card)
+        assert lane is not None
+        return lane.lane, lane.reason
+
+    lane, why = reason("gate:tester", "gate:tester-passed")
+    assert lane == "needs-tester" and "whether gate:tester-passed counts was not read" in why
+    assert "the next collect reads it again" in why and "held by" not in why and "fr " not in why
+    lane, why = reason("gate:ops-post", "gate:tester-passed")
+    assert lane == "needs-devops" and "--gate ops-post" in why and "--gate tester" not in why
+    assert "whether gate:tester-passed counts was not read" in why
+
+
 # -- the DevOps landing order -------------------------------------------------------------------
 
 
-class OrderForge(PassClient):
-    def __init__(self, row: Any, labels: list[str]) -> None:
-        super().__init__(row)
-        self.labels_of = labels
+FINAL = "2026-12-10T00:00:00Z"
+
+
+class OrderForge:
+    """Merged PRs `number -> (labels, mergedAt)`, whose passes count for those in *passed*; the
+    forge calls a pass's count costs are kept in `reads`."""
+
+    def __init__(self, prs: dict[int, tuple[list[str], str]], passed: set[int]) -> None:
+        self.prs, self.passed = prs, passed
+        self.reads: list[tuple[str, object]] = []
+        self.listed: list[tuple[str, bool]] = []
+        self.down = False
 
     def list_label_names(self, repo: str, prefix: str) -> list[str]:
-        return ["gate:ops-post", "gate:ops-post-passed"]
+        return sorted({n for labels, _ in self.prs.values() for n in labels})
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
-        return [{"number": 7, "labels": [{"name": n} for n in self.labels_of]}] if (
-            label in self.labels_of) else []  # fmt: skip
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
+        self.listed.append((label, by_update))
+        found = [{"number": n, "labels": [{"name": x} for x in labels], "mergedAt": at,
+                  "updatedAt": at}
+                 for n, (labels, at) in self.prs.items() if label in labels]  # fmt: skip
+        return sorted(found, key=lambda r: str(r["updatedAt"]), reverse=True)[:limit]
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        self.reads.append(("events", number))
+        return [{"event": "labeled", "label": n, "actor": "op", "created_at": FINAL}
+                for n in self.prs[number][0]]  # fmt: skip
+
+    def repo_permission(self, repo: str, login: str) -> str:
+        self.reads.append(("permission", login))
+        return "write"
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]:
+        self.reads.append(("comments", number))
+        if self.down:
+            raise RuntimeError("HTTP 502")
+        gates = [n[len("gate:") : -len("-passed")] for n in self.prs[number][0]]
+        return [{"author": "op", "body": marker(g)} for g in gates if number in self.passed]
+
+    def read_file(self, repo: str, path: str) -> str:
+        raise RuntimeError("HTTP 404: Not Found")
+
+
+def _open(
+    forge: OrderForge, instance: str = "ops-post", *, since: str | None = FINAL, envs: Any = None
+) -> list[int]:
+    """The PRs that hold *instance* of the PR landed after every one of *forge*'s."""
+    from fr.ops.order import OrderWindow, earlier_open
+
+    log = ["feat: last (#9999)", *(f"feat: x (#{n})" for n in sorted(forge.prs, reverse=True))]
+    got = earlier_open(REPO, 9999, instance, forge=forge, git=lambda: log,
+                       window=lambda: OrderWindow(since, envs))  # fmt: skip
+    return [n for n, _ in got]
+
+
+PASSED = "gate:ops-post-passed"
+OLD, NEW = "2026-12-01T00:00:00Z", "2026-12-11T00:00:00Z"
 
 
 def test_the_landing_order_holds_an_earlier_pr_whose_ops_post_pass_does_not_count() -> None:
-    """p2a-r3: #7 landed before #8 with a hand-swapped `gate:ops-post-passed`."""
-    from fr.ops.order import OrderReadError, earlier_open
+    """p2a-r3: #7 landed before with a hand-swapped `gate:ops-post-passed`."""
+    from fr.ops.order import OrderReadError
 
-    def git() -> list[str]:
-        return ["feat: b (#8)", "feat: a (#7)"]
-
-    row = {**ROWS["a hand-swapped label"].__dict__}
-    row["adders"] = {"gate:ops-post-passed": "op"}
-    swapped = OrderForge(type(ROWS["label and comment"])(**row), ["gate:ops-post-passed"])
-    assert earlier_open(REPO, 8, "ops-post", forge=swapped, git=git) == [(7, ("ops-post",))]
-    row["comments"] = (("op", marker("ops-post")),)
-    passed = OrderForge(type(ROWS["label and comment"])(**row), ["gate:ops-post-passed"])
-    assert earlier_open(REPO, 8, "ops-post", forge=passed, git=git) == []
-    passed.comments = RuntimeError("HTTP 502")
+    assert _open(OrderForge({7: ([PASSED], NEW)}, set())) == [7]
+    forge = OrderForge({7: ([PASSED], NEW)}, {7})
+    assert _open(forge) == []
+    forge.down = True
     with pytest.raises(OrderReadError, match="502"):
-        earlier_open(REPO, 8, "ops-post", forge=passed, git=git)
+        _open(forge)
+
+
+def test_the_landing_order_judges_only_passes_no_final_proved_and_that_can_hold_it() -> None:
+    """p2c-r2: 60 PRs passed before the last final cost no read and stand; the two merged after
+    it cost their events and comments each, and one permission read for both."""
+    prs = {n: ([PASSED], OLD) for n in range(1, 61)} | {n: ([PASSED], NEW) for n in (61, 62)}
+    forge = OrderForge(prs, {61})
+    assert _open(forge) == [62]
+    assert sorted(map(str, forge.reads)) == sorted(map(str, [
+        ("events", 61), ("events", 62), ("comments", 61), ("comments", 62), ("permission", "op"),
+    ]))  # fmt: skip
+    # a pass at another environment cannot hold @prod: not listed, not judged
+    forge = OrderForge({n: (["gate:ops-post@stage-passed"], NEW) for n in range(1, 61)}, set())
+    assert _open(forge, "ops-post@prod") == [] and forge.listed == [] and forge.reads == []
+
+
+def test_the_landing_order_judges_an_old_pass_where_no_final_waits_for_it() -> None:
+    """A final proves nothing of an environment that holds none, and there may be no final."""
+    prod = {5: (["gate:ops-post@prod-passed"], OLD)}
+    assert _open(OrderForge(prod, set()), "ops-post@prod") == []
+    assert _open(OrderForge(prod, set()), "ops-post@prod", envs={"prod": False}) == [5]
+    assert _open(OrderForge(prod, set()), "ops-post@prod", since=None) == [5]
+
+
+def test_the_order_window_is_the_clones_last_final_and_its_environments(tmp_path: Path) -> None:
+    from fr.ops.order import OrderReadError, OrderWindow, order_window
+
+    from tests.unit.settings_repo import git
+
+    origin, clone = tmp_path / "o.git", tmp_path / "c"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    git(clone, "checkout", "-q", "-B", "main")
+    (clone / ".fr").mkdir()
+    settings = clone / ".fr/settings.yaml"
+    settings.write_text("schema: 4\nenvironments:\n  prod: {holds_final: false}\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "x")
+    git(clone, "push", "-q", "origin", "main")
+    assert order_window(clone) == OrderWindow(None, {"prod": False})
+    git(clone, "tag", "v1.0.0")
+    git(clone, "push", "-q", "origin", "v1.0.0")
+    since = order_window(clone).since
+    assert since is not None and since.startswith(git(clone, "log", "-1", "--format=%cs").strip())
+    settings.write_text("environments: [\n")
+    with pytest.raises(OrderReadError, match="environments could not be read"):
+        order_window(clone)
+
+
+def test_a_cut_pass_list_refuses_the_landing_order_only_short_of_a_final_that_bounds_it() -> None:
+    from fr.ops.order import PASS_LIMIT, OrderReadError
+
+    def many(at: str) -> OrderForge:
+        return OrderForge({n: ([PASSED], at) for n in range(1, PASS_LIMIT + 2)}, set())
+
+    with pytest.raises(OrderReadError, match="do not reach back"):
+        _open(many(NEW))
+    assert _open(many(OLD)) == []  # the list reached the last final
+    forge = many(OLD)
+    assert len(_open(forge, since=None)) == PASS_LIMIT  # no final: the newest are judged
+    assert len([r for r in forge.reads if r[0] == "comments"]) == PASS_LIMIT
 
 
 # -- the release status at an environment that holds no final ----------------------------------
@@ -310,21 +450,6 @@ def test_an_uncounted_pass_at_an_environment_that_holds_no_final_holds_only_the_
                             final_envs={"stage": False})  # fmt: skip
     assert status.waiting == ()
     assert [w.number for w in status.closeout_only] == [3]
-
-
-# -- the acceptance fold: what the merged PR carries --------------------------------------------
-
-
-def test_a_merged_pr_names_its_uncounted_passes_and_why_a_count_was_not_read() -> None:
-    """p2a-r7."""
-    from fr.placement.merged import ClientMergedPrs
-
-    got = ClientMergedPrs(_MergedClient(ROWS["a hand-swapped label"]), REPO).merged_prs("feat/x")  # type: ignore[arg-type]
-    assert [(m.labels, m.uncounted) for m in got] == [(("gate:tester",), ("gate:tester-passed",))]
-    client = _MergedClient(ROWS["label and comment"])
-    client.events = RuntimeError("HTTP 502")
-    (m,) = ClientMergedPrs(client, REPO).merged_prs("feat/x")  # type: ignore[arg-type]
-    assert m.labels is None and "502" in m.unread
 
 
 # -- the tester and DevOps walkers: `Gate.labels` ---------------------------------------------
@@ -386,9 +511,12 @@ class _MergedClient(PassClient):
                 "labels": ["gate:tester-passed"]}  # fmt: skip
 
 
-def test_a_counted_pass_stays_on_the_merged_pr_the_acceptance_fold_reads() -> None:
+def test_listing_a_branchs_merged_prs_counts_no_pass() -> None:
+    """p2c-r5: only a reader of the gates asks which passes count, for the PR it picked."""
     from fr.placement.merged import ClientMergedPrs
 
-    client = _MergedClient(ROWS["label and comment"])
-    (m,) = ClientMergedPrs(client, REPO).merged_prs("feat/x")  # type: ignore[arg-type]
-    assert (m.labels, m.uncounted, m.unread) == (("gate:tester-passed",), (), "")
+    client = _MergedClient(ROWS["a hand-swapped label"])
+    forge = ClientMergedPrs(client, REPO)  # type: ignore[arg-type]
+    (m,) = forge.merged_prs("feat/x")
+    assert m.labels == ("gate:tester-passed",) and client.reads == []
+    assert forge.vouched_passes(m) == ()

@@ -366,7 +366,9 @@ class OrderForge(FakeGhClient):
     def list_label_names(self, repo: str, prefix: str) -> list[str]:
         return sorted({n for p in self.held for n in p["labels"] if n.startswith(prefix)})
 
-    def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict[str, Any]]:
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
+    ) -> list[dict[str, Any]]:
         return [p for p in self.held if label in p["labels"]]
 
 
@@ -375,6 +377,7 @@ def _ready(
 ) -> str | None:
     from dataclasses import replace
 
+    from fr.ops.order import OrderWindow
     from fr.ops.post_ready import refusal
     from fr.ops.source import run_source
 
@@ -382,7 +385,8 @@ def _ready(
     # newest first: #3 landed before #5; the whole first-parent log, no tag window (gap (b)
     # of round 1: a typed ops-post from before the last final tag can still be owed)
     return refusal(source, source.load().ops, connect=lambda: (fake, REPO),
-                   subjects=lambda: log, follows=lambda verified, merged: False)  # fmt: skip
+                   subjects=lambda: log, follows=lambda verified, merged: False,
+                   window=OrderWindow)  # fmt: skip
 
 
 @pytest.mark.parametrize(

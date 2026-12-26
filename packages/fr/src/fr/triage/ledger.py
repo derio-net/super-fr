@@ -282,7 +282,8 @@ _VERSIONS: dict[tuple[str, str], list[FragmentVersion]] = {}
 
 
 def forget_folds() -> None:
-    """Forget the folds kept: a label changed, which no tip shows."""
+    """Forget the folds kept: a label, or whether a pass label counts, changes with no tip
+    moving."""
     _FOLDS.clear()
 
 

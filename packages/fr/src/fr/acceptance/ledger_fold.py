@@ -68,7 +68,7 @@ from fr.artifacts.layout import (
 from fr.artifacts.paths import ArtifactSpace
 
 if TYPE_CHECKING:
-    from fr.placement.merged import MergedFeature, MergedPrs, MergedView
+    from fr.placement.merged import LabelledPrs, MergedFeature, MergedPr, MergedView
 
 KIND = "acceptance-fragment"
 
@@ -247,7 +247,7 @@ class Admission:
     root: Path
     view: MergedView
     layout: Layout
-    forge: MergedPrs | None | _Unset = UNSET
+    forge: LabelledPrs | None | _Unset = UNSET
     _labels: dict[str, tuple[tuple[str, ...] | None, str]] = field(default_factory=dict)
     _uncounted: dict[str, tuple[str, ...]] = field(default_factory=dict)
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
@@ -269,7 +269,7 @@ class Admission:
     _said: AsMerged | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
-    def _forge(self) -> tuple[MergedPrs | None, str]:
+    def _forge(self) -> tuple[LabelledPrs | None, str]:
         if isinstance(self.forge, _Unset):
             from fr.placement.merged import forge_for
 
@@ -308,13 +308,29 @@ class Admission:
             if pr is None:
                 result = (None, why if not prs and why else "the forge shows no merged PR of it")
             elif pr.labels is None:
-                why = f" ({pr.unread})" if pr.unread else ""
-                result = (None, f"PR #{pr.number}'s labels were not read{why}")
+                result = (None, f"PR #{pr.number}'s labels were not read")
             else:
-                result = (pr.labels, f"PR #{pr.number}")
-                self._uncounted[feature.feature] = pr.uncounted
+                result = self._counted(feature.feature, forge, pr, pr.labels)
         self._labels[feature.feature] = result
         return result
+
+    def _counted(
+        self, fid: str, forge: LabelledPrs, pr: MergedPr, on: tuple[str, ...]
+    ) -> tuple[tuple[str, ...] | None, str]:
+        """The labels *on* the merged *pr*, each pass label that does not count as its hold
+        (only-operator-approves R8) and kept in `_uncounted`; None, with why, when the count
+        cannot be read."""
+        from fr.labels import post_merge_passes, without_unvouched_passes
+
+        passes = post_merge_passes(on)
+        if not passes:
+            return on, f"PR #{pr.number}"
+        try:
+            counted = forge.vouched_passes(pr)
+        except Exception as e:  # a forge failure is "unread", never a crash
+            return None, f"whether PR #{pr.number}'s pass labels count was not read: {e}"
+        self._uncounted[fid] = tuple(n for n in passes if n not in counted)
+        return tuple(without_unvouched_passes(on, counted)), f"PR #{pr.number}"
 
     def holds_spec(self, fid: str, slug: str) -> bool:
         """Whether *fid*'s root held the spec *slug* as it merged: `fr.placement.ledger.target`

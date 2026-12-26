@@ -91,7 +91,9 @@ def ops_pre_verified(
         ) from exc
 
 
-def vouched_passes(client: Any, repo: str, number: int, labels: Sequence[str]) -> tuple[str, ...]:
+def vouched_passes(
+    client: Any, repo: str, number: int, labels: Sequence[str], *, trust: TrustReader | None = None
+) -> tuple[str, ...]:
     """The post-merge pass labels on PR *number* (`fr.labels.post_merge_passes`) that count
     (R7): the newest add of the label was by a write-access, non-bot login, and a comment by
     such a login opens with the `fr:gate-pass` marker of the same gate instance (an old gate
@@ -99,12 +101,13 @@ def vouched_passes(client: Any, repo: str, number: int, labels: Sequence[str]) -
     it passes nothing. Under `forge.comments: off` no pass leaves a comment, and the label
     alone counts. No read for a PR with no pass label. Raises `OpsPreUnreadError` when the
     events, a permission, the comments or the repo's settings cannot be read (unknown, never
-    "held" and never "passed")."""
+    "held" and never "passed"). *trust* shares its event and permission reads with other PRs
+    of *repo* that one command asks about."""
     passes = post_merge_passes(labels)
     if not passes:
         return ()
     why = f"PR #{number}'s gate passes could not be verified"
-    trust = TrustReader(client, repo)
+    trust = trust or TrustReader(client, repo)
     events = trust.events(number)
     if isinstance(events, Unread):
         raise OpsPreUnreadError(f"{why}: {events.why}")

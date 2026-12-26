@@ -1303,9 +1303,7 @@ def _gated_prs(
     A hold read that returns its
     limit is a truncation; a failed read (or a backend without it) is recorded as unread,
     never fatal and never an empty answer. Each listed PR that carries a pass label has its
-    passes counted (`passes_counted`): carried from *known* (the previous pass's) while the
-    PR's `updated_at` and labels are the same, else read once; a failed read is None, unknown,
-    and is read again on the next pass."""
+    passes counted (`passes_counted`, `_count`); a failed read is None, unknown."""
     found: dict[int, PullRequest] = {}
     passed: dict[int, PullRequest] = {}
     cuts: list[str] = []
@@ -1349,11 +1347,14 @@ def _gated_prs(
 
 
 def _count(forge: Forge, pr: PullRequest, before: PullRequest | None) -> list[str] | None:
-    """*pr*'s pass labels that count: *before*'s answer while the PR is unchanged, else read
-    (`Forge.vouched_passes`); None when that read fails."""
+    """*pr*'s pass labels that count: *before*'s answer when it counted every one and the PR is
+    unchanged, else read (`Forge.vouched_passes`); None when that read fails. An answer that
+    counted less is read again on each pass: the repo's settings or a login's access can make
+    a pass count while the PR stays as it is."""
     if (
         before is not None and before.passes_counted is not None and pr.updated_at
         and before.updated_at == pr.updated_at and before.labels == pr.labels
+        and set(post_merge_passes(pr.labels)) <= set(before.passes_counted)
     ):  # fmt: skip
         return list(before.passes_counted)
     try:

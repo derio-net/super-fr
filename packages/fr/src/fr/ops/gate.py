@@ -283,7 +283,7 @@ class GateForge(Protocol):
     def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
 
     def list_merged_prs_by_label(
-        self, repo: str, label: str, limit: int
+        self, repo: str, label: str, limit: int, *, by_update: bool = False
     ) -> list[dict[str, Any]]: ...
 
 

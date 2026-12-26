@@ -86,9 +86,11 @@ ruleset so writer exceptions cannot bypass history protection. The proposal adds
 no update restriction, PR, check or signature requirement.
 
 A hand-added `gate:…-passed` label is forge state, not a push. No branch rule prevents
-it, but it passes nothing: a pass label counts only with fr's `fr:gate-pass` comment by a login
+it, but alone it passes nothing: a pass label counts only with fr's `fr:gate-pass` comment by a login
 with write access ([what a pass label needs](explainers/fr-exit-gates.md#what-a-pass-label-needs)).
-Under `forge.comments: off` the label alone still counts.
+This stops a careless swap. It does not stop a login with write access that also writes that
+comment by hand, and under `forge.comments: off` the label alone still counts. Keep this risk
+visible on #2006.
 
 Issue #1798 concerns who can authorize a merge, not enforcement of those labels.
 Issue #1954 concerns the ledger anchor, not proof of review of release text.

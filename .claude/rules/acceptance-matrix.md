@@ -112,7 +112,8 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   feature's frozen amendments, ordered by when each was recorded. On a row that a
   post-merge gate holds, an amendment that leaves a debt status or retires the row counts only
   once the merged PR that owns the row has passed every instance of that gate it holds
-  (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment); an
+  (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment, beside fr's
+  `fr:gate-pass` comment); an
   amendment made after the merge never changes such a row's `verify`. Until then the fold keeps the row and
   prints why; the withheld amendment still takes its revision, so no `base` depends on a
   label, and an issue it links shows at once. A link-only `set-status --issue` states no
@@ -133,7 +134,7 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   feature that names no branch, or whose spec another feature delivered, fr cannot tell whose
   label counts, so its walk does not count.
   (The limit: the placement branch has no review, so whoever can push it can write a history
-  that reads otherwise, just as they can add the label by hand.)
+  that reads otherwise, just as they can add the label and write fr's comment by hand.)
   An `after-merge/acceptance.yaml` that defines rows, does not parse, names another repo, or names a
   feature that has neither a fragment nor a spec among the merged ones, is not read. (A row in
   `legacy.yaml` is walked under its spec's slug.) `fr gate pass

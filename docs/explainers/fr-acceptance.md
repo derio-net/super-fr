@@ -184,7 +184,8 @@ each one was recorded. One more rule protects the gate. When a gate after the me
 tester or a DevOps gate) holds a row, an amendment that takes it out of debt
 (to `walked`, `manual` or `ci`, say) or retires it counts only once the merged pull request
 that owns the row has passed every instance of that gate it holds: `gate:<gate>-passed`, or
-`gate:<gate>@<env>-passed` for each environment. An amendment made after the merge may not change such a
+`gate:<gate>@<env>-passed` for each environment, each a label that counts ([what a pass label
+needs](fr-exit-gates.md#what-a-pass-label-needs)). An amendment made after the merge may not change such a
 row's strategy at all. Until then, the row stays as it was, and the fold prints why. The
 amendment still counts in the row's revision, so a second walk recorded before the label
 has the right base and leaves no contested row.
@@ -213,7 +214,8 @@ cases fr cannot tell whose label counts, so a walk of that row does not count an
 says so.
 
 These rules catch mistakes. They do not stop a person who means to cheat: the `fr` branch has
-no review, so anyone who can push to the repo can rewrite it, or add the passed label by hand.
+no review, so anyone who can push to the repo can rewrite it. The passed label alone does not get
+around the rule, but a login with write access can also write fr's `fr:gate-pass` comment by hand.
 
 A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
 <owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.

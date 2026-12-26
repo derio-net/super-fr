@@ -72,18 +72,20 @@ class MergedPr:
     head: str | None
     merge_commit: str
     labels: tuple[str, ...] | None = None
-    """Its labels, the gate ledger (spec 2026-12-03 R6), a pass label that does not count read
-    as its hold (only-operator-approves R8); None when they, or that count, were not read."""
-    uncounted: tuple[str, ...] = ()
-    """The pass labels on the PR that do not count, so read as their holds."""
-    unread: str = ""
-    """Why *labels* is None, when it was a failed count."""
+    """Its labels as the forge has them; None when they were not read. Whoever reads a gate from
+    them asks `LabelledPrs.vouched_passes` which pass labels count."""
 
 
 class MergedPrs(Protocol):
     """The one forge read merged status makes: a head branch's merged PRs."""
 
     def merged_prs(self, branch: str) -> list[MergedPr]: ...
+
+
+class LabelledPrs(MergedPrs, Protocol):
+    """`MergedPrs` that also says which pass labels of one of them count."""
+
+    def vouched_passes(self, pr: MergedPr) -> Sequence[str]: ...
 
 
 @dataclass(frozen=True)
@@ -913,28 +915,16 @@ class ClientMergedPrs:
             if commit:
                 head = view.get("head_oid") or pr.get("headRefOid") or None
                 read = view.get("labels")
-                head_sha = str(head) if head else None
-                if not isinstance(read, list):
-                    out.append(MergedPr(number, head_sha, commit, None))
-                    continue
-                out.append(self._counted(MergedPr(number, head_sha, commit), read))
+                labels = tuple(str(n) for n in read) if isinstance(read, list) else None
+                out.append(MergedPr(number, str(head) if head else None, commit, labels))
         return out
 
-    def _counted(self, pr: MergedPr, read: list[object]) -> MergedPr:
-        """*pr* with its labels *read* as `fr.triage.ops_pre_pass.counted_labels` sees them and
-        the pass labels that do not count; labels None, with why, when that cannot be read."""
-        from fr.labels import post_merge_passes, without_unvouched_passes
-        from fr.triage.ops_pre_pass import OpsPreUnreadError, vouched_passes
+    def vouched_passes(self, pr: MergedPr) -> tuple[str, ...]:
+        """The pass labels of *pr* that count (`fr.triage.ops_pre_pass.vouched_passes`), with no
+        read when it carries none; raises when that cannot be read."""
+        from fr.triage.ops_pre_pass import vouched_passes
 
-        names = [str(n) for n in read]
-        passes = post_merge_passes(names)
-        try:
-            counted = vouched_passes(self._client, self._repo, pr.number, names) if passes else ()
-        except OpsPreUnreadError as exc:
-            return replace(pr, unread=str(exc))
-        uncounted = tuple(n for n in passes if n not in counted)
-        labels = tuple(without_unvouched_passes(names, counted)) if passes else tuple(names)
-        return replace(pr, labels=labels, uncounted=uncounted)
+        return vouched_passes(self._client, self._repo, pr.number, pr.labels or ())
 
 
 NO_FORGE = "not read (no origin remote names a forge repository)"
@@ -942,7 +932,7 @@ NO_FORGE = "not read (no origin remote names a forge repository)"
 a merge there is, so git finding none is "not merged", never "cannot tell"."""
 
 
-def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
+def forge_for(product_root: Path) -> tuple[LabelledPrs | None, str]:
     """The forge merged status may read for *product_root*, or (None, why not). Never
     raises: a forge that cannot be built is "not read", and the caller says so;
     `NO_FORGE` when the origin names no forge repository at all."""
@@ -964,6 +954,7 @@ __all__ = [
     "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",
+    "LabelledPrs",
     "MergedFeature",
     "MergedPr",
     "MergedPrs",

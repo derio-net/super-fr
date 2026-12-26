@@ -117,6 +117,6 @@ def loose_prs(facts: Facts, batches: Sequence[Batch]) -> list[LooseLedger]:
     }
     return [
         LooseLedger(p.repo, p.number, p.head_ref, GateLedger(p.number, frozenset(p.labels or ())))
-        for p in facts.gated_counted(unknown_held=False)  # R8: counted, and only once read
+        for p in facts.gated_counted(unread=False)  # R8: counted, and only once read
         if (p.repo, p.number) not in covered and p.labels is not None and p.cross_repo is False
     ]

@@ -58,6 +58,7 @@ from fr.triage.model import (
     Judgements,
     load_judgements,
 )
+from fr.triage.ops_pre_pass import OpsPreUnreadError
 from fr.triage.probe import PassPlan
 from fr.triage.render import plural
 from fr.triage.wave_driver_ports import DriverState
@@ -150,6 +151,9 @@ class ExecuteMixin(DriverState):
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
+        if paced is None or paced.only is None:  # a label or a pass's count moves no tip
+            self._ledger_rows.clear()
+            forget_folds()
         # The repos the collect actually carried (p2-r5): one value for the ETags it
         # promotes and the snapshot's live reads, so the two cannot drift.
         collected_carried: list[frozenset[str]] = []
@@ -781,6 +785,9 @@ class ExecuteMixin(DriverState):
                 client, repo, action.pr, action.gate, why=why,
                 comment=comments_off is None, envs=action.envs, run=action.run, life=life,
             )  # fmt: skip
+        except OpsPreUnreadError as exc:  # whether a pass on the PR counts: nothing written
+            self.failed_write = True
+            return f"gate pass not tried, retried later: {exc}", False
         except GateOrderRefused as exc:  # R6: an earlier instance still holds; nothing written
             # Review p2-r2: a refusal did nothing, so it is no progress, and it is shown once
             # per PR, instance and reason, not on every pass.

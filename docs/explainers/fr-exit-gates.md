@@ -115,8 +115,9 @@ When fr delivers the run, it puts a `verification:<kind>` label and a `gate:<gat
 for each post-merge gate on the pull request. With environments, there is one label for each
 instance, such as `gate:tester@prod`. A gate is **held** while the pull request has
 `gate:<g>` and no `gate:<g>-passed`; an instance is held the same way, and a held instance
-holds the release as the plain gate does. The passed label is the record of a pass, and nothing
-removes it. A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
+holds the release as the plain gate does. The passed label is the record of a pass. fr
+removes one only when it does not count, just before it passes that gate again ([what a pass
+label needs](#what-a-pass-label-needs)). A label that names a gate but has a mistake in it, such as `gate:ops-post@Prod`
 (an environment name starts with a lower-case letter), still holds its gate, and no passed label
 releases it: change the label to a correct one. The board names such a label. Under the
 `repo` placement nothing about a gate lives in a file in the repo, so passing one needs no
@@ -222,12 +223,17 @@ comments, who added the label or the repo's settings, whether the gate passed is
 nothing treats it as passed. With `forge.comments: off`, no pass leaves a comment, so the label
 alone counts.
 
+This stops a careless swap. It does not stop a login with write access that also writes the
+`fr:gate-pass` comment by hand: fr cannot tell who typed a comment.
+
 A gate whose pass label does not count is held, so you pass it as any held gate: with its
 walker or `fr gate pass`. The pass makes its usual checks. It first puts the `gate:<g>` label
 back in place of the pass label, then comments and adds the pass label again. The forge records
 no one for a label that is already on, so only this new add makes the pass count. When a step
 fails after the hold went back, the gate stays held, and you run the pass again. `collect` keeps
-whether each pass label counts and reads it again only when the pull request changed.
+its answer for a pull request whose pass labels all count, at least until that pull request
+changes, also when the login that passed the gate loses its access. A pass label that did not count, or that it
+could not check, it checks again each time it reads the repo.
 
 After the pull request's last gate, fr reads `queue.release` from the fetched default
 branch of `origin` (under quiet, `origin/fr-config`). With `train`, the driver

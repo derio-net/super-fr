@@ -683,8 +683,8 @@ def test_a_hand_swapped_pass_is_a_held_gate_and_passes_so_that_it_counts(forge: 
     assert counted_labels(fake, REPO, 5, labels) == ["gate:tester-passed"]
 
 
-def _driver_pass(fake: FakeGhClient) -> bool:
-    """The driver's own pass of PR 5's tester gate; whether it reported a pass."""
+def _driver(fake: FakeGhClient) -> tuple[Any, Any]:
+    """A driver over *fake*, and its own pass of PR 5's tester gate: `(line, acted)`."""
     from types import SimpleNamespace
 
     from fr.triage.batch_drive_types import Action
@@ -698,9 +698,32 @@ def _driver_pass(fake: FakeGhClient) -> bool:
     )  # fmt: skip
     action = Action("gate-pass", "", "PR #5: every row reads walked", pr=5, gate="tester",
                     repo=REPO)  # fmt: skip
-    line, did = ExecuteMixin._pass_gate(driver, action, SimpleNamespace(), REPO)  # type: ignore[arg-type]
+    return driver, lambda: ExecuteMixin._pass_gate(driver, action, SimpleNamespace(), REPO)  # type: ignore[arg-type]
+
+
+def _driver_pass(fake: FakeGhClient) -> bool:
+    """Whether the driver's own pass of PR 5's tester gate reported a pass."""
+    driver, run = _driver(fake)
+    line, did = run()
     assert did or driver.failed_write, line
-    return did
+    return bool(did)
+
+
+def test_the_driver_retries_a_pass_whose_count_it_could_not_read(forge: Any) -> None:
+    """p2c-r3: like any failed read there: said on every pass, `failed_write` set, no write."""
+    fake = forge(["gate:tester-passed"])
+
+    def down(repo: str, number: int) -> Any:
+        raise FakeGhError("HTTP 502")
+
+    fake.list_issue_comments = down
+    driver, run = _driver(fake)
+    for _ in range(2):
+        driver.failed_write = False
+        line, did = run()
+        assert "retried later" in line and "HTTP 502" in line
+        assert driver.failed_write and not did
+    assert _writes(fake) == []
 
 
 WRITES = ("ensure_labels", "edit_pr_labels", "comment_pr")

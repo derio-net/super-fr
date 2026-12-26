@@ -449,7 +449,8 @@ class PullRequest(_Strict):
     # failed. Readers ask `gate_labels`, never this field.
     passes_counted: list[str] | None = None
     # When the forge last changed the PR (a gate-labelled list's `updatedAt`): collect carries
-    # `passes_counted` while it and the labels are the same (only-operator-approves R8).
+    # a `passes_counted` that counted every pass while it and the labels are the same
+    # (only-operator-approves R8).
     updated_at: str | None = None
     # The run cursor's position at this PR's head (exit-gates R18, facts schema 12): an
     # open batch PR only; None when never read or no cursor names the PR's branch.
@@ -1039,18 +1040,20 @@ class Facts(_Strict):
     # schema 27): the waiting list is unread there unless that is before the last final.
     passed_cut: dict[str, str] = {}
 
-    def gated_counted(self, *, unknown_held: bool) -> list[PullRequest]:
+    def gated_counted(self, *, unread: bool) -> list[PullRequest]:
         """The merged PRs of `gated_prs` and `passed_prs` that a gate holds by their counted
         labels (`PullRequest.gate_labels`), each with those labels. A PR whose count was not
-        read is held with every pass read as its hold when *unknown_held*, else left out."""
+        read, and which a gate would hold if no pass counted, is listed with its labels as they
+        are when *unread*, else left out."""
         from fr.labels import gate_held, without_unvouched_passes
 
         out: list[PullRequest] = []
         for p in [*self.gated_prs, *self.passed_prs]:
             labels = p.gate_labels()
-            if labels is None and p.labels is not None and unknown_held:
-                labels = without_unvouched_passes(p.labels, ())
-            if labels is not None and gate_held(labels):
+            if labels is None and p.labels is not None:
+                if unread and gate_held(without_unvouched_passes(p.labels, ())):
+                    out.append(p)
+            elif labels is not None and gate_held(labels):
                 out.append(p.model_copy(update={"labels": labels}))
         return out
 

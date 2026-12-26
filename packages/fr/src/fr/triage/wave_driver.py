@@ -181,7 +181,7 @@ class WaveDriver(
         # each open batch PR head is read once per process (exit-gates R18)
         self._cursors: dict[tuple[str, str], CursorAnswer] = {}
         # (repo, the tips its artifacts and code are read at, batch branch) -> its gated rows
-        # there (R13, R14): they move only when one of those does
+        # there (R13, R14), until one of those moves or a pass reads every repo
         self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
