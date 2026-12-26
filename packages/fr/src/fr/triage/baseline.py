@@ -32,6 +32,7 @@ from fr.triage.timestamps import parse_aware
 if TYPE_CHECKING:
     from fr.acceptance.model import Walk
     from fr.journal.model import JournalEntry
+    from fr.spec import Step
 
 RETIRED_MATRIX = repo_rel("acceptance", "matrix.yaml")
 """The single acceptance matrix file of before the fragments: a ledger no longer reads it."""
@@ -320,9 +321,9 @@ class Evidence:
     """The Test Plan steps whose outcome there is left out (recorded, and not still owed)."""
     pre_merge_ops: frozenset[str] = frozenset()
     """The ops the delivered plan gives `phase: pre-merge`: none of their evidence is left out."""
-    nothing_to_walk: Mapping[int, tuple[str, frozenset[str]]] = field(default_factory=dict)
-    """Step -> (its text in the delivered spec, which declares nothing to walk, and the ids of
-    its n/a there)."""
+    nothing_to_walk: Mapping[int, tuple[Step, frozenset[str]]] = field(default_factory=dict)
+    """Step number -> (the step of the delivered spec, which declares nothing to walk, and the
+    ids of its n/a there)."""
 
     @property
     def every_walk(self) -> frozenset[Walk]:
@@ -333,13 +334,11 @@ class Evidence:
         """The entries left out for *op*: none for a pre-merge op."""
         return frozenset() if op in self.pre_merge_ops else self.op_entries
 
-    def judged(self, steps: Mapping[int, str]) -> Evidence:
-        """This, for the Test Plan *steps* being judged (number -> text): the n/a of a step that
-        declared nothing to walk at the landing counts when the same step, by number and
-        text, is judged now (reviews p2-r12, p2-r13)."""
-        same = {
-            n for n, (text, ids) in self.nothing_to_walk.items() if ids and steps.get(n) == text
-        }
+    def judged(self, steps: Mapping[int, Step]) -> Evidence:
+        """This, for the Test Plan *steps* being judged (by number): the n/a of a step that
+        declared nothing to walk at the landing counts when the very same step (its number,
+        text, gate tag and pointers) is judged now (reviews p2-r12, p2-r13, p2-r16)."""
+        same = {n for n, (was, ids) in self.nothing_to_walk.items() if ids and steps.get(n) == was}
         ids = {i for n in same for i in self.nothing_to_walk[n][1]}
         return replace(self, outcomes=self.outcomes - ids, steps=self.steps - same)
 
@@ -384,7 +383,7 @@ def landed_evidence(
     latest = effective_step_entries(told)
     kinds = fold_step_outcomes(told)
     owed = {e.id for n, e in latest.items() if kinds[n] != "discovery"}
-    nas = {n: (text, frozenset(e.id for e in told if _na_of(e, n))) for n, text in steps.items()}
+    nas = {n: (s, frozenset(e.id for e in told if _na_of(e, n))) for n, s in steps.items()}
     return Evidence(
         {r: frozenset(w) for r, w in walks.items()},
         frozenset(e.id for e in told if e.id not in owed),
@@ -478,6 +477,7 @@ def _entries(landed: _Landed, scope: str, names: Iterable[str]) -> list[JournalE
 
     after = repo_rel(journal_kinds(scope)[0])
     rels = [r.as_posix() for n in sorted(names) for r in journal_read_rels(scope, n)]  # type: ignore[arg-type]
+    rels += [o for r in rels if (o := paths.to_old_root(r))]  # one not moved beside it (p2-r17)
     rels += sorted(f"{AFTER}/{after}/{f.name}" for f in (landed.root / AFTER / after).glob("*"))
     entries: list[JournalEntry] = []
     for rel in rels:
@@ -492,9 +492,9 @@ def _entries(landed: _Landed, scope: str, names: Iterable[str]) -> list[JournalE
     return entries
 
 
-def _nothing_to_walk(landed: _Landed) -> dict[int, str]:
-    """Step number -> text of each Test Plan step the delivered spec declares as nothing to
-    walk (`fr.spec.declares_nothing_to_walk`), whose n/a `deliver` records before the merge."""
+def _nothing_to_walk(landed: _Landed) -> dict[int, Step]:
+    """Step number -> each Test Plan step the delivered spec declares as nothing to walk
+    (`fr.spec.declares_nothing_to_walk`), whose n/a `deliver` records before the merge."""
     from fr.acceptance.model import archive_twin
     from fr.spec import TestPlanHeadingError, declares_nothing_to_walk, test_plan_steps
 
@@ -504,7 +504,7 @@ def _nothing_to_walk(landed: _Landed) -> dict[int, str]:
         steps = test_plan_steps(found.read_text()) if found is not None else []
     except TestPlanHeadingError:
         return {}
-    return {s.n: s.text for s in steps if declares_nothing_to_walk(s)}
+    return {s.n: s for s in steps if declares_nothing_to_walk(s)}
 
 
 def _pre_merge_ops(landed: _Landed) -> frozenset[str]:

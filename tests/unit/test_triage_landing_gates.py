@@ -968,16 +968,23 @@ def test_the_spec_at_the_landing_says_whether_a_step_declares_nothing_to_walk(
     assert "Test Plan step 2" in " ".join(read.blockers["tester"]), read.blockers
 
 
+TAGGED = NOTHING.replace("- Nothing to walk", "- [tester] Nothing to walk")
+
+
 @ROUTES
+@pytest.mark.parametrize(("now", "word"), [(BY_HAND, "Check it by hand"),
+                                           (TAGGED, "Nothing to walk")],
+                         ids=["reworded", "tagged"])  # fmt: skip
 def test_the_na_counts_only_for_the_same_step_judged_now(
-    route: str, quiet: Product, tmp_path: Path
+    route: str, now: str, word: str, quiet: Product, tmp_path: Path
 ) -> None:
-    """Review p2-r13: the delivered step declared nothing to walk; the tip's step 2 is a real
-    check now, which its n/a from before the landing does not close."""
+    """Reviews p2-r13, p2-r16: the delivered step declared nothing to walk; the tip's step 2 is
+    a real check now (other words, or a gate's tag with the same words), which its n/a from
+    before the landing does not close."""
     landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=_step_2("n/a"),
                           test_plan=NOTHING)  # fmt: skip
     spec = landed.root / SPEC
-    spec.write_text(spec.read_text().replace(NOTHING, BY_HAND))
+    spec.write_text(spec.read_text().replace(NOTHING, now))
     _repo_commit(landed.root, "chore: the step is a real check now")
     landed.walk(LATER)
     landed.outcome(_entry("test-plan-step-1"))
@@ -986,7 +993,35 @@ def test_the_na_counts_only_for_the_same_step_judged_now(
 
     assert _passes(actions) == []
     (line,) = read.blockers["tester"]
-    assert line.startswith("Test Plan step 2 (tester)") and "Check it by hand" in line, line
+    assert line.startswith("Test Plan step 2 (tester)") and word in line, line
+
+
+@ROUTES
+def test_a_journal_below_the_old_root_beside_one_at_the_present_root_is_read_too(
+    route: str, quiet: Product, tmp_path: Path
+) -> None:
+    """Review p2-r17: the merge commit holds the spec journal below both roots, step 1's
+    outcome only in the old one; the tip merged the two by hand, keeping the entry's id."""
+    from fr.artifacts.paths import to_old_root
+
+    old = to_old_root(KIND_DIRS["journal-specs"])
+    assert old is not None
+
+    def extra(repo: Path) -> None:
+        append_journal_entry(repo / old / "s.md", "s", RAN)
+
+    landed = _repo_landed(tmp_path / "repo", "squash", walk=False, outcome=_entry("a-note"),
+                          extra=extra)  # fmt: skip
+    (landed.root / old / "s.md").unlink()
+    append_journal_entry(journal_path(landed.root, "spec", "s"), "s", RAN)
+    _repo_commit(landed.root, "chore: the two journals merged by hand")
+    landed.walk(LATER)
+
+    read, actions = _held(route, landed, tmp_path)
+
+    assert _passes(actions) == []
+    (line,) = read.blockers["tester"]
+    assert line.startswith("Test Plan step 1 (tester): its outcome was recorded only"), line
 
 
 TESTER_AND_OPS = frozenset({"gate:tester", "gate:ops-post"})

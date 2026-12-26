@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from fr.acceptance.model import Row, Walk
     from fr.placement.merged import MergedPr
     from fr.run.model import RunState
+    from fr.spec import Step
     from fr.verification.exit import Exit
 
 ARCHIVED_RUNS_DIR = KIND_DIRS["run-archived"]
@@ -748,8 +749,8 @@ def _landed_blockers(
     return lines
 
 
-def _test_plan(root: Path, state: RunState) -> dict[int, str]:
-    """Step number -> text of the Test Plan of the run's spec in the copy *root*: the steps
+def _test_plan(root: Path, state: RunState) -> dict[int, Step]:
+    """Step number -> each step of the Test Plan of the run's spec in the copy *root*: the steps
     judged now. Empty when the spec or its Test Plan is not there: the gate's own check says
     so."""
     from fr.acceptance.model import archive_twin
@@ -760,7 +761,7 @@ def _test_plan(root: Path, state: RunState) -> dict[int, str]:
     found = next((root / s for s in (spec, archive_twin(spec) if spec else None)
                   if s and (root / s).is_file()), None)  # fmt: skip
     try:
-        return {s.n: s.text for s in test_plan_steps(found.read_text())} if found else {}
+        return {s.n: s for s in test_plan_steps(found.read_text())} if found else {}
     except TestPlanHeadingError:
         return {}
 
