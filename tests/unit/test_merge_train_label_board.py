@@ -234,6 +234,19 @@ def test_init_scaffold_creates_the_label_on_a_github_origin(
     assert labels.calls[-1] == "create o/r ['ready-fr']"
 
 
+@pytest.mark.parametrize("listed", [True, False])
+def test_init_scaffold_creates_preapproved_fr_where_the_repo_lists_approvers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: bool
+) -> None:
+    from fr.commands import init_cmd
+
+    labels = Labels()
+    labels.files[".fr/triage.yaml"] = "approvers: [op]\n" if listed else "pr_authors: [op]\n"
+    monkeypatch.setattr(init_cmd, "approval_label_target", lambda root: (labels, "o/r"))
+    init_cmd._ensure_approval_label(tmp_path)
+    assert ("preapproved-fr" in labels.created) is listed
+
+
 @pytest.mark.parametrize(
     ("origin", "slug"),
     [

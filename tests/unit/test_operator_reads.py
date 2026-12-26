@@ -16,6 +16,8 @@ import pytest
 import yaml
 from fr.commands.triage_batch_cmd import command_ports
 from fr.commands.triage_cmd import _scope
+from fr.gh import GhError
+from fr.ghclient import HeadChange
 from fr.triage.model import (
     ApprovalEvent,
     Facts,
@@ -681,6 +683,10 @@ class ListedForge(Forge):
         super().__init__()
         self.adders = {k.replace("_", "-"): v for k, v in adders.items()}
         self.events_error: Exception | None = None
+        self.pushes: Any = None  # `head_changes`' answer or error; None: the fake's own
+        self.me = "robot"
+        self.comments: list[dict[str, Any]] = []
+        self.comments_error: Exception | None = None
         self.created: list[str] = []
         self.repo_labels = {LABEL, "ready-fr", PRE}
 
@@ -696,7 +702,24 @@ class ListedForge(Forge):
     def edit_issue_labels(self, repo: str, n: int, *, add: frozenset[str],
                           remove: frozenset[str]) -> None:  # fmt: skip
         super().edit_issue_labels(repo, n, add=add, remove=remove)
-        self.adders.update(dict.fromkeys(add, "robot"))
+        self.adders.update(dict.fromkeys(add, self.me))
+
+    def viewer_login(self) -> str:
+        return self.me
+
+    def head_changes(self, repo: str, number: int) -> Any:
+        if isinstance(self.pushes, Exception):
+            raise self.pushes
+        return super().head_changes(repo, number) if self.pushes is None else self.pushes
+
+    def comment_pr(self, repo: str, n: int, body: str) -> None:
+        super().comment_pr(repo, n, body)
+        self.comments.append({"author": self.me, "body": body})
+
+    def list_issue_comments(self, repo: str, n: int) -> list[dict[str, Any]]:
+        if self.comments_error is not None:
+            raise self.comments_error
+        return list(self.comments)
 
     def label_exists(self, repo: str, name: str) -> bool:
         return name in self.repo_labels
@@ -710,6 +733,7 @@ class ListedDriver(Driver):
     """The reader is the pass's own (`WaveDriver.trust`): `new_pass` starts the next one."""
 
     reader: Any = None
+    approvers: tuple[str, ...] = ("op",)
     keys: set[str]
 
     def trust(self, facts: Any, repo: str) -> Any:
@@ -728,13 +752,14 @@ class ListedDriver(Driver):
         return super()._report_once(key, message)
 
 
-def _listed_facts(*prs: PullRequest) -> Facts:
-    return _facts(*prs).model_copy(update={"config": {REPO: TriageConfig(approvers=["op"])}})
+def _listed_facts(*prs: PullRequest, approvers: tuple[str, ...] = ("op",)) -> Facts:
+    config = {REPO: TriageConfig(approvers=list(approvers))}
+    return _facts(*prs).model_copy(update={"config": config})
 
 
 def _pass(driver: ListedDriver, tmp_path: Path, *prs: PullRequest) -> dict[str, Any]:
     driver.reader = None
-    facts = _listed_facts(*(prs or (_pr(10, "fix/10"),)))
+    facts = _listed_facts(*(prs or (_pr(10, "fix/10"),)), approvers=driver.approvers)
     return _read(driver, facts, load_judgements(tmp_path / "judgements.yaml"))
 
 
@@ -868,3 +893,94 @@ def test_the_label_the_approver_needs_is_created_in_the_repo_only(tmp_path: Path
     assert forge.created == []  # a preview writes nothing
     _pass(ListedDriver(tmp_path, forge), tmp_path)
     assert forge.created == [PRE] and forge.writes == []
+
+
+MOVED = [HeadChange("2026-11-28T00:00:00Z", "", "0" * 40, False),
+         HeadChange("2026-11-30T00:00:00Z", "0" * 40, H1, False)]  # fmt: skip
+
+
+@pytest.mark.parametrize("unread", ["pushes", "labelled-diff"])
+def test_with_a_list_a_label_the_driver_cannot_judge_now_is_never_replaced(
+    tmp_path: Path, unread: str
+) -> None:
+    """The approver's own approval waits for a pass that can read what was labelled."""
+    forge = ListedForge(preapproved_fr="op", approved_fr="op")
+    forge.view(10, labels=(LABEL, PRE))
+    _state(tmp_path, _request(10, preapproved=True))
+    driver = ListedDriver(tmp_path, forge)
+    assert REPO in _pass(driver, tmp_path)["queue_operator"]
+    if unread == "pushes":
+        forge.pushes = RuntimeError("HTTP 503")
+    else:
+        forge.pushes, driver.patch_ids[10, "0" * 40] = MOVED, None
+
+    assert REPO not in _pass(driver, tmp_path)["queue_operator"]
+    assert forge.writes == [] and forge.adders[LABEL] == "op"
+    (event,) = _approvals(tmp_path)
+    assert event.voided_at is None
+    forge.pushes = None
+    assert REPO in _pass(driver, tmp_path)["queue_operator"] and forge.writes == []
+
+
+def test_with_a_list_another_logins_label_is_replaced_once_per_head(tmp_path: Path) -> None:
+    """Two drivers with a login each: the second one's label stands after one replacement, on
+    later passes and after a restart."""
+    forge = ListedForge(preapproved_fr="op", approved_fr="other-driver")
+    forge.view(10, labels=(LABEL, PRE))
+    _state(tmp_path, _request(10, preapproved=True))
+    driver = ListedDriver(tmp_path, forge)
+    assert REPO in _pass(driver, tmp_path)["queue_operator"]
+    forge.adders[LABEL] = "other-driver"
+    writes = len(forge.writes)
+
+    for _ in range(2):
+        assert REPO not in _pass(driver, tmp_path)["queue_operator"]
+    restarted = ListedDriver(tmp_path, forge)
+    assert REPO not in _pass(restarted, tmp_path)["queue_operator"]
+
+    assert len(forge.writes) == writes and forge.adders[LABEL] == "other-driver"
+    for warned in (driver.warned, restarted.warned):
+        (line,) = [w for w in warned if "replaced" in w]
+        assert "once" in line and "an approver" in line
+    # the next head is a new start
+    forge.view(10, head=H2, labels=(LABEL, PRE))
+    assert REPO in _pass(restarted, tmp_path, _pr(10, "fix/10", head=H2))["queue_operator"]
+
+
+def test_only_the_drivers_own_replacement_at_this_head_stops_the_next(tmp_path: Path) -> None:
+    forge = ListedForge(preapproved_fr="op", approved_fr="sam")
+    forge.view(10, labels=(LABEL, PRE))
+    _state(tmp_path, _request(10, preapproved=True))
+    at = f"{PREAPPROVAL_MARKER} head={{}} patch-id=p replaced -->"
+    forge.comments = [{"author": "sam", "body": at.format(H1)},
+                      {"author": "robot", "body": at.format(H2)},
+                      {"author": "robot", "body": at.format(H1).replace(" replaced", "")},
+                      ]  # fmt: skip
+    assert REPO in _pass(ListedDriver(tmp_path, forge), tmp_path)["queue_operator"]
+
+
+def test_unread_comments_replace_nothing(tmp_path: Path) -> None:
+    forge = ListedForge(preapproved_fr="op", approved_fr="sam")
+    forge.view(10, labels=(LABEL, PRE))
+    forge.comments_error = GhError("HTTP 502: comments")
+    _state(tmp_path, _request(10, preapproved=True))
+    driver = ListedDriver(tmp_path, forge)
+    assert REPO not in _pass(driver, tmp_path)["queue_operator"]
+    assert forge.writes == [] and driver._queue_again == {REPO}
+    assert any("HTTP 502: comments" in w for w in driver.warned)
+
+
+@pytest.mark.parametrize("own_listed", [True, False])
+def test_the_audit_comment_says_how_the_approval_really_ends(
+    tmp_path: Path, own_listed: bool
+) -> None:
+    forge = ListedForge(preapproved_fr="op")
+    forge.view(10, labels=(PRE,))
+    _state(tmp_path, _request(10, preapproved=True))
+    driver = ListedDriver(tmp_path, forge)
+    driver.approvers = ("op", "Robot") if own_listed else ("op",)
+    _pass(driver, tmp_path)
+    (comment,) = forge.comments
+    assert ("remove `approved-fr`" in comment["body"]) is own_listed
+    forge.views[10]["labels"].remove(PRE)
+    assert (REPO in _pass(driver, tmp_path)["queue_operator"]) is own_listed

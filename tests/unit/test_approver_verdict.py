@@ -352,3 +352,19 @@ def test_the_events_of_an_entry_are_its_own() -> None:
                                head=B)  # fmt: skip
     (event,) = entry_approvals(ENTRY, [_record(A), other])
     assert isinstance(event, ApprovalEvent) and (event.pr, event.head) == (7, A)
+
+
+def test_a_label_added_again_counts_though_git_cannot_relate_it_to_the_old_record(
+    settle: Settle,
+) -> None:
+    moved = [_push("10:00", "", A), _push("11:30", A, B)]
+    got = settle(World({LABEL: ("op", "11:45")}, moved, B, clean=None), [_record(A)])
+    assert got.judged == First(B) and got.verdict == Approved(B)
+
+
+def test_a_failed_push_read_is_carried_by_the_verdict() -> None:
+    world = World(pushes=RuntimeError("HTTP 503"))
+    trust = TrustReader(world, REPO, approvers=["op"])
+    judged = judge_label([], 7, A, [LABEL], _patch_reader(world), trust)
+    assert judged.cause == "labelled" and judged.unread is not None
+    assert "HTTP 503" in judged.unread.why

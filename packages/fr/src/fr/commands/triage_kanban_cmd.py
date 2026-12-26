@@ -94,6 +94,7 @@ if TYPE_CHECKING:
     from fr_dispatch.protocols import Runner
     from fr_dispatch.work_item import WorkItem
 
+    from fr.triage.approval import PatchIdOf
     from fr.triage.model import Batch
 
 DEFAULT_REFRESH = 30
@@ -457,12 +458,13 @@ def board_reads(
     ci_none: Collection[str] = (),
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
 ) -> BoardReads:
     """The driver's live answers for a page this command renders (spec
     2026-12-batch-triage-board-fixes R4): each repo's forge client, and the clone this
     command runs in for the repo its origin is, or the clone *checkouts* names for it
-    (`board_reads.read_board`). *rerun_memo* is a driver's own, on the pages it writes. Never
-    raises."""
+    (`board_reads.read_board`). *rerun_memo* and *driver_ids* are a driver's own, on the
+    pages it writes. Never raises."""
     checkout: Checkout | None = None
     origin, broken = "", None
     try:
@@ -485,7 +487,7 @@ def board_reads(
         return make_client(f"https://{_host_of(facts, repo)}/{repo}")
 
     return read_board(facts, judgements, client_for, clone_for, ci_none=ci_none,
-                      rerun_memo=rerun_memo)  # fmt: skip
+                      rerun_memo=rerun_memo, driver_ids=driver_ids)  # fmt: skip
 
 
 def in_progress_note(facts: Facts, scope_args: Sequence[str]) -> str | None:
@@ -566,6 +568,7 @@ def write_board(
     now: datetime | None = None,
     checkouts: Mapping[str, Path | None] | None = None,
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
     writer: bool | None = None,
 ) -> tuple[Path, int]:
     """Render the Batches page into the state directory *target* from the facts and
@@ -606,7 +609,7 @@ def write_board(
         notes.append(f"plan overlap not checked: {one_line(exc)}")
         card_overlaps = {}
     ci_none = local_ci_none(facts) if ci_none is None else ci_none
-    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo)
+    reads = board_reads(facts, judgements, ci_none, checkouts, rerun_memo, driver_ids)
     notes.extend(reads.notes)
     board = build_board(
         facts, judgements, statuses, stops=load_stops(target), me=me, now=rendered_at,

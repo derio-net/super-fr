@@ -523,7 +523,13 @@ The list helps only when the sessions do not use your login. Do these steps in t
    ran `fr triage collect`. Without the sessions' login on it, fr does not accept the pull
    requests they open.
 4. Add `approvers:` with your login, through a reviewed change.
-5. Switch the sessions to the second login.
+5. Switch the sessions to the second login, and the driver too. The login the driver runs as must
+   not be on the list: use the sessions' login, or one more login of its own.
+
+If the driver runs as a login on the list, for example yours, a label that the driver adds counts
+by itself, as yours does. Then `preapproved-fr` still decides whether the driver approves a new
+head, but an approval the driver made stays when you remove `preapproved-fr`. To take it back,
+remove `approved-fr` too.
 
 An orchestrator that you trust to approve can have a login of its own. Put that login on the
 list. Do not put the sessions' login on it.
@@ -532,10 +538,21 @@ fr itself approves a pull request only when you ask for it in advance, with `fr 
 --preapproved`. In a repo with the list that also needs a `preapproved-fr` label that a login on
 the list added last. fr creates this label in the repo and never adds it to a pull request. While
 the label counts, the driver approves each green head and adds `approved-fr` with its own login.
-When you remove `preapproved-fr`, that approval ends on the next pass.
+When you remove `preapproved-fr`, that approval ends on the next pass, as long as the driver's
+login is not on the list. When another login's `approved-fr` is on the pull request, the driver
+replaces it once per head. If such a label comes back at the same head, the driver leaves it, says
+so and approves nothing there. An approver then removes the label. This also stops two drivers
+with different logins from replacing each other's label again and again.
 
-A page can show the driver's own approval as not counted when you draw the page with another
-login than the driver's. The driver's own pages show what it counts.
+On what was last collected, no page shows an approval the driver would not count, but a page can
+show less:
+
+- Only the pages that the driver writes show the driver's own approval as counted. On a page you
+  draw, or in `fr triage queue list`, that label reads as not counted, and the text says that it is
+  the driver's to judge.
+- After a later push, also a clean merge of the default branch, a page you draw shows the label as
+  not counted, because it compares no diff. The driver's pages use the diffs that its last pass
+  compared. If that pass did not read the repo, they show the label as not counted too.
 
 ### What the list does not stop
 

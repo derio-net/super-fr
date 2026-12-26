@@ -35,6 +35,7 @@ from fr.triage.approval import (
     NOT_READ,
     ApprovalVerdict,
     First,
+    PatchIdOf,
     Unlabelled,
     Waiting,
     entry_approvals,
@@ -47,7 +48,7 @@ from fr.triage.batch_drive_types import RerunVerdict
 from fr.triage.ci_rerun import RerunMemo, batch_handed_back, gates_for, read_verdict, rerun_verdict
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
-from fr.triage.label_trust import TrustReader, Unread
+from fr.triage.label_trust import TrustReader
 from fr.triage.labelled_head import MOVED_WHY, RELABEL
 from fr.triage.model import BatchEvent, Facts, Judgements, PullRequest, QueueEntryRef
 from fr.triage.scope_config import scope_id
@@ -175,10 +176,13 @@ def read_board(
     *,
     ci_none: Collection[str] = (),
     rerun_memo: RerunMemo | None = None,
+    driver_ids: Mapping[str, PatchIdOf] | None = None,
 ) -> BoardReads:
     """The live answers the board needs on these facts (R4): *client_for* gives a repo's
     forge client, *clone_for* its local clone (None: none here; raising: one that cannot be
     read). *rerun_memo* is what a driver knows of the re-runs it asked for or was refused.
+    *driver_ids*, given only by the driver on the pages it writes, are the diffs its pass
+    compared, by repo: only there may a label be the driver's own (`TrustReader.drives`).
     Never raises."""
     notes = _Notes()
     queue = [e for e in pr_open_queue(judgements.batches, facts, judgements.issues)
@@ -197,7 +201,7 @@ def read_board(
             clones[repo] = _clone(repo, clone_for)
         return clones[repo]
 
-    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes)
+    approvals, operators = _approvals(facts, judgements, queue, forge_of, notes, driver_ids)
     selected = default_selection(judgements.batches)  # what the driver drives (review p1b-r3)
     reruns = _reruns([e for e in queue if e.batch.id in selected], forge_of, clone_of, notes,
                      ci_none, rerun_memo)  # fmt: skip
@@ -220,11 +224,13 @@ def _approvals(
     queue: list[QueueEntry],
     forge_of: Callable[[str], _Forge],
     notes: _Notes,
+    driver_ids: Mapping[str, PatchIdOf] | None,
 ) -> tuple[dict[str, ApprovalVerdict], dict[str, dict[str, ApprovalVerdict]]]:
     """R1: whether each label counts, by the driver's rule (`approval.judge_label`): every
     labelled PR of a repo with an `approvers:` list, operator entries included (by repo and
     entry key), and only first labels elsewhere. No patch-id is read here, so a label whose head
-    moved since reads as not counted, though the driver, which can tell a clean rebase, may."""
+    moved since reads as not counted, though the driver, which can tell a clean merge, may; its
+    own page answers by the diffs its pass compared (*driver_ids*) in a repo with the list."""
     trust: dict[str, TrustReader] = {}
     label = APPROVED_FR.name
 
@@ -232,21 +238,21 @@ def _approvals(
         pr: PullRequest, events: Sequence[BatchEvent], waits: bool = False
     ) -> ApprovalVerdict:
         forge = forge_of(pr.repo)
+        approvers = facts.config_for(pr.repo).approvers
         reader = trust.setdefault(pr.repo, TrustReader(
-            forge, pr.repo, approvers=facts.config_for(pr.repo).approvers, own=facts.viewer,
+            forge, pr.repo, approvers=approvers, drives=driver_ids is not None,
         ))  # fmt: skip
+        ids = (driver_ids or {}).get(pr.repo) if approvers is not None else None
         judged = judge_label(
-            events, pr.number, pr.head_oid, pr.labels, _no_patch_id, reader, waits=waits
+            events, pr.number, pr.head_oid, pr.labels, ids or _no_patch_id, reader, waits=waits
         )
         verdict, unread = judged.verdict, judged.unread
         if not judged.cause or not isinstance(verdict, Unlabelled):
             return verdict
         why = verdict.why
-        if why.startswith(f"{MOVED_WHY}, and the patch-id"):
+        if ids is None and why.startswith(f"{MOVED_WHY}, and the patch-id"):
             why = (f"{MOVED_WHY}. This page compares no diff: the driver counts the label if the "
                    f"diff did not change; if it did, {RELABEL}")  # fmt: skip
-        if judged.cause == "labelled" and isinstance(changes := reader.changes(pr.number), Unread):
-            unread = changes  # cached, as the label's events are
         if unread is not None and forge.down:
             notes.add(pr.repo, f"{DOWN}: {forge.error}", pr.number)
         elif unread is not None:

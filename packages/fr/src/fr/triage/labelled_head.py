@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fr.ghclient import HeadChange
-from fr.triage.label_trust import label_added_at
+from fr.triage.label_trust import Unread, label_added_at
 from fr.triage.timestamps import parse_aware
 
 MOVED_WHY = "head moved after the approval"
@@ -42,10 +42,11 @@ class Labelled:
 class Refused:
     """The approval is not recorded, because of *why*. *moved*: the label was added to
     another diff than the live one, so it counts only once it is added again; without it, what
-    was labelled cannot be told."""
+    was labelled cannot be told, *unread* being the failed read behind it, if one was."""
 
     why: str
     moved: bool = False
+    unread: Unread | None = None
 
 
 def first_head(

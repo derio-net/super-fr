@@ -33,6 +33,20 @@ LABEL = "approved-fr"
 KEY = "operator#7"
 
 
+PRE = "preapproved-fr"
+
+
+class OwnForge(Forge):
+    """`approved-fr` added by *adder*, `preapproved-fr` by the approver; fr acts as `robot`."""
+
+    def label_events(self, repo: str, number: int) -> list[dict[str, str]]:
+        (event,) = super().label_events(repo, number)
+        return [event, {**event, "label": PRE, "actor": "alice"}]
+
+    def viewer_login(self) -> str:
+        return "robot"
+
+
 def _listed(f: Facts, approvers: list[str] | None = ["alice"]) -> Facts:  # noqa: B006
     config = {REPO: TriageConfig.model_validate({"queue": {"ci": "push"}, "approvers": approvers})}
     return f.model_copy(update={"config": config})
@@ -165,3 +179,60 @@ def test_without_a_list_nothing_new_is_read_or_shown() -> None:
     reads, forge, _ = _read(f, jd, Forge(adder="sam"))
     assert reads.approvals == {} and "label_events" not in forge.calls
     assert _card(f, jd, reads).readiness.kind == "merges-next"
+
+
+@pytest.mark.parametrize("adder", ["robot", "operator"], ids=["driver", "who-collected"])
+def test_only_the_drivers_own_page_counts_the_label_the_driver_added(adder: str) -> None:
+    """The facts' viewer (`operator`) ran collect; it need not be the login the driver uses."""
+    f, jd = _world(labels=[LABEL, PRE], events=[_APPROVAL])
+    f = _listed(f)
+    page = _read(f, jd, OwnForge(adder=adder))[0].approvals["x"]
+    assert isinstance(page, Unlabelled) and adder in page.why
+    assert "the driver's to judge" in page.why
+    drivers = _read(f, jd, OwnForge(adder=adder), driver_ids={})[0].approvals["x"]
+    if adder == "robot":
+        assert drivers == Approved("sha-20")
+    else:
+        assert isinstance(drivers, Unlabelled) and "is not on this repo's" in drivers.why
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["clean-merge", "another-diff"])
+def test_the_drivers_page_uses_the_diffs_its_pass_compared(kept: bool) -> None:
+    changes = [HeadChange("2026-10-01T11:00:00Z", "", "sha-old", False),
+               HeadChange("2026-10-01T11:45:00Z", "sha-old", "sha-20", False)]  # fmt: skip
+    f, jd = _batch()
+    raw = jd.model_dump(mode="json", by_alias=True) | {"schema": 17}
+    raw["batches"][0]["events"].append({**_APPROVAL, "head": "sha-old", "patch_id": "p"})
+    jd = Judgements.model_validate(raw)
+
+    def ids(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        return "p" if kept or head == "sha-old" else "q"
+
+    ids.clean_since = lambda pr, approved, head: True  # type: ignore[attr-defined]
+    forge = Forge(adder="alice", changes=changes)
+    verdict = _read(f, jd, forge, driver_ids={REPO: ids})[0].approvals["x"]
+    assert (verdict == Approved("sha-old")) is kept
+
+
+def test_a_page_asks_git_nothing_the_pass_did_not_ask() -> None:
+    from fr.triage.wave_driver_reads import _NotedPatchIds
+
+    asked: list[Any] = []
+
+    def read(pr: int, head: str, *, fresh: bool = False) -> str | None:
+        asked.append(head)
+        return f"id-{head}"
+
+    def since(pr: int, approved: str, head: str) -> bool | None:
+        asked.append((approved, head))
+        return True
+
+    read.clean_since = since  # type: ignore[attr-defined]
+    noted = _NotedPatchIds(read, lambda: None)
+    noted(7, "a")
+    assert noted.clean_since is not None and noted.clean_since(7, "a", "b")
+    before = list(asked)
+    page: Any = noted.answered()
+    assert (page(7, "a", fresh=True), page(7, "b")) == ("id-a", None)
+    assert (page.clean_since(7, "a", "b"), page.clean_since(7, "a", "c")) == (True, None)
+    assert asked == before

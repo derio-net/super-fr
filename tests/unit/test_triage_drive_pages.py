@@ -257,6 +257,7 @@ def test_the_cloud_adapters_pass_hands_its_loader_and_ci_none_to_the_backlog(
     # triage-board-fixes l-tests-r3, l-errors-r1: the Backlog reads through the driver's clones
     assert seen[0]["checkouts"] is driver.checkout_paths
     assert seen[0]["rerun_memo"] is driver._rerun_memo
+    assert seen[0]["driver_ids"] == {}  # the driver draws it, though this pass compared nothing
     host = make_driver(
         triage_cmd._scope(REPO, None), tmp_path, named=None, checkouts={REPO.lower(): None},
         max_inflight=1, yes=True,

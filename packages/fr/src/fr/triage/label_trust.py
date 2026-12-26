@@ -119,7 +119,8 @@ class TrustReader:
     `repo_permission(repo, login)` (the `GhClient` reads, or the DevOps stage's
     `GateForge`). *failed* is told of each read that may pass another time. *approvers* is the
     repo's `approvers:` list, None when it has none: whoever judges an approval label passes it.
-    *own* is the login fr acts as where the caller knows it; else it is read, once."""
+    *drives*: the reader acts as the login that drives the repo. A page that somebody else draws
+    does not, so it never takes a label for the driver's own."""
 
     def __init__(
         self,
@@ -127,13 +128,14 @@ class TrustReader:
         repo: str,
         *,
         approvers: Sequence[str] | None = None,
-        own: str | None = None,
+        drives: bool = True,
         failed: Callable[[], None] | None = None,
     ) -> None:
         self.client = client
         self.repo = repo
         self.approvers = approvers
-        self._own: str | Unread | None = own
+        self.drives = drives
+        self._own: str | Unread | None = None
         self._failed = failed
         self._events: dict[int, list[dict[str, Any]] | Unread] = {}
         self._perms: dict[str, str | Unread] = {}
@@ -245,14 +247,29 @@ APPROVER_REMEDY = "an approver removes the label and adds it again"
 
 @dataclass(frozen=True)
 class OwnLabel:
-    """fr's own *login* added the label, and it is not on the repo's `approvers:` list."""
+    """fr's own *login* added the label, and it is not on the repo's `approvers:` list. Without
+    *known* the reader is not the driver's: the login may be the driver's, or any other."""
 
     login: str
+    known: bool = True
 
     def uncounted(self, label: str, lacks: str) -> str:
         """Why fr's own approval *label* does not count: what it *lacks*."""
+        if not self.known:
+            return _unlisted(self.login, label)
         said = f"is fr's own login, whose label counts only for a preapproval ({lacks})"
         return f"the {label} label: {_line(self.login, said)}: not counted; {APPROVER_REMEDY}"
+
+    def undecided(self, label: str) -> str:
+        """Why a page that is not the driver's does not count *label*, which the driver may."""
+        said = _line(self.login, "is not on this repo's `approvers:` list")
+        return (f"the {label} label: {said}; whether it is the driver's own login, whose "
+                "preapproval counts, is the driver's to judge: not counted here")  # fmt: skip
+
+
+def _unlisted(login: str, label: str) -> str:
+    said = _line(login, "is not on this repo's `approvers:` list (.fr/triage.yaml): not counted")
+    return f"the {label} label: {said}; {APPROVER_REMEDY}"
 
 
 @dataclass(frozen=True)
@@ -285,13 +302,14 @@ def approval_adder(reader: TrustReader, number: int, label: str) -> Trusted | Ow
         if isinstance(trust, Unread):
             return Uncounted(f"{named}: {trust.line()}", unread=trust)
         return Uncounted(f"{named}: {trust.held()}: not counted; {APPROVER_REMEDY}")
+    if not reader.drives:
+        return OwnLabel(adder, known=False)
     own = reader.own_login()
     if isinstance(own, Unread):  # the adder may be fr itself
         return Uncounted(f"{named}: {own.line()}", unread=own)
     if matches(adder, None, [own]):
         return OwnLabel(adder)
-    said = _line(adder, "is not on this repo's `approvers:` list (.fr/triage.yaml): not counted")
-    return Uncounted(f"{named}: {said}; {APPROVER_REMEDY}")
+    return Uncounted(_unlisted(adder, label))
 
 
 def preapproval(
@@ -307,6 +325,8 @@ def preapproval(
             "(.fr/triage.yaml) adds it"
         )
     by = approval_adder(reader, number, name)
+    if isinstance(by, OwnLabel) and not by.known:
+        return Uncounted(_unlisted(by.login, name))
     if isinstance(by, OwnLabel):
         said = _line(by.login, "is fr's own login and not on this repo's `approvers:` list")
         return Uncounted(f"the {name} label: {said}: not counted; {APPROVER_REMEDY}")

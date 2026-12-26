@@ -128,11 +128,13 @@ class _NotedPatchIds:
 
     def __init__(self, reader: PatchIdOf, noted: Callable[[], None]) -> None:
         self._reader, self._noted = reader, noted
+        self._ids: dict[tuple[int, str], str | None] = {}
+        self._clean: dict[tuple[int, str, str], bool | None] = {}
         since = getattr(reader, "clean_since", None)
         self.clean_since = None if since is None else partial(self._since, since)
 
     def __call__(self, pr: int, head: str, *, fresh: bool = False) -> str | None:
-        found = self._reader(pr, head, fresh=fresh)
+        found = self._ids[pr, head] = self._reader(pr, head, fresh=fresh)
         if not found:
             self._noted()
         return found
@@ -140,10 +142,22 @@ class _NotedPatchIds:
     def _since(
         self, since: Callable[[int, str, str], bool | None], pr: int, approved: str, head: str
     ) -> bool | None:
-        clean = since(pr, approved, head)
+        clean = self._clean[pr, approved, head] = since(pr, approved, head)
         if clean is None:
             self._noted()
         return clean
+
+    def answered(self) -> PatchIdOf:
+        """What this reader answered so far, for a page: it asks git nothing, and what the pass
+        never asked is None, unread."""
+
+        def of(pr: int, head: str, *, fresh: bool = False) -> str | None:
+            return self._ids.get((pr, head))
+
+        of.clean_since = lambda pr, approved, head: self._clean.get(  # type: ignore[attr-defined]
+            (pr, approved, head)
+        )
+        return of
 
 
 class ReadsMixin(DriverState):
@@ -230,6 +244,14 @@ class ReadsMixin(DriverState):
                 reader = self.ports.patch_id_reader(checkout, self.ports.pr_branches(facts, repo))
             self._patch_ids[repo] = _NotedPatchIds(reader, lambda: self._queue_again.add(repo))
         return self._patch_ids[repo]
+
+    def _page_ids(self) -> dict[str, PatchIdOf]:
+        """The diffs this pass compared, by repo, for the pages it writes (`read_board`)."""
+        return {
+            repo: ids.answered()
+            for repo, ids in self._patch_ids.items()
+            if isinstance(ids, _NotedPatchIds)
+        }
 
     def _live_patch_ids(self, facts: Facts, repo: str, view: dict[str, Any]) -> PatchIdOf | None:
         """The snapshot's patch-id reader for the PR in *view*: none unless it is open (R12:

@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from fr.triage.approval import First
+from fr.triage.approval import First, Unlabelled
 from fr.triage.batch_drive import LivePr
 from fr.triage.model import QueueRecord
 from fr.triage.wave_queue import (
@@ -87,6 +87,13 @@ def test_a_built_entry_is_in_its_train_and_a_landed_one_landed() -> None:
     landed = _abc(_built(1, "s1", "a"), _land("s1", "a"), base="s1",
                   stages={"a": "merged", "b": "pr-open", "c": "pr-open"})  # fmt: skip
     assert states(landed)["a"] == "landed s1"
+
+
+def test_a_train_member_whose_label_does_not_count_is_unapproved() -> None:
+    qs = _abc(_built(1, "s1", "a"))
+    kept = {**qs.approvals, "a": Unlabelled("added by sam", kept=True)}
+    assert _one_state(qs, "a").startswith("in train")
+    assert _one_state(replace(qs, approvals=kept), "a") == "unapproved"
 
 
 def test_an_old_records_removed_kind_is_legacy() -> None:

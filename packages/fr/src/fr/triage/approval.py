@@ -328,7 +328,8 @@ def judge_approval(
 class Judged:
     """`judge_label`'s answer: the *verdict* and the live *patch_id* it read. A `First` carries
     the head to record it *at*. A label that does not count carries its *cause*, and *ends* when
-    it contradicts the live record, which is then ended; *unread* is the failed read behind it."""
+    it contradicts the live record, which is then ended; *unread* is the failed read behind it,
+    and *told* is False when a later pass may judge it otherwise."""
 
     verdict: ApprovalVerdict
     patch_id: str | None
@@ -336,6 +337,7 @@ class Judged:
     cause: Literal["", "trust", "labelled", "unread"] = ""
     ends: bool = False
     unread: Unread | None = None
+    told: bool = True
 
 
 def judge_label(
@@ -358,19 +360,23 @@ def judge_label(
     live = live_approval(events, pr) is not None
 
     def refuse(
-        why: str, *, ends: bool = False, unread: Unread | None = None, labelled: bool = False
-    ) -> Judged:
+        why: str, *, ends: bool = False, unread: Unread | None = None, labelled: bool = False,
+        told: bool = True,
+    ) -> Judged:  # fmt: skip
         cause: Literal["trust", "labelled", "unread"] = (
             "labelled" if labelled else "unread" if listed and unread is not None else "trust"
         )
         ends = ends and live and unread is None
-        return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread)
+        return Judged(Unlabelled(why, listed), patch_id, cause=cause, ends=ends, unread=unread,
+                      told=told and unread is None)  # fmt: skip
 
     by = approval_adder(trust, pr, APPROVED_FR.name)
     if isinstance(by, OwnLabel):
         leave = preapproval(trust, pr, labels)
         if isinstance(leave, Trusted) and live:
-            return Judged(verdict, patch_id)
+            if by.known:
+                return Judged(verdict, patch_id)
+            return refuse(by.undecided(APPROVED_FR.name))
         lacks = leave.why if isinstance(leave, Uncounted) else "the driver recorded no approval"
         unread = leave.unread if isinstance(leave, Uncounted) else None
         return refuse(by.uncounted(APPROVED_FR.name, lacks), ends=True, unread=unread)
@@ -380,7 +386,8 @@ def judge_label(
     if isinstance(at, Refused):
         if at.moved and isinstance(verdict, Void):
             return Judged(verdict, patch_id)
-        return refuse(at.why, labelled=True, ends=at.moved and isinstance(verdict, Approved))
+        return refuse(at.why, labelled=True, ends=at.moved and isinstance(verdict, Approved),
+                      unread=at.unread, told=at.moved)  # fmt: skip
     if isinstance(verdict, Void) or (isinstance(verdict, Held) and patch_id is not None):
         verdict = First(head)  # the label was added again at this diff, after the record
     return Judged(verdict, patch_id, at)
@@ -543,9 +550,9 @@ def labelled_first(
     events = trust.events(number)
     changes = trust.changes(number)
     if isinstance(events, Unread):
-        return Refused(events.why)
+        return Refused(events.why, unread=events)
     if isinstance(changes, Unread):
-        return Refused(changes.why)
+        return Refused(changes.why, unread=changes)
     return first_head(events, changes, APPROVED_FR.name, head, patch_id, patch_id_of, number)
 
 
