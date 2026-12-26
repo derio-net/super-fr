@@ -762,33 +762,24 @@ def _operators_fr_survives_the_suite() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _transcript_root_off_the_operators_machine(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Point `fr.run.telemetry` at an empty tmp root for the whole suite.
+def _session_stores_at_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every harness session store is read at its own place under the test's `HOME`.
 
-    V2 telemetry reads the harness's own transcripts, which on a developer
-    machine live under `~/.claude/projects` — and this suite frequently runs
-    INSIDE a Claude Code session, whose `CLAUDE_CODE_SESSION_ID` is therefore
-    set in `os.environ` and inherited by every `CliRunner` invocation. Without
-    this, a `fr run resolve` test would read the operator's real transcripts,
-    and the result would depend on their machine's session history rather than
-    on the code under test.
-
-    `FR_TRANSCRIPT_ROOT` is the module's own documented override, so this uses
-    the escape hatch it ships. `tests/unit/test_run_telemetry.py` and the
-    measured-status tests set it to a root they built themselves.
+    fr reads the harness's own sessions (`~/.claude/projects`, OpenCode's
+    `~/.local/share/opencode/opencode.db`, omp's `~/.omp/agent/sessions`), and this
+    suite often runs inside a harness session whose id every `CliRunner` call inherits.
+    `_home_off_the_operators_machine` makes `HOME` a fresh sandbox, so removing the
+    variables that move a store (`FR_TRANSCRIPT_ROOT`, `FR_OPENCODE_DB`,
+    `FR_OMP_SESSIONS_DIR`) and OpenCode's `XDG_DATA_HOME` leaves every store inside it.
+    fr refuses to read an operator's answer while one of the three is set, so a test
+    that needs an answer lays the session out under `HOME`
+    (`tests/unit/session_store.py`); one that reads usage, dispatches or logs may still
+    set a variable itself. Pinned by `test_moved_store.py`.
     """
-    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "no-transcripts-here"))
+    from fr.run.telemetry import MOVED_STORE_ENVS
 
-
-@pytest.fixture(autouse=True)
-def _opencode_db_off_the_operators_machine(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The OpenCode half of the fixture above: `fr.run.telemetry.OpenCodeReader`
-    reads `~/.local/share/opencode/opencode.db` unless `FR_OPENCODE_DB` says
-    otherwise, and a test that completes a step under an OpenCode harness
-    signal would otherwise measure the operator's real sessions."""
-    monkeypatch.setenv("FR_OPENCODE_DB", str(tmp_path / "no-opencode-db-here.db"))
+    for key in (*MOVED_STORE_ENVS, "XDG_DATA_HOME"):
+        monkeypatch.delenv(key, raising=False)
 
 
 @pytest.fixture(autouse=True)

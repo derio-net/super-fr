@@ -226,8 +226,10 @@ PY
 FR_HARNESS=hermes run_fr out journal add --scope epic --slug "$slug" --kind decision \
   --id unread-answer --title 'Unread choice' --body 'Q1: a claim no transcript backs.' --answered-by operator
 journal_committed
-expect_grep 'unread-answer: .answered_by: operator. recorded as stated . advisory on hermes' "$out" \
+expect_grep 'unread-answer: .answered_by: operator. recorded unverified on hermes' "$out" \
   'an unreadable answer is announced'
+expect_grep 'fr could not read the session to verify it' "$(cat "$journal")" \
+  'the entry says it is unverified'
 run_fr out epic check "$slug" --offline
 require_exit 1 "$out"
 expect_grep 'decision-orphan: decision entry .unread-answer. is named by no row' "$out" 'an unread answer blocks the chart'

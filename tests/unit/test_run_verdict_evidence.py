@@ -1889,7 +1889,7 @@ def two_derived_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
         lambda _root: (None, "no base for this test"),
     )
     monkeypatch.setattr("fr.docs.load.load_config", lambda _root: object())
-    (root / "suite.log").write_text("n passed\n")
+    (root / "suite.log").write_text("1 passed in 0.01s\n")
     data = {
         "run": RUN, "step": "deliver", "outcome": "done",
         "emitted": {"pr": PR}, "evidence": {"tests": "suite.log"},

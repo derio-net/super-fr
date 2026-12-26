@@ -300,7 +300,7 @@ def test_an_unobservable_gate_records_unobserved_and_warns(
     review = units.evidence_of(load_run_state(repo, "r1").steps["implement"], "phase/1/peer-review")
     assert review.get("unobserved") == "reviewer", review
 
-    (repo / "fresh.log").write_text("ok\n")
+    (repo / "fresh.log").write_text("1 passed in 0.01s\n")
     result = _deliver(repo, shipped, None, "s-d", "tests=fresh.log")
 
     assert result.exit_code == 0, result.output

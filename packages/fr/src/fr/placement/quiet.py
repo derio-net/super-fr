@@ -142,6 +142,11 @@ def _git_ref_read(cwd: Path, *args: str) -> str | None:
         done = git_answer(cwd, *args, errors="surrogateescape")
     except GitUnavailableError as e:
         raise SettingsError(f"placement: cannot read the refs of a reftable repository: {e}") from e
+    if done.returncode not in (0, 1):  # 1 alone is git's "no such ref"
+        raise SettingsError(
+            "placement: cannot read the refs of a reftable repository: git exited "
+            f"{done.returncode}: {done.stderr.strip() or 'no output'}"
+        )
     return done.stdout if done.returncode == 0 else None
 
 
@@ -153,48 +158,86 @@ def _packed_lines(packed: Path) -> list[str]:
 
 def _ref_sha(common: Path, ref: str) -> str | None:
     """The sha a ref holds, read from the filesystem (loose, then packed-refs), or through
-    git under reftable."""
+    git under reftable. None only for a ref that is not there: one the filesystem will not
+    give refuses, or a repo would lose its placement (super-fr#2253)."""
     if _reftable(common):
-        out = _git_ref_read(common, "rev-parse", "--verify", "--quiet", f"{ref}^{{object}}")
+        out = _git_ref_read(common, "rev-parse", "--verify", "--quiet", ref)
         return (out.strip() or None) if out is not None else None
-    loose = common / ref
+    absent = (FileNotFoundError, NotADirectoryError, IsADirectoryError)
     try:
-        if loose.is_file():
-            value = loose.read_text().strip()
-            return value or None
-        packed = common / "packed-refs"
-        if not packed.is_file():
-            return None
-        for line in _packed_lines(packed):
+        try:
+            loose = (common / ref).read_text().strip()
+            if not loose:  # git never writes one: a crash left it
+                raise SettingsError(f"placement: the ref {ref} is an empty file in {common}")
+            return loose
+        except absent:
+            pass  # packed, or not there
+        for line in _packed_lines(common / "packed-refs"):
             if line.startswith(("#", "^")):
                 continue
             sha, _, name = line.partition(" ")
             if name == ref:
                 return sha
-    except OSError:
+    except absent:
         return None
+    except OSError as e:
+        raise SettingsError(f"placement: cannot read the ref {ref}: {e}") from e
     return None
 
 
 def _has_origin(root: Path) -> bool:
-    """An `origin` remote is configured. Not a git repo (or no such directory) is no:
-    the caller's own repo check names that problem."""
-    from fr.git import GitUnavailableError, git_answer
+    """An `origin` remote is configured. Not a git repo (or no such directory, or no git) is
+    no: the caller's own repo check names that problem."""
+    from fr.git import GitMissingError
+
+    try:
+        return _origin_configured(root)
+    except GitMissingError:
+        return False
+
+
+def _origin_configured(root: Path) -> bool:
+    """`_has_origin`, but a missing git raises `GitMissingError`. A git that did not answer
+    refuses: exit 1 alone is git's "not configured". Read as no origin, any other failure would
+    be no switch, and the repo would lose its placement (super-fr#2253)."""
+    from fr.git import GitMissingError, GitUnavailableError, git_answer
 
     if not Path(root).is_dir():
         return False
     try:
-        return git_answer(root, "config", "--get", "remote.origin.url").returncode == 0
-    except GitUnavailableError:
-        return False
+        done = git_answer(root, "config", "--get", "remote.origin.url")
+    except GitMissingError:
+        raise
+    except GitUnavailableError as e:
+        raise SettingsError(f"placement: cannot read this repository's origin: {e}") from e
+    if done.returncode not in (0, 1):
+        raise SettingsError(
+            "placement: cannot read this repository's origin: git config exited "
+            f"{done.returncode}: {done.stderr.strip() or 'no output'}"
+        )
+    if done.returncode == 1:
+        from fr.settings.load import _in_repo
+
+        _in_repo(root)  # git answers 1 for a repository it cannot read too: that one refuses
+    return done.returncode == 0
 
 
 def switch_texts(root: Path) -> tuple[tuple[str, str] | None, tuple[str, str] | None]:
     """The raw switch files: ((sha, text) at `origin/fr-config:.fr/settings.yaml`, (sha,
     text) at `origin/fr:settings.yaml`), each None when its ref or its file is absent.
-    No origin is no switch at all (R23)."""
+    No origin is no switch at all (R23), and with no git none can be read."""
+    from fr.git import GitMissingError
+
+    try:
+        return _switch_texts(root)
+    except GitMissingError:
+        return None, None
+
+
+def _switch_texts(root: Path) -> tuple[tuple[str, str] | None, tuple[str, str] | None]:
+    """`switch_texts`, but a missing git raises, so that `_read` keeps no answer of it."""
     common = paths._common_dir(root)
-    if common is None or not _has_origin(root):
+    if common is None or not _origin_configured(root):
         return None, None
     from fr.settings.load import show_at_commit
 
@@ -229,6 +272,8 @@ def _read(root: Path) -> Switch | None:
     read: the two are never compared, and a switch only at the old location is refused
     naming `fr migrate artifacts --yes` (spec 2026-11-28-s1-followups R4), except inside a
     mover (`transition.moving`, R3)."""
+    from fr.git import GitMissingError
+
     common = paths._common_dir(root)
     if common is None:
         return None
@@ -240,7 +285,10 @@ def _read(root: Path) -> Switch | None:
     key = (str(common), new_sha or "", f"{old_sha or ''}{'!' if refuse_old else ''}")
     if key in _CACHE:
         return _CACHE[key]
-    new, old = switch_texts(root)
+    try:
+        new, old = _switch_texts(root)
+    except GitMissingError:
+        return None  # never kept: git may be back for the next read
     result: Switch | None = None
     if new is not None and old is not None and new[1] != old[1]:
         _settle_differing(root, new, old)

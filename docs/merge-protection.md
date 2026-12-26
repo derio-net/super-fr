@@ -615,9 +615,9 @@ An issue is eligible when at least one of these is true:
   (in the repo's configuration space: the `fr-config` branch under quiet).
 - Its author association is `OWNER`, `MEMBER` or `COLLABORATOR`.
 - It has the `ready-fr` label and an admit marker that a trusted account wrote. The
-  marker's digest equals the digest of the issue's current title and body. `fr triage admit
-  <key>` writes the label and the marker. The forge compares label names without regard to
-  case, and so does intake.
+  marker's digest equals the digest of the issue's current title, body and outside comments.
+  `fr triage admit <key>` writes the label and the marker. The forge compares label names
+  without regard to case, and so does intake.
 - Its author is the workflow bot of the debt digest, and its body holds the digest marker. A
   bot-authored issue without the marker is judged like any other. fr knows the bot as
   `github-actions[bot]` or `app/github-actions`. It also knows it as `github-actions`, but only
@@ -656,19 +656,20 @@ issue. It prints a comment only when its author is trusted or an admission cover
 every other text it prints `withheld`. The command only reads the forge and writes nothing.
 
 Only an operator admits an issue. `fr triage admit <owner/repo#n>` reads the issue from the
-forge and shows the label and the comment that it will write. It also shows the title and
-the body as quoted text, and their digest. Read them. Then run the command again with `--yes
+forge and shows the label and the comment that it will write. It also shows the title, the
+body and each comment by an outside author as quoted text, and their digest. Read them. Then run the command again with `--yes
 --digest <digest>`. The command reads the issue again before it writes. If the digest is
 different, it stops, shows the current digest and writes nothing. Thus an edit after you read
 the issue is not admitted. When the digest is the same, it adds `ready-fr` and posts one
-comment. The comment holds a marker with the digest of the title and
-the body. On GitHub, a label needs triage permission to apply, which an outside author does
+comment. The comment holds a marker with the digest of the title, the
+body and the outside comments. On GitHub, a label needs triage permission to apply, which an outside author does
 not have. Collect counts a marker only when its author is a trusted login or has an `OWNER`,
 `MEMBER` or `COLLABORATOR` association. The driver creates the label when a repo does not
 have it, as it does for `approved-fr`. Creating a label needs write permission. If fr cannot
 create it, an operator with write access creates it.
 
-An edit to the title or the body after the admission changes the digest. The issue is then
+An edit to the title or the body after the admission changes the digest. So does a new, edited
+or deleted comment by an outside author. The issue is then
 not eligible, and the reason tells the operator to run `fr triage admit <key>` again. The
 label alone does not admit an issue. Issues that were admitted with the label only before this
 change must be admitted again. GitLab and Gitea adapters cannot list issue comments, so
@@ -679,7 +680,7 @@ give the issue URL or `--host <host>`. The preview shows the host.
 
 The facts that `batch dispatch` reads can be older than the issue. Thus, before `batch dispatch
 --yes` or the wave driver starts a batch, it reads each member again when only an admit marker
-makes that member eligible. If the digest of the title and the body changed, or fr cannot read
+makes that member eligible. If the digest changed, or fr cannot read
 the issue, the dispatch stops. It writes nothing, and it names the issue and `fr triage admit
 <owner/repo#n>`.
 

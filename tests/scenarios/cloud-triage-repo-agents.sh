@@ -8,7 +8,7 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
-AGENTS_VERSION=13  # the `agents` kind's current_version (13 since gh#1942)
+AGENTS_VERSION=14  # the `agents` kind's current_version (14 since gh#2254)
 run_fr out init agents
 require_exit 0 "$out"
 for name in fr-spec-reviewer fr-phase-executor; do

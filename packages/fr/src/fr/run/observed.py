@@ -844,11 +844,14 @@ def _harness(env: Mapping[str, str]) -> str | None:
         return None
 
 
-def observed_session(env: Mapping[str, str], session: str | None = None) -> ObservedSession | None:
+def observed_session(
+    env: Mapping[str, str], session: str | None = None, store: Path | None = None
+) -> ObservedSession | None:
     """The view of `session` (default: this process's own, `current_session`)
     for the harness `env` runs under — or `None` where fr cannot observe one:
     no harness detected, a harness with no backend (Hermes), no session id, or
-    (Claude Code) no transcript for it."""
+    (Claude Code) no transcript for it. `store` is the harness's store to read
+    (transcript root, database, sessions directory) instead of the one `env` names."""
     from fr.run.telemetry import (
         ClaudeCodeReader,
         OpenCodeReader,
@@ -862,12 +865,12 @@ def observed_session(env: Mapping[str, str], session: str | None = None) -> Obse
         return None
     if harness == ClaudeCodeReader.harness:
         try:
-            transcript = claude_code_session(env, sid)
+            transcript = claude_code_session(env, sid, store)
         except OSError:
             return None
         return None if transcript is None else ClaudeCodeSession(transcript, sid)
     if harness == OpenCodeReader.harness:
-        db = OpenCodeReader().database(env)
+        db = OpenCodeReader().database(env, store)
         root = opencode_root(db, sid)
         # A readable database that does not hold the session (`absent`) is the
         # WRONG one (gh#740), and a 1.x session (`v1-only`) is refused by name
@@ -877,10 +880,10 @@ def observed_session(env: Mapping[str, str], session: str | None = None) -> Obse
             return None
         return OpenCodeSession(db, root)
     if harness == "omp":
-        found = omp.find_session_file(env, sid)
+        found = omp.find_session_file(env, sid, store)
         if found is None:
             return None
-        top = omp.root_file(found, omp.sessions_dir(env))
+        top = omp.root_file(found, omp.sessions_dir(env, store))
         top_id = omp.load(top)
         return OmpSession(top, top_id.session_id if top_id and top_id.session_id else sid)
     return None
@@ -890,9 +893,24 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
     """Why fr could not observe `what` (`questions`, `subagent dispatches`,
     `commands`) on `harness` — the one wording every gate and guard prints, so
     a gate never borrows another gate's noun (#815) and an unobserved OpenCode
-    session is never described by a scope note that claims verification."""
+    session is never described by a scope note that claims verification.
+
+    For `questions` it looks where an operator's answer is read, the harness's own
+    store, and names that place, never a variable that moves the store: setting one
+    makes the answer check refuse (`fr.run.telemetry.MovedStoreError`, R3a)."""
     if harness is None:
         return "no harness detected"
+    answer = what == "questions"
+    if answer:
+        from fr.run.telemetry import MOVED_STORE_ENVS
+
+        env = {k: v for k, v in env.items() if k not in MOVED_STORE_ENVS}
+    opencode_hint = (
+        " — fr reads an operator's answer only from OpenCode's own database "
+        "($XDG_DATA_HOME/opencode/opencode.db, else ~/.local/share/opencode/opencode.db)"
+        if answer
+        else " — check FR_OPENCODE_DB / XDG_DATA_HOME"
+    )
     if harness == "opencode":
         # OpenCode HAS a reader (above); what is missing is the session to
         # read, or the database that holds it (#837 review p1-r5). The wording
@@ -922,7 +940,7 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
             return (
                 f"the session your harness (opencode) exported ({key}) is in no OpenCode "
                 f"database fr could read ({db} could not be read), so its {what} cannot be read"
-                " — check FR_OPENCODE_DB / XDG_DATA_HOME"
+                + opencode_hint
             )
         if version == "v2":
             # The store is healthy and the session is in it (p4-r1): what the
@@ -951,8 +969,7 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
             )
         return (
             f"the session your harness (opencode) exported ({key}) is not in the "
-            f"OpenCode database fr read, so its {what} cannot be read — check "
-            "FR_OPENCODE_DB / XDG_DATA_HOME"
+            f"OpenCode database fr read, so its {what} cannot be read" + opencode_hint
         )
     if harness == "omp":
         from fr.run.telemetry import session_id_from
@@ -969,7 +986,12 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
             return (
                 f"the session your harness (omp) exported in {key} ({sid}) is in no omp session "
                 f"file fr could find (PI_SESSION_FILE, then {omp.sessions_dir(env)}), so its "
-                f"{what} cannot be read — check FR_OMP_SESSIONS_DIR"
+                f"{what} cannot be read"
+                + (
+                    " — fr reads an operator's answer only from omp's own sessions directory"
+                    if answer
+                    else " — check FR_OMP_SESSIONS_DIR"
+                )
             )
         if omp.load(omp.root_file(file, omp.sessions_dir(env))) is None:
             return (
@@ -982,4 +1004,19 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
         )
     if harness != "claude-code":
         return f"fr has no transcript reader for {harness}'s {what}"
+    if answer:
+        from fr.run.telemetry import CLAUDE_CODE_PROJECTS, session_id_from
+
+        found = session_id_from(env, harness)
+        if found is None:
+            return (
+                "no readable transcript for this session: CLAUDE_CODE_SESSION_ID is unset, so fr "
+                "is not running inside a Claude Code shell"
+            )
+        sid, key = found
+        return (
+            f"no readable transcript for this session: fr looks for {key} ({sid}) in "
+            f"~/{CLAUDE_CODE_PROJECTS}, Claude Code's own place, and found no single "
+            f"{sid}.jsonl it could read there"
+        )
     return "no readable transcript for this session"

@@ -333,7 +333,7 @@ def test_a_log_no_command_of_the_orchestrator_produced_is_refused(tmp_path: Path
     root = tmp_path / "projects"
     write_session(root, session_id="s-d")
     repo, shipped, _ = _at_deliver(tmp_path, root=root)
-    (repo / "c1.log").write_text("4051 passed\n")
+    (repo / "c1.log").write_text("4051 passed in 1.00s\n")
 
     result = _deliver(repo, shipped, root, "s-d", "tests=c1.log")
 
@@ -374,7 +374,7 @@ def test_a_log_whose_bytes_postdate_the_command_is_refused(tmp_path: Path) -> No
     write_session(root, session_id="s-d")
     repo, shipped, opened = _at_deliver(tmp_path, root=root)
     log = repo / "c1.log"
-    log.write_text("real output\n")
+    log.write_text("1 passed in 0.01s\n")
     ran_at(root, _later(opened), session_id="s-d", until=_later(opened), log=log)
     later = time.time() + 120
     os.utime(log, (later, later))
@@ -392,7 +392,7 @@ def test_the_tests_witness_never_carries_an_absolute_path(tmp_path: Path) -> Non
     repo, shipped, _ = _at_deliver(tmp_path)
     outside = tmp_path / "home" / "someone" / "scratch"
     outside.mkdir(parents=True)
-    (outside / "suite.log").write_text("ok\n")
+    (outside / "suite.log").write_text("1 passed in 0.01s\n")
 
     result = _deliver(repo, shipped, None, "s-d", f"tests={outside / 'suite.log'}")
 
@@ -406,7 +406,7 @@ def test_the_tests_witness_never_carries_an_absolute_path(tmp_path: Path) -> Non
 def test_unobservable_needs_a_fresh_log_and_says_it_could_not_verify(tmp_path: Path) -> None:
     repo, shipped, opened = _at_deliver(tmp_path)
     stale = repo / "stale.log"
-    stale.write_text("old run\n")
+    stale.write_text("1 passed in 0.01s\n")
     before = (parse_timestamp(opened) or None).timestamp() - 3600  # type: ignore[union-attr]
     os.utime(stale, (before, before))
     refused = _deliver(repo, shipped, None, "s-d", "tests=stale.log")
@@ -414,7 +414,7 @@ def test_unobservable_needs_a_fresh_log_and_says_it_could_not_verify(tmp_path: P
     assert "predates this unit" in _squash(refused.output)
 
     time.sleep(0.01)
-    (repo / "fresh.log").write_text("ok\n")
+    (repo / "fresh.log").write_text("1 passed in 0.01s\n")
     result = _deliver(repo, shipped, None, "s-d", "tests=fresh.log")
     assert result.exit_code == 0, result.output
     assert "could not verify who ran" in _squash(result.stderr)

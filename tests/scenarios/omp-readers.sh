@@ -79,13 +79,19 @@ grep -Eq '"unavailable": "[^"]' "$world/cache2/omp/$main_id.json" || fail "an un
 
 verdict="$(FR_HARNESS=omp PI_SESSION_ID="$main_id" FR_OMP_SESSIONS_DIR="$broken" "$py" -I -c '
 from os import environ
+from pathlib import Path
 from fr.run.telemetry import operator_answered_since
-print(operator_answered_since(environ, "2026-12-15T06:50:00+00:00"))')"
+# R2: a store other than the harness store is passed as an argument, not by the variable.
+print(operator_answered_since(environ, "2026-12-15T06:50:00+00:00",
+                              store=Path(environ["FR_OMP_SESSIONS_DIR"])))')"
 [ "$verdict" = "None" ] || fail "an unreadable store must read unverified, got $verdict"
 verdict="$(FR_HARNESS=omp PI_SESSION_ID="$main_id" "$py" -I -c '
 from os import environ
+from pathlib import Path
 from fr.run.telemetry import operator_answered_since
-print(operator_answered_since(environ, "2026-12-15T06:50:00+00:00"))')"
+# R2: a store other than the harness store is passed as an argument, not by the variable.
+print(operator_answered_since(environ, "2026-12-15T06:50:00+00:00",
+                              store=Path(environ["FR_OMP_SESSIONS_DIR"])))')"
 [ "$verdict" = "True" ] || fail "the captured operator message must read as an answer, got $verdict"
 
 # --- 3. bindings ------------------------------------------------------------------------

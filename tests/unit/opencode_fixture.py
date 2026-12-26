@@ -22,6 +22,7 @@ from contextlib import closing
 from pathlib import Path
 
 from tests.unit.opencode_v2 import to_v2
+from tests.unit.session_store import opencode_at_home
 
 V1_DB = Path(__file__).parents[1] / "fixtures" / "usage" / "opencode" / "opencode.db"
 """The committed 1.x-shaped fixture: what a 1.x store holds, and so what fr refuses."""
@@ -68,12 +69,17 @@ def shifted(tmp_path: Path, starts_at: _dt.datetime) -> Path:
     return to_v2(db)
 
 
-def opencode_env(db: Path, session: str | None = "ses_run") -> dict[str, str | None]:
+def opencode_env(
+    db: Path, session: str | None = "ses_run", *, at_home: bool = False
+) -> dict[str, str | None]:
     """The environment of an OpenCode `bash` call the super-fr plugin exported
-    `session` into (`None`: the plugin is absent)."""
+    `session` into (`None`: the plugin is absent). `FR_OPENCODE_DB` names `db`, which
+    serves usage, dispatches and logs; an operator's answer is never read through it,
+    so `at_home=True` copies `db` to OpenCode's own place under the test's `HOME`
+    instead and names no variable."""
     return {
         "FR_HARNESS": "opencode",
-        "FR_OPENCODE_DB": str(db),
+        "FR_OPENCODE_DB": None if at_home and opencode_at_home(db) else str(db),
         "FR_OPENCODE_SESSION_ID": session,
         "CLAUDE_CODE_SESSION_ID": None,
     }

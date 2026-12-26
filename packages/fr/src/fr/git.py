@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -146,6 +147,11 @@ class GitUnavailableError(Exception):
     """git could not answer — NOT "there is no repository here"."""
 
 
+class GitMissingError(GitUnavailableError):
+    """There is no git to ask, or no such directory: nothing here can hold an answer. Any
+    other `GitUnavailableError` is a git that is there and did not give its answer."""
+
+
 @dataclass(frozen=True)
 class GitRefusal:
     """git state could not be established. Fail CLOSED: never act on this."""
@@ -181,7 +187,7 @@ def git_answer(
         done.stderr = without_url_creds(done.stderr or "")
         return done
     except FileNotFoundError as e:
-        raise GitUnavailableError("git is not installed or not on PATH") from e
+        raise GitMissingError("git is not installed or not on PATH") from e
     except subprocess.TimeoutExpired as e:
         raise GitUnavailableError(
             without_url_creds(f"`git {' '.join(args)}` did not finish within {timeout:g}s ")
@@ -375,9 +381,15 @@ def _default_ref_of(
 
     `symbolic-ref --quiet` and `rev-parse --verify --quiet` say "not there" with
     exit 1. Any other non-zero exit (128: git itself failed) is a `GitRefusal`,
-    never read as an absent ref, and so never cached (l-errors-r3)."""
+    never read as an absent ref, and so never cached (l-errors-r3). It says exit 1 for a
+    broken ref too, so one it passed over is looked for on disk before another branch is
+    taken for the default (super-fr#2253)."""
     head = git_answer(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD")
     if head.returncode not in (0, _GIT_NOT_FOUND):
+        # it exits 128 when the branch it names is broken, blaming HEAD itself
+        broken = broken_tracking_refs(root, remote)
+        if isinstance(broken, list) and broken:
+            return broken_refs_refusal(remote, broken), ()
         return _git_failed(head, f"symbolic-ref refs/remotes/{remote}/HEAD"), ()
     consulted: tuple[str, ...] = ()
     if head.returncode == 0 and head.stdout.strip():
@@ -399,13 +411,61 @@ def _default_ref_of(
             return found, ()
         if found:
             return f"{remote}/{ci_name}", consulted
+    default: str | None = None
+    passed_over = list(consulted)
     for name in WELL_KNOWN_DEFAULTS:
         found = _verified(root, f"refs/remotes/{remote}/{name}")
         if isinstance(found, GitRefusal):
             return found, ()
         if found:
-            return f"{remote}/{name}", consulted
-    return None, consulted
+            default = f"{remote}/{name}"
+            break
+        passed_over.append(name)
+    if passed_over:
+        broken = broken_tracking_refs(root, remote)
+        if isinstance(broken, GitRefusal):
+            return broken, ()
+        ends = tuple(f"/refs/remotes/{remote}/{name}" for name in passed_over)
+        if any(f.as_posix().endswith(ends) for f in broken):
+            return broken_refs_refusal(remote, broken), ()
+    return default, consulted
+
+
+def broken_tracking_refs(root: Path, remote: str) -> list[Path] | GitRefusal:
+    """The files below *remote*'s tracking refs that git reads as no ref at all: empty,
+    garbage, or not readable. git lists none of them and says nothing in its exit code."""
+    common = git_answer(root, "rev-parse", "--git-common-dir")
+    if common.returncode != 0:
+        return _git_failed(common, "rev-parse --git-common-dir")
+    prefix = f"refs/remotes/{remote}/"
+    listed = git_answer(  # names anyone may have pushed, decoded as the directory walk does
+        root, "for-each-ref", "--format=%(refname)", prefix, errors="surrogateescape"
+    )
+    if listed.returncode != 0:
+        return _git_failed(listed, f"for-each-ref {prefix}")
+    base = (root / common.stdout.strip()).resolve()
+    known = {base / ref for ref in listed.stdout.splitlines()}
+    failed: list[OSError] = []
+    files = [
+        Path(where) / name
+        for where, _dirs, names in os.walk(base / prefix, onerror=failed.append)
+        for name in names
+        # not refs: the symbolic HEAD, git's locks, what a file manager leaves
+        if name != "HEAD" and not name.endswith(".lock") and not name.startswith(".")
+    ]
+    if unread := [e for e in failed if not isinstance(e, FileNotFoundError | NotADirectoryError)]:
+        return GitRefusal(f"cannot list {prefix}* in {root}: {unread[0]}")
+    return sorted(f for f in files if f not in known)
+
+
+def broken_refs_refusal(remote: str, files: Iterable[Path]) -> GitRefusal:
+    """What to do about *remote*'s broken tracking ref *files*: every one of them, since a
+    fetch fails while any is there and would then restore none that was deleted."""
+    named = " ".join(shlex.quote(str(f)) for f in files)
+    return GitRefusal(
+        f"git cannot read {named}: delete what is named (`rm -f {named}`), "
+        f"then run `git fetch {remote}`"
+    )
 
 
 def _event_default_branch(path: str) -> str:

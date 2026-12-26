@@ -37,6 +37,7 @@ from tests.unit.requirements_support import (
     seed_requirements,
     write_shape_file,
 )
+from tests.unit.session_store import claude_projects
 from tests.unit.shipped_env import defaults_root
 
 SHAPED_SPEC = "# spec\n" + DESIGN_SHAPE_SECTION
@@ -429,7 +430,7 @@ def test_advance_on_opencode_with_a_readable_session_prints_no_notice(tmp_path: 
     — no degradation notice, no claim owed (resolve derives `answered_by`)."""
     from tests.unit.opencode_fixture import DB, opencode_env
 
-    result = _advance_gated_as(tmp_path, opencode_env(DB))
+    result = _advance_gated_as(tmp_path, opencode_env(DB, at_home=True))
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())
     assert "gate: your harness" not in flat  # no degradation notice at all
@@ -462,7 +463,7 @@ def test_advance_prints_no_notice_when_the_harness_enforces_the_gate(tmp_path: P
     used to be quiet unconditionally, on the strength of a tool existing.)"""
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-e")
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
@@ -474,7 +475,7 @@ def test_advance_prints_no_notice_when_the_harness_enforces_the_gate(tmp_path: P
         repo,
         shipped,
         ["run", "advance", "r1"],
-        {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-e", "FR_TRANSCRIPT_ROOT": str(root)},
+        {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-e"},
     )
     assert result.exit_code == 0, result.output
     assert "advisory" not in result.output
@@ -498,7 +499,6 @@ def test_advance_degrades_loudly_on_claude_code_when_it_cannot_verify(tmp_path: 
         {
             "CLAUDECODE": "1",
             "CLAUDE_CODE_SESSION_ID": "nobody",
-            "FR_TRANSCRIPT_ROOT": str(tmp_path),
         },
     )
     assert result.exit_code == 0, result.output
@@ -2867,18 +2867,22 @@ correct reader doubles each figure."""
 def _invoke_measurable(repo: Path, shipped: Path, argv: list[str], root: Path, session_id: str):
     """`_invoke` plus the two env keys a Claude Code tool call always carries.
 
-    `FR_TRANSCRIPT_ROOT` points at a session tree the test built from the
-    CAPTURED fixtures — never at `~/.claude/projects` (the suite's autouse
-    fixture in `conftest.py` keeps it off the operator's machine by default).
+    `root` is the session tree the test built from the CAPTURED fixtures. At
+    Claude Code's own place under the test's `HOME` (`claude_projects()`) no
+    variable names it, which is what an operator's answer needs; anywhere else
+    `FR_TRANSCRIPT_ROOT` points at it, which serves usage and dispatches.
     """
+    from tests.unit.session_store import claude_projects
+
     env = {
         **os.environ,
         "FR_REPO_ROOT": str(repo),
         "FR_SHIPPED_DEFAULTS_DIR": str(defaults_root(shipped, "workflows")),
-        "FR_TRANSCRIPT_ROOT": str(root),
         "CLAUDECODE": "1",
         "CLAUDE_CODE_SESSION_ID": session_id,
     }
+    if root != claude_projects():
+        env["FR_TRANSCRIPT_ROOT"] = str(root)
     return runner_cli.invoke(app, argv, env=env)
 
 
@@ -2910,7 +2914,7 @@ def test_advance_records_the_observed_model_of_an_orchestrator_run_step(tmp_path
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
-    root = tmp_path / "projects"
+    root = claude_projects()
     _orchestrator_session(root, "sess-o", "claude-sonnet-5")
     _invoke_measurable(
         repo,
@@ -2940,7 +2944,7 @@ def test_advance_warns_when_the_orchestrator_is_not_on_its_bound_model(tmp_path:
     (repo / ".fr" / "models.yaml").write_text("claude-code:\n  orchestrator: claude-opus-5\n")
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
-    root = tmp_path / "projects"
+    root = claude_projects()
     _orchestrator_session(root, "sess-o", "claude-sonnet-5")
     _invoke_measurable(
         repo,
@@ -2963,7 +2967,7 @@ def test_advance_is_silent_when_the_orchestrator_matches_its_binding(tmp_path: P
     (repo / ".fr" / "models.yaml").write_text("claude-code:\n  orchestrator: claude-opus-5\n")
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
-    root = tmp_path / "projects"
+    root = claude_projects()
     _orchestrator_session(root, "sess-o", "claude-opus-5")
     _invoke_measurable(
         repo,
@@ -3023,7 +3027,7 @@ def _redispatched_unit(tmp_path: Path) -> tuple[Path, Path, Path]:
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(repo, shipped)
     _seed_journal(repo, shipped)
-    root = tmp_path / "projects"
+    root = claude_projects()
     session = write_session(root, session_id="sess-1")
 
     def call(argv: list[str]) -> None:
@@ -3197,7 +3201,7 @@ def test_advance_refusing_another_sessions_holder_says_it_cannot_see_it(tmp_path
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(repo, shipped)
-    root = tmp_path / "projects"
+    root = claude_projects()
     _invoke_measurable(repo, shipped, ["run", "advance", "r1"], root, "sess-a")
 
     result = _invoke_measurable(repo, shipped, ["run", "advance", "r1"], root, "sess-b")
@@ -3218,7 +3222,7 @@ def test_advance_refusing_its_own_sessions_holder_says_nothing_about_sessions(
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     _started_grouped_with_plan(repo, shipped)
-    root = tmp_path / "projects"
+    root = claude_projects()
     _invoke_measurable(repo, shipped, ["run", "advance", "r1"], root, "sess-a")
 
     result = _invoke_measurable(repo, shipped, ["run", "advance", "r1"], root, "sess-a")
@@ -3463,7 +3467,7 @@ def test_a_gate_cleared_with_no_question_in_the_transcript_is_refused(tmp_path: 
     `enforced`. Observed-unasked is now a refusal naming both ways forward."""
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
 
@@ -3483,7 +3487,7 @@ def test_a_gate_whose_question_was_answered_records_the_operator(tmp_path: Path)
 
     from tests.unit.transcript_sessions import asked_at
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     repo, shipped, blocked_at = _gated_agent_blocked(tmp_path, root, "s-g")
     after = parse_timestamp(blocked_at)
     assert after is not None
@@ -3502,7 +3506,7 @@ def test_an_operator_claim_the_transcript_contradicts_is_refused(tmp_path: Path)
     transcript that shows no answer it is refused, not recorded."""
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
 
@@ -3522,7 +3526,7 @@ def test_no_questions_needs_a_reason_and_records_it_on_the_spec_journal(tmp_path
 
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
 
@@ -3551,8 +3555,8 @@ def test_an_unobservable_gate_degrades_loudly_instead_of_refusing(tmp_path: Path
     """No readable transcript (a session id fr cannot find): fr cannot verify,
     so it keeps the pre-C1 behaviour — and SAYS it could not verify, rather than
     passing silently the way it did on the #497 run."""
-    root = tmp_path / "projects"
-    root.mkdir()
+    root = claude_projects()
+    root.mkdir(parents=True)
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-missing")
 
     bare = _invoke_measurable(repo, shipped, _RESOLVE_BRAINSTORM, root, "s-missing")
@@ -3572,7 +3576,7 @@ def test_no_questions_with_nowhere_to_record_the_reason_is_refused(tmp_path: Pat
     stderr — "on the record" in name only. Refused, and the gate stays shut."""
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
     argv = ["run", "resolve", "r1", "--step", "brainstorm", "--state", "done"]
@@ -3597,7 +3601,7 @@ def test_the_no_questions_decision_is_logged_once(
 
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
     journal = journal_path(repo, "spec", "2026-09-21-x")
@@ -6703,7 +6707,7 @@ def test_claim_commits_the_cursor(tmp_path: Path) -> None:
 def test_no_questions_resolve_commits_cursor_and_spec_journal_together(tmp_path: Path) -> None:
     from tests.unit.transcript_sessions import write_session
 
-    root = tmp_path / "projects"
+    root = claude_projects()
     write_session(root, session_id="s-g")
     repo, shipped, _ = _gated_agent_blocked(tmp_path, root, "s-g")
 

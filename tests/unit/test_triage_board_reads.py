@@ -1045,7 +1045,7 @@ def test_every_surface_hands_ci_none_to_the_live_reads(
     out, _ = write_board(scope, state, scope_args=SCOPE_ARGS, ci_none={REPO})
     assert "re-run CI" not in _flat(out)
     write_backlog(scope, state, now=datetime.now(UTC), ci_none={REPO})
-    monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: frozenset({REPO}))
+    monkeypatch.setattr(triage_queue_cmd, "local_ci_none", lambda facts: (frozenset({REPO}), []))
     result = CliRunner().invoke(app, ["triage", "queue", "list", "--repo", REPO, "--dir",
                                       str(state)])  # fmt: skip
     assert result.exit_code == 0, result.output

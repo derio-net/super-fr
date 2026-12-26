@@ -262,6 +262,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-extension",
         "omp-install",
         "omp-readers",
+        "session-evidence",
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
@@ -945,6 +946,12 @@ def test_omp_readers(installed: Path, tmp_path: Path) -> None:
     """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
     2026-12-15-omp-harness R12, R14-R16)."""
     _scenario("omp-readers", installed, tmp_path)
+
+
+def test_session_evidence(installed: Path, tmp_path: Path) -> None:
+    """Rows operator-answer-moved-store, operator-claim-unread-session and
+    tests-log-shows-a-pass (spec 2026-12-batch-session-evidence R1, R3, R5)."""
+    _scenario("session-evidence", installed, tmp_path)
 
 
 def test_omp_extension(installed: Path, tmp_path: Path) -> None:

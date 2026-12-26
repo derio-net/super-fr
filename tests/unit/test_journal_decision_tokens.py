@@ -20,6 +20,8 @@ from fr.cli import app
 from pydantic import BaseModel, ConfigDict, model_validator
 from typer.testing import CliRunner
 
+from tests.unit.session_store import claude_projects
+
 runner = CliRunner()
 
 
@@ -288,10 +290,9 @@ class TestAdd:
         from tests.unit.transcript_sessions import asked_at
 
         root = _repo(tmp_path, monkeypatch)
-        asked_at(tmp_path / "projects", "2099-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2099-01-01T00:00:00.000Z", session_id="s-q")
         env = {
             "FR_HARNESS": "claude-code",
-            "FR_TRANSCRIPT_ROOT": str(tmp_path / "projects"),
             "CLAUDE_CODE_SESSION_ID": "s-q",
         }
         res = _add_decision(env, "--narrows", "#1", "--answered-by", "operator")
@@ -314,10 +315,9 @@ class TestAdd:
         )
         assert first.exit_code == 0, first.output
         before = _journal(root)
-        asked_at(tmp_path / "projects", "2000-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2000-01-01T00:00:00.000Z", session_id="s-q")
         env = {
             "FR_HARNESS": "claude-code",
-            "FR_TRANSCRIPT_ROOT": str(tmp_path / "projects"),
             "CLAUDE_CODE_SESSION_ID": "s-q",
         }
         res = _add_decision(env, "--narrows", "#1", "--answered-by", "operator")
@@ -344,9 +344,8 @@ class TestDecisionWindowInOneRecord:
 
         root = _repo(tmp_path, monkeypatch)
         answered = (datetime.now(UTC) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        asked_at(tmp_path / "projects", answered, session_id="s-q")
+        asked_at(claude_projects(), answered, session_id="s-q")
         monkeypatch.setenv("FR_HARNESS", "claude-code")
-        monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-q")
         path = root / f"{ARTIFACT_ROOT}/journals/specs/s.md"
         record = StepRecord(
@@ -391,9 +390,8 @@ class TestDecisionWindowInOneRecord:
         )
         assert first.exit_code == 0, first.output
         before = _journal(root)
-        asked_at(tmp_path / "projects", "2000-01-01T00:00:00.000Z", session_id="s-q")
+        asked_at(claude_projects(), "2000-01-01T00:00:00.000Z", session_id="s-q")
         monkeypatch.setenv("FR_HARNESS", "claude-code")
-        monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-q")
         record = StepRecord(
             journal=(

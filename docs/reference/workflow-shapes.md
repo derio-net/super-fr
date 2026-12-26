@@ -178,8 +178,11 @@ For a unit that requires tests, use a fresh full-suite log or `tests=ci`. A fast
 tier is advice only. Include a final `exit=0` in a successful local log when the
 test command is not observable. For a `done` return, fr refuses the log of a run
 that failed, was killed or was cut off. The status of the command around the run
-does not change that. CI must cover the pushed code and the open PR's
-current base. If publication was interrupted, recovery checks the proof again.
+does not change that. The log must also show a pass. A pytest or unittest summary
+must count at least one passed test. A log with no such summary must end in the
+suite's own `exit=0`. A collect-only run, or one in which nothing passed, is refused. CI must
+cover the pushed code and the open PR's current base. If publication was interrupted,
+recovery checks the proof again.
 If the checks are pending, exit 75 keeps the ticket: retry that same return after
 they finish. For a deferred draft use `fr pr request-ci` when ready. A missing,
 cancelled or failed gate is not proof. After a fix or a change to the base, fetch
@@ -255,9 +258,11 @@ URL, no forge can answer, so the witness records `unsupported` and refuses nothi
 A leftover is a finding that the run moved out of scope without your answer. It is a
 reviewer's `in` finding, or a note of the run itself, that a record resolved `out-of-scope`.
 The run must fix it, or you must let it stand (`answered_by: operator` on its out-of-scope
-record). Where fr files issues, a finding you let stand also needs a tracking issue before
-`deliver` passes. The reviewer ids are `p<N>-r<k>`, `d-r<k>`, `s<k>` and `l-<lens>-r<k>`. A note of
-the run uses another id. fr refuses a reviewer id that no reviewer returned.
+record). Letting it stand needs a session fr can read; without one, fr refuses the claim
+([What a session can prove](../explainers/01-fr-goal.md#what-a-session-can-prove)). Where fr
+files issues, a finding you let stand also needs a tracking issue before `deliver` passes. The
+reviewer ids are `p<N>-r<k>`, `d-r<k>`, `s<k>` and `l-<lens>-r<k>`. A note of the run uses
+another id. fr refuses a reviewer id that no reviewer returned.
 
 Before the grouped `for_each: phase` step completes, fr looks for leftovers in the spec and
 plan journals. If it finds leftovers, it adds one agentic phase to the plan, with one task for
@@ -280,8 +285,9 @@ nothing and prints a request id. Answer `Grow <id>` to add the phase, or `Hand o
 file one issue for all the leftovers. When the change is in its estimate, fr does not ask.
 
 fr reads your answer in the session transcript. If it cannot read the transcript, it accepts
-`Grow` with a note, and it refuses `Hand off`. The request id is for one set of leftovers. If
-the set changes, fr asks again with a new id.
+`Grow` with a note, and it refuses `Hand off`. While a variable moves the session store, it
+refuses both. The request id is for one set of leftovers. If the set changes, fr asks again
+with a new id.
 
 `journal-check` and `deliver` refuse a leftover, and `fr journal file` does not file one.
 
