@@ -135,3 +135,8 @@ fcfcad4d7e: when git lists no tracking ref but a ref file is there, the settings
 ### d-r8-resolved · finding [fixed] · resolves d-r8: A version-1 file under repo placement still trusts a guessed forge
 
 fcfcad4d7e: only a declared ci skips the any-forge check. The operator chose to fix it here.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-26T18:37:24+00:00 state=open review_scope=in -->
+### d-r9 · finding [open] (reviewer: in scope) · A broken origin/main is passed over for origin/develop
+
+With no origin/HEAD, git's exit 1 for a broken ref read as absent, so another well-known branch, which may hold no settings, became the default and the ask hold was lost.
