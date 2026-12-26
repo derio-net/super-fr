@@ -165,3 +165,8 @@ local_ci_none swallowed the TriageError.
 ### d-r11-resolved · finding [fixed] · resolves d-r11: The board and queue list show an unread ci none as a repo with CI, with no reason
 
 f111915ffe: it returns a note too, which the pages, queue list and queue add print.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-26T18:39:20+00:00 state=open review_scope=in -->
+### d-r12 · finding [open] (reviewer: in scope) · A carried planless fix is held for a pre-merge op that does not exist
+
+collect.py kept pre_ops true with no doubt when the plan read again had no such op, so the reason named one and fr ops gate.
