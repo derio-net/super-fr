@@ -648,3 +648,8 @@ Reopened: carried to the leftovers phase 3, which fixes it.
 ### operator-recut-direction · decision · The operator held the first cut: re-cut faster, with an expressive voice (phase 3)
 
 The operator found the first cut a bit too slow and the voice without emotion. By ear he chose the designed British presenter (audition D) with firmer sentence endings, about 65 seconds, approved the full narration, and asked for a longer pause before "It is still a draft" and for "The last decision was never the agent's." to become "Reviewing and merging stays your responsibility." Kokoro has no emotion control, so the voice step moves to Qwen3-TTS.
+
+<!-- fr:journal kind=finding scope=plan id=operator-recut created=2026-12-26T10:29:15+00:00 phase=3 state=open review_scope=in -->
+### operator-recut · finding [open] (reviewer: in scope) · The first cut is too slow and its voice has no emotion (phase 3)
+
+34 of its 91 seconds have no voice. Re-cut to about 65 seconds on the approved narration, with the new line in shot 11 and a longer pause before it.
